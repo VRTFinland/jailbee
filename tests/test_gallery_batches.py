@@ -84,6 +84,8 @@ elif '--list-gallery-groups' in sys.argv:
  print('GALLERY_GROUPS=buttons,overlays')
 else:
  from pathlib import Path
+ import shutil
+ shutil.rmtree(sys.argv[sys.argv.index('--output') + 1], ignore_errors=True)
  refs = Path('tests_e2e/snapshots')
  names = sorted(p.name for p in refs.glob('390-jailbee-dark-normal-*.png'))
  assert len(names) > 2

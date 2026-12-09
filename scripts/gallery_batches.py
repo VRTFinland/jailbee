@@ -138,8 +138,9 @@ def main() -> int:
                 ]
                 if args.update:
                     flags.append("--update-gallery-snapshots")
-                export = artifact_dir / "expected-references.json"
-                artifact_dir.mkdir(parents=True, exist_ok=True)
+                # pytest-playwright clears --output at the start of the session.
+                export = artifact_dir.with_suffix(".expected.json")
+                export.parent.mkdir(parents=True, exist_ok=True)
                 env["JAILBEE_GALLERY_EXPECTED"] = str(export)
                 code, text, expired = run(flags)
                 if not args.groups:
