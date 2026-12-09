@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from playwright.sync_api import expect
+
+from tests.load_env import scaled
 
 if TYPE_CHECKING:
     from playwright.sync_api import Locator, Page
@@ -12,6 +16,16 @@ if TYPE_CHECKING:
 
 DERIVED_DEVICE = "Chrome on"
 """The e2e browser's session name, derived from its User-Agent."""
+
+
+def wait_for_browser_event(
+    page: Page, ready: Callable[[], bool], description: str, *, seconds: float = 5
+) -> None:
+    """Pump Playwright callbacks until one has delivered the expected event."""
+    deadline = time.monotonic() + scaled(seconds)
+    while not ready():
+        assert time.monotonic() < deadline, f"Timed out: {description}"
+        page.wait_for_timeout(20)
 
 
 def log_in_with_pin(page: Page, url: str, pin: str) -> None:

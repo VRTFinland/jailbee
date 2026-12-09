@@ -13,7 +13,7 @@ from playwright.sync_api import Browser, Page, WebSocketRoute, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import START, container, repo_group, snapshot_of
-from tests_e2e.flows import log_in_with_pin, show_container_cards
+from tests_e2e.flows import log_in_with_pin, show_container_cards, wait_for_browser_event
 from tests_e2e.server import E2EServer
 
 
@@ -158,10 +158,7 @@ def test_status_long_press_survives_action_menus_arriving(
         log_in_with_pin(page, server.url, server.pin.current)
         chip = _card(page).get_by_role("img", name="stopped", exact=True)
         expect(chip).to_be_visible()
-        for _ in range(250):
-            if held:
-                break
-            page.wait_for_timeout(20)
+        wait_for_browser_event(page, lambda: bool(held), "action menus")
         assert held, "the action menus never arrived"
         box = chip.bounding_box()
         assert box

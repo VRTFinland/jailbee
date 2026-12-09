@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -13,7 +12,7 @@ from playwright.sync_api import Page, Route, WebSocketRoute, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import open_settings_overlay
+from tests_e2e.flows import open_settings_overlay, wait_for_browser_event
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions, wait_for_chat_ready
 from tests_e2e.test_session_reading import SESSION
@@ -144,10 +143,9 @@ def test_context_unknown_then_known_keeps_runner_position(
     )
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
     connections = intercept_socket(page)
-    deadline = time.monotonic() + 5
-    while not connections or "key" not in connections[-1][1]:
-        assert time.monotonic() < deadline, "subscription not received"
-        page.wait_for_timeout(50)
+    wait_for_browser_event(
+        page, lambda: bool(connections) and "key" in connections[-1][1], "subscription"
+    )
     strip = page.locator(".agent-composer .context-strip")
     expect(strip.get_by_label("Context usage unknown")).to_be_visible()
     expect(strip).to_contain_text("—")
@@ -194,10 +192,9 @@ def test_context_strip_sits_on_the_flush_full_width_bottom_panel(
     open_questions(page, make_server, tmp_path, monkeypatch)
     usage = {"context_tokens": 124000, "context_window": 200000, "context_level": "ok"}
     connections = intercept_socket(page, usage)
-    deadline = time.monotonic() + 5
-    while not connections or "key" not in connections[-1][1]:
-        assert time.monotonic() < deadline, "subscription not received"
-        page.wait_for_timeout(50)
+    wait_for_browser_event(
+        page, lambda: bool(connections) and "key" in connections[-1][1], "subscription"
+    )
     route, subscription = connections[-1]
     route.send(
         json.dumps(

@@ -17,6 +17,7 @@ from tests_e2e.flows import (
     open_settings,
     open_settings_overlay,
     show_container_cards,
+    wait_for_browser_event,
 )
 from tests_e2e.server import E2EServer
 
@@ -645,10 +646,7 @@ def test_repository_heading_keeps_its_height_when_action_menus_arrive(
     heading = page.locator(f'[data-repo="{repo}"] .repo-heading')
     expect(page.locator(f'[data-container="{repo}-1"]')).to_be_visible()
     page.wait_for_function("() => document.fonts.status === 'loaded'")
-    for _ in range(250):  # Playwright delivers socket messages only while it waits.
-        if held:
-            break
-        page.wait_for_timeout(20)
+    wait_for_browser_event(page, lambda: bool(held), "action menus")
     assert held, "the action menus never arrived"
     card = page.locator(f'[data-container="{repo}-1"]')
     before, card_before = heading.bounding_box(), card.bounding_box()

@@ -15,6 +15,7 @@ from tests_e2e.flows import (
     open_quick_settings,
     open_settings,
     pause_reader_follow,
+    wait_for_browser_event,
 )
 from tests_e2e.server import E2EServer
 
@@ -346,10 +347,7 @@ def test_out_of_date_banner_leaves_the_session_title_bar_visible(
     page.route_web_socket("**/api/ws", connect)
     page.reload()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
-    for _ in range(100):
-        if hellos:
-            break
-        page.wait_for_timeout(100)
+    wait_for_browser_event(page, lambda: bool(hellos), "socket hello", seconds=10)
     assert hellos == ["hello"]
     pause_reader_follow(page)
     page.evaluate("window.scrollTo(0, 3000)")
