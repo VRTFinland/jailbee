@@ -235,20 +235,12 @@ def menu_entries(menu: ActionMenuState, group: str | None = None) -> Sequence[Me
 
 
 def table_letter_target(menu: ActionMenuState, char: str) -> tuple[str | None, int] | None:
-    """Keep table accelerators stable when shared menus regroup their entries."""
+    """Resolve container letters at the root of the captured context tree."""
     if isinstance(menu, MenuState):
-        legacy = group_menu_actions(menu.actions, include_network=True, terminal_order=True)
-        item = next(
-            (item for item, key in zip(legacy, menu_hotkeys(legacy), strict=True) if key == char),
-            None,
-        )
-        if item is None:
-            return None
-        if isinstance(item, MenuGroup):
-            label = "Git & PR →" if item.label in {"Git →", "PR →"} else item.label
-            verb = None
-        else:
-            label, verb = item
+        for index, node in enumerate(menu_nodes(menu)):
+            if node.key == char and not node.reason:
+                return (node.label, 0) if node.children else (None, index)
+        return None
     else:
         entry = next((node for node in menu_nodes(menu) if node.key == char), None)
         if entry is None:

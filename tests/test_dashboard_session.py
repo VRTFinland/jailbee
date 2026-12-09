@@ -197,26 +197,42 @@ def test_a_dispatch_goes_through_the_terminal_hand_off(mocker, tmp_path):
     child.assert_called_once()
 
 
-@pytest.mark.parametrize(
-    ("letter", "state", "verb", "path"),
-    [
-        ("s", "Stopped", "start", "Lifecycle →"),
-        ("f", "Running", "fork", "Lifecycle →"),
-        ("R", "Running", "rename", "Lifecycle →"),
-        ("c", "Running", "credential-group", "Agent →"),
-        ("i", "Running", "container-agent", "Agent →"),
-    ],
-)
-def test_table_accelerators_follow_regrouped_leaves(mocker, tmp_path, letter, state, verb, path):
+@pytest.mark.parametrize("state", ["Running", "Stopped"])
+def test_table_letters_match_root_menu(mocker, tmp_path, state):
     group = dmodel.RepoGroup("alpha", str(tmp_path), None, [ci("alpha-one", "alpha", state=state)])
     session, _ = bare_session(mocker, [group])
     session.handle_key("down")
-    assert session.open_menu_for_letter(letter)
-    menu = session.overlay
-    assert isinstance(menu, MenuState)
-    assert menu.start_group == path
-    assert tmenu.menu_nodes(menu, path)[menu.start_index].verb == verb
-    assert menu.direct
+    session.handle_key("enter")
+    root = session.overlay
+    assert isinstance(root, MenuState)
+    nodes = tmenu.menu_nodes(root)
+    for char in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ":
+        node = next((node for node in nodes if node.key == char), None)
+        session.close_overlay()
+        opened = session.open_menu_for_letter(char)
+        assert opened == (node is not None and not node.reason), char
+        if opened:
+            menu = session.overlay
+            assert isinstance(menu, MenuState)
+            if node.children:
+                assert menu.start_group == node.label
+                assert menu.start_index == 0
+            else:
+                assert menu.start_group is None
+                assert tmenu.menu_nodes(menu)[menu.start_index] == node
+            assert menu.direct
+
+
+def test_table_i_opens_agent_submenu_without_dispatch(mocker, tmp_path):
+    group = dmodel.RepoGroup("alpha", str(tmp_path), None, [ci("alpha-one", "alpha")])
+    session, terminal = bare_session(mocker, [group])
+    run = mocker.spy(session, "run_dashboard_command")
+    session.handle_key("down")
+    assert session.open_menu_for_letter("i")
+    assert isinstance(session.overlay, MenuState)
+    assert session.overlay.start_group == "Agent →"
+    run.assert_not_called()
+    assert not terminal.handed
 
 
 def test_table_accelerator_does_not_open_a_disabled_leaf(mocker, tmp_path):
