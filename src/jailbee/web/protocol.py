@@ -118,7 +118,8 @@ from jailbee.state_service.protocol import UserNotification
 # 66 makes browser Destroy confirmation precede the forced command.
 # 67 (#246) adds per-column display modes and resource field metadata; the web
 # front page keeps every enabled column, even when its values are empty.
-PROTOCOL_VERSION = 67
+# 68 (#248) adds runner selection to the live session restart request.
+PROTOCOL_VERSION = 68
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -305,6 +306,7 @@ class RestartAgentSession(_Message):
     """Restart one live session through the shared action runner; CLI confirms."""
 
     type: Literal["restart_agent_session"] = "restart_agent_session"
+    choose: bool = False
     request_id: str = Field(min_length=1, max_length=128)
     container: str = Field(min_length=1, max_length=128)
     session_id: str = Field(min_length=1, max_length=128)

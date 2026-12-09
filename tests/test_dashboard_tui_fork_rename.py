@@ -205,7 +205,7 @@ def test_a_failed_attended_fork_is_noticed_as_a_fork(mocker, tmp_path):
     assert entry.status == 3
 
 
-@pytest.mark.parametrize("opener", [[], ["enter", "l"]], ids=["table", "menu"])
+@pytest.mark.parametrize("opener", [["l"], ["enter", "l"]], ids=["table", "menu"])
 @pytest.mark.parametrize(("key", "purpose"), [("f", "container-fork"), ("R", "container-rename")])
 def test_prompt_titles_name_the_short_container_name(mocker, tmp_path, key, purpose, opener):
     group, _ = _target(tmp_path)

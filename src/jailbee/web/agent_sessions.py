@@ -195,6 +195,8 @@ def restart_agent_session(
     try:
         argv = close_argv(message.container, message.session_id)
         argv[1] = "restart"
+        if message.choose:
+            argv.append("--choose")
         found = _target(actions.ctx, message.container)
         if found is None:
             raise ValueError("Container unavailable, stopped or outside repository scope")

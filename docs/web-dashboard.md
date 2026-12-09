@@ -69,6 +69,11 @@ URLs in inline or fenced code remain text; path-like inline code can open
 container files. Disallowed schemes such as `javascript:` and `data:` never
 become clickable links.
 
+`Edit`, `MultiEdit` and `Write` open inline as diffs, with a link to the
+edited file when the session is attributed to a container. Collapse an edit
+back to its file path and added/removed counts. Long diffs show their first 40
+lines until you choose **Show all N lines**. Other tool calls start collapsed.
+
 The container session list defaults to **Live only**. The visible
 switch changes to **All sessions** for this visit, revealing earlier sessions
 (and the container's history search and pager). With no live sessions, **Show all
@@ -81,7 +86,12 @@ a session on its own, however many are live.
 killed and the agent ends, while the transcript stays readable. It is a dedicated
 request like New session, checked against `remote.web`; the menu offers it only
 for a live session and while commands are enabled. The session breadcrumb popup offers: **Restart session**,
-**Close session…**, **Jump to…**, **Jump to end**, **More sessions**. Container-level Restart uses the same restart path. The
+**Restart as…**, **Close session…**, **Jump to…**, **Jump to end**, **More sessions**.
+**Restart as…** opens the command dialog to choose the runner, its LiteLLM
+profile if applicable, model tier and whether to resume (preselected) or start
+fresh. Both restart actions keep the same pane. A fresh restart opens the new
+transcript; resuming stays in the same conversation. The container menu offers
+both restart actions under **Agent**. The
 breadcrumb also offers **New session** with the container’s default agent and
 **New session with** entries for its other agents. A successful start opens the
 new session; a refusal is shown without leaving the current one.
@@ -500,7 +510,7 @@ permitted action. The card, container page and transcript reader use one context
 menu tree from the shared dashboard core. Ordinary card menus omit ancestors;
 title-bar menus and compact-card nested menus retain **Repository** and **Global**
 below a separator. A reader has a separate **Session** menu for its recent sessions,
-Jump to, Jump to end, Restart session and Close session; it has no ancestors. Restart (`X`) always confirms,
+Jump to, Jump to end, Restart session, Restart as… and Close session; it has no ancestors. Restart (`X`) always confirms,
 starts a fresh Claude conversation with the recorded runner and recoverable model,
 and opens that specific new session once it is live, unless the user has left the
 source view. Container-level Restart targets the current session when the reader

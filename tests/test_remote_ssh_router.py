@@ -2070,6 +2070,16 @@ def test_agent_restart_is_container_scoped_and_allowlisted():
 
 
 @pytest.mark.parametrize("transport", ["ssh", "web"])
+def test_remote_agent_restart_must_still_confirm(transport):
+    with pytest.raises(RouteError, match="--yes"):
+        policy_allows(
+            ["agent", "restart", "alpha-one", "--choose", "--yes"],
+            FULL,
+            unlocks=RemoteUnlocks(transport=transport),
+        )
+
+
+@pytest.mark.parametrize("transport", ["ssh", "web"])
 @pytest.mark.parametrize("restrict_host", [False, True])
 def test_repo_remove_remote_unlock_and_safety_flags(transport, restrict_host):
     from jailbee.config.models_remote import RemotePolicy

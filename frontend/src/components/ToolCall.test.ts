@@ -6,7 +6,7 @@ import {ref} from "vue"
 import type {EntryDetails} from "../composables/useEntryDetails"
 
 /** Details that answer the call's input at once, recording what was asked. */
-function fakeDetails(fail = false): EntryDetails & {asked: string[]} {
+function fakeDetails(fail = false, html = '<div class="highlight"><pre>{"command": "pytest"}</pre></div>'): EntryDetails & {asked: string[]} {
     const content = ref<Record<string, string>>({})
     const failed = ref<Record<string, boolean>>({})
     const asked: string[] = []
@@ -15,7 +15,7 @@ function fakeDetails(fail = false): EntryDetails & {asked: string[]} {
         async load(id: string) {
             asked.push(id)
             if (fail) failed.value[id] = true
-            else content.value[id] = '<div class="highlight"><pre>{"command": "pytest"}</pre></div>'
+            else content.value[id] = html
         },
     }
 }
@@ -75,6 +75,121 @@ describe("ToolCall", () => {
         expect(toggle.find("svg[aria-hidden='true']").exists()).toBe(true)
         expect(wrapper.find(".tool-input").exists()).toBe(false)
         expect(wrapper.text()).not.toContain("42 passed")
+    })
+
+    it.each(["Edit", "MultiEdit", "Write"])("opens a %s diff by default and can fold it", async name => {
+        const summary = "✎ /work/src/app.py +1 −0"
+        const details = fakeDetails(false, '<pre class="tool-diff"><span class="ui-output-heading">/work/src/app.py</span>\n<span class="ui-output-added">+new line</span></pre>')
+        const wrapper = mount(ToolCall, {props: {call: {...call, name, summary}, result, details}})
+        const toggle = wrapper.get("button.tool-summary")
+        expect(toggle.attributes("aria-expanded")).toBe("true")
+        await flushPromises()
+        expect(details.asked).toEqual([call.id])
+        expect(wrapper.get(".tool-diff").text()).toContain("+new line")
+
+        await toggle.trigger("click")
+        expect(toggle.attributes("aria-expanded")).toBe("false")
+        expect(toggle.text()).toContain(summary)
+        expect(wrapper.find(".tool-diff").exists()).toBe(false)
+        wrapper.unmount()
+    })
+
+    it("loads default-open edits only near the viewport and disconnects on unmount", async () => {
+        let notify!: IntersectionObserverCallback
+        const observe = vi.fn()
+        const disconnect = vi.fn()
+        vi.stubGlobal("IntersectionObserver", class {
+            constructor(callback: IntersectionObserverCallback) { notify = callback }
+            observe = observe
+            disconnect = disconnect
+        })
+        const details = fakeDetails()
+        const wrapper = mount(ToolCall, {props: {call: {...call, name: "Edit"}, result, details}})
+        await flushPromises()
+        expect(wrapper.get("button.tool-summary").attributes("aria-expanded")).toBe("true")
+        expect(details.asked).toEqual([])
+        expect(observe).toHaveBeenCalledOnce()
+        notify([{isIntersecting: true} as IntersectionObserverEntry], {} as IntersectionObserver)
+        await flushPromises()
+        expect(details.asked).toEqual([call.id])
+        wrapper.unmount()
+        expect(disconnect).toHaveBeenCalled()
+    })
+
+    it("defers hundreds of edits, loads visible calls, and opens an offscreen call immediately", async () => {
+        const callbacks: IntersectionObserverCallback[] = []
+        vi.stubGlobal("IntersectionObserver", class {
+            constructor(callback: IntersectionObserverCallback) { callbacks.push(callback) }
+            observe() {}
+            disconnect() {}
+        })
+        const details = fakeDetails()
+        const wrappers = Array.from({length: 200}, (_, i) => mount(ToolCall, {props: {call: {...call, id: `edit-${i}`, name: "Edit"}, result, details}}))
+        await flushPromises()
+        expect(details.asked).toEqual([])
+        callbacks[0]!([{isIntersecting: true} as IntersectionObserverEntry], {} as IntersectionObserver)
+        await flushPromises()
+        expect(details.asked).toEqual(["edit-0"])
+        const toggle = wrappers[199]!.get("button.tool-summary")
+        await toggle.trigger("click")
+        await toggle.trigger("click")
+        await flushPromises()
+        expect(details.asked).toEqual(["edit-0", "edit-199"])
+        wrappers.forEach(wrapper => wrapper.unmount())
+    })
+
+    it("defers cache reset offscreen and handles a reused component's new call", async () => {
+        let notify!: IntersectionObserverCallback
+        vi.stubGlobal("IntersectionObserver", class {
+            constructor(callback: IntersectionObserverCallback) { notify = callback }
+            observe() {}
+            disconnect() {}
+        })
+        const details = fakeDetails()
+        const wrapper = mount(ToolCall, {props: {call: {...call, name: "Edit"}, result, details}})
+        notify([{isIntersecting: true} as IntersectionObserverEntry], {} as IntersectionObserver)
+        await flushPromises()
+        notify([{isIntersecting: false} as IntersectionObserverEntry], {} as IntersectionObserver)
+        details.content.value = {}
+        await wrapper.setProps({call: {...call, id: "other", name: "Write"}})
+        await flushPromises()
+        expect(details.asked).toEqual([call.id])
+        notify([{isIntersecting: true} as IntersectionObserverEntry], {} as IntersectionObserver)
+        await flushPromises()
+        expect(details.asked).toEqual([call.id, "other"])
+        wrapper.unmount()
+    })
+
+    it("reloads an open edit after the transcript clears its detail cache", async () => {
+        const details = fakeDetails(false, '<pre class="tool-diff"><span class="ui-output-added">+new line</span></pre>')
+        const wrapper = mount(ToolCall, {props: {call: {...call, name: "Edit"}, result, details}})
+        await flushPromises()
+        details.content.value = {}
+        await flushPromises()
+        expect(details.asked).toEqual([call.id, call.id])
+        expect(wrapper.get(".tool-diff").text()).toBe("+new line")
+        wrapper.unmount()
+    })
+
+    it("shows exactly forty diff lines before revealing the remaining lines", async () => {
+        const lines = Array.from({length: 42}, (_, i) => `<span class="ui-output-added">+line ${i + 1}</span>`)
+        const html = `<pre class="tool-diff"><span class="ui-output-heading"><a href="#file">/work/src/app.py</a></span>\n${lines.join("\n")}</pre>`
+        const details = fakeDetails(false, html)
+        const wrapper = mount(ToolCall, {props: {call: {...call, name: "Write", summary: "✎ /work/src/app.py +42 −0"}, result, details}})
+        await flushPromises()
+        const diff = () => wrapper.get(".tool-diff")
+        expect(diff().get("a").attributes("href")).toBe("#file")
+        expect(diff().findAll(".ui-output-added")).toHaveLength(40)
+        expect(diff().text()).toContain("+line 40")
+        expect(diff().text()).not.toContain("+line 41")
+        const reveal = wrapper.findAll("button").find(button => button.text() === "Show all 42 lines")!
+        await reveal.trigger("click")
+        expect(diff().findAll(".ui-output-added")).toHaveLength(42)
+        expect(diff().text()).toContain("+line 42")
+        expect(reveal.attributes("aria-expanded")).toBe("true")
+        await reveal.trigger("click")
+        expect(diff().findAll(".ui-output-added")).toHaveLength(40)
+        wrapper.unmount()
     })
 
     it("is labelled with the description and shows the command beneath it", () => {

@@ -648,12 +648,12 @@ export class Dashboard {
      * Close the live session `sessionId` of `container` (`jailbee agent close`); resolves with the run's
      * entry or the refusal, as `openAgentSession`. The caller has asked the user first.
      */
-    restartAgentSession(container: string, sessionId: string): Promise<RunReply> {
+    restartAgentSession(container: string, sessionId: string, choose = false): Promise<RunReply> {
         return this.requestRun("agent-restart", "check the session and try again.", request_id => {
             this.restartRequests.set(request_id, {accepted: false})
             const run = this.restartRuns.get(this.restartKey(container, sessionId))
             if (run) run.requestId = request_id
-            return {type: "restart_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId}
+            return {type: "restart_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId, choose}
         }, undefined, {label: "Restart session", target: container, asks: true}, true)
     }
 
@@ -721,13 +721,13 @@ export class Dashboard {
         const menus = [...Object.values(this.state.actionMenus)]
         const item = menus.flatMap(flatMenuItems).find(entry => entry.id === item_id)
         return this.requestRun('action', 'check the action and try again.', request_id => {
-            if (item?.view === 'restart-session' && item.target) {
+            if ((item?.view === 'restart-session' || item?.view === 'restart-as') && item.target) {
                 this.restartRequests.set(request_id, {accepted: false})
                 const run = this.restartRuns.get(this.restartKey(item.target))
                 if (run) run.requestId = request_id
             }
             return {type: 'run_menu_item', v: PROTOCOL_VERSION, request_id, item_id}
-        }, () => {}, item ? {label: item.label, target: item.target ?? '', asks: !!item.asks_itself || item.view === 'restart-session'} : undefined, item?.view === 'restart-session')
+        }, () => {}, item ? {label: item.label, target: item.target ?? '', asks: !!item.asks_itself || (item.view === 'restart-session' || item.view === 'restart-as')} : undefined, (item?.view === 'restart-session' || item?.view === 'restart-as'))
     }
 
     runMenuItem(item_id: string): void {

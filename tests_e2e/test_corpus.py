@@ -16,8 +16,84 @@ from pathlib import Path
 
 from playwright.sync_api import Page, expect
 
+from jailbee.agent_status import AgentSummary
+from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
+
+
+def test_recorded_edit_opens_as_a_linked_diff(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    home = Path(__file__).resolve().parents[1] / "tests/fixtures/transcripts/claude-corpus"
+    session = "00000001-0000-4000-8000-000000000001"
+    server = make_server(agent_homes={"toy": [("claude", home)]}.get)
+    live = AgentSummary("claude", "busy", None, None, 1, session_ids=(session,))
+    server.push(snapshot_of(repo_group("toy", container("toy-main", "toy", agent_status=(live,)))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/repos/toy/sessions/claude/{session}")
+    toggle = page.get_by_role("button", name="✎ /work/toy/calc.py +1 \N{MINUS SIGN}1", exact=True)
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    edit = page.locator(".tool-call").filter(has=toggle)
+    expect(edit.get_by_role("link", name="/work/toy/calc.py", exact=True)).to_be_visible()
+    expect(edit.get_by_text("-    return a - b", exact=True)).to_be_visible()
+    expect(edit.get_by_text("+    return a + b", exact=True)).to_be_visible()
+    toggle.click()
+    expect(edit.get_by_text("+    return a + b", exact=True)).to_have_count(0)
+
+
+def test_reader_fetches_edit_details_as_they_come_into_view(
+    make_server: Callable[..., E2EServer], tmp_path: Path, page: Page
+) -> None:
+    page.set_viewport_size({"width": 1280, "height": 800})
+    session = "55555555-5555-4555-8555-555555555555"
+    home = tmp_path / "claude"
+    project = home / "projects" / "-work"
+    project.mkdir(parents=True)
+    with (project / f"{session}.jsonl").open("w") as stream:
+        for number in range(160):
+            record = {
+                "type": "assistant",
+                "sessionId": session,
+                "uuid": f"edit-{number}",
+                "cwd": "/work",
+                "message": {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": f"call-{number}",
+                            "name": "Write",
+                            "input": {
+                                "file_path": f"/work/{number}.txt",
+                                "content": f"text-{number}",
+                            },
+                        }
+                    ],
+                },
+            }
+            stream.write(json.dumps(record) + "\n")
+    server = make_server(agent_homes={"work": [("claude", home)]}.get)
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    requested: list[str] = []
+    page.on(
+        "request",
+        lambda request: requested.append(request.url) if "/entries/" in request.url else None,
+    )
+    page.goto(f"{server.url}/#/repos/work/sessions/claude/{session}")
+    diffs = page.locator(".tool-call")
+    expect(diffs).to_have_count(160)
+    expect(diffs.last.get_by_text("+text-159", exact=True)).to_be_visible()
+    assert len(requested) < 40, f"Opening the transcript requested {len(requested)} details"
+
+    distant = diffs.nth(80)
+    expect(
+        distant.get_by_role("button", name="✎ /work/80.txt +1 \N{MINUS SIGN}0")
+    ).to_have_attribute("aria-expanded", "true")
+    expect(distant.get_by_text("+text-80", exact=True)).to_have_count(0)
+    distant.scroll_into_view_if_needed()
+    expect(distant.get_by_text("+text-80", exact=True)).to_be_visible()
 
 
 def test_reader_loads_pasted_and_expanded_tool_images(

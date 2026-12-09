@@ -274,12 +274,14 @@ CONTAINER_AGENT = "container-agent"
 AGENT_WINDOW = "agent-window"
 AGENT_CLOSE = "agent-close"
 AGENT_RESTART = "agent-restart"
+AGENT_RESTART_AS = "agent-restart-as"
 CONTAINER_VERBS = frozenset(
     {
         CONTAINER_AGENT,
         AGENT_WINDOW,
         AGENT_CLOSE,
         AGENT_RESTART,
+        AGENT_RESTART_AS,
         AUTOSTART_RERUN,
         AUTOSTART_STATUS,
         AUTOSTART_CANCEL,
@@ -891,6 +893,7 @@ def container_extras(
         and allowed(agent_restart_argv(name))
     ):
         before.append(("Restart session…", AGENT_RESTART))
+        before.append(("Restart as…", AGENT_RESTART_AS))
     if container.state == "Running" and allowed(agent_close_argv(name)):
         before.append(("Close an agent session…", AGENT_CLOSE))
     return ContainerExtras(tuple(after_job), tuple(before))
@@ -955,6 +958,7 @@ def container_prompt_commands(
         add(AGENT_CLOSE, "Close an agent session…", agent_close_argv(name))
         if any(a.session_ids for a in container.agent_status):
             add(AGENT_RESTART, "Restart session", agent_restart_argv(name))
+            add(AGENT_RESTART_AS, "Restart as…", [*agent_restart_argv(name), "--choose"])
     # Keep this candidate even when refused, so the shared menu can show its reason.
     commands["credential-group"] = (
         "Credential group…",

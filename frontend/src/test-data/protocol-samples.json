@@ -1326,7 +1326,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 67
+  "v": 68
  },
  "action_state": {
   "entries": [
@@ -1352,7 +1352,7 @@
    }
   ],
   "type": "action_state",
-  "v": 67
+  "v": 68
  },
  "answers": {
   "content_blocks": {
@@ -1893,7 +1893,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 67,
+  "v": 68,
   "view": {
    "columns": [
     {
@@ -1901,8 +1901,16 @@
      "name": "name"
     },
     {
+     "header": "MODE",
+     "name": "mode"
+    },
+    {
      "header": "ST",
      "name": "state"
+    },
+    {
+     "header": "JOB",
+     "name": "job"
     },
     {
      "header": "LOOSE",
@@ -1951,6 +1959,10 @@
     {
      "header": "INBOX",
      "name": "inbox"
+    },
+    {
+     "header": "GROUP",
+     "name": "group"
     }
    ],
    "filters": {
@@ -2058,9 +2070,11 @@
        },
        "cells": [
         "one",
+        "cln",
         "▶",
         "",
         "",
+        "",
         "—",
         "—",
         "—",
@@ -2068,6 +2082,7 @@
         "—",
         "—",
         "—",
+        "",
         "",
         "",
         ""
@@ -4367,7 +4382,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 67,
+  "v": 68,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -4585,7 +4600,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 67
+  "v": 68
  },
  "transcript": {
   "agent": "claude",

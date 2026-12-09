@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 67
+export const PROTOCOL_VERSION = 68
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -94,11 +94,12 @@ export interface GetActionMenus {type: "get_action_menus"; v: number; context_co
 export interface RunMenuItem {type: "run_menu_item"; v: number; request_id: string; item_id: string}
 /** New session (no `session_id`) or Resume: `jailbee agent open` built and policy-checked by the server. */
 export interface OpenAgentSession {type: "open_agent_session"; v: number; request_id: string; container: string; agent?: string | null; session_id?: string | null}
-/** Close a live agent session: `jailbee agent close` built and policy-checked by the server; answered `action_started` or `action_rejected`. */
-export interface RestartAgentSession {type: "restart_agent_session"; v: number; request_id: string; container: string; session_id: string}
+/** Restart a live session, optionally asking for a runner and conversation mode. */
+export interface RestartAgentSession {type: "restart_agent_session"; v: number; request_id: string; container: string; session_id: string; choose?: boolean}
+/** Close a live session via the policy-checked command runner. */
 export interface CloseAgentSession {type: "close_agent_session"; v: number; request_id: string; container: string; session_id: string}
 /** `icon` is a stable icon key (see `components/ui/menu-icons.json`); unknown keys render without an icon. */
-export interface ActionMenuItem {id: string; label: string; short_title?: string; section: string; danger: boolean; asks_itself?: boolean; icon?: string; hotkey?: string; context?: 'container' | 'repository' | 'global' | 'session'; /** Explicit scope for a browser view, including repo:<prefix>. */ target?: string; /** The role of a container menu's background-job item (Job log, Clear failed job, Cancel autostart); absent on every other item. */ job_action?: 'log' | 'clear' | 'cancel'; disabled?: boolean; /** Why a disabled item is disabled (a remote-policy refusal). */ reason?: string; /** Report-style action: its live output opens in the log dialog when it starts. */ show_output?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions' | 'orchestration' | 'settings' | 'shortcuts' | 'lock' | 'session-history' | 'more-sessions' | 'jump' | 'jump-end' | 'close-session' | 'restart-session' | 'outbox' | 'mounts'}
+export interface ActionMenuItem {id: string; label: string; short_title?: string; section: string; danger: boolean; asks_itself?: boolean; icon?: string; hotkey?: string; context?: 'container' | 'repository' | 'global' | 'session'; /** Explicit scope for a browser view, including repo:<prefix>. */ target?: string; /** The role of a container menu's background-job item (Job log, Clear failed job, Cancel autostart); absent on every other item. */ job_action?: 'log' | 'clear' | 'cancel'; disabled?: boolean; /** Why a disabled item is disabled (a remote-policy refusal). */ reason?: string; /** Report-style action: its live output opens in the log dialog when it starts. */ show_output?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions' | 'orchestration' | 'settings' | 'shortcuts' | 'lock' | 'session-history' | 'more-sessions' | 'jump' | 'jump-end' | 'close-session' | 'restart-session' | 'restart-as' | 'outbox' | 'mounts'}
 /** A labelled group of leaves, drawn as a submenu; `icon` is an icon key. A container menu is the terminal
  * dashboard's tree (Git, PR, Lifecycle, Network, Snapshots, …) and names no section. `section` (repository
  * menus) places a group among that section's leaves, else it sits at the top level. */

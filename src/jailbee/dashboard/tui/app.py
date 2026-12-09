@@ -33,6 +33,7 @@ from jailbee.dashboard.tui import scrollbar
 from jailbee.dashboard.tui.frame import DashboardView
 from jailbee.dashboard.tui.keys import parse_key
 from jailbee.dashboard.tui.layout import FRAME_INSET_COLS
+from jailbee.dashboard.tui.menu_state import MenuState
 from jailbee.dashboard.tui.native import (
     AccountsBox,
     CommandBox,
@@ -609,8 +610,11 @@ class DashboardApp(App[int], inherit_bindings=False):
                 # A menu letter in the table is Enter plus that letter.
                 self._after(None)
                 await self.frame.settle_native()
-                if self.frame.native_box is not None:
-                    box = self.frame.native_box
+                box = self.frame.native_box
+                # A container group shortcut has already entered its submenu.
+                if box is not None and not (
+                    isinstance(box, MenuBox) and isinstance(box.menu, MenuState) and box.group
+                ):
                     key = events.Key("enter", None) if isinstance(box, MenuBox) else event
                     outcome = await box.handle_key(key)
                     if isinstance(outcome, Message):

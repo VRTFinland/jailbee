@@ -237,13 +237,104 @@ def close_session(cfg: Config, incus: Incus, container: str, session_id: str) ->
     return Outcome("closed", f"Closed session {session_id}")
 
 
+def restart_defaults(
+    cfg: Config, incus: Incus, container: str, session_id: str
+) -> tuple[str | None, str | None, str | None]:
+    """Read live metadata and the recorded launcher for picker defaults only."""
+    import inspect
+    import time
+
+    from jailbee import agent_snapshot
+    from jailbee.accounts.adapters.base import get_adapter
+    from jailbee.agent_resume import parse_snapshot, replay_argv
+
+    sessions = [s for s in live_sessions(cfg, incus, container) if s.session_id == session_id]
+    if len(sessions) != 1 or sessions[0].agent != "claude":
+        return None, None, None
+    session = sessions[0]
+    script = (
+        inspect.getsource(agent_snapshot)
+        + """
+home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+row = restart_entry(home, sys.argv[1], sys.argv[2], sys.argv[3])
+print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row else []}))
+"""
+    )
+    raw = incus.exec_capped(
+        container,
+        ["python3", "-c", script, str(session.pid), str(session.proc_start), session_id],
+        max_bytes=65536,
+        uid=cfg.container_user.uid,
+        timeout=15,
+    )
+    entries = parse_snapshot(raw)
+    argv = (
+        replay_argv(entries[0].launcher)
+        if len(entries) == 1 and entries[0].session_id == session_id
+        else []
+    )
+    profile = session.profile if session.profile != "claude" else None
+    launch_profile = None
+    launch_model = None
+    for i, arg in enumerate(argv[1:], 1):
+        if arg in ("-P", "--profile", "--model") and i + 1 < len(argv):
+            if arg == "--model":
+                launch_model = argv[i + 1]
+            else:
+                launch_profile = argv[i + 1]
+        elif arg.startswith("--profile="):
+            launch_profile = arg.partition("=")[2]
+        elif arg.startswith("-P") and len(arg) > 2:
+            launch_profile = arg[2:]
+        elif arg.startswith("--model="):
+            launch_model = arg.partition("=")[2]
+    profile = profile or launch_profile
+    runner = (
+        "claude-jb" if profile or (argv and argv[0].rsplit("/", 1)[-1] == "claude-jb") else "claude"
+    )
+    adapter = get_adapter(session.agent)
+    paths = adapter.locate_activity(adapter.config_home(cfg), session)
+    activity = adapter.read_activity(paths, now=time.time()) if paths else None
+
+    def tier_name(model: str | None) -> str | None:
+        if not model:
+            return None
+        base = model.removesuffix("[1m]")
+        if base in ("fable", "opus", "sonnet", "haiku"):
+            return base
+        return next(
+            (
+                tier
+                for tier in ("fable", "opus", "sonnet", "haiku")
+                if base.startswith(f"claude-{tier}-") or base.endswith(f".{tier}")
+            ),
+            None,
+        )
+
+    return (
+        runner,
+        profile,
+        tier_name(activity.model if activity else None) or tier_name(launch_model),
+    )
+
+
 @dataclass(frozen=True)
 class RestartOutcome(Outcome):
     session_id: str | None = None
 
 
-def restart_session(cfg: Config, incus: Incus, container: str, session_id: str) -> RestartOutcome:
-    """Close one identified live window, then replay its launch as a fresh session."""
+def restart_session(
+    cfg: Config,
+    incus: Incus,
+    container: str,
+    session_id: str,
+    *,
+    agent: str | None = None,
+    profile: str | None = None,
+    model: str | None = None,
+    resume: bool | None = None,
+) -> RestartOutcome:
+    """Replay a live launch in its pane, optionally changing runner or resuming."""
     import inspect
 
     from jailbee import agent_snapshot, tmux
@@ -286,9 +377,53 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
             )
         entry = entries[0]
         argv = replay_argv(entry.launcher)
+        # An explicitly selected runner with no tier uses that runner's default.
+        replace_model = agent is not None or model is not None
+        choosing = replace_model or profile is not None
+        if choosing:
+            if agent is None:
+                agent = (
+                    "claude-jb"
+                    if profile or (session.profile and session.profile != "claude")
+                    else argv[0].rsplit("/", 1)[-1]
+                )
+            if agent == "claude-jb" and profile is None:
+                profile = session.profile if session.profile != "claude" else None
+                if not profile:
+                    for i, arg in enumerate(argv[1:], 1):
+                        if arg in ("-P", "--profile") and i + 1 < len(argv):
+                            profile = argv[i + 1]
+                            break
+                        if arg.startswith("--profile="):
+                            profile = arg.split("=", 1)[1]
+                            break
+                        if arg.startswith("-P") and len(arg) > 2:
+                            profile = arg[2:]
+                            break
+            if agent not in ("claude", "claude-jb") or (agent == "claude-jb" and not profile):
+                return RestartOutcome(
+                    "unavailable_agent", "Selected agent or profile is unavailable"
+                )
+            cleaned = []
+            skip = False
+            for arg in argv[1:]:
+                if skip:
+                    skip = False
+                    continue
+                if arg in ("-P", "--profile") or (arg == "--model" and replace_model):
+                    skip = True
+                    continue
+                if arg.startswith(("--profile=", "-P")) or (
+                    arg.startswith("--model=") and replace_model
+                ):
+                    continue
+                cleaned.append(arg)
+            argv = [agent] + (["-P", profile] if agent == "claude-jb" and profile else []) + cleaned
+            if model:
+                argv += ["--model", model]
         # claude-jb may have resolved a default profile before execing Claude.
         # Pin that recorded profile, never today's container default.
-        if session.profile and session.profile != "claude":
+        if not choosing and session.profile and session.profile != "claude":
             argv[0] = "claude-jb"
             if not any(
                 a in {"-P", "--profile"} or a.startswith(("--profile=", "-P")) for a in argv[1:]
@@ -312,7 +447,7 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
         # Proxy response model IDs may be provider IDs, not usable proxy routes.
         if proxy and model and not model.startswith(("jb.", "jb-")):
             model = None
-        if model:
+        if model and not choosing:
             for i, arg in enumerate(argv):
                 if arg == "--model" and i + 1 < len(argv):
                     value_index, prefix, launch_model = i + 1, "", argv[i + 1]
@@ -341,8 +476,14 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
                 break
             else:
                 argv += ["--model", model]
-        new_id = str(uuid.uuid4())
-        argv += ["--session-id", new_id]
+        new_id = session_id if resume else str(uuid.uuid4())
+        if resume:
+            resume_args = adapter.resume_args(session_id)
+            if not resume_args:
+                return RestartOutcome("unsupported_agent", "Session cannot be resumed")
+            argv += shlex.split(resume_args)
+        else:
+            argv += ["--session-id", new_id]
         run = shlex.join(argv)
         if cfg.claude.enabled:
             run = with_settings(run)

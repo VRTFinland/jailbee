@@ -1056,14 +1056,18 @@ A `claude-jb` default is ignored (warning) while `litellm.enabled` is off. The 1
 
 `jailbee agent restart [NAME] [SESSION_ID]` closes a live Claude session and starts a
 fresh conversation with its recorded runner profile and recoverable model, without
-changing container defaults. Explicit launch model IDs stay verbatim when unchanged. Built-in aliases stay
+changing container defaults. Use `--choose` or supply `--agent`, `--profile`,
+`--model`, or `--resume`/`--fresh` to select a different runner and conversation;
+missing choices are prompted. Resume keeps the session ID; fresh creates a new one. Explicit launch model IDs stay verbatim when unchanged. Built-in aliases stay
 verbatim (including `[1m]`) when the first and latest observed response models match
 the alias's family; a model switch keeps the launch context suffix. A same-family
 switch before the first recorded response cannot be distinguished from the alias's
 initial resolution. If the bounded transcript prefix cannot establish
 the first model, restart pins the latest observed model instead. Plain Claude with
-no recorded model restarts with its default. It always confirms (default no), also through a
-dashboard prompt channel. Missing values use destructive pickers even for one candidate;
+no recorded model restarts with its default. It confirms by default, including
+through the dashboard prompt channel. Local scripts can supply all runner and
+conversation choices and `--yes`. Missing session and container values use
+destructive pickers even for one candidate;
 the session picker lists only live Claude sessions. The `X` action is under Agent and
 in the web session menu; closed sessions do not offer it. The web opens the exact new
 session reported by the successful command only if the user has not left the source

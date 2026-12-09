@@ -92,7 +92,7 @@ function decorateSessionEntries(entries: import('./ui/menuTree').MenuEntry[]): i
             return [{...entry, items: children}]
         }
         const item = selectableItems.value.find(item => item.id === entry.value)
-        if ((item?.view === 'close-session' || item?.view === 'restart-session' && item.context === 'session') && !closable.value) return []
+        if ((item?.view === 'close-session' || (item?.view === 'restart-session' || item?.view === 'restart-as') && item.context === 'session') && !closable.value) return []
         if (item?.view === 'jump-end') {
             return [{...entry, label: props.followCount ? `Jump to end, ${countLabel.value}` : 'Jump to end'}]
         }
@@ -140,14 +140,14 @@ function selectContext(value: string, origin?: HTMLElement) {
     if (!item || item.disabled) { if (dashboard) dashboard.reportActionNotice(item?.reason || 'This action is unavailable.'); return }
     if (item.view === 'more-sessions') { void enter('sessions', 'More sessions', origin); return }
     if (item.view === 'jump') { void enter('jump', 'Jump to', origin); return }
-    if (item.view === 'restart-session') {
+    if (item.view === 'restart-session' || item.view === 'restart-as') {
         const target = closable.value
         if (!target) {
             if (dashboard) dashboard.reportActionNotice('The session is unavailable; refresh and try again.')
             return
         }
         void close(false)
-        void restart({sessionId: target!.id})
+        void restart({sessionId: target!.id, choose: item.view === 'restart-as'})
         return
     }
     if (item.view === 'close-session') { closeNotice.value = null; void enter('close', 'Close session', origin); return }

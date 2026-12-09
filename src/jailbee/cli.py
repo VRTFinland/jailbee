@@ -12310,8 +12310,25 @@ def agent_restart_cmd(
         str | None, typer.Argument(help="Live session ID; asked for when omitted.")
     ] = None,
     config: ConfigOption = None,
+    agent: Annotated[
+        str | None, typer.Option("--agent", help="Runner: claude or claude-jb.")
+    ] = None,
+    profile: Annotated[
+        str | None, typer.Option("--profile", help="LiteLLM profile for claude-jb.")
+    ] = None,
+    model: Annotated[str | None, typer.Option("--model", help="Model tier for the runner.")] = None,
+    resume: Annotated[
+        bool | None,
+        typer.Option("--resume/--fresh", help="Resume the conversation or start fresh."),
+    ] = None,
+    choose: Annotated[
+        bool, typer.Option("--choose", help="Ask for runner and conversation choices.")
+    ] = False,
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Confirm a restart with runner options.")
+    ] = False,
 ) -> None:
-    """Close a live session and start a fresh one with its runner and model. Always confirms."""
+    """Restart a live session, optionally choosing its runner and conversation."""
     import json
 
     from jailbee import agent_input, prompting
@@ -12336,27 +12353,61 @@ def agent_restart_cmd(
             empty_reason="no live Claude session",
             alternative="the session argument",
         )
-    if not prompting.ask_confirm(
-        f"Restart session {session} in {full}? The agent ends; a fresh conversation starts.",
+    as_mode = choose or any(value is not None for value in (agent, profile, model, resume))
+    if yes and not as_mode:
+        error("--yes requires runner or conversation options")
+        raise typer.Exit(2)
+    if as_mode:
+        from jailbee.agent_restart_choice import select_runner
+
+        current: tuple[str | None, str | None, str | None] = (None, None, None)
+        if agent is None or model is None or (agent == "claude-jb" and profile is None):
+            try:
+                current = agent_input.restart_defaults(cfg, incus, full, session)
+            except (agent_input.ContainerNotRunningError, IncusError):
+                pass
+        agent, profile, model, resume = select_runner(
+            cfg, incus, _load_global(), agent, profile, model, resume, current=current
+        )
+    if not yes and not prompting.ask_confirm(
+        f"Restart session {session} in {full}? The agent ends; "
+        + ("the conversation resumes." if resume else "a fresh conversation starts."),
         default=False,
         destructive=True,
     ):
         info("Not restarted")
         raise typer.Exit(1)
-    result = agent_input.restart_session(cfg, incus, full, session)
+    if as_mode:
+        result = agent_input.restart_session(
+            cfg, incus, full, session, agent=agent, profile=profile, model=model, resume=resume
+        )
+    else:
+        result = agent_input.restart_session(cfg, incus, full, session)
     if result.code == "restarted":
         success(result.message)
         # A standalone JSON result lets dashboards follow this exact launch,
         # not whichever unrelated session happens to appear next.
         typer.echo(
             json.dumps(
-                {"jailbee_agent_restart": {"container": full, "session_id": result.session_id}}
+                {
+                    "jailbee_agent_restart": {
+                        "container": full,
+                        "session_id": result.session_id,
+                        "agent": agent if as_mode else None,
+                    }
+                }
             )
         )
         return
     error(result.message)
     raise typer.Exit(
-        {"container_not_running": 3, "no_live_session": 4, "no_pane": 6}.get(result.code, 9)
+        {
+            "container_not_running": 3,
+            "no_live_session": 4,
+            "unsupported_agent": 5,
+            "unavailable_agent": 5,
+            "no_pane": 6,
+        }.get(result.code, 9)
     )
 
 

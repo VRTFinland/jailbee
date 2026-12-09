@@ -95,7 +95,7 @@ export function useAgentSessionStart(container: () => string) {
         finish("The session has not appeared yet; it is listed here once the agent starts.")
     }
 
-    async function restart(options: {sessionId?: string; menuId?: string}) {
+    async function restart(options: {sessionId?: string; menuId?: string; choose?: boolean}) {
         if (!dashboard) return
         if (!options.sessionId && !options.menuId) { report('The session is unavailable; refresh and try again.'); return }
         const name = container()
@@ -119,7 +119,9 @@ export function useAgentSessionStart(container: () => string) {
         })
         try {
             const reply = options.sessionId
-                ? await dashboard.restartAgentSession(name, options.sessionId)
+                ? options.choose
+                    ? await dashboard.restartAgentSession(name, options.sessionId, true)
+                    : await dashboard.restartAgentSession(name, options.sessionId)
                 : await dashboard.runMenuItemTracked(options.menuId!)
             if (current !== generation) return
             if ("reason" in reply) { followingRestart = false; starting.value = false; if (!reply.cancelled) report(reply.reason); return }
@@ -165,7 +167,7 @@ export function useAgentSessionStart(container: () => string) {
                         while (Date.now() < deadline) {
                             try {
                                 const list = await sessionsOf(name)
-                                const exact = list.sessions.find(s => s.live && s.session_id === result.session_id)
+                                const exact = list.sessions.find(s => s.live && s.session_id === result.session_id && (!result.agent || s.agent === (result.agent === 'claude-jb' ? 'claude' : result.agent)))
                                 if (exact) {
                                     followingRestart = false
                                     if (stayedInView) {

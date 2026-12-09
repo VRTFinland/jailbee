@@ -198,6 +198,81 @@ def test_snapshot_restart_reads_recorded_launcher_with_process_identity(tmp_path
     assert restart_entry(tmp_path, "42", "123", SID, proc=proc)["launcher"] == row["launcher"]
 
 
+def test_restart_cli_passes_explicit_overrides(mocker):
+    mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
+    mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
+    mocker.patch.object(cli, "_load_global", return_value=Mock())
+    mocker.patch("jailbee.agent_default.catalog", return_value={"claude": ("opus",)})
+    mocker.patch("jailbee.agent_default.problems", return_value=[])
+    mocker.patch.object(prompting, "is_interactive", return_value=True)
+    mocker.patch.object(prompting, "_confirm", return_value=True)
+    restarted = mocker.patch.object(
+        agent_input,
+        "restart_session",
+        return_value=agent_input.RestartOutcome("restarted", "ok", SID),
+    )
+    result = CliRunner().invoke(
+        cli.app,
+        ["agent", "restart", "box", SID, "--agent", "claude", "--model", "opus", "--resume"],
+    )
+    assert result.exit_code == 0, result.output
+    assert restarted.call_args.kwargs == {
+        "agent": "claude",
+        "profile": None,
+        "model": "opus",
+        "resume": True,
+    }
+
+
+def test_restart_choose_prompts_and_defaults_to_resume(mocker):
+    mocker.patch.object(agent_input, "restart_defaults", return_value=(None, None, None))
+    mocker.patch("jailbee.agent_default.problems", return_value=[])
+    mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
+    mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
+    mocker.patch.object(cli, "_load_global", return_value=Mock())
+    mocker.patch("jailbee.agent_default.catalog", return_value={"claude": ("opus",)})
+    mocker.patch.object(prompting, "is_interactive", return_value=True)
+    picker = mocker.patch.object(
+        prompting, "_select", side_effect=lambda noun, options, **kw: kw["default"]
+    )
+    mocker.patch.object(prompting, "_confirm", return_value=True)
+    restarted = mocker.patch.object(
+        agent_input,
+        "restart_session",
+        return_value=agent_input.RestartOutcome("restarted", "ok", SID),
+    )
+    result = CliRunner().invoke(cli.app, ["agent", "restart", "box", SID, "--choose"])
+    assert result.exit_code == 0, result.output
+    assert picker.call_count == 3
+    assert picker.call_args.kwargs["default"] == "resume"
+    assert restarted.call_args.kwargs["resume"] is True
+
+
+def test_restart_unavailable_proxy_refused_before_restart(mocker):
+    mocker.patch.object(agent_input, "restart_defaults", return_value=(None, None, None))
+    mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
+    mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
+    mocker.patch.object(cli, "_load_global", return_value=Mock())
+    mocker.patch("jailbee.agent_default.catalog", return_value={"claude": ("opus",)})
+    restarted = mocker.patch.object(agent_input, "restart_session")
+    result = CliRunner().invoke(cli.app, ["agent", "restart", "box", SID, "--agent", "claude-jb"])
+    assert result.exit_code == 5
+    assert "unavailable" in result.output
+    restarted.assert_not_called()
+
+
+def test_restart_choose_requires_agent_noninteractive(mocker):
+    mocker.patch.object(agent_input, "restart_defaults", return_value=(None, None, None))
+    mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
+    mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
+    mocker.patch.object(cli, "_load_global", return_value=Mock())
+    mocker.patch("jailbee.agent_default.catalog", return_value={"claude": ("opus",)})
+    mocker.patch.object(prompting, "is_interactive", return_value=False)
+    result = CliRunner().invoke(cli.app, ["agent", "restart", "box", SID, "--choose"])
+    assert result.exit_code == 2
+    assert "agent" in result.output and "claude" in result.output
+
+
 def test_named_restart_decline_never_mutates(mocker):
     mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
     mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
@@ -274,7 +349,16 @@ def test_restart_picker_excludes_other_agents(mocker):
 
 
 def _restart_case(
-    mocker, launcher, model, *, first_model=None, agent="claude", profile=None, changed=None
+    mocker,
+    launcher,
+    model,
+    *,
+    first_model=None,
+    agent="claude",
+    profile=None,
+    changed=None,
+    overrides=None,
+    via_cli=False,
 ):
     from dataclasses import replace
 
@@ -319,8 +403,91 @@ def _restart_case(
     mocker.patch("jailbee.orchestration.labels.child_env", return_value={})
     mocker.patch("jailbee.orchestration.labels.orchestrator_env", return_value={})
     opened = mocker.patch("jailbee.tmux.respawn_pane")
-    result = agent_input.restart_session(cfg, incus, "box", SID)
+    if via_cli:
+        mocker.patch.object(cli, "_load_or_exit", return_value=cfg)
+        mocker.patch.object(cli, "_resolve_existing", return_value=(incus, "box"))
+        mocker.patch.object(cli, "_load_global", return_value=Mock())
+        mocker.patch("jailbee.agent_default.catalog", return_value={"claude": ("opus",)})
+        mocker.patch("jailbee.agent_default.problems", return_value=[])
+        mocker.patch.object(prompting, "is_interactive", return_value=False)
+        result = CliRunner().invoke(
+            cli.app,
+            [
+                "agent",
+                "restart",
+                "box",
+                SID,
+                "--agent",
+                "claude",
+                "--model",
+                "opus",
+                "--resume",
+                "--yes",
+            ],
+        )
+    else:
+        result = agent_input.restart_session(cfg, incus, "box", SID, **(overrides or {}))
     return result, incus, opened
+
+
+def test_restart_proxy_refuses_an_unrecoverable_profile(mocker):
+    result, _, opened = _restart_case(mocker, ["claude"], None, overrides={"agent": "claude-jb"})
+    assert result.code == "unavailable_agent"
+    opened.assert_not_called()
+
+
+def test_restart_refuses_when_the_adapter_cannot_resume(mocker):
+    from jailbee.accounts.adapters.base import get_adapter
+
+    class WithoutResume(type(get_adapter("claude"))):
+        def resume_args(self, session_id):
+            return None
+
+    mocker.patch("jailbee.accounts.adapters.base.get_adapter", return_value=WithoutResume())
+    result, _, opened = _restart_case(mocker, ["claude"], None, overrides={"resume": True})
+    assert result.code == "unsupported_agent"
+    opened.assert_not_called()
+
+
+def test_restart_overrides_runner_and_resumes(mocker):
+    result, _, opened = _restart_case(
+        mocker,
+        ["claude", "--model", "sonnet"],
+        None,
+        overrides={"agent": "claude-jb", "profile": "work", "model": "opus", "resume": True},
+    )
+    assert result.session_id == SID
+    run = opened.call_args.args[3]
+    assert "claude-jb -P work --model opus" in run
+    assert f"--resume {SID}" in run
+    assert "--session-id" not in run
+
+
+def test_restart_as_uses_selected_runner_default_model(mocker):
+    result, _, opened = _restart_case(
+        mocker,
+        ["claude-jb", "-P", "old", "--model", "jb.old.opus"],
+        None,
+        overrides={"agent": "claude", "model": None, "resume": True},
+    )
+    assert result.code == "restarted"
+    run = opened.call_args.args[3]
+    assert f"claude --resume {SID}" in run
+    assert "--model" not in run
+
+
+def test_restart_overrides_fresh_session(mocker):
+    result, _, opened = _restart_case(
+        mocker,
+        ["claude-jb", "-P", "old", "--model", "sonnet"],
+        None,
+        overrides={"agent": "claude", "model": "opus", "resume": False},
+    )
+    assert result.session_id != SID
+    run = opened.call_args.args[3]
+    assert "claude --model opus" in run
+    assert f"--session-id {result.session_id}" in run
+    assert "--resume" not in run and "-P old" not in run
 
 
 @pytest.mark.parametrize(
@@ -422,3 +589,50 @@ def test_restart_unknown_baseline_uses_latest(mocker):
     result, _, opened = _restart_case(mocker, ["claude", "--model", "opus[1m]"], "claude-opus-4-5")
     assert result.code == "restarted"
     assert "claude-opus-4-5[1m]" in opened.call_args.args[3]
+
+
+def test_restart_partial_model_override(mocker):
+    result, _, opened = _restart_case(
+        mocker,
+        ["claude", "--model", "sonnet"],
+        None,
+        overrides={"model": "opus"},
+    )
+    assert result.code == "restarted"
+    assert "--model opus" in opened.call_args.args[3]
+    assert "--model sonnet" not in opened.call_args.args[3]
+
+
+def test_restart_rejects_runner_problems_before_respawn(mocker):
+    mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
+    mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
+    mocker.patch.object(cli, "_load_global", return_value=Mock())
+    mocker.patch("jailbee.agent_default.catalog", return_value={"claude": ("opus",)})
+    mocker.patch("jailbee.agent_default.problems", return_value=["runner unavailable"])
+    restarted = mocker.patch.object(agent_input, "restart_session")
+    result = CliRunner().invoke(
+        cli.app,
+        ["agent", "restart", "box", SID, "--agent", "claude", "--model", "opus", "--resume"],
+    )
+    assert result.exit_code == 5
+    assert "runner unavailable" in result.output
+    restarted.assert_not_called()
+
+
+def test_restart_partial_profile_override(mocker):
+    result, _, opened = _restart_case(
+        mocker,
+        ["claude-jb", "-P", "old", "--model", "sonnet"],
+        None,
+        profile="old",
+        overrides={"profile": "new"},
+    )
+    assert result.code == "restarted"
+    assert "claude-jb -P new" in opened.call_args.args[3]
+
+
+def test_restart_cli_respawns_selected_runner(mocker):
+    result, _, opened = _restart_case(mocker, ["claude", "--model", "sonnet"], None, via_cli=True)
+    assert result.exit_code == 0, result.output
+    assert "--model opus" in opened.call_args.args[3]
+    assert f"--resume {SID}" in opened.call_args.args[3]

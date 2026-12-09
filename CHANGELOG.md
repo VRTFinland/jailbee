@@ -10,6 +10,12 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Session restart and review ([#248](https://github.com/VRTFinland/jailbee/issues/248)):
+  **Restart as…** in both dashboards and runner options on `jailbee agent restart`
+  change the agent, profile or model tier in the existing pane, with a choice
+  to continue the conversation or start fresh. Web transcripts show edit
+  diffs by default, with a 40-line preview for long changes.
+
 - The web session strip shows account quota, cache idle minutes and agent activity
   in place of the title-bar status pill. The session breadcrumb can start and
   open another session, desktop command questions can maximize, and two-space
@@ -1094,6 +1100,12 @@ before editing `## Unreleased`.
   containers pick up the preamble in their next agent session.
 
 ### Changed
+
+- Terminal dashboard table shortcuts follow the container's root menu
+  ([#248](https://github.com/VRTFinland/jailbee/issues/248)). `i` opens **Agent**.
+  The old direct table shortcuts `s` (Start), `f` (Fork), `R` (Rename) and `c`
+  (Credential group) no longer run those actions from a row. Open **Lifecycle**
+  with `l` for Start, Fork or Rename, or **Agent** for Credential group.
 
 - Dashboard actions: choose the base branch when creating a container in the
   browser; destroy a container even while it is being created; see the elapsed

@@ -25,6 +25,8 @@ const status = (state: LockStatus['state']): LockStatus => ({state, idle_seconds
 
 beforeEach(() => { reloadSettings(); sessionLock.reset() })
 afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
     mounted.splice(0).forEach(wrapper => wrapper.unmount())
     document.body.innerHTML = ''
     sessionLock.reset()
