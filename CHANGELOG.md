@@ -48,8 +48,12 @@ before editing `## Unreleased`.
   orchestration trees, configurable columns and a container details pane.
   Narrow screens and the e-ink profile still default to cards. The layouts
   share filters, selection and actions; the device remembers the chosen layout.
-  The table keeps headers visible, shares badges and session pills with cards,
-  and provides cell shortcuts, row warnings and an optional Context column.
+  The table keeps headers visible and provides cell shortcuts, row warnings and
+  an optional Context column. Enabled columns stay visible through horizontal
+  scrolling, with Name pinned. State and conflicts use icons, AI sessions use
+  dots, and row actions are always visible. Each header menu can sort or hide
+  its column, open the chooser, or change how a resource value is displayed
+  ([#246](https://github.com/VRTFinland/jailbee/issues/246)).
   Its context menu opens at the pointer, and the details toggle floats above
   the list controls ([#240](https://github.com/VRTFinland/jailbee/issues/240)).
   The list fills the viewport without scrolling the page; its details pane

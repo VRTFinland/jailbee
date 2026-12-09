@@ -51,6 +51,9 @@ _COLUMN_SET_MIGRATIONS: tuple[tuple[int, str, tuple[str, ...]], ...] = (
     (4, "behind_count", ()),
 )
 COLUMNS_VERSION = 4
+
+# Intersect with the current field specs when advertising these capabilities.
+RESOURCE_DISPLAY_COLUMNS = frozenset({"cpu", "mem", "mem_used", "mem_pct", "context"})
 """The newest version in `_COLUMN_SET_MIGRATIONS`; a seeded view starts here."""
 
 
@@ -157,7 +160,11 @@ def seed_view_state(
         )
     seed_columns = default_columns()
     if frontend == "web":
-        seed_columns = tuple(n for n in seed_columns if n not in {"base", "role", "children"})
+        seed_columns = tuple(
+            name
+            for name in seed_columns
+            if name not in {"base", "role", "children", "mode", "job", "group", "issues"}
+        )
     seeded = replace(state, columns=seed_columns, columns_version=COLUMNS_VERSION)
     save_view_state(engine, frontend, seeded)
     return seeded
@@ -243,8 +250,10 @@ def visible_fields(
     now: datetime,
     all_containers: list[ContainerInfo],
     enabled: Sequence[str] | None = None,
+    *,
+    apply_conditions: bool = True,
 ) -> list[FieldSpecCI]:
-    return _select_visible_fields(now, all_containers, enabled, apply_conditions=True)
+    return _select_visible_fields(now, all_containers, enabled, apply_conditions=apply_conditions)
 
 
 def _dashboard_cell_for(spec: FieldSpecCI, now: datetime) -> Callable[[ContainerInfo], str]:

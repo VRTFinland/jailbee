@@ -40,9 +40,9 @@ describe('ListCell', () => {
         wrapper.unmount()
     })
 
-    it('shows session state and activity age in the dense pill tooltip', () => {
+    it('shows session state and activity age in the dot tooltip', () => {
         const wrapper = cell('agent_compact', '◆30s')
-        expect(wrapper.get('[data-state="waiting"]').attributes('title')).toBe('claude: waiting for you, 30s')
+        expect(wrapper.get('[role="img"]').attributes('title')).toContain('claude: waiting for you, 30s')
         wrapper.unmount()
     })
 
@@ -65,7 +65,8 @@ describe('ListCell', () => {
         const wrapper = cell('conflict', 'ok')
         expect(wrapper.text()).toBe('')
         return wrapper.setProps({text: 'conflict'}).then(() => {
-            expect(wrapper.get('[data-merge-warning]').text()).toBe('conflict')
+            expect(wrapper.get('[role="img"][aria-label="conflict"]').attributes('title')).toBe('conflict')
+            expect(wrapper.text()).toBe('')
             wrapper.unmount()
         })
     })

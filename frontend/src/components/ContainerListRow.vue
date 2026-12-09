@@ -2,15 +2,14 @@
 import {computed} from 'vue'
 import {busyContainer, useDashboard} from '../dashboard'
 import {useContainerRowGestures, type RowSelectionGesture} from '../composables/useContainerRowGestures'
-import type {ColumnHead, ContainerRow} from '../protocol'
+import type {ColumnHead, ContainerRow, DisplayMode} from '../protocol'
 import ContainerActions from './ContainerActions.vue'
-import BusyPill from './ui/BusyPill.vue'
 import ListCell from './ui/ListCell.vue'
 import Icon from './ui/Icon.vue'
 import StatusMenu from './StatusMenu.vue'
 
 const props = defineProps<{
-    row: ContainerRow; prefix: string; columns: ColumnHead[]; cellIndices: number[]; context: boolean
+    row: ContainerRow; prefix: string; columns: ColumnHead[]; displayModes?: Record<string, DisplayMode>; context: boolean
     selectionEnabled: boolean; selecting: boolean; selected: boolean; cursor?: boolean; docked?: boolean
 }>()
 const warnings = computed(() => props.row.card?.warnings?.map(warning => warning.label).join(' · '))
@@ -39,20 +38,20 @@ function rowClick(event: MouseEvent) {
     <tr class="container-row" :class="{selected, cursor}" :data-container="row.name" :data-context="context || undefined"
         @click.capture="rowClick" @dblclick="!($event.target as Element).closest('.actions-cell, a:not([data-row-link]), button') && emit('open')" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress"
         @pointercancel="cancelPress" @pointerleave="cancelPress" @contextmenu="contextMenu">
-        <td v-for="(column, index) in columns" :key="column.name" :class="{'identity-cell': column.name === 'name', 'agent-cell': column.name === 'agent' || column.name === 'agent_compact'}">
+        <td v-for="(column, index) in columns" :key="column.name" :class="{'identity-cell': column.name === 'name'}">
             <div v-if="column.name === 'name'" class="name-cell" :style="{'--depth': row.depth}">
                 <span v-if="selecting" class="selection-mark" role="img" :aria-label="selected ? 'Selected' : 'Not selected'">{{ selected ? '✓' : '' }}</span>
                 <span v-if="row.depth > 0" class="tree-mark" aria-hidden="true">└</span>
-                <router-link v-slot="{href, navigate}" custom :to="{name: 'container', params: {name: row.name}}"><a class="ui-focus-ring" data-row-link :title="row.name" :href="href" @click="dockedClick($event) || navigate($event)">{{ row.cells[cellIndices[index]] }}</a></router-link>
+                <router-link v-slot="{href, navigate}" custom :to="{name: 'container', params: {name: row.name}}"><a class="ui-focus-ring" data-row-link :title="row.name" :href="href" @click="dockedClick($event) || navigate($event)">{{ row.cells[index] }}</a></router-link>
                 <span v-if="warnings" class="name-warning" role="img" :aria-label="warnings" :title="warnings"><Icon name="warning" size="small" /></span>
-                <BusyPill v-if="row.create_phase || busy" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" />
             </div>
-            <ListCell v-else :column="column.name" :text="row.cells[cellIndices[index]]" :row="row" :prefix="prefix" section-links :shortcuts="!!dashboard" @section="(section, event) => dockedClick(event, section)" @shortcut="emit('shortcut', $event)">
+            <ListCell v-else :column="column.name" :text="row.cells[index]" :row="row" :prefix="prefix" :busy-label="busy" :display-mode="displayModes?.[column.name]" section-links :shortcuts="!!dashboard" @section="(section, event) => dockedClick(event, section)" @shortcut="emit('shortcut', $event)">
                 <template v-if="dashboard && !dashboard.state.actionsDisabled" #state="{status}">
-                    <StatusMenu :name="row.name" :status="status" :icon-only="status.status === 'running'" />
+                    <StatusMenu :name="row.name" :status="status" icon-only />
                 </template>
             </ListCell>
         </td>
+        <td class="table-spacer" aria-hidden="true" />
         <td class="actions-cell">
             <div class="row-actions"><ContainerActions v-model:open="actionOpen" :name="row.name" :pointer="actionPoint" :summary="{row, prefix}" /></div>
         </td>
@@ -76,11 +75,10 @@ td { height: var(--md-space-32); padding-inline: var(--md-space-8); border-botto
 .name-warning { flex: none; display: inline-flex; color: var(--md-indicator-negative); background: var(--md-indicator-surface); }
 .selection-mark { flex: none; display: grid; place-items: center; width: var(--md-icon-small); height: var(--md-icon-small); border: 1px solid var(--md-outline); border-radius: var(--md-shape-extra-small); }
 .selected .selection-mark { background: var(--md-primary); color: var(--md-on-primary); }
-.agent-cell { width: calc(var(--md-target-min) * 3); max-width: calc(var(--md-target-min) * 3); }
+.table-spacer { padding: 0; }
 .actions-cell { width: var(--md-target-min); padding-inline: 0; }
 /* Reserve the full target before the server delivers the action menu. */
 .row-actions { display: grid; place-items: center; min-height: var(--md-target-min); }
-@media (hover: hover) {
-    .container-row:not(:hover, :focus-within) .actions-cell:not(:has([aria-expanded='true'])) { opacity: 0; }
-}
+td:first-child { padding-inline-start: var(--list-gutter, var(--md-space-16)); }
+.actions-cell { padding-inline-end: var(--list-gutter, var(--md-space-16)); }
 </style>

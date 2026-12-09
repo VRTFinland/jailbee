@@ -214,6 +214,10 @@ const LIST_CELL_SAMPLE: ContainerRow = {
     ...CARD_SAMPLES[0], child_count: 2, active_child_count: 1, child_states: {working: 1, done: 1},
     card: {...CARD_SAMPLES[0].card!, memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: 'ok'},
         context: {context_tokens: 90_000, context_window: 100_000, context_level: 'high'},
+        sessions: [{agent: 'claude', state: 'busy', activity_age_seconds: 31, model: 'opus', cache_state: 'warm'},
+            {agent: 'codex', state: 'waiting', activity_age_seconds: 60, cache_state: 'cold'},
+            {agent: 'claude', state: 'idle', activity_age_seconds: 120},
+            {agent: 'claude', state: 'error:quota', activity_age_seconds: 120}],
         pr: {number: 42, state: 'draft', slug: 'example/widgets'}},
 }
 const LIST_CELLS = [
@@ -408,7 +412,17 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 
                     <div class="group" data-group="list-cells">
                         <h3 class="group-title">List cells</h3>
-                        <div class="samples"><ListCell v-for="[column, text] in LIST_CELLS" :key="column" :column="column" :text="text" :row="LIST_CELL_SAMPLE" /></div>
+                        <div class="samples">
+                            <ListCell v-for="[column, text] in LIST_CELLS" :key="column" :column="column" :text="text" :row="LIST_CELL_SAMPLE" />
+                            <ListCell column="cpu" text="42%" display-mode="number" :row="LIST_CELL_SAMPLE" />
+                            <ListCell column="mem_pct" text="50%" display-mode="bar" :row="LIST_CELL_SAMPLE" />
+                            <Menu label="Sample column display" :items="[{kind: 'group', heading: 'Display', selected: 'both', items: [{value: 'number', label: 'Number'}, {value: 'bar', label: 'Bar'}, {value: 'both', label: 'Both'}]}]">
+                                <template #trigger><IconButton icon="menu" label="Sample column display" compact /></template>
+                            </Menu>
+                            <ListCell column="state" text="Stopped" :row="{...LIST_CELL_SAMPLE, state: 'Stopped', phase: null}" />
+                            <ListCell column="state" text="Booting" :row="{...LIST_CELL_SAMPLE, phase: 'booting'}" />
+                            <ListCell column="state" text="" :row="{...LIST_CELL_SAMPLE, create_phase: 'cloning repository'}" />
+                        </div>
                     </div>
                     <div class="group" data-group="quota">
                         <h3 class="group-title">Quota</h3>

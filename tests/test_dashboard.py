@@ -3057,8 +3057,25 @@ def test_seed_view_state_seeds_the_two_frontends_independently(mocker):
 
     assert dcolumns.seed_view_state(engine, FRONTEND_TUI).columns == ("name",)
     assert dcolumns.seed_view_state(engine, "web").columns == tuple(
-        name for name in dcolumns.default_columns() if name not in {"base", "role", "children"}
+        name
+        for name in dcolumns.default_columns()
+        if name not in {"base", "role", "children", "mode", "job", "group", "issues"}
     )
+
+
+def test_seed_view_state_keeps_web_columns_that_are_no_longer_defaults():
+    from sqlmodel import SQLModel, create_engine
+
+    from jailbee.db.view_prefs import ViewState, save_view_state
+
+    engine = create_engine("sqlite:///:memory:")
+    SQLModel.metadata.create_all(engine)
+    selected = ("name", "group", "mode", "job", "issues")
+    save_view_state(
+        engine, "web", ViewState(columns=selected, columns_version=dcolumns.COLUMNS_VERSION)
+    )
+
+    assert dcolumns.seed_view_state(engine, "web").columns == selected
 
 
 def test_seed_view_state_filters_a_stale_column_name(mocker):

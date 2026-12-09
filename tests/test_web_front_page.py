@@ -85,6 +85,17 @@ def test_optional_context_column_matches_the_card(tokens, window, label, level):
     assert Text.from_markup(visible_fields(START, [info], ["context"])[0].cell(info)).plain == label
 
 
+def test_web_keeps_enabled_columns_even_when_every_value_is_empty():
+    from jailbee.db.view_prefs import ViewState
+    from jailbee.web.view import front_page_view
+
+    prefs = ViewState(columns=("name", "conflict", "context", "cpu"))
+    snap = snapshot_of(repo_group("alpha", container("alpha-one")))
+    view = front_page_view(snap, RemoteRepoScope(frozenset()), START, prefs)
+    assert tuple(column.name for column in view.columns) == prefs.columns
+    assert len(view.repos[0].containers[0].cells) == 4
+
+
 def test_network_column_is_visible_for_extra_egress_on_a_strict_container():
     from jailbee.db.view_prefs import ViewState
     from jailbee.web.view import front_page_view

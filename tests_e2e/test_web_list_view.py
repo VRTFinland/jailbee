@@ -177,7 +177,6 @@ def test_list_details_dock_and_leave_rows_usable(
     assert details["width"] / (scale / 100) == pytest.approx(
         int(handle.get_attribute("aria-valuenow") or "0"), abs=1
     )
-    assert scroller.evaluate("el => el.scrollWidth === el.clientWidth")
     assert viewport is not None and details is not None
     assert viewport["x"] + viewport["width"] <= details["x"] + 1
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -191,7 +190,6 @@ def test_list_details_dock_and_leave_rows_usable(
         assert pane.evaluate("el => el.getBoundingClientRect().width") == pytest.approx(
             widest * scale / 100, abs=1
         )
-        assert scroller.evaluate("el => el.scrollWidth === el.clientWidth")
         handle.press("ArrowRight")
         expect(handle).to_have_attribute("aria-valuenow", str(widest - 16))
         assert pane.evaluate("el => el.getBoundingClientRect().width") == pytest.approx(
@@ -300,6 +298,59 @@ def test_very_narrow_list_scroll_keeps_container_name_visible(
     assert viewport.evaluate("el => { el.scrollLeft = el.scrollWidth; return el.scrollLeft }") > 0
     assert link.evaluate("el => el.getBoundingClientRect().left") == pytest.approx(left, abs=1)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_front_table_keeps_columns_and_full_width_rules(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1800, "height": 844})
+    page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
+    page.evaluate("localStorage.setItem('jailbee.containerLayout', 'list')")
+    page.evaluate("localStorage.setItem('jailbee.detailsPaneOpen', '0')")
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    page.reload()
+    scroller = page.locator(".table-scroll")
+    expect(scroller).to_be_visible()
+    row = page.locator('tr[data-container="work-main"]')
+    expect(row).to_be_visible()
+    expect(row.get_by_role("button", name="Actions for main")).to_be_attached()
+    wide = scroller.evaluate("""el => {
+        const row = el.querySelector('tr[data-container]');
+        const rect = node => node.getBoundingClientRect();
+        return [rect(row).right, rect(el).left + el.clientWidth,
+            rect(row.lastElementChild).width,
+            rect(el.querySelector('thead th:last-child')).width];
+    }""")
+    assert wide[0] == pytest.approx(wide[1], abs=1)
+    assert wide[2] == pytest.approx(wide[3], abs=1)
+    assert wide[2] < 100  # Spare width belongs to the spacer, not the action control.
+    enabled = scroller.locator("thead th[aria-label]").evaluate_all(
+        "els => els.map(el => el.ariaLabel)"
+    )
+    page.set_viewport_size({"width": 390, "height": 844})
+    geometry = scroller.evaluate("""el => {
+        const table = el.querySelector('table');
+        const heads = [...table.querySelector('thead tr').cells];
+        const row = table.querySelector('tr[data-container]');
+        const action = row.querySelector('.actions-cell button');
+        const rect = node => node.getBoundingClientRect();
+        const before = rect(row).right;
+        const width = el.clientWidth;
+        const overflow = el.scrollWidth > width;
+        const heights = heads.map(head => rect(head).height);
+        const opacity = action ? getComputedStyle(action.closest('.actions-cell')).opacity : null;
+        el.scrollLeft = el.scrollWidth;
+        return {before, after: rect(row).right, right: rect(el).left + width,
+            overflow, heights, opacity, columns: heads.length, cells: row.cells.length,
+            enabled: heads.map(head => head.ariaLabel).filter(Boolean)};
+    }""")
+    assert geometry["overflow"]
+    assert geometry["columns"] == geometry["cells"]
+    assert geometry["enabled"] == enabled
+    assert geometry["heights"][0] == pytest.approx(32, abs=1)
+    assert max(geometry["heights"]) == pytest.approx(min(geometry["heights"]), abs=1)
+    assert geometry["before"] >= geometry["right"] - 1
+    assert geometry["after"] == pytest.approx(geometry["right"], abs=1)
+    assert geometry["opacity"] == "1"
 
 
 def test_table_geometry_stays_visible_while_scrolling(server: E2EServer, logged_in: Page) -> None:
@@ -446,6 +497,68 @@ def test_list_scroll_stays_inside_page(server: E2EServer, logged_in: Page, selec
     title = page.locator(".title-bar").bounding_box()
     assert header is not None and title is not None
     assert header["y"] >= title["y"] + title["height"] - 1
+
+
+def test_header_menu_reveals_on_hover_and_focus(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-one", "work"))))
+    status_header = page.get_by_role("columnheader", name="ST", exact=True)
+    expect(status_header).to_be_visible()
+    box = status_header.bounding_box()
+    assert box is not None and box["width"] < 65
+    header = page.get_by_role("columnheader", name="NAME", exact=True)
+    menu = header.get_by_role("button", name="NAME column menu")
+    expect(menu).to_have_css("opacity", "1")  # The parent controls visibility.
+    holder = header.locator(".column-menu")
+    expect(holder).to_have_css("opacity", "0")
+    header.hover()
+    expect(holder).to_have_css("opacity", "1")
+    page.mouse.move(0, 0)
+    menu.focus()
+    expect(holder).to_have_css("opacity", "1")
+    menu.press("Enter")
+    expect(page.get_by_role("menuitem", name="Sort ascending")).to_be_focused()
+
+
+@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
+def test_header_menu_visible_on_touch(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.evaluate("localStorage.setItem('jailbee.containerLayout', 'list')")
+    server.push(snapshot_of(repo_group("work", container("work-one", "work"))))
+    page.reload()
+    menu = page.get_by_role("button", name="NAME column menu")
+    expect(menu.locator("xpath=../..")).to_have_css("opacity", "1")
+    target = menu.bounding_box()
+    assert target is not None and target["width"] >= 44 and target["height"] >= 44
+    menu.tap()
+    page.get_by_role("menuitem", name="Columns…").tap()
+    expect(page.get_by_role("dialog", name="Columns")).to_be_visible()
+    chooser = page.locator('button[aria-label="Choose columns"]')
+    box = chooser.bounding_box()
+    assert box is not None and 0 <= box["x"] < 390
+
+
+def test_header_resource_display_survives_reload(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1440, "height": 844})
+    info = container("work-main", "work", cpu_percent=42.0, cpu_limit="2")
+    server.push(snapshot_of(repo_group("work", info)))
+    row = page.locator('tr[data-container="work-main"]')
+    cpu = row.locator("[data-metric-trigger]").filter(has_text="42%")
+    expect(cpu.locator("[data-resource-bar]")).to_have_count(1)
+    menu = page.get_by_role("button", name="CPU column menu")
+    menu.scroll_into_view_if_needed()
+    menu.hover()
+    menu.click()
+    expect(page.get_by_role("menuitemradio", name="Both", checked=True)).to_be_visible()
+    page.get_by_role("menuitemradio", name="Number").click()
+    expect(cpu).to_be_visible()
+    expect(cpu.locator("[data-resource-bar]")).to_have_count(0)
+    page.reload()
+    expect(cpu).to_be_visible()
+    expect(cpu.locator("[data-resource-bar]")).to_have_count(0)
 
 
 def test_header_sort_reverses_and_survives_reload(server: E2EServer, logged_in: Page) -> None:

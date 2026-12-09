@@ -181,7 +181,24 @@ def test_settings_change_repushes_front_page(started, factory: FakeSourceFactory
         factory.only.push(snapshot("alpha-zulu", "alpha-able", seq=1))
         first = reader.next()
         assert first["type"] == "front_page"
-        assert names(first) == (["name", "state"], ["alpha-zulu", "alpha-able"])
+        initial_columns, initial_rows = names(first)
+        assert initial_columns == [
+            "name",
+            "state",
+            "network",
+            "mounts",
+            "mem_used",
+            "mem_pct",
+            "cpu",
+            "agent_compact",
+            "wt",
+            "sync",
+            "conflict",
+            "pr",
+            "outbox",
+            "inbox",
+        ]
+        assert initial_rows == ["alpha-zulu", "alpha-able"]
         ws.send_json(
             {
                 "type": "set_view_settings",
@@ -617,3 +634,100 @@ def test_web_view_settings_round_trip_and_reject_unknown(started):
             }
         )
         assert ws.receive_json()["type"] == "view_settings_error"
+
+
+def test_view_display_modes_filter_and_preserve(started):
+    client, token = started
+    with client.websocket_connect("/api/ws") as ws:
+        ws.send_text(auth(token))
+        ws.receive_json()
+        ws.send_json({"type": "get_view_settings", "v": PROTOCOL_VERSION})
+        defaults = ws.receive_json()
+        assert defaults["display_modes"] == {}
+        assert {field["name"] for field in defaults["fields"] if field["resource_display"]} == {
+            "cpu",
+            "mem",
+            "mem_used",
+            "mem_pct",
+            "context",
+        }
+        settings = {
+            "type": "set_view_settings",
+            "v": PROTOCOL_VERSION,
+            "columns": ["name", "cpu", "state"],
+            "sort_field": "cpu",
+            "sort_desc": True,
+        }
+        ws.send_json(settings)
+        original = ws.receive_json()
+        ws.send_json(
+            {
+                **settings,
+                "display_modes": {
+                    "cpu": "bar",
+                    "mem": "number",
+                    "mem_used": "both",
+                    "mem_pct": ["bar"],
+                    "context": 42,
+                    "name": "bar",
+                    "future": "bar",
+                },
+            }
+        )
+        changed = ws.receive_json()
+        ws.send_json(settings)
+        preserved = ws.receive_json()
+        for reply in (original, changed, preserved):
+            assert reply["columns"] == ["name", "cpu", "state"]
+            assert (reply["sort_field"], reply["sort_desc"]) == ("cpu", True)
+        assert original["display_modes"] == {}
+        assert (
+            changed["display_modes"]
+            == preserved["display_modes"]
+            == {
+                "cpu": "bar",
+                "mem": "number",
+                "mem_used": "both",
+            }
+        )
+
+
+def test_view_display_modes_survive_fresh_web_deps(tmp_path):
+    from sqlmodel import create_engine
+
+    from jailbee.db import _ensure_schema
+
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'preferences.sqlite'}", connect_args={"check_same_thread": False}
+    )
+    _ensure_schema(engine)
+    for saved in (False, True):
+        clock = FakeClock()
+        pin = PinHolder(generate=pin_sequence())
+        deps = WebDeps(
+            action_policy=commands_disabled_web_config(),
+            snapshot_source=FakeSourceFactory(),
+            engine=engine,
+            clock=clock,
+            monotonic=clock.monotonic,
+            pin=pin,
+        )
+        with TestClient(create_app(deps)) as client:
+            token = client.post(
+                "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "test"}
+            ).json()["token"]
+            with client.websocket_connect("/api/ws") as ws:
+                ws.send_text(auth(token))
+                ws.receive_json()
+                if not saved:
+                    ws.send_json(
+                        {
+                            "type": "set_view_settings",
+                            "v": PROTOCOL_VERSION,
+                            "columns": ["name"],
+                            "display_modes": {"context": "bar"},
+                        }
+                    )
+                else:
+                    ws.send_json({"type": "get_view_settings", "v": PROTOCOL_VERSION})
+                assert ws.receive_json()["display_modes"] == {"context": "bar"}

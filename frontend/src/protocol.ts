@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 66
+export const PROTOCOL_VERSION = 67
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -77,11 +77,12 @@ export interface ContainerDetailsView {
 }
 export interface ContainerDetails {type: "container_details"; v: number; request_id: string; details: ContainerDetailsView}
 export interface ContainerDetailsError {type: "container_details_error"; v: number; request_id: string; message: string}
-export interface ViewField {name: string; label: string; sortable: boolean; sort_desc_first: boolean}
-export interface ViewSettings {type: "view_settings"; v: number; columns: string[]; sort_field: string | null; sort_desc: boolean; fields: ViewField[]; request_id?: string | null}
+export interface ViewField {name: string; label: string; sortable: boolean; sort_desc_first: boolean; resource_display?: boolean}
+export type DisplayMode = "number" | "bar" | "both"
+export interface ViewSettings {type: "view_settings"; v: number; columns: string[]; sort_field: string | null; sort_desc: boolean; display_modes?: Record<string, DisplayMode>; fields: ViewField[]; request_id?: string | null}
 export interface ViewSettingsError {type: "view_settings_error"; v: number; message: string; request_id?: string | null}
 export interface GetViewSettings {type: "get_view_settings"; v: number}
-export interface SetViewSettings {type: "set_view_settings"; v: number; columns: string[]; sort_field: string | null; sort_desc: boolean; request_id?: string}
+export interface SetViewSettings {type: "set_view_settings"; v: number; columns: string[]; sort_field: string | null; sort_desc: boolean; display_modes?: Record<string, DisplayMode>; request_id?: string}
 export interface CardField {name: string; label: string; card_default: boolean; popup_default?: boolean; card_available?: boolean}
 export type SyncVariant = "target" | "host"
 export interface CardSettings {type: "card_settings"; v: number; request_id?: string | null; fields: CardField[]; card: string[] | null; popup: string[] | null; sync?: SyncVariant}

@@ -55,6 +55,119 @@ async function chooseFilter(wrapper: ReturnType<typeof mount>, name: string) {
 describe("RepoList", () => {
     beforeEach(() => reloadSettings())
 
+    it('offers explicit sorting and hiding from column menus', async () => {
+        let handlers!: SocketHandlers
+        const send = vi.fn((_message: import('../protocol').ClientMessage) => true)
+        const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
+        dashboard.start()
+        handlers.onConnectionChange?.(true)
+        handlers.onMessage({type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state'], sort_field: null, sort_desc: false, display_modes: {cpu: 'bar'}, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+            {name: 'state', label: 'ST', sortable: false, sort_desc_first: false},
+        ]})
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        await wrapper.get('button[aria-label="NAME column menu"]').trigger('click')
+        await flushPromises()
+        expect(queryByRole(document.body, 'menuitem', {name: 'Hide column'})).toBeNull()
+        getByRole(document.body, 'menuitem', {name: 'Sort descending'}).click()
+        expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_view_settings', columns: ['name', 'state'], sort_field: 'name', sort_desc: true, display_modes: {cpu: 'bar'}}))
+        await flushPromises()
+        await wrapper.get('button[aria-label="ST column menu"]').trigger('click')
+        await flushPromises()
+        expect(queryByRole(document.body, 'menuitem', {name: 'Sort ascending'})).toBeNull()
+        getByRole(document.body, 'menuitem', {name: 'Hide column'}).click()
+        expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_view_settings', columns: ['name'], sort_field: 'name', sort_desc: true, display_modes: {cpu: 'bar'}}))
+        dashboard.stop()
+    })
+
+    it('opens the shared chooser from a header without invoking row shortcuts', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.viewSettings = {type: 'view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state'], sort_field: null, sort_desc: false, fields: [
+            {name: 'name', label: 'NAME', sortable: true, sort_desc_first: false},
+            {name: 'state', label: 'ST', sortable: false, sort_desc_first: false},
+        ]}
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view, cursor: 'alpha-1'}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        const trigger = wrapper.get('button[aria-label="ST column menu"]')
+        await trigger.trigger('keydown', {key: 'Enter'})
+        expect(wrapper.emitted('open')).toBeUndefined()
+        await flushPromises()
+        getByRole(document.body, 'menuitem', {name: 'Columns…'}).click()
+        await flushPromises()
+        expect(getByRole(document.body, 'dialog', {name: 'Columns'})).toBeTruthy()
+    })
+
+    it('combines pending resource choices, checks them on reopening, and renders acknowledged values', async () => {
+        let handlers!: SocketHandlers
+        const send = vi.fn((_message: import('../protocol').ClientMessage) => true)
+        const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
+        dashboard.start()
+        handlers.onConnectionChange?.(true)
+        const columns = ['name', 'cpu', 'mem_pct', 'context']
+        const wire = {type: 'view_settings' as const, v: PROTOCOL_VERSION, columns, sort_desc: false, sort_field: null,
+            fields: columns.map(name => ({name, label: name.toUpperCase(), sortable: true, sort_desc_first: false, resource_display: name !== 'name'}))}
+        handlers.onMessage(wire)
+        const row = {...view.repos[0].containers[0], cells: ['1', '120%', '25%', '75%'], card: {
+            sessions: [], cpu: {percent: 120, limit_cores: 2, load_level: 'ok' as const},
+            memory: {used_bytes: 256, limit_bytes: 1024, load_level: 'ok' as const}, git: {ahead: null, behind: null},
+            context: {context_tokens: 75000, context_window: 100000, context_level: 'warn' as const},
+        }}
+        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view: {...view,
+            columns: wire.fields.map(({name, label}) => ({name, header: label})), repos: [{prefix: 'alpha', containers: [row]}],
+        }}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        const [, cpu, memory, context] = wrapper.get('tr[data-container]').findAll('td')
+        expect(cpu.text()).toBe('120%')
+        expect(cpu.find('[data-resource-bar]').exists()).toBe(true)
+        await wrapper.get('button[aria-label="CPU column menu"]').trigger('click')
+        await flushPromises()
+        expect(getByRole(document.body, 'menuitemradio', {name: 'Both', checked: true})).toBeTruthy()
+        getByRole(document.body, 'menuitemradio', {name: 'Number', checked: false}).click()
+        expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_view_settings', columns, display_modes: {cpu: 'number'}}))
+        await flushPromises()
+        await wrapper.get('button[aria-label="CPU column menu"]').trigger('click')
+        await flushPromises()
+        expect(getByRole(document.body, 'menuitemradio', {name: 'Number', checked: true})).toBeTruthy()
+        await userEvent.setup().keyboard('{Escape}')
+        await flushPromises()
+        await wrapper.get('button[aria-label="MEM_PCT column menu"]').trigger('click')
+        await flushPromises()
+        getByRole(document.body, 'menuitemradio', {name: 'Bar', checked: false}).click()
+        const request = send.mock.lastCall?.[0]
+        if (request?.type !== 'set_view_settings') throw new Error('Expected a view settings write')
+        expect(request).toMatchObject({columns, display_modes: {cpu: 'number', mem_pct: 'bar'}})
+        const acknowledged = {...wire, request_id: request.request_id, display_modes: {cpu: 'number', mem_pct: 'bar', context: 'bar'} as const}
+        handlers.onMessage(acknowledged)
+        await wrapper.vm.$nextTick()
+        expect(cpu.text()).toBe('120%')
+        expect(cpu.find('[data-resource-bar]').exists()).toBe(false)
+        expect(memory.text()).toBe('')
+        expect(memory.get('[data-resource-bar] > span').attributes('style')).toContain('width: 25%')
+        expect(memory.get('[aria-label]').attributes('aria-label')).toBe('25%')
+        expect(context.text()).toBe('')
+        expect(context.get('[aria-label]').attributes('aria-label')).toContain('75 percent')
+        expect(context.find('[data-resource-bar]').exists()).toBe(true)
+        await wrapper.setProps({view: {...wrapper.props('view'), repos: [{prefix: 'alpha', containers: [{...row, cells: ['1', '120%', '25%', '75k'], card: {...row.card, context: {...row.card.context, context_window: null}}}]}]}})
+        expect(context.text()).toContain('75k')
+        expect(context.find('[data-resource-bar]').exists()).toBe(false)
+        dashboard.stop()
+    })
+
+    it('keeps every enabled column at narrow widths', async () => {
+        const original = globalThis.ResizeObserver
+        globalThis.ResizeObserver = class {
+            constructor(private callback: ResizeObserverCallback) {}
+            observe(target: Element) { this.callback([{target, contentRect: {width: 200}} as ResizeObserverEntry], this) }
+            unobserve() {}
+            disconnect() {}
+        }
+        try {
+            const wrapper = mount(RepoList, {props: {layout: 'list', view}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+            await flushPromises()
+            expect(wrapper.findAll('thead th').map(th => th.attributes('aria-label') ?? th.text().trim())).toEqual(['NAME', 'ST', 'AI', 'PR', 'Actions'])
+        } finally {
+            globalThis.ResizeObserver = original
+        }
+    })
+
     it.each([[70_000, 100_000, '70%', 'warn', 'warn'], [90_000, 100_000, '90%', 'high', 'crit'], [305_000, null, '305k', 'high', null]] as const)(
         'shows context usage and the server level (%s tokens)', (tokens, window, text, level, track) => {
             const row = {...view.repos[0].containers[0], cells: ['1', text], card: {
@@ -105,9 +218,49 @@ describe("RepoList", () => {
         dashboard.state.actionsDisabled = true
         dashboard.state.actionMenus['alpha-2'] = [{id: 'start', label: 'Start', icon: 'start', section: '', danger: false}]
         const wrapper = mount(RepoList, {props: {layout: 'list', view}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
-        const state = wrapper.get('tr[data-container="alpha-2"] td:nth-child(2)')
+        const state = wrapper.get<HTMLElement>('tr[data-container="alpha-2"] td:nth-child(2)')
         expect(state.find('button').exists()).toBe(false)
-        expect(state.text()).toContain('stopped')
+        expect(state.text()).toBe('')
+        expect(getByRole(state.element, 'img', {name: 'stopped'}).title).toBe('stopped')
+    })
+
+    it.each(['running', 'booting', 'stopped'])('represents %s by an icon and a tooltip', label => {
+        const row = {...view.repos[0].containers[0], state: label === 'stopped' ? 'Stopped' : 'Running', phase: label === 'booting' ? 'booting' : null}
+        const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view, repos: [{prefix: 'alpha', containers: [row]}]}},
+            global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const cell = wrapper.get<HTMLElement>('tr[data-container] td:nth-child(2)')
+        expect(cell.text()).toBe('')
+        expect(getByRole(cell.element, 'img', {name: label}).title).toBe(label)
+        expect(cell.find('svg').exists()).toBe(true)
+    })
+
+    it('puts create and pending action details on the state spinner instead of the name', () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.pendingActions.push({requestId: 'restart', target: 'alpha-2', label: 'Restarting container', asks: false, cancelRequested: false})
+        const [first, second] = view.repos[0].containers
+        const creating = {...first, create_phase: 'cloning repository'}
+        const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view, repos: [{prefix: 'alpha', containers: [creating, second]}]}},
+            global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        for (const [name, text] of [[first.name, 'Creating · cloning repository'], [second.name, 'Restarting container']]) {
+            const [identity, state] = wrapper.get(`tr[data-container="${name}"]`).findAll('td')
+            expect(identity.text()).not.toContain(text)
+            expect(state.text()).toBe('')
+            expect(getByRole(state.element, 'img', {name: text}).title).toBe(text)
+        }
+    })
+
+    it('names an icon-only merge conflict link with the full conflict text', () => {
+        const text = 'Conflicts with dev: 2 files'
+        const row = {...view.repos[0].containers[0], cells: ['1', text]}
+        const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view,
+            columns: [view.columns[0], {name: 'conflict', header: 'MERGE'}], repos: [{prefix: 'alpha', containers: [row]}],
+        }}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const cell = wrapper.get<HTMLElement>('tr[data-container] td:nth-child(2)')
+        expect(cell.text()).toBe('')
+        const link = getByRole(cell.element, 'link', {name: text})
+        expect(link.title).toBe(text)
+        expect(link.getAttribute('href')).toBe('/containers/alpha-1?section=git')
+        expect(link.querySelector('svg')).not.toBeNull()
     })
 
     it('opens outbox and orchestration from populated cells and keeps empty outbox as cursor movement', async () => {
@@ -120,7 +273,7 @@ describe("RepoList", () => {
         const rows = view.repos[0].containers.map((row, i) => ({...row, orchestrator: i === 0, child_count: i === 0 ? 2 : 0, cells: [row.short_name, i === 0 ? '3' : '', i === 0 ? '2' : '']}))
         const snapshot = {...view, columns: [view.columns[0], {name: 'outbox', header: 'OUTBOX'}, {name: 'children', header: 'CHILDREN'}], repos: [{prefix: 'alpha', containers: rows}]}
         const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view: snapshot}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
-        await wrapper.get('tr[data-container="alpha-2"] td:nth-child(2)').trigger('click')
+        await wrapper.get<HTMLElement>('tr[data-container="alpha-2"] td:nth-child(2)').trigger('click')
         expect(wrapper.emitted('cursor')?.[0]).toEqual(['alpha-2'])
         await wrapper.get('tr[data-container="alpha-1"] td:nth-child(2) button').trigger('click')
         await flushPromises()
@@ -148,31 +301,9 @@ describe("RepoList", () => {
         expect(links).toHaveLength(2)
         expect(links[0].attributes('href')).toContain('/claude/one')
         expect(links[1].attributes('href')).toContain('/codex/two')
-        expect(links[0].text()).toContain('claude')
+        expect(links[0].attributes('aria-label')).toContain('claude')
         await links[0].trigger('click')
         expect(wrapper.emitted('cursor')).toBeUndefined()
-    })
-
-    it('folds overflowing sessions and opens the selected session', async () => {
-        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(80)
-        vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-pill-more') ? 30 : 50 })
-        const row = {...view.repos[0].containers[0], cells: ['1', ''], card: {
-            sessions: [{agent: 'claude', session_id: 'one', state: 'waiting', activity_age_seconds: 5}, {agent: 'codex', session_id: 'two', state: 'idle', activity_age_seconds: 120}],
-            cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null},
-        }}
-        const router = createAppRouter(createMemoryHistory())
-        const push = vi.spyOn(router, 'push')
-        const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view: {...view, columns: [view.columns[0], {name: 'agent', header: 'AI'}], repos: [{prefix: 'alpha', containers: [row]}]}}, global: {plugins: [router]}})
-        await flushPromises()
-        const more = wrapper.get('[data-pill-more]')
-        expect(more.text()).toBe('+1')
-        await more.trigger('click')
-        await flushPromises()
-        getByRole(document.body, 'menuitem', {name: /codex: idle/}).click()
-        await flushPromises()
-        expect(push).toHaveBeenCalledWith({name: 'session', params: {prefix: 'alpha', agent: 'codex', sessionId: 'two'}})
-        expect(wrapper.emitted('cursor')).toBeUndefined()
-        vi.restoreAllMocks()
     })
 
     it.each(['agent', 'agent_compact'])('links an empty %s cell to the container', async column => {
@@ -237,7 +368,7 @@ describe("RepoList", () => {
             columns: columns.map(name => ({name, header: name})), repos: [{prefix: 'alpha', containers: [row]}],
         }}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
         const cells = wrapper.get('tr[data-container="alpha-1"]').findAll('td')
-        const hrefs = cells.slice(1, -2).map(cell => cell.findAll('a').map(link => link.attributes('href')))
+        const hrefs = cells.slice(1, columns.indexOf('created')).map(cell => cell.findAll('a').map(link => link.attributes('href')))
         expect(hrefs).toEqual([
             ...Array.from({length: 7}, () => ['/containers/alpha-1?section=git']),
             ['/containers/alpha-1?section=exceptions', '/containers/alpha-1?section=exceptions'],

@@ -37,7 +37,7 @@ function onKey(event: KeyboardEvent) {
     if (event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return
     if (navigation.onKey(event)) return
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-        const items = rows(event, '[role="menuitem"], [data-container] a[href], [data-container] button:not(:disabled)')
+        const items = rows(event, '[role="menuitem"], [role="menuitemradio"], [data-container] a[href], [data-container] button:not(:disabled)')
         if (items.length) {
             const index = items.indexOf(document.activeElement as HTMLElement)
             const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length

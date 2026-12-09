@@ -54,6 +54,7 @@ class ViewState:
     sort_field: str | None = None
     sort_desc: bool = False
     show_system: bool = True
+    display_modes: tuple[tuple[str, str], ...] = ()
 
 
 def decode_names(raw: str | None) -> tuple[str, ...] | None:
@@ -87,6 +88,24 @@ def _decode_folded(raw: str | None) -> frozenset[str]:
     return frozenset(names) if names is not None else frozenset()
 
 
+def decode_display_modes(data: object) -> tuple[tuple[str, str], ...]:
+    """Decode known display modes without depending on a dashboard column registry."""
+    if not isinstance(data, dict):
+        return ()
+    return tuple(
+        (key, value)
+        for key, value in data.items()
+        if isinstance(key, str) and isinstance(value, str) and value in {"number", "bar", "both"}
+    )
+
+
+def _decode_display_modes(raw: str | None) -> tuple[tuple[str, str], ...]:
+    try:
+        return decode_display_modes(json.loads(raw)) if raw else ()
+    except (ValueError, TypeError, RecursionError):
+        return ()
+
+
 def load_view_state(engine: Engine, frontend: str) -> ViewState:
     """Return ``frontend``'s stored view state, or empty defaults if none."""
     with Session(engine) as session:
@@ -104,6 +123,7 @@ def load_view_state(engine: Engine, frontend: str) -> ViewState:
             sort_field=row.sort_field,
             sort_desc=row.sort_desc,
             show_system=row.show_system,
+            display_modes=_decode_display_modes(row.display_modes),
         )
 
 
@@ -124,6 +144,7 @@ def save_view_state(engine: Engine, frontend: str, state: ViewState) -> None:
         "sort_field": state.sort_field,
         "sort_desc": state.sort_desc,
         "show_system": state.show_system,
+        "display_modes": json.dumps(dict(state.display_modes)),
         "columns_version": state.columns_version,
     }
     statement = insert(ViewPrefs).values(frontend=frontend, **values)

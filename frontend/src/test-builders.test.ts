@@ -43,7 +43,11 @@ describe("protocol builders match the recorded server output", () => {
     })
 
     it("front page message over the socket", () => {
-        const snapshot = snapshotOf([repoGroup("alpha", container("alpha-one"))])
+        // The web server seeds its own column preferences before projecting the snapshot.
+        const columns = samples.front_page.view.columns
+        const row = container("alpha-one")
+        const projected = columns.map(column => row.cells[pages.none.columns.findIndex(field => field.name === column.name)])
+        const snapshot = snapshotOf([repoGroup("alpha", {...row, cells: projected})], {columns})
         snapshot.view.quota = [{agent: 'claude', account: 'alex@example.com#12345678', display_label: 'alex', group: null, repos: ['alpha'], containers: ['alpha-one'], observed_at: START, windows: [{name: 'five_hour', used_percentage: 42, resets_at: '2026-11-21T13:00:00Z'}]}]
         expect(snapshot).toEqual(samples.front_page)
     })

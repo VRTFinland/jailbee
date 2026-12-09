@@ -1326,7 +1326,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 66
+  "v": 67
  },
  "action_state": {
   "entries": [
@@ -1352,7 +1352,7 @@
    }
   ],
   "type": "action_state",
-  "v": 66
+  "v": 67
  },
  "answers": {
   "content_blocks": {
@@ -1893,7 +1893,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 66,
+  "v": 67,
   "view": {
    "columns": [
     {
@@ -1903,6 +1903,54 @@
     {
      "header": "ST",
      "name": "state"
+    },
+    {
+     "header": "LOOSE",
+     "name": "network"
+    },
+    {
+     "header": "MOUNT",
+     "name": "mounts"
+    },
+    {
+     "header": "USED",
+     "name": "mem_used"
+    },
+    {
+     "header": "MEM%",
+     "name": "mem_pct"
+    },
+    {
+     "header": "CPU",
+     "name": "cpu"
+    },
+    {
+     "header": "AI",
+     "name": "agent_compact"
+    },
+    {
+     "header": "WT",
+     "name": "wt"
+    },
+    {
+     "header": "SYNC",
+     "name": "sync"
+    },
+    {
+     "header": "MERGE",
+     "name": "conflict"
+    },
+    {
+     "header": "PR",
+     "name": "pr"
+    },
+    {
+     "header": "OUTBOX",
+     "name": "outbox"
+    },
+    {
+     "header": "INBOX",
+     "name": "inbox"
     }
    ],
    "filters": {
@@ -2010,7 +2058,19 @@
        },
        "cells": [
         "one",
-        "▶"
+        "▶",
+        "",
+        "",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "",
+        "",
+        ""
        ],
        "child": null,
        "child_count": 0,
@@ -2042,12 +2102,80 @@
      "name": "name"
     },
     {
+     "header": "MODE",
+     "name": "mode"
+    },
+    {
+     "header": "BASE",
+     "name": "base"
+    },
+    {
      "header": "ST",
      "name": "state"
     },
     {
+     "header": "JOB",
+     "name": "job"
+    },
+    {
+     "header": "LOOSE",
+     "name": "network"
+    },
+    {
+     "header": "MOUNT",
+     "name": "mounts"
+    },
+    {
+     "header": "USED",
+     "name": "mem_used"
+    },
+    {
+     "header": "MEM%",
+     "name": "mem_pct"
+    },
+    {
+     "header": "CPU",
+     "name": "cpu"
+    },
+    {
      "header": "AI",
      "name": "agent_compact"
+    },
+    {
+     "header": "WT",
+     "name": "wt"
+    },
+    {
+     "header": "SYNC",
+     "name": "sync"
+    },
+    {
+     "header": "MERGE",
+     "name": "conflict"
+    },
+    {
+     "header": "PR",
+     "name": "pr"
+    },
+    {
+     "header": "OUTBOX",
+     "name": "outbox"
+    },
+    {
+     "header": "ROLE",
+     "name": "role"
+    },
+    {
+     "header": "CHILDREN",
+     "name": "children"
+    },
+    {
+     "header": "INBOX",
+     "name": "inbox"
+    },
+    {
+     "header": "GROUP",
+     "name": "group"
     }
    ],
    "filters": {
@@ -2154,8 +2282,25 @@
        },
        "cells": [
         "one",
+        "cln",
+        "—",
         "▶",
-        "● 1m"
+        "",
+        "",
+        "",
+        "—",
+        "—",
+        "—",
+        "● 1m",
+        "—",
+        "—",
+        "—",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
        ],
        "child": null,
        "child_count": 0,
@@ -2314,8 +2459,25 @@
        },
        "cells": [
         "many",
+        "cln",
+        "—",
         "▶",
-        "✖ quota ◆ ● ◐ ○ ○"
+        "",
+        "",
+        "",
+        "—",
+        "—",
+        "—",
+        "✖ quota ◆ ● ◐ ○ ○",
+        "—",
+        "—",
+        "—",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
        ],
        "child": null,
        "child_count": 0,
@@ -2345,12 +2507,80 @@
      "name": "name"
     },
     {
+     "header": "MODE",
+     "name": "mode"
+    },
+    {
+     "header": "BASE",
+     "name": "base"
+    },
+    {
      "header": "ST",
      "name": "state"
     },
     {
+     "header": "JOB",
+     "name": "job"
+    },
+    {
+     "header": "LOOSE",
+     "name": "network"
+    },
+    {
+     "header": "MOUNT",
+     "name": "mounts"
+    },
+    {
+     "header": "USED",
+     "name": "mem_used"
+    },
+    {
+     "header": "MEM%",
+     "name": "mem_pct"
+    },
+    {
+     "header": "CPU",
+     "name": "cpu"
+    },
+    {
      "header": "AI",
      "name": "agent_compact"
+    },
+    {
+     "header": "WT",
+     "name": "wt"
+    },
+    {
+     "header": "SYNC",
+     "name": "sync"
+    },
+    {
+     "header": "MERGE",
+     "name": "conflict"
+    },
+    {
+     "header": "PR",
+     "name": "pr"
+    },
+    {
+     "header": "OUTBOX",
+     "name": "outbox"
+    },
+    {
+     "header": "ROLE",
+     "name": "role"
+    },
+    {
+     "header": "CHILDREN",
+     "name": "children"
+    },
+    {
+     "header": "INBOX",
+     "name": "inbox"
+    },
+    {
+     "header": "GROUP",
+     "name": "group"
     }
    ],
    "filters": {
@@ -2485,8 +2715,25 @@
        },
        "cells": [
         "cache",
+        "cln",
+        "—",
         "▶",
-        "◆ 4m⧗ ● 1m ○ 40m❆"
+        "",
+        "",
+        "",
+        "—",
+        "—",
+        "—",
+        "◆ 4m⧗ ● 1m ○ 40m❆",
+        "—",
+        "—",
+        "—",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
        ],
        "child": null,
        "child_count": 0,
@@ -2514,6 +2761,82 @@
     {
      "header": "NAME",
      "name": "name"
+    },
+    {
+     "header": "MODE",
+     "name": "mode"
+    },
+    {
+     "header": "BASE",
+     "name": "base"
+    },
+    {
+     "header": "ST",
+     "name": "state"
+    },
+    {
+     "header": "JOB",
+     "name": "job"
+    },
+    {
+     "header": "LOOSE",
+     "name": "network"
+    },
+    {
+     "header": "MOUNT",
+     "name": "mounts"
+    },
+    {
+     "header": "USED",
+     "name": "mem_used"
+    },
+    {
+     "header": "MEM%",
+     "name": "mem_pct"
+    },
+    {
+     "header": "CPU",
+     "name": "cpu"
+    },
+    {
+     "header": "AI",
+     "name": "agent_compact"
+    },
+    {
+     "header": "WT",
+     "name": "wt"
+    },
+    {
+     "header": "SYNC",
+     "name": "sync"
+    },
+    {
+     "header": "MERGE",
+     "name": "conflict"
+    },
+    {
+     "header": "PR",
+     "name": "pr"
+    },
+    {
+     "header": "OUTBOX",
+     "name": "outbox"
+    },
+    {
+     "header": "ROLE",
+     "name": "role"
+    },
+    {
+     "header": "CHILDREN",
+     "name": "children"
+    },
+    {
+     "header": "INBOX",
+     "name": "inbox"
+    },
+    {
+     "header": "GROUP",
+     "name": "group"
     }
    ],
    "filters": {
@@ -2559,8 +2882,20 @@
      "name": "name"
     },
     {
+     "header": "MODE",
+     "name": "mode"
+    },
+    {
+     "header": "BASE",
+     "name": "base"
+    },
+    {
      "header": "ST",
      "name": "state"
+    },
+    {
+     "header": "JOB",
+     "name": "job"
     },
     {
      "header": "LOOSE",
@@ -2569,6 +2904,58 @@
     {
      "header": "MOUNT",
      "name": "mounts"
+    },
+    {
+     "header": "USED",
+     "name": "mem_used"
+    },
+    {
+     "header": "MEM%",
+     "name": "mem_pct"
+    },
+    {
+     "header": "CPU",
+     "name": "cpu"
+    },
+    {
+     "header": "AI",
+     "name": "agent_compact"
+    },
+    {
+     "header": "WT",
+     "name": "wt"
+    },
+    {
+     "header": "SYNC",
+     "name": "sync"
+    },
+    {
+     "header": "MERGE",
+     "name": "conflict"
+    },
+    {
+     "header": "PR",
+     "name": "pr"
+    },
+    {
+     "header": "OUTBOX",
+     "name": "outbox"
+    },
+    {
+     "header": "ROLE",
+     "name": "role"
+    },
+    {
+     "header": "CHILDREN",
+     "name": "children"
+    },
+    {
+     "header": "INBOX",
+     "name": "inbox"
+    },
+    {
+     "header": "GROUP",
+     "name": "group"
     }
    ],
    "filters": {
@@ -2676,9 +3063,25 @@
        },
        "cells": [
         "base",
+        "cln",
+        "—",
         "▶",
         "",
-        "DS"
+        "",
+        "DS",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
        ],
        "child": null,
        "child_count": 0,
@@ -2746,8 +3149,24 @@
        },
        "cells": [
         "loose",
+        "cln",
+        "—",
         "▶",
+        "",
         "● 42m",
+        "",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "",
+        "",
+        "",
+        "",
+        "",
         ""
        ],
        "child": null,
@@ -2816,8 +3235,24 @@
        },
        "cells": [
         "open",
+        "cln",
+        "—",
         "▶",
+        "",
         "● ∞",
+        "",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "",
+        "",
+        "",
+        "",
+        "",
         ""
        ],
        "child": null,
@@ -2935,9 +3370,25 @@
        },
        "cells": [
         "mounts",
+        "cln",
+        "—",
         "▶",
         "",
-        "DSNKGL"
+        "",
+        "DSNKGL",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
        ],
        "child": null,
        "child_count": 0,
@@ -3008,7 +3459,23 @@
        },
        "cells": [
         "egress",
+        "cln",
+        "—",
         "▶",
+        "",
+        "",
+        "",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "",
+        "",
+        "",
+        "",
         "",
         ""
        ],
@@ -3040,8 +3507,44 @@
      "name": "name"
     },
     {
+     "header": "MODE",
+     "name": "mode"
+    },
+    {
+     "header": "BASE",
+     "name": "base"
+    },
+    {
      "header": "ST",
      "name": "state"
+    },
+    {
+     "header": "JOB",
+     "name": "job"
+    },
+    {
+     "header": "LOOSE",
+     "name": "network"
+    },
+    {
+     "header": "MOUNT",
+     "name": "mounts"
+    },
+    {
+     "header": "USED",
+     "name": "mem_used"
+    },
+    {
+     "header": "MEM%",
+     "name": "mem_pct"
+    },
+    {
+     "header": "CPU",
+     "name": "cpu"
+    },
+    {
+     "header": "AI",
+     "name": "agent_compact"
     },
     {
      "header": "WT",
@@ -3054,6 +3557,30 @@
     {
      "header": "MERGE",
      "name": "conflict"
+    },
+    {
+     "header": "PR",
+     "name": "pr"
+    },
+    {
+     "header": "OUTBOX",
+     "name": "outbox"
+    },
+    {
+     "header": "ROLE",
+     "name": "role"
+    },
+    {
+     "header": "CHILDREN",
+     "name": "children"
+    },
+    {
+     "header": "INBOX",
+     "name": "inbox"
+    },
+    {
+     "header": "GROUP",
+     "name": "group"
     }
    ],
    "filters": {
@@ -3141,10 +3668,25 @@
        },
        "cells": [
         "host",
+        "cln",
+        "—",
         "▶",
+        "",
+        "",
+        "",
+        "—",
+        "—",
+        "—",
+        "—",
         "✓",
         "    ↑  1 ↓123 ?",
-        "ok"
+        "ok",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
        ],
        "child": null,
        "child_count": 0,
@@ -3212,10 +3754,25 @@
        },
        "cells": [
         "pr",
+        "cln",
+        "—",
         "▶",
+        "",
+        "",
+        "",
+        "—",
+        "—",
+        "—",
+        "—",
         "✓",
         "pr  ↑123 ↓  2 ?",
-        "ok"
+        "ok",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
        ],
        "child": null,
        "child_count": 0,
@@ -3243,6 +3800,82 @@
     {
      "header": "NAME",
      "name": "name"
+    },
+    {
+     "header": "MODE",
+     "name": "mode"
+    },
+    {
+     "header": "BASE",
+     "name": "base"
+    },
+    {
+     "header": "ST",
+     "name": "state"
+    },
+    {
+     "header": "JOB",
+     "name": "job"
+    },
+    {
+     "header": "LOOSE",
+     "name": "network"
+    },
+    {
+     "header": "MOUNT",
+     "name": "mounts"
+    },
+    {
+     "header": "USED",
+     "name": "mem_used"
+    },
+    {
+     "header": "MEM%",
+     "name": "mem_pct"
+    },
+    {
+     "header": "CPU",
+     "name": "cpu"
+    },
+    {
+     "header": "AI",
+     "name": "agent_compact"
+    },
+    {
+     "header": "WT",
+     "name": "wt"
+    },
+    {
+     "header": "SYNC",
+     "name": "sync"
+    },
+    {
+     "header": "MERGE",
+     "name": "conflict"
+    },
+    {
+     "header": "PR",
+     "name": "pr"
+    },
+    {
+     "header": "OUTBOX",
+     "name": "outbox"
+    },
+    {
+     "header": "ROLE",
+     "name": "role"
+    },
+    {
+     "header": "CHILDREN",
+     "name": "children"
+    },
+    {
+     "header": "INBOX",
+     "name": "inbox"
+    },
+    {
+     "header": "GROUP",
+     "name": "group"
     }
    ],
    "filters": {
@@ -3322,6 +3955,82 @@
     {
      "header": "NAME",
      "name": "name"
+    },
+    {
+     "header": "MODE",
+     "name": "mode"
+    },
+    {
+     "header": "BASE",
+     "name": "base"
+    },
+    {
+     "header": "ST",
+     "name": "state"
+    },
+    {
+     "header": "JOB",
+     "name": "job"
+    },
+    {
+     "header": "LOOSE",
+     "name": "network"
+    },
+    {
+     "header": "MOUNT",
+     "name": "mounts"
+    },
+    {
+     "header": "USED",
+     "name": "mem_used"
+    },
+    {
+     "header": "MEM%",
+     "name": "mem_pct"
+    },
+    {
+     "header": "CPU",
+     "name": "cpu"
+    },
+    {
+     "header": "AI",
+     "name": "agent_compact"
+    },
+    {
+     "header": "WT",
+     "name": "wt"
+    },
+    {
+     "header": "SYNC",
+     "name": "sync"
+    },
+    {
+     "header": "MERGE",
+     "name": "conflict"
+    },
+    {
+     "header": "PR",
+     "name": "pr"
+    },
+    {
+     "header": "OUTBOX",
+     "name": "outbox"
+    },
+    {
+     "header": "ROLE",
+     "name": "role"
+    },
+    {
+     "header": "CHILDREN",
+     "name": "children"
+    },
+    {
+     "header": "INBOX",
+     "name": "inbox"
+    },
+    {
+     "header": "GROUP",
+     "name": "group"
     }
    ],
    "filters": {
@@ -3360,8 +4069,80 @@
      "name": "name"
     },
     {
+     "header": "MODE",
+     "name": "mode"
+    },
+    {
+     "header": "BASE",
+     "name": "base"
+    },
+    {
      "header": "ST",
      "name": "state"
+    },
+    {
+     "header": "JOB",
+     "name": "job"
+    },
+    {
+     "header": "LOOSE",
+     "name": "network"
+    },
+    {
+     "header": "MOUNT",
+     "name": "mounts"
+    },
+    {
+     "header": "USED",
+     "name": "mem_used"
+    },
+    {
+     "header": "MEM%",
+     "name": "mem_pct"
+    },
+    {
+     "header": "CPU",
+     "name": "cpu"
+    },
+    {
+     "header": "AI",
+     "name": "agent_compact"
+    },
+    {
+     "header": "WT",
+     "name": "wt"
+    },
+    {
+     "header": "SYNC",
+     "name": "sync"
+    },
+    {
+     "header": "MERGE",
+     "name": "conflict"
+    },
+    {
+     "header": "PR",
+     "name": "pr"
+    },
+    {
+     "header": "OUTBOX",
+     "name": "outbox"
+    },
+    {
+     "header": "ROLE",
+     "name": "role"
+    },
+    {
+     "header": "CHILDREN",
+     "name": "children"
+    },
+    {
+     "header": "INBOX",
+     "name": "inbox"
+    },
+    {
+     "header": "GROUP",
+     "name": "group"
     }
    ],
    "filters": {
@@ -3448,7 +4229,25 @@
        },
        "cells": [
         "next",
-        "▶"
+        "cln",
+        "—",
+        "▶",
+        "",
+        "",
+        "",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
        ],
        "child": null,
        "child_count": 0,
@@ -3516,7 +4315,25 @@
        },
        "cells": [
         "main",
-        "■"
+        "cln",
+        "—",
+        "■",
+        "",
+        "",
+        "",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "—",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
        ],
        "child": null,
        "child_count": 0,
@@ -3550,7 +4367,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 66,
+  "v": 67,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -3768,7 +4585,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 66
+  "v": 67
  },
  "transcript": {
   "agent": "claude",
