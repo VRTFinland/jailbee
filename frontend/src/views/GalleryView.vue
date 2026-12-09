@@ -214,6 +214,10 @@ const LIST_CELL_SAMPLE: ContainerRow = {
     ...CARD_SAMPLES[0], child_count: 2, active_child_count: 1, child_states: {working: 1, done: 1},
     card: {...CARD_SAMPLES[0].card!, memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: 'ok'},
         context: {context_tokens: 90_000, context_window: 100_000, context_level: 'high'},
+        sessions: [{agent: 'claude', state: 'busy', activity_age_seconds: 31, model: 'opus', cache_state: 'warm'},
+            {agent: 'codex', state: 'waiting', activity_age_seconds: 60, cache_state: 'cold'},
+            {agent: 'claude', state: 'idle', activity_age_seconds: 120},
+            {agent: 'claude', state: 'error:quota', activity_age_seconds: 120}],
         pr: {number: 42, state: 'draft', slug: 'example/widgets'}},
 }
 const LIST_CELLS = [
