@@ -179,7 +179,7 @@ describe("FileDrawer navigation", () => {
         const breadcrumb = getByRole(document.body, "navigation", {name: "File breadcrumb"})
         expect(breadcrumb.textContent).toContain("docs")
         expect(breadcrumb.textContent?.match(/one\.md/g)).toHaveLength(1)
-        getByRole(breadcrumb, "button", {name: "docs"}).click()
+        getByRole(breadcrumb, "link", {name: "docs"}).click()
         await settle()
         expect(router.currentRoute.value.query).toEqual({keep: "yes", file: "/repo/docs"})
         router.back()

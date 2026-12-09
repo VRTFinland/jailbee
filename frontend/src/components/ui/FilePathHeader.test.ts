@@ -31,10 +31,15 @@ describe("FilePathHeader", () => {
     })
 
     it("shows the current title and navigates to an ancestor", async () => {
-        const header = mount(FilePathHeader, {attachTo: document.body, props: {path: "/repo/docs/one.md"}})
+        const header = mount(FilePathHeader, {attachTo: document.body, props: {path: "/repo/docs/one.md", href: (path: string) => `/#/files?file=${encodeURIComponent(path)}`}})
         expect(header.get('[title="one.md"]').text()).toBe("one.md")
-        const parent = getByRole(header.element, "button", {name: "docs"})
+        const parent = getByRole(header.element, "link", {name: "docs"})
+        expect(parent.getAttribute("href")).toBe("/#/files?file=%2Frepo%2Fdocs")
         expect(parent.getAttribute("title")).toBe("/repo/docs")
+        const modified = new MouseEvent("click", {bubbles: true, cancelable: true, ctrlKey: true})
+        parent.addEventListener("click", event => event.preventDefault(), {once: true})
+        parent.dispatchEvent(modified)
+        expect(header.emitted("navigate")).toBeUndefined()
         parent.click()
         await nextTick()
         expect(header.emitted("navigate")).toEqual([["/repo/docs"]])
