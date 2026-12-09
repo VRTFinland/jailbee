@@ -295,7 +295,7 @@ def test_image_gallery_opens_and_preserves_scroll(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
     panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile")
-    panel.get_by_role("heading", name="Images", exact=True).scroll_into_view_if_needed()
+    panel.locator(".transcript-image").scroll_into_view_if_needed()
     button = panel.get_by_role("button", name="Open image full size")
     expect(button).to_be_visible()
     before = page.evaluate("window.scrollY")
@@ -669,8 +669,9 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
             assert row.evaluate("el => el.getBoundingClientRect().height") >= 48
 
         primary = light.get_by_role("button", name="primary", exact=True)
-        expect(primary).to_have_css("background-color", "rgb(128, 80, 0)")
-        expect(primary).to_have_css("border-top-left-radius", "9999px")
+        assert primary.evaluate(
+            "el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).borderTopLeftRadius]"
+        ) == ["rgb(128, 80, 0)", "9999px"]
         tonal = light.get_by_role("button", name="tonal", exact=True)
         expect(tonal).to_have_css("background-color", "rgb(255, 222, 166)")
         tonal.hover()
@@ -687,14 +688,17 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
         primary.focus()
         page.keyboard.press("Tab")
         expect(tonal).to_be_focused()
-        expect(tonal).to_have_css("outline-style", "solid")
-        expect(tonal).to_have_css("outline-width", "2px")
-        expect(tonal).to_have_css("outline-color", "rgb(128, 80, 0)")
+        assert tonal.evaluate("""el => {
+            const style = getComputedStyle(el);
+            return [style.outlineStyle, style.outlineWidth, style.outlineColor];
+        }""") == ["solid", "2px", "rgb(128, 80, 0)"]
         page.mouse.move(0, 0)
 
         selected = light.locator('li[aria-current="true"]')
-        expect(selected).to_have_css("background-color", "rgb(255, 222, 166)")
-        expect(selected).to_have_css("outline-color", "rgb(216, 207, 189)")
+        assert selected.evaluate("""el => {
+            const style = getComputedStyle(el);
+            return [style.backgroundColor, style.outlineColor];
+        }""") == ["rgb(255, 222, 166)", "rgb(216, 207, 189)"]
 
         # E-ink: no tints, no greys, hairlines and outlines instead.
         eink_tonal = eink.get_by_role("button", name="tonal", exact=True)
@@ -703,16 +707,23 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
         assert eink_tonal.evaluate(_LAYER_OPACITY) == "0"
         expect(eink_tonal).to_have_css("border-top-color", "rgb(0, 0, 0)")
         disabled = eink.get_by_role("button", name="tonal disabled", exact=True)
-        expect(disabled).to_have_css("color", "rgb(0, 0, 0)")
-        expect(disabled).to_have_css("border-top-style", "dashed")
+        assert disabled.evaluate("""el => {
+            const style = getComputedStyle(el);
+            return [style.color, style.borderTopStyle];
+        }""") == ["rgb(0, 0, 0)", "dashed"]
         eink_selected = eink.locator('li[aria-current="true"]')
-        expect(eink_selected).to_have_css("background-color", "rgb(255, 255, 255)")
-        expect(eink_selected).to_have_css("outline-color", "rgb(0, 0, 0)")
-        expect(eink_selected).to_have_css("outline-width", "2px")
-        for chip in eink.locator(".status-chip").all():
-            expect(chip).to_have_css("border-top-color", "rgb(0, 0, 0)")
-            expect(chip).to_have_css("color", "rgb(0, 0, 0)")
-            expect(chip).to_have_css("background-color", "rgb(255, 255, 255)")
+        assert eink_selected.evaluate("""el => {
+            const style = getComputedStyle(el);
+            return [style.backgroundColor, style.outlineColor, style.outlineWidth];
+        }""") == ["rgb(255, 255, 255)", "rgb(0, 0, 0)", "2px"]
+        chip_styles = eink.locator(".status-chip").evaluate_all("""chips => chips.map(chip => {
+            const style = getComputedStyle(chip);
+            return [style.borderTopColor, style.color, style.backgroundColor];
+        })""")
+        for border_color, color, background in chip_styles:
+            assert border_color == "rgb(0, 0, 0)"
+            assert color == "rgb(0, 0, 0)"
+            assert background == "rgb(255, 255, 255)"
         page.mouse.move(0, 0)
 
 
