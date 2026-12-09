@@ -14,10 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_effective_timeout_is_scaled(tmp_path: Path, setting: str) -> None:
     test = tmp_path / "test_sample.py"
     marker = "@pytest.mark.timeout(0.3)\n" if setting == "marker" else ""
-    test.write_text(
-        f"import time\nimport pytest\n{marker}"
-        "def test_wait():\n    time.sleep(0.45)\n"
-    )
+    test.write_text(f"import time\nimport pytest\n{marker}def test_wait():\n    time.sleep(0.45)\n")
     option = ["--timeout=0.3"] if setting == "cli" else ["-o", "timeout=0.3"]
     env = {**os.environ, "JAILBEE_TEST_TIME_SCALE": "2"}
     result = subprocess.run(
