@@ -160,7 +160,11 @@ def seed_view_state(
         )
     seed_columns = default_columns()
     if frontend == "web":
-        seed_columns = tuple(n for n in seed_columns if n not in {"base", "role", "children"})
+        seed_columns = tuple(
+            name
+            for name in seed_columns
+            if name not in {"base", "role", "children", "mode", "job", "group", "issues"}
+        )
     seeded = replace(state, columns=seed_columns, columns_version=COLUMNS_VERSION)
     save_view_state(engine, frontend, seeded)
     return seeded

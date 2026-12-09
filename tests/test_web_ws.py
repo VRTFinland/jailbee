@@ -184,9 +184,7 @@ def test_settings_change_repushes_front_page(started, factory: FakeSourceFactory
         initial_columns, initial_rows = names(first)
         assert initial_columns == [
             "name",
-            "mode",
             "state",
-            "job",
             "network",
             "mounts",
             "mem_used",
@@ -199,7 +197,6 @@ def test_settings_change_repushes_front_page(started, factory: FakeSourceFactory
             "pr",
             "outbox",
             "inbox",
-            "group",
         ]
         assert initial_rows == ["alpha-zulu", "alpha-able"]
         ws.send_json(
