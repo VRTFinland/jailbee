@@ -883,7 +883,10 @@ def test_agent_restart_choose_questions_match_terminal(mocker, at_terminal, at_d
     mocker.patch.object(cli, "_load_or_exit", return_value=Mock())
     mocker.patch.object(cli, "_resolve_existing", return_value=(Mock(), "box"))
     mocker.patch.object(cli, "_load_global", return_value=Mock())
-    mocker.patch("jailbee.agent_default.catalog", return_value={"claude": ("opus",)})
+    mocker.patch(
+        "jailbee.agent_default.catalog", return_value={"claude": ("opus",), "work": ("sonnet",)}
+    )
+    mocker.patch("jailbee.agent_default.problems", return_value=[])
     mocker.patch.object(
         agent_input,
         "restart_session",
@@ -893,7 +896,11 @@ def test_agent_restart_choose_questions_match_terminal(mocker, at_terminal, at_d
     )
 
     def answer(question):
-        return True if question.kind == "confirm" else question.options[0]
+        if question.kind == "confirm":
+            return True
+        if question.question == "Agent for this session:":
+            return "claude-jb"
+        return question.options[0]
 
     terminal, dashboard, tr, dr = _both(
         at_terminal,
@@ -905,4 +912,11 @@ def test_agent_restart_choose_questions_match_terminal(mocker, at_terminal, at_d
     )
     assert tr.exit_code == dr.exit_code == 0, (tr.output, dr.output)
     assert dashboard == terminal
-    assert [q.kind for q in terminal] == ["choose_one", "choose_one", "choose_one", "confirm"]
+    assert [q.question for q in terminal[:4]] == [
+        "Agent for this session:",
+        "Agent profile for this session:",
+        "Model tier for work:",
+        "Resume the conversation or start fresh?",
+    ]
+    assert terminal[3].default == "Resume"
+    assert terminal[4].kind == "confirm"
