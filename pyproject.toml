@@ -159,6 +159,7 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 timeout = 120
 timeout_method = "thread"
+markers = ["snapshots: gallery pixel comparisons, excluded from the everyday web tier"]
 
 [tool.hatch.build.hooks.custom]
 path = "hatch_build.py"

@@ -100,7 +100,7 @@ def test_only_the_gallery_module_is_in_the_snapshot_tier():
 
 def test_the_snapshot_marker_is_registered():
     markers = subprocess.run(
-        [sys.executable, "-m", "pytest", "tests_e2e", "--markers", "-p", "no:cacheprovider"],
+        [sys.executable, "-m", "pytest", "-rfE", "--markers", "-p", "no:cacheprovider"],
         cwd=ROOT,
         capture_output=True,
         text=True,
