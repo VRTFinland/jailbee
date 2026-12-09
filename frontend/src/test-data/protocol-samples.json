@@ -1901,16 +1901,8 @@
      "name": "name"
     },
     {
-     "header": "MODE",
-     "name": "mode"
-    },
-    {
      "header": "ST",
      "name": "state"
-    },
-    {
-     "header": "JOB",
-     "name": "job"
     },
     {
      "header": "LOOSE",
@@ -1959,10 +1951,6 @@
     {
      "header": "INBOX",
      "name": "inbox"
-    },
-    {
-     "header": "GROUP",
-     "name": "group"
     }
    ],
    "filters": {
@@ -2070,11 +2058,9 @@
        },
        "cells": [
         "one",
-        "cln",
         "▶",
         "",
         "",
-        "",
         "—",
         "—",
         "—",
@@ -2082,7 +2068,6 @@
         "—",
         "—",
         "—",
-        "",
         "",
         "",
         ""
