@@ -38,6 +38,12 @@ uv run ruff format --check src/ tests/  # formatting
 CI (`.github/workflows/ci.yml`) runs the same four commands on Python 3.12
 and 3.13 for every push to `main` and every pull request.
 
+`make check` sizes the pytest worker pool for the machine. To inspect or
+pin the run settings, use `python -m tests.load_env`,
+`JAILBEE_TEST_TIME_SCALE`, and `JAILBEE_TEST_WORKERS`. Plain pytest stays
+serial. See [browser test load controls](tests_e2e/README.md#load) for
+reproducing CPU contention and running gallery comparisons.
+
 > **Run ruff last, and commit its fixes separately.** If `ruff check --fix`
 > or `ruff format` changes anything, commit that as its own `style:` (or
 > `chore:`) commit, distinct from the behavioural change. This keeps diffs
