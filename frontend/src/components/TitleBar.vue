@@ -182,5 +182,10 @@ h1 { font-size: var(--md-type-body-medium-size); line-height: var(--md-type-body
     [data-level="repository"] .crumb-label, [data-level="session"] .crumb-label { display: none; }
     [data-level="container"] { flex: 0 1 auto; }
     .breadcrumbs a:not(.logo), .crumb-dialog, h1 { min-width: 1rem; }
+    .breadcrumbs :is(a, .crumb-dialog, h1):is([data-level="repository"], [data-level="session"]) {
+        min-width: var(--md-target-min);
+        justify-content: center;
+    }
+    :is([data-level="repository"], [data-level="session"]) .crumb-trigger { justify-content: center; }
 }
 </style>
