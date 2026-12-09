@@ -63,11 +63,11 @@ def test_repo_table_keeps_columns_and_full_width_rules(server: E2EServer, logged
     page.set_viewport_size({"width": 1800, "height": 844})
     page.evaluate("localStorage.setItem('jailbee.containerLayout', 'list')")
     page.goto(f"{server.url}/#/repos/work")
-    scroller = page.locator('.table-scroll')
+    scroller = page.locator(".table-scroll")
     expect(scroller).to_be_visible()
     row = page.locator('tr[data-container="work-main"]')
     expect(row).to_be_visible()
-    expect(row.get_by_role('button', name='Actions for main')).to_be_attached()
+    expect(row.get_by_role("button", name="Actions for main")).to_be_attached()
     wide = scroller.evaluate("""el => [
         el.querySelector('tr[data-container]').getBoundingClientRect().right,
         el.getBoundingClientRect().left + el.clientWidth,
@@ -89,12 +89,12 @@ def test_repo_table_keeps_columns_and_full_width_rules(server: E2EServer, logged
         return {before, after: rect(row).right, right: rect(el).left + width,
             overflow, heights, opacity, columns: heads.length, cells: row.cells.length};
     }""")
-    assert geometry['overflow']
-    assert geometry['columns'] == geometry['cells']
-    assert max(geometry['heights']) == pytest.approx(min(geometry['heights']), abs=1)
-    assert geometry['before'] >= geometry['right'] - 1
-    assert geometry['after'] == pytest.approx(geometry['right'], abs=1)
-    assert geometry['opacity'] == '1'
+    assert geometry["overflow"]
+    assert geometry["columns"] == geometry["cells"]
+    assert max(geometry["heights"]) == pytest.approx(min(geometry["heights"]), abs=1)
+    assert geometry["before"] >= geometry["right"] - 1
+    assert geometry["after"] == pytest.approx(geometry["right"], abs=1)
+    assert geometry["opacity"] == "1"
 
 
 def test_repo_view_for_an_unknown_repository_says_so(server: E2EServer, logged_in: Page) -> None:
