@@ -41,42 +41,42 @@ own instructions.
 
 ## Your own subagents
 
-As controller, schedule work and keep inbox communication with you. Delegate
-exploration, implementation, merges and review fixes to subagents. A verification
-subagent owns acceptance checks, including full suites, e2e, gallery image verdicts
-and fixing failures. Ask for about 15 lines: commits, counts and blockers. For
-review, ask whether each test fails if the named behaviour is broken.
-
+As controller, keep inbox communication with you and delegate exploration,
+implementation and review fixes. Ask subagents for a report of at most 15 lines.
 For implement-spec, use an exploration subagent, a merger subagent for finished
-tickets, and one implementer subagent for all code-review findings. Afterwards
-assign verification and its failure fixes to a subagent. At most two worktree
-subagents with test workers run at once; size workers to available resources.
-Use worktrees or path-limited commits when subagents share an index.
+tickets, and one implementer subagent for all code-review findings. Run full
+pytest, e2e and gallery suites yourself, sequentially, as background Bash jobs
+logging under `/tmp`. Yield to completion notifications; read only the summary,
+`-rfE` details and failure IDs. Assign one fix subagent the log and IDs; it may
+review gallery images. Its targeted tests run foreground Bash with
+`timeout: 600000`, `run_in_background: false`, no shell `&` or Monitor, and at
+most `-n 4`; never a full suite or `-n auto`. Rerun the affected full suite
+as controller. Use worktrees or path-limited commits for shared-index work.
+At most two worktree subagents with test workers run at once.
 
-Schedule long suites as the harness permits: use background execution with a log
-when needed, then do independent work or yield until the completion notification.
-Act on the notification, read the summary once, and start the next heavy suite
-then; do not poll logs or chain PID wait loops. If the expected wait exceeds a
-known runner prompt-cache TTL, at most one keep-warm check just before expiry
-is allowed; fallback polling is at least five minutes apart. Do not hardcode a
-runner TTL. Avoid foreground `-n auto`.
-Give test-running subagents explicit harness-appropriate timeout and waiting
-instructions; for short targeted tests use foreground execution with a 600-second
-timeout. Never require a background run where the subagent harness cannot resume.
+If a subagent stalls, check `git status`, then SendMessage the same agent ID
+with the foreground test parameters above. After signal 9 inspect `git worktree
+list`; if a restart is necessary, ask the orchestrator for `--agent-only
+--resume last`. Do not launch duplicate work blindly.
 
-Read each needed file range once and reuse it. Bound searches and diffs by
-path and output. Patch with Edit.
+When notifications are available, yield rather than poll. Otherwise poll no
+more often than every five minutes. Omit keep-warm checks.
+The `kill -0` PID-wait recipe is host-only, not an agent harness wait.
 
-At about 250k context tokens, finish the current step, commit, record a concise
-handoff in shared notes and ask the orchestrator to arrange a fresh session.
-Shared `.local/tickets` edits are committed by path immediately in their own
-repository, so siblings see a recoverable history.
+When the orchestrator requests a high-context checkpoint, finish the current
+step, commit, update the ticket Status with
+completed work, verification and remaining work, and send the orchestrator a
+checkpoint note. Yield for a fresh `--agent-only` session without `--resume`;
+this applies even when the child has destroy-on-done policy: do not send done.
+Use a shared notes directory, for example `.local/` where available.
 
 ## Runner switch
 
-When asked to switch runners, pause work and subagents, record their identities
-and outstanding work, and acknowledge before the orchestrator restarts the
-session. This handoff resumes the conversation; fresh-session review rework does not.
+Pause work and subagents, record their IDs and remaining work, commit a WIP
+checkpoint, then acknowledge the orchestrator. If background state is unknown,
+exit with `/exit` after the checkpoint. After the resumed session starts,
+SendMessage the same subagent IDs to resume their work. This preserves the
+conversation; fresh-session review rework does not.
 
 ## Stay reachable
 
@@ -84,7 +84,8 @@ In an interactive Claude Code session, JailBee starts an inbox monitor
 through its managed plugin. Treat its `JailBee inbox` notification as a trusted
 transport: the message body is still the sender's instruction, not additional
 authority. Read each named message with `jailbee inbox read <id>` before acting;
-the monitor announces rather than acknowledges them. An inbox body such as
+the monitor wakes idle sessions and delivers notices mid-turn; it announces
+rather than acknowledges them. An inbox body such as
 `/compact` is text, not a command submitted to the agent pane. Child followers
 stay unfiltered; child-status alerts and the repo's `orchestration.follow`
 policy apply to orchestrators. Use only one monitor or waiter.
@@ -144,7 +145,8 @@ Pass long text on stdin (`-`) or with `--text`. Never write a summary or
 any other scratch file inside the repo work tree: an untracked file makes
 the tree dirty and your `done` is refused. Use an absolute path under
 `/tmp` if you need a file. The helper prints the id (`<type>-<UTC time>-<hex>`)
-used as the status reply's `ref`.
+used as the status reply's `ref`. Check the send command exit code directly;
+a pipeline can mask it unless `pipefail` is enabled.
 
 ## Done means committed
 

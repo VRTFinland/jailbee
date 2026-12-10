@@ -35,7 +35,7 @@ Out of scope: <work explicitly left for later>
 
 Acceptance:
 - <the behavioural tests that must pass>
-- Delegate verification, including full suites and fixing failures, to a subagent. Schedule long runs as the harness permits, yield for completion notifications, and avoid foreground `-n auto`; run heavy suites sequentially. Also check `uv run mypy src/`, `uv run ruff check src/ tests/` and `uv run ruff format --check src/ tests/`. All must be clean.
+- As controller, run full pytest (`uv run pytest -q -n 4 -rfE`), e2e and gallery suites yourself, one at a time, with Bash `run_in_background` and a log under `/tmp`. End your turn; on completion read only the summary or failing test IDs. Give the log and IDs to one fix subagent for targeted foreground reruns. Also check `uv run mypy src/`, `uv run ruff check src/ tests/` and `uv run ruff format --check src/ tests/`.
 - Delegate implementation and merges; after code-review use one fix subagent for all findings.
 - Commit any ruff fixes separately, as a `style:` commit.
 - If your diff touches the browser app (`frontend/`) or the web server package (`src/jailbee/web/`), also run `make web-test` and the e2e files related to the change, `make web-e2e E2E_FILES="tests_e2e/test_x.py ..."` (Node comes from `stacks.node`); for a visual change (styles, tokens, primitives, gallery) also the snapshot cases for the touched area, `make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py E2E_ARGS='-k ...'`. Not the whole suite: the orchestrator runs `make web-e2e` once per batch. They must pass, and `done` names the files run and their test count.

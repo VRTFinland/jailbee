@@ -578,7 +578,7 @@ def test_child_skill_keeps_subagents_off_the_inbox() -> None:
     assert "the inbox belongs to the top-level agent" in text
     assert "even when `JAILBEE_ROLE=child` is set" in text
     assert text.count("If an agent dispatched you") == 1
-    assert "As controller, schedule work and keep inbox communication with you." in text
+    assert "keep inbox communication with you" in text
     assert "top-level agent" in text.split("description:", 1)[1].split("---", 1)[0]
 
 

@@ -70,15 +70,18 @@ isolated per-branch development environments using Incus system containers. See
   inspect the SSH user unit), `web/service.py` (`systemctl`, to
   install/enable/disable/inspect the web dashboard user unit), `orchestration/service.py` (`systemctl`, to
   install/enable/inspect the broker user unit; the broker itself starts
-  creation workers only through `create_flow`, i.e. its `launch_background`,
-  and calls no `subprocess` of its own). `remote_ssh/console.py` and `remote_ssh/pty.py`
+  creation workers through `create_flow.launch_background` and subscribes to
+  the shared state service through `StateClient`; it calls no `subprocess`
+  directly). `remote_ssh/console.py` and `remote_ssh/pty.py`
   are a second, narrower exception to "subprocess only in `incus.py`": they
   start Jailbee itself, not `incus` — `console.py` via `subprocess.run` on a
   re-exec (`python -m jailbee ...`), `pty.py` via `pty.fork()`/`os.execvpe`
   for the PTY case and `asyncio.create_subprocess_exec` for the non-PTY case.
   `state_service/client.py` is a third: `spawn_server` starts
   `python -m jailbee _state-service` detached (`subprocess.Popen`), the shared
-  dashboard state service. `create_flow.py` is a fourth: `launch_background`
+  dashboard state service. The broker's active subscription keeps the dashboard
+  gather running while children run, even with no dashboard connected.
+  `create_flow.py` is a fourth: `launch_background`
   starts the detached `python -m jailbee _new-worker` (`subprocess.Popen`)
   for a background `jailbee new`.
   `claude_statusline.py` is a fifth (container-only, `jailbee hook statusline`): it replaces

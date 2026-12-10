@@ -108,12 +108,13 @@ def test_child_preamble_keeps_subagents_off_the_inbox() -> None:
     ) in preamble
 
 
-def test_child_preamble_schedules_long_runs_and_delegates_verification() -> None:
+def test_child_preamble_runs_full_suites_and_delegates_fixes() -> None:
     preamble = actions.child_preamble("orch")
+    assert "run full suites, e2e and gallery yourself, one at a time" in preamble
     assert "run_in_background" in preamble
-    assert "end your turn" in preamble
+    assert "End your turn" in preamble
     assert "completion notification" in preamble
-    assert "Delegate final verification and fix loops to subagents" in preamble
+    assert "Delegate fix loops to subagents with targeted foreground reruns" in preamble
 
 
 def test_child_preamble_discourages_progress_notes() -> None:

@@ -419,8 +419,15 @@ service per host user gathers container state and broadcasts snapshots over a
 Unix socket. Its `Gatherer`
 uses separate cadences for base state and more expensive Git status, avoiding
 one polling loop per open dashboard. Its idle exit applies only with no connected
-dashboards, running actions or pending questions. The idle timer restarts when
+clients, running actions or pending questions. The idle timer restarts when
 the last work finishes, so closing a dashboard cannot cut a command off.
+
+The orchestration broker also uses `StateClient` for child context. While a
+running child is visible to an orchestrator, the broker's active subscription
+can start the state service and keeps its normal dashboard gather cadence alive,
+even with no dashboard open. The broker consumes the shared snapshots without
+waiting for a gather and never replaces an incompatible state service. It
+closes its subscription when no running children remain.
 
 Frontend-independent models, columns, menus and dispatch live in the shared
 `dashboard/` package; the state service and the web server do not depend on the

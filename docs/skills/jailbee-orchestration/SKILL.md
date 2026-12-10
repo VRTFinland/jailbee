@@ -68,17 +68,15 @@ appropriate level: here for investigation, review and light work; in the
 implementing child for plan tasks. For shared-tree subagents use worktrees or
 path-limited commits. Give test-running subagents harness-appropriate timeouts
 and completion handling; use foreground execution for short targeted tests.
-For long work, yield for completion notices. If expected waiting exceeds a known
-runner prompt-cache TTL, at most one keep-warm check just before expiry is
-allowed; fallback polling is at least five minutes apart. Do not hardcode TTLs.
+For long work, yield for completion notices, without polling when notifications
+are available. Otherwise poll no more often than every five minutes. Omit
+keep-warm checks. PID `kill -0` waiting recipes are host-only,
+not a substitute for agent completion notifications.
 
-One child takes one whole unit of work: a ticket, or a whole plan. Never
-split a plan's tasks across children; the child runs them itself, with its
-own subagents. Scope a ticket chain to roughly two or three tickets per child;
-split longer chains at dependency boundaries. In the merged-fork workflow, when plans depend on each other, spawn a dependent plan only
-after its prerequisites are imported, merged and committed, as a `fork`, so
-it starts from the merged work. If it is unclear which the user means, ask
-without blocking (see below) and spawn only the unambiguous work meanwhile.
+One implement-spec child takes an entire dependent ticket chain, with no size
+cap. Spawn dependent work only after prerequisites are imported and merged.
+In a planning container, do not offer child containers: merge fix branches into
+the planning branch and report the resulting hashes.
 
 Always refer to containers by their **short name** (the branch-level name,
 for example `fix-issue-12`), never one prefixed with the repo name.
@@ -174,7 +172,8 @@ Claude sessions need the ordinary inbox waiter.
 
 ## Publishing your own staged manifests
 
-**Default: stage your own branch's PR with `jailbee pr description --new`.**
+Stage a PR manifest only when the user asks. For your own branch use
+`jailbee pr description --new`.
 `jailbee pr source` is the exception, only for other refs such as an imported
 child branch that you will publish separately rather than merge. It refuses
 your HEAD commit (even under another ref name) or your HEAD branch; use
@@ -266,7 +265,8 @@ repeat protocol rules. Sparse messaging is the child's default (no progress
 notes; only `question`, `blocked`, scope changes and `done`), so you need not
 ask for it. Name `tdd` and `code-review` for implementation; put any
 user-only slash command and its argument alone on line 1, not a SKILL.md path.
-Point to shared `.local/` tickets and findings rather than pasting long reports.
+Point to tickets and findings in the repository shared notes directory (for
+example `.local/`, if available) rather than pasting long reports.
 Give it:
 
 ```text
@@ -351,7 +351,7 @@ container yet, so `destroy` and `restart` point here rather than acting on it.
 
 ## One PR per child
 
-For independent PRs, spawn each child with `--new --base main` (replace
+Only when the user requests independent PRs, spawn each child with `--new --base main` (replace
 `main` with the upstream base), not a fork of your work. This keeps
 orchestrator commits out of the child PR. On `done`, substitute `imported_ref`
 and `imported_sha` in this command to stage a new PR source and description;
@@ -400,18 +400,17 @@ Do not combine with `--agent-only`.
 
 ## Fresh-session rework
 
-At a rework or new-task boundary, check `jailbee inbox children --json`. For a
-kept child with `context.level: high`, start fresh after accepted `done` (or
-confirmed agent exit with clean, committed work and current ticket Status):
+On a high-context alert, ask the child to finish its current step, commit
+all work, update ticket Status, send a checkpoint note, then yield. After that
+note, or at an accepted `done` boundary in a kept child, start a new session:
 
 ```bash
-jailbee inbox send restart --child C --agent-only --text 'Use branch B and ticket PATH. Read review FILE and fix the listed findings.'
+jailbee inbox send restart --child C --agent-only --text 'Use branch B and ticket PATH. Continue with the remaining work listed there; review FILE if applicable.'
 ```
 
-Omit `--resume`; this replaces the agent session and leaves services running.
-A high-context notice is a cue for the next boundary, not permission to
-interrupt. Prefer restart over compaction. `send message` with `/compact`
-only stores and announces text; it does not submit a command to Claude Code.
+Omit `--resume`. A checkpoint works with `on_done: destroy` because the child
+sends a note, not `done`. Prefer a fresh session to compaction: `/compact`
+in an inbox message is text, not a command submitted to the agent pane.
 
 ## Refreshing a child's services
 
@@ -495,7 +494,8 @@ jailbee inbox wait --wake-on msg:done,question,blocked,idle,status:failed,status
 ```
 
 For non-Claude agents and headless Claude sessions, use the command below; the
-interactive Claude Code JailBee inbox monitor is automatic and announces messages
+interactive Claude Code JailBee inbox monitor wakes an idle session and delivers
+notices mid-turn; it is automatic and announces messages
 without acknowledging them. For orchestrators it surfaces every child message
 and failed/refused statuses, while routine success acks stay unread. Quiet-child
 notifications default to 120 minutes; digests are off. The monitor announces
@@ -739,7 +739,8 @@ jailbee inbox send message --to fix-issue-12 --reply-to h-3fa9c012 --text "Use t
    `import_error`, fix the cause and send `import --child C --wait` to retry.
    `on_done_reason` is not an error: the import succeeded, but the child was
    kept instead of destroyed for that reason.
-2. Before merging, send an independent reviewer the imported ref and task intent;
+2. If the report looks interim, check `jailbee inbox status --child C` before
+   merging. Before merging, send an independent reviewer the imported ref and task intent;
    ask for concrete failure scenarios and whether tests fail when the behaviour is
    broken. Resolve findings on a fresh-session child from that ref and review the
    corrected import before merging. Then, in the merged-fork workflow, `git merge
@@ -837,9 +838,13 @@ needed, even at capacity, and agent-only restart never queues. It returns
 agent exit yields `blocked`. Without `--agent-only`, stop the child first;
 ordinary restart runs boot/autostart and can queue.
 
-For a runner switch, warn the child, ask it to pause its subagents and record
-outstanding work, and wait for its acknowledgement before restarting. This is a
-resume handoff, unlike fresh-session review rework.
+For a runner switch, warn the child; ask it to pause subagents, record their
+IDs and outstanding work, commit a WIP checkpoint and acknowledge. If background
+state is unknown, have it `/exit` after checkpoint. Wait for acknowledgement
+before restarting, then ask it to SendMessage the same IDs after relaunch.
+Use `jailbee inbox send restart --child C --agent-only --resume UUID --agent
+claude --model opus --text "Continue."` when switching to that runner. This
+resumes the conversation, unlike fresh-session review rework.
 
 To resume a conversation, find the child's latest session with
 `jailbee inbox children` (or `children --json`), then restart with a new prompt:
@@ -865,11 +870,11 @@ on resume; it still works but some detail is summarised away.
 
 At wrap-up, read handled inbox messages and clear success acknowledgements;
 check that no unintended children, suites or waiters remain. `destroy` takes
-`--wait`, not `--until`. Check each send's exit code. For messages use `--to`
+`--wait`, not `--until`. Check each send's exit code directly; a pipeline masks it unless `pipefail`
+is enabled. For messages use `--to`
 (not `--child`); stdin is the bare `-` argument.
 
-When everything is merged, offer the human a pull request through the
-**jailbee-pr-review** / `jb pr push` path. You cannot push. Summarise what each
+Stage PR manifests only on user request. You cannot push. Summarise what each
 child did.
 
 ## What not to assume

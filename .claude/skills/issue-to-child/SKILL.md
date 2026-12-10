@@ -41,7 +41,7 @@ Pick the mattpocock skill that matches the kind of issue:
 
 Fill in [BRIEF-TEMPLATE.md](BRIEF-TEMPLATE.md) and write it to the scratchpad, never into the work tree. Then spawn a fork child with `--file <brief> --wait --until done`:
 
-- **Runner:** `--agent claude-jb --profile codex --model opus` by default. For routine, well-specified work use a cheaper tier, `sonnet`.
+- **Runner:** query `jailbee agent models` and `jailbee inbox runners`; follow the effective model policy and explicit session guidance.
 - **Branch:** `fix/issue-N-<slug>`.
 - **Note:** `--note "GitHub #N"`.
 
@@ -51,10 +51,10 @@ Arm the inbox waiter in the background.
 
 ## 5. Review and merge
 
-When the child sends `done`:
+When the child sends `done`, check `jailbee inbox status --child C` first if the report looks interim:
 
-1. Send an independent review subagent the imported ref's diff and the issue's intent, without your conclusions. Ask for verified failure scenarios and whether each weak test fails when the code is wrong.
-2. Resolve accepted findings in a fresh-session child from the imported ref and review the corrected import before merging. Merge only the reviewed result.
+1. Send an independent Opus review subagent the imported ref's diff and the issue's intent, without your conclusions. Ask for verified failure scenarios and whether tests fail under mutations of the behaviour, especially security and safety checks.
+2. Resolve accepted findings in a fresh-session child from the imported ref and review the corrected import before merging; do not repeat an equivalent code-review. Merge only the reviewed result.
 
 **Done when** the work is merged and every finding is fixed or rejected with a reason.
 
@@ -66,9 +66,11 @@ Write accepted findings to a shared ticket and brief a fresh-session child from 
 
 ## 7. Gate the merged tree
 
-Assign a verification subagent the merged-tree gate and fixes for failures. Schedule
-long runs as its harness permits, yield to completion notifications, and avoid
-foreground `-n auto`:
+Run the gate yourself, sequentially: background each long suite with a `/tmp`
+log and yield to completion notifications. Read only summary, `-rfE` and
+failure IDs. Send failures to a gate child for fixes, review and merge its
+import, then rerun the gate. Do not edit code directly except merge conflicts.
+For frontend changes also run the web and gallery gates in `feature-to-child`.
 
 ```bash
 uv run pytest -q
@@ -77,7 +79,7 @@ uv run ruff check src/ tests/
 uv run ruff format --check src/ tests/
 ```
 
-**Done when** all four are clean. A failure in a test the change does not touch: rerun it alone, and if it passes, report it as a flake with its node id. That flake is a candidate for its own diagnosing-bugs child.
+**Done when** all required checks are clean. Stage a PR manifest only if the user asks. A failure in a test the change does not touch: rerun it alone, and if it passes, report it as a flake with its node id. That flake is a candidate for its own diagnosing-bugs child.
 
 ## 8. Close the issue
 
