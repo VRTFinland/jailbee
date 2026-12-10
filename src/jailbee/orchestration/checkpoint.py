@@ -63,9 +63,21 @@ class _Owner:
         self.events[run, kind] = {"kind": kind, "child": child, **fields}
 
 
-def child_action(config: Mapping[str, str], default: str) -> str:
+def child_action(ctx: ActionContext, config: Mapping[str, str]) -> str:
     value = config.get(labels.CHECKPOINT)
-    return value if value in {"fresh", "compact", "none", "off"} else default
+    if value in ("fresh", "compact", "none", "off"):
+        return value
+    grant = ctx.raw_grant()
+    if grant is not None and grant.checkpoint_action is not None:
+        return grant.checkpoint_action
+    return ctx.cfg.orchestration_view().repo.checkpoint.action
+
+
+def _self_action(ctx: ActionContext) -> str:
+    grant = ctx.raw_grant()
+    if grant is not None and grant.checkpoint_self_action is not None:
+        return grant.checkpoint_self_action
+    return ctx.cfg.orchestration_view().repo.checkpoint.self_action
 
 
 class ChildCheckpoints:
@@ -97,13 +109,12 @@ class ChildCheckpoints:
         shared_uuids: Collection[str],
     ) -> list[str]:
         restarted: list[str] = []
-        policy = ctx.cfg.orchestration_view().repo.checkpoint
         owner = self._owners.setdefault(ctx.sender.key, _Owner())
         owner.prune(set(identities.values()))
         mono = clock()
         for name, run in identities.items():
             child = nodes[name]
-            action = child_action(child.config, policy.action)
+            action = child_action(ctx, child.config)
             if action == "off":
                 owner.cycles.pop(run, None)
                 continue
@@ -143,7 +154,7 @@ class ChildCheckpoints:
         wall: Callable[[], float],
         shared_uuids: Collection[str],
     ) -> bool:
-        action = ctx.cfg.orchestration_view().repo.checkpoint.self_action
+        action = _self_action(ctx)
         node = ctx.sender
         if (
             action == "off"
@@ -181,7 +192,8 @@ class ChildCheckpoints:
         mono: float,
         self_target: bool = False,
     ) -> bool:
-        if self_target and ctx.cfg.orchestration_view().repo.checkpoint.self_action == "off":
+        action = _self_action(ctx) if self_target else child_action(ctx, child.config)
+        if action == "off":
             return False
         owner = (self._self if self_target else self._owners).get(ctx.sender.key)
         if owner is None or (cycle := owner.cycles.get(run)) is None or cycle.deadline is None:

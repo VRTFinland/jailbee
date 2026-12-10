@@ -13561,6 +13561,14 @@ def orchestrate_grant_cmd(
         bool,
         typer.Option("--clear-runner", help="Clear the default runner for spawned children."),
     ] = False,
+    checkpoint_action: Annotated[
+        Literal["fresh", "compact", "none", "off", "inherit"] | None,
+        typer.Option("--checkpoint-action", help="Override child checkpoints; inherit clears it."),
+    ] = None,
+    checkpoint_self_action: Annotated[
+        Literal["fresh", "compact", "none", "off", "inherit"] | None,
+        typer.Option("--checkpoint-self-action", help="Override self-checkpoints; inherit clears it."),
+    ] = None,
     publish_issues: Annotated[
         str | None,
         typer.Option(
@@ -13667,6 +13675,8 @@ def orchestrate_grant_cmd(
         clear_egress=clear_egress,
         runner=selected,
         clear_runner=clear_runner,
+        checkpoint_action=checkpoint_action,
+        checkpoint_self_action=checkpoint_self_action,
         publish_issues=tuple(publish_issues.split(",")) if publish_issues is not None else None,
         publish_project=tuple(publish_project) if publish_project is not None else None,
         publish_foreign_issues=tuple(publish_foreign_issues)

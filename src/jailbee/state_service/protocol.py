@@ -127,7 +127,8 @@ from jailbee.update_check import UpdateNotice
 # 90 carries bulk action identity and members across the action wire, and
 #    streams and replays per-container output and state in bulk CLI invocations.
 # 91 carries host-wide context level rules with each snapshot.
-PROTOCOL = 91
+# 92 carries repo checkpoint defaults and per-orchestrator overrides.
+PROTOCOL = 92
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024

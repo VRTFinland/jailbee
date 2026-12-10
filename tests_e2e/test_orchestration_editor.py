@@ -72,3 +72,47 @@ def test_grant_then_edit_the_children_limit(
     finish(edit, 3, GrantView(8, (), (), False, ()))
     expect(dialog).to_contain_text("children 0/8")
     expect(limit).to_have_value("8")
+
+
+def test_checkpoint_override_set_and_clear(make_server: Callable[..., E2EServer], page: Page) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="full"), orchestration="ssh"
+        )
+    )
+    grant = GrantView(4, (), (), False, ())
+
+    def push(view: GrantView, seq: int) -> None:
+        group = repo_group("alpha", container("alpha-one", grant=view))
+        group.checkpoint_action = "none"
+        server.push(snapshot_of(group, seq=seq))
+
+    push(grant, 1)
+    page.set_viewport_size({"width": 1280, "height": 900})
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.get_by_role("button", name="Actions for one", exact=True).click()
+    page.get_by_role("menuitem", name="Agent", exact=True).click()
+    page.get_by_role("menuitem", name="Orchestration…", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Orchestration for one")
+    child = dialog.get_by_role("combobox", name="Child checkpoints")
+    expect(dialog.get_by_text("Effective: none (repo default)", exact=True)).to_be_visible()
+    expect(dialog.get_by_text("Effective: compact (repo default)", exact=True)).to_be_visible()
+    source = server.snapshots.only
+
+    def choose(option: str, argument: str, view: GrantView, seq: int) -> None:
+        child.click()
+        page.get_by_role("option", name=option, exact=True).click()
+        wait_until(lambda: len(source.runs) == seq - 1)
+        run = source.runs[-1]
+        assert run.argv == ["orchestrate", "grant", "--checkpoint-action", argument, "--", "alpha-one"]
+        source.entries[run.entry_id] = ActionEntry(
+            run.entry_id, run.argv, "/repos/alpha", "alpha-one", "Phone", "web", "/repos/alpha",
+            "alpha", finished=True, state="done", status=0,
+        )
+        push(view, seq)
+
+    choose("off", "off", replace(grant, checkpoint_action="off"), 2)
+    expect(dialog.get_by_text("Effective: off (override)", exact=True)).to_be_visible()
+    choose("Inherit (none)", "inherit", grant, 3)
+    expect(dialog.get_by_text("Effective: none (repo default)", exact=True)).to_be_visible()
+    expect(dialog.get_by_text("Effective: compact (repo default)", exact=True)).to_be_visible()

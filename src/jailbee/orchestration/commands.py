@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import Literal, TYPE_CHECKING, cast
 
 from pydantic import ValidationError
 
@@ -16,6 +16,7 @@ from jailbee.lifecycle import short_name
 from jailbee.orchestration import labels, service
 from jailbee.orchestration.grant import (
     DEFAULT_MAX_RUNNING_CHILDREN,
+    CheckpointAction,
     IMPLIED_OPERATIONS,
     ISSUE_ACTION_KINDS,
     OPERATIONS,
@@ -64,6 +65,8 @@ class GrantFlags:
     clear_egress: bool = False
     runner: Runner | None = None
     clear_runner: bool = False
+    checkpoint_action: CheckpointAction | Literal["inherit"] | None = None
+    checkpoint_self_action: CheckpointAction | Literal["inherit"] | None = None
     publish_issues: tuple[str, ...] | None = None
     publish_foreign_issues: tuple[str, ...] | None = None
     publish_prs: bool | None = None
@@ -338,6 +341,11 @@ def build_grant(cfg: Config, current: Grant | None, flags: GrantFlags) -> Grant:
         egress = flags.egress
     loose = base.grantable.loose if flags.loose is None else flags.loose
     children = base.max_running_children if flags.children is None else flags.children
+    def checkpoint_override(
+        value: CheckpointAction | Literal["inherit"] | None, previous: CheckpointAction | None
+    ) -> CheckpointAction | None:
+        return previous if value is None else None if value == "inherit" else value
+
     try:
         return Grant(
             max_running_children=children,
@@ -345,6 +353,12 @@ def build_grant(cfg: Config, current: Grant | None, flags: GrantFlags) -> Grant:
             grantable=Grantable(mounts=mounts, loose=loose, egress=egress),
             default_runner=None if flags.clear_runner else (flags.runner or base.default_runner),
             publish=_publish_rights(base.publish, flags),
+            checkpoint_action=checkpoint_override(
+                flags.checkpoint_action, current.checkpoint_action if current else None
+            ),
+            checkpoint_self_action=checkpoint_override(
+                flags.checkpoint_self_action, current.checkpoint_self_action if current else None
+            ),
         )
     except ValidationError as e:
         raise GrantError(f"invalid grant: {e}") from e
@@ -377,6 +391,8 @@ def grant(
         current = read_grant(incus, full)
     except GrantError:
         current = None  # a malformed label is overwritten
+    if current is None and (flags.checkpoint_action is not None or flags.checkpoint_self_action is not None):
+        raise GrantError("Changing a checkpoint override requires an existing grant")
     new = build_grant(cfg, current, flags)
     if remote is not None:
         _check_remote_bound(cfg, incus, full, new, current, remote)

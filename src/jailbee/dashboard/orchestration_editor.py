@@ -14,12 +14,13 @@ Frontend-agnostic: no Textual, no web server imports.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from jailbee.dashboard import actions as dact
 from jailbee.dashboard.commands import check_dashboard_command, permitted
+from jailbee.orchestration.grant import CheckpointAction
 from jailbee.remote_ssh.router import RouteError
 
 if TYPE_CHECKING:
@@ -55,6 +56,7 @@ EditKind = Literal[
     "mount",
     "egress",
     "runner",
+    "checkpoint",
     "publish_issues",
     "publish_project",
     "publish_foreign",
@@ -94,6 +96,7 @@ class GrantEdit(BaseModel):
     agent: str | None = Field(default=None, max_length=64)
     profile: str | None = Field(default=None, max_length=128)
     model: str | None = Field(default=None, max_length=128)
+    checkpoint: CheckpointAction | None = None
 
 
 def publish_widening_permitted(
@@ -201,6 +204,32 @@ def runner_choices(group: RepoGroup) -> list[dict[str, Any]]:
     return choices
 
 
+class CheckpointRow(TypedDict):
+    effective: CheckpointAction
+    override: CheckpointAction | None
+    default: CheckpointAction
+    source: Literal["repo-default", "override"]
+
+
+def checkpoint_rows(
+    group: RepoGroup, grant: GrantView
+) -> dict[Literal["children", "self"], CheckpointRow]:
+    """The two independent checkpoint settings shared by both dashboard editors."""
+
+    def row(default: CheckpointAction, override: CheckpointAction | None) -> CheckpointRow:
+        return {
+            "effective": override if override is not None else default,
+            "override": override,
+            "default": default,
+            "source": "override" if override is not None else "repo-default",
+        }
+
+    return {
+        "children": row(group.checkpoint_action, grant.checkpoint_action),
+        "self": row(group.checkpoint_self_action, grant.checkpoint_self_action),
+    }
+
+
 def editor_view(
     group: RepoGroup, info: ContainerInfo, policy: RemotePolicy | None, *, transport: Transport
 ) -> dict[str, Any] | None:
@@ -233,6 +262,7 @@ def editor_view(
         "revoke": False,
         "adopt": [],
         "release": [],
+        "checkpoint": checkpoint_rows(group, grant) if grant is not None else None,
     }
     if grant is not None and editable:
         view["grant"] = _grant_rows(group, info, grant, policy, transport=transport)
@@ -486,6 +516,12 @@ def _field_argv(
                 ):
                     raise GrantEditError(f"Egress '{host}' {beyond}")
         return dact.orchestrate_grant_argv(name, egress=hosts)
+    if kind == "checkpoint":
+        if (edit.name != "children" and edit.name != "self") or "checkpoint" not in edit.model_fields_set:
+            raise GrantEditError("Checkpoint edits need a target and an explicit value")
+        return dact.orchestrate_checkpoint_argv(
+            name, "self" if edit.name == "self" else "children", edit.checkpoint
+        )
     if kind == "runner":
         if edit.agent is None:
             return dact.orchestrate_grant_argv(name, clear_runner=True)

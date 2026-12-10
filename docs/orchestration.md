@@ -800,9 +800,21 @@ the same session after it verifies completion and idle again. It checks the
 effective `restart` grant before each turn. The follower reports timeouts,
 fallback to `fresh` for unsupported agents, and compaction that leaves context
 high; in the latter case the agent continues once but the broker does not retry
-until it measures a drop. With `orchestration.checkpoint.action: off` only the orchestrator receives a
-`high-context` event. The broker remembers the crossing across follower
-reconnects until the broker restarts. Child followers stay unfiltered.
+until it measures a drop. With an effective child action of `off`, only the
+orchestrator receives a `high-context` event. The broker remembers the crossing
+across follower reconnects until it restarts. Child followers stay unfiltered.
+
+In the web dashboard, open the orchestrator's **Orchestration…** dialog to
+see the effective child and self actions and their sources. If your session can
+edit the grant, choose an action to override the repository default for that
+orchestrator, or choose **Inherit** to clear the override. On the host, use
+`jb orchestrate grant NAME --checkpoint-action ACTION` for children or
+`--checkpoint-self-action ACTION` for the orchestrator itself. Both take
+`fresh`, `compact`, `none`, `off`, or `inherit`. An existing grant is required;
+reapplying a profile preserves these overrides, while revoking the grant removes
+both. A child's explicit `--checkpoint` label takes precedence over the
+orchestrator's child override. Self uses its own override or repository default,
+never a child setting.
 Within one follower process, each message id is announced only once, including
 across broker reconnects. A newly started follower announces the unread backlog
 again; following never acknowledges a message. Long message excerpts end at a
