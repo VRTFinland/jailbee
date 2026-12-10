@@ -118,7 +118,8 @@
       "claude-haiku-5-5"
      ],
      "session_id": "00000005-0000-4000-8000-000000000005",
-     "title": "CORPUS-INTERRUPT: Run exactly this with the Bash tool in the foreground and wait for it: python3 -c 'import time; time.…"
+     "title": "CORPUS-INTERRUPT: Run exactly this with the Bash tool in the foreground and wait for it: python3 -c 'import time; time.…",
+     "title_is_fallback": true
     },
     {
      "agent": "claude",
@@ -129,7 +130,8 @@
       "claude-haiku-5-5"
      ],
      "session_id": "00000004-0000-4000-8000-000000000004",
-     "title": "CORPUS-THINKING: Think it through step by step first, then answer in one line: is 221 a prime number?"
+     "title": "CORPUS-THINKING: Think it through step by step first, then answer in one line: is 221 a prime number?",
+     "title_is_fallback": true
     },
     {
      "agent": "claude",
@@ -140,7 +142,8 @@
       "claude-haiku-5-5"
      ],
      "session_id": "00000003-0000-4000-8000-000000000003",
-     "title": "CORPUS-SUBAGENT: Use the Agent tool with subagent_type general-purpose and model haiku to read README.md and report the…"
+     "title": "CORPUS-SUBAGENT: Use the Agent tool with subagent_type general-purpose and model haiku to read README.md and report the…",
+     "title_is_fallback": true
     },
     {
      "agent": "claude",
@@ -151,7 +154,8 @@
       "claude-haiku-5-5"
      ],
      "session_id": "00000002-0000-4000-8000-000000000002",
-     "title": "CORPUS-MARKDOWN: Without using any tools, write a short Markdown note about calc.py with a level-2 heading, a bulleted …"
+     "title": "CORPUS-MARKDOWN: Without using any tools, write a short Markdown note about calc.py with a level-2 heading, a bulleted …",
+     "title_is_fallback": true
     },
     {
      "agent": "claude",
@@ -162,7 +166,8 @@
       "claude-haiku-5-5"
      ],
      "session_id": "00000001-0000-4000-8000-000000000001",
-     "title": "CORPUS-TOOLS: Read calc.py, fix the bug in add() with the Edit tool, then run `python3 test_calc.py` with the Bash tool…"
+     "title": "CORPUS-TOOLS: Read calc.py, fix the bug in add() with the Edit tool, then run `python3 test_calc.py` with the Bash tool…",
+     "title_is_fallback": true
     }
    ]
   },
@@ -211,7 +216,8 @@
     "claude-haiku-5-5"
    ],
    "session_id": "00000001-0000-4000-8000-000000000001",
-   "title": "CORPUS-TOOLS: Read calc.py, fix the bug in add() with the Edit tool, then run `python3 test_calc.py` with the Bash tool…"
+   "title": "CORPUS-TOOLS: Read calc.py, fix the bug in add() with the Edit tool, then run `python3 test_calc.py` with the Bash tool…",
+   "title_is_fallback": false
   },
   "/api/repos/toy/sessions/claude/00000001-0000-4000-8000-000000000001?meta=collapsed": {
    "agent": "claude",
@@ -525,7 +531,8 @@
    ],
    "session_id": "00000001-0000-4000-8000-000000000001",
    "start": 0,
-   "title": "CORPUS-TOOLS: Read calc.py, fix the bug in add() with the Edit tool, then run `python3 test_calc.py` with the Bash tool…"
+   "title": "CORPUS-TOOLS: Read calc.py, fix the bug in add() with the Edit tool, then run `python3 test_calc.py` with the Bash tool…",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000001-0000-4000-8000-000000000001?meta=hidden": {
    "agent": "claude",
@@ -825,7 +832,8 @@
    ],
    "session_id": "00000001-0000-4000-8000-000000000001",
    "start": 0,
-   "title": "CORPUS-TOOLS: Read calc.py, fix the bug in add() with the Edit tool, then run `python3 test_calc.py` with the Bash tool…"
+   "title": "CORPUS-TOOLS: Read calc.py, fix the bug in add() with the Edit tool, then run `python3 test_calc.py` with the Bash tool…",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000001-0000-4000-8000-000000000001?meta=shown": {
    "agent": "claude",
@@ -1139,7 +1147,8 @@
    ],
    "session_id": "00000001-0000-4000-8000-000000000001",
    "start": 0,
-   "title": "CORPUS-TOOLS: Read calc.py, fix the bug in add() with the Edit tool, then run `python3 test_calc.py` with the Bash tool…"
+   "title": "CORPUS-TOOLS: Read calc.py, fix the bug in add() with the Edit tool, then run `python3 test_calc.py` with the Bash tool…",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000002-0000-4000-8000-000000000002/entries/00000036-0000-4000-8000-000000000036%3A0": {
    "html": "<p>I'm writing a short Markdown note about calc.py without opening the file, so I'll keep it generic and call it a toy calculator, going by the commit message. Git shows the file as modified, so I'll say that the note is based on the commit message and not on reading the code.</p>\n<p>I'm planning to label the table and example as illustrative, since I haven't actually read the file, and keep the table simple with an operation and description column.</p>",
@@ -1154,7 +1163,8 @@
     "claude-haiku-5-5"
    ],
    "session_id": "00000002-0000-4000-8000-000000000002",
-   "title": "CORPUS-MARKDOWN: Without using any tools, write a short Markdown note about calc.py with a level-2 heading, a bulleted …"
+   "title": "CORPUS-MARKDOWN: Without using any tools, write a short Markdown note about calc.py with a level-2 heading, a bulleted …",
+   "title_is_fallback": false
   },
   "/api/repos/toy/sessions/claude/00000002-0000-4000-8000-000000000002?meta=collapsed": {
    "agent": "claude",
@@ -1212,7 +1222,8 @@
    ],
    "session_id": "00000002-0000-4000-8000-000000000002",
    "start": 0,
-   "title": "CORPUS-MARKDOWN: Without using any tools, write a short Markdown note about calc.py with a level-2 heading, a bulleted …"
+   "title": "CORPUS-MARKDOWN: Without using any tools, write a short Markdown note about calc.py with a level-2 heading, a bulleted …",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000002-0000-4000-8000-000000000002?meta=hidden": {
    "agent": "claude",
@@ -1270,7 +1281,8 @@
    ],
    "session_id": "00000002-0000-4000-8000-000000000002",
    "start": 0,
-   "title": "CORPUS-MARKDOWN: Without using any tools, write a short Markdown note about calc.py with a level-2 heading, a bulleted …"
+   "title": "CORPUS-MARKDOWN: Without using any tools, write a short Markdown note about calc.py with a level-2 heading, a bulleted …",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000002-0000-4000-8000-000000000002?meta=shown": {
    "agent": "claude",
@@ -1328,7 +1340,8 @@
    ],
    "session_id": "00000002-0000-4000-8000-000000000002",
    "start": 0,
-   "title": "CORPUS-MARKDOWN: Without using any tools, write a short Markdown note about calc.py with a level-2 heading, a bulleted …"
+   "title": "CORPUS-MARKDOWN: Without using any tools, write a short Markdown note about calc.py with a level-2 heading, a bulleted …",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000003-0000-4000-8000-000000000003/entries/0000003c-0000-4000-8000-00000000003c%3A0": {
    "html": "<div class=\"highlight\"><pre><span></span><span class=\"p\">{</span>\n<span class=\"w\">  </span><span class=\"nt\">&quot;description&quot;</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"s2\">&quot;Read README marker word&quot;</span><span class=\"p\">,</span>\n<span class=\"w\">  </span><span class=\"nt\">&quot;prompt&quot;</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"s2\">&quot;Read the file README.md in the project directory /work/toy (use an absolute path to read it). Report back the marker word it contains. Keep your report short: state the marker word and nothing else of substance.&quot;</span><span class=\"p\">,</span>\n<span class=\"w\">  </span><span class=\"nt\">&quot;subagent_type&quot;</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"s2\">&quot;general-purpose&quot;</span><span class=\"p\">,</span>\n<span class=\"w\">  </span><span class=\"nt\">&quot;model&quot;</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"s2\">&quot;haiku&quot;</span>\n<span class=\"p\">}</span>\n</pre></div>\n",
@@ -1413,7 +1426,8 @@
    ],
    "session_id": "00000003-0000-4000-8000-000000000003",
    "start": 0,
-   "title": "Read README marker word"
+   "title": "Read README marker word",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000003-0000-4000-8000-000000000003/subagents/a0000000000000001?meta=hidden": {
    "agent": "claude",
@@ -1486,7 +1500,8 @@
    ],
    "session_id": "00000003-0000-4000-8000-000000000003",
    "start": 0,
-   "title": "Read README marker word"
+   "title": "Read README marker word",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000003-0000-4000-8000-000000000003/subagents/a0000000000000001?meta=shown": {
    "agent": "claude",
@@ -1559,7 +1574,8 @@
    ],
    "session_id": "00000003-0000-4000-8000-000000000003",
    "start": 0,
-   "title": "Read README marker word"
+   "title": "Read README marker word",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000003-0000-4000-8000-000000000003/summary": {
    "agent": "claude",
@@ -1570,7 +1586,8 @@
     "claude-haiku-5-5"
    ],
    "session_id": "00000003-0000-4000-8000-000000000003",
-   "title": "CORPUS-SUBAGENT: Use the Agent tool with subagent_type general-purpose and model haiku to read README.md and report the…"
+   "title": "CORPUS-SUBAGENT: Use the Agent tool with subagent_type general-purpose and model haiku to read README.md and report the…",
+   "title_is_fallback": false
   },
   "/api/repos/toy/sessions/claude/00000003-0000-4000-8000-000000000003?meta=collapsed": {
    "agent": "claude",
@@ -1676,7 +1693,8 @@
    ],
    "session_id": "00000003-0000-4000-8000-000000000003",
    "start": 0,
-   "title": "CORPUS-SUBAGENT: Use the Agent tool with subagent_type general-purpose and model haiku to read README.md and report the…"
+   "title": "CORPUS-SUBAGENT: Use the Agent tool with subagent_type general-purpose and model haiku to read README.md and report the…",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000003-0000-4000-8000-000000000003?meta=hidden": {
    "agent": "claude",
@@ -1768,7 +1786,8 @@
    ],
    "session_id": "00000003-0000-4000-8000-000000000003",
    "start": 0,
-   "title": "CORPUS-SUBAGENT: Use the Agent tool with subagent_type general-purpose and model haiku to read README.md and report the…"
+   "title": "CORPUS-SUBAGENT: Use the Agent tool with subagent_type general-purpose and model haiku to read README.md and report the…",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000003-0000-4000-8000-000000000003?meta=shown": {
    "agent": "claude",
@@ -1874,7 +1893,8 @@
    ],
    "session_id": "00000003-0000-4000-8000-000000000003",
    "start": 0,
-   "title": "CORPUS-SUBAGENT: Use the Agent tool with subagent_type general-purpose and model haiku to read README.md and report the…"
+   "title": "CORPUS-SUBAGENT: Use the Agent tool with subagent_type general-purpose and model haiku to read README.md and report the…",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000004-0000-4000-8000-000000000004/entries/00000050-0000-4000-8000-000000000050%3A0": {
    "html": "<p>I'm checking whether 221 is prime, and I'm weighing how to present a one-line answer while still reasoning through it. Since 221 factors as 13 times 17, it isn't prime.</p>\n<p>I'm settling on the answer: 221 is 13 times 17, so it's not prime, and a one-line reply will do.</p>",
@@ -1889,7 +1909,8 @@
     "claude-haiku-5-5"
    ],
    "session_id": "00000004-0000-4000-8000-000000000004",
-   "title": "CORPUS-THINKING: Think it through step by step first, then answer in one line: is 221 a prime number?"
+   "title": "CORPUS-THINKING: Think it through step by step first, then answer in one line: is 221 a prime number?",
+   "title_is_fallback": false
   },
   "/api/repos/toy/sessions/claude/00000004-0000-4000-8000-000000000004?meta=collapsed": {
    "agent": "claude",
@@ -1947,7 +1968,8 @@
    ],
    "session_id": "00000004-0000-4000-8000-000000000004",
    "start": 0,
-   "title": "CORPUS-THINKING: Think it through step by step first, then answer in one line: is 221 a prime number?"
+   "title": "CORPUS-THINKING: Think it through step by step first, then answer in one line: is 221 a prime number?",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000004-0000-4000-8000-000000000004?meta=hidden": {
    "agent": "claude",
@@ -2005,7 +2027,8 @@
    ],
    "session_id": "00000004-0000-4000-8000-000000000004",
    "start": 0,
-   "title": "CORPUS-THINKING: Think it through step by step first, then answer in one line: is 221 a prime number?"
+   "title": "CORPUS-THINKING: Think it through step by step first, then answer in one line: is 221 a prime number?",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000004-0000-4000-8000-000000000004?meta=shown": {
    "agent": "claude",
@@ -2063,7 +2086,8 @@
    ],
    "session_id": "00000004-0000-4000-8000-000000000004",
    "start": 0,
-   "title": "CORPUS-THINKING: Think it through step by step first, then answer in one line: is 221 a prime number?"
+   "title": "CORPUS-THINKING: Think it through step by step first, then answer in one line: is 221 a prime number?",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000005-0000-4000-8000-000000000005/entries/00000056-0000-4000-8000-000000000056%3A0": {
    "html": "<div class=\"highlight\"><pre><span></span><span class=\"p\">{</span>\n<span class=\"w\">  </span><span class=\"nt\">&quot;command&quot;</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"s2\">&quot;python3 -c &#39;import time; time.sleep(120)&#39;&quot;</span><span class=\"p\">,</span>\n<span class=\"w\">  </span><span class=\"nt\">&quot;description&quot;</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"s2\">&quot;Sleep for 120 seconds in the foreground&quot;</span><span class=\"p\">,</span>\n<span class=\"w\">  </span><span class=\"nt\">&quot;timeout&quot;</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"mi\">200000</span>\n<span class=\"p\">}</span>\n</pre></div>\n",
@@ -2078,7 +2102,8 @@
     "claude-haiku-5-5"
    ],
    "session_id": "00000005-0000-4000-8000-000000000005",
-   "title": "CORPUS-INTERRUPT: Run exactly this with the Bash tool in the foreground and wait for it: python3 -c 'import time; time.…"
+   "title": "CORPUS-INTERRUPT: Run exactly this with the Bash tool in the foreground and wait for it: python3 -c 'import time; time.…",
+   "title_is_fallback": false
   },
   "/api/repos/toy/sessions/claude/00000005-0000-4000-8000-000000000005?meta=collapsed": {
    "agent": "claude",
@@ -2156,7 +2181,8 @@
    ],
    "session_id": "00000005-0000-4000-8000-000000000005",
    "start": 0,
-   "title": "CORPUS-INTERRUPT: Run exactly this with the Bash tool in the foreground and wait for it: python3 -c 'import time; time.…"
+   "title": "CORPUS-INTERRUPT: Run exactly this with the Bash tool in the foreground and wait for it: python3 -c 'import time; time.…",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000005-0000-4000-8000-000000000005?meta=hidden": {
    "agent": "claude",
@@ -2234,7 +2260,8 @@
    ],
    "session_id": "00000005-0000-4000-8000-000000000005",
    "start": 0,
-   "title": "CORPUS-INTERRUPT: Run exactly this with the Bash tool in the foreground and wait for it: python3 -c 'import time; time.…"
+   "title": "CORPUS-INTERRUPT: Run exactly this with the Bash tool in the foreground and wait for it: python3 -c 'import time; time.…",
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000005-0000-4000-8000-000000000005?meta=shown": {
    "agent": "claude",
@@ -2312,7 +2339,8 @@
    ],
    "session_id": "00000005-0000-4000-8000-000000000005",
    "start": 0,
-   "title": "CORPUS-INTERRUPT: Run exactly this with the Bash tool in the foreground and wait for it: python3 -c 'import time; time.…"
+   "title": "CORPUS-INTERRUPT: Run exactly this with the Bash tool in the foreground and wait for it: python3 -c 'import time; time.…",
+   "title_is_fallback": true
   }
  }
 }

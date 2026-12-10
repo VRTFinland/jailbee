@@ -1326,7 +1326,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 68
+  "v": 69
  },
  "action_state": {
   "entries": [
@@ -1352,7 +1352,7 @@
    }
   ],
   "type": "action_state",
-  "v": 68
+  "v": 69
  },
  "answers": {
   "content_blocks": {
@@ -1430,7 +1430,8 @@
    ],
    "session_id": "00000007-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
    "start": 0,
-   "title": "Investigate the long session transcript"
+   "title": "Investigate the long session transcript",
+   "title_is_fallback": true
   },
   "long_question": {
    "agent": "claude",
@@ -1489,7 +1490,8 @@
    ],
    "session_id": "00000004-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
    "start": 0,
-   "title": "Investigate the long session transcript"
+   "title": "Investigate the long session transcript",
+   "title_is_fallback": true
   },
   "malformed_latest": {
    "agent": "claude",
@@ -1548,7 +1550,8 @@
    ],
    "session_id": "00000002-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
    "start": 0,
-   "title": "Investigate the long session transcript"
+   "title": "Investigate the long session transcript",
+   "title_is_fallback": true
   },
   "no_questions_latest": {
    "agent": "claude",
@@ -1607,7 +1610,8 @@
    ],
    "session_id": "00000001-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
    "start": 0,
-   "title": "Investigate the long session transcript"
+   "title": "Investigate the long session transcript",
+   "title_is_fallback": true
   },
   "one_question": {
    "agent": "claude",
@@ -1666,7 +1670,8 @@
    ],
    "session_id": "00000003-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
    "start": 0,
-   "title": "Investigate the long session transcript"
+   "title": "Investigate the long session transcript",
+   "title_is_fallback": true
   },
   "questions": {
    "agent": "claude",
@@ -1725,7 +1730,8 @@
    ],
    "session_id": "00000000-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
    "start": 0,
-   "title": "Investigate the long session transcript"
+   "title": "Investigate the long session transcript",
+   "title_is_fallback": true
   },
   "shared_message": {
    "agent": "claude",
@@ -1801,7 +1807,8 @@
    ],
    "session_id": "00000005-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
    "start": 0,
-   "title": "Investigate the long session transcript"
+   "title": "Investigate the long session transcript",
+   "title_is_fallback": true
   },
   "shared_message_tool": {
    "agent": "claude",
@@ -1888,12 +1895,13 @@
    ],
    "session_id": "00000006-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
    "start": 0,
-   "title": "Investigate the long session transcript"
+   "title": "Investigate the long session transcript",
+   "title_is_fallback": true
   }
  },
  "front_page": {
   "type": "front_page",
-  "v": 68,
+  "v": 69,
   "view": {
    "columns": [
     {
@@ -2079,6 +2087,13 @@
        "depth": 0,
        "job": null,
        "name": "alpha-one",
+       "new_session": {
+        "agents": [
+         "claude"
+        ],
+        "effective": null,
+        "resumable": []
+       },
        "orchestrator": false,
        "phase": null,
        "short_name": "one",
@@ -2309,6 +2324,7 @@
        "depth": 0,
        "job": null,
        "name": "work-one",
+       "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "one",
@@ -2486,6 +2502,7 @@
        "depth": 0,
        "job": null,
        "name": "work-many",
+       "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "many",
@@ -2742,6 +2759,7 @@
        "depth": 0,
        "job": null,
        "name": "work-cache",
+       "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "cache",
@@ -3090,6 +3108,7 @@
        "depth": 0,
        "job": null,
        "name": "work-base",
+       "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "base",
@@ -3176,6 +3195,7 @@
        "depth": 0,
        "job": null,
        "name": "work-loose",
+       "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "loose",
@@ -3262,6 +3282,7 @@
        "depth": 0,
        "job": null,
        "name": "work-open",
+       "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "open",
@@ -3397,6 +3418,7 @@
        "depth": 0,
        "job": null,
        "name": "work-mounts",
+       "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "mounts",
@@ -3486,6 +3508,7 @@
        "depth": 0,
        "job": null,
        "name": "work-egress",
+       "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "egress",
@@ -3695,6 +3718,7 @@
        "depth": 0,
        "job": null,
        "name": "work-host",
+       "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "host",
@@ -3781,6 +3805,7 @@
        "depth": 0,
        "job": null,
        "name": "work-pr",
+       "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "pr",
@@ -4256,6 +4281,7 @@
        "depth": 0,
        "job": null,
        "name": "work-next",
+       "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "next",
@@ -4342,6 +4368,7 @@
        "depth": 0,
        "job": null,
        "name": "work-main",
+       "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "main",
@@ -4367,7 +4394,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 68,
+  "v": 69,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -4585,7 +4612,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 68
+  "v": 69
  },
  "transcript": {
   "agent": "claude",
@@ -4708,6 +4735,7 @@
   ],
   "session_id": "33333333-3333-4333-8333-333333333333",
   "start": 0,
-  "title": "Fix the login bug"
+  "title": "Fix the login bug",
+  "title_is_fallback": true
  }
 }

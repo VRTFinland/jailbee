@@ -120,7 +120,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 67 (#246) adds per-column display modes and resource field metadata; the web
 # front page keeps every enabled column, even when its values are empty.
 # 68 (#248) adds runner selection to the live session restart request.
-PROTOCOL_VERSION = 68
+# 69 (#250) carries canonical session names and New session options.
+PROTOCOL_VERSION = 69
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
