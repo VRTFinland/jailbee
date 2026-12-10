@@ -74,9 +74,9 @@ export interface ActionToast {entryId: number; label: string; kind: 'running' | 
 
 /**
  * A run request the browser sent: `sent` until the server's first reply (`action_accepted`, or
- * `action_started` from a request kind that sends no acceptance), then `accepted`. It closes on
- * the run's first question, its finish or a refusal, never on a timer (#226). With no reply after
- * `STILL_WAITING_MS`, `waiting` shows a neutral line in the progress dialog.
+ * `action_started` from a request kind that sends no acceptance), then `accepted`.
+ * It hands the dialog off to the shared entry when that entry arrives. With no
+ * reply after `STILL_WAITING_MS`, the dialog shows a neutral waiting message.
  */
 export interface PendingAction {requestId: string; label: string; target: string; entryId?: number; accepted?: boolean; waiting?: boolean}
 
