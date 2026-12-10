@@ -480,7 +480,7 @@ def test_locked_cooling_push_has_only_expiry_metadata(tmp_path: Path) -> None:
         )
     asyncio.run(ctx.push_delivery.deliver(cooling))
     locked = next(p for endpoint, p in sent if endpoint.endswith("/locked"))
-    assert locked["stale_after"] == expiry.isoformat()
+    assert locked["stale_after"] == 1795262700000
     assert "created_at" not in locked
     assert "type" not in locked
     assert locked["title"] == "JailBee: new notification"
@@ -555,6 +555,31 @@ def test_notification_and_close_share_private_topic_and_high_urgency(tmp_path: P
     asyncio.run(ctx.push_delivery.deliver(replace(notice, key="another-notice")))
     assert len(messages) == 4
     assert all(m[2]["Topic"] != original_topic for m in messages)
+
+
+def test_push_topic_depends_on_vapid_identity_and_is_separate_from_locked_tag(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+    import base64
+
+    def locked_delivery(key_home: Path) -> tuple[str, str, str]:
+        ctx, _sent, _tokens, notice = _lock_push_rig(key_home)
+        deliveries = []
+        ctx.push_delivery.send = lambda sub, payload, keys, headers: deliveries.append(
+            (sub.endpoint, payload, headers)
+        )
+        asyncio.run(ctx.push_delivery.deliver(notice))
+        locked = [(p, h) for endpoint, p, h in deliveries if endpoint.endswith("/locked")]
+        assert len(locked) == 1
+        payload, headers = locked[0]
+        return notice.key, headers["Topic"], payload["tag"]
+
+    key, topic, locked_tag = locked_delivery(tmp_path / "first")
+    other_key, other_topic, _ = locked_delivery(tmp_path / "second")
+    assert key == other_key
+    assert topic != other_topic
+    assert not base64.urlsafe_b64decode(topic).hex().startswith(locked_tag)
 
 
 def test_close_reaches_device_after_unacknowledged_send(tmp_path: Path) -> None:

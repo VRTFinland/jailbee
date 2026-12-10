@@ -69,7 +69,7 @@ def test_cooling_push_has_expiry_but_question_has_no_cutoff(tmp_path: Path) -> N
         )
     assert len(sent) == 2
     assert sent[1]["created_at"] == START.isoformat()
-    assert sent[0]["stale_after"] == (START + timedelta(minutes=5)).isoformat()
+    assert sent[0]["stale_after"] == 1795262700000
     assert sent[0]["created_at"] == START.isoformat()
     assert "stale_after" not in sent[1]
 

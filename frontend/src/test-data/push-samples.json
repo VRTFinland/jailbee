@@ -1,0 +1,19 @@
+{
+ "cooling": {
+  "body": "",
+  "created_at": "2026-11-21T12:00:00.123456+00:00",
+  "kind": "notification",
+  "stale_after": 1795262700123,
+  "tag": "cache_cooling:s",
+  "title": "Cooling",
+  "url": "./#/containers/alpha-one"
+ },
+ "question": {
+  "body": "",
+  "created_at": "2026-11-21T12:00:00.123456+00:00",
+  "kind": "notification",
+  "tag": "questions:s",
+  "title": "Needs input",
+  "url": "./#/containers/alpha-one"
+ }
+}

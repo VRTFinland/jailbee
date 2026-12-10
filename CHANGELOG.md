@@ -32,9 +32,12 @@ before editing `## Unreleased`.
   running actions and container jobs without using up the important-notification
   slots. Repository removal opens its confirmation from the terminal dashboard.
   Web Push opens dashboard command questions directly and uses a JailBee icon
-  and badge. Swiping a supported system
-  notification clears it across devices without answering pending questions
-  ([#237](https://github.com/VRTFinland/jailbee/issues/237)).
+  and badge. Swiping a supported system notification clears it across devices
+  without answering pending questions ([#237](https://github.com/VRTFinland/jailbee/issues/237)).
+  High-urgency closes share an opaque topic with the original alert, so they can
+  replace it while queued, and are sent to every device targeted by the alert.
+  The service worker skips expired cache-cooling warnings
+  ([#253](https://github.com/VRTFinland/jailbee/issues/253)).
 - Menus by recent use, notifications in quick settings, dismiss everywhere
   ([#239](https://github.com/VRTFinland/jailbee/issues/239)): the web
   breadcrumb and logo menus list repositories and containers most recently used
@@ -1106,10 +1109,6 @@ before editing `## Unreleased`.
 
 ### Changed
 
-- Web Push ([#253](https://github.com/VRTFinland/jailbee/issues/253)): high-priority
-  closes can replace queued alerts on every device sent the original push, even
-  before it was displayed. Late cache-cooling warnings are skipped once the cache
-  has expired; other notices keep their normal push retention.
 - Terminal dashboard table shortcuts follow the container's root menu
   ([#248](https://github.com/VRTFinland/jailbee/issues/248)). `i` opens **Agent**.
   The old direct table shortcuts `s` (Start), `f` (Fork), `R` (Rename) and `c`

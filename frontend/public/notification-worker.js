@@ -15,7 +15,7 @@ self.addEventListener('push', event => {
             return
         }
         if (payload.kind !== 'notification' || typeof payload.tag !== 'string' || typeof payload.title !== 'string') return
-        if (typeof payload.stale_after === 'string' && Date.now() > Date.parse(payload.stale_after)) return
+        if (Number.isFinite(payload.stale_after) && Date.now() > payload.stale_after) return
         const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true})
         if (windows.some(client => client.visibilityState === 'visible')) return
         const target = new URL(payload.url || './', self.registration.scope)

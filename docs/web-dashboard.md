@@ -1472,9 +1472,11 @@ server, not just drawn over the page:
 - While locked, every API request except unlock, log out and lock status is
   refused with HTTP 423, open live views receive a `locked` message and then
   nothing until the session is unlocked, and push notifications to the device
-  carry no content (title "JailBee: new notification", no body, no link). The
-  browser drops all dashboard data and shows a lock screen with the device
-  name and a PIN field; unlocking in one tab unlocks every tab of the browser
+  show no notice content (title "JailBee: new notification", no body, no link).
+  Cache-cooling pushes still carry an encrypted expiry so the worker can discard
+  late warnings without showing that timestamp. The browser drops all dashboard
+  data and shows a lock screen with the device name and a PIN field. Unlocking
+  in one tab unlocks every tab of the browser
   and restores the dashboard without a reconnect.
 - A wrong PIN shows how many attempts remain; from the second wrong PIN the
   server makes the next attempt wait (2, 4, 8 seconds, up to a minute). The

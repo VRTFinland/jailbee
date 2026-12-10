@@ -29,7 +29,8 @@ log = logging.getLogger(__name__)
 
 def _add_stale_after(payload: dict[str, Any], notice: UserNotification) -> None:
     if notice.type == "cache_cooling" and notice.stale_after is not None:
-        payload["stale_after"] = notice.stale_after.isoformat()
+        # Epoch milliseconds avoid browser-specific parsing of microsecond timestamps.
+        payload["stale_after"] = int(notice.stale_after.timestamp() * 1000)
 
 
 def notification_payload(notice: UserNotification) -> dict[str, Any]:
@@ -75,6 +76,12 @@ def opaque_tag(secret: bytes, key: str) -> str:
     """A tag that stands for ``key`` without revealing it (a key carries the
     container, session id and so on): stable for one key, so a later close finds it."""
     return hmac.new(secret, key.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def _push_headers(secret: bytes, key: str) -> dict[str, str]:
+    # Separate the public topic from the encrypted locked-notification tag.
+    digest = hmac.new(secret, b"topic-v1\0" + key.encode(), hashlib.sha256).digest()
+    return {"Topic": base64.urlsafe_b64encode(digest).decode("ascii")[:32], "Urgency": "high"}
 
 
 def locked_payload(notice: UserNotification, secret: bytes) -> dict[str, Any]:
@@ -218,11 +225,13 @@ class PushDelivery:
     async def _close(self, notice: UserNotification, *, skip: PushTarget | None = None) -> None:
         store = self.ctx.push_subscriptions
         targets = await asyncio.to_thread(store.active, self.ctx.deps.clock())
-        opaque = opaque_tag(await asyncio.to_thread(self._secret), notice.key)
+        secret = await asyncio.to_thread(self._secret)
+        opaque = opaque_tag(secret, notice.key)
+        headers = _push_headers(secret, notice.key)
         for target in targets:
             if target != skip and await asyncio.to_thread(store.was_attempted, target, notice.key):
                 await self._send(
-                    target, {"kind": "close", "tag": notice.key, "also": [opaque]}, notice.key
+                    target, {"kind": "close", "tag": notice.key, "also": [opaque]}, headers
                 )
         await asyncio.to_thread(store.forget, notice.key)
 
@@ -304,6 +313,7 @@ class PushDelivery:
         if not targets:
             return
         secret = await asyncio.to_thread(self._secret)
+        headers = _push_headers(secret, notice.key)
         visible_at_arrival = [t for t in targets if self._target_visible(t)]
         for target in targets:
             # A locked screen shows nothing, whatever visibility its tab last
@@ -323,16 +333,14 @@ class PushDelivery:
             payload["dismiss"] = self._dismiss_proof(secret, target, payload["tag"], episode)
             # A timeout can follow provider acceptance, so record before sending.
             await asyncio.to_thread(store.record_attempt, target, notice.key)
-            await self._send(target, payload, notice.key)
+            await self._send(target, payload, headers)
 
-    async def _send(self, target: PushTarget, payload: dict[str, Any], key: str) -> None:
+    async def _send(
+        self, target: PushTarget, payload: dict[str, Any], headers: dict[str, str]
+    ) -> None:
         """One device, at most one retry. A failed device must not prevent
         delivery to the others; a gone one is removed and never retried."""
         store = self.ctx.push_subscriptions
-        secret = await asyncio.to_thread(self._secret)
-        digest = hmac.new(secret, key.encode(), hashlib.sha256).digest()
-        topic = base64.urlsafe_b64encode(digest).decode()[:32]
-        headers = {"Topic": topic, "Urgency": "high"}
         for attempt in range(2):
             # Re-check before every attempt: logout, expiry or re-enrollment
             # during a retry delay must stop delivery to the old device.

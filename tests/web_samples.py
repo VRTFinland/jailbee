@@ -2,7 +2,7 @@
 
 The Vitest harness (`frontend/src/test-harness.ts`) replays what the real
 server sends instead of hand-writing it, so a component test sees the same
-JSON a browser would. Two files are written under `frontend/src/test-data/`:
+JSON a browser would. These files are written under `frontend/src/test-data/`:
 
 - `claude-corpus.json`: every REST response the reader asks for while walking
   the recorded corpus (`tests/fixtures/transcripts/claude-corpus`), keyed by
@@ -10,6 +10,7 @@ JSON a browser would. Two files are written under `frontend/src/test-data/`:
 - `protocol-samples.json`: one sample of each server message the TypeScript
   builders (`frontend/src/test-builders.ts`) imitate, built from the
   `tests.web_fakes` builders; the builders' own test compares against it.
+- `push-samples.json`: real decrypted payloads for worker lifecycle tests.
 
 `tests/test_web_samples.py` fails when either file is stale. Regenerate with
 `uv run python -m tests.web_samples`.
@@ -20,6 +21,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -589,9 +591,26 @@ def _orchestration_editor() -> dict[str, Any]:
         return _receive(ws, "action_view")
 
 
+def push_samples() -> dict[str, Any]:
+    from jailbee.state_service.protocol import UserNotification
+    from jailbee.web.push_delivery import notification_payload
+    from tests.web_fakes import START
+
+    created = START + timedelta(microseconds=123456)
+    cooling = UserNotification(
+        "cache_cooling:s", "cache_cooling", "alpha-one", "s", "Cooling", None, created,
+        stale_after=created + timedelta(minutes=5),
+    )
+    question = UserNotification(
+        "questions:s", "questions", "alpha-one", "s", "Needs input", None, created,
+    )
+    return {"cooling": notification_payload(cooling), "question": notification_payload(question)}
+
+
 FILES: dict[str, Callable[[Path], Any]] = {
     "claude-corpus.json": lambda _home: corpus(),
     "protocol-samples.json": protocol,
+    "push-samples.json": lambda _home: push_samples(),
 }
 
 
