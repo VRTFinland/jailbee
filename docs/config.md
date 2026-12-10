@@ -357,9 +357,9 @@ If you need per-user defaults for `extra_registries`, set them per-repo. There i
 
 ### Keys that bypass the deep-merge pipeline
 
-Thirteen top-level keys are read from `~/.config/jailbee/global.yaml` into
+Fourteen top-level keys are read from `~/.config/jailbee/global.yaml` into
 `GlobalConfig` and are **not** merged into the Config layer:
-`docker_registry_mirror` (see above), `ls`, `dashboard`,
+`docker_registry_mirror` (see above), `ls`, `dashboard`, `context_levels`,
 `credentials`, `scratch`, `config_edit`, `update_check`,
 `default_command`, `install_host_skills`, `agent_instructions`, `remote`, `litellm` and `orchestration`. `ls`'s column block is
 merged field-by-field instead
@@ -3564,6 +3564,33 @@ by it — start it and run `jailbee apply` again.
 
 Lifecycle commands: `jailbee registry up`, `jailbee registry down`,
 `jailbee registry status` (`running` / `stopped` / `degraded` / `missing`).
+
+### `context_levels` - context severity per model
+
+Optional, host-global only. The broker and web dashboard share one definition
+of `warn` and `high`. The first case-sensitive glob matching the session's
+actual model id wins. A `'*'` rule covers unmatched or unknown models; put it
+last. If no rule matches, JailBee warns at 150k tokens or 70% of the window
+and reports high at 300k tokens or 90%.
+
+```yaml
+context_levels:
+  - model: 'claude-opus-*'
+    warn: [500k, '70%']
+    high: [800k, '90%']
+  - model: '*'
+    warn: [150k, '70%']
+    high: [300k, '90%']
+```
+
+Each level accepts a positive whole token count (`300000`, `300k`, `1M`), a
+whole percentage (`1%` to `100%`), or both in a list. A level applies as soon
+as either threshold is reached; percentages apply only when the context
+window is known. Every `high` unit must have a `warn` value in the same unit
+at or below it, so high cannot precede warn for any window size.
+
+The shared state service reads these rules at startup. Restart it to apply a
+change. These rules do not change model guidance or LiteLLM routes.
 
 ### `litellm`
 

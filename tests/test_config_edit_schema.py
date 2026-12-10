@@ -319,7 +319,9 @@ def test_build_specs_covers_every_config_leaf():
     # The SSH and web credential_groups and repo_remove unlocks add four booleans.
     # The independent remote terminal notification switch adds one boolean.
     # Archive expiry adds one editable scalar union.
-    assert len(specs) == 86
+    # `context_levels` adds a host-only model-list leaf.
+    assert len(specs) == 87
+    assert _by_path(specs, "context_levels").kind == FieldKind.MODEL_LIST
     archive_expiry = _by_path(specs, "dashboard.notifications.archive_expiry")
     assert archive_expiry.kind == FieldKind.SCALAR_UNION
     assert archive_expiry.default == "1h"

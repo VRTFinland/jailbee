@@ -1807,7 +1807,8 @@ def run_service(incus: Incus) -> int:
     try:
         # Only the lock holder may remove a socket: whatever is there is stale.
         sock.unlink(missing_ok=True)
-        dashboard = global_config_or_defaults().dashboard
+        config = global_config_or_defaults()
+        dashboard = config.dashboard
         cadence = Cadence.from_config(dashboard.refresh)
         log.info("state service %s starting (%s)", __version__, cadence)
         from jailbee.db import get_engine
@@ -1827,6 +1828,7 @@ def run_service(incus: Incus) -> int:
                     pr_heads=PrHeadAutofetcher(metadata=read_pr_state),
                     services=probe,
                     cache_ttl=dashboard.prompt_cache_ttl,
+                    context_levels=config.context_levels,
                 ),
                 engine=engine,
                 view_incus=incus,

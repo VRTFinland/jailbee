@@ -920,6 +920,32 @@ dashboard:
 | `match` | string (glob) | required | Matched against the session's model id. |
 | `minutes` | number > 0 | required | Cache lifetime of matching models. |
 
+## `context_levels` (host-global only)
+
+Set this ordered list in `~/.config/jailbee/global.yaml`. The broker and web
+dashboard use the same levels for a session's measured context.
+
+```yaml
+context_levels:
+  - model: 'claude-opus-*'
+    warn: [500k, '70%']
+    high: [800k, '90%']
+  - model: '*'
+    warn: [150k, '70%']
+    high: [300k, '90%']
+```
+
+The first case-sensitive shell glob matching the session's actual model id
+wins. Put `'*'` last to cover unmatched or unknown models. Without a matching
+rule, warn starts at 150k tokens or 70%, and high at 300k tokens or 90%.
+
+`warn` and `high` each accept a positive whole token count (`300000`, `300k`,
+`1M`), a whole percentage (`1%` to `100%`), or a list with one of each. The
+first reached applies; percentage thresholds need a known context window.
+For each unit used in `high`, `warn` must provide that unit at or below it,
+so high cannot precede warn at any window size. The state service reads these
+rules at startup; restart it to apply changes.
+
 ## `pull`
 
 Post-merge cleanup policy for `jailbee git pull`. Each step is `prompt` (ask, the default), `always`, or `never`.

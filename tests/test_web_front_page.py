@@ -85,6 +85,34 @@ def test_optional_context_column_matches_the_card(tokens, window, label, level):
     assert Text.from_markup(visible_fields(START, [info], ["context"])[0].cell(info)).plain == label
 
 
+def test_context_rules_apply_to_each_dashboard_session_and_the_compact_card(tmp_path):
+    from dataclasses import replace
+
+    from jailbee.global_config import load_global_config
+    from jailbee.state_service.protocol import decode, encode
+    from jailbee.web.view import front_page_view
+
+    path = tmp_path / "global.yaml"
+    path.write_text("context_levels: [{model: 'claude-opus-*', warn: 50k, high: 100k}]\n")
+    cfg, _ = load_global_config(path)
+    summary = replace(
+        agent("busy"),
+        count=2,
+        sessions=(
+            SessionMark("busy", context_tokens=100_000, context_window=200_000, model="claude-opus-5-5"),
+            SessionMark("idle", context_tokens=90_000, context_window=200_000, model="claude-sonnet-5-5"),
+        ),
+    )
+    info = container("alpha-one", agent_status=(summary,))
+    snap = replace(snapshot_of(repo_group("alpha", info)), context_levels=tuple(cfg.context_levels))
+    received = decode(encode(snap))
+    view = front_page_view(received, RemoteRepoScope(frozenset()), START)
+
+    card = view.repos[0].containers[0].card
+    assert card.context.context_level == "high"
+    assert [session.context_level for session in card.sessions] == ["high", "ok"]
+
+
 def test_web_keeps_enabled_columns_even_when_every_value_is_empty():
     from jailbee.db.view_prefs import ViewState
     from jailbee.web.view import front_page_view

@@ -151,11 +151,15 @@ def test_children_reports_context_from_shared_state(
     assert len(alerts()) == (0 if resume else 1)
 
 
-def test_child_context_rearms_while_follower_is_disconnected(rig: Rig) -> None:
+@pytest.mark.parametrize("configured", [False, True])
+def test_child_context_rearms_while_follower_is_disconnected(
+    rig: Rig, configured: bool, tmp_path: Path
+) -> None:
     from datetime import timedelta
 
     from jailbee.agent_status import AgentSummary, SessionMark
     from jailbee.dashboard.model import RepoGroup
+    from jailbee.global_config import load_global_config
     from jailbee.lifecycle import ContainerInfo
     from jailbee.state_service.protocol import Snapshot
 
@@ -164,11 +168,19 @@ def test_child_context_rearms_while_follower_is_disconnected(rig: Rig) -> None:
     rig.incus.list_containers.return_value = [_orch(), child]
     row = ContainerInfo("proj-kid", "Running", None, None, None, uuid="kid-uuid")
     groups = [RepoGroup("proj", str(rig.root), None, [row])]
+    path = tmp_path / "global.yaml"
+    if configured:
+        path.write_text("context_levels: [{model: 'claude-opus-*', warn: 50k, high: 100k}]\n")
+    config, _ = load_global_config(path)
     memory = broker_state.BrokerMemory()
-    memory.child_contexts.snapshot = lambda: Snapshot(1, NOW - timedelta(seconds=2), True, groups)
+    memory.child_contexts.snapshot = lambda: Snapshot(
+        1, NOW - timedelta(seconds=2), True, groups, context_levels=tuple(config.context_levels)
+    )
 
     def observe(tokens: int) -> None:
-        mark = SessionMark("busy", None, None, context_tokens=tokens, context_window=200_000)
+        mark = SessionMark(
+            "busy", context_tokens=tokens, context_window=200_000, model="claude-opus-5-5"
+        )
         row.agent_status = (AgentSummary("claude", "busy", None, None, 1, sessions=(mark,)),)
         rig.tick(memory)
 
@@ -181,17 +193,20 @@ def test_child_context_rearms_while_follower_is_disconnected(rig: Rig) -> None:
             for _, event in memory.waiters.evaluate(memory, rig.store, now=time.time(), mono=0)
         ]
 
+    threshold = 100_000 if configured else 180_000
     high = {
         "kind": "high-context",
         "child": "kid",
-        "context": {"tokens": 180_000, "window": 200_000, "level": "high"},
+        "context": {"tokens": threshold, "window": 200_000, "level": "high"},
     }
-    observe(180_000)
     follow(1)
+    observe(threshold - 1)
+    assert events() == []
+    observe(threshold)
     assert events() == [high]
     memory.waiters.drop("proj-orch", 1)
     observe(10_000)
-    observe(180_000)
+    observe(threshold)
     follow(2)
     assert events() == [high]
     assert events() == []
