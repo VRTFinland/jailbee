@@ -195,7 +195,8 @@ def wait(
         typer.Option(
             "--wake-on",
             help=(
-                "Comma-separated message kinds/status states: note,question,done,blocked,idle,"
+                "Comma-separated message kinds/status states: note,question,done,blocked,"
+                "checkpoint,idle,"
                 "queued,started,failed,refused. Bare words match either; msg:<kind> or "
                 "status:<state> restricts the match. Example: msg:done,question,blocked,idle,"
                 "status:failed,status:refused skips delivered-to acks. A child's first message "
@@ -356,7 +357,10 @@ def message(
     file: File = None,
     to: Annotated[str, typer.Option("--to", callback=_nonempty, help="Recipient container.")] = "",
     kind: Annotated[
-        str, typer.Option("--kind", callback=_nonempty, help="note, question, done or blocked.")
+        str,
+        typer.Option(
+            "--kind", callback=_nonempty, help="note, question, done, blocked or checkpoint."
+        ),
     ] = "",
     reply_to: Annotated[
         str, typer.Option("--reply-to", callback=_nonempty, help="Message id being answered.")

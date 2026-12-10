@@ -54,6 +54,7 @@ MEMORY_LIFETIMES = {
     "seq": (GLOBAL, "host spool ordering"),
     "status": (INSTANCE, "StatusCache.prune in tick, including idle rounds"),
     "child_contexts": (INSTANCE, "ChildContexts.prune in tick, including idle rounds"),
+    "checkpoints": (INSTANCE, "ChildCheckpoints.prune in tick and on children refresh"),
     "high_context_seen": (INSTANCE, "tick inventory; child identities pruned on publication"),
     "children": (INSTANCE, "tick inventory and valid orchestrator contexts"),
     "contexts": (INSTANCE, "tick inventory"),
@@ -528,7 +529,7 @@ def test_vanished_container_has_no_unclassified_surviving_state(tmp_path, monkey
         "reusable_socket_dirs",
         "failures",
     }
-    assert populated_memory | {"status", "child_contexts"} == {
+    assert populated_memory | {"status", "child_contexts", "checkpoints"} == {
         name for name, (kind, _) in MEMORY_LIFETIMES.items() if kind == INSTANCE
     }
     assert all(getattr(memory, name) for name in populated_memory)

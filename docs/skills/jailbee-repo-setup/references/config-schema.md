@@ -51,6 +51,13 @@ Both files are deep-merged at load time. Repo wins on scalars, repo list appends
 
 The schema is **fail-closed** — unknown keys are rejected at load. An empty file (`{}`) is valid and yields full defaults.
 
+## `orchestration.checkpoint` (per repo)
+
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `action` | `fresh` \| `compact` \| `none` \| `off` | `none` | `none` alerts the child and leaves the follow-up to its orchestrator. `fresh` and `compact` currently behave like `none`. `off` alerts only the orchestrator. |
+| `timeout` | Positive duration | `30m` | Time to wait for the child's checkpoint. Accepts seconds or `s`, `m`, `h`, like `orchestration.follow`. Expiry only emits an event. |
+
 ## `remote.web.files` (host-global)
 
 Read-only container files in the web dashboard. This is a block, unlike the
