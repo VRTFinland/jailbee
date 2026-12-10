@@ -496,6 +496,29 @@ def test_gallery_snapshot(
             page.keyboard.press("Escape")
             expect(repo_popup).not_to_be_visible()
 
+    if selected is None or "command-progress" in selected:
+        page.set_viewport_size({"width": width, "height": 844})
+        progress = panel.locator('[data-group="command-progress"]')
+        for variant in ("pending", "running", "succeeded", "failed"):
+            progress.get_by_role("button", name=variant.capitalize(), exact=True).click()
+            dialog = page.get_by_role("dialog")
+            button = "Close" if variant in ("succeeded", "failed") else "Continue in background"
+            expect(dialog.get_by_role("button", name=button, exact=True)).to_be_visible()
+            slug = f"open-command-progress-{variant}"
+            reference = references / f"{stem}-{slug}.png"
+            expected.add(reference)
+            try:
+                assert_image_matches(
+                    capture_overlay(page, dialog),
+                    reference=reference,
+                    output=Path(output_path) / slug,
+                    update=update,
+                )
+            except AssertionError as error:
+                failures.append(str(error))
+            page.keyboard.press("Escape")
+            expect(dialog).not_to_be_visible()
+
     if selected is None or "command-question" in selected:
         panel.get_by_role("button", name="Open command question", exact=True).click()
         question = page.get_by_role("dialog", name="Command question", exact=True)
