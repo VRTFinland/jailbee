@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {ActionEntry} from '../protocol'
+import MenuRow from './ui/MenuRow.vue'
 
 defineProps<{entries: ActionEntry[]; selected: number}>()
 const emit = defineEmits<{select: [id: number]}>()
@@ -12,16 +13,15 @@ function status(entry: ActionEntry): string {
 <template>
     <div class="bulk-rows" aria-label="Bulk progress">
         <template v-for="entry in entries" :key="entry.entry_id">
-            <button v-for="name in entry.batch_members" :key="name" type="button" class="bulk-row"
-                :aria-pressed="entry.entry_id === selected" @click="emit('select', entry.entry_id)">
-                <span>{{ name }}</span><span>{{ status(entry) }}</span>
-            </button>
+            <MenuRow v-for="name in entry.batch_members" :key="name" action
+                :selected="entry.entry_id === selected" @click="emit('select', entry.entry_id)">
+                <span class="bulk-name">{{ name }}</span><span>{{ status(entry) }}</span>
+            </MenuRow>
         </template>
     </div>
 </template>
 
 <style scoped>
-.bulk-rows { display: grid; gap: .25rem; margin-bottom: .75rem; }
-.bulk-row { display: flex; justify-content: space-between; gap: 1rem; text-align: left; padding: .5rem .75rem; color: var(--md-on-surface); background: transparent; border: 1px solid var(--md-outline-variant); border-radius: .375rem; cursor: pointer; }
-.bulk-row[aria-pressed="true"] { background: var(--md-surface-container-high); }
+.bulk-rows { display: grid; gap: var(--md-space-4); margin-bottom: var(--md-space-12); }
+.bulk-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 </style>

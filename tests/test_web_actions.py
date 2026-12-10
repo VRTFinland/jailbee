@@ -746,7 +746,7 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
             assert "argv" not in item
             if label in {"Restore snapshot…", "Delete snapshot…"}:
                 assert item["danger"] is True
-                assert item["asks_itself"] is True
+                assert "asks_itself" not in item
             # A picker leaf sits in its submenu, where the terminal has its picker entry.
             family = {
                 "snapshot": "Snapshots",

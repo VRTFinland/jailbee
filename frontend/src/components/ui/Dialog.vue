@@ -287,7 +287,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
         max-height: none;
         border-radius: var(--md-shape-none);
     }
-    .ui-dialog[data-placement="dialog"]:not([data-fixed]) .ui-dialog-maximize { display: none; }
+    .ui-dialog[data-placement="dialog"] .ui-dialog-maximize { display: none; }
     .ui-dialog[data-placement="drawer"], .ui-dialog[data-placement="sheet"] {
         bottom: var(--safe-area-bottom);
     }

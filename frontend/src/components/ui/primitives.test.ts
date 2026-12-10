@@ -8,7 +8,6 @@ import StatusChip from "./StatusChip.vue"
 import ListRow from "./ListRow.vue"
 import Skeleton from "./Skeleton.vue"
 import BusyPill from "./BusyPill.vue"
-import PreparingAction from "./PreparingAction.vue"
 import NotificationTime from './NotificationTime.vue'
 
 // The static UI primitives (#167 ticket 05): observable behaviour only. The
@@ -36,21 +35,6 @@ describe("Pending action primitives", () => {
         const wrapper = mount(BusyPill, {props: {label: "Restarting…"}})
         expect(wrapper.get('[role="status"]').text()).toBe("Restarting…")
         expect(wrapper.findComponent({name: "Spinner"}).exists()).toBe(true)
-    })
-
-    it("shows the action being prepared and emits cancel", async () => {
-        const wrapper = mount(PreparingAction, {props: {label: "Merge into…"}})
-        expect(wrapper.get('[role="status"]').text()).toContain("Preparing Merge into…")
-        await wrapper.get("button").trigger("click")
-        expect(wrapper.emitted("cancel")).toHaveLength(1)
-        expect(wrapper.text()).not.toContain("Still waiting")
-    })
-
-    it("adds a neutral still-waiting line and keeps Cancel while waiting", async () => {
-        const wrapper = mount(PreparingAction, {props: {label: "Merge into…", waiting: true}})
-        expect(wrapper.get('[role="status"]').text()).toContain("Still waiting for the server…")
-        await wrapper.get("button").trigger("click")
-        expect(wrapper.emitted("cancel")).toHaveLength(1)
     })
 })
 

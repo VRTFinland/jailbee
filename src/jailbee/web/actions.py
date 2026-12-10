@@ -32,7 +32,6 @@ from jailbee.dashboard.menus import (
     ATTACH_VERBS,
     MenuGroup,
     MenuItem,
-    bare_verb,
     container_actions_and_refusals,
     global_action_argv,
     global_actions_and_refusals,
@@ -289,28 +288,12 @@ class BrowserActions:
                     ),
                     "danger": verb in DANGER_VERBS,
                 }
-                from jailbee.dashboard.bulk import ASKS_ITSELF
-
-                item["asks_itself"] = (
-                    bare_verb(verb) in ASKS_ITSELF - {"destroy"}
-                    or bare_verb(verb)
-                    in {
-                        "fork",
-                        "agent-restart",
-                        "agent-restart-as",
-                        "snapshot:restore",
-                        "snapshot:delete",
-                    }
-                    or verb in {"view:restart-session", "view:restart-as"}
-                )
                 item["target"] = name
                 icon = "mount" if verb == "view:mounts" else icon_key(verb)
                 if icon is not None:
                     item["icon"] = icon
                 if kind == "container" and verb in JOB_ACTIONS:
                     item["job_action"] = JOB_ACTIONS[verb]
-                if kind == "repository" and verb in dact.SHOW_OUTPUT_VERBS:
-                    item["show_output"] = True
                 view = {
                     "global-accounts": "accounts",
                     "global-queue": "notifications",

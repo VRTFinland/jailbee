@@ -499,10 +499,12 @@ def test_gallery_snapshot(
     if selected is None or "command-progress" in selected:
         page.set_viewport_size({"width": width, "height": 844})
         progress = panel.locator('[data-group="command-progress"]')
-        for variant in ("pending", "running", "succeeded", "failed", "bulk"):
+        for variant in ("pending", "running", "succeeded", "failed", "asking", "bulk"):
             progress.get_by_role("button", name=variant.capitalize(), exact=True).click()
             dialog = page.get_by_role("dialog")
-            button = "Close" if variant in ("succeeded", "failed") else "Continue in background"
+            button = {"succeeded": "Close", "failed": "Close", "asking": "Cancel"}.get(
+                variant, "Continue in background"
+            )
             expect(dialog.get_by_role("button", name=button, exact=True)).to_be_visible()
             slug = f"open-command-progress-{variant}"
             reference = references / f"{stem}-{slug}.png"

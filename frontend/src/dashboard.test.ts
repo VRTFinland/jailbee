@@ -704,6 +704,36 @@ describe("Dashboard", () => {
         }
     })
 
+    it('opens one pending bulk dialog, then keeps it through the last member finish', () => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        try {
+            dashboard.start()
+            const socket = sockets[0]!
+            socket.hello()
+            dashboard.runBulkAction('restart', ['one', 'two'])
+            const request = socket.sent.find(msg => msg.type === 'run_bulk_action')!
+            vi.advanceTimersByTime(1000)
+            expect(dashboard.state.pendingProgress?.requestId).toBe(request.request_id)
+            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 7, entry_ids: [7, 8]})
+            const entries = [7, 8].map(entry_id => ({entry_id, batch_id: 99, argv: ['restart'], target: String(entry_id), origin: 'web', state: 'running', finished: false}))
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries})
+            expect(dashboard.state.activeAction).toBe(7)
+            expect(dashboard.state.pendingProgress).toBeNull()
+            dashboard.backgroundAction()
+            const done = {...entries[0]!, state: 'done', finished: true}
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [done, entries[1]!]})
+            vi.advanceTimersByTime(1000)
+            expect(dashboard.state.activeAction).toBeNull()
+            expect(dashboard.state.toasts).toEqual([])
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [done, {...entries[1]!, state: 'failed', finished: true}]})
+            expect(dashboard.state.toasts).toEqual([expect.objectContaining({entryId: 7, kind: 'failed', showOutput: true})])
+        } finally {
+            dashboard.stop()
+            vi.useRealTimers()
+        }
+    })
+
     it("shows only the terminal result of a menu action", () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
@@ -846,8 +876,8 @@ describe("Dashboard", () => {
         const {dashboard, sockets} = setup()
         dashboard.start()
         sockets[0].hello()
-        const item = (id: string, label: string, show_output?: boolean) => ({id, label, section: "Repository/Maintenance", danger: false, ...(show_output ? {show_output} : {})})
-        sockets[0].deliver({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, repositories: {alpha: [item("doctor-id", "Doctor", true), item("noop-id", "Prune")]}} as never)
+        const item = (id: string, label: string) => ({id, label, section: "Repository/Maintenance", danger: false})
+        sockets[0].deliver({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, repositories: {alpha: [item("doctor-id", "Doctor"), item("noop-id", "Prune")]}} as never)
         const entry = (entry_id: number, argv: string[]) => ({entry_id, argv, target: "alpha", origin: "Boox", transport: "web", state: "running", finished: false}) as never
         for (const [id, entryId, argv] of [["doctor-id", 7, ["doctor"]], ["noop-id", 8, ["prune"]]] as const) {
             dashboard.state.activeAction = null
@@ -869,7 +899,7 @@ describe("Dashboard", () => {
         const {dashboard, sockets} = setup()
         dashboard.start()
         sockets[0].hello()
-        const item = {id: "doctor-id", label: "Doctor", section: "Repository/Maintenance", danger: false, show_output: true}
+        const item = {id: "doctor-id", label: "Doctor", section: "Repository/Maintenance", danger: false}
         sockets[0].deliver({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, repositories: {alpha: [item]}} as never)
         dashboard.runMenuItem("doctor-id")
         const run = sockets[0].sent.filter(m => m.type === "run_menu_item").at(-1) as {request_id: string}
@@ -962,7 +992,7 @@ describe('pending actions', () => {
         dashboard.start()
         const socket = sockets[0]!
         socket.hello()
-        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge', section: '', danger: false, target: 'box'}]}
         dashboard.runMenuItem('merge')
         const request = socket.sent.at(-1) as {request_id: string}
         socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 8})
@@ -1007,7 +1037,7 @@ describe('pending actions', () => {
     it.each(['done', 'failed'])('shows a confirmed merge until it finishes (%s)', state => {
         const {dashboard, sockets} = setup()
         dashboard.start(); const socket = sockets[0]!; socket.hello()
-        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge', section: '', danger: false, asks_itself: true, target: 'box'}]}
+        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge', section: '', danger: false, target: 'box'}]}
         dashboard.state.view = snapshotOf([repoGroup('alpha', container('box'))]).view
         dashboard.runMenuItem('merge')
         const request = socket.sent.at(-1)!

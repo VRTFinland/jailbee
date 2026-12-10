@@ -43,7 +43,7 @@ def test_remove_repo_with_command_confirmation(
         True,
     )
     server.push(snapshot("alpha-one", seq=2))
-    question = page.get_by_role("dialog", name="Command question", exact=True)
+    question = page.locator("[role=dialog][data-command-surface]")
     expect(question).to_contain_text("Remove repository alpha?")
     question.get_by_role("button", name="Yes", exact=True).click()
     wait_until(lambda: bool(source.answers))

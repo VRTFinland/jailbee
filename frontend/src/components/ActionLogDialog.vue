@@ -7,7 +7,7 @@ import Button from './ui/Button.vue'
 import QueueEntry from './ui/QueueEntry.vue'
 import BulkProgressRows from './BulkProgressRows.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
-import {dashboardNotificationRows} from '../actionNotifications'
+import Spinner from './ui/Spinner.vue'
 import {containerName} from '../containerNames'
 const dashboard = useDashboard()
 const logSize = ref<'normal' | 'maximized' | 'minimized'>('normal')
@@ -18,13 +18,6 @@ watch(logSize, size => {
     try { localStorage.setItem('jailbee.actionLogSize', size) } catch { /* Storage is optional. */ }
 })
 const entries = computed(() => (dashboard?.state.actionEntries ?? []).filter(e => !dashboard?.state.pendingDismiss.includes(`entry:${e.entry_id}`)))
-function dismissActive(entry_id: number) {
-    if (!dashboard) return
-    dashboard.state.activeAction = null
-    // The menu row's X: an unread finished entry is archived, only an acknowledged one is deleted.
-    const row = dashboardNotificationRows(dashboard.state).find(r => r.key === `entry:${entry_id}`)
-    if (row) dashboard.dismissRow(row)
-}
 const active = computed(() => entries.value.find(e => e.entry_id === dashboard?.state.activeAction))
 const pending = computed(() => dashboard?.state.pendingProgress)
 const batchEntries = computed(() => active.value?.batch_id == null ? [] : entries.value.filter(entry => entry.batch_id === active.value?.batch_id))
@@ -37,7 +30,10 @@ function selectBatchEntry(id: number) {
 const title = computed(() => {
     const entry = active.value
     if (!entry) return pending.value ? `${pending.value.label} ${pending.value.target}`.trim() : 'Command question'
-    const label = dashboard?.actionLabel(entry.entry_id) ?? entry.argv.filter(arg => arg !== entry.target).slice(0, 2).join(' ')
+    const titleEntry = batchEntries.value[0] ?? entry
+    const targets = new Set([titleEntry.target, ...(titleEntry.batch_members ?? [])])
+    const label = dashboard?.actionLabel(titleEntry.entry_id) ?? titleEntry.argv.filter(arg => !targets.has(arg) && !arg.startsWith('-')).slice(0, 2).join(' ')
+    if (batchEntries.value.length) return `${label} · ${batchEntries.value.reduce((n, member) => n + (member.batch_members?.length || 1), 0)} containers`
     const target = containerName(dashboard?.state.view, entry.target, true)
     return label.includes(target) ? label : `${label} ${target}`.trim()
 })
@@ -60,15 +56,20 @@ watch([entries, () => settings.displayProfile], () => {
 }, {deep: true, immediate: true})
 </script>
 <template>
-    <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!(active || inlineQuestion || pending)" :title="title" data-command-surface fixed maximizable v-model:size="logSize" :aria-label="title" :close-label="inlineQuestion ? 'Later question' : 'Close action output'"
+    <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!(active || inlineQuestion || pending)" :title="title" data-command-surface fixed maximizable v-model:size="logSize" :hide-maximize="!!pending && !active" :aria-label="title" :close-label="inlineQuestion ? 'Later question' : 'Close action output'"
         @update:open="open => { if (!open) dashboard?.backgroundAction() }">
-        <BulkProgressRows v-if="active && batchEntries.length" :entries="batchEntries" :selected="active.entry_id" @select="selectBatchEntry" />
+        <BulkProgressRows v-if="active && batchEntries.length && !inlineQuestion" :entries="batchEntries" :selected="active.entry_id" @select="selectBatchEntry" />
         <QueueEntry v-if="active" fill progress :asking="!!inlineQuestion" :entry="displayActive!" :origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
-            :new-output="settings.displayProfile === 'eink' && rendered[active.entry_id] !== (active.output ?? '')" @refresh="rendered[active.entry_id] = active.output ?? ''" @dismiss="dismissActive(active.entry_id)">
+            :new-output="settings.displayProfile === 'eink' && rendered[active.entry_id] !== (active.output ?? '')" @refresh="rendered[active.entry_id] = active.output ?? ''">
         </QueueEntry>
         <CommandQuestion v-if="inlineQuestion" :key="`${inlineQuestion.entry_id}/${inlineQuestion.question_id}`" :prompt="inlineQuestion.prompt" :can-answer="inlineQuestion.can_answer" :reason="inlineQuestion.reason" :pending="dashboard.state.questionSending"
             @answer="value => dashboard?.answerQuestion('answer', value)" @cancel="dashboard.answerQuestion('cancel')" @later="dashboard.backgroundAction()" />
-        <p v-else-if="pending && !active" role="status">{{ pending.waiting ? 'Still waiting for the server…' : 'Waiting for command to start…' }}</p>
+        <div v-else-if="!active || (!active.finished && !active.output)" class="progress-waiting" role="status">
+            <Spinner />{{ pending?.waiting ? 'Still waiting for the server…' : active ? 'Waiting for output…' : 'Waiting for command to start…' }}
+        </div>
         <template v-if="!inlineQuestion" #actions><Button :variant="batchFinished ? 'primary' : 'text'" @click="dashboard.backgroundAction()">{{ batchFinished ? 'Close' : 'Continue in background' }}</Button></template>
     </Dialog>
 </template>
+<style scoped>
+.progress-waiting { display: flex; align-items: center; gap: var(--md-space-8); color: var(--md-on-surface-variant); }
+</style>

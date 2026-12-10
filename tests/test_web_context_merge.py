@@ -32,7 +32,6 @@ def test_other_container_offers_both_concrete_merge_directions():
         forward = next(i for i in other if i["label"] == "Merge one into two")
         backward = next(i for i in other if i["label"] == "Merge two into one")
         assert forward["id"] != backward["id"]
-        assert forward["asks_itself"] is True
         send(ws, "run_menu_item", request_id="merge", item_id=forward["id"])
         receive(ws, "action_started")
         assert factory.only.runs[-1].argv == [

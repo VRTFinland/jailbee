@@ -204,7 +204,7 @@ def test_repository_credential_group_completes_command_question(
         True,
     )
     server.push(snapshot("alpha-one", seq=2))
-    question = page.get_by_role("dialog", name="Command question", exact=True)
+    question = page.locator("[role=dialog][data-command-surface]")
     expect(question).to_contain_text("Select credential group:")
     question.get_by_role("radio", name="personal", exact=True).check()
     question.get_by_role("button", name="OK", exact=True).click()
@@ -258,7 +258,7 @@ def test_cancel_question_closes_immediately_and_shows_cancelled(
         entry.entry_id, 1, Prompt(1, "confirm", "Proceed?"), True
     )
     server.push(snapshot("alpha-one"))
-    dialog = page.get_by_role("dialog", name="Command question", exact=True)
+    dialog = page.locator("[role=dialog][data-command-surface]")
     expect(dialog).to_contain_text("Proceed?")
     dialog.get_by_role("button", name="Cancel", exact=True).click()
     expect(dialog).to_have_count(0)
@@ -345,7 +345,7 @@ def test_snapshot_submenu_uses_cli_question_over_real_socket(
         True,
     )
     server.push(snapshot("alpha-one"))
-    question = page.get_by_role("dialog", name="Command question", exact=True)
+    question = page.locator("[role=dialog][data-command-surface]")
     expect(question).to_contain_text("Restore alpha-one?")
     expect(question.get_by_role("button", name="Maximize dialog")).to_have_count(0)
     box = question.bounding_box()
@@ -369,11 +369,10 @@ def test_merge_prepares_then_replaces_dialog_with_question(
     page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Git & PR", exact=True).click()
     page.get_by_role("menuitem", name="Merge this container into…", exact=True).click()
-    dialog = page.get_by_role("dialog", name="Command question", exact=True)
-    expect(dialog).to_contain_text("Preparing")
+    dialog = page.locator("[role=dialog][data-command-surface]")
+    expect(dialog).to_contain_text("Waiting for command to start")
     preparing = dialog.bounding_box()
     assert preparing is not None
-    expect(dialog.get_by_role("button", name="Maximize dialog")).to_have_count(0)
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[-1]
     source = server.snapshots.only
@@ -393,7 +392,7 @@ def test_merge_prepares_then_replaces_dialog_with_question(
     )
     server.push(snapshot("alpha-one", seq=2))
     expect(dialog).to_contain_text("Merge now?")
-    expect(dialog).not_to_contain_text("Preparing")
+    expect(dialog).not_to_contain_text("Waiting for command to start")
     normal = dialog.bounding_box()
     assert normal is not None
     maximize = dialog.get_by_role("button", name="Maximize dialog")
@@ -453,7 +452,7 @@ def test_confirmed_merge_shows_progress_until_done(
         True,
     )
     server.push(snapshot("alpha-one", seq=2))
-    dialog = page.get_by_role("dialog", name="Command question", exact=True)
+    dialog = page.locator("[role=dialog][data-command-surface]")
     expect(dialog).to_contain_text("Select containers to merge INTO")
     dialog.get_by_role("checkbox", name="two", exact=True).check()
     dialog.get_by_role("button", name="OK", exact=True).click()
@@ -463,7 +462,8 @@ def test_confirmed_merge_shows_progress_until_done(
     source.questions.clear()
     source.entries[entry.entry_id] = replace(entry, state="running", merge_targets=["two"])
     server.push(snapshot("alpha-one", seq=3))
-    expect(dialog).to_have_count(0)
+    expect(dialog.get_by_role("button", name="Continue in background")).to_be_visible()
+    dialog.get_by_role("button", name="Continue in background").click()
     card = page.locator('[data-container="alpha-one"]')
     expect(card.get_by_role("status")).to_have_text("Merging into two…")
     button = card.get_by_role("button", name="Actions for one, Merging into two…, working")
@@ -472,10 +472,6 @@ def test_confirmed_merge_shows_progress_until_done(
     source.entries[entry.entry_id] = replace(entry, state="done", finished=True, status=0)
     server.push(snapshot("alpha-one", seq=3))
     expect(card.get_by_role("status")).to_have_count(0)
-    # Critical merge actions retain their log dialog on completion.
-    log = page.get_by_role("dialog", name="merge alpha-one", exact=True)
-    expect(log).to_be_visible()
-    log.get_by_role("button", name="Close", exact=True).click()
     sheet = open_notifications(page)
     expect(sheet.get_by_text("done · one", exact=True)).to_be_visible()
 
@@ -504,12 +500,12 @@ def test_merge_with_a_slow_menu_build_keeps_preparing_without_a_timeout_notice(
     page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Git & PR", exact=True).click()
     page.get_by_role("menuitem", name="Merge this container into…", exact=True).click()
-    dialog = page.get_by_role("dialog", name="Command question", exact=True)
-    expect(dialog).to_contain_text("Preparing")
+    dialog = page.locator("[role=dialog][data-command-surface]")
+    expect(dialog).to_contain_text("Waiting for command to start")
     wait_until(lambda: bool(server.snapshots.only.runs))
     server.push(snapshot("alpha-one"))
     page.wait_for_timeout(7000)
-    expect(dialog).to_contain_text("Preparing")
+    expect(dialog).to_contain_text("Waiting for command to start")
     expect(dialog).not_to_contain_text("Still waiting")
     expect(page.get_by_text("timed out")).to_have_count(0)
     request = server.snapshots.only.runs[-1]
@@ -531,12 +527,13 @@ def test_merge_with_a_slow_menu_build_keeps_preparing_without_a_timeout_notice(
     )
     server.push(snapshot("alpha-one"))
     expect(dialog).to_contain_text("Merge now?")
-    expect(dialog).not_to_contain_text("Preparing")
+    expect(dialog).not_to_contain_text("Waiting for command to start")
     dialog.get_by_role("button", name="Yes", exact=True).click()
     wait_until(lambda: bool(source.answers))
     source.questions.pop(request.entry_id)
     source.entries[request.entry_id] = replace(entry, finished=True, status=0, state="done")
     server.push(snapshot("alpha-one"))
+    dialog.get_by_role("button", name="Close", exact=True).click()
     sheet = open_notifications(page)
     assert request.argv[0] == "merge"
     # One row for the one run (titled by the verb and the short container name).
@@ -640,7 +637,7 @@ def test_phone_restarts_from_card_and_observes_completion(
     expect(trigger.locator(".menu-button-dot")).to_have_count(0)
     expect(toast).to_contain_text("Done")
     toast.get_by_role("button", name="Open", exact=True).click()
-    expect(page.get_by_role("dialog", name="restart one", exact=True)).to_be_visible()
+    expect(page.get_by_role("dialog", name="Restart one", exact=True)).to_be_visible()
 
 
 def test_action_log_maximize_is_remembered(
@@ -670,7 +667,7 @@ def test_action_log_maximize_is_remembered(
         request.prefix,
     )
     server.push(snapshot("alpha-one"))
-    dialog = page.get_by_role("dialog", name="Show diff (git diff) one", exact=True)
+    dialog = page.locator("[role=dialog][data-command-surface]")
     expect(dialog).to_be_visible()
     expect(dialog).to_have_attribute("data-size", "normal")
     dialog.get_by_role("button", name="Maximize dialog", exact=True).click()
@@ -724,7 +721,7 @@ def test_show_diff_opens_expanded_safe_output(
     )
     source.entries[entry.entry_id] = entry
     server.push(snapshot("alpha-one"))
-    dialog = page.get_by_role("dialog", name="Show diff (git diff) one", exact=True)
+    dialog = page.locator("[role=dialog][data-command-surface]")
     expect(dialog).to_be_visible()
     output = dialog.get_by_label("Output for $ jb git diff alpha-one", exact=True)
     expect(output).to_contain_text("diff --git")
@@ -780,7 +777,7 @@ def test_expanded_output_follows_real_overflow_after_append(
     )
     source.entries[entry.entry_id] = entry
     server.push(snapshot("alpha-one"))
-    dialog = page.get_by_role("dialog", name="Show diff (git diff) one", exact=True)
+    dialog = page.locator("[role=dialog][data-command-surface]")
     output = dialog.get_by_label("Output for $ jb git diff alpha-one", exact=True)
     expect(output).to_contain_text("initial line 199")
     assert output.evaluate("el => el.scrollHeight > el.clientHeight")
@@ -969,9 +966,7 @@ def test_question_notification_row_fills_the_menu_and_opens_answer(
     expect(primary).to_have_accessible_name("Answer: Merge one?")
     primary.focus()
     page.keyboard.press("Enter")
-    expect(page.get_by_role("dialog", name="Command question", exact=True)).to_contain_text(
-        "Merge alpha-one?"
-    )
+    expect(page.locator("[role=dialog][data-command-surface]")).to_contain_text("Merge alpha-one?")
 
 
 @pytest.mark.parametrize("width", [390, 1280], ids=["sheet", "drawer"])
@@ -1022,7 +1017,7 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     expect(queue.get_by_role("button", name="Dismiss stop one", exact=True)).to_be_visible()
     choose_row_action(queue, "restart one", "Show log")
     expect(queue).to_have_count(0)
-    log = page.get_by_role("dialog", name="restart one", exact=True)
+    log = page.locator("[role=dialog][data-command-surface]")
     output = log.get_by_label("Output for $ jb restart alpha-one", exact=True)
     source.entries[entry.entry_id] = replace(entry, output="first\nsecond\n")
     server.push(snapshot("alpha-one"))

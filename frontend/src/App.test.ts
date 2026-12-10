@@ -899,7 +899,9 @@ describe("App", () => {
         expect(wrapper.find('[role="dialog"][data-command-surface]').exists()).toBe(false)
         expect(socket.sent.some(m => m.type === 'answer_question' && m.disposition === 'later')).toBe(true)
         expect(socket.sent.some(m => m.type === 'answer_question' && m.disposition === 'cancel')).toBe(false)
-        expect((await openLog(wrapper, argv.join(' '), 'Merge now?')).get('pre').text()).toContain('Preparing')
+        dashboard.openToast(5)
+        await flushPromises()
+        expect(wrapper.get('[data-command-surface] pre').text()).toContain('Preparing')
     })
 
     it.each([

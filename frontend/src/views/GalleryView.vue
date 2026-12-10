@@ -70,7 +70,6 @@ import type {QuotaRow as QuotaReading} from "../protocol"
 import FilterChips from "../components/ui/FilterChips.vue"
 import Spinner from "../components/ui/Spinner.vue"
 import BusyPill from "../components/ui/BusyPill.vue"
-import PreparingAction from "../components/ui/PreparingAction.vue"
 import Skeleton from "../components/ui/Skeleton.vue"
 import NotificationMark from "../components/ui/NotificationMark.vue"
 import NotificationTime from "../components/ui/NotificationTime.vue"
@@ -525,8 +524,6 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 
                     <div class="group" data-group="pending-actions">
                         <h3 class="group-title">Pending actions</h3>
-                        <PreparingAction label="Merge into…" />
-                        <PreparingAction label="Merge into…" waiting />
                         <div class="pending-sample"><MenuButton label="Actions, working" running /><BusyPill label="Restarting…" /></div>
                         <div class="pending-sample"><MenuButton label="Actions, Merging into dev…" running /><BusyPill label="Merging into dev…" /></div>
                     </div>
@@ -969,6 +966,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <ProgressGallery label="Running" :entry="{entry_id: 1, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'running', finished: false, output: 'Pushing branch...'}" />
                         <ProgressGallery label="Succeeded" :entry="{entry_id: 2, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'done', finished: true, output: 'Published https://example.com/pull/42'}" />
                         <ProgressGallery label="Failed" :entry="{entry_id: 3, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'failed', finished: true, error: 'Push failed'}" />
+                        <ProgressGallery label="Asking" :entry="{entry_id: 6, argv: ['git', 'retarget', 'dev-plan-3'], display_command: 'jb git retarget dev-plan-3', target: 'dev-plan-3', origin: 'web', state: 'awaiting', finished: false}" :prompt="{id: 1, kind: 'choose_one', question: 'New base branch for dev-plan-3?', options: [{id: 'dev-ork', title: 'dev-ork', label: 'dev-ork'}, {id: 'dev', title: 'dev', label: 'dev'}, {id: 'release', title: 'release/1.9', label: 'release/1.9'}], default: 'dev-ork'}" />
                         <ProgressGallery label="Bulk" :entry="{entry_id: 4, batch_id: 10, batch_members: ['sample'], started_at: '2026-01-01T00:00:00Z', argv: ['restart', 'sample'], display_command: 'jb restart <container>', target: 'sample', origin: 'web', state: 'running', finished: false, output: 'Restarting...'}" :entries="[{entry_id: 4, batch_id: 10, batch_members: ['sample'], started_at: '2026-01-01T00:00:00Z', argv: ['restart', 'sample'], display_command: 'jb restart <container>', target: 'sample', origin: 'web', state: 'running', finished: false, output: 'Restarting...'}, {entry_id: 5, batch_id: 10, batch_members: ['worker'], argv: ['restart', 'worker'], display_command: 'jb restart <container>', target: 'worker', origin: 'web', state: 'running', finished: false}]" />
                     </div>
                 </section>
