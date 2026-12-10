@@ -43,6 +43,8 @@ class _Cycle:
     pending: _PendingAction | None = None
     rearm_after: float = 0.0
     session_id: str | None = None
+    fallback_from: str | None = None
+    overdue: bool = False
 
 
 @dataclass
@@ -196,11 +198,17 @@ class ChildCheckpoints:
         if action == "off":
             return False
         owner = (self._self if self_target else self._owners).get(ctx.sender.key)
-        if owner is None or (cycle := owner.cycles.get(run)) is None or cycle.deadline is None:
+        if owner is None or (cycle := owner.cycles.get(run)) is None:
+            return False
+        if cycle.deadline is None:
+            if cycle.overdue:
+                cycle.overdue = False
+                owner.notify(run, "checkpoint-late", child.short, action=cycle.action)
             return False
         if mono >= cycle.deadline:
             cycle.deadline = None
             owner.notify(run, "checkpoint-overdue", child.short, action=cycle.action)
+            owner.notify(run, "checkpoint-late", child.short, action=cycle.action)
             return False
         cycle.deadline = None
         if action != cycle.action:
@@ -244,9 +252,13 @@ def _observe_run(
 ) -> bool:
     cycle = owner.cycles.get(run)
     if cycle is not None:
-        if action != cycle.action:
+        if action != (cycle.fallback_from or cycle.action):
+            if cycle.deadline is not None or cycle.pending is not None:
+                owner.notify(run, "checkpoint-applied", node.short, action=action,
+                             outcome="cancelled", detail="action changed")
             cycle.deadline = None
             cycle.pending = None
+            cycle.overdue = False
         if cycle.pending is not None:
             # Ignore crossings during an in-flight action, including stale samples.
             return _advance_action(
@@ -254,6 +266,7 @@ def _observe_run(
             )
         if cycle.deadline is not None and mono >= cycle.deadline:
             cycle.deadline = None
+            cycle.overdue = True
             owner.notify(run, "checkpoint-overdue", node.short, action=cycle.action)
         if (
             reading["level"] in ("ok", "warn")
@@ -457,12 +470,14 @@ def _advance_action(
     cycle.pending = None
     name = child.short
     if outcome.code == "fallback":
-        owner.notify(run, "checkpoint-fallback", name, action="fresh", detail=outcome.message)
         if self_target:
-            cycle.action = "fresh"
-            cycle.pending = pending
+            owner.notify(run, "checkpoint-fallback", name, action="none", detail=outcome.message)
             return False
-        return bool(_fresh(ctx, child, owner, run, pending.note))
+        owner.notify(run, "checkpoint-fallback", name, action="fresh", detail=outcome.message)
+        cycle.fallback_from = cycle.action
+        cycle.action = "fresh"
+        cycle.pending = pending
+        return _advance_action(ctx, child, owner, run, cycle, clock, wall, self_target=self_target)
     if outcome.code == "degraded":
         owner.notify(
             run,
@@ -525,6 +540,10 @@ def _compact_step(
         agent = "claude" if child.config.get(labels.RUNNER) else primary_agent(ctx.cfg).name or ""
     command = compact_command(ctx.cfg, agent)
     if command is None and agent and pending.submitted is None:
+        if self_target:
+            return agent_input.Outcome(
+                "fallback", f"{agent} does not support compaction and cannot restart; using none"
+            )
         return agent_input.Outcome("fallback", f"{agent} does not support compaction; using fresh")
     evidence = agent_watch.restart_idle_evidence(ctx.cfg, child.full, status, now=now())
     if isinstance(evidence, str) or evidence.session.waiting_for:

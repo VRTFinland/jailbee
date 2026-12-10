@@ -1123,6 +1123,56 @@ def test_checkpoint_compact_falls_back_to_guarded_fresh_for_unsupported_agent(
     assert kwargs["resume"] is None
 
 
+def test_review_fallback_retries_busy_child(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    from jailbee import initial_prompt
+    from jailbee.orchestration import actions, agent_session
+
+    watch = CompactWatch(rig, monkeypatch, agent="codex")
+    execute = watch.execute
+    monkeypatch.setattr(initial_prompt, "prompt_problem", lambda *a: None)
+    monkeypatch.setattr(actions, "live_job_kind", lambda name: None)
+    launches: list[object] = []
+    monkeypatch.setattr(agent_session, "relaunch", lambda *a, **k: launches.append(a))
+    watch.checkpoint()
+    watch.sample()
+    watch.events()
+    rig.incus.exec.side_effect = lambda name, cmd, **kwargs: (
+        '{"alive":false,"agent":"codex","recorded":true,"rc":0}'
+        if name == "proj-kid" and cmd[-1] == "--background"
+        else execute(name, cmd, **kwargs)
+    )
+    watch.sample()
+    assert len(launches) == 1
+
+
+def test_review_non_claude_self_fallback_is_explicit(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    watch = CompactWatch(rig, monkeypatch, agent="codex", self_target=True)
+    watch.checkpoint()
+    watch.sample()
+    events = watch.events()
+    assert any(
+        e["kind"] == "checkpoint-fallback" and e["action"] == "none"
+        and "restart" in str(e["detail"]) and "codex" in str(e["detail"])
+        for e in events
+    ), events
+
+
+def test_review_late_checkpoint_reports_outcome(rig: Rig) -> None:
+    _checkpoint_policy(rig, action="compact", timeout="45s")
+    watch = ContextWatch(rig)
+    rig.dispatch.return_value = Outcome("done", "delivered")
+    watch.follow()
+    watch.observe(180_000)
+    watch.events()
+    watch.mono += 46
+    watch.observe(180_000)
+    watch.events()
+    assert watch.send_checkpoint("late-review", "Continue.")["state"] == "done"
+    watch.observe(180_000)
+    events = watch.events()
+    assert any(e["kind"] == "checkpoint-late" for e in events), events
+
+
 def test_checkpoint_ineffective_compact_continues_once_but_does_not_loop(
     rig: Rig,
     monkeypatch: pytest.MonkeyPatch,
