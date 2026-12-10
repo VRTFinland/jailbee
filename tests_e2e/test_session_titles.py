@@ -31,6 +31,7 @@ def test_command_only_session_has_the_same_fallback_in_history_and_conversation(
     )
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/repos/work/sessions")
+    page.get_by_role("button", name="Show all sessions").click()
     page.get_by_role("link", name="Claude session", exact=False).click()
     expect(page.get_by_role("heading", name="Claude session", exact=True)).to_be_visible()
 
