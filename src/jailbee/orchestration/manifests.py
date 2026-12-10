@@ -116,15 +116,13 @@ def handle_manifest(
                             parent.key, memory.child_contexts.identity(ctx.sender)
                         )
                     if manifest.kind == "checkpoint":
-                        restarted = memory.checkpoints.received(
+                        memory.checkpoints.received(
                             parent_ctx,
                             ctx.sender,
                             memory.child_contexts.identity(ctx.sender),
                             manifest.body,
                             mono=memory.clock(),
                         )
-                        if restarted:
-                            memory.child_contexts.restarted(ctx.sender.key, time.time())
                     query.publish_context(memory, parent_ctx)
         if (
             isinstance(manifest, MessageManifest)

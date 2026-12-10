@@ -118,7 +118,11 @@ class ChildCheckpoints:
             child = nodes[name]
             action = child_action(ctx, child.config)
             if action == "off":
-                owner.cycles.pop(run, None)
+                if (cycle := owner.cycles.pop(run, None)) is not None and (
+                    cycle.deadline is not None or cycle.pending is not None
+                ):
+                    owner.notify(run, "checkpoint-applied", child.short, action="off",
+                                 outcome="cancelled", detail="action changed")
                 continue
             uuid = child.config.get("volatile.uuid")
             if not child.running or not uuid or uuid in shared_uuids:
@@ -158,9 +162,16 @@ class ChildCheckpoints:
     ) -> bool:
         action = _self_action(ctx)
         node = ctx.sender
+        if action == "off":
+            owner = self._self.get(node.key)
+            if owner is not None and (cycle := owner.cycles.pop(run, None)) is not None and (
+                cycle.deadline is not None or cycle.pending is not None
+            ):
+                owner.notify(run, "checkpoint-applied", node.short, action="off",
+                             outcome="cancelled", detail="action changed")
+            return False
         if (
-            action == "off"
-            or ctx.role() != "orchestrator"
+            ctx.role() != "orchestrator"
             or not node.running
             or not node.config.get("volatile.uuid")
             or node.key in shared_uuids
@@ -195,8 +206,6 @@ class ChildCheckpoints:
         self_target: bool = False,
     ) -> bool:
         action = _self_action(ctx) if self_target else child_action(ctx, child.config)
-        if action == "off":
-            return False
         owner = (self._self if self_target else self._owners).get(ctx.sender.key)
         if owner is None or (cycle := owner.cycles.get(run)) is None:
             return False
@@ -212,6 +221,8 @@ class ChildCheckpoints:
             return False
         cycle.deadline = None
         if action != cycle.action:
+            owner.notify(run, "checkpoint-applied", child.short, action=action,
+                         outcome="cancelled", detail="action changed")
             return False
         if cycle.action in ("compact", "fresh"):
             timeout = ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
@@ -359,6 +370,10 @@ def apply_fresh(ctx: ActionContext, child: Node, text: str) -> tuple[str, str, s
     live = _live_restart_context(ctx)
     if live is None:
         return "none", "degraded", _DEGRADED
+    from jailbee.orchestration.protocol import MAX_PROMPT_BYTES
+
+    if len(_continuation(child, text).encode("utf-8")) > MAX_PROMPT_BYTES:
+        return "fresh", "refused", "checkpoint continuation exceeds the prompt size limit"
     manifest = RestartManifest(
         version=1,
         id=new_host_id(),
@@ -370,8 +385,6 @@ def apply_fresh(ctx: ActionContext, child: Node, text: str) -> tuple[str, str, s
     if not _is_live_child(live, child):
         return "fresh", "refused", "child identity or ownership changed"
     outcome = actions.handle_restart(live, manifest, checkpoint=True)
-    if outcome.state == "refused" and "is working (" in outcome.detail:
-        return "fresh", "waiting", outcome.detail
     return "fresh", outcome.state, outcome.detail
 
 
