@@ -25,6 +25,12 @@ function dismissActive(entry_id: number) {
     if (row) dashboard.dismissRow(row)
 }
 const active = computed(() => entries.value.find(e => e.entry_id === dashboard?.state.activeAction))
+const title = computed(() => {
+    const entry = active.value
+    if (!entry) return 'Command progress'
+    const label = dashboard?.actionLabel(entry.entry_id) ?? entry.argv.slice(0, 2).join(' ')
+    return `${label} ${containerName(dashboard?.state.view, entry.target, true)}`.trim()
+})
 const displayActive = computed(() => {
     const entry = active.value
     if (!entry) return undefined
@@ -44,13 +50,13 @@ watch([entries, () => settings.displayProfile], () => {
 }, {deep: true, immediate: true})
 </script>
 <template>
-    <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!active && (!dashboard.state.activeQuestion || !!inlineQuestion)" :title="active?.argv.join(' ') ?? 'Action output'" aria-label="Action output" data-command-surface fixed maximizable v-model:size="logSize" close-label="Close action output"
+    <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!active && (!dashboard.state.activeQuestion || !!inlineQuestion)" :title="title" data-command-surface fixed maximizable v-model:size="logSize" close-label="Close action output"
         @update:open="open => { if (!open) dashboard?.backgroundAction() }">
-        <QueueEntry v-if="active" fill :entry="displayActive!" :origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
+        <QueueEntry v-if="active" fill progress :entry="displayActive!" :origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
             :new-output="settings.displayProfile === 'eink' && rendered[active.entry_id] !== (active.output ?? '')" @refresh="rendered[active.entry_id] = active.output ?? ''" @dismiss="dismissActive(active.entry_id)">
             <CommandQuestion v-if="inlineQuestion" :key="`${inlineQuestion.entry_id}/${inlineQuestion.question_id}`" :prompt="inlineQuestion.prompt" :can-answer="inlineQuestion.can_answer" :reason="inlineQuestion.reason" :pending="dashboard.state.questionSending"
                 @answer="value => dashboard?.answerQuestion('answer', value)" @cancel="dashboard.answerQuestion('cancel')" @later="dashboard.backgroundAction()" />
         </QueueEntry>
-        <template #actions><Button @click="dashboard.backgroundAction()">{{ active?.finished ? 'Close' : 'Continue in background' }}</Button></template>
+        <template #actions><Button :variant="active?.finished ? 'primary' : 'text'" @click="dashboard.backgroundAction()">{{ active?.finished ? 'Close' : 'Continue in background' }}</Button></template>
     </Dialog>
 </template>
