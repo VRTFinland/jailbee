@@ -235,6 +235,7 @@ class _SessionGate:
         self._token = token
         self._outbox = outbox
         self._subscriber = subscriber
+        self._state_lock = asyncio.Lock()
 
     def _query(self) -> SessionState:
         if not self._ctx.sessions.is_active(self._token):
@@ -252,17 +253,20 @@ class _SessionGate:
         `Unlocked` and a fresh push)."""
         if not self._ctx.deps.auth_enabled:
             return "active"
-        state = await run_in_threadpool(self._query)
-        if state == "gone":
-            with contextlib.suppress(WebSocketDisconnect, RuntimeError):
-                await self._ws.close(code=CLOSE_UNAUTHORIZED, reason="Session revoked")
+        # Apply each observation before starting the next one. Otherwise a
+        # slower lookup can undo a newer lock notification on this socket.
+        async with self._state_lock:
+            state = await run_in_threadpool(self._query)
+            if state == "gone":
+                with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+                    await self._ws.close(code=CLOSE_UNAUTHORIZED, reason="Session revoked")
+                return state
+            locked = state == "locked"
+            if locked != self._outbox.locked:
+                await self._outbox.set_locked(locked)
+                if not locked:
+                    self._subscriber.notify()  # the push loop sends everything afresh
             return state
-        locked = state == "locked"
-        if locked != self._outbox.locked:
-            await self._outbox.set_locked(locked)
-            if not locked:
-                self._subscriber.notify()  # the push loop sends everything afresh
-        return state
 
     async def alive(self) -> bool:
         """False once the session is revoked or logged out. A locked session is

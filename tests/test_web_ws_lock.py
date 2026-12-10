@@ -398,6 +398,54 @@ def test_the_outbox_itself_drops_everything_while_locked() -> None:
     assert types == ["unlocked", "locked", "unlocked", "unlocked"]
 
 
+def test_overlapping_session_observations_do_not_undo_a_newer_lock(mocker) -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from jailbee.web.routes import ws_routes
+
+    async def scenario() -> None:
+        read_started = asyncio.Event()
+        release = asyncio.Event()
+        next_started = asyncio.Event()
+        frames: list[str] = []
+        calls = 0
+
+        async def lookup(_query):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                read_started.set()
+                await release.wait()
+                return "active"
+            return "locked"
+
+        async def send_text(text: str) -> None:
+            frames.append(json.loads(text)["type"])
+
+        mocker.patch.object(ws_routes, "run_in_threadpool", side_effect=lookup)
+        ws = SimpleNamespace(send_text=send_text)
+        ctx = SimpleNamespace(deps=SimpleNamespace(auth_enabled=True))
+        outbox = ws_routes._Outbox(ws)
+        gate = ws_routes._SessionGate(ws, ctx, "test", outbox, mocker.Mock())
+
+        async def second():
+            next_started.set()
+            return await gate.state()
+
+        async with asyncio.timeout(scaled(5)), asyncio.TaskGroup() as group:
+            earlier = group.create_task(gate.state())
+            await read_started.wait()
+            later = group.create_task(second())
+            await next_started.wait()
+            release.set()
+        assert (earlier.result(), later.result()) == ("active", "locked")
+        assert frames == ["locked"]
+        assert outbox.locked
+
+    asyncio.run(scenario())
+
+
 ACTING_REQUESTS = {
     "close_agent_session": {
         "container": "alpha-orch",
