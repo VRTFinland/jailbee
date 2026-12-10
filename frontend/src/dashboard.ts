@@ -687,7 +687,10 @@ export class Dashboard {
      */
     private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage, onSlow?: () => void, pending?: {label: string; target: string; asks: boolean}, acknowledged = false): Promise<RunReply> {
         const request_id = `${prefix}-${crypto.randomUUID()}`
-        if (pending) this.startPending(request_id, pending.label, pending.target, pending.asks)
+        if (pending) {
+            this.startPending(request_id, pending.label, pending.target, pending.asks)
+            this.toastRequests.set(request_id, pending.label)
+        }
         return new Promise(resolve => {
             const timeout = acknowledged ? undefined : setTimeout(() => {
                 if (onSlow) onSlow()

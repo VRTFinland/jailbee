@@ -28,8 +28,9 @@ const active = computed(() => entries.value.find(e => e.entry_id === dashboard?.
 const title = computed(() => {
     const entry = active.value
     if (!entry) return 'Command progress'
-    const label = dashboard?.actionLabel(entry.entry_id) ?? entry.argv.slice(0, 2).join(' ')
-    return `${label} ${containerName(dashboard?.state.view, entry.target, true)}`.trim()
+    const label = dashboard?.actionLabel(entry.entry_id) ?? entry.argv.filter(arg => arg !== entry.target).slice(0, 2).join(' ')
+    const target = containerName(dashboard?.state.view, entry.target, true)
+    return label.includes(target) ? label : `${label} ${target}`.trim()
 })
 const displayActive = computed(() => {
     const entry = active.value

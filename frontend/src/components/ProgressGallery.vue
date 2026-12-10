@@ -1,0 +1,20 @@
+<script setup lang="ts">
+import {provide} from 'vue'
+import {DASHBOARD, Dashboard} from '../dashboard'
+import type {ActionEntry} from '../protocol'
+import ActionLogDialog from './ActionLogDialog.vue'
+import Button from './ui/Button.vue'
+const props = defineProps<{entry: ActionEntry; label: string}>()
+const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+dashboard.state.actionsDisabled = false
+dashboard.state.actionEntries = [props.entry]
+provide(DASHBOARD, dashboard)
+function open() {
+    dashboard.state.expandedActions[props.entry.entry_id] = true
+    dashboard.state.activeAction = props.entry.entry_id
+}
+</script>
+<template>
+    <Button variant="tonal" @click="open">{{ label }}</Button>
+    <ActionLogDialog />
+</template>
