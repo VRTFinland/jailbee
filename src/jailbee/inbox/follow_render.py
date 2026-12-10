@@ -29,6 +29,20 @@ def render_event(event: dict[str, Any], *, now: float | None = None) -> str | No
             f"JailBee inbox: child {child} has reached the quiet threshold "
             "— check it with jailbee inbox children"
         )
+    if kind == "high-context":
+        child = clean_c0c1(str(event.get("child", "")))
+        raw = event.get("context")
+        reading = raw if isinstance(raw, dict) else {}
+        tokens, window = reading.get("tokens"), reading.get("window")
+        usage = (
+            f" ({tokens:,}/{window:,} tokens)"
+            if type(tokens) is int and type(window) is int
+            else ""
+        )
+        return (
+            f"JailBee inbox: child {child} has high context{usage} "
+            "— check it with jailbee inbox children"
+        )
     if kind == "digest":
         return "JailBee inbox: child status digest — check it with jailbee inbox children"
     if kind == "grant-changed":

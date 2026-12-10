@@ -22,6 +22,7 @@ from jailbee.orchestration.actions import (
     GRANT_REVOKED,
     NOT_ALLOWED,
     ActionContext,
+    Node,
     Outcome,
     dispatch,
     drain_queue,
@@ -158,6 +159,10 @@ def _refresh_children_snapshot(
     ):
         return
     try:
+        if isinstance(manifest, RestartManifest):
+            child = ctx.child(manifest.child)
+            if isinstance(child, Node):
+                memory.child_contexts.restarted(child, ctx.now.timestamp())
         ctx.nodes = broker_state.nodes(
             ctx.incus.list_containers(), broker_state.repo_configs(memory)
         )
@@ -171,6 +176,13 @@ def remember_children(
     ctx: ActionContext, memory: broker_state.BrokerMemory, children: object
 ) -> None:
     if isinstance(children, list):
+        nodes = {child.short: child for child in ctx.children()}
+        for item in children:
+            child = nodes.get(item["name"])
+            if child is not None:
+                item["context"] = memory.child_contexts.read(
+                    child, now=ctx.now.timestamp(), done=item["done"]
+                )
         memory.children[ctx.sender.full] = broker_state.ChildrenView(time.time(), children)
 
 

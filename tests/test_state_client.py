@@ -700,6 +700,20 @@ def test_a_client_of_an_older_protocol_leaves_a_newer_server_alone_and_stops(
         newer.servers[0]._stopping = True
 
 
+def test_read_only_subscriber_leaves_incompatible_service_running(runtime_dir):
+    old = Spawner(version="1.6.0")
+    old.start()
+    client = _client(old, version="1.7.0", allow_replacement=False)
+    try:
+        _until(lambda: client.status() is not None)
+        assert "incompatible" in client.status()
+        assert not old.servers[0]._stopping
+        assert not old.servers[0]._draining
+        assert len(old.servers) == 1
+    finally:
+        client.close()
+
+
 def test_a_newer_protocol_client_replaces_an_older_protocol_server(runtime_dir, monkeypatch):
     old = Spawner(version="1.6.0")
     monkeypatch.setattr(server_module, "PROTOCOL", PROTOCOL - 1)

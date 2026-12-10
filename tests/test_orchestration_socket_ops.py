@@ -86,6 +86,32 @@ def test_follower_quiet_and_digest_are_per_subscription_and_rearm(env: Env) -> N
     ]
 
 
+def test_follower_reports_each_crossing_into_high_context(env: Env) -> None:
+    ws = Waiters()
+    ws.add(env.waiter(follow=True))
+    ws.add(env.waiter(uuid=env.kid, conn_id=2, follow=True))
+    child = env.memory.children["proj-orch"].children[0]
+
+    child["context"] = {"tokens": 70_000, "window": 100_000, "level": "warn"}
+    assert env.evaluate(ws, now=1000) == []
+
+    high = {"tokens": 90_000, "window": 100_000, "level": "high"}
+    child["context"] = high
+    expected = {"kind": "high-context", "child": "kid", "context": high}
+    assert [(w.conn_id, event) for w, event in env.evaluate(ws, now=1001)] == [(1, expected)]
+    assert env.evaluate(ws, now=1002) == []
+
+    child["context"] = {"tokens": None, "window": None, "level": None}
+    assert env.evaluate(ws, now=1003) == []
+    child["context"] = high
+    assert env.evaluate(ws, now=1004) == []
+
+    child["context"] = {"tokens": 10_000, "window": 100_000, "level": "ok"}
+    assert env.evaluate(ws, now=1005) == []
+    child["context"] = high
+    assert [(w.conn_id, event) for w, event in env.evaluate(ws, now=1006)] == [(1, expected)]
+
+
 def test_child_follower_never_gets_orchestrator_events(env: Env) -> None:
     ws = Waiters()
     ws.add(env.waiter(uuid=env.kid, follow=True))

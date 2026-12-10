@@ -16,7 +16,7 @@ from jailbee.orchestration import (
 )
 from jailbee.orchestration.actions import Outcome
 from jailbee.orchestration.store import BrokerStore
-from tests.test_orchestration_broker import Rig, _child, _orch
+from tests.test_orchestration_broker import NOW, Rig, _child, _orch
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -63,6 +63,50 @@ class Env:
 @pytest.fixture
 def env(rig: Rig) -> Env:
     return Env(rig)
+
+
+def test_children_reports_context_from_shared_state(rig: Rig) -> None:
+    from datetime import timedelta
+
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.dashboard.model import RepoGroup
+    from jailbee.lifecycle import ContainerInfo
+    from jailbee.state_service.protocol import Snapshot
+
+    child = _child()
+    child["config"]["volatile.uuid"] = "kid-uuid"
+    child["last_used_at"] = (NOW - timedelta(minutes=3)).isoformat()
+    rig.incus.list_containers.return_value = [_orch(), child]
+    row = ContainerInfo("proj-kid", "Running", None, None, None, uuid="kid-uuid")
+    mark = SessionMark("busy", None, None, context_tokens=180_000, context_window=200_000)
+    observed = (AgentSummary("claude", "busy", None, None, 1, sessions=(mark,)),)
+    row.agent_status = observed
+    groups = [RepoGroup("proj", str(rig.root), None, [row])]
+    sample = Snapshot(1, NOW - timedelta(seconds=2), True, groups)
+    memory = broker_state.BrokerMemory()
+    memory.child_contexts.snapshot = lambda: sample
+
+    def collect():
+        rig.tick(memory)
+        orch = next(key for key, ctx in memory.contexts.items() if ctx.sender.full == "proj-orch")
+        return socket_ops.handle_children(memory, rig.store, orch)["children"][0].get("context")
+
+    high = {"tokens": 180_000, "window": 200_000, "level": "high"}
+    unknown = {"tokens": None, "window": None, "level": None}
+    assert collect() == high
+
+    row.agent_status = ()
+    child["config"]["user.jailbee.orchestration.state"] = "done"
+    assert collect() == high  # the previous sample survives the agent's exit after done
+
+    row.uuid = "different-instance"
+    child["config"].pop("user.jailbee.orchestration.state")
+    assert collect() == unknown
+
+    row.uuid = "kid-uuid"
+    row.agent_status = observed
+    sample = Snapshot(2, NOW - timedelta(minutes=4), True, groups)
+    assert collect() == unknown
 
 
 def test_tick_fills_contexts_and_children(rig: Rig) -> None:

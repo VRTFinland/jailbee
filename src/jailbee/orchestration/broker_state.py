@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 from jailbee.config import load_repo_config
 from jailbee.orchestration import labels, wire
 from jailbee.orchestration.actions import Node
+from jailbee.orchestration.child_context import ChildContexts
 from jailbee.orchestration.child_status import StatusCache
 
 if TYPE_CHECKING:
@@ -58,6 +59,7 @@ class BrokerMemory:
     seq: Iterator[int] = field(default_factory=itertools.count)
     # Probe cadence and CPU readings behind the published child status (#64).
     status: StatusCache = field(default_factory=StatusCache)
+    child_contexts: ChildContexts = field(default_factory=ChildContexts)
     # Orchestrator full name -> its children as last published by sync_children.
     children: dict[str, ChildrenView] = field(default_factory=dict)
     # Container key (volatile.uuid) -> the context built for it in the last round.
@@ -126,6 +128,7 @@ class BrokerMemory:
         for full in self.children.keys() - names:
             del self.children[full]
         self.status.prune(names, names)
+        self.child_contexts.prune(keys)
         # Socket lifecycle retains reassert entries until listener cleanup succeeds.
         # Repo warnings and security tombstones describe host resources, not instances.
         instance_warnings = {

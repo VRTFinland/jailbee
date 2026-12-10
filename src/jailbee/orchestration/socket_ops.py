@@ -489,6 +489,7 @@ class Waiter:
     after: int = 0
     follow_digest_at: float | None = None
     quiet_children: set[str] = field(default_factory=set)
+    high_context_children: set[str] = field(default_factory=set)
     grant_seen: dict[str, object] | None = None
     grant_baselined: bool = False
 
@@ -713,6 +714,22 @@ def _follow_events(
     history = store.history_meta(waiter.uuid)
     events: list[dict[str, object]] = []
     quiet_now: set[str] = set()
+    visible: set[str] = set()
+    for child in view.children:
+        name = child.get("name")
+        if not isinstance(name, str):
+            continue
+        visible.add(name)
+        context = child.get("context")
+        level = context.get("level") if isinstance(context, dict) else None
+        if level == "high" and isinstance(context, dict):
+            if name not in waiter.high_context_children:
+                events.append({"kind": "high-context", "child": name, "context": context})
+                waiter.high_context_children.add(name)
+        elif level in ("ok", "warn") or not child.get("running"):
+            # Missing telemetry is not a measured drop.
+            waiter.high_context_children.discard(name)
+    waiter.high_context_children.intersection_update(visible)
     try:
         for child in view.children:
             found, _ = wake.select_wakeup(
