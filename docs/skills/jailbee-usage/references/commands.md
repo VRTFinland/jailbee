@@ -2799,6 +2799,11 @@ the original request gets final `refused`, and the name is free to resend with
 a different runner. If already started, use `send stop`/`send destroy` instead.
 See [orchestration](https://jailbee.gisgro.io/docs/orchestration/#lifecycle).
 
+A child answers a broker high-context alert with `jailbee inbox send message
+--kind checkpoint --wait --text 'Resume from ...'`. This requires text and
+appears in its orchestrator's inbox history without marking the child done.
+Use `checkpoint` or `msg:checkpoint` in inbox wake filters.
+
 | Command | Notes |
 |---|---|
 | `jailbee orchestrate grant [NAME] [--profile P] [--children N] [--allow OP]... [--deny OP]... [--mount M]... [--clear-mounts] [--loose\|--no-loose] [--egress HOST]... [--clear-egress] [--runner-agent AGENT] [--runner-profile P] [--runner-model MODEL] [--clear-runner]` | Store a grant on the container. Fields not given come from `--profile` if named, else the container's current grant, else the `orchestration.default_profile` grant, else the built-in defaults: 4 running children, operations `destroy`, `import`, `message`, `restart`, `spawn`, `stop`; nothing grantable. `OP` is `spawn`, `message`, `import`, `restart`, `stop` or `destroy`. `--deny spawn\|message` is refused: both are part of every grant (use `revoke`). `--mount` and `--clear-mounts`, `--egress` and `--clear-egress` are mutually exclusive; a `--mount` must be a configured `optional_mounts` name. Refused (exit 1) for a mount-mode container, a child, an unregistered repo (run `jailbee apply`), a repo with `orchestration.allowed: false`, and for a grant above the repo's caps (every excess is named). Over remote SSH it is refused unless `remote.ssh.orchestration` is `ssh` or `orchestrator`; `revoke` never needs it. |

@@ -395,21 +395,25 @@ needed to widen it; an accepted host or orchestrator refresh can update it. Live
 switches defer unprepared elevated services and their dependents until restart.
 Do not combine with `--agent-only`.
 
-## High-context checkpoint and fresh restart
+## Child context checkpoints
 
-On a high-context alert, ask the child to finish its current step, commit its
-work, send a checkpoint note with a progress pointer or short summary, then
-yield. After that note, or at an accepted `done` boundary in a kept child, start
-a new session. Include the child's progress pointer or checkpoint summary in
-the new prompt:
+At high context, the broker alerts the child and emits `checkpoint-requested`
+to your inbox follower. The child sends a `checkpoint` message with text to
+resume from and ends its turn. Read it like any other child message; it is not
+`done` and never triggers destroy-on-done. `checkpoint-overdue` means the
+child did not respond within `orchestration.checkpoint.timeout` (default `30m`);
+no action is forced.
+
+`orchestration.checkpoint.action: none` (the default) leaves the follow-up to
+you. `fresh` and `compact` currently behave like `none`. `off` disables the
+child alert and emits `high-context` to your follower instead.
+
+To intervene once the child is idle, omit `--resume` and include the checkpoint
+text or progress pointer in a fresh-session prompt:
 
 ```bash
-jailbee inbox send restart --child C --agent-only --text 'Continue on branch B from the progress recorded in PATH. Review FILE if applicable.'
+jailbee inbox send restart --child C --agent-only --text 'Continue on branch B from the progress recorded in PATH.'
 ```
-
-Omit `--resume`. A checkpoint works with `on_done: destroy` because the child
-sends a note, not `done`. Prefer a fresh session to compaction: `/compact`
-in an inbox message is text, not a command submitted to the agent pane.
 
 ## Refreshing a child's services
 
@@ -489,7 +493,7 @@ If a `jailbee inbox` command is missing or reports the broker unavailable,
 tell the human; never hand-roll the protocol.
 
 ```bash
-jailbee inbox wait --wake-on msg:done,question,blocked,idle,status:failed,status:refused --quiet-after 60m --timeout 30m
+jailbee inbox wait --wake-on msg:done,question,blocked,checkpoint,idle,status:failed,status:refused --quiet-after 60m --timeout 30m
 ```
 
 For non-Claude agents and headless Claude sessions, use the command below; the

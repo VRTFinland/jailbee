@@ -109,6 +109,8 @@ def handle_manifest(
         ):
             parent = ctx.nodes.get(ctx.sender.config[labels.SPAWNED_BY])
             if parent is not None:
+                if manifest.kind == "checkpoint":
+                    memory.checkpoints.received(parent.key, memory.child_contexts.identity(ctx.sender))
                 parent_ctx = memory.contexts.get(parent.key)
                 if parent_ctx is not None:
                     query.publish_context(memory, parent_ctx)
@@ -181,13 +183,22 @@ def remember_children(
 ) -> None:
     if isinstance(children, list):
         nodes = {child.short: child for child in ctx.children()}
+        readings = {}
+        finished = set()
         for item in children:
             child = nodes.get(item["name"])
             if child is not None:
-                item["context"] = memory.child_contexts.read(
+                if item["done"]:
+                    finished.add(child.short)
+                reading = memory.child_contexts.read(
                     child, now=ctx.now.timestamp(), done=item["done"]
                 )
-        identities = {name: memory.child_contexts.identity(node) for name, node in nodes.items()}
+                item["context"] = readings[child.short] = reading
+        identities = {name: memory.child_contexts.identity(nodes[name]) for name in readings}
+        memory.checkpoints.observe(
+            ctx, nodes, identities, readings, finished,
+            mono=memory.clock(), shared_uuids=memory.shared_uuids,
+        )
         seen = memory.high_context_seen.get(ctx.sender.key)
         if seen is not None:
             # Rearm on measured drops even when the follower is reconnecting.

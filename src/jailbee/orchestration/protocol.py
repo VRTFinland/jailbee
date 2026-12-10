@@ -216,13 +216,19 @@ class MessageManifest(_Manifest):
     type: Literal["message"]
     to: str | None = None
     body: str
-    kind: Literal["note", "question", "done", "blocked"] | None = None
+    kind: Literal["note", "question", "done", "blocked", "checkpoint"] | None = None
     in_reply_to: str | None = None
 
     @field_validator("body")
     @classmethod
     def _body(cls, v: str) -> str:
         return _checked_text(v)
+
+    @model_validator(mode="after")
+    def _checkpoint_text(self) -> Self:
+        if self.kind == "checkpoint" and not self.body.strip():
+            raise ValueError("checkpoint text is required")
+        return self
 
     @field_validator("in_reply_to")
     @classmethod
