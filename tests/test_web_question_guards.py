@@ -133,16 +133,18 @@ def test_changed_snapshot_or_revoked_policy_reject_issued_action(bulk, change):
             while receive(ws, "front_page")["view"]["seq"] != 2:
                 pass
         else:
-            deps.action_policy.commands.allow.clear()
+            # Keep the allowlist valid while removing the issued permission.
+            deps.action_policy.commands.allow = ["stop"]
         if bulk:
             send(ws, "run_bulk_action", request_id="denied", verb="restart", targets=["alpha-one"])
         else:
             send(ws, "run_menu_item", request_id="denied", item_id=item["id"])
-        while True:
-            reply = ws.receive_json()
-            if reply["type"] in {"action_rejected", "action_started"}:
-                break
+        reply = receive(ws, ("action_rejected", "action_started"))
         assert reply["type"] == "action_rejected"
+        assert reply["request_id"] == "denied"
+        if change == "policy":
+            reason = "no longer allowed" if bulk else "not allowed"
+            assert reason in reply["reason"]
         assert not factory.only.runs and not factory.only.batches
         assert any(event.event == "action_refused" for event in recent_events(deps.engine))
 
