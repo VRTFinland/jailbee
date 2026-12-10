@@ -95,6 +95,11 @@ client exits 4 (`jb apply` / restart the broker to align versions).
 | `host.status` | none | Every container: `{"load1", "cpus", "memory_total", "memory_available", "storage_pool", "disk_available", "running_containers"}`. Memory/disk figures are bytes; unavailable readings are null. |
 | `follow` | none (the host repo's `orchestration.follow` policy applies to orchestrators) | A stream of events: `{"kind":"message","item":{...},"created_at":ISO,"child_state":...}` for each unread item, plus orchestrator-only `quiet-child`, `digest`, `grant-changed` and `high-context` events. `high-context` includes `child` (short name) and the child's `context` object. `child_state` is present only on an orchestrator's message from one of its children: `destroyed` when the broker recorded destroying that child (explicitly or through `on_done: destroy`) after the message was stored, otherwise the child's `running`, `stopped` or `done` state from the children view. It is omitted when the broker cannot tell, for example for a child released by adoption, which leaves the children view but still exists; a later child reusing a destroyed child's name does not make the old child's notices read as live. Older brokers send neither `created_at` nor `child_state`. Nothing is marked read. |
 
+For child context, `follow` emits `checkpoint-requested` with `child`, `action`
+and `context`, then `checkpoint-overdue` with `child` and `action` if the deadline
+passes without a checkpoint. With `orchestration.checkpoint.action: off` it emits
+`high-context` instead. The checkpoint reply is an ordinary `message` event.
+
 The broker serves `list`, `read` and `ack` outside the executor, including
 while a long-running handler is executing. Each container may have at most two
 of these store queries queued or running; further requests wait in their
@@ -340,7 +345,8 @@ or `--pr N`, then import and stage `pr: N` with the new source. See the
 ### `message`
 
 Send a message to a child. `to` is the child's short name; `body` or
-`body_file`; `kind` is optional (`note`, `question`, `done`, `blocked`);
+`body_file`; `kind` is optional (`note`, `question`, `done`, `blocked`,
+`checkpoint`). A checkpoint requires nonblank text and is not a done report.
 `in_reply_to` is the `h-<hex>` id of the inbox message you answer (the
 host re-ids every relayed message, so use the id you read in the inbox). The
 broker maps a reply back for its recipient: when `in_reply_to` names a message

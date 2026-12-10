@@ -77,6 +77,7 @@ def test_children_reports_context_from_shared_state(
     from jailbee.orchestration import manifests
     from jailbee.state_service.protocol import Snapshot
 
+    _checkpoint_policy(rig, action="off")
     monkeypatch.setattr(manifests, "time", type("Clock", (), {"time": NOW.timestamp}))
     child = _child()
     child["config"]["volatile.uuid"] = "kid-uuid"
@@ -159,6 +160,7 @@ def test_child_context_rearms_while_follower_is_disconnected(rig: Rig) -> None:
     from jailbee.lifecycle import ContainerInfo
     from jailbee.state_service.protocol import Snapshot
 
+    _checkpoint_policy(rig, action="off")
     child = _child()
     child["config"]["volatile.uuid"] = "kid-uuid"
     rig.incus.list_containers.return_value = [_orch(), child]
@@ -195,6 +197,186 @@ def test_child_context_rearms_while_follower_is_disconnected(rig: Rig) -> None:
     follow(2)
     assert events() == [high]
     assert events() == []
+
+
+class ContextWatch:
+    def __init__(self, rig: Rig) -> None:
+        from jailbee.dashboard.model import RepoGroup
+        from jailbee.lifecycle import ContainerInfo
+
+        self.rig = rig
+        self.orch = _orch()
+        self.orch["config"]["volatile.uuid"] = "orch-uuid"
+        self.child = _child()
+        self.child["config"]["volatile.uuid"] = "kid-uuid"
+        rig.incus.list_containers.return_value = [self.orch, self.child]
+        self.row = ContainerInfo("proj-kid", "Running", None, None, None, uuid="kid-uuid")
+        self.groups = [RepoGroup("proj", str(rig.root), None, [self.row])]
+        self.mono = 100.0
+        rig.memory.clock = lambda: self.mono
+
+    def observe(self, tokens: int | None) -> None:
+        from datetime import timedelta
+
+        from jailbee.agent_status import AgentSummary, SessionMark
+        from jailbee.state_service.protocol import Snapshot
+
+        mark = SessionMark("busy", None, None, context_tokens=tokens, context_window=200_000)
+        self.row.agent_status = (
+            (AgentSummary("claude", "busy", None, None, 1, sessions=(mark,)),)
+            if tokens is not None
+            else ()
+        )
+        self.rig.memory.child_contexts.snapshot = lambda: Snapshot(
+            1, NOW - timedelta(seconds=2), True, self.groups
+        )
+        self.rig.tick()
+
+    def follow(self) -> None:
+        self.rig.memory.waiters.add(
+            socket_ops.Waiter("orch-uuid", 1, None, 0, 0, None, follow=True)
+        )
+
+    def events(self) -> list[dict[str, object]]:
+        return [
+            event
+            for _, event in self.rig.memory.waiters.evaluate(
+                self.rig.memory, self.rig.store, now=time.time(), mono=self.mono
+            )
+            if isinstance(event, dict)
+        ]
+
+    def alerts(self) -> list[dict[str, object]]:
+        return [row.item for row in self.rig.store.history("kid-uuid") if row.from_name == "broker"]
+
+
+def _checkpoint_policy(rig: Rig, **values: object) -> None:
+    from jailbee.config.models_orchestration import OrchestrationView, RepoOrchestration
+
+    cfg = rig.cfg.model_copy()
+    cfg._orchestration_view = OrchestrationView(
+        repo=RepoOrchestration.model_validate({"checkpoint": values})
+    )
+    rig.configs.return_value = {"proj": cfg}
+
+
+@pytest.mark.parametrize("action", ["none", "compact", "fresh", "off"])
+def test_child_context_alert_is_independent_of_follower_and_rearms(rig: Rig, action: str) -> None:
+    _checkpoint_policy(rig, action=action)
+    watch = ContextWatch(rig)
+    watch.observe(140_000)
+    assert watch.alerts() == []
+    watch.observe(180_000)
+    expected_kind = "high-context" if action == "off" else "checkpoint-requested"
+    expected_count = 0 if action == "off" else 1
+    assert len(watch.alerts()) == expected_count  # Before the orchestrator connects.
+    if action != "off":
+        (alert,) = watch.alerts()
+        for part in ("high", "180,000", "200,000", action, "clean boundary", "--kind checkpoint"):
+            assert part in str(alert["body"])
+    watch.follow()
+    (event,) = watch.events()
+    assert event["kind"] == expected_kind
+    assert event["child"] == "kid"
+    watch.observe(None)
+    watch.observe(180_000)
+    assert watch.events() == []
+    assert len(watch.alerts()) == expected_count
+
+    watch.observe(140_000)
+    watch.observe(180_000)
+    assert [event["kind"] for event in watch.events()] == [expected_kind]
+    assert len(watch.alerts()) == 2 * expected_count
+
+
+def test_checkpoint_overdue_only_after_timeout_and_never_acts(rig: Rig) -> None:
+    from jailbee.orchestration import labels
+
+    _checkpoint_policy(rig, action="compact", timeout="45s")
+    watch = ContextWatch(rig)
+    watch.child["config"][labels.ON_DONE] = labels.ON_DONE_DESTROY
+    watch.follow()
+    watch.observe(180_000)
+    assert [event["kind"] for event in watch.events()] == ["checkpoint-requested"]
+    watch.mono += 44
+    watch.observe(None)  # A missing sample neither rearms nor pauses the timeout.
+    assert watch.events() == []
+    watch.mono += 1
+    watch.observe(140_000)  # A measured drop rearms, but is not a checkpoint reply.
+    assert watch.events() == [{"kind": "checkpoint-overdue", "child": "kid", "action": "compact"}]
+    watch.mono += 45
+    watch.observe(140_000)
+    assert watch.events() == []
+    assert len(watch.alerts()) == 1
+    rig.dispatch.assert_not_called()
+    rig.incus.start.assert_not_called()
+    rig.incus.exec_with_input.assert_not_called()
+    rig.incus.stop.assert_not_called()
+    rig.incus.delete.assert_not_called()
+
+
+def test_child_checkpoint_reaches_history_and_cancels_timeout_without_done(rig: Rig) -> None:
+    from jailbee.orchestration import actions, labels
+
+    _checkpoint_policy(rig, timeout="45s")
+    rig.dispatch.side_effect = actions.dispatch
+    watch = ContextWatch(rig)
+    watch.child["config"][labels.ON_DONE] = labels.ON_DONE_DESTROY
+    watch.follow()
+    watch.observe(180_000)
+    assert [event["kind"] for event in watch.events()] == ["checkpoint-requested"]
+
+    def send_checkpoint(mid: str, body: str) -> dict[str, object]:
+        return socket_ops.handle_send(
+            rig.memory.contexts["kid-uuid"],
+            rig.memory,
+            rig.store,
+            manifest={**_message(mid, kind="checkpoint"), "body": body},
+            body=None,
+            wait=True,
+            is_connected=lambda: True,
+        )
+
+    refused = send_checkpoint("missing-text", "  \n")
+    assert refused["state"] == "refused"
+    assert "checkpoint text" in str(refused["detail"])
+    assert watch.events() == []
+
+    body = "Parser implemented.\nResume with its edge-case tests."
+    assert send_checkpoint("checkpoint-1", body)["state"] == "done"  # Delivery status only.
+    (event,) = watch.events()
+    assert event["kind"] == "message"
+    assert event["child_state"] == "running"
+    item = event["item"]
+    assert isinstance(item, dict)
+    assert (item["from"], item["kind"], item["body"]) == ("kid", "checkpoint", body)
+    (stored,) = rig.store.history("orch-uuid")
+    assert stored.item == item
+
+    watch.mono += 45
+    watch.observe(180_000)
+    assert watch.events() == []
+    assert len(watch.alerts()) == 1
+    assert "proj-kid" in {row["name"] for row in rig.incus.list_containers.return_value}
+    assert not any(
+        c.args[:2] == ("proj-kid", labels.STATE) for c in rig.incus.config_set.call_args_list
+    )
+    rig.incus.delete.assert_not_called()
+
+
+@pytest.mark.parametrize("running, done", [(False, False), (True, True)])
+def test_checkpoint_ignores_stopped_and_done_children(rig: Rig, running: bool, done: bool) -> None:
+    from jailbee.orchestration import labels
+
+    watch = ContextWatch(rig)
+    if not running:
+        watch.child["status"] = "Stopped"
+    if done:
+        watch.child["config"][labels.STATE] = labels.STATE_DONE
+    watch.follow()
+    watch.observe(180_000)
+    assert watch.alerts() == []
+    assert watch.events() == []
 
 
 def test_tick_fills_contexts_and_children(rig: Rig) -> None:

@@ -64,13 +64,17 @@ The `kill -0` PID-wait recipe is host-only, not an agent harness wait.
 
 ## High-context checkpoint
 
-When the orchestrator requests a high-context checkpoint, finish the current
-step, commit, and record what is complete, what was verified and what remains
-where your workflow keeps progress. If it has no such location, use a notes file
-in a shared directory such as `.local/` where available. Name that location in
-the checkpoint note, or include a short progress summary in the note if there
-is no shared location. Yield for a fresh `--agent-only` session without
-`--resume`, even with destroy-on-done policy: do not send `done`.
+A high-context inbox alert from `broker` names the configured follow-up action.
+At the next clean boundary, commit your work and send enough text for a new
+session to resume: what is complete, what is verified and what to do next.
+Include a progress pointer if the next session can access it.
+
+```bash
+jailbee inbox send message --kind checkpoint --wait --text 'Resume from ...'
+```
+
+End your turn after an accepted checkpoint. Use `checkpoint`, not `done`,
+even with destroy-on-done policy.
 
 ## Runner switch
 
@@ -122,8 +126,8 @@ note describing the rights you gave up. Ask for more access with a
 
 ## Sending a message
 
-Four kinds: `note` (information), `question` (you need an answer), `blocked`
-(you cannot continue) and `done` (finished).
+Message kinds: `note` (information), `question` (you need an answer), `blocked`
+(you cannot continue), `checkpoint` (resume instructions), and `done` (finished).
 
 Message your orchestrator only when it has to act or decide: a `question`,
 `blocked`, a change of scope or plan it should know about, and `done`. **Do

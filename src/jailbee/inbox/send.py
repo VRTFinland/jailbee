@@ -276,8 +276,8 @@ def validate(r: SendRequest) -> SendRequest:
         require(not r.base_branch or r.new, "--base needs --new")
     if t == "message" and r.kind:
         require(
-            r.kind in {"note", "question", "done", "blocked"},
-            "--kind must be note, question, done or blocked",
+            r.kind in {"note", "question", "done", "blocked", "checkpoint"},
+            "--kind must be note, question, done, blocked or checkpoint",
         )
     return r
 
@@ -418,4 +418,6 @@ def prepare_send(req: SendRequest) -> tuple[str, dict[str, object], str | None]:
             body = read_body(req).decode()
         except UnicodeDecodeError:
             raise InboxUsage(f"the {req.type} text is not valid UTF-8") from None
+        if req.kind == "checkpoint" and not body.strip():
+            raise InboxUsage("checkpoint text is required")
     return id_, build_manifest(req, id_, body_name), body

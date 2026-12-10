@@ -788,11 +788,16 @@ and failed/refused statuses, skipping routine success acks without marking them
 read. Quiet-child notifications default to 120 minutes and digests are off;
 tune both and the wake filter through the repo's
 [`orchestration.follow`](config.md#orchestration) policy on the host. The
-orchestrator's monitor also alerts when a child's context first reads `high`
+broker alerts a running, unfinished child when its context first reads `high`
 and again after an observed drop to `ok` or `warn`. A missing measurement
-alone does not count as a drop. The broker remembers alerts across follower
-reconnects until the broker restarts. Child followers stay unfiltered and
-receive none of these child-status alerts.
+alone does not count as a drop. The orchestrator's follower receives
+`checkpoint-requested`, then `checkpoint-overdue` if the child has not sent a
+checkpoint within the configured timeout. The child sends `jailbee inbox send
+message --kind checkpoint --wait --text 'Resume from ...'`; the message enters
+its orchestrator's inbox history and does not finish the child. With
+`orchestration.checkpoint.action: off` only the orchestrator receives a
+`high-context` event. The broker remembers the crossing across follower
+reconnects until the broker restarts. Child followers stay unfiltered.
 Within one follower process, each message id is announced only once, including
 across broker reconnects. A newly started follower announces the unread backlog
 again; following never acknowledges a message. Long message excerpts end at a
