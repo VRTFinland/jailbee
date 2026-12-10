@@ -1123,7 +1123,7 @@ def test_run_broker_backoff(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert pauses == [60.0, 5.0]
 
 
-def test_run_broker_subscribes_only_while_running_children_exist(
+def test_run_broker_subscribes_for_running_orchestrator_without_children(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from jailbee.state_service import client
@@ -1137,7 +1137,11 @@ def test_run_broker_subscribes_only_while_running_children_exist(
 
     def tick(*args, memory, **kwargs):
         running = next(observations)
-        memory.children["proj-orch"] = broker_state.ChildrenView(0, [{"running": running}])
+        ctx = MagicMock()
+        ctx.sender.running = running
+        ctx.role.return_value = "orchestrator"
+        memory.contexts = {"orch": ctx}
+        memory.children["proj-orch"] = broker_state.ChildrenView(0, [])
         return running
 
     pauses = 0

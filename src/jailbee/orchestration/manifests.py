@@ -111,6 +111,10 @@ def handle_manifest(
             if parent is not None:
                 parent_ctx = memory.contexts.get(parent.key)
                 if parent_ctx is not None:
+                    if manifest.kind == "done":
+                        memory.checkpoints.cancel(
+                            parent.key, memory.child_contexts.identity(ctx.sender)
+                        )
                     if manifest.kind == "checkpoint":
                         restarted = memory.checkpoints.received(
                             parent_ctx,

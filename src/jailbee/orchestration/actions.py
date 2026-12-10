@@ -1288,6 +1288,7 @@ def _restart_agent(
     *,
     set_runner: bool,
     resume: str | None,
+    checkpoint: bool = False,
 ) -> Outcome:
     from jailbee import initial_prompt
     from jailbee.agents import primary_agent
@@ -1348,6 +1349,35 @@ def _restart_agent(
     )
     if old_agent is None:
         return refused(f"child `{child.short}`: previous agent could not be identified")
+    if checkpoint:
+        from jailbee.orchestration.checkpoint import (
+            _is_live_child,
+            _live_restart_context,
+            child_action,
+        )
+
+        try:
+            live = _live_restart_context(ctx)
+            if live is None:
+                return refused("restart is not in the current grant")
+            override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
+            if child_action(live, {labels.CHECKPOINT: override}) not in ("fresh", "compact"):
+                return refused("checkpoint action is disabled")
+            if not _is_live_child(ctx, child):
+                return refused("child identity or ownership changed")
+            live_config = {
+                key: ctx.incus.config_get_checked(child.full, key) or ""
+                for key in (
+                    labels.STATE,
+                    labels.DONE_SHA,
+                    labels.LAST_IMPORT,
+                    labels.PENDING_DESTROY,
+                )
+            }
+            if labels.is_finished(live_config) or live_config[labels.PENDING_DESTROY]:
+                return refused("child is already finished or pending destroy")
+        except Exception:
+            return refused("child state could not be checked")
     try:
         register(
             ctx.root,
@@ -1396,14 +1426,14 @@ def _restart_agent(
     return Outcome("started", f"child `{child.short}` agent restarting (container kept running)")
 
 
-def handle_restart(ctx: ActionContext, m: Manifest) -> Outcome:
+def handle_restart(ctx: ActionContext, m: Manifest, *, checkpoint: bool = False) -> Outcome:
     from jailbee.orchestration.watch import mutation_locked
 
     with mutation_locked(ctx.root):
-        return _handle_restart_locked(ctx, m)
+        return _handle_restart_locked(ctx, m, checkpoint=checkpoint)
 
 
-def _handle_restart_locked(ctx: ActionContext, m: Manifest) -> Outcome:
+def _handle_restart_locked(ctx: ActionContext, m: Manifest, *, checkpoint: bool = False) -> Outcome:
     """Restart a stopped child with a fresh prompt; queue FIFO when no slot is free."""
     if not isinstance(m, RestartManifest):
         return refused("not a restart manifest")
@@ -1453,7 +1483,14 @@ def _handle_restart_locked(ctx: ActionContext, m: Manifest) -> Outcome:
         return refused(f"a request for `{child.short}` is already queued")
     if m.agent_only:
         return _restart_agent(
-            ctx, child, m, prompt, effective, set_runner=set_runner, resume=resume
+            ctx,
+            child,
+            m,
+            prompt,
+            effective,
+            set_runner=set_runner,
+            resume=resume,
+            checkpoint=checkpoint,
         )
     if not queued and running_children(ctx) < grant.max_running_children:
         return _boot(
