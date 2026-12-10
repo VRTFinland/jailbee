@@ -93,6 +93,8 @@ def test_card_descendant_enter_activates_only_its_focused_control(
     expect(menu).to_be_visible()
     page.keyboard.press("Escape")
     expect(menu).to_have_count(0)
+    # The portal can detach before the dropdown has restored keyboard focus.
+    expect(trigger).to_be_focused()
     link = card.locator("a.list-row-link")
     link.focus()
     page.keyboard.press("Enter")
