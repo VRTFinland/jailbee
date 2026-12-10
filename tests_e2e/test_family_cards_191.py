@@ -155,14 +155,22 @@ def test_child_submenu_navigates_to_child(server: E2EServer, logged_in: Page, su
             "button", name="parent", exact=True
         ).click()
         popup = logged_in.get_by_role("dialog", name="parent", exact=True)
-        child = popup.locator('[data-container="work-child"]')
-        trigger = child.get_by_role("button", name="child", exact=True)
-        trigger.click()
-        link = popup.get_by_role("link", name="Open child", exact=True)
-        expect(link).to_be_focused()
+        popup.locator('[data-container="work-parent"]').get_by_role(
+            "button", name="parent", exact=True
+        ).click()
+        origin = popup.get_by_role("button", name="Child containers (1)", exact=True)
+        origin.click()
+        children = popup.locator("[data-submenu-level]").last
+        trigger = children.locator('[data-container="work-child"]').get_by_role(
+            "button", name="child", exact=True
+        )
+        expect(trigger).to_be_focused()
         logged_in.keyboard.press("Escape")
+        expect(origin).to_be_focused()
+        logged_in.keyboard.press("Enter")
         expect(trigger).to_be_focused()
         logged_in.keyboard.press("Enter")
+        link = popup.get_by_role("link", name="Open child", exact=True)
         expect(link).to_be_focused()
         logged_in.keyboard.press("Enter")
         expect(logged_in).to_have_url(f"{server.url}/#/containers/work-child")
