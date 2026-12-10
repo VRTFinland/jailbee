@@ -314,7 +314,24 @@ def _observe_run(
     if reading["level"] != "high" or (cycle is not None and not cycle.armed):
         return False
     uuid = node.config["volatile.uuid"]
-    _alert(ctx, node, uuid, reading, action)
+    effective = action
+    if action in ("fresh", "compact"):
+        if _live_restart_context(ctx, self_target=self_target) is None:
+            effective = "none"
+        else:
+            status = (
+                agent_watch.probe_live_session(ctx.cfg, ctx.incus, node.full, session_id)
+                if self_target
+                else agent_watch.probe(
+                    ctx.incus, node.full, uid=ctx.cfg.container_user.uid, background=True
+                )
+            )
+            if status is not None and status.agent not in ("", "agent"):
+                if action == "compact" and compact_command(ctx.cfg, status.agent) is None:
+                    effective = "none" if self_target else "fresh"
+                elif action == "fresh" and self_target and status.agent != "claude":
+                    effective = "none"
+    _alert(ctx, node, uuid, reading, effective)
     # A second crossing can repeat the reminder, but it does not extend an open request.
     if cycle is not None and cycle.deadline is not None:
         cycle.armed = False
@@ -689,7 +706,7 @@ def _alert(ctx: ActionContext, child: Node, uuid: str, reading: ContextUsage, ac
     if window is not None:
         usage += f" of {window:,}"
     body = (
-        f"Your context level is high ({usage}). Configured follow-up action: {action}.\n\n"
+        f"Your context level is high ({usage}). Effective follow-up action: {action}.\n\n"
         "At your next clean boundary, commit your work and send a checkpoint with enough "
         'text to resume: `jailbee inbox send message --kind checkpoint --wait --text "..."`. '
         "End your turn after sending it. A checkpoint is not a done report."

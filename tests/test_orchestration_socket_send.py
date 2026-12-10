@@ -400,7 +400,8 @@ def test_checkpoint_action_uses_live_grant_precedence(
             for event in watch.events()
             if event.get("kind") == "checkpoint-requested"
         ] == [expected]
-        assert f"Configured follow-up action: {expected}." in str(watch.alerts()[0]["body"])
+        effective = "none" if expected in ("fresh", "compact") else expected
+        assert f"Effective follow-up action: {effective}." in str(watch.alerts()[0]["body"])
 
 
 @pytest.mark.parametrize("action", ["none", "compact", "fresh", "off"])
@@ -415,7 +416,7 @@ def test_child_context_alert_is_independent_of_follower_and_rearms(rig: Rig, act
     assert len(watch.alerts()) == expected_count  # Before the orchestrator connects.
     if action != "off":
         (alert,) = watch.alerts()
-        for part in ("high", "180,000", "200,000", action, "clean boundary", "--kind checkpoint"):
+        for part in ("high", "180,000", "200,000", "clean boundary", "--kind checkpoint"):
             assert part in str(alert["body"])
     watch.follow()
     (event,) = watch.events()
@@ -692,7 +693,7 @@ def test_self_and_child_checkpoint_actions_are_independent(
     assert len(self_alerts) == (self_action != "off")
     assert len(watch.alerts()) == (action != "off")
     if self_alerts:
-        assert "Configured follow-up action: none." in self_alerts[0].item["body"]
+        assert "Effective follow-up action: none." in self_alerts[0].item["body"]
     watch.follow()
     assert {(e["kind"], e["child"]) for e in watch.events() if "child" in e} == (
         {("high-context", "kid"), ("checkpoint-requested", "orch")}
@@ -863,7 +864,7 @@ def test_checkpoint_compact_waits_for_each_idle_and_a_new_completion(
     body = "/another-command\nKeep «this» note intact."
     watch.checkpoint(body)
     watch.sample()
-    assert watch.calls == ["probe:busy"]
+    assert watch.calls == ["probe:busy", "probe:busy"]
     assert watch.turns == []
     watch.state("idle")
     watch.sample()
@@ -1121,6 +1122,24 @@ def test_checkpoint_compact_falls_back_to_guarded_fresh_for_unsupported_agent(
     ((args, kwargs),) = launches
     assert "Your checkpoint note: «Continue with the remaining tests.»" in args[3]
     assert kwargs["resume"] is None
+
+
+@pytest.mark.parametrize(
+    ("self_target", "agent", "grant_restart", "expected"),
+    [(False, "claude", False, "none"), (False, "codex", True, "fresh"),
+     (True, "codex", True, "none")],
+)
+def test_review_alert_names_effective_action(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, agent: str,
+    grant_restart: bool, expected: str,
+) -> None:
+    from jailbee.orchestration import labels
+
+    watch = CompactWatch(rig, monkeypatch, agent=agent, self_target=self_target)
+    if not grant_restart:
+        watch.orch["config"][labels.GRANT] = _orch()["config"][labels.GRANT]
+    watch.sample()
+    assert f"follow-up action: {expected}." in str(watch.alerts()[0]["body"])
 
 
 def test_review_fallback_retries_busy_child(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
