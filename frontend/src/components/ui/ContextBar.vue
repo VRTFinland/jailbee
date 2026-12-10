@@ -3,6 +3,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from 
 import type {QuotaRow} from '../../protocol'
 import CompactQuotaList from './CompactQuotaList.vue'
 import Spinner from './Spinner.vue'
+import Tooltip from './Tooltip.vue'
 import {useOverlayScope} from './overlayScope'
 import {viewportBounds, viewportListeners} from './viewportPlacement'
 import type {CacheState, CardContext} from '../../protocol'
@@ -12,11 +13,12 @@ import {quotaLevel, quotaWindow} from '../../quota'
 import {useMediaQuery} from '../../composables/usePhoneWidth'
 import {useClock} from '../../composables/useClock'
 
-const props = defineProps<{context: CardContext | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; agentState?: string | null; agentAge?: number | null; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
+const props = defineProps<{context: CardContext | null; agent?: string | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; agentState?: string | null; agentAge?: number | null; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
 const quotaOpen = ref(false)
 const runner = ref<HTMLElement>()
+const quotaTrigger = ref<HTMLElement>()
 const tooltip = ref<HTMLElement>()
-const scope = useOverlayScope(runner, quotaOpen)
+const scope = useOverlayScope(quotaTrigger, quotaOpen)
 const quotaId = useId()
 const updating = ref(false)
 const quotaError = ref<string | null>(null)
@@ -30,20 +32,20 @@ let tooltipHovered = false
 function resetPress() { pointerPress = false; document.removeEventListener('pointerup', resetPress, true) }
 function keepQuota() { clearTimeout(leaveTimer) }
 async function positionQuota() {
-    if (!quotaOpen.value || !runner.value || !tooltip.value) return
+    if (!quotaOpen.value || !quotaTrigger.value || !tooltip.value) return
     const bounds = viewportBounds()
     const current = generation
     placement.value = {...placement.value,
         maxWidth: `${Math.max(0, bounds.right - bounds.left - 16 * bounds.scale) / bounds.scale}px`,
         maxHeight: `${Math.max(0, bounds.bottom - bounds.top - 16 * bounds.scale) / bounds.scale}px`}
     await nextTick()
-    if (!quotaOpen.value || current !== generation || !runner.value || !tooltip.value) return
+    if (!quotaOpen.value || current !== generation || !quotaTrigger.value || !tooltip.value) return
     const edge = 8 * bounds.scale
-    const box = runner.value.getBoundingClientRect()
+    const box = quotaTrigger.value.getBoundingClientRect()
     const width = Math.min(tooltip.value.getBoundingClientRect().width, Math.max(0, bounds.right - bounds.left - 2 * edge))
     const height = tooltip.value.getBoundingClientRect().height
     placement.value = {left: `${Math.max(bounds.left + edge, Math.min(box.right - width, bounds.right - width - edge)) / bounds.scale}px`,
-        top: `${Math.max(bounds.top + edge, Math.min(box.top - height - 4 * bounds.scale, bounds.bottom - height - edge)) / bounds.scale}px`,
+        top: `${Math.max(bounds.top + edge, Math.min(box.top - height - 4 * bounds.scale >= bounds.top + edge ? box.top - height - 4 * bounds.scale : box.bottom + 4 * bounds.scale, bounds.bottom - height - edge)) / bounds.scale}px`,
         maxWidth: `${Math.max(0, bounds.right - bounds.left - 2 * edge) / bounds.scale}px`,
         maxHeight: `${Math.max(0, bounds.bottom - bounds.top - 2 * edge) / bounds.scale}px`}
 }
@@ -74,12 +76,12 @@ async function showQuota() {
     await nextTick()
     positionQuota()
 }
-function leaveQuota() { keepQuota(); leaveTimer = setTimeout(() => { if (document.activeElement !== runner.value && !tooltip.value?.contains(document.activeElement)) hideQuota() }, 200) }
-function outsideQuota(event: Event) { if (!runner.value?.contains(event.target as Node) && !tooltip.value?.contains(event.target as Node)) hideQuota() }
+function leaveQuota() { keepQuota(); leaveTimer = setTimeout(() => { if (document.activeElement !== quotaTrigger.value && !tooltip.value?.contains(document.activeElement)) hideQuota() }, 200) }
+function outsideQuota(event: Event) { if (!quotaTrigger.value?.contains(event.target as Node) && !tooltip.value?.contains(event.target as Node)) hideQuota() }
 function escapeQuota(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !quotaOpen.value) return
     event.preventDefault(); event.stopPropagation()
-    if (tooltip.value?.contains(document.activeElement)) runner.value?.focus({preventScroll: true})
+    if (tooltip.value?.contains(document.activeElement)) quotaTrigger.value?.focus({preventScroll: true})
     hideQuota()
 }
 function runnerDown(event: PointerEvent) { pointerPress = true; touching = event.pointerType === 'touch'; document.addEventListener('pointerup', resetPress, true) }
@@ -92,6 +94,12 @@ watch(() => [props.quotaKey, props.profile, props.model], hideQuota, {flush: 'sy
 watch(() => props.quota, () => { void nextTick(positionQuota) }, {deep: true})
 onBeforeUnmount(hideQuota)
 const open = ref(false)
+const contextTrigger = ref<HTMLElement>()
+const pointerX = ref<number>()
+const runnerOpen = ref(false)
+const runnerId = useId()
+function enterContext(event: MouseEvent) { pointerX.value = event.clientX; open.value = canInspect.value }
+function focusContext() { pointerX.value = undefined; open.value = canInspect.value }
 const tapped = ref(false)
 function closeDetails() {
     open.value = false
@@ -126,7 +134,7 @@ const fiveHour = computed(() => {
 })
 const strip = ref<HTMLElement>()
 const left = ref<HTMLElement>()
-const limits = ref<HTMLElement>()
+const limits = quotaTrigger
 const crowded = ref(false)
 const modelWidth = ref<HTMLElement>()
 let fitObserver: ResizeObserver | undefined
@@ -167,23 +175,23 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
             <span v-if="activity" class="activity-led ui-load-figure" role="img" :data-activity="activity.status"
                 :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined"
                 :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined" />
-            <div class="context-bar ui-load-figure ui-focus-ring" :role="known ? 'progressbar' : 'img'"
+            <div ref="contextTrigger" class="context-bar ui-load-figure ui-focus-ring" :role="known ? 'progressbar' : 'img'"
                 :aria-label="known ? 'Context usage' : label" :aria-valuemin="known ? 0 : undefined" :aria-valuemax="known ? 100 : undefined"
                 :aria-valuenow="known ? Math.min(100, percent ?? 0) : undefined" :aria-valuetext="known ? label : undefined"
-                :tabindex="canInspect ? 0 : undefined" :data-level="known ? context?.context_level : undefined" :data-cache="cache || undefined"
-                @click="inspectDetails" @mouseenter="open = canInspect" @mouseleave="closeDetails" @focus="open = canInspect" @blur="closeDetails">
+                :aria-describedby="open ? id : undefined" :tabindex="canInspect ? 0 : undefined" :data-level="known ? context?.context_level : undefined" :data-cache="cache || undefined"
+                @click="inspectDetails" @mouseenter="enterContext" @mouseleave="closeDetails" @focus="focusContext" @blur="closeDetails">
                 <span v-if="known" class="context-value" aria-hidden="true"><b>{{ used }}</b> / <b>{{ capacity }}</b></span>
                 <template v-else>—</template>
             </div>
             <span v-if="icon" class="cache-icon ui-load-figure" :data-cache="cache" :aria-hidden="known || undefined" :title="cacheText">{{ icon }}<template v-if="cacheAge != null"> <b>{{ Math.max(0, Math.floor(cacheAge / 60)) }}</b><span class="cache-long"> min</span><span class="cache-short">m</span></template></span>
         </div>
-        <div ref="limits" class="quota-limits">
+        <button ref="quotaTrigger" type="button" class="quota-limits ui-focus-ring" aria-label="Account quota" :aria-describedby="quotaOpen ? quotaId : undefined" :aria-expanded="quotaOpen"
+            @mouseenter="!touching && showQuota()" @mouseleave="leaveQuota" @focus="runnerFocus" @blur="runnerBlur" @pointerdown="runnerDown" @pointercancel="resetPress(); touching = false" @click="runnerClick">
             <span class="quota-value ui-load-figure" data-window="seven_day" :data-level="weekly ? quotaLevel(weekly.used_percentage) : undefined">7d <b>{{ weekly?.used_percentage ?? "—" }}</b><template v-if="weekly"> %</template></span>
             <span v-if="fiveHour" class="ui-load-figure quota-separator" aria-hidden="true">·</span>
             <span v-if="fiveHour" class="quota-value ui-load-figure" data-window="five_hour" :data-level="quotaLevel(fiveHour.used_percentage)">5h <b>{{ fiveHour.used_percentage }}</b> %</span>
-        </div>
-        <button v-if="model" ref="runner" type="button" class="runner-label ui-load-figure ui-focus-ring" :aria-label="`Quota for ${profile ? `${profile} · ` : ''}${model}`" :aria-describedby="quotaOpen ? quotaId : undefined" :aria-expanded="quotaOpen"
-            @mouseenter="!touching && showQuota()" @mouseleave="leaveQuota" @focus="runnerFocus" @blur="runnerBlur" @pointerdown="runnerDown" @pointercancel="resetPress(); touching = false" @click="runnerClick"><span ref="modelWidth" class="runner-text"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ model }}</span></button>
+        </button>
+        <button v-if="model" ref="runner" type="button" class="runner-label ui-load-figure ui-focus-ring" :aria-label="`Runner ${profile ? `${profile} · ` : ''}${model}`" :aria-describedby="runnerOpen ? runnerId : undefined" @mouseenter="runnerOpen = true" @mouseleave="runnerOpen = false" @focus="runnerOpen = true" @blur="runnerOpen = false" @click="runnerOpen = !runnerOpen" @keydown.esc.stop="runnerOpen = false"><span ref="modelWidth" class="runner-text"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ model }}</span></button>
         <Teleport to="body">
             <div v-if="quotaOpen" :id="quotaId" ref="tooltip" v-bind="scope" class="quota-tooltip ui-overlay-scope" data-quota-tooltip role="tooltip" tabindex="0" :style="placement" @mouseenter="tooltipEnter" @mouseleave="tooltipLeave" @focus="keepQuota" @blur="hideQuota">
                 <div class="quota-tooltip-heading">{{ crowded ? `Quota for ${profile ? `${profile} · ` : ''}${model}` : 'Quota' }} <span v-if="updating" class="quota-updating"><Spinner label="Updating quota" /> updating</span></div>
@@ -192,14 +200,15 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
                 <p v-if="quotaError" role="status">{{ quotaError }}</p>
             </div>
         </Teleport>
-        <div v-if="open" :id="id" class="context-tooltip" role="tooltip"><span>{{ contextText || 'Context usage unknown' }}</span> <span v-if="cacheText">{{ cacheText }}</span> <span v-if="activityText">{{ activityText }}</span></div>
+        <Tooltip :open="open" :trigger="contextTrigger" :id="id" :pointer-x="pointerX"><span>{{ contextText || 'Context usage unknown' }}</span> <span v-if="cacheText">{{ cacheText }}</span> <span v-if="activityText">{{ activityText }}</span></Tooltip>
+        <Tooltip :open="runnerOpen" :trigger="runner" :id="runnerId"><span>Runner</span><span v-if="agent || profile">{{ agent ? `Agent ${agent}` : '' }}{{ agent && profile ? ' · ' : '' }}{{ profile ? `profile ${profile}` : '' }}</span><span>Model {{ model }}</span></Tooltip>
     </div>
 </template>
 <style src="./load-track.css"></style>
 <style scoped>
 .context-strip { display: flex; align-items: center; gap: var(--md-space-6); padding-inline: var(--md-space-6); margin-block: var(--md-load-chip-inset); }
 .context-facts, .quota-limits { display: flex; flex: none; align-items: center; gap: var(--md-space-6); white-space: nowrap; }
-.quota-limits { margin-inline-start: auto; }
+.quota-limits { margin-inline-start: auto; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .quota-separator { opacity: var(--md-context-opacity); }
 .activity-led {
     box-sizing: border-box;
@@ -218,9 +227,11 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 @media (prefers-reduced-motion: reduce) { .activity-led[data-pulse] { animation: none; } }
 .runner-label { flex: 0 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; font: inherit; text-align: right; cursor: pointer; text-decoration: underline dotted; touch-action: manipulation; }
 .runner-text { display: block; width: max-content; white-space: nowrap; }
-.context-strip[data-crowded] .runner-label { position: absolute; inset: 0 0 0 auto; width: var(--md-target-min); }
+.context-strip[data-crowded] .runner-label { position: absolute; visibility: hidden; }
 .context-strip[data-crowded] .runner-text { position: absolute; inset: 0 0 auto auto; visibility: hidden; }
 /* Extend only the runner target; the context figure must not cover the transcript. */
+.quota-limits { position: relative; }
+.quota-limits::before { content: ''; position: absolute; inset: auto auto 0 0; width: max(100%, var(--md-target-min)); height: var(--md-target-min); }
 .runner-label::before { content: ''; position: absolute; inset: auto 0 0 auto; width: max(100%, var(--md-target-min)); height: var(--md-target-min); }
 .quota-tooltip { position: fixed; z-index: var(--md-layer-popover); box-sizing: border-box; width: 20rem; overflow: auto; padding-block: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-small); box-shadow: var(--md-elevation-level-2); font-family: var(--md-font-body); font-size: var(--md-type-label-small-size); }
 .quota-tooltip-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--md-space-8); padding-inline: var(--md-space-16); }
@@ -250,7 +261,4 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 }
 @media (forced-colors: active) { .quota-value[data-level], .cache-icon[data-cache], .activity-led[data-activity] { color: CanvasText; }
     .activity-led { forced-color-adjust: none; } }
-.context-tooltip { position: absolute; right: var(--md-space-8); bottom: calc(var(--md-load-row-height) + var(--md-space-4)); z-index: var(--md-layer-popover); max-width: 16rem; padding: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--md-elevation-level-2); font-size: var(--md-type-label-medium-size); }
-.context-tooltip > span { display: block; }
-[data-profile="eink"] .context-tooltip, [data-theme="eink"] .context-tooltip { background: var(--md-surface); color: var(--md-on-surface); border: 1px solid var(--md-on-surface); box-shadow: none; }
 </style>
