@@ -311,6 +311,43 @@ def test_inline_draft_rejects_mixed_marks_before_checking_with_github():
     assert "cannot be published as drafts" in " ".join(ctl.state.status)
 
 
+def test_inline_publish_keeps_new_receipts_when_pr_creation_refreshes_the_listing():
+    from tests.test_dashboard_outbox_sent import _item
+
+    review = _proposal()
+    creation = _creation("pr/new.json")
+    runner = FakeRunner(_listing(review, creation), _listing(creation), _listing())
+    old = _item(id=1, instance=C, outbox="review", manifest="a.json")
+    published = _item(id=2, instance=C, outbox="review", manifest="a.json")
+    unrelated = _item(id=3, instance=C, outbox="review", manifest="other.json")
+    created = _item(id=4, instance=C, outbox="source", manifest="new.json", kind="pr")
+    records = [(old,)]
+    ctl = OutboxController(
+        runner,
+        title="Outbox",
+        container=C,
+        standalone=False,
+        on_change=lambda _: None,
+        sent_loader=lambda: records[-1],
+        inline_publish=True,
+    )
+    ctl.load()
+    ctl.intent("tab", None)
+    ctl.intent("tab", None)
+    ctl.intent("mark", _key())
+    ctl.intent("mark", _key("pr/new.json"))
+    ctl.intent("publish", None)
+    runner.finish(JobResult(0, "", _plan()))
+    ctl.intent("answer", None, "publish")
+    records.append((unrelated, published, old))
+    runner.hand_off_diagnostic = lambda argv: (  # type: ignore[method-assign]
+        records.append((created, *records[-1])) or (0, None)
+    )
+    runner.finish(JobResult(0, "", "Published 1 action"))
+    assert ctl.state.tab == "sent"
+    assert ctl.state.published_keys == {dob.sent_key(published), dob.sent_key(created)}
+
+
 # --- load ------------------------------------------------------------------
 
 
