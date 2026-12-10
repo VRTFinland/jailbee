@@ -496,10 +496,15 @@ def test_gallery_snapshot(
             page.keyboard.press("Escape")
             expect(repo_popup).not_to_be_visible()
 
-    if selected is None or "command-progress" in selected:
+    progress_variants: tuple[str, ...] = ("pending", "running", "succeeded", "failed", "asking", "bulk")
+    if selected is not None and "command-progress" not in selected:
+        progress_variants = tuple(
+            variant for variant in progress_variants if f"command-progress-{variant}" in selected
+        )
+    if progress_variants:
         page.set_viewport_size({"width": width, "height": 844})
         progress = panel.locator('[data-group="command-progress"]')
-        for variant in ("pending", "running", "succeeded", "failed", "asking", "bulk"):
+        for variant in progress_variants:
             progress.get_by_role("button", name=variant.capitalize(), exact=True).click()
             dialog = page.get_by_role("dialog")
             button = {"succeeded": "Close", "failed": "Close", "asking": "Cancel"}.get(

@@ -74,5 +74,5 @@ watch([entries, () => settings.displayProfile], () => {
 </template>
 <style scoped>
 .progress-waiting { display: flex; align-items: center; gap: var(--md-space-8); color: var(--md-on-surface-variant); }
-.progress-question { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.progress-question { flex: 1 1 auto; min-height: 0; overflow: auto; align-content: start; margin-top: var(--md-space-12); }
 </style>
