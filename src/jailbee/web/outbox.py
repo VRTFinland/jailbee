@@ -259,6 +259,7 @@ def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, An
             standalone=False,
             on_change=lambda state: None,
             sent_loader=lambda: runner.sent,
+            inline_publish=True,
             run_publish=lambda argv, done: runner.start(
                 "publish", "Publishing", argv, done, approved_outbox=True
             ),
@@ -456,5 +457,13 @@ def _locked_view(
         "busy": state.busy,
         "status": status,
         "abilities": asdict(state.abilities),
-        "question": asdict(state.question) if state.question else None,
+        "question": asdict(state.question) if state.question and not state.publish_confirmation else None,
+        "publish_confirmation": (
+            {
+                **asdict(state.publish_confirmation),
+                "lines": state.question.lines if state.question else (),
+            }
+            if state.publish_confirmation
+            else None
+        ),
     }

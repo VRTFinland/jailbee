@@ -163,6 +163,13 @@ class Question:
 
 
 @dataclass(frozen=True)
+class PublishConfirmation:
+    phase: Literal["planning", "confirm"]
+    count: int
+    breakdown: tuple[tuple[str, int], ...] = ()
+
+
+@dataclass(frozen=True)
 class Abilities:
     delete: bool
     publish: bool
@@ -195,6 +202,7 @@ class OutboxState:
     preview: Literal["auto", "on", "off", "full"] = "auto"
     raw: bool = False
     question: Question | None = None
+    publish_confirmation: PublishConfirmation | None = None
     busy: str | None = None
     status: tuple[str, ...] = ()
     abilities: Abilities = Abilities(False, False, False, False, False, False)

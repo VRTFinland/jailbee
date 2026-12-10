@@ -94,6 +94,7 @@ class _Plan:
     lines: tuple[str, ...]
     foreign: bool
     draftable: bool
+    kinds: tuple[str, ...]
 
 
 class OutboxRunner(Protocol):
@@ -340,7 +341,13 @@ def _plan_lines(result: JobResult, pid: str, revision: str) -> _Plan | tuple[str
         marker in line.casefold() for line in warnings for marker in _FOREIGN_MARKERS
     ):
         lines.append(_FOREIGN_FALLBACK)
-    return _Plan(tuple(lines), plan["foreign"] is True, plan.get("draftable") is True)
+    labels = {"review": "review", "reply": "reply", "create": "new issue", "comment": "comment"}
+    kinds = tuple(
+        labels.get(_safe(action.get("kind")), "update")
+        for action in plan["actions"]
+        if action.get("will") == "publish"
+    )
+    return _Plan(tuple(lines), plan["foreign"] is True, plan.get("draftable") is True, kinds)
 
 
 def _well_formed(plan: dict[str, object], revision: str) -> bool:
@@ -382,9 +389,11 @@ class OutboxController:
         sent_loader: Callable[[], tuple[dob.SentItem, ...]] | None = None,
         sent_only: bool = False,
         run_publish: Callable[[Sequence[str], Callable[[JobResult], None]], None] | None = None,
+        inline_publish: bool = False,
     ) -> None:
         self.runner = runner
         self.run_publish = run_publish
+        self.inline_publish = inline_publish
         self.container = container
         self.standalone = standalone
         self.on_change = on_change
@@ -631,7 +640,7 @@ class OutboxController:
         The flows' own re-lists between steps do not come through here.
         """
         if self.state.question is not None or self._batch_token is not None:
-            self.state = replace(self.state, question=None)
+            self.state = replace(self.state, question=None, publish_confirmation=None)
             self._pending_delete = None
             self._pending_publish = None
             self._pending_creations = ()
@@ -719,6 +728,8 @@ class OutboxController:
             self._set(self.state)
 
     def intent(self, name: Intent, key: dob.RowKey | None, value: str | None = None) -> None:
+        if self.state.publish_confirmation is not None and name not in ("answer", "cancel"):
+            return
         if self.state.tab == "sent":
             self._sent_intent(name, key, value)
             return
@@ -1200,6 +1211,9 @@ class OutboxController:
             self._status("Nothing to publish here.")
             return
         container, proposal = found
+        if self.inline_publish:
+            self._publish_targets([(container, proposal)])
+            return
         pid = _safe(proposal.id)
         if proposal.creatable:
             self._create_pr(container.name, proposal, key)
@@ -1319,6 +1333,9 @@ class OutboxController:
         if not targets:
             self._status(_MARK_PROPOSAL)
             return
+        self._publish_targets(targets)
+
+    def _publish_targets(self, targets: list[tuple[dob.ContainerListing, dob.ProposalItem]]) -> None:
         abilities = self.state.abilities
         if not (abilities.publish or abilities.publish_hand_off or abilities.create_pr):
             self._status("publishing is not available here")
@@ -1522,6 +1539,11 @@ class OutboxController:
         excluded: list[str],
         creations: tuple[_Creation, ...] = (),
     ) -> None:
+        if self.inline_publish:
+            self.state = replace(
+                self.state,
+                publish_confirmation=dob.PublishConfirmation("planning", len(targets) + len(creations)),
+            )
         if not targets:
             self._ask_batch([], excluded, creations)
             return
@@ -1574,6 +1596,7 @@ class OutboxController:
         creations: tuple[_Creation, ...] = (),
     ) -> None:
         if not planned and not creations:
+            self.state = replace(self.state, publish_confirmation=None)
             self._status(*(line.removeprefix("⚠ ") for line in excluded))
             return
         many = len(self.state.containers) > 1
@@ -1587,7 +1610,7 @@ class OutboxController:
             lines.extend(_creation_lines(name, proposal, dashboard=self.run_publish is not None))
         lines.extend(excluded)
         choices: list[tuple[str, str]] = [("Publish", "publish")]
-        if planned and all(plan.draftable for _, plan in planned):
+        if not self.inline_publish and planned and all(plan.draftable for _, plan in planned):
             label, value = _DRAFT_CHOICE
             # A draft review is a manifest's: the PR creations publish as they always do.
             choices.append((f"{label} (PR creations as usual)" if creations else label, value))
@@ -1595,9 +1618,20 @@ class OutboxController:
         self._pending_publish = tuple(target for target, _ in planned)
         self._pending_creations = creations
         count = len(planned) + len(creations)
+        confirmation = None
+        if self.inline_publish:
+            kinds = [kind for _, plan in planned for kind in plan.kinds]
+            kinds.extend("new PR" for _ in creations)
+            breakdown = tuple(
+                (kind, kinds.count(kind))
+                for kind in ("review", "new issue", "new PR", "comment", "reply", "update")
+                if kind in kinds
+            )
+            confirmation = dob.PublishConfirmation("confirm", count, breakdown)
         self._set(
             replace(
                 self.state,
+                publish_confirmation=confirmation,
                 question=dob.Question(
                     "publish-batch",
                     f"Publish {count} proposal{'s' if count > 1 else ''}?",
@@ -1610,6 +1644,7 @@ class OutboxController:
         )
 
     def _run_publish_batch(self, value: str) -> None:
+        self.state = replace(self.state, publish_confirmation=None)
         targets, self._pending_publish = self._pending_publish or (), None
         creations, self._pending_creations = self._pending_creations, ()
         if not targets and not creations:
@@ -1864,4 +1899,4 @@ class OutboxController:
             "delete": "Nothing deleted.",
             "clear": "Nothing cleared.",
         }.get(question.purpose if question else "")
-        self._set(replace(self.state, question=None, status=(message,) if message else ()))
+        self._set(replace(self.state, question=None, publish_confirmation=None, status=(message,) if message else ()))

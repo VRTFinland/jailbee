@@ -192,6 +192,61 @@ def _plan(**over: object) -> str:
     return json.dumps(plan)
 
 
+def test_inline_publish_checks_counts_keeps_marks_on_cancel_and_applies_on_confirm():
+    review = _proposal(actions=[_action(kind="review", comments=[_comment(0)])])
+    issue = _proposal("issue/b.json", actions=[_action(kind="create", title="New issue")])
+    runner = FakeRunner(_listing(review, issue))
+    ctl = OutboxController(
+        runner,
+        title="Outbox",
+        container=C,
+        standalone=False,
+        on_change=lambda _: None,
+        inline_publish=True,
+    )
+    ctl.load()
+    issue_key = _key("issue/b.json")
+    ctl.intent("mark", _key())
+    ctl.intent("mark", issue_key)
+
+    def plan_selection():
+        ctl.intent("publish", None)
+        checking = ctl.state.publish_confirmation
+        assert checking is not None
+        assert checking.phase == "planning" and checking.count == 2
+        jobs = list(runner.argvs("apply"))
+        ctl.intent("answer", None, "publish")
+        assert runner.argvs("apply") == jobs
+        runner.finish(JobResult(0, "", _plan()))
+        runner.finish(
+            JobResult(
+                0,
+                "",
+                stdout=_plan(
+                    proposal="issue/b.json", kind="issue", draftable=False, total=1,
+                    actions=[{"index": 0, "kind": "create", "will": "publish"}],
+                ),
+            )
+        )
+        confirm = ctl.state.publish_confirmation
+        assert confirm is not None
+        assert (confirm.phase, confirm.count, confirm.breakdown) == (
+            "confirm", 2, (("review", 1), ("new issue", 1), ("comment", 1)),
+        )
+
+    marks = ctl.state.marks
+    plan_selection()
+    ctl.intent("cancel", None)
+    assert ctl.state.publish_confirmation is None
+    assert ctl.state.marks == marks
+    assert all("--dry-run" in argv for argv in runner.argvs("apply"))
+
+    plan_selection()
+    ctl.intent("answer", None, "publish")
+    assert ctl.state.publish_confirmation is None
+    assert runner.argvs("apply")[-1] == ["outbox", "apply", C, "pr/a.json", "--revision", "r1", "-y"]
+
+
 # --- load ------------------------------------------------------------------
 
 

@@ -169,3 +169,38 @@ it('announces cursor movement and expansion through the tree accessibility surfa
     expect(rows[1]!.getAttribute('aria-selected')).toBe('true')
     expect(rows[0]!.getAttribute('aria-selected')).toBe('false')
 })
+
+
+it('checks and confirms publication in the footer without opening another dialog', async () => {
+    vi.useFakeTimers()
+    const {views, keys} = await openOutbox()
+    let phase: 'planning' | 'confirm' = 'planning'
+    views.mockImplementation((_view, _name, receive) => {
+        const editor = {repo: 'box', container_count: 1, pending_count: 2, sent_count: 0,
+            marked_count: 2, publish_count: 2, busy: phase === 'planning' ? 'planning…' : null,
+            question: null, rows: [], cursor: keys[0], preview: [], structured_preview: null,
+            raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true},
+            tab: 'outbox', title: 'Outbox', publish_confirmation: {phase, count: 2,
+                breakdown: [['review', 1], ['new issue', 1]], lines: ['⚠ Check the foreign target']}}
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: editor as never})
+        return () => {}
+    })
+    const refresh = document.body.querySelector<HTMLButtonElement>('[aria-label="Refresh Outbox"]')!
+    const footer = () => document.body.querySelector('.outbox-footer')!
+    refresh.click()
+    await nextTick()
+    expect(footer().querySelector('[role="status"]')?.textContent).toContain('Checking 2 proposals with GitHub…')
+    expect([...footer().querySelectorAll('button')].map(button => [button.textContent, button.disabled])).toEqual([['Cancel', false], ['Publish', true]])
+    phase = 'confirm'
+    await vi.advanceTimersByTimeAsync(2000)
+    await nextTick()
+    expect(footer().textContent).toContain('Publish 2 proposals to GitHub?')
+    expect(footer().textContent).toContain('1 review, 1 new issue')
+    expect(footer().textContent).toContain('Check the foreign target')
+    expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    const buttons = [...footer().querySelectorAll<HTMLButtonElement>('button')].slice(-2)
+    expect(buttons.map(button => button.textContent)).toEqual(['Cancel', 'Publish'])
+    expect(buttons[1]!.disabled).toBe(false)
+    buttons[1]!.click()
+    expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'answer', value: 'publish'})
+})

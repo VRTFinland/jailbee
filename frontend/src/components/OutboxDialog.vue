@@ -10,6 +10,7 @@ import OutboxKindChip from './ui/OutboxKindChip.vue'
 import StatusChip from './ui/StatusChip.vue'
 import TabStrip from './ui/TabStrip.vue'
 import Skeleton from './ui/Skeleton.vue'
+import Spinner from './ui/Spinner.vue'
 const props = defineProps<{name: string; sample?: OutboxView; samplePreview?: boolean}>()
 const open = defineModel<boolean>('open', {default: false})
 const dashboard = useDashboard()
@@ -20,6 +21,19 @@ const size = ref<'normal' | 'maximized' | 'minimized'>('normal')
 const tree = ref<HTMLElement>()
 const navigationCursor = ref<OutboxKey | null>(null)
 const treeId = useId()
+const footer = ref<HTMLElement>()
+const confirmation = computed(() => view.value?.publish_confirmation)
+const proposalCount = computed(() => {
+    const count = confirmation.value?.count ?? 0
+    return `${count} ${count === 1 ? 'proposal' : 'proposals'}`
+})
+const breakdown = computed(() => confirmation.value?.breakdown.map(([kind, count]) => `${count} ${kind}${count === 1 ? '' : 's'}`).join(', '))
+watch(() => !!confirmation.value, async (visible, wasVisible) => {
+    await nextTick()
+    if (!open.value) return
+    if (visible) footer.value?.querySelector<HTMLButtonElement>('[data-publish-cancel]')?.focus()
+    else if (wasVisible && document.activeElement === document.body) tree.value?.focus()
+})
 const activeKey = computed(() => navigationCursor.value ?? view.value?.cursor)
 const activeRowId = computed(() => {
     const index = view.value?.rows.findIndex(row => sameKey(row.key, activeKey.value)) ?? -1
@@ -147,7 +161,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
         <template v-else>
             <TabStrip class="outbox-tabs" :class="{'outbox-preview-tabs': preview}" :model-value="view.tab" label="Outbox tabs" :tabs="tabs" @update:model-value="changeTab" />
             <p v-if="preview" class="outbox-phone-preview-label">Preview</p>
-            <p v-if="view.busy" role="status">{{ view.busy }}</p>
+            <p v-if="view.busy && !confirmation" role="status">{{ view.busy }}</p>
             <div class="outbox-content" :data-preview="preview">
                 <section ref="tree" class="outbox-tree ui-focus-ring" role="tree" aria-label="Outbox tree" :aria-activedescendant="activeRowId" tabindex="0" @keydown="treeKey">
                     <p v-if="!view.rows.length" class="outbox-empty">{{ view.tab === 'sent' ? 'No sent records yet.' : 'Nothing pending in this Outbox.' }}</p>
@@ -192,13 +206,28 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
             <p v-for="line in view.status" :key="line" role="status">{{ line }}</p>
         </template>
         <template #actions>
-            <div v-if="view?.tab === 'outbox'" class="outbox-footer" :data-preview="preview">
+            <div v-if="view?.tab === 'outbox'" ref="footer" class="outbox-footer" :data-preview="preview">
+                <template v-if="confirmation">
+                    <div class="outbox-confirmation" role="status" aria-atomic="true">
+                        <Spinner v-if="confirmation.phase === 'planning'" />
+                        <span v-if="confirmation.phase === 'planning'">Checking {{ proposalCount }} with GitHub…</span>
+                        <span v-else><strong>Publish {{ proposalCount }} to GitHub?</strong><template v-if="breakdown"> — {{ breakdown }}</template></span>
+                    </div>
+                    <Button data-publish-cancel variant="text" @click="intent('cancel')">Cancel</Button>
+                    <Button variant="primary" :disabled="confirmation.phase !== 'confirm'" @click="intent('answer', null, 'publish')">Publish</Button>
+                    <details v-if="confirmation.lines.length" class="outbox-plan" :open="confirmation.lines.some(line => line.startsWith('⚠'))">
+                        <summary>Publication plan</summary>
+                        <div class="outbox-question"><p v-for="(line, index) in confirmation.lines" :key="index">{{ line }}</p></div>
+                    </details>
+                </template>
+                <template v-else>
                 <Button v-if="view.abilities.delete" class="outbox-list-delete" variant="danger" :disabled="!!view.busy" @click="intent('delete')">Delete</Button>
                 <Button v-if="view.abilities.delete && preview" class="outbox-phone-delete" variant="danger" :disabled="!!view.busy || !view.cursor" @click="intent('delete-this', view.cursor)">Delete</Button>
                 <Button class="outbox-manifest" variant="text" @click="intent('raw')">{{ view.raw ? 'Preview' : 'Manifest' }}</Button>
                 <span class="outbox-marked">{{ view.marked_count }} marked</span>
                 <Button v-if="view.abilities.publish || view.abilities.create_pr" class="outbox-list-publish" variant="primary" :disabled="!!view.busy || !view.publish_count" @click="intent('publish')">Publish {{ view.publish_count }}…</Button>
                 <Button v-if="preview && (view.abilities.publish || view.abilities.create_pr)" class="outbox-phone-publish" variant="primary" :disabled="!!view.busy || !view.cursor" @click="intent('publish-this', view.cursor)">{{ current?.role === 'action' || current?.role === 'comment' ? 'Publish proposal…' : 'Publish this' }}</Button>
+                </template>
             </div>
         </template>
     </Dialog>
@@ -239,6 +268,9 @@ ul { list-style: none; padding: 0; margin: 0; }
 .outbox-markdown :deep(pre) { overflow: auto; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font-mono); font-size: var(--font-size-code, var(--md-type-body-medium-size)); }
 .outbox-footer { display: flex; align-items: center; flex-wrap: wrap; gap: var(--md-space-8); width: 100%; }
+.outbox-confirmation { display: flex; align-items: center; gap: var(--md-space-8); flex: 1 1 auto; }
+.outbox-plan { flex-basis: 100%; }
+.outbox-plan .outbox-question { max-height: min(var(--md-layout-answer-max), 20dvh); }
 .outbox-marked { margin-left: auto; color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
 .outbox-back, .outbox-phone-delete, .outbox-phone-publish, .outbox-phone-title, .outbox-phone-preview-label, .outbox-phone-chevron, .outbox-phone-state { display: none; }
 .outbox-question { max-height: var(--md-layout-answer-max); overflow: auto; }
@@ -246,6 +278,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
 [data-theme="eink"] .outbox-row[data-current="true"], [data-profile="eink"] .outbox-row[data-current="true"] { background: var(--md-surface); outline: 2px solid var(--md-on-surface); outline-offset: -2px; }
 [data-theme="eink"] .outbox-check input, [data-profile="eink"] .outbox-check input { accent-color: var(--md-on-surface); }
 @media (max-width: 699px) {
+    .outbox-confirmation { flex-basis: 100%; }
+    .outbox-confirmation + button { margin-left: auto; }
     .outbox-content { grid-template-columns: minmax(0, 1fr); }
     .outbox-tree { border-right: 0; }
     .outbox-back, .outbox-phone-title, .outbox-phone-preview-label { display: block; }
