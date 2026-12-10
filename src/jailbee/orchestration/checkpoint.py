@@ -121,8 +121,14 @@ class ChildCheckpoints:
                 if (cycle := owner.cycles.pop(run, None)) is not None and (
                     cycle.deadline is not None or cycle.pending is not None
                 ):
-                    owner.notify(run, "checkpoint-applied", child.short, action="off",
-                                 outcome="cancelled", detail="action changed")
+                    owner.notify(
+                        run,
+                        "checkpoint-applied",
+                        child.short,
+                        action="off",
+                        outcome="cancelled",
+                        detail="action changed",
+                    )
                 continue
             uuid = child.config.get("volatile.uuid")
             if not child.running or not uuid or uuid in shared_uuids:
@@ -164,11 +170,19 @@ class ChildCheckpoints:
         node = ctx.sender
         if action == "off":
             owner = self._self.get(node.key)
-            if owner is not None and (cycle := owner.cycles.pop(run, None)) is not None and (
-                cycle.deadline is not None or cycle.pending is not None
+            if (
+                owner is not None
+                and (cycle := owner.cycles.pop(run, None)) is not None
+                and (cycle.deadline is not None or cycle.pending is not None)
             ):
-                owner.notify(run, "checkpoint-applied", node.short, action="off",
-                             outcome="cancelled", detail="action changed")
+                owner.notify(
+                    run,
+                    "checkpoint-applied",
+                    node.short,
+                    action="off",
+                    outcome="cancelled",
+                    detail="action changed",
+                )
             return False
         if (
             ctx.role() != "orchestrator"
@@ -221,8 +235,14 @@ class ChildCheckpoints:
             return False
         cycle.deadline = None
         if action != cycle.action:
-            owner.notify(run, "checkpoint-applied", child.short, action=action,
-                         outcome="cancelled", detail="action changed")
+            owner.notify(
+                run,
+                "checkpoint-applied",
+                child.short,
+                action=action,
+                outcome="cancelled",
+                detail="action changed",
+            )
             return False
         if cycle.action in ("compact", "fresh"):
             timeout = ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
