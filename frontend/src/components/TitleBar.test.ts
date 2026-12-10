@@ -92,7 +92,7 @@ it("reserves container actions while loading and opens the resolved container me
     mounted.push(wrapper)
     expect((getByRole(wrapper.element, 'button', {name: 'Container actions'}) as HTMLButtonElement).disabled).toBe(true)
     await wrapper.setProps({container: 'work-one'})
-    const trigger = getByRole(wrapper.element, 'button', {name: /Actions for/})
+    const trigger = getByRole(wrapper.element, 'button', {name: /Container actions for/})
     await userEvent.setup().click(trigger)
     expect(getByRole(document.body, 'menu').querySelector('[data-container="work-one"]')).not.toBeNull()
     await wrapper.setProps({context: null, container: null})

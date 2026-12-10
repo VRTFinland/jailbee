@@ -411,7 +411,7 @@ def test_gallery_snapshot(
             overlay.get_by_role("button", name="Close Outbox", exact=True).click()
             expect(overlay).not_to_be_visible()
     for group_name, trigger_name, slug in (
-        ("title-bar", "Actions for waiting", "open-title-bar-container-actions"),
+        ("title-bar", "Container actions for waiting", "open-title-bar-container-actions"),
         ("table-headers", "MEM column menu", "open-table-hidden-columns"),
     ):
         if selected is not None and group_name not in selected:
@@ -420,7 +420,10 @@ def test_gallery_snapshot(
         trigger = group.get_by_role("button", name=trigger_name, exact=True)
         trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
         trigger.click()
-        menu = page.get_by_role("menu", name=trigger_name, exact=True)
+        menu_name = trigger_name.removeprefix("Container actions for ")
+        if group_name == "title-bar":
+            menu_name = f"Actions for {menu_name}"
+        menu = page.get_by_role("menu", name=menu_name, exact=True)
         if group_name == "table-headers":
             menu.get_by_role("menuitem", name="Add column right", exact=True).click()
             expect(menu.get_by_role("menuitem", name="MOUNT", exact=True)).to_be_visible()

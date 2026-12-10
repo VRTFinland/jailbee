@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
         <slot />
         <template v-if="context === 'session' || context === 'container' || container">
             <ContainerActions v-if="containerSummary && container && dashboard?.state.actionMenus?.[container]?.length" :name="container" :summary="containerSummary">
-                <template #trigger><ContainerActionTrigger :label="`Actions for ${containerSummary.row.short_name}`" /></template>
+                <template #trigger><ContainerActionTrigger :label="`Container actions for ${containerSummary.row.short_name}`" /></template>
             </ContainerActions>
             <ContainerActionTrigger v-else label="Container actions" disabled />
         </template>

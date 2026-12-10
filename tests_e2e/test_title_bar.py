@@ -283,7 +283,7 @@ def test_container_actions_in_title_bar(page: Page, chrome_server: E2EServer, wi
     log_in_with_pin(page, chrome_server.url, chrome_server.pin.current)
     page.goto(f"{chrome_server.url}/#/containers/work-main")
     bar = page.locator(".title-bar")
-    trigger = bar.get_by_role("button", name="Actions for main")
+    trigger = bar.get_by_role("button", name="Container actions for main")
     expect(trigger).to_be_enabled()
     if width == 390:
         expect(trigger.locator(".chevron")).to_be_hidden()
