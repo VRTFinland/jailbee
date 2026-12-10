@@ -1895,6 +1895,9 @@ def test_bulk_git_runs_once_per_repository_and_routes_every_child_question_to_it
                 ["merge", "beta-one", "--confirm"],
             ]
             assert [r.cwd for r in requests] == ["/repos/alpha", "/repos/beta"]
+            assert requests[0].batch_members == ["alpha-two", "alpha-one"]
+            assert requests[1].batch_members == ["beta-one"]
+            assert requests[0].batch_id == requests[1].batch_id
             assert ack["entry_ids"] == [r.entry_id for r in requests]
             assert all(
                 r.origin == "Tablet" and r.owner_id == factory.only.dashboard_id for r in requests
@@ -1960,12 +1963,17 @@ def test_queue_replay_and_finishing_entry_reach_both_tabs():
             "/repos/alpha",
             "alpha",
             started_at=START,
+            batch_id=777,
+            batch_members=["alpha one"],
         )
         factory.only.entries[123] = entry
         factory.only.push(snapshot("alpha-one", seq=2))
         running = receive(one, "action_state")["entries"][0]
         assert running["origin"] == "Phone"
-        assert running["display_command"] == "jb restart 'alpha one' '--option=hello world'"
+        assert running["display_command"] == "jb restart <container> '--option=hello world'"
+        assert running["batch_id"] == 777
+        assert running["batch_members"] == ["alpha one"]
+        assert running["started_at"] is not None
         assert running["timestamp"] == START.isoformat().replace("+00:00", "Z")
         with client.websocket_connect("/api/ws") as two:
             send(two, "auth", token="")

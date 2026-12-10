@@ -7,6 +7,27 @@ config.global.stubs.DialogPortal = {template: '<slot />'}
 
 describe('command progress dialog', () => {
     afterEach(() => { document.body.innerHTML = '' })
+    it('groups a bulk run and switches the output by container', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionsDisabled = false
+        dashboard.state.actionEntries = [
+            {entry_id: 1, batch_id: 8, batch_members: ['one', 'two'], started_at: '2026-01-01T00:00:00Z', argv: ['merge', 'one', 'two'], display_command: 'jb merge <container>', target: 'one, two', origin: 'web', state: 'running', finished: false, output: 'first output'},
+            {entry_id: 2, batch_id: 8, batch_members: ['three'], started_at: null, argv: ['merge', 'three'], display_command: 'jb merge <container>', target: 'three', origin: 'web', state: 'running', finished: false, output: 'second output'},
+        ]
+        dashboard.state.activeAction = 1
+        dashboard.state.expandedActions[1] = true
+        dashboard.state.expandedActions[2] = true
+        const wrapper = mount(ActionLogDialog, {attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+        await flushPromises()
+        expect(wrapper.text()).toContain('Queued')
+        expect(wrapper.text()).toContain('one')
+        expect(wrapper.text()).toContain('two')
+        expect(wrapper.text()).toContain('first output')
+        await wrapper.findAll('button').find(button => button.text().includes('three'))!.trigger('click')
+        expect(wrapper.text()).toContain('second output')
+        expect(wrapper.text()).not.toContain('first output')
+        wrapper.unmount()
+    })
     it.each([
         ['pending', '', false, null],
         ['running', 'Working', false, null],

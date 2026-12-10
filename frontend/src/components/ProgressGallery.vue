@@ -4,10 +4,10 @@ import {DASHBOARD, Dashboard} from '../dashboard'
 import type {ActionEntry} from '../protocol'
 import ActionLogDialog from './ActionLogDialog.vue'
 import Button from './ui/Button.vue'
-const props = defineProps<{entry: ActionEntry; label: string}>()
+const props = defineProps<{entry: ActionEntry; label: string; entries?: ActionEntry[]}>()
 const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
 dashboard.state.actionsDisabled = false
-dashboard.state.actionEntries = [props.entry]
+dashboard.state.actionEntries = props.entries ?? [props.entry]
 provide(DASHBOARD, dashboard)
 function open() {
     dashboard.state.expandedActions[props.entry.entry_id] = true

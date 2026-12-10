@@ -5,6 +5,7 @@ import {useDashboard} from '../dashboard'
 import Dialog from './ui/Dialog.vue'
 import Button from './ui/Button.vue'
 import QueueEntry from './ui/QueueEntry.vue'
+import BulkProgressRows from './BulkProgressRows.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
 import {dashboardNotificationRows} from '../actionNotifications'
 import {containerName} from '../containerNames'
@@ -26,6 +27,13 @@ function dismissActive(entry_id: number) {
 }
 const active = computed(() => entries.value.find(e => e.entry_id === dashboard?.state.activeAction))
 const pending = computed(() => dashboard?.state.pendingProgress)
+const batchEntries = computed(() => active.value?.batch_id == null ? [] : entries.value.filter(entry => entry.batch_id === active.value?.batch_id))
+const batchFinished = computed(() => batchEntries.value.length ? batchEntries.value.every(entry => entry.finished) : !!active.value?.finished)
+function selectBatchEntry(id: number) {
+    if (!dashboard) return
+    dashboard.state.activeAction = id
+    dashboard.state.expandedActions[id] = true
+}
 const title = computed(() => {
     const entry = active.value
     if (!entry) return pending.value ? `${pending.value.label} ${pending.value.target}`.trim() : 'Command question'
@@ -54,12 +62,13 @@ watch([entries, () => settings.displayProfile], () => {
 <template>
     <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!(active || inlineQuestion || pending)" :title="title" data-command-surface fixed maximizable v-model:size="logSize" :aria-label="title" :close-label="inlineQuestion ? 'Later question' : 'Close action output'"
         @update:open="open => { if (!open) dashboard?.backgroundAction() }">
+        <BulkProgressRows v-if="active && batchEntries.length" :entries="batchEntries" :selected="active.entry_id" @select="selectBatchEntry" />
         <QueueEntry v-if="active" fill progress :asking="!!inlineQuestion" :entry="displayActive!" :origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
             :new-output="settings.displayProfile === 'eink' && rendered[active.entry_id] !== (active.output ?? '')" @refresh="rendered[active.entry_id] = active.output ?? ''" @dismiss="dismissActive(active.entry_id)">
         </QueueEntry>
         <CommandQuestion v-if="inlineQuestion" :key="`${inlineQuestion.entry_id}/${inlineQuestion.question_id}`" :prompt="inlineQuestion.prompt" :can-answer="inlineQuestion.can_answer" :reason="inlineQuestion.reason" :pending="dashboard.state.questionSending"
             @answer="value => dashboard?.answerQuestion('answer', value)" @cancel="dashboard.answerQuestion('cancel')" @later="dashboard.backgroundAction()" />
         <p v-else-if="pending && !active" role="status">{{ pending.waiting ? 'Still waiting for the server…' : 'Waiting for command to start…' }}</p>
-        <template v-if="!inlineQuestion" #actions><Button :variant="active?.finished ? 'primary' : 'text'" @click="dashboard.backgroundAction()">{{ active?.finished ? 'Close' : 'Continue in background' }}</Button></template>
+        <template v-if="!inlineQuestion" #actions><Button :variant="batchFinished ? 'primary' : 'text'" @click="dashboard.backgroundAction()">{{ batchFinished ? 'Close' : 'Continue in background' }}</Button></template>
     </Dialog>
 </template>

@@ -415,6 +415,8 @@ class RunAction:
     request_id: str | None = None
     # Set by the web server only after the user accepts its Outbox plan.
     approved_outbox: bool = False
+    batch_id: int | None = None
+    batch_members: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -449,6 +451,8 @@ class ActionEntry:
     merge_targets: list[str] = field(default_factory=list)
     request_id: str | None = None
     approved_outbox: bool = False
+    batch_id: int | None = None
+    batch_members: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

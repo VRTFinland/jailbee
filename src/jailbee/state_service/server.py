@@ -991,6 +991,8 @@ class StateServer:
             entry,
             owner_id=client.dashboard_id,
             request_id=request.request_id,
+            batch_id=request.batch_id,
+            batch_members=request.batch_members,
             approved_outbox=client.transport == "web" and request.approved_outbox,
             cwd_root=(root if client.transport != "none" else request.cwd_root or root),
             excluded_prefixes=(

@@ -1166,12 +1166,12 @@ class BrowserActions:
                 raise ValueError("Selection unavailable or bulk action no longer allowed")
             snapshot = self.ctx.hub.latest()
             assert snapshot is not None
-            resolved: list[tuple[list[str], str, str, str]] = []
+            resolved: list[tuple[list[str], str, str, str, list[str]]] = []
             if plan.mode == "foreground":
                 for run in foreground_runs(snapshot.groups, plan):
                     # The CLI, not a browser confirmation, owns all questions.
                     argv = [arg for arg in run.argv if arg != "--no-confirm"]
-                    resolved.append((argv, str(run.target.cwd()), run.prefix, ", ".join(run.names)))
+                    resolved.append((argv, str(run.target.cwd()), run.prefix, ", ".join(run.names), list(run.names)))
             else:
                 for name in plan.eligible:
                     group = next(
@@ -1187,10 +1187,14 @@ class BrowserActions:
                             + (["--background"] if plan.verb in TRACKED_VERBS else [])
                         )
                     )
-                    resolved.append((argv, group.repo_root, group.prefix, name))
+                    resolved.append((argv, group.repo_root, group.prefix, name, [name]))
             requests = []
             occupied = set(self.ctx.hub.source.action_entries()) | set(self.runs)
-            for argv, root, prefix, name in resolved:
+            batch_id = new_entry_id()
+            while batch_id in occupied:
+                batch_id = new_entry_id()
+            occupied.add(batch_id)
+            for argv, root, prefix, name, members in resolved:
                 check_dashboard_command(
                     argv,
                     self.ctx.deps.action_policy.policy,
@@ -1214,6 +1218,8 @@ class BrowserActions:
                         excluded_prefixes=sorted(self.ctx.scope.excluded),
                         environment=host_environment(),
                         owner_id=self.ctx.hub.source.dashboard_id,
+                        batch_id=batch_id,
+                        batch_members=members,
                     )
                 )
             if not requests:
@@ -1434,7 +1440,14 @@ class BrowserActions:
             {
                 "entry_id": self.wire_id(entry.entry_id),
                 "argv": entry.argv,
-                "display_command": shlex.join(["jb", *entry.argv]),
+                "display_command": " ".join(
+                    "<container>" if entry.batch_id is not None and arg in entry.batch_members
+                    else shlex.quote(arg)
+                    for arg in ["jb", *entry.argv]
+                ),
+                "batch_id": entry.batch_id,
+                "batch_members": entry.batch_members,
+                "started_at": entry.started_at,
                 "merge_targets": entry.merge_targets,
                 "request_id": entry.request_id,
                 "target": entry.target,
