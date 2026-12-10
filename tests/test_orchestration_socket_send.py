@@ -644,7 +644,9 @@ def test_checkpoint_uses_live_grant_and_reports_refusal(
     monkeypatch.setattr(
         actions,
         "checkpoint_restart",
-        lambda ctx, manifest, session_id: calls.append(manifest) or Outcome("refused", "agent busy"),
+        lambda ctx, manifest, session_id: (
+            calls.append(manifest) or Outcome("refused", "agent busy")
+        ),
     )
     watch.follow()
     watch.observe(180_000)
