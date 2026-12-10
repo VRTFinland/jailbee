@@ -238,12 +238,11 @@ const LIST_CELLS = [
     ['children', '1/2'], ['inbox', '3'], ['network', ''], ['loose_until', ''], ['mounts', ''], ['state', 'Running'], ['age', '3d'], ['context', '90%'],
 ]
 
-const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [
+const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}, cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [
     {agent: "claude", state: "busy", activity_age_seconds: 180, session_id: "current", latest_task: "UI grilling"},
     {agent: "claude", state: "idle", activity_age_seconds: 7200, session_id: "earlier", latest_task: "Spec batch A"},
 ]}}
 provide(SESSION_MENU_IO, {
-    async options() { return {effective: 'claude', agents: ['claude-jb'], resumable: []} },
     start() {},
 })
 const BREADCRUMB_ORCHESTRATOR: ContainerRow = {...CARD_SAMPLES[1]!, name: 'sample-orchestrator', short_name: 'orchestrator', orchestrator: true, child: null, child_count: 2}

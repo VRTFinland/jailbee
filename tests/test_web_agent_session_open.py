@@ -156,6 +156,14 @@ def test_new_session_is_refused_where_the_web_policy_disallows_it(
     assert any(row.event == "action_refused" for row in recent_events(deps.engine))
 
 
+@pytest.mark.parametrize("policy,expected", [(ALLOWED, {"effective": "claude", "agents": ["claude-jb"], "resumable": ["claude"]}), (OTHER, None)])
+def test_served_rows_obey_new_session_policy(policy: RemoteWebConfig, expected: Any) -> None:
+    with opened(policy) as (_client, ws, _factory, _deps):
+        page = receive(ws, "front_page")
+        rows = page["view"]["repos"][0]["containers"]
+        assert next(row for row in rows if row["name"] == "alpha-one")["new_session"] == expected
+
+
 def test_the_sessions_list_offers_new_session_with_the_effective_agent_first() -> None:
     with opened() as (client, _ws, _factory, _deps):
         view = client.get("/api/containers/alpha-one/sessions").json()
