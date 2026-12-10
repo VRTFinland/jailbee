@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from collections.abc import Callable
@@ -9,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, WebSocketRoute, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt, WireOption
@@ -27,6 +28,7 @@ from tests_e2e.flows import (
     log_in_with_pin,
     open_notifications,
     show_container_cards,
+    wait_for_browser_event,
 )
 from tests_e2e.server import E2EServer
 
@@ -233,6 +235,53 @@ def test_repository_credential_group_completes_command_question(
 def test_cancel_question_closes_immediately_and_shows_cancelled(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
+    held: list[tuple[WebSocketRoute, str | bytes]] = []
+    attention_processed = False
+    barrier_id = "test-menu-attention"
+
+    def connect(route: WebSocketRoute) -> None:
+        upstream = route.connect_to_server()
+        selected = False
+
+        def forward(message: str | bytes) -> None:
+            nonlocal selected
+            data = json.loads(message)
+            if data["type"] == "run_menu_item":
+                selected = True
+            if (
+                selected
+                and data["type"] == "question_attention"
+                and not data["interacted"]
+                and data["overlay"] == "none"
+                and not held
+            ):
+                held.append((upstream, message))
+                # This correlated reply proves the server consumed earlier attention frames.
+                upstream.send(
+                    json.dumps(
+                        {
+                            "type": "container_details",
+                            "v": data["v"],
+                            "request_id": barrier_id,
+                            "name": "alpha-one",
+                        }
+                    )
+                )
+            else:
+                upstream.send(message)
+
+        def backward(message: str | bytes) -> None:
+            nonlocal attention_processed
+            if json.loads(message).get("request_id") == barrier_id:
+                attention_processed = True
+            else:
+                route.send(message)
+
+        route.on_message(forward)
+        upstream.on_message(backward)
+
+    # Hold the menu-close report while the command asks its first question.
+    page.route_web_socket("**/api/ws", connect)
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
@@ -241,6 +290,7 @@ def test_cancel_question_closes_immediately_and_shows_cancelled(
     page.get_by_role("menuitem", name="Snapshots", exact=True).click()
     page.get_by_role("menuitem", name="Restore snapshot…", exact=True).click()
     expect(page.get_by_role("menu")).to_have_count(0)
+    wait_for_browser_event(page, lambda: attention_processed, "server attention barrier")
     wait_until(lambda: bool(server.snapshots.only.runs))
     source = server.snapshots.only
     request = source.runs[-1]
@@ -262,6 +312,8 @@ def test_cancel_question_closes_immediately_and_shows_cancelled(
     server.push(snapshot("alpha-one"))
     dialog = page.locator("[role=dialog][data-command-surface]")
     expect(dialog).to_contain_text("Proceed?")
+    upstream, message = held[0]
+    upstream.send(message)
     dialog.get_by_role("button", name="Cancel", exact=True).click()
     expect(dialog).to_have_count(0)
     wait_until(lambda: bool(source.answers))
