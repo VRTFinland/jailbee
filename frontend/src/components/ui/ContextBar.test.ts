@@ -329,6 +329,9 @@ it('places the context tooltip at the pointer or focused figure and keeps it ins
         top = 10
         await figure.trigger('mouseenter', {clientX: 280})
         await vi.waitFor(() => expect(position()).toEqual(['202px', '26px']))
+        document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+        await nextTick()
+        expect(document.querySelector('[role="tooltip"]')).toBeNull()
     } finally { wrapper.unmount(); bounds.mockRestore(); vi.unstubAllGlobals() }
 })
 

@@ -208,8 +208,8 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
                 <p v-if="quotaError" role="status">{{ quotaError }}</p>
             </div>
         </Teleport>
-        <Tooltip :open="open" :trigger="contextTrigger" :id="id" :pointer-x="pointerX"><span>{{ contextText || 'Context usage unknown' }}</span> <span v-if="cacheText">{{ cacheText }}</span> <span v-if="activityText">{{ activityText }}</span></Tooltip>
-        <Tooltip :open="runnerOpen" :trigger="runner" :id="runnerId"><span>Runner</span><span v-if="agent || profile">{{ agent ? `Agent ${agent}` : '' }}{{ agent && profile ? ' · ' : '' }}{{ profile ? `profile ${profile}` : '' }}</span><span>Model {{ model }}</span></Tooltip>
+        <Tooltip :open="open" :trigger="contextTrigger" :id="id" :pointer-x="pointerX" @dismiss="closeDetails"><span>{{ contextText || 'Context usage unknown' }}</span> <span v-if="cacheText">{{ cacheText }}</span> <span v-if="activityText">{{ activityText }}</span></Tooltip>
+        <Tooltip :open="runnerOpen" :trigger="runner" :id="runnerId" @dismiss="closeRunner"><span>Runner</span><span v-if="agent || profile">{{ agent ? `Agent ${agent}` : '' }}{{ agent && profile ? ' · ' : '' }}{{ profile ? `profile ${profile}` : '' }}</span><span>Model {{ model }}</span></Tooltip>
     </div>
 </template>
 <style src="./load-track.css"></style>

@@ -4,6 +4,10 @@ import {useOverlayScope} from './overlayScope'
 import {viewportBounds, viewportListeners} from './viewportPlacement'
 
 const props = defineProps<{open: boolean; trigger?: HTMLElement; id: string; pointerX?: number}>()
+const emit = defineEmits<{dismiss: []}>()
+function escape(event: KeyboardEvent) {
+    if (event.key === 'Escape' && props.open) emit('dismiss')
+}
 const tip = ref<HTMLElement>()
 const placement = ref<Record<string, string>>({})
 const scope = useOverlayScope(computed(() => props.trigger), computed(() => props.open))
@@ -18,6 +22,11 @@ async function position() {
     const y = box.top - size.height - gap >= bounds.top + edge ? box.top - size.height - gap : box.bottom + gap
     placement.value = {left: `${Math.max(bounds.left + edge, Math.min(x, bounds.right - edge - size.width)) / bounds.scale}px`, top: `${Math.max(bounds.top + edge, Math.min(y, bounds.bottom - edge - size.height)) / bounds.scale}px`, maxWidth: `${Math.max(0, bounds.right - bounds.left - 2 * edge) / bounds.scale}px`}
 }
+watch(() => props.open, (open, _, cleanup) => {
+    if (!open) return
+    document.addEventListener('keydown', escape)
+    cleanup(() => document.removeEventListener('keydown', escape))
+}, {immediate: true})
 watch(() => [props.open, props.trigger, props.pointerX], () => {
     viewportListeners(position, props.open)
     if (props.open) void position()
