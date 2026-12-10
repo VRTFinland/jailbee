@@ -6,7 +6,7 @@ To splice in the issue body, write the brief in pieces: quoted heredocs for your
 
 ---
 
-`/mattpocock-skills:implement` is user-only: the child may run it only when the command stands alone at the start of a line, so it goes on line 1. Mid-sentence, the child's Skill tool refuses it.
+For a user-only skill, put the slash command and its argument alone on line 1, not a path to the skill file. `/mattpocock-skills:implement` in prose does not authorize the child's Skill call.
 
 ```text
 [Change:] /mattpocock-skills:implement GitHub issue #N
@@ -33,10 +33,15 @@ Out of scope: <work explicitly left for later>
 
 [Bug:] Acceptance step 1, before any fix: a tight, deterministic test that goes red on this bug. It must reach the bug through <seam>. In `done`, say which hypothesis it confirmed.
 
+Child workflow:
+- Delegate exploration, implementation and merges; ask each subagent for at most 15 lines. After `code-review`, use one implementer subagent for all accepted findings.
+- [Spec:] Use an exploration subagent and a merger subagent for finished tickets. Build with `tdd` and run `code-review` before finishing.
+- [Ticket-backed work:] After each implementation step, update the ticket's **Status** section with completed work, verification and the next step. For a high-context checkpoint, update it before sending the checkpoint note and name its `.local/tickets/` path in that note.
+- Cap test-running worktree subagents at two. Give them targeted foreground tests with Bash `timeout: 600000`, `run_in_background: false`, no shell `&` or Monitor, and at most `-n 4`; reserve full suites and `-n auto` for the controller. If a fix subagent stalls, check `git status` and use SendMessage on the same ID with those foreground settings.
+
 Acceptance:
 - <the behavioural tests that must pass>
-- As controller, run full pytest (`uv run pytest -q -n 4 -rfE`), e2e and gallery suites yourself, one at a time, with Bash `run_in_background` and a log under `/tmp`. End your turn; on completion read only the summary or failing test IDs. Give the log and IDs to one fix subagent for targeted foreground reruns. Also check `uv run mypy src/`, `uv run ruff check src/ tests/` and `uv run ruff format --check src/ tests/`.
-- Delegate implementation and merges; after code-review use one fix subagent for all findings.
+- As controller, run full pytest (`uv run pytest -q -n 4 -rfE`) and required e2e or gallery suites yourself, one at a time, with Bash `run_in_background` and a log under `/tmp`. End your turn; on completion read only the summary, `-rfE` details or failing test IDs. Give the log and IDs to one fix subagent for targeted foreground reruns; it may review failing gallery images. Rerun the affected full suite yourself. Also check `uv run mypy src/`, `uv run ruff check src/ tests/` and `uv run ruff format --check src/ tests/`.
 - Commit any ruff fixes separately, as a `style:` commit.
 - If your diff touches the browser app (`frontend/`) or the web server package (`src/jailbee/web/`), also run `make web-test` and the e2e files related to the change, `make web-e2e E2E_FILES="tests_e2e/test_x.py ..."` (Node comes from `stacks.node`); for a visual change (styles, tokens, primitives, gallery) also the snapshot cases for the touched area, `make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py E2E_ARGS='-k ...'`. Not the whole suite: the orchestrator runs `make web-e2e` once per batch. They must pass, and `done` names the files run and their test count.
 - CHANGELOG: add a `### Fixed` entry under `## Unreleased` only for a regression against a released version. If the change completes unreleased work, fold it into that work's existing entry.

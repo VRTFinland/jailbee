@@ -525,6 +525,56 @@ def test_bundled_skills_include_orchestration_child() -> None:
     assert CHILD in agent_skills.bundled_skill_names()
 
 
+_PROJECT_WORKFLOW_TERMS = (
+    "superpowers",
+    "to-spec",
+    "to-tickets",
+    "diagnosing-bugs",
+    "implement-spec",
+    "writing-plans",
+    "grill",
+    "grilling",
+    "tdd",
+    "code-review",
+    "mattpocock",
+    ".local/tickets",
+    "ticket status",
+    "ticket's status",
+    "ticket path",
+    "shared ticket",
+)
+
+
+def _assert_workflow_neutral(text: str, source: str) -> None:
+    text = " ".join(text.replace("`", "").replace("*", "").split())
+    for term in _PROJECT_WORKFLOW_TERMS:
+        assert not re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text, re.IGNORECASE), (
+            f"{source}: project workflow term {term!r} belongs in repo-local guidance"
+        )
+
+
+def test_bundled_skills_leave_workflow_to_the_project() -> None:
+    root = agent_skills._skills_root()
+    for path in sorted(root.rglob("*.md")):
+        _assert_workflow_neutral(path.read_text(), str(path.relative_to(root)))
+
+
+def test_child_preamble_leaves_workflow_to_the_project() -> None:
+    from jailbee.orchestration.actions import child_preamble
+
+    for restarted in (False, True):
+        _assert_workflow_neutral(child_preamble("orch", restarted=restarted), "child preamble")
+
+
+def test_child_checkpoint_records_progress_and_yields_without_done() -> None:
+    text = " ".join(_skill_text(CHILD).split())
+    assert "record what is complete, what was verified and what remains" in text
+    assert "Name that location in the checkpoint note" in text
+    assert "include a short progress summary in the note if there is no shared location" in text
+    assert "Yield for a fresh `--agent-only` session without `--resume`" in text
+    assert "do not send `done`" in text
+
+
 def test_child_skill_limits_the_child() -> None:
     text = _skill_text(CHILD)
     for needle in (

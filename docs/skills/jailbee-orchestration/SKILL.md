@@ -11,7 +11,8 @@ You are an orchestrator inside a sandbox. Use `jailbee inbox` for every orchestr
 grant and delivers replies. Nothing reaches GitHub, and children cannot spawn
 further children. Requests are accepted or refused as a whole.
 
-Keep orchestration and child workflow rules in these skills, not auto-memory.
+Keep JailBee orchestration and child guidance in these skills, and development
+workflow rules in the project's instructions, not in agent auto-memory.
 
 ## Containers are not subagents
 
@@ -33,12 +34,11 @@ work needs:
   tiny text edits (docs, skill wording, tickets or plans) can be done inline,
   never code, tests or config, however small.
   Delegation is the default for any reading or writing task larger than a few
-  lookups: code surveys across many files, spec drafts, implementation plans,
-  long write-ups and code reviews. Reading many files to anchor a plan burns
-  the context that keeps children, merges and the final gate moving. After a
-  brainstorm with the user, hand plan and spec writing to a fork of your own
-  agent session (it inherits the conversation, so the decisions travel); use a
-  fresh subagent for surveys and reviews. Keep in your own context the live
+  lookups: code surveys across many files, design notes, task breakdowns,
+  long write-ups and code reviews. Keep that reading out of the context that
+  tracks children, merges and verification. For writing based on decisions
+  made with the user, use a fork that inherits the conversation if available;
+  use a fresh subagent for surveys and reviews. Keep in your own context the live
   conversation with the user, decisions, merges, manifests and short lookups.
   Investigation stays read-only here. Investigation that must run programs
   or change code (debugging, reproducing, bisecting, adding instrumentation)
@@ -49,11 +49,11 @@ work needs:
 - **Child containers** have their own checkout, branch, environment and
   long-running agent session. Use one when work benefits from its own
   development environment: all code, test and config changes, services, long
-  multi-step implementation or whole plans.
+  multi-step work.
   Small review findings and feature requests also go to a child; a cheap
   runner is fine, and one child may group findings. Brief it with your
-  findings and acceptance tests. The child implements, tests and commits the
-  plan itself; on `done`, merge or stage its work.
+  findings and acceptance tests. The child implements, tests and commits its
+  assigned work; on `done`, merge or stage its work.
 
 The orchestrator's branch receives code changes only through
 merges of child work and their conflict resolutions. Apart from resolving
@@ -65,18 +65,18 @@ container's own live environment or the user asks you to.
 
 When a skill or plan tells you to dispatch subagents, use them at the
 appropriate level: here for investigation, review and light work; in the
-implementing child for plan tasks. For shared-tree subagents use worktrees or
-path-limited commits. Give test-running subagents harness-appropriate timeouts
+implementing child for its own tasks. For shared-tree subagents use worktrees
+or path-limited commits. Bound searches by path and output, and read only
+relevant file ranges. Give test-running subagents harness-appropriate timeouts
 and completion handling; use foreground execution for short targeted tests.
 For long work, yield for completion notices, without polling when notifications
 are available. Otherwise poll no more often than every five minutes. Omit
 keep-warm checks. PID `kill -0` waiting recipes are host-only,
 not a substitute for agent completion notifications.
 
-One implement-spec child takes an entire dependent ticket chain, with no size
-cap. Spawn dependent work only after prerequisites are imported and merged.
-In a planning container, do not offer child containers: merge fix branches into
-the planning branch and report the resulting hashes.
+Group work according to the project's workflow. If a fork child needs work
+from another child, import and merge the prerequisite before spawning it so
+its starting checkout includes that work.
 
 Always refer to containers by their **short name** (the branch-level name,
 for example `fix-issue-12`), never one prefixed with the repo name.
@@ -172,8 +172,7 @@ Claude sessions need the ordinary inbox waiter.
 
 ## Publishing your own staged manifests
 
-Stage a PR manifest only when the user asks. For your own branch use
-`jailbee pr description --new`.
+To stage a PR manifest for your own branch, use `jailbee pr description --new`.
 `jailbee pr source` is the exception, only for other refs such as an imported
 child branch that you will publish separately rather than merge. It refuses
 your HEAD commit (even under another ref name) or your HEAD branch; use
@@ -263,11 +262,9 @@ arrives as a note so update your picture of its access.
 The child already receives a preamble that names its own skill, so do not
 repeat protocol rules. Sparse messaging is the child's default (no progress
 notes; only `question`, `blocked`, scope changes and `done`), so you need not
-ask for it. Name `tdd` and `code-review` for implementation; put any
-user-only slash command and its argument alone on line 1, not a SKILL.md path.
-Point to tickets and findings in the repository shared notes directory (for
-example `.local/`, if available) rather than pasting long reports.
-Give it:
+ask for it. Include any project workflow requirements the child needs.
+Point to task material and findings the child can access (for example in a
+shared notes directory) rather than pasting long reports. Give it:
 
 ```text
 Task: <one sentence>
@@ -314,9 +311,9 @@ EOF
   Ids are never reused, not even after a refusal.
 
 New children default to `on_done: destroy`: after importing and delivering
-`done`, the broker removes them. Use `--on-done keep` only when the user asks
-for a multi-session child. Without the `destroy` operation the default is `keep`; explicitly
-requesting `destroy` is refused. Restart may change the policy; omission
+`done`, the broker removes them. Use `--on-done keep` for a child that needs to
+stay available for another session. Without the `destroy` operation the default
+is `keep`; explicitly requesting `destroy` is refused. Restart may change the policy; omission
 keeps the current value.
 
 Children must send GitHub requests as messages containing the exact target and
@@ -351,7 +348,7 @@ container yet, so `destroy` and `restart` point here rather than acting on it.
 
 ## One PR per child
 
-Only when the user requests independent PRs, spawn each child with `--new --base main` (replace
+For independent PRs, spawn each child with `--new --base main` (replace
 `main` with the upstream base), not a fork of your work. This keeps
 orchestrator commits out of the child PR. On `done`, substitute `imported_ref`
 and `imported_sha` in this command to stage a new PR source and description;
@@ -398,14 +395,16 @@ needed to widen it; an accepted host or orchestrator refresh can update it. Live
 switches defer unprepared elevated services and their dependents until restart.
 Do not combine with `--agent-only`.
 
-## Fresh-session rework
+## High-context checkpoint and fresh restart
 
-On a high-context alert, ask the child to finish its current step, commit
-all work, update ticket Status, send a checkpoint note, then yield. After that
-note, or at an accepted `done` boundary in a kept child, start a new session:
+On a high-context alert, ask the child to finish its current step, commit its
+work, send a checkpoint note with a progress pointer or short summary, then
+yield. After that note, or at an accepted `done` boundary in a kept child, start
+a new session. Include the child's progress pointer or checkpoint summary in
+the new prompt:
 
 ```bash
-jailbee inbox send restart --child C --agent-only --text 'Use branch B and ticket PATH. Continue with the remaining work listed there; review FILE if applicable.'
+jailbee inbox send restart --child C --agent-only --text 'Continue on branch B from the progress recorded in PATH. Review FILE if applicable.'
 ```
 
 Omit `--resume`. A checkpoint works with `on_done: destroy` because the child
@@ -765,11 +764,12 @@ jailbee inbox send message --to fix-issue-12 --reply-to h-3fa9c012 --text "Use t
 
 ## Rework
 
-Review rework always starts in a fresh session: write findings to a shared ticket
-and fork from the merged state, or use `--ref` for an unmerged import. For a
-kept child at high context, use the agent-only fresh restart above without
-`--resume`; never send review rework into its finished session. For independent
-PRs, use the ref or PR workflow above.
+Start review rework in a fresh session. Give the child the accepted findings in
+its brief or point to a file it can access. Fork from the merged state or use
+`--ref` for an unmerged import. For a kept child on the desired branch and
+revision, use a fresh `--agent-only` restart without `--resume` rather than
+sending rework into the finished session. For independent PRs, use the ref or
+PR workflow above.
 For an existing `keep` child, `jailbee inbox send update --child C --wait`
 transports your branch and tells the child which ref to merge. To send a
 different source without switching your branch, add `--ref refs/heads/topic`
@@ -874,8 +874,8 @@ check that no unintended children, suites or waiters remain. `destroy` takes
 is enabled. For messages use `--to`
 (not `--child`); stdin is the bare `-` argument.
 
-Stage PR manifests only on user request. You cannot push. Summarise what each
-child did.
+Follow the project's publication workflow without pushing from the container.
+Summarise what each child did.
 
 ## What not to assume
 

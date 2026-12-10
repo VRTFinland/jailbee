@@ -110,11 +110,19 @@ def test_child_preamble_keeps_subagents_off_the_inbox() -> None:
 
 def test_child_preamble_runs_full_suites_and_delegates_fixes() -> None:
     preamble = actions.child_preamble("orch")
-    assert "run full suites, e2e and gallery yourself, one at a time" in preamble
-    assert "run_in_background" in preamble
+    assert "run long builds and test suites yourself, one at a time" in preamble
+    assert "in the background" in preamble
     assert "End your turn" in preamble
     assert "completion notification" in preamble
     assert "Delegate fix loops to subagents with targeted foreground reruns" in preamble
+    for project_detail in ("pytest", "e2e", "gallery", "run_in_background"):
+        assert project_detail not in preamble
+
+
+def test_child_preamble_uses_notifications_instead_of_routine_inbox_checks() -> None:
+    preamble = actions.child_preamble("orch")
+    assert "Let the monitor or waiter surface messages" in preamble
+    assert "instead of routinely polling `jailbee inbox ls`" in preamble
 
 
 def test_child_preamble_discourages_progress_notes() -> None:

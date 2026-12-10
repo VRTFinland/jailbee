@@ -41,34 +41,36 @@ own instructions.
 
 ## Your own subagents
 
-As controller, keep inbox communication with you and delegate exploration,
-implementation and review fixes. Ask subagents for a report of at most 15 lines.
-For implement-spec, use an exploration subagent, a merger subagent for finished
-tickets, and one implementer subagent for all code-review findings. Run full
-pytest, e2e and gallery suites yourself, sequentially, as background Bash jobs
-logging under `/tmp`. Yield to completion notifications; read only the summary,
-`-rfE` details and failure IDs. Assign one fix subagent the log and IDs; it may
-review gallery images. Its targeted tests run foreground Bash with
-`timeout: 600000`, `run_in_background: false`, no shell `&` or Monitor, and at
-most `-n 4`; never a full suite or `-n auto`. Rerun the affected full suite
-as controller. Use worktrees or path-limited commits for shared-index work.
-At most two worktree subagents with test workers run at once.
+As controller, keep inbox communication with you. If you dispatch subagents,
+have them report to you with a short summary and pointers to relevant files.
+Bound searches by path and output; read only the relevant file ranges.
+Run long builds and full test suites yourself, one at a time, using your
+harness's background execution and a log outside the work tree. End your turn
+and let the completion notification wake you. Read the summary first; search
+for failure IDs and read only the relevant log ranges. Give a fix subagent
+the log and failure IDs for targeted foreground reruns with an appropriate
+timeout. Rerun the affected suite yourself. Use worktrees or path-limited
+commits for shared-index work, and limit concurrent test workers to what the
+container can support.
 
-If a subagent stalls, check `git status`, then SendMessage the same agent ID
-with the foreground test parameters above. After signal 9 inspect `git worktree
-list`; if a restart is necessary, ask the orchestrator for `--agent-only
---resume last`. Do not launch duplicate work blindly.
+If a subagent stalls, check `git status` and contact the same subagent if your
+harness supports it. After signal 9 inspect `git worktree list` before retrying.
+If crash recovery requires a restart, ask the orchestrator about `--agent-only
+--resume last`. Check for unfinished work before starting another fix.
 
 When notifications are available, yield rather than poll. Otherwise poll no
 more often than every five minutes. Omit keep-warm checks.
 The `kill -0` PID-wait recipe is host-only, not an agent harness wait.
 
+## High-context checkpoint
+
 When the orchestrator requests a high-context checkpoint, finish the current
-step, commit, update the ticket Status with
-completed work, verification and remaining work, and send the orchestrator a
-checkpoint note. Yield for a fresh `--agent-only` session without `--resume`;
-this applies even when the child has destroy-on-done policy: do not send done.
-Use a shared notes directory, for example `.local/` where available.
+step, commit, and record what is complete, what was verified and what remains
+where your workflow keeps progress. If it has no such location, use a notes file
+in a shared directory such as `.local/` where available. Name that location in
+the checkpoint note, or include a short progress summary in the note if there
+is no shared location. Yield for a fresh `--agent-only` session without
+`--resume`, even with destroy-on-done policy: do not send `done`.
 
 ## Runner switch
 
@@ -249,13 +251,12 @@ the sender's connection is live. A disconnect during handling leaves it unread.
 The orchestrator's `--quiet-after` watchdog uses broker child state;
 it is not needed by a child waiting for its parent.
 
-## Step checkpoints
+## While working
 
-After each implementation step, update the ticket's **Status** with what is
-done, what was verified and what comes next. At that checkpoint, process
-pending monitor notices. During routine work, let the monitor surface messages;
-reserve `jailbee inbox ls` for waiter wakeups and uncertain sends as described
-above.
+Keep progress where your project tracks it. Handle pending inbox notices at
+natural breakpoints. Let the monitor or waiter surface messages during routine
+work; reserve `jailbee inbox ls` for waiter wakeups and uncertain sends as
+described above.
 
 ## Status messages for you
 
