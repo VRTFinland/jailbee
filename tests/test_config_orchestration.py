@@ -36,6 +36,49 @@ def test_follow_rejects_invalid_wake_tokens_and_intervals(follow):
         RepoOrchestration.model_validate({"follow": follow})
 
 
+@pytest.mark.parametrize(
+    "action, self_action, timeout",
+    [("off", "fresh", 45), ("compact", "off", "1h"), ("fresh", "none", "5m")],
+)
+def test_repo_checkpoint_loads_yaml(repo_and_global, action, self_action, timeout):
+    _, repo_path, _ = repo_and_global
+    repo_path.write_text(
+        f"orchestration:\n  checkpoint:\n    action: {action}\n"
+        f"    self_action: {self_action}\n    timeout: {timeout}\n"
+    )
+    policy = load_config(repo_path).orchestration_view().repo.checkpoint
+    assert policy.model_dump() == {
+        "action": action,
+        "self_action": self_action,
+        "timeout": str(timeout),
+    }
+
+
+def test_repo_checkpoint_defaults_to_child_fresh_self_compact_and_thirty_minutes():
+    assert RepoOrchestration().checkpoint.model_dump() == {
+        "action": "fresh",
+        "self_action": "compact",
+        "timeout": "30m",
+    }
+
+
+@pytest.mark.parametrize(
+    "key, value",
+    [
+        ("action", "restart"),
+        ("action", True),
+        ("timeout", "off"),
+        ("timeout", "15d"),
+        ("timeout", "0m"),
+        ("timeout", -1),
+        ("timeout", False),
+    ],
+)
+def test_repo_checkpoint_rejects_invalid_values(key, value):
+    with pytest.raises(ValidationError, match=rf"checkpoint\.{key}"):
+        RepoOrchestration.model_validate({"checkpoint": {key: value}})
+
+
 def test_idle_threshold_is_positive_and_configurable():
     assert RepoOrchestration().idle_after_seconds == 900
     assert RepoOrchestration(idle_after_seconds=60).idle_after_seconds == 60

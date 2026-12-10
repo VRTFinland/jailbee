@@ -51,6 +51,18 @@ Both files are deep-merged at load time. Repo wins on scalars, repo list appends
 
 The schema is **fail-closed** — unknown keys are rejected at load. An empty file (`{}`) is valid and yields full defaults.
 
+## `orchestration.checkpoint` (per repo)
+
+These are repository defaults. An orchestrator's live grant can override
+`action` and `self_action` independently; a child's explicit checkpoint label
+wins for that child only.
+
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `action` | `fresh` \| `compact` \| `none` \| `off` | `fresh` | `fresh` restarts the child's agent; `compact` compacts and continues the same idle session, falling back to `fresh` for unsupported agents. Busy fallback retries only until the configured bound. Both actions require the current `restart` grant and otherwise degrade to `none`. `none` leaves follow-up to the orchestrator. `off` alerts only the orchestrator. |
+| `self_action` | `fresh` \| `compact` \| `none` \| `off` | `compact` | Applies only to the orchestrator's own session. `fresh` starts a new session in the same pane with the current runner; `compact` continues the existing session. Both require the current `restart` grant. Unsupported self-session restart degrades to `none` with an explicit reason; ambiguous sessions are left untouched. `none` alerts without acting; `off` sends no self-alert. |
+| `timeout` | Positive duration | `30m` | Bounds the wait for a checkpoint and, separately, for idle and completion during compaction. Accepts seconds or `s`, `m`, `h`, like `orchestration.follow`. Expiry emits an event; a solicited late reply emits `checkpoint-late` and triggers no automatic action. Oversized continuation text fails explicitly. |
+
 ## `remote.web.files` (host-global)
 
 Read-only container files in the web dashboard. This is a block, unlike the
@@ -919,6 +931,32 @@ dashboard:
 | --- | --- | --- | --- |
 | `match` | string (glob) | required | Matched against the session's model id. |
 | `minutes` | number > 0 | required | Cache lifetime of matching models. |
+
+## `context_levels` (host-global only)
+
+Set this ordered list in `~/.config/jailbee/global.yaml`. The broker and web
+dashboard use the same levels for a session's measured context.
+
+```yaml
+context_levels:
+  - model: 'claude-opus-*'
+    warn: [500k, '70%']
+    high: [800k, '90%']
+  - model: '*'
+    warn: [150k, '70%']
+    high: [300k, '90%']
+```
+
+The first case-sensitive shell glob matching the session's actual model id
+wins. Put `'*'` last to cover unmatched or unknown models. Without a matching
+rule, warn starts at 150k tokens or 70%, and high at 300k tokens or 90%.
+
+`warn` and `high` each accept a positive whole token count (`300000`, `300k`,
+`1M`), a whole percentage (`1%` to `100%`), or a list with one of each. The
+first reached applies; percentage thresholds need a known context window.
+For each unit used in `high`, `warn` must provide that unit at or below it,
+so high cannot precede warn at any window size. The state service reads these
+rules at startup; restart it to apply changes.
 
 ## `pull`
 

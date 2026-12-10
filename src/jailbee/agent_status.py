@@ -20,7 +20,9 @@ import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
+
+from jailbee.context_levels import context_level as context_level
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -108,22 +110,6 @@ class AgentSummary:
     """The live sessions' ids (those that have one), for attributing transcripts."""
     sessions: tuple[SessionMark, ...] = ()
     """Every live session's state, most urgent first (`count` entries; empty on old data)."""
-
-
-CONTEXT_WARN_TOKENS = 150_000
-CONTEXT_HIGH_TOKENS = 300_000
-CONTEXT_WARN_PERCENT = 70
-CONTEXT_HIGH_PERCENT = 90
-
-
-def context_level(tokens: int | None, window: int | None) -> Literal["ok", "warn", "high"] | None:
-    if tokens is None:
-        return None
-    if tokens >= CONTEXT_HIGH_TOKENS or (window and tokens * 100 >= window * CONTEXT_HIGH_PERCENT):
-        return "high"
-    if tokens >= CONTEXT_WARN_TOKENS or (window and tokens * 100 >= window * CONTEXT_WARN_PERCENT):
-        return "warn"
-    return "ok"
 
 
 def fullest_context(summaries: Iterable[AgentSummary]) -> SessionMark | None:

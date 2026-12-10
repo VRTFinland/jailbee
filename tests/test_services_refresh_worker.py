@@ -150,7 +150,7 @@ def test_mutations_serialize_with_refresh_claim(rig, mocker, operation):
     proceed = threading.Event()
     done = threading.Event()
 
-    def mutation(*args):
+    def mutation(*args, **kwargs):
         entered.set()
         assert proceed.wait(5)
         done.set()

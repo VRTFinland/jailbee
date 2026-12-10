@@ -414,6 +414,19 @@ def background(pid, start):
     return bool(leaves), not roots, snapshot
 
 result = dict(alive=False, agent='agent', rc=None, recorded=False)
+if sys.argv[3:4] == ['--live-session']:
+    # Orchestrator panes don't write the prompted child's runtime or exit files.
+    agent, pid, start = sys.argv[4:7]
+    try:
+        pid = int(pid)
+        waits, clear, snapshot = background(pid, start)
+        if snapshot is not None:
+            result.update(alive=True, agent=agent, pid=pid, proc_start=int(start),
+                          waiters_only=waits, processes_clear=clear, process_snapshot=snapshot)
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        pass
+    print(json.dumps(result))
+    sys.exit()
 try:
     data = json.loads(runtime.read_text())
     result['agent'] = data['agent']
@@ -446,11 +459,37 @@ _PROBE = inspect.getsource(inbox_waiters) + _PROBE_BODY
 
 def probe(incus: Incus, name: str, *, uid: int, background: bool = False) -> AgentStatus | None:
     """Return None for a transport/protocol error, not a false death report."""
+    return _probe(incus, name, ["--background"] if background else [], uid=uid)
+
+
+def probe_live_session(
+    cfg: Config, incus: Incus, name: str, session_id: str | None
+) -> AgentStatus | None:
+    """Gather the restart guard's process evidence for a session, not a child wrapper."""
+    from jailbee.agent_input import ContainerNotRunningError, live_sessions
+
+    if session_id is None:
+        return None
+    try:
+        matches = live_sessions(cfg, incus, name)
+    except (IncusError, ContainerNotRunningError):
+        return None
+    if len(matches) != 1 or matches[0].session_id != session_id:
+        return None
+    session = matches[0]
+    return _probe(
+        incus,
+        name,
+        ["--live-session", session.agent, str(session.pid), str(session.proc_start)],
+        uid=cfg.container_user.uid,
+    )
+
+
+def _probe(incus: Incus, name: str, args: list[str], *, uid: int) -> AgentStatus | None:
     try:
         raw = incus.exec(
             name,
-            ["python3", "-c", _PROBE, AGENT_PID_PATH, AGENT_EXIT_PATH]
-            + (["--background"] if background else []),
+            ["python3", "-c", _PROBE, AGENT_PID_PATH, AGENT_EXIT_PATH, *args],
             uid=uid,
             timeout=15,
         )

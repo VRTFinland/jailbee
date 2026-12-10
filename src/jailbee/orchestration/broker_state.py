@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 from jailbee.config import load_repo_config
 from jailbee.orchestration import labels, wire
 from jailbee.orchestration.actions import Node
+from jailbee.orchestration.checkpoint import ChildCheckpoints
 from jailbee.orchestration.child_context import ChildContexts, ChildRun
 from jailbee.orchestration.child_status import StatusCache
 
@@ -61,6 +62,7 @@ class BrokerMemory:
     # Probe cadence and CPU readings behind the published child status (#64).
     status: StatusCache = field(default_factory=StatusCache)
     child_contexts: ChildContexts = field(default_factory=ChildContexts)
+    checkpoints: ChildCheckpoints = field(default_factory=ChildCheckpoints)
     # Orchestrator full name -> its children as last published by sync_children.
     children: dict[str, ChildrenView] = field(default_factory=dict)
     # Container key (volatile.uuid) -> the context built for it in the last round.
@@ -85,6 +87,8 @@ class BrokerMemory:
     waiters: Waiters = field(default_factory=lambda: _new_waiters())
     # Monotonic clock behind `pulse` (injected by tests).
     clock: Callable[[], float] = field(default_factory=lambda: time.monotonic)
+    # Wall time for matching transcript records to pane input.
+    wall: Callable[[], float] = field(default_factory=lambda: time.time)
     # `monotonic()` of the last retention purge; None until the first round.
     last_purge: float | None = None
     # Store uuids the previous purge did not find in the listing.
@@ -134,6 +138,7 @@ class BrokerMemory:
             del self.children[full]
         self.status.prune(names, names)
         self.child_contexts.prune(keys)
+        self.checkpoints.prune(keys, keys)
         # Socket lifecycle retains reassert entries until listener cleanup succeeds.
         # Repo warnings and security tombstones describe host resources, not instances.
         instance_warnings = {

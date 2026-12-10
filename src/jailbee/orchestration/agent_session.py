@@ -26,6 +26,7 @@ def relaunch(
     old_agent: str,
     resume: str | None = None,
     idle_evidence: agent_watch.RestartIdleEvidence | None = None,
+    checkpoint_session: str | None = None,
 ) -> None:
     """Replace one agent window using the same prompt wrapper as a boot."""
     target = "claude" if runner is not None else primary_agent(cfg).name
@@ -49,6 +50,12 @@ def relaunch(
             raise RuntimeError(
                 "agent idle evidence changed before relaunch; refusing to interrupt work"
             )
+    if checkpoint_session is not None:
+        from jailbee.agent_input import live_sessions
+
+        sessions = live_sessions(cfg, incus, child)
+        if len(sessions) != 1 or sessions[0].session_id != checkpoint_session:
+            raise RuntimeError("checkpoint session changed before relaunch")
     tmux.kill_window(incus, child, tmux.window_for(old_agent), checked=True)
     if target != old_agent:
         tmux.kill_window(incus, child, tmux.window_for(step.name), checked=True)

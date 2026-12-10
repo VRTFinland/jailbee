@@ -788,11 +788,42 @@ and failed/refused statuses, skipping routine success acks without marking them
 read. Quiet-child notifications default to 120 minutes and digests are off;
 tune both and the wake filter through the repo's
 [`orchestration.follow`](config.md#orchestration) policy on the host. The
-orchestrator's monitor also alerts when a child's context first reads `high`
+broker alerts a running, unfinished child when its context first reads `high`
 and again after an observed drop to `ok` or `warn`. A missing measurement
-alone does not count as a drop. The broker remembers alerts across follower
-reconnects until the broker restarts. Child followers stay unfiltered and
-receive none of these child-status alerts.
+alone does not count as a drop. The orchestrator's follower receives
+`checkpoint-requested`, then `checkpoint-overdue` if the child has not sent a
+checkpoint within the configured timeout. The child sends `jailbee inbox send
+message --kind checkpoint --wait --text 'Resume from ...'`; the message enters
+its orchestrator's inbox history and does not finish the child. The
+`checkpoint-requested` alert names the effective action after grant and
+capability limits. With `compact`, the broker submits the agent's compact
+command only when idle, then continues the same session after it verifies
+completion and idle again. It checks the effective `restart` grant before each
+turn. A fallback to `fresh` for an unsupported agent retries while busy only
+until the configured bound. A solicited checkpoint received after expiry emits
+`checkpoint-late` and triggers no automatic action. The follower reports
+timeouts, fallback and compaction that leaves context high; in the latter case
+the agent continues once but the broker does not retry until it measures a drop.
+Action changes cancel pending work with an event. When a container has multiple
+live agent sessions, its context is unknown in `inbox children`; no high-context
+or checkpoint alert is emitted, and pending checkpoint work is cancelled rather
+than choosing a session. Unsupported self-session restart degrades to `none` with an explicit
+reason. Oversized continuation text fails explicitly. With an effective child
+action of `off`, only the orchestrator receives a `high-context` event. The
+broker remembers the crossing across follower reconnects until it restarts.
+Child followers stay unfiltered.
+
+In the web dashboard, open the orchestrator's **Orchestration…** dialog to
+see the effective child and self actions and their sources. If your session can
+edit the grant, choose an action to override the repository default for that
+orchestrator, or choose **Inherit** to clear the override. On the host, use
+`jb orchestrate grant NAME --checkpoint-action ACTION` for children or
+`--checkpoint-self-action ACTION` for the orchestrator itself. Both take
+`fresh`, `compact`, `none`, `off`, or `inherit`. An existing grant is required;
+reapplying a profile preserves these overrides, while revoking the grant removes
+both. A child's explicit `--checkpoint` label takes precedence over the
+orchestrator's child override. Self uses its own override or repository default,
+never a child setting.
 Within one follower process, each message id is announced only once, including
 across broker reconnects. A newly started follower announces the unread backlog
 again; following never acknowledges a message. Long message excerpts end at a

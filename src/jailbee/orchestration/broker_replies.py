@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import replace
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, cast
 
 from jailbee.orchestration import broker_state, finishing, labels, watch
 from jailbee.orchestration.actions import Node
@@ -30,6 +30,8 @@ log = logging.getLogger(__name__)
 
 
 def status(ref: str, outcome: Outcome) -> InboxStatus:
+    if cast("str", outcome.state) == "waiting":
+        raise ValueError("internal checkpoint waiting state cannot be sent")
     return InboxStatus(
         version=1,
         id=new_host_id(),

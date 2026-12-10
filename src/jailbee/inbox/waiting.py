@@ -2,7 +2,7 @@
 
 from jailbee.inbox.errors import InboxUsage
 
-MESSAGE_KINDS = ("note", "question", "done", "blocked", "idle")
+MESSAGE_KINDS = ("note", "question", "done", "blocked", "checkpoint", "idle")
 STATUS_STATES = ("queued", "started", "done", "refused", "failed")
 # A bare token matches a message kind or a status state; `msg:<kind>` and
 # `status:<state>` match only their own record type.

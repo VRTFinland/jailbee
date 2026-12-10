@@ -563,14 +563,19 @@ def run_broker(incus: Incus) -> int:
             if installed is not None and installed != __version__:
                 log.info("jailbee %s installed, running %s; restarting", installed, __version__)
                 return UPGRADED_EXIT
-            has_children = any(
-                child.get("running") for view in memory.children.values() for child in view.children
+            from jailbee.orchestration.checkpoint import _self_action
+
+            has_context_targets = any(
+                ctx.sender.running
+                and ctx.role() == "orchestrator"
+                and (_self_action(ctx) != "off" or any(child.running for child in ctx.children()))
+                for ctx in memory.contexts.values()
             )
-            if has_children and state is None:
+            if has_context_targets and state is None:
                 state = StateClient(None, allow_replacement=False)
                 state.start()
                 memory.child_contexts.snapshot = state.latest
-            elif not has_children and state is not None:
+            elif not has_context_targets and state is not None:
                 state.close()
                 state = None
                 memory.child_contexts.snapshot = lambda: None

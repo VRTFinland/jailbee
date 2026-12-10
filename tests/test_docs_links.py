@@ -42,11 +42,12 @@ def test_config_reference_names_every_host_level_deep_merge_bypass() -> None:
         "### Inspecting the layers", 1
     )[0]
 
-    assert "Thirteen top-level keys" in section
+    assert "Fourteen top-level keys" in section
     for key in (
         "docker_registry_mirror",
         "ls",
         "dashboard",
+        "context_levels",
         "credentials",
         "scratch",
         "config_edit",

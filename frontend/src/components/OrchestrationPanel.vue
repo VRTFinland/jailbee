@@ -9,7 +9,7 @@
 import {computed, onBeforeUnmount, reactive, ref, watch} from 'vue'
 import {useDashboard} from '../dashboard'
 import {containerName} from '../containerNames'
-import type {GrantEdit, OrchestrationEditor} from '../protocol'
+import type {CheckpointAction, CheckpointRow, CheckpointTarget, GrantEdit, OrchestrationEditor} from '../protocol'
 import Button from './ui/Button.vue'
 import Field from './ui/Field.vue'
 import ListRow from './ui/ListRow.vue'
@@ -154,6 +154,20 @@ function setRunner(value: string): void {
     if (!choice) return
     edit(choice.agent ? {kind: 'runner', agent: choice.agent, profile: choice.profile ?? null, model: choice.model ?? null} : {kind: 'runner'}, 'Default runner')
 }
+const checkpointTargets = {children: 'Child checkpoints', self: 'Self-checkpoint'} as const
+const checkpointActions: CheckpointAction[] = ['fresh', 'compact', 'none', 'off']
+function checkpointOptions(row: CheckpointRow) {
+    return [{value: 'inherit', label: `Inherit (${row.default})`}, ...checkpointActions.map(value => ({value, label: value}))]
+}
+function checkpointHelp(row: CheckpointRow): string {
+    return `Effective: ${row.effective} (${row.source === 'override' ? 'override' : 'repo default'})`
+}
+function setCheckpoint(target: CheckpointTarget, value: string): void {
+    const row = editor.value?.checkpoint?.[target]
+    const action = value === 'inherit' ? null : checkpointActions.find(action => action === value)
+    if (!row || action === undefined || action === row.override) return
+    edit({kind: 'checkpoint', name: target, checkpoint: action}, checkpointTargets[target])
+}
 function saveProfile(): void {
     const name = drafts.profile.trim()
     if (!name || profileError.value) return
@@ -184,6 +198,14 @@ function typed(field: string): void { dirty[field] = true }
                 <Button v-for="profile in editor.profiles" :key="profile" :disabled="busy" @click="edit({kind: 'grant', name: profile}, `Grant profile ${profile}`)">Grant profile '{{ profile }}'</Button>
                 <Button variant="primary" :disabled="busy" @click="edit({kind: 'grant'}, 'Grant orchestration')">Grant with defaults</Button>
             </div>
+
+            <template v-if="editor.checkpoint">
+                <h3>Context checkpoints</h3>
+                <Select v-for="(row, target) in editor.checkpoint" :key="target"
+                    :model-value="row.override ?? 'inherit'" :label="checkpointTargets[target]"
+                    :help="checkpointHelp(row)" :options="checkpointOptions(row)" :disabled="busy || !editor.editable"
+                    @update:model-value="value => setCheckpoint(target, value)" />
+            </template>
 
             <template v-if="grant">
                 <form class="inline" @submit.prevent="!limitError && edit({kind: 'limit', value: Number(drafts.limit)}, 'Children limit', ['limit'])">

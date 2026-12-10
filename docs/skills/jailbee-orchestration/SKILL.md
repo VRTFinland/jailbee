@@ -395,21 +395,66 @@ needed to widen it; an accepted host or orchestrator refresh can update it. Live
 switches defer unprepared elevated services and their dependents until restart.
 Do not combine with `--agent-only`.
 
-## High-context checkpoint and fresh restart
+## Child context checkpoints
 
-On a high-context alert, ask the child to finish its current step, commit its
-work, send a checkpoint note with a progress pointer or short summary, then
-yield. After that note, or at an accepted `done` boundary in a kept child, start
-a new session. Include the child's progress pointer or checkpoint summary in
-the new prompt:
+Use `send spawn --checkpoint fresh|compact|none|off` to override the repository
+checkpoint action for one child. `send restart --checkpoint ACTION` replaces
+that override; omitting it preserves the existing one. If compact is unsupported,
+the broker falls back to fresh and retries while busy only until the configured
+bound.
+
+At high context, the broker alerts the child and emits `checkpoint-requested`
+to your inbox follower. Its `action` names the effective action after applying
+the live grant and agent capability. The child sends a `checkpoint` message
+with text to resume from and ends its turn. Read it like any other child
+message; it is not `done` and never triggers destroy-on-done. `checkpoint-overdue`
+means the child did not respond within `orchestration.checkpoint.timeout`
+(default `30m`); no action is forced. A solicited reply received after expiry
+emits `checkpoint-late` and does not trigger an automatic action.
+
+`orchestration.checkpoint.action: fresh` (the default) restarts the child's
+agent without resuming, using its checkpoint text. `checkpoint-applied` reports
+the outcome. `compact` waits for verifiable idle, submits the agent's compact
+command, then waits for completion and idle before continuing the same session.
+Both actions degrade to `none` without the current `restart` grant; a busy
+agent is never interrupted. Unsupported compact falls back to fresh, retrying
+while busy only until the configured bound. `checkpoint-failed` reports a
+timed-out compact; `checkpoint-fallback` reports the effective action. An
+unsupported self-session restart degrades to `none` with an explicit reason.
+A policy change cancels pending work and emits a cancellation event. Ambiguous
+sessions are left untouched. With multiple live agent sessions in a container,
+`inbox children` reports unknown context, no high-context or checkpoint alert is
+emitted, and pending checkpoint work is cancelled. If context is still high after compact,
+`checkpoint-ineffective` reports that the broker will not start another cycle
+until context drops. An oversized continuation fails explicitly. `none` leaves
+the follow-up to you. `off` emits `high-context` to your follower instead of
+alerting the child.
+
+To intervene once the child is idle, omit `--resume` and include the checkpoint
+text or progress pointer in a fresh-session prompt:
 
 ```bash
-jailbee inbox send restart --child C --agent-only --text 'Continue on branch B from the progress recorded in PATH. Review FILE if applicable.'
+jailbee inbox send restart --child C --agent-only --text 'Continue on branch B from the progress recorded in PATH.'
 ```
 
-Omit `--resume`. A checkpoint works with `on_done: destroy` because the child
-sends a note, not `done`. Prefer a fresh session to compaction: `/compact`
-in an inbox message is text, not a command submitted to the agent pane.
+## Your own context checkpoint
+
+When your session reaches high context, read the inbox alert from `broker`.
+At the next clean boundary, save the orchestration state and enough information
+for the next turn to pick up outstanding work. Send a checkpoint without `--to`
+and end your turn so the broker can verify that the agent is idle:
+
+```bash
+jailbee inbox send message --kind checkpoint --wait --text 'Read the saved orchestration state and resume there.'
+```
+
+`orchestration.checkpoint.self_action` is independent of the child action.
+The default, `compact`, continues in the same session after compaction. `fresh`
+restarts the idle agent in its own pane with the current runner and checkpoint
+text, without resuming. An unsupported self-session restart degrades to `none`
+with an explicit reason. Ambiguous sessions are left untouched. `none` alerts
+without acting; `off` disables your own alert. The live `restart` grant, idle
+checks, and checkpoint timeout still apply.
 
 ## Refreshing a child's services
 
@@ -489,7 +534,7 @@ If a `jailbee inbox` command is missing or reports the broker unavailable,
 tell the human; never hand-roll the protocol.
 
 ```bash
-jailbee inbox wait --wake-on msg:done,question,blocked,idle,status:failed,status:refused --quiet-after 60m --timeout 30m
+jailbee inbox wait --wake-on msg:done,question,blocked,checkpoint,idle,status:failed,status:refused --quiet-after 60m --timeout 30m
 ```
 
 For non-Claude agents and headless Claude sessions, use the command below; the

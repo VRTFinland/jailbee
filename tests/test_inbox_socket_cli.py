@@ -198,6 +198,52 @@ def test_follow_prints_safe_message_without_ack(
             "JailBee inbox: child kid? has high context (90,000/100,000 tokens) "
             "— check it with jailbee inbox children",
         ),
+        (
+            {
+                "kind": "checkpoint-requested",
+                "child": "kid\x1b",
+                "action": "none",
+                "context": {"tokens": 90_000, "window": 100_000, "level": "high"},
+            },
+            "JailBee inbox: checkpoint requested from child kid? "
+            "(90,000/100,000 tokens; action: none)",
+        ),
+        (
+            {"kind": "checkpoint-overdue", "child": "kid\x1b", "action": "none"},
+            "JailBee inbox: checkpoint overdue from child kid? — no automatic action was taken",
+        ),
+        (
+            {"kind": "checkpoint-late", "child": "kid\x1b", "action": "compact"},
+            "JailBee inbox: late checkpoint from child kid? — no automatic action was taken",
+        ),
+        (
+            {
+                "kind": "checkpoint-failed",
+                "child": "kid",
+                "action": "compact",
+                "detail": "timed out waiting for idle\x1b",
+            },
+            "JailBee inbox: checkpoint failed for child kid (compact): timed out waiting for idle?",
+        ),
+        (
+            {
+                "kind": "checkpoint-fallback",
+                "child": "kid",
+                "action": "fresh",
+                "detail": "codex does not support compaction; using fresh",
+            },
+            "JailBee inbox: checkpoint fallback for child kid (fresh): "
+            "codex does not support compaction; using fresh",
+        ),
+        (
+            {"kind": "checkpoint-ineffective", "child": "kid", "action": "compact"},
+            "JailBee inbox: child kid still has high context after compaction "
+            "— no repeat until its context drops",
+        ),
+        (
+            {"kind": "checkpoint-applied", "child": "kid", "action": "compact", "outcome": "done"},
+            "JailBee inbox: checkpoint result for child kid (compact): done",
+        ),
     ],
 )
 def test_follow_prints_event(
@@ -535,6 +581,61 @@ def test_send_without_wait(broker: FakeBroker, sockdir: Path, tmp_path: Path) ->
     assert args["manifest"]["type"] == "message"
     assert args["manifest"]["body_file"] == f"{ident}.md"
     assert not (tmp_path / "nofiles").exists()
+
+
+def test_checkpoint_requires_text_and_sends_a_message(
+    broker: FakeBroker, sockdir: Path, tmp_path: Path
+) -> None:
+    broker.on("send", send_status("done"))
+    command = ("send", "message", "--kind", "checkpoint")
+    missing = run(sockdir, *command, tmp=tmp_path)
+    assert missing.returncode == 2
+    assert "text" in missing.stderr
+    assert broker.requests == []
+
+    result = run(sockdir, *command, "--text", "Resume with the parser tests.", tmp=tmp_path)
+    assert result.returncode == 0, result.stderr
+    (request,) = broker.requests
+    assert request.op == "send"
+    assert request.args["manifest"]["kind"] == "checkpoint"
+    assert request.args["body"] == "Resume with the parser tests."
+
+
+@pytest.mark.parametrize("kind", ["spawn", "restart"])
+def test_checkpoint_compact_broker_refusal_is_shown(
+    broker: FakeBroker, sockdir: Path, tmp_path: Path, kind: str
+) -> None:
+    broker.on(
+        "send",
+        {
+            "version": 1,
+            "type": "status",
+            "ref": "x",
+            "state": "refused",
+            "detail": "checkpoint compact is not supported by agent",
+        },
+    )
+    target = ("--branch", "feature") if kind == "spawn" else ("--child", "kid")
+    result = run(
+        sockdir, "send", kind, *target, "--text", "Start", "--checkpoint", "compact", tmp=tmp_path
+    )
+    assert result.returncode != 0
+    assert "compact" in result.stderr
+    assert broker.requests[-1].args["manifest"]["checkpoint"] == "compact"
+
+
+def test_spawn_checkpoint_flag_reaches_broker_and_rejects_invalid(
+    broker: FakeBroker, sockdir: Path, tmp_path: Path
+) -> None:
+    broker.on("send", send_status("started"))
+    args = ("send", "spawn", "--branch", "feature", "--text", "Start")
+    bad = run(sockdir, *args, "--checkpoint", "invalid", tmp=tmp_path)
+    assert bad.returncode == 2
+    assert "checkpoint" in bad.stderr
+    assert not broker.requests
+    good = run(sockdir, *args, "--checkpoint", "none", tmp=tmp_path)
+    assert good.returncode == 0, good.stderr
+    assert broker.requests[-1].args["manifest"]["checkpoint"] == "none"
 
 
 @pytest.mark.parametrize("branch", [None, "review-feature"])

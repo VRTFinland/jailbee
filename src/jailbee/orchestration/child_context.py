@@ -33,6 +33,7 @@ class _Reading:
     at: float
     usage: ContextUsage
     finished: bool = False
+    session_id: str | None = None
 
 
 class ChildContexts:
@@ -41,6 +42,7 @@ class ChildContexts:
     def __init__(self) -> None:
         self.snapshot: Callable[[], Snapshot | None] = lambda: None
         self._last: dict[str, _Reading] = {}
+        self._ambiguous: set[str] = set()
         self._restarted: dict[str, float] = {}
         self._resumed: dict[str, float] = {}
 
@@ -57,10 +59,22 @@ class ChildContexts:
             self._resumed.pop(key, None)
 
     def prune(self, children: Collection[str]) -> None:
+        self._ambiguous.intersection_update(children)
         for cache in (self._last, self._restarted, self._resumed):
             for key in list(cache):
                 if key not in children:
                     del cache[key]
+
+    def ambiguous(self, node: Node) -> bool:
+        return node.key in self._ambiguous
+
+    def sampled_at(self, child: Node) -> float | None:
+        reading = self._last.get(child.key)
+        return reading.at if reading is not None else None
+
+    def sampled_session(self, node: Node) -> str | None:
+        reading = self._last.get(node.key)
+        return reading.session_id if reading is not None else None
 
     def read(self, child: Node, *, now: float, done: bool) -> ContextUsage:
         unknown: ContextUsage = {"tokens": None, "window": None, "level": None}
@@ -84,15 +98,24 @@ class ChildContexts:
                             or row.state != "Running"
                         ):
                             continue
+                        if sum(summary.count for summary in row.agent_status) > 1:
+                            self._ambiguous.add(child.key)
+                            self._last.pop(child.key, None)
+                            return unknown
+                        self._ambiguous.discard(child.key)
                         mark = fullest_context(row.agent_status)
                         if mark is not None:
                             tokens, window = mark.context_tokens, mark.context_window
                             usage: ContextUsage = {
                                 "tokens": tokens,
                                 "window": window,
-                                "level": context_level(tokens, window),
+                                "level": context_level(
+                                    tokens, window, mark.model, snap.context_levels
+                                ),
                             }
-                            self._last[child.key] = _Reading(child.started_at, at, usage, done)
+                            self._last[child.key] = _Reading(
+                                child.started_at, at, usage, done, mark.session_id
+                            )
                             return usage
         previous = self._last.get(child.key)
         if (

@@ -111,7 +111,35 @@ def handle_manifest(
             if parent is not None:
                 parent_ctx = memory.contexts.get(parent.key)
                 if parent_ctx is not None:
+                    if manifest.kind == "done":
+                        memory.checkpoints.cancel(
+                            parent.key, memory.child_contexts.identity(ctx.sender)
+                        )
+                    if manifest.kind == "checkpoint":
+                        memory.checkpoints.received(
+                            parent_ctx,
+                            ctx.sender,
+                            memory.child_contexts.identity(ctx.sender),
+                            manifest.body,
+                            mono=memory.clock(),
+                        )
                     query.publish_context(memory, parent_ctx)
+        if (
+            isinstance(manifest, MessageManifest)
+            and manifest.kind == "checkpoint"
+            and manifest.to is None
+            and outcome.state == "done"
+            and ctx.role() == "orchestrator"
+            and ctx.sender.key not in memory.shared_uuids
+        ):
+            memory.checkpoints.received(
+                ctx,
+                ctx.sender,
+                memory.child_contexts.identity(ctx.sender),
+                manifest.body,
+                mono=memory.clock(),
+                self_target=True,
+            )
         reply(ref, outcome)
     is_publish = (
         isinstance(manifest, PublishManifest) and outcome is not None and outcome.state == "started"
@@ -181,13 +209,57 @@ def remember_children(
 ) -> None:
     if isinstance(children, list):
         nodes = {child.short: child for child in ctx.children()}
+        readings = {}
+        sample_times = {}
+        sessions = {}
+        finished = set()
         for item in children:
             child = nodes.get(item["name"])
             if child is not None:
-                item["context"] = memory.child_contexts.read(
+                if item["done"]:
+                    finished.add(child.short)
+                reading = memory.child_contexts.read(
                     child, now=ctx.now.timestamp(), done=item["done"]
                 )
-        identities = {name: memory.child_contexts.identity(node) for name, node in nodes.items()}
+                item["context"] = readings[child.short] = reading
+                sample_times[child.short] = memory.child_contexts.sampled_at(child)
+                sessions[child.short] = memory.child_contexts.sampled_session(child)
+                if memory.child_contexts.ambiguous(child):
+                    memory.checkpoints.cancel(
+                        ctx.sender.key, memory.child_contexts.identity(child), child=child.short
+                    )
+        identities = {name: memory.child_contexts.identity(nodes[name]) for name in readings}
+        for key in memory.checkpoints.observe(
+            ctx,
+            nodes,
+            identities,
+            readings,
+            sample_times,
+            sessions,
+            finished,
+            clock=memory.clock,
+            wall=memory.wall,
+            shared_uuids=memory.shared_uuids,
+        ):
+            memory.child_contexts.restarted(key, time.time())
+        own = ctx.sender
+        contexts = memory.child_contexts
+        own_reading = contexts.read(own, now=ctx.now.timestamp(), done=False)
+        if contexts.ambiguous(own):
+            memory.checkpoints.cancel(
+                ctx.sender.key, contexts.identity(own), self_target=True, child=own.short
+            )
+        if memory.checkpoints.observe_self(
+            ctx,
+            contexts.identity(own),
+            own_reading,
+            contexts.sampled_at(own),
+            contexts.sampled_session(own),
+            clock=memory.clock,
+            wall=memory.wall,
+            shared_uuids=memory.shared_uuids,
+        ):
+            contexts.restarted(own.key, memory.wall())
         seen = memory.high_context_seen.get(ctx.sender.key)
         if seen is not None:
             # Rearm on measured drops even when the follower is reconnecting.

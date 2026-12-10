@@ -180,6 +180,25 @@ def test_grant_runner_flags_reach_flags(patched):
     )
 
 
+def test_grant_accepts_independent_checkpoint_options(patched):
+    res = runner.invoke(
+        app,
+        [
+            "orchestrate",
+            "grant",
+            "a",
+            "--checkpoint-action",
+            "inherit",
+            "--checkpoint-self-action",
+            "off",
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    assert patched.grant.call_args.args[3] == GrantFlags(
+        checkpoint_action="inherit", checkpoint_self_action="off"
+    )
+
+
 def test_grant_runner_profile_without_agent_exits_1(patched):
     res = runner.invoke(app, ["orchestrate", "grant", "a", "--runner-profile", "grok"])
     assert res.exit_code == 1

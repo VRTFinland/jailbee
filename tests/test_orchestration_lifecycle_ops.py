@@ -780,6 +780,17 @@ def test_restart_sets_on_done_label_only_when_given(
     assert calls == ([] if policy is None else [(rig.child.full, labels.ON_DONE, policy)])
 
 
+@pytest.mark.parametrize("policy", [None, "fresh", "off"])
+def test_restart_preserves_or_replaces_checkpoint_label(
+    tmp_path: Path, seams: dict[str, MagicMock], policy: str | None
+) -> None:
+    rig = Rig(tmp_path, config={labels.CHECKPOINT: "none"})
+    m = _restart().model_copy(update={"checkpoint": policy})
+    assert actions.handle_restart(rig.ctx(), m).state == "started"
+    calls = [c.args for c in rig.incus.config_set.call_args_list if c.args[1] == labels.CHECKPOINT]
+    assert calls == ([] if policy is None else [(rig.child.full, labels.CHECKPOINT, policy)])
+
+
 @pytest.mark.parametrize("resume", [None, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"])
 def test_restart_boot_prompt_warns_that_background_processes_are_gone(
     tmp_path: Path, seams: dict[str, MagicMock], monkeypatch: pytest.MonkeyPatch, resume: str | None

@@ -28,6 +28,7 @@ from jailbee.orchestration.grant import (
     IMPLIED_OPERATIONS,
     ISSUE_ACTION_KINDS,
     OPERATIONS,
+    CheckpointAction,
     ProjectActionKind,
     ProjectRights,
     PublishRights,
@@ -264,6 +265,7 @@ class FollowConfig(BaseModel):
             "msg:blocked",
             "msg:idle",
             "msg:note",
+            "msg:checkpoint",
             "status:failed",
             "status:refused",
         ],
@@ -301,6 +303,41 @@ class FollowConfig(BaseModel):
         return value
 
 
+class CheckpointConfig(BaseModel):
+    """Policy for requesting a checkpoint at high context."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: CheckpointAction = "fresh"
+    self_action: CheckpointAction = "compact"
+    timeout: str = "30m"
+
+    @field_validator("action", "self_action", mode="before")
+    @classmethod
+    def _yaml_action(cls, value: object) -> object:
+        return "off" if value is False else value  # YAML 1.1 reads unquoted off as false.
+
+    @field_validator("timeout", mode="before")
+    @classmethod
+    def _yaml_timeout(cls, value: object) -> object:
+        return str(value) if type(value) is int else value
+
+    @field_validator("timeout")
+    @classmethod
+    def _timeout(cls, value: str) -> str:
+        try:
+            seconds = parse_duration(value)
+        except InboxUsage as exc:
+            raise ValueError(str(exc)) from exc
+        if seconds <= 0:
+            raise ValueError("checkpoint timeout must be positive")
+        return value
+
+    @property
+    def timeout_seconds(self) -> int:
+        return parse_duration(self.timeout)
+
+
 class RepoOrchestration(BaseModel):
     """A repo's `orchestration:` block: it can only narrow what the host grants."""
 
@@ -315,6 +352,8 @@ class RepoOrchestration(BaseModel):
         default_factory=FollowConfig,
         description="Managed inbox follower policy for orchestrators; children stay unfiltered.",
     )
+
+    checkpoint: CheckpointConfig = Field(default_factory=CheckpointConfig)
 
     idle_after_seconds: int = Field(
         default=900,

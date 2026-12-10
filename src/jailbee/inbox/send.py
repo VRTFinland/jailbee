@@ -88,6 +88,7 @@ class SendRequest:
     model: str = ""
     default_runner: bool = False
     on_done: str = ""
+    checkpoint: str = ""
     wait: bool = False
     until: str = ""
     json_output: bool = False
@@ -159,6 +160,12 @@ def validate(r: SendRequest) -> SendRequest:
     if r.timeout:
         require(r.wait, "--timeout needs --wait")
         parse_timeout(r.timeout)
+    if r.checkpoint:
+        require(t in {"spawn", "restart"}, "--checkpoint only applies to spawn and restart")
+        require(
+            r.checkpoint in {"fresh", "compact", "none", "off"},
+            "--checkpoint must be fresh, compact, none or off",
+        )
     if r.on_done:
         require(t in {"spawn", "restart"}, "--on-done only applies to spawn and restart")
         require(r.on_done in {"destroy", "keep"}, "--on-done must be destroy or keep")
@@ -276,8 +283,8 @@ def validate(r: SendRequest) -> SendRequest:
         require(not r.base_branch or r.new, "--base needs --new")
     if t == "message" and r.kind:
         require(
-            r.kind in {"note", "question", "done", "blocked"},
-            "--kind must be note, question, done or blocked",
+            r.kind in {"note", "question", "done", "blocked", "checkpoint"},
+            "--kind must be note, question, done, blocked or checkpoint",
         )
     return r
 
@@ -306,6 +313,7 @@ def build_manifest(r: SendRequest, id_: str, body_name: str | None) -> dict[str,
         ("agent_only", True if r.agent_only else None),
         ("resume", r.resume),
         ("on_done", r.on_done),
+        ("checkpoint", r.checkpoint),
     ):
         if value is not None and value != "":
             runner[key] = value
@@ -418,4 +426,6 @@ def prepare_send(req: SendRequest) -> tuple[str, dict[str, object], str | None]:
             body = read_body(req).decode()
         except UnicodeDecodeError:
             raise InboxUsage(f"the {req.type} text is not valid UTF-8") from None
+        if req.kind == "checkpoint" and not body.strip():
+            raise InboxUsage("checkpoint text is required")
     return id_, build_manifest(req, id_, body_name), body

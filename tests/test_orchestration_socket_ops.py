@@ -87,7 +87,16 @@ def test_follower_quiet_and_digest_are_per_subscription_and_rearm(env: Env) -> N
     ]
 
 
-def test_follower_reports_each_crossing_into_high_context(env: Env) -> None:
+def test_follower_reports_each_crossing_into_high_context(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.config.models_orchestration import OrchestrationView, RepoOrchestration
+
+    rig = Rig(tmp_path, monkeypatch)
+    rig.cfg._orchestration_view = OrchestrationView(
+        repo=RepoOrchestration.model_validate({"checkpoint": {"action": "off"}})
+    )
+    env = Env(rig)
     ws = Waiters()
     ws.add(env.waiter(follow=True))
     ws.add(env.waiter(uuid=env.kid, conn_id=2, follow=True))

@@ -195,7 +195,8 @@ def wait(
         typer.Option(
             "--wake-on",
             help=(
-                "Comma-separated message kinds/status states: note,question,done,blocked,idle,"
+                "Comma-separated message kinds/status states: note,question,done,blocked,"
+                "checkpoint,idle,"
                 "queued,started,failed,refused. Bare words match either; msg:<kind> or "
                 "status:<state> restricts the match. Example: msg:done,question,blocked,idle,"
                 "status:failed,status:refused skips delivered-to acks. A child's first message "
@@ -356,7 +357,10 @@ def message(
     file: File = None,
     to: Annotated[str, typer.Option("--to", callback=_nonempty, help="Recipient container.")] = "",
     kind: Annotated[
-        str, typer.Option("--kind", callback=_nonempty, help="note, question, done or blocked.")
+        str,
+        typer.Option(
+            "--kind", callback=_nonempty, help="note, question, done, blocked or checkpoint."
+        ),
     ] = "",
     reply_to: Annotated[
         str, typer.Option("--reply-to", callback=_nonempty, help="Message id being answered.")
@@ -404,6 +408,9 @@ def spawn(
     egress: Egress = None,
     note: Annotated[str, typer.Option("--note", callback=_nonempty, help="Host-side note.")] = "",
     on_done: OnDone = "",
+    checkpoint: Annotated[
+        str, typer.Option("--checkpoint", callback=_nonempty, help="fresh, compact, none or off.")
+    ] = "",
     autostart_profile: Autostart = "",
     services: Services = None,
     agent: Agent = "",
@@ -435,6 +442,7 @@ def spawn(
             egress=egress or [],
             note=note,
             on_done=on_done,
+            checkpoint=checkpoint,
             autostart_profile=autostart_profile,
             services=services,
             agent=agent,
@@ -498,6 +506,9 @@ def restart(
     file: File = None,
     child: Child = "",
     on_done: OnDone = "",
+    checkpoint: Annotated[
+        str, typer.Option("--checkpoint", callback=_nonempty, help="fresh, compact, none or off.")
+    ] = "",
     autostart_profile: Autostart = "",
     services: Services = None,
     agent_only: Annotated[
@@ -525,6 +536,7 @@ def restart(
             stdin=source == "-",
             child=child,
             on_done=on_done,
+            checkpoint=checkpoint,
             autostart_profile=autostart_profile,
             services=services,
             agent_only=agent_only,

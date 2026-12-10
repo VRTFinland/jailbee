@@ -43,6 +43,7 @@ if TYPE_CHECKING:
         ActivityPaths,
         AgentActivity,
         AgentSession,
+        Compaction,
         LiveAccount,
         Member,
         Slot,
@@ -323,6 +324,12 @@ class AccountAdapter(Protocol):
         stays None: the caller knows the process tree. None when the files
         cannot be read. **Never raises.**
         """
+        ...
+
+    def latest_compaction(
+        self, cfg: Config, session: AgentSession, *, now: float
+    ) -> Compaction | None:
+        """Read the latest manual compaction of this session; unknown is not completion."""
         ...
 
     def session_home(self, cfg: Config, container: str) -> Path:

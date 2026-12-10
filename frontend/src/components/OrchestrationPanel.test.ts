@@ -5,6 +5,7 @@ import {PROTOCOL_VERSION, type ActionView, type ClientMessage, type Orchestratio
 import type {SocketHandlers} from "../socket"
 import samples from "../test-data/protocol-samples.json"
 import OrchestrationPanel from "./OrchestrationPanel.vue"
+import Select from "./ui/Select.vue"
 
 // The real server's editor for an orchestrator (`tests/web_samples.py`).
 const GRANTED = (samples.orchestration_editor as unknown as ActionView).editor as OrchestrationEditor
@@ -67,6 +68,32 @@ describe("OrchestrationPanel", () => {
             expect(text, label).toContain(label)
         }
         expect(text).toContain("orchestrator · children 0/4")
+    })
+
+    it("shows each effective checkpoint source and sends independent set and clear edits", async () => {
+        const {wrapper, answer, edits, deliver} = await mountPanel()
+        const checkpoint = {
+            children: {effective: "fresh", default: "fresh", override: null, source: "repo-default"},
+            self: {effective: "off", default: "compact", override: "off", source: "override"},
+        } as const
+        await answer({...GRANTED, checkpoint})
+        expect(wrapper.text()).toContain("Effective: fresh (repo default)")
+        expect(wrapper.text()).toContain("Effective: off (override)")
+        const picker = (label: string) => {
+            const select = wrapper.findAllComponents(Select).find(c => c.props("label") === label)
+            if (!select) throw new Error(`missing ${label}`)
+            return select
+        }
+        picker("Child checkpoints").vm.$emit("update:modelValue", "compact")
+        await flushPromises()
+        expect(edits()[0]?.edit).toEqual({kind: "checkpoint", name: "children", checkpoint: "compact"})
+        await deliver({type: "action_started", v: PROTOCOL_VERSION, request_id: edits()[0]!.request_id, entry_id: 81})
+        await deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [{entry_id: 81, argv: [], target: "alpha-orch", origin: "this", state: "done", finished: true, status: 0}]})
+        await answer({...GRANTED, checkpoint: {...checkpoint, children: {effective: "compact", default: "fresh", override: "compact", source: "override"}}})
+        expect(wrapper.text()).toContain("Effective: compact (override)")
+        picker("Self-checkpoint").vm.$emit("update:modelValue", "inherit")
+        await flushPromises()
+        expect(edits()[1]?.edit).toEqual({kind: "checkpoint", name: "self", checkpoint: null})
     })
 
     it("sends the wanted value of a switch and runs one change at a time", async () => {

@@ -357,9 +357,9 @@ If you need per-user defaults for `extra_registries`, set them per-repo. There i
 
 ### Keys that bypass the deep-merge pipeline
 
-Thirteen top-level keys are read from `~/.config/jailbee/global.yaml` into
+Fourteen top-level keys are read from `~/.config/jailbee/global.yaml` into
 `GlobalConfig` and are **not** merged into the Config layer:
-`docker_registry_mirror` (see above), `ls`, `dashboard`,
+`docker_registry_mirror` (see above), `ls`, `dashboard`, `context_levels`,
 `credentials`, `scratch`, `config_edit`, `update_check`,
 `default_command`, `install_host_skills`, `agent_instructions`, `remote`, `litellm` and `orchestration`. `ls`'s column block is
 merged field-by-field instead
@@ -3241,6 +3241,9 @@ may set idle-report thresholds and follower notifications freely.
 | `follow.wake_on` | all message kinds plus `status:failed`, `status:refused` | List of the same tokens as `inbox wait --wake-on`. `null` announces everything; `[]` suppresses item notifications. Applies only to orchestrator followers. |
 | `follow.quiet_after` | `120m` | Quiet-child notification threshold: positive seconds or `<n>s\|m\|h`, or `off`. |
 | `follow.digest` | `off` | Periodic child-status digest: positive seconds or `<n>s\|m\|h`, or `off`. |
+| `checkpoint.action` | `fresh` | `fresh` restarts the child's agent. `compact` compacts and continues the same idle session, or falls back to `fresh` for an unsupported agent. Both require the current `restart` grant. `none` leaves follow-up to the orchestrator. `off` sends only the orchestrator's `high-context` event. |
+| `checkpoint.self_action` | `compact` | What the broker does when the orchestrator itself reaches high context: `fresh`, `compact`, `none`, or `off`. Independent of the child action. |
+| `checkpoint.timeout` | `30m` | Positive seconds or `<n>s\|m\|h`. Bounds the wait for the child's checkpoint and, separately, for idle and completion during compaction. Expiry never forces an action. |
 | `allowed` | `true` | `false`: containers of this repo cannot be granted and existing grants have no effect |
 | `max_running_children` | none | Lowers the grant's limit |
 | `mounts` | none | Mounts children may be given; others are dropped |
@@ -3253,7 +3256,8 @@ The managed `jailbee inbox follow` monitor uses this repo policy:
 ```yaml
 orchestration:
   follow:
-    wake_on: [msg:done, msg:question, msg:blocked, msg:idle, msg:note, status:failed, status:refused]
+    wake_on:
+      [msg:done, msg:question, msg:blocked, msg:idle, msg:note, msg:checkpoint, status:failed, status:refused]
     quiet_after: 120m
     digest: off
 ```
@@ -3564,6 +3568,33 @@ by it — start it and run `jailbee apply` again.
 
 Lifecycle commands: `jailbee registry up`, `jailbee registry down`,
 `jailbee registry status` (`running` / `stopped` / `degraded` / `missing`).
+
+### `context_levels` - context severity per model
+
+Optional, host-global only. The broker and web dashboard share one definition
+of `warn` and `high`. The first case-sensitive glob matching the session's
+actual model id wins. A `'*'` rule covers unmatched or unknown models; put it
+last. If no rule matches, JailBee warns at 150k tokens or 70% of the window
+and reports high at 300k tokens or 90%.
+
+```yaml
+context_levels:
+  - model: 'claude-opus-*'
+    warn: [500k, '70%']
+    high: [800k, '90%']
+  - model: '*'
+    warn: [150k, '70%']
+    high: [300k, '90%']
+```
+
+Each level accepts a positive whole token count (`300000`, `300k`, `1M`), a
+whole percentage (`1%` to `100%`), or both in a list. A level applies as soon
+as either threshold is reached; percentages apply only when the context
+window is known. Every `high` unit must have a `warn` value in the same unit
+at or below it, so high cannot precede warn for any window size.
+
+The shared state service reads these rules at startup. Restart it to apply a
+change. These rules do not change model guidance or LiteLLM routes.
 
 ### `litellm`
 

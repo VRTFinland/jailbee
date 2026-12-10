@@ -144,6 +144,27 @@ def _edit(ws: Any, request_id: str, edit: dict[str, Any]) -> dict[str, Any]:
     return dict(reply)
 
 
+@pytest.mark.parametrize("value", ["off", None])
+@pytest.mark.parametrize("policy", ["ssh", "off"])
+def test_checkpoint_override_requires_grant_edit_permission(value: str | None, policy: str) -> None:
+    factory = _factory(GrantView(4, (), (), False, ()))
+    with _socket(_deps(factory, orchestration=policy)) as ws:
+        reply = _edit(ws, "checkpoint", {"kind": "checkpoint", "name": "self", "checkpoint": value})
+        if policy == "off":
+            assert reply["type"] == "action_rejected"
+            assert factory.only.runs == []
+        else:
+            assert reply["type"] == "action_started", reply
+            assert factory.only.runs[-1].argv == [
+                "orchestrate",
+                "grant",
+                "--checkpoint-self-action",
+                value or "inherit",
+                "--",
+                "alpha-orch",
+            ]
+
+
 def _finish(
     factory: FakeSourceFactory, entry_id: int, status: int = 0, *, finished: bool = True
 ) -> None:

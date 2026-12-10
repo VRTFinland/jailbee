@@ -19,6 +19,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from jailbee.accounts.models import ActivityEvent, AgentActivity, AgentApiError
 from jailbee.agent_status import AgentSummary, SessionMark
+from jailbee.context_levels import ContextLevelRule
 from jailbee.dashboard.model import AppMenuEntry, RepoAdvisory, RepoGroup
 from jailbee.dashboard.system import PoolStatus, SystemStatus
 from jailbee.git_status import GitStatus, OtherBranch, SubmoduleChange
@@ -125,7 +126,9 @@ from jailbee.update_check import UpdateNotice
 # 89 adds UserNotification.stale_after for prompt-cache cooling.
 # 90 carries bulk action identity and members across the action wire, and
 #    streams and replays per-container output and state in bulk CLI invocations.
-PROTOCOL = 90
+# 91 carries host-wide context level rules with each snapshot.
+# 92 carries repo checkpoint defaults and per-orchestrator overrides.
+PROTOCOL = 92
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -213,6 +216,7 @@ class Snapshot:
     # consumers filter by their caller's repo scope.
     recent_repositories: list[str] = field(default_factory=list)
     recent_containers: dict[str, list[str]] = field(default_factory=dict)
+    context_levels: tuple[ContextLevelRule, ...] = ()
 
 
 @dataclass(frozen=True)
