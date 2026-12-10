@@ -730,13 +730,17 @@ class _InfoScan:
                 return
 
     def title_line(self, line: bytes) -> None:
-        if b'ai-title' not in line and b'custom-title' not in line:
+        if b"ai-title" not in line and b"custom-title" not in line:
             return
         record = _record(line)
         if record is None:
             return
         kind = record.get("type")
-        key = {"ai-title": "aiTitle", "custom-title": "customTitle"}.get(kind) if isinstance(kind, str) else None
+        key = (
+            {"ai-title": "aiTitle", "custom-title": "customTitle"}.get(kind)
+            if isinstance(kind, str)
+            else None
+        )
         value = record.get(key) if key else None
         if isinstance(value, str) and value.strip():
             self.agent_title = one_line(value, TITLE_CHARS)
@@ -851,7 +855,11 @@ def session_info(session_id: str, path: Path) -> SessionInfo | None:
     finally:
         os.close(fd)
     profile = next(
-        (match.group(1) for model in scan.models if (match := re.match(r"^jb(?:-[^.]+)?\.([^.]+)\.", model))),
+        (
+            match.group(1)
+            for model in scan.models
+            if (match := re.match(r"^jb(?:-[^.]+)?\.([^.]+)\.", model))
+        ),
         None,
     )
     label = f"{profile.capitalize()} session" if profile else "Claude session"

@@ -403,9 +403,7 @@ def test_title_record_overrides_first_prompt(home: Path, source: ClaudeSource) -
     assert info.title_is_fallback is False
 
 
-def test_a_command_only_session_uses_the_agent_label(
-    home: Path, source: ClaudeSource
-) -> None:
+def test_a_command_only_session_uses_the_agent_label(home: Path, source: ClaudeSource) -> None:
     _write(
         _transcript(home),
         _user_text("caveat", "<local-command-caveat>Ignore local output</local-command-caveat>"),
@@ -601,7 +599,12 @@ def test_an_empty_session_has_an_empty_title_and_no_models(
 
     (info,) = source.list_sessions(home)
 
-    assert (info.title, info.models, info.started, info.last_activity) == ("Claude session", (), None, None)
+    assert (info.title, info.models, info.started, info.last_activity) == (
+        "Claude session",
+        (),
+        None,
+        None,
+    )
 
 
 def test_only_session_transcripts_are_listed(tmp_path: Path, source: ClaudeSource) -> None:
