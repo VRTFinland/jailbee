@@ -1515,6 +1515,8 @@ import, stop and destroy children, within the grant and the repo's caps.
   `inbox send spawn` and `restart` accept `--checkpoint fresh|compact|none|off`
   as a per-child override; restart without it keeps the existing override.
   Explicit `compact` is refused for agents without compact support.
+  An orchestrator uses the same command without `--to` for its own checkpoint;
+  its separate `self_action` defaults to `compact`.
 - What an agent does with a grant is covered by two separate skills: an
   orchestrator agent uses `jailbee-orchestration`, a child agent uses
   `jailbee-orchestration-child`. Guide:
