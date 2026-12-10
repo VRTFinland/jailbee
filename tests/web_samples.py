@@ -57,10 +57,9 @@ SAMPLE_SESSION = "33333333-3333-4333-8333-333333333333"
 def _client(homes: dict[str, list[tuple[str, Path]]] | None = None, **deps: Any) -> Iterator[Any]:
     clock = FakeClock()
     factory = FakeSourceFactory(initial=deps.pop("initial", snapshot_of()))
-    # Use a private database and key path, not the developer's dashboard state.
+    # Do not let the developer's saved dashboard settings enter the samples.
     with TemporaryDirectory() as tmp:
-        scratch = Path(tmp)
-        engine = create_engine(f"sqlite:///{scratch / 'state.sqlite'}")
+        engine = create_engine(f"sqlite:///{Path(tmp) / 'state.sqlite'}")
         try:
             SQLModel.metadata.create_all(engine)
             app = create_app(
@@ -68,7 +67,6 @@ def _client(homes: dict[str, list[tuple[str, Path]]] | None = None, **deps: Any)
                     snapshot_source=factory,
                     engine=engine,
                     pin=PinHolder(),
-                    push_key_path=scratch / "web-push-vapid.pem",
                     clock=clock,
                     monotonic=clock.monotonic,
                     auth_enabled=False,
