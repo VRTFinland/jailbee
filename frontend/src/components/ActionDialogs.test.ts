@@ -21,7 +21,7 @@ it('orders Outbox question choices with Cancel first and one primary last', asyn
     wrappers.push(wrapper)
     await wrapper.setProps({open: true})
     const buttons = [...document.body.querySelectorAll<HTMLButtonElement>('.ui-dialog-actions button')].filter(button => ['Cancel', 'Publish', 'Publish as draft'].includes(button.textContent ?? ''))
-    expect(buttons.map(button => button.textContent)).toEqual(['Cancel', 'Publish', 'Publish as draft'])
+    expect(buttons.map(button => button.textContent)).toEqual(['Cancel', 'Publish as draft', 'Publish'])
     expect(buttons.filter(button => button.getAttribute('data-variant') === 'primary')).toHaveLength(1)
     expect(buttons.at(-1)?.getAttribute('data-variant')).toBe('primary')
 })

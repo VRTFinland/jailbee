@@ -74,8 +74,8 @@ def test_outbox_publish_confirms_in_footer_and_renders_sent(
     page.get_by_role("menuitem", name="Outbox (1 pending) · o", exact=True).click()
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
     expect(dialog.get_by_label("Outbox preview")).to_contain_text("Exact review text")
-    dialog.get_by_role("checkbox", name="Mark", exact=False).check()
     if draft:
+        dialog.get_by_role("checkbox", name="Mark", exact=False).check()
         menu = dialog.get_by_role("button", name="More publish options")
         menu.focus()
         page.keyboard.press("Enter")
@@ -85,7 +85,8 @@ def test_outbox_publish_confirms_in_footer_and_renders_sent(
         expect(choice).to_be_focused()
         page.keyboard.press("Enter")
     else:
-        dialog.get_by_role("button", name="Publish 1", exact=True).click()
+        expect(dialog.get_by_role("button", name="Publish", exact=True)).to_be_disabled()
+        dialog.get_by_label("Outbox preview").get_by_role("button", name="Publish this").click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[-1]
     assert "--dry-run" in request.argv and "-y" not in request.argv

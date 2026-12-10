@@ -51,11 +51,15 @@ const activeRowId = computed(() => {
     return index >= 0 ? `${treeId}-row-${index}` : undefined
 })
 const current = computed(() => view.value?.rows.find(row => sameKey(row.key, view.value?.cursor)))
+const canPublishPreview = computed(() => !!view.value?.cursor && ['proposal', 'action', 'comment'].includes(current.value?.role ?? '') && !!(view.value.abilities.publish || view.value.abilities.create_pr))
+const previewPublishLabel = computed(() => current.value?.role === 'proposal' ? 'Publish this' : 'Publish proposal…')
 const orderedQuestionChoices = computed(() => {
     const choices = view.value?.question?.choices ?? []
     const cancel = choices.filter(([, value]) => value === 'cancel' || value === 'no')
-    const primary = choices.filter(([, value]) => value !== 'cancel' && value !== 'no')
-    return [...cancel, ...primary].map(([label, value], index, all) => [label, value, index === all.length - 1] as const)
+    const actions = choices.filter(([, value]) => value !== 'cancel' && value !== 'no')
+    const primary = actions.find(([, value]) => value === 'yes' || value === 'publish') ?? actions.at(-1)
+    return [...cancel, ...actions.filter(choice => choice !== primary), ...(primary ? [primary] : [])]
+        .map(choice => [...choice, choice === primary] as const)
 })
 const tabs = computed(() => [
     {value: 'outbox', label: 'Pending', count: view.value?.pending_count ?? 0},
@@ -215,6 +219,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                     </ul>
                 </section>
                 <section class="outbox-preview" aria-label="Outbox preview">
+                    <Button v-if="canPublishPreview && !confirmation" class="outbox-desktop-publish" variant="tonal" :disabled="!!view.busy" @click="intent('publish-this', view.cursor)">{{ previewPublishLabel }}</Button>
                     <template v-if="view.structured_preview && !view.raw">
                         <h3>{{ view.structured_preview.title }}</h3>
                         <p class="outbox-meta">{{ view.structured_preview.kind.toUpperCase() }} · <span class="outbox-target">{{ view.structured_preview.target }}</span> · {{ view.structured_preview.state }}</p>
@@ -253,7 +258,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                 <Button v-if="view.abilities.delete" class="outbox-list-delete" variant="danger" :disabled="!!view.busy" @click="intent('delete')">Delete</Button>
                 <Button v-if="view.abilities.delete && preview" class="outbox-phone-delete" variant="danger" :disabled="!!view.busy || !view.cursor" @click="intent('delete-this', view.cursor)">Delete</Button>
                 <Button class="outbox-manifest" variant="text" @click="intent('raw')">{{ view.raw ? 'Preview' : 'Manifest' }}</Button>
-                <span class="outbox-marked">{{ view.marked_count }} marked</span>
+                <span v-if="view.publish_count || !view.abilities.publish && !view.abilities.create_pr" class="outbox-marked">{{ view.marked_count }} marked</span>
                 <span v-if="(view.abilities.publish || view.abilities.create_pr) && !view.publish_count" class="outbox-publish-hint">Mark proposals to publish</span>
                 <div v-if="view.abilities.publish || view.abilities.create_pr" class="outbox-list-publish">
                     <Button variant="primary" :split="draftableSelection ? 'start' : undefined" :disabled="!!view.busy || !view.publish_count" @click="intent('publish')">{{ view.publish_count ? `Publish ${view.publish_count}` : 'Publish' }}</Button>
@@ -261,7 +266,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                         <template #trigger><Button variant="primary" split="end" narrow :disabled="!!view.busy" aria-label="More publish options" icon="expand" /></template>
                     </Menu>
                 </div>
-                <Button v-if="preview && (view.abilities.publish || view.abilities.create_pr)" class="outbox-phone-publish" variant="primary" :disabled="!!view.busy || !view.cursor" @click="intent('publish-this', view.cursor)">{{ current?.role === 'action' || current?.role === 'comment' ? 'Publish proposal…' : 'Publish this' }}</Button>
+                <Button v-if="preview && canPublishPreview" class="outbox-phone-publish" variant="primary" :disabled="!!view.busy || !view.cursor" @click="intent('publish-this', view.cursor)">{{ previewPublishLabel }}</Button>
                 </template>
             </div>
         </template>
@@ -310,6 +315,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
 .outbox-plan { flex-basis: 100%; }
 .outbox-plan .outbox-question { max-height: min(var(--md-layout-answer-max), 20dvh); }
 .outbox-list-publish { display: inline-flex; }
+.outbox-desktop-publish { float: inline-end; margin-inline-start: var(--md-space-8); }
+.outbox-publish-hint { color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
 .outbox-marked { margin-left: auto; color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
 .outbox-back, .outbox-phone-delete, .outbox-phone-publish, .outbox-phone-title, .outbox-phone-preview-label, .outbox-phone-chevron, .outbox-phone-state { display: none; }
 .outbox-question { max-height: var(--md-layout-answer-max); overflow: auto; }
@@ -324,7 +331,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
     .outbox-back, .outbox-phone-title, .outbox-phone-preview-label { display: block; }
     .outbox-phone-title { font-size: var(--md-type-title-small-size); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .outbox-phone-state { display: inline; }
-    .outbox-marked, .outbox-manifest { display: none; }
+    .outbox-marked, .outbox-manifest, .outbox-desktop-publish { display: none; }
     .outbox-list-publish { margin-left: auto; }
     .outbox-back { display: inline-flex; }
     .outbox-phone-chevron { display: block; grid-column: 4; grid-row: 1; }
@@ -333,7 +340,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
     .outbox-footer[data-preview="true"] .outbox-list-delete { display: none; }
     .outbox-footer[data-preview="true"] .outbox-phone-publish { display: inline-flex; margin-left: auto; }
     .outbox-footer[data-preview="true"] .outbox-manifest { display: inline-flex; }
-    .outbox-footer[data-preview="true"] .outbox-list-publish, .outbox-footer[data-preview="true"] .outbox-marked { display: none; }
+    .outbox-footer[data-preview="true"] .outbox-list-publish, .outbox-footer[data-preview="true"] .outbox-marked, .outbox-footer[data-preview="true"] .outbox-publish-hint { display: none; }
     .outbox-preview-tabs, .outbox-title:has(+ .outbox-phone-title) { display: none; }
     .outbox-content:not([data-preview="true"]) .outbox-preview, .outbox-content[data-preview="true"] .outbox-tree { display: none; }
 }

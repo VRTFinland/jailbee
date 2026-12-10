@@ -75,6 +75,15 @@ describe("Button", () => {
         expect(wrapper.get("button").attributes("data-variant")).toBe(variant)
     })
 
+    it.each(['start', 'end'] as const)('renders the %s half of a split action as a button', async split => {
+        const wrapper = mount(Button, {props: {split, variant: 'primary'}, slots: {default: 'Publish'}})
+        const button = wrapper.get('button')
+        expect(button.attributes('data-split')).toBe(split)
+        expect(button.text()).toBe('Publish')
+        await button.trigger('click')
+        expect(wrapper.emitted('click')).toHaveLength(1)
+    })
+
     it("defaults to the tonal variant", () => {
         const wrapper = mount(Button, {slots: {default: "Go"}})
         expect(wrapper.get("button").attributes("data-variant")).toBe("tonal")
