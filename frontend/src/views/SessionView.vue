@@ -209,6 +209,7 @@ const chatDisabled = computed(() => agentId.value === null && transcript.value?.
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
 const sessionContainer = ref<string | null>(null)
+const summaryLoaded = ref(false)
 const sessionQuota = computed(() => quotaForContext(dashboard?.state.view?.quota ?? [], sessionContainer.value, sessionQuotaAgent(transcript.value?.agent ?? agent.value, transcript.value?.profile)))
 function refreshSessionQuota(complete: (error: string | null) => void) {
     if (dashboard) return dashboard.refreshQuota(complete)
@@ -230,10 +231,12 @@ function openContainerFile(event: MouseEvent) {
 const crumbs = computed(() => [
     {label: "JailBee", to: {name: "front"}},
     {label: prefix.value, to: {name: "repo", params: {prefix: prefix.value}}},
-    ...(sessionContainer.value ? [{label: sessionContainer.value, to: {name: "container", params: {name: sessionContainer.value}}}] : []),
+    ...(sessionContainer.value ? [{label: sessionContainer.value, to: {name: "container", params: {name: sessionContainer.value}}}]
+        : summaryLoaded.value ? [] : [{label: "Loading…", to: null}]),
     ...(agentId.value === null ? [] : [{label: parentTitle.value, to: {name: "session", params: sessionRef.value}}]),
 ])
-const title = computed(() => transcript.value?.title || (agentId.value === null ? "Untitled session" : "Subagent"))
+const title = computed(() => transcript.value?.title ?? (error.value
+    ? (agentId.value === null ? "Session" : "Subagent") : "Loading…"))
 
 /** Tool results and subagent refs, by the call they belong to. */
 const byCall = computed(() => {
@@ -997,15 +1000,18 @@ let summaryGeneration = 0
 function loadSummary() {
     const generation = ++summaryGeneration
     sessionContainer.value = null
+    summaryLoaded.value = false
     fileContainer.value = null
     parentTitle.value = "Parent session"
     if (![route.params.prefix, route.params.agent, route.params.sessionId].every(value => typeof value === "string" && value.length > 0)) return
     const path = [prefix.value, "sessions", agent.value, sessionId.value].map(encodeURIComponent).join("/")
     void apiFetch<SessionSummary>(`/api/repos/${path}/summary`).then(parent => {
         if (generation !== summaryGeneration) return
-        parentTitle.value = parent.title || "Untitled session"
+        parentTitle.value = parent.title
         sessionContainer.value = parent.container ?? null
-    }).catch(() => {})
+    }).catch(() => {}).finally(() => {
+        if (generation === summaryGeneration) summaryLoaded.value = true
+    })
 }
 onMounted(() => { void load(); loadSummary() })
 watch([prefix, agent, sessionId], loadSummary, {flush: "sync"})
@@ -1027,7 +1033,7 @@ watch(
 
 <template>
     <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop / rootZoom()}px`, '--composer-height': `${composerHeight / rootZoom()}px`, '--session-root-zoom': rootZoom()}">
-        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :crumbs="crumbs" context="session" :container="sessionContainer" :session="transcript ? {agent: transcript.agent, profile: transcript.profile, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount">
+        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :fallback-title="!transcript || transcript.title_is_fallback" :crumbs="crumbs" context="session" :container="sessionContainer" :session="transcript ? {agent: transcript.agent, profile: transcript.profile, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount">
             <span v-if="transcript" class="follow-indicator">
                 <IconButton icon="page-down" :label="followLabel" :variant="!following || !atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>
@@ -1149,9 +1155,9 @@ watch(
                     :available="chatAvailable" :checking="chatChecking" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="chatReason"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @handled="answerSets.markHandled" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @choose="chooseQuestionOption" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
-                    <template #strip><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></template>
+                    <template #strip><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></template>
                 </AgentComposer>
-                <div v-else class="agent-strip"><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
+                <div v-else class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
             </template>
             <FileDrawer :container="fileContainer || sessionContainer || ''" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />

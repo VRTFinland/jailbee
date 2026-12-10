@@ -51,7 +51,7 @@ def test_a_row_stored_by_an_older_reader_is_read_again(tmp_path: Path, db_engine
                 path=str(path),
                 size=st.st_size,
                 mtime_ns=st.st_mtime_ns,
-                format=SESSION_INFO_FORMAT - 1,
+                format=3,  # The format before fallback titles were stored.
                 session_id=SID_A,
                 title="what an older reader derived",
             )
@@ -71,7 +71,19 @@ def test_a_stored_row_answers_with_its_cwd_while_the_file_is_unchanged(
 
     (info,) = _list(tmp_path, db_engine)
 
-    assert (info.title, info.cwd) == ("first", "/home/dev/p")
+    assert (info.title, info.cwd, info.title_is_fallback) == ("first", "/home/dev/p", True)
+
+
+def test_a_stored_agent_title_stays_explicit(tmp_path: Path, db_engine: Engine) -> None:
+    path = _session(tmp_path, "-home-dev-p", SID_A, "first prompt")
+    with path.open("a") as stream:
+        stream.write(
+            json.dumps({"type": "ai-title", "aiTitle": "Agent title", "sessionId": SID_A}) + "\n"
+        )
+    (first,) = _list(tmp_path, db_engine)
+    (stored,) = _list(tmp_path, db_engine)
+    assert (first.title, first.title_is_fallback) == ("Agent title", False)
+    assert (stored.title, stored.title_is_fallback) == ("Agent title", False)
 
 
 def test_pruning_forgets_the_rows_of_deleted_transcripts(tmp_path: Path, db_engine: Engine) -> None:

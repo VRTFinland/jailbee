@@ -57,7 +57,12 @@ from jailbee.config.models_litellm import (
 from jailbee.egress import parse_egress_entry
 
 if TYPE_CHECKING:
-    from jailbee.config.models_litellm import LiteLLMConfig, ResolvedProfile, ResolvedRoute
+    from jailbee.config.models_litellm import (
+        LiteLLMConfig,
+        LiteLLMRepoView,
+        ResolvedProfile,
+        ResolvedRoute,
+    )
 
 CATCH_ALL = "claude-*"
 CONTAINER_STATE_DIR = "/var/lib/jailbee-litellm"
@@ -158,6 +163,16 @@ def _served_aliases(
             for tier, name in profile.tiers.items():
                 if name in served:
                     yield tier_alias(scope, profile.name, tier), served[name]
+
+
+def cache_aliases(cfg: LiteLLMConfig, view: LiteLLMRepoView) -> dict[str, str]:
+    """Resolve aliases actually served by each configured proxy instance."""
+    scopes = {view.scope: view.config} if view.scope is not None else None
+    return {
+        name: route.model
+        for account in cfg.accounts
+        for name, route in _served_aliases(cfg, account, scopes)
+    }
 
 
 def _cheapest(

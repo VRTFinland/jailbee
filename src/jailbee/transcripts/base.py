@@ -185,6 +185,16 @@ class SessionFiles:
     subagents: dict[str, Path] = field(default_factory=dict)
 
 
+def session_display_title(
+    agent: str, profile: str | None, title: str = "", *, fallback: bool = True
+) -> str:
+    """Use recorded launch metadata only for the generic agent label."""
+    default = f"{agent.capitalize()} session"
+    if not title or (fallback and title == default):
+        return f"{(profile or agent).capitalize()} session"
+    return title
+
+
 @dataclass(frozen=True)
 class SessionInfo:
     """One session as a list shows it."""
@@ -192,20 +202,21 @@ class SessionInfo:
     session_id: str
     path: Path
     title: str
-    """Derived from the first user message; empty when there is none yet."""
+    """The agent's title, the first typed prompt, or the agent's session label."""
     started: datetime | None
     last_activity: datetime | None
     models: tuple[str, ...]
     """Every model that answered, in first-use order."""
     cwd: str | None = None
     """The directory the session started in, from its first record naming one."""
+    title_is_fallback: bool = False
     git_branch: str | None = None
     """The git branch checked out where the session started (that same record's),
     None when it named none. With ``cwd`` and ``started``, what attributes a
     session to a container nobody saw it run in."""
 
 
-SESSION_INFO_FORMAT = 3
+SESSION_INFO_FORMAT = 4
 """Bump when what a source derives for a `SessionInfo` changes (how the title
 is chosen, which models are named, which fields are kept), so infos a
 `SessionInfoStore` kept from an older reader are read again instead of served."""

@@ -753,10 +753,10 @@ question when answers are visible. Explicit message anchors take precedence.
 It does not pull the reader away
 when scrolled up; e-ink follow remains opt-in.
 
-Session lists are titled by the first typed prompt, ignoring agent wrappers and
-injected context (including task notifications, `!`-mode input/output and prompt
-hooks); command-only sessions use their first slash command, with title lookup
-bounded to 32 candidate user records once that fallback exists. A leading agent
+Session lists prefer a custom name set with `/rename`, then an AI title, then
+the first typed prompt, then the agent or profile label. Agent wrappers and
+injected context are not typed prompts. After a slash command, the search for
+a prompt is bounded to 32 candidate user records. A leading agent
 wrapper and typed text in one record are displayed separately as metadata and a
 prompt; unknown XML-like tags remain typed text.
 Transcripts follow live entries at the end (opt-in on e-ink). Scrolling up,
@@ -952,7 +952,12 @@ is in the three-dot summary, and Global config directs users to a local terminal
 The context strip is reserved before usage arrives, with a dash instead of zero.
 Its activity LED shows state and age on hover, and the strip shows cooling or cold
 cache idle minutes, weekly quota and five-hour quota when tighter or ≥70%.
-Start another session from the session breadcrumb; a successful start opens it.
+Open the quota breakdown from the figures, or the runner details from the model
+label. Session names prefer a custom title, an AI title, the first typed prompt,
+or the agent/profile label, in that order. The reader shows **Loading…** while
+fetching the transcript.
+When policy allows a new session, options are present from the first breadcrumb
+menu open. A successful start opens it.
 Standalone command questions can maximize on desktop and open full-screen on phones.
 Side panels fill the window except above an open reader composer/answer panel.
 The shared container merge label is **Merge this container into…**. The hierarchy follows live snapshots; nesting uses

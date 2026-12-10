@@ -371,7 +371,7 @@ describe("Quick settings", () => {
             seedContextMenus(dashboard, {prefix: "repo", commands: !actionsDisabled})
             dashboard.state.actionsDisabled = actionsDisabled
             dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions: [
-                {agent: "claude", state, session_id: "one", latest_task: "First task", activity_age_seconds: 4},
+                {agent: "claude", state, session_id: "one", title: "First task", activity_age_seconds: 4},
             ]}} as never]}]}
             const stub = {template: "<div />"}
             const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: stub}, {path: "/repos/:prefix/sessions/:agent/:sessionId", name: "session", component: stub}]})
@@ -451,8 +451,8 @@ describe("Quick settings", () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         seedContextMenus(dashboard)
         dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions: [
-            {agent: "claude", state: "idle", session_id: "one", latest_task: "First task", activity_age_seconds: 4},
-            {agent: "claude", state: "waiting", session_id: "two", latest_task: "Needs answer", activity_age_seconds: 2},
+            {agent: "claude", state: "idle", session_id: "one", title: "First task", activity_age_seconds: 4},
+            {agent: "claude", state: "waiting", session_id: "two", title: "Needs answer", activity_age_seconds: 2},
         ]}} as never]}]}
         const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}, {path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
         if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
@@ -476,8 +476,8 @@ describe("Quick settings", () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         seedContextMenus(dashboard)
         dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions: [
-            {agent: "claude", state: "waiting", session_id: "one", latest_task: "Current task", activity_age_seconds: 4},
-            {agent: "claude", state: "idle", session_id: "two", latest_task: "Other task", activity_age_seconds: 2},
+            {agent: "claude", state: "waiting", session_id: "one", title: "Current task", activity_age_seconds: 4},
+            {agent: "claude", state: "idle", session_id: "two", title: "Other task", activity_age_seconds: 2},
         ]}} as never]}]}
         const router = createRouter({history: createMemoryHistory(), routes: [{path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
         if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
@@ -504,7 +504,7 @@ describe("Quick settings", () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         seedContextMenus(dashboard)
         const view = (sessions: object[]) => ({seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions}} as never]}]})
-        dashboard.state.view = view([{agent: "claude", state: "waiting", session_id: "two", latest_task: "Needs answer", activity_age_seconds: 2}])
+        dashboard.state.view = view([{agent: "claude", state: "waiting", session_id: "two", title: "Needs answer", activity_age_seconds: 2}])
         const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}, {path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
         if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
         await router.push("/")
@@ -517,7 +517,7 @@ describe("Quick settings", () => {
         dashboard.state.view = view([])
         await flushPromises()
         expect(row()).toBeUndefined()
-        dashboard.state.view = view([{agent: "claude", state: "waiting", session_id: "two", latest_task: "Needs answer", activity_age_seconds: 2}])
+        dashboard.state.view = view([{agent: "claude", state: "waiting", session_id: "two", title: "Needs answer", activity_age_seconds: 2}])
         await flushPromises()
         await row()!.trigger("click")
         await flushPromises()
@@ -529,7 +529,7 @@ describe("Quick settings", () => {
         settings.displayProfile = "eink"
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         seedContextMenus(dashboard)
-        const snapshot = () => ({seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions: [{agent: "claude", state: "idle", session_id: "one", latest_task: "Task", activity_age_seconds: 4}]}} as never]}]})
+        const snapshot = () => ({seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions: [{agent: "claude", state: "idle", session_id: "one", title: "Task", activity_age_seconds: 4}]}} as never]}]})
         dashboard.state.view = snapshot()
         const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}, {path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
         if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
@@ -679,7 +679,7 @@ describe("Quick settings", () => {
             settings.displayProfile = "eink"
             const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
             seedContextMenus(dashboard)
-            const sessions = [{agent: "claude", state: "idle", session_id: "one", latest_task: "First", activity_age_seconds: 4}]
+            const sessions = [{agent: "claude", state: "idle", session_id: "one", title: "First", activity_age_seconds: 4}]
             dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions}} as never]}]}
             const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}, {path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
             if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
@@ -689,7 +689,7 @@ describe("Quick settings", () => {
             await wrapper.get('[aria-label="Quick settings"]').trigger("click")
             await openSessionActions(wrapper)
             await wrapper.get('[data-action="sessions"]').trigger("click")
-            dashboard.state.view.repos[0]!.containers[0]!.card!.sessions!.push({agent: "claude", state: "waiting", session_id: "two", latest_task: "Second", activity_age_seconds: 1} as never)
+            dashboard.state.view.repos[0]!.containers[0]!.card!.sessions!.push({agent: "claude", state: "waiting", session_id: "two", title: "Second", activity_age_seconds: 1} as never)
             await flushPromises()
             const second = wrapper.findAll('.session-row').find(row => row.text().includes("Second"))!
             expect((second.element as HTMLElement).hidden).toBe(true)

@@ -11,7 +11,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple
+
+from pydantic import Field
+from pydantic.json_schema import SkipJsonSchema
 
 from jailbee import agent_status, git, notices
 from jailbee.autostart_profiles import profile_names
@@ -228,6 +231,10 @@ class RepoGroup:
     # Registered root whose config failed to load. Keep repo_root None so
     # ordinary repository actions stay disabled; local Resume can report it.
     unavailable_repo_root: str | None = None
+    # Used only before the gatherer publishes the resolved TTLs.
+    cache_aliases: SkipJsonSchema[Annotated[dict[str, str], Field(exclude=True)]] = field(
+        default_factory=dict, repr=False, compare=False
+    )
 
 
 def _github_slug_of(cfg: Config) -> str | None:
@@ -517,6 +524,7 @@ def _gather_rows(
     parent_heads: Mapping[str, ParentHead] | None = None,
 ) -> list[RepoGroup]:
     from jailbee.apps import resolve_apps
+    from jailbee.litellm_render import cache_aliases
     from jailbee.remote_ssh.mount_policy import grantable_kinds
 
     groups: list[RepoGroup] = []
@@ -586,7 +594,8 @@ def _gather_rows(
             if c.agent_runner is None:  # no label of its own: the repo default applies
                 c.agent_runner = _agent_label(cfg, applied)
                 c.agent_source = orch_view.default_runner_source if applied else "legacy"
-        litellm_config = cfg.litellm_view().config
+        litellm_view = cfg.litellm_view()
+        litellm_config = litellm_view.config
         groups.append(
             RepoGroup(
                 cfg.container_prefix,
@@ -626,6 +635,7 @@ def _gather_rows(
                 default_runner=runner.describe() if runner else None,
                 default_runner_source=orch_view.default_runner_source,
                 agent_label=_agent_label(cfg, runner),
+                cache_aliases=cache_aliases(gcfg.litellm, litellm_view),
                 runner_profiles=tuple(sorted(litellm_config.effective_profiles()))
                 if litellm_config.enabled
                 else (),

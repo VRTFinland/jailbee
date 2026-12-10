@@ -272,7 +272,7 @@ describe("TitleBar breadcrumbs", () => {
         expect(getByRole(document.body, 'dialog', {name: 'Quick settings'})).toBeTruthy()
         expect(document.querySelector('[role="dialog"][aria-label="Live task"]')).toBeNull()
         expect(getByRole(document.body, 'heading', {name: 'Working'})).toBeTruthy()
-        expect(getByRole(document.body, 'button', {name: 'claude one · working'})).toBeTruthy()
+        expect(getByRole(document.body, 'button', {name: 'Claude session one · working'})).toBeTruthy()
     })
     it("opens a repository crumb listing every repository with the current one marked", async () => {
         const view = samples.front_page.view
@@ -331,9 +331,9 @@ describe("TitleBar breadcrumbs", () => {
         const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
         const row = view.repos[0]!.containers[0]!
         row.card!.sessions = [
-            {agent: 'claude', state: 'idle', activity_age_seconds: 7200, session_id: 'idle', latest_task: 'Earlier task'},
-            {agent: 'claude', state: 'busy', activity_age_seconds: 120, session_id: 'current', latest_task: 'Current task'},
-            {agent: 'claude', state: 'waiting', activity_age_seconds: 600, session_id: null, latest_task: 'Unaddressable'},
+            {agent: 'claude', state: 'idle', activity_age_seconds: 7200, session_id: 'idle', title: 'Earlier task'},
+            {agent: 'claude', state: 'busy', activity_age_seconds: 120, session_id: 'current', title: 'Current task'},
+            {agent: 'claude', state: 'waiting', activity_age_seconds: 600, session_id: null, title: 'Unaddressable'},
         ]
         const router = createRouter({history: createMemoryHistory(), routes: [
             {path: '/', name: 'front', component: {template: '<div />'}},

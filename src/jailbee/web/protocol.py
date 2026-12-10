@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from jailbee.dashboard.format import MountLevel
 from jailbee.state_service.drafts import MAX_KEY_CHARS
 from jailbee.state_service.protocol import UserNotification
+from jailbee.web.container_sessions import NewSessionOptions
 
 # 12 adds per-surface card defaults, seen fields, and session context usage.
 # 13 adds per-interval fresh token deltas.
@@ -121,7 +122,8 @@ from jailbee.state_service.protocol import UserNotification
 # 68 (#248) adds runner selection to the live session restart request.
 # 69 (#249) adds the inline Outbox publish confirmation, draftability and Sent
 #    keys/labels; a question carrying a publish confirmation omits its text.
-PROTOCOL_VERSION = 69
+# 70 (#250) carries canonical session names and New session options.
+PROTOCOL_VERSION = 70
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -698,6 +700,7 @@ class CardSession(BaseModel):
     state_age_seconds: float | None = None
     session_id: str | None = None
     latest_task: str | None = None
+    title: str | None = None
     context_tokens: int | None = None
     context_window: int | None = None
     context_level: Literal["ok", "warn", "high"] | None = None
@@ -874,6 +877,7 @@ class ContainerRow(BaseModel):
     agent_recent_idle: str | None = None
     """Age of an emphasized idle session, even if another session is more urgent."""
     state: str
+    new_session: NewSessionOptions | None = None
     actions_key: str = ""
     """Opaque fingerprint of shared-action policy inputs, not an authorization token."""
     phase: str | None
@@ -905,6 +909,7 @@ class SessionView(BaseModel):
     session_id: str
     agent: str
     title: str
+    title_is_fallback: bool = False
     last_activity: datetime | None
     models: list[str]
     live: bool = False
@@ -1093,6 +1098,7 @@ class TranscriptView(BaseModel):
     session_id: str
     agent: str
     title: str
+    title_is_fallback: bool = False
     last_activity: datetime | None
     models: list[str]
     entries: list[RenderedEntry]

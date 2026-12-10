@@ -4,6 +4,7 @@ import {createMemoryHistory, createRouter} from 'vue-router'
 import {getByRole, getAllByRole} from '@testing-library/dom'
 import userEvent from '@testing-library/user-event'
 import BreadcrumbPopup from './BreadcrumbPopup.vue'
+import {ICON_PATHS} from './ui/material-symbols/paths'
 import samples from '../test-data/protocol-samples.json'
 import type {ActionMenuEntry, FrontPageView, MenuSection} from '../protocol'
 import {Dashboard, DASHBOARD} from '../dashboard'
@@ -14,7 +15,7 @@ const wrappers: ReturnType<typeof mount>[] = []
 afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()); vi.unstubAllGlobals() })
 const view = samples.front_pages.agent_sessions as FrontPageView
 const repo = view.repos[0]!
-const row = repo.containers[0]!
+const row = {...repo.containers[0]!, new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}}
 const own: ActionMenuEntry[] = [{id: 'own', label: 'Own action', section: '', danger: false}]
 
 async function popup(level: 'global' | 'repository' | 'container' | 'session', at = '/') {
@@ -48,16 +49,19 @@ describe('breadcrumb sibling switcher', () => {
         expect(getByRole(dialog, 'button', {name: 'New session (claude)'})).toBeTruthy()
         expect(getByRole(dialog, 'button', {name: 'New session with claude-jb'})).toBeTruthy()
     })
-    it('explains unavailable startup options without hiding the session menu', async () => {
-        vi.stubGlobal('fetch', vi.fn(async () => new Response(null, {status: 503})))
-        const {dialog} = await popup('session')
-        await flushPromises()
-        expect(getByRole(dialog, 'status').textContent).toBe('Could not load new session options.')
-        expect(getByRole(dialog, 'button', {name: 'Own action'})).toBeTruthy()
+    it('shows icons immediately and retains options on row refresh', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+        const {dialog, wrapper} = await popup('session')
+        for (const name of ['New session (claude)', 'New session with claude-jb']) {
+            expect(getByRole(dialog, 'button', {name}).querySelector('svg path')?.getAttribute('d')).toBe(ICON_PATHS.add)
+        }
+        await wrapper.setProps({row: {...row, new_session: {...row.new_session, agents: ['codex']}}})
+        expect(getByRole(dialog, 'button', {name: 'New session (claude)'})).toBeTruthy()
+        expect(getByRole(dialog, 'button', {name: 'New session with codex'})).toBeTruthy()
     })
     it('starts another agent and navigates to its new session', async () => {
         let reads = 0
-        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({container: row.name, repo: repo.prefix, sessions: ++reads >= 3 ? [{agent: 'claude', session_id: 'new-id', live: true}] : [], new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}}), {status: 200})))
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({container: row.name, repo: repo.prefix, sessions: ++reads >= 2 ? [{agent: 'claude', session_id: 'new-id', live: true}] : [], new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}}), {status: 200})))
         const {dialog, user, dashboard, router} = await popup('session')
         const start = vi.spyOn(dashboard, 'openAgentSession').mockResolvedValue({entryId: 7})
         await flushPromises()
@@ -430,7 +434,7 @@ describe('breadcrumb sibling switcher', () => {
         const {wrapper, dialog} = await popup('session')
         const title = 'A very long session title that must wrap across several lines without making the popup grow forever'
         const liveRow = structuredClone(row)
-        liveRow.card!.sessions[0]!.latest_task = title
+        liveRow.card!.sessions[0]!.title = title
         liveRow.card!.sessions[0]!.session_id = 'live'
         await wrapper.setProps({row: liveRow, session: {agent: 'claude', id: 'historical', title}})
         const titles = dialog.querySelectorAll('.ui-session-title')

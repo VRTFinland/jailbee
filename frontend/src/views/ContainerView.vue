@@ -157,7 +157,7 @@ function when(iso: string): string {
 }
 
 function sessionLinkLabel(session: ContainerSession): string {
-    return [session.title || "Untitled session", sessionStatus(session)?.label, session.agent,
+    return [session.title, sessionStatus(session)?.label, session.agent,
         session.last_activity ? when(session.last_activity) : null, session.models.join(", ")]
         .filter(Boolean).join(" ")
 }
@@ -281,10 +281,10 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
                 <ListRow v-for="s in sessions" :key="`${s.agent}/${s.session_id}`"
                     class="session" :data-live="s.live" :link-label="sessionLinkLabel(s)" one-line
                     :to="{name: 'session', params: {prefix: live.repo, agent: s.agent, sessionId: s.session_id}}">
-                    <template #title><span class="title" :title="s.title || 'Untitled session'">{{ s.title || "Untitled session" }}</span></template>
+                    <template #title><span class="title" :class="{fallback: s.title_is_fallback}" :title="s.title">{{ s.title }}</span></template>
                     <template #trailing v-if="sessionStatus(s) || canResume(s)">
                         <StatusChip v-if="sessionStatus(s)" v-bind="sessionStatus(s)!" />
-                        <IconButton v-if="canResume(s)" icon="history" :label="`Resume ${s.title || 'Untitled session'}`" :disabled="starting" @click="resumeSession(s)" />
+                        <IconButton v-if="canResume(s)" icon="history" :label="`Resume ${s.title}`" :disabled="starting" @click="resumeSession(s)" />
                     </template>
                     <template #secondary>
                         <span class="meta">
@@ -308,6 +308,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
 </template>
 
 <style scoped>
+.title.fallback { color: var(--md-on-surface-variant); }
 .page {
     max-width: 48rem;
     margin: 0 auto;

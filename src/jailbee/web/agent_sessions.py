@@ -91,13 +91,24 @@ def effective_agent(group: RepoGroup, c: ContainerInfo) -> str | None:
 def new_session_options(ctx: WebContext, name: str) -> NewSessionOptions | None:
     """The New session control for the container; None where it would be refused."""
     found = _target(ctx, name)
-    if found is None:
+    return row_session_options(ctx, *found) if found else None
+
+
+def row_session_options(
+    ctx: WebContext, group: RepoGroup, c: ContainerInfo
+) -> NewSessionOptions | None:
+    """Project options from the same container snapshot used to build the row."""
+    if (
+        c.state != "Running"
+        or group.repo_root is None
+        or not ctx.scope.allows(group.prefix)
+        or group.prefix in ctx.deps.action_policy.excluded_repos
+    ):
         return None
     try:
-        _check(ctx, open_argv(name, None, None))
+        _check(ctx, open_argv(c.name, None, None))
     except RouteError:
         return None
-    group, c = found
     effective = effective_agent(group, c)
     # The snapshot names LiteLLM's profiles only where LiteLLM is enabled.
     offered = runner_agents(bool(group.runner_profiles))

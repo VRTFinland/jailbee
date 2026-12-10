@@ -12,7 +12,6 @@ export const SESSION_WAIT_MS = 90_000
 
 /** Session menu I/O may be supplied by a parent, e.g. for an interactive preview. */
 export const SESSION_MENU_IO: InjectionKey<{
-    options(name: string): Promise<ContainerSessionList['new_session']>
     start(agent: string | null): void
 }> = Symbol('session-menu-io')
 

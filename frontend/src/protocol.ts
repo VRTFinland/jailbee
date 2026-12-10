@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 69
+export const PROTOCOL_VERSION = 70
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -248,7 +248,7 @@ export interface CardExceptions {
 
 export interface ContainerCardData {
     history?: HistorySample[]
-    sessions: {agent: string; state: string; activity_age_seconds: number | null; state_age_seconds?: number | null; session_id?: string | null; latest_task?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null; recent_idle?: boolean; cache_state?: CacheState | null; cache_age_seconds?: number | null; model?: string | null}[]
+    sessions: {agent: string; state: string; activity_age_seconds: number | null; state_age_seconds?: number | null; session_id?: string | null; latest_task?: string | null; title?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null; recent_idle?: boolean; cache_state?: CacheState | null; cache_age_seconds?: number | null; model?: string | null}[]
     context?: CardContext | null
     fresh_tokens?: number | null
     cache_read_tokens?: number | null
@@ -263,6 +263,7 @@ export interface ContainerCardData {
 }
 
 export interface ContainerRow {
+    new_session?: NewSessionOptions | null
     name: string
     short_name: string
     agent: string | null
@@ -413,6 +414,7 @@ export interface SessionSummary {
     session_id: string
     agent: string
     title: string
+    title_is_fallback?: boolean
     last_activity: string | null
     models: string[]
     /** The container the session was seen in; null when unattributed. */
@@ -429,6 +431,7 @@ export interface ContainerSession {
     agent: string
     live: boolean
     title: string
+    title_is_fallback?: boolean
     last_activity: string | null
     models: string[]
 }
@@ -588,6 +591,7 @@ export interface TranscriptView {
     session_id: string
     agent: string
     title: string
+    title_is_fallback?: boolean
     last_activity: string | null
     models: string[]
     entries: RenderedEntry[]

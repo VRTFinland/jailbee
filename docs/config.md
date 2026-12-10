@@ -3157,8 +3157,10 @@ lost). The model id is the session's latest real (non-synthetic) reply.
 
 A Claude session's transcript comes first: the TTL its latest cache-writing turn
 recorded (1 hour wins over 5 minutes within a turn) is used, so a 1-hour session
-stays warm for the hour. The rows below are the fallback for a session whose
-transcript records no cache write (older Claude Code, a fresh session, other agents).
+stays warm for the hour. Without a recorded TTL, the dashboards resolve a known
+LiteLLM runner or route alias to its configured model and match the rows below
+against that model id without the provider prefix. An unrecognised alias is
+matched as written.
 
 ```yaml
 dashboard:

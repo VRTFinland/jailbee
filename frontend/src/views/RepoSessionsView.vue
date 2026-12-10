@@ -35,7 +35,7 @@ function when(iso: string): string {
 }
 
 function sessionLinkLabel(session: SessionSummary): string {
-    return [session.title || "Untitled session", sessionStatus(session)?.label, session.agent,
+    return [session.title, sessionStatus(session)?.label, session.agent,
         session.container ?? "unattributed", session.last_activity ? when(session.last_activity) : null,
         session.models.join(", ")]
         .filter(Boolean).join(" ")
@@ -82,9 +82,9 @@ watch(prefix, async (selected, _previous, onCleanup) => {
             <p v-else-if="sessions.length === 0" class="muted">No sessions.</p>
             <ul v-else class="sessions">
                 <ListRow v-for="s in filteredSessions" :key="`${s.agent}/${s.session_id}`" class="session" one-line
-                    :link-label="sessionLinkLabel(s)" :title="s.title || 'Untitled session'"
+                    :link-label="sessionLinkLabel(s)" :title="s.title"
                     :to="{name: 'session', params: {prefix, agent: s.agent, sessionId: s.session_id}}">
-                    <template #title><span class="title" :title="s.title || 'Untitled session'">{{ s.title || 'Untitled session' }}</span></template>
+                    <template #title><span class="title" :class="{fallback: s.title_is_fallback}" :title="s.title">{{ s.title }}</span></template>
                     <template #trailing v-if="sessionStatus(s)"><StatusChip v-bind="sessionStatus(s)!" /></template>
                     <template #secondary>
                         <span class="meta">
@@ -102,6 +102,7 @@ watch(prefix, async (selected, _previous, onCleanup) => {
 </template>
 
 <style scoped>
+.title.fallback { color: var(--md-on-surface-variant); }
 .page {
     max-width: 48rem;
     margin: 0 auto;

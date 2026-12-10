@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import PrivateAttr
-from sqlalchemy import Boolean, Column, DateTime, Dialect, Integer, TypeDecorator, event
+from sqlalchemy import Boolean, Column, DateTime, Dialect, Integer, TypeDecorator, event, text
 from sqlalchemy.engine import Connection
 from sqlmodel import Field, SQLModel
 
@@ -693,6 +693,9 @@ class SessionInfoRow(SQLModel, table=True):
     format: int
     session_id: str
     title: str
+    title_is_fallback: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("0"))
+    )
     started: datetime | None = Field(default=None, sa_column=Column(_UTCDateTime, nullable=True))
     last_activity: datetime | None = Field(
         default=None, sa_column=Column(_UTCDateTime, nullable=True)

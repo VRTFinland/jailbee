@@ -22,9 +22,12 @@ before editing `## Unreleased`.
   for the container name on phones.
 - `make test-loaded` runs suites under local CPU contention; `make web-e2e-gallery` runs gallery comparisons in bounded serial batches ([#245](https://github.com/VRTFinland/jailbee/issues/245)).
 - The web session strip shows account quota, cache idle minutes and agent activity
-  in place of the title-bar status pill. The session breadcrumb can start and
-  open another session, desktop command questions can maximize, and two-space
-  Markdown list nesting renders correctly
+  in place of the title-bar status pill. The quota figures open the account
+  breakdown, including when the model label is hidden; the model label shows
+  runner details. The context tooltip opens near the pointer. The session
+  breadcrumb shows permitted New session choices on first open and opens the
+  new session after creation. Desktop command questions can maximize, and
+  two-space Markdown list nesting renders correctly
   ([#243](https://github.com/VRTFinland/jailbee/issues/243)).
 
 - Dashboard actions distinguish running from waiting for an answer, and can be
@@ -340,9 +343,10 @@ before editing `## Unreleased`.
   on the session pill, with the exact age and the session's model in its
   tooltip and the side panel. A Claude session's TTL comes from its transcript
   (its latest cache-writing turn; 1 hour wins over 5 minutes), so a 1-hour
-  session stays warm for the hour; otherwise the TTL per model is set with
-  `dashboard.prompt_cache_ttl` in `global.yaml` (`{match, minutes}` rows, first
-  match wins; built-in `claude-*` 5 min, `gpt-*` and `o[0-9]*` 30 min, else 5),
+  session stays warm for the hour; otherwise known LiteLLM aliases use their
+  routed model's TTL. Model rules come from `dashboard.prompt_cache_ttl` in
+  `global.yaml` (`{match, minutes}` rows, first match wins; built-in `claude-*`
+  5 min, `gpt-*` and `o[0-9]*` 30 min, else 5),
   read when the state service starts
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - A `cache_cooling` notification type, off by default and toggled with the other
@@ -674,8 +678,11 @@ before editing `## Unreleased`.
   The container view uses the same rows, a labelled search field, tonal history
   paging buttons and vector live-session chips while preserving session ordering,
   search, pagination and orchestration links. Container and repository session titles
-  stay on one line with ellipsis and full-name tooltips. Their session lists
-  default to live sessions, with a per-visit switch to all sessions; the default
+  stay on one line with ellipsis and full-name tooltips. Both dashboards prefer
+  the user's custom title, then the agent's AI title, the first typed prompt or
+  the agent/profile label. The web reader shows a placeholder while loading.
+  Session lists default to live sessions, with a per-visit switch to all
+  sessions; the default
   can be changed in Settings, and a list never opens a session on its own. Live status is included in session link
   names, filter labels stay stable, and newly started sessions without a transcript
   appear before recorded sessions.

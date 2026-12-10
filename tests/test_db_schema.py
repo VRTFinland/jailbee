@@ -1566,7 +1566,7 @@ def test_v40_database_gains_pid_start_and_keeps_its_jobs() -> None:
 
 
 def test_v43_database_gains_display_modes_and_keeps_preferences() -> None:
-    from jailbee.db import _ensure_schema
+    from jailbee.db import CURRENT_SCHEMA_VERSION, _ensure_schema
     from jailbee.db.models import SchemaMeta
     from jailbee.db.view_prefs import load_view_state
 
@@ -1585,4 +1585,43 @@ def test_v43_database_gains_display_modes_and_keeps_preferences() -> None:
     assert state.columns == ("name",)
     assert state.display_modes == ()
     with Session(engine) as session:
-        assert session.get(SchemaMeta, 1).version == 44
+        assert session.get(SchemaMeta, 1).version == CURRENT_SCHEMA_VERSION
+
+
+@pytest.mark.parametrize("version", [44, None], ids=["upgraded", "fresh"])
+def test_session_info_fallback_column_defaults_for_older_writers(version: int | None) -> None:
+    from jailbee.db import CURRENT_SCHEMA_VERSION, _ensure_schema
+    from jailbee.db.models import SchemaMeta
+
+    engine = create_engine("sqlite:///:memory:")
+    insert = """
+        INSERT INTO session_info_cache (path, size, mtime_ns, format, session_id, title, models)
+        VALUES (?, 42, 123, 3, 'session', 'Old title', '[]')
+    """
+    if version is not None:
+        SQLModel.metadata.create_all(engine)
+        with engine.begin() as conn:
+            conn.exec_driver_sql("ALTER TABLE session_info_cache DROP COLUMN title_is_fallback")
+            conn.exec_driver_sql(insert, ("/before.jsonl",))
+        with Session(engine) as session:
+            session.add(SchemaMeta(id=1, version=version))
+            session.commit()
+
+    _ensure_schema(engine)
+    with engine.begin() as conn:
+        cols = {
+            row[1]: row for row in conn.exec_driver_sql("PRAGMA table_info(session_info_cache)")
+        }
+        assert "title_is_fallback" in cols
+        assert cols["title_is_fallback"][2:5] == ("BOOLEAN", 1, "0")
+        conn.exec_driver_sql(insert, ("/after.jsonl",))
+        rows = list(
+            conn.exec_driver_sql(
+                "SELECT path, title, title_is_fallback FROM session_info_cache ORDER BY path"
+            )
+        )
+        assert rows == [("/after.jsonl", "Old title", 0)] + (
+            [("/before.jsonl", "Old title", 0)] if version is not None else []
+        )
+    with Session(engine) as session:
+        assert session.get(SchemaMeta, 1).version == CURRENT_SCHEMA_VERSION

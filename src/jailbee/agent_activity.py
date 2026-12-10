@@ -34,16 +34,24 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+_TITLE_REFRESH_SECONDS = 30.0
+
 
 class ActivityReader:
     """Finds and reads live sessions' transcripts. Not thread-safe: one tick at a time."""
 
-    def __init__(self, *, clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self,
+        *,
+        clock: Callable[[], float] = time.time,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._clock = clock
+        self._monotonic = monotonic
         self._paths: dict[tuple[str, str], ActivityPaths] = {}
         self._seen: set[tuple[str, str]] = set()
         self._tokens: dict[tuple[str, str], TokenReader] = {}
-        self._titles: dict[tuple[str, str], tuple[Path, int, int, str]] = {}
+        self._titles: dict[tuple[str, str], tuple[Path, int, int, str, bool, float]] = {}
 
     @property
     def cached(self) -> int:
@@ -138,23 +146,31 @@ class ActivityReader:
                 ),
             )
         if activity is not None:
-            from jailbee.transcripts.base import get_source
+            from jailbee.transcripts.base import get_source, session_display_title
 
             title_entry = self._titles.get(key)
             if title_entry is not None and title_entry[0] != paths.transcript:
                 title_entry = None
-            if title_entry is None or not title_entry[3]:
-                try:
-                    stat = paths.transcript.stat()
-                    stamp = (paths.transcript, stat.st_size, stat.st_mtime_ns)
-                    if title_entry is None or title_entry[:3] != stamp:
-                        info = get_source(session.agent).session_info(key[1], paths.transcript)
-                        title_entry = (*stamp, info.title if info else "")
-                        self._titles[key] = title_entry
-                except Exception:
-                    log.debug("reading %s session title failed", session.agent, exc_info=True)
+            try:
+                stat = paths.transcript.stat()
+                stamp = (paths.transcript, stat.st_size, stat.st_mtime_ns)
+                now = self._monotonic()
+                if title_entry is None or (title_entry[:3] != stamp and now >= title_entry[5]):
+                    info = get_source(session.agent).session_info(key[1], paths.transcript)
+                    title_entry = (
+                        *stamp,
+                        info.title if info else "",
+                        info.title_is_fallback if info else True,
+                        now + _TITLE_REFRESH_SECONDS,
+                    )
+                    self._titles[key] = title_entry
+            except Exception:
+                log.debug("reading %s session title failed", session.agent, exc_info=True)
             if title_entry is not None:
-                activity = replace(activity, session_title=title_entry[3])
+                title = session_display_title(
+                    session.agent, session.profile, title_entry[3], fallback=title_entry[4]
+                )
+                activity = replace(activity, session_title=title)
         return activity
 
 

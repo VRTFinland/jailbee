@@ -31,12 +31,11 @@ mount-mode container has no branch label and lists only recorded sessions, and
 a session started after the branch was renamed inside its container names the
 new branch and stays unattributed unless it was recorded.
 
-Session titles use the first typed prompt, skipping agent wrapper records,
-local command output, caveats and injected context. A session with only slash
-commands uses its first command (for example, `/model`) instead of raw markup.
-Once a command fallback is available, title lookup stops after 32 candidate user
-records rather than parsing a command-only transcript to the end, and it never
-reads past a transcript's first 4 MiB. Task
+The title prefers a custom name set with `/rename`, then the agent's AI title,
+then the first typed prompt. A command-only session without an explicit title
+uses the agent or profile label. Prompt lookup skips wrapper records, local
+command output, caveats and injected context, and is bounded to 32 candidate
+user records after encountering a command and the first 4 MiB of the transcript. Task
 notifications, `!`-mode input/output and prompt hooks are agent metadata too.
 A leading wrapper followed by typed text is split in the transcript: the wrapper
 is shown as metadata, and only the typed text is shown as the prompt. Unknown
@@ -59,6 +58,10 @@ upgraded server rereads only transcripts that changed. A listing loads only
 the stored rows of the project directories it lists. The server also reads
 every visible repository's sessions in the background when it starts, after
 dropping the stored rows of deleted transcripts; no request waits for it.
+The fallback agent or profile label, such as **Claude session** or **Codex
+session**, is shared by both dashboards. The web reader shows **Loading…**
+while fetching the transcript and reserves a breadcrumb slot while resolving
+the container.
 
 Compact Markdown list indentation, including three spaces under ordered items, renders as nested items; fenced code stays verbatim.
 Transcript HTTP(S) Markdown links and bare `http://` / `https://` URLs open in a new tab.
@@ -93,8 +96,9 @@ fresh. Both restart actions keep the same pane. A fresh restart opens the new
 transcript; resuming stays in the same conversation. The container menu offers
 both restart actions under **Agent**. The
 breadcrumb also offers **New session** with the container’s default agent and
-**New session with** entries for its other agents. A successful start opens the
-new session; a refusal is shown without leaving the current one.
+**New session with** entries for its other agents. These are ready on first open
+and omitted when policy forbids starting a session. A successful start opens
+the new session; a refusal is shown without leaving the current one.
 Titles in these menus and More sessions wrap to at most two lines with an
 ellipsis and retain their complete text in a tooltip.
 
@@ -1573,13 +1577,14 @@ are the accounts used by its containers. Labels use the email local part, adding
 the domain and organisation prefix only to disambiguate within an agent; truncated
 labels retain the full identifier in a tooltip. Missing or expired windows remain
 unknown. Select an account to open Accounts, whose detailed quota rows are unchanged. In the transcript reader,
-the bar shows context usage beside the underlined runner label. Hover, focus
-or tap the runner label (for example **claude · opus**)
-to see cached quota immediately while an updating spinner marks its on-demand
-refresh. Errors keep cached values and stop the spinner. Escape, an outside tap
-or leaving the runner and tooltip closes it. The tooltip lists all accounts too,
-with the session container's native/proxy account first and highlighted. Values
-belong to accounts, not to the displayed model.
+the bar shows context usage beside the quota figures and underlined runner
+label. Hover or focus the context figure for context, activity and cache details;
+the tooltip opens near the pointer when hovering. Hover, focus or tap the quota
+figures to see the account breakdown, including reset times, even when the runner
+label is hidden. Cached values show immediately while a spinner marks the
+on-demand refresh. Errors keep cached values and stop the spinner. The session
+container's native or proxy account comes first and is highlighted. The runner
+label's own tooltip shows the agent, profile and full model id when known.
 In the transcript reader, the session breadcrumb lists sessions in the current container.
 Select a row to open its transcript. **More sessions** lists every live session, grouped waiting,
 working and idle, highlights the current session and counts waiting sessions.

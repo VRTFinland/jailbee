@@ -14,7 +14,7 @@ knows the thresholds.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from fnmatch import fnmatchcase
@@ -91,7 +91,9 @@ def session_cache(mark: SessionMark, now: datetime) -> CacheReading | None:
     return cache_reading(mark.last_event_at, mark.cache_ttl_seconds, now)
 
 
-def annotate_cache_ttl(groups: Iterable[RepoGroup], rules: Sequence[TtlRule]) -> None:
+def annotate_cache_ttl(
+    groups: Iterable[RepoGroup], rules: Sequence[TtlRule], aliases: Mapping[str, str] | None = None
+) -> None:
     """Set every live session's `cache_ttl_seconds`.
 
     The TTL its transcript recorded wins; without one, its model and `rules`.
@@ -105,7 +107,12 @@ def annotate_cache_ttl(groups: Iterable[RepoGroup], rules: Sequence[TtlRule]) ->
                         replace(
                             mark,
                             cache_ttl_seconds=mark.cache_write_ttl_seconds
-                            or ttl_seconds(mark.model, rules),
+                            or ttl_seconds(
+                                aliases[mark.model].rsplit("/", 1)[-1]
+                                if aliases and mark.model is not None and mark.model in aliases
+                                else mark.model,
+                                rules,
+                            ),
                         )
                         for mark in summary.sessions
                     ),

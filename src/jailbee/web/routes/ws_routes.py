@@ -25,6 +25,7 @@ from jailbee.web.agent_sessions import (
     close_agent_session,
     open_agent_session,
     restart_agent_session,
+    row_session_options,
 )
 from jailbee.web.auth import SessionInfo, token_hash
 from jailbee.web.context import WebContext
@@ -372,7 +373,13 @@ async def _push(
             view_state = ctx.view_state
             last_view_revision = ctx.view_settings_revision
             page = FrontPage(
-                view=front_page_view(snapshot, ctx.scope, ctx.deps.clock(), view_state)
+                view=front_page_view(
+                    snapshot,
+                    ctx.scope,
+                    ctx.deps.clock(),
+                    view_state,
+                    session_options=lambda group, row: row_session_options(ctx, group, row),
+                )
             )
             if page != last_view:
                 last_view = page

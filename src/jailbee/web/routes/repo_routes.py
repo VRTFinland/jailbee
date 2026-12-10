@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
 from jailbee.agent_input import Outcome, sanitize_text
+from jailbee.transcripts.base import session_display_title
 from jailbee.transcripts.claude import read_image
 from jailbee.web import auth_admin, chat, uploads
 from jailbee.web.container_sessions import (
@@ -39,6 +40,9 @@ from jailbee.web.transcript_render import (
     prompt_refs,
     render_entries,
 )
+
+if TYPE_CHECKING:
+    from jailbee.state_service.protocol import Snapshot
 
 router = APIRouter()
 
@@ -110,7 +114,8 @@ async def repo_sessions(prefix: str, ctx: Context, _auth: RequireSession) -> Ses
             SessionView(
                 session_id=sid,
                 agent=agent,
-                title="",
+                title=_session_label(snapshot, prefix, agent, sid),
+                title_is_fallback=True,
                 last_activity=None,
                 models=[],
                 container=owner,
@@ -123,7 +128,13 @@ async def repo_sessions(prefix: str, ctx: Context, _auth: RequireSession) -> Ses
             SessionView(
                 session_id=r.session_id,
                 agent=r.agent,
-                title=r.title,
+                title=session_display_title(
+                    r.agent,
+                    live_session_profile(snapshot, prefix, r.agent, r.session_id),
+                    r.title,
+                    fallback=r.title_is_fallback,
+                ),
+                title_is_fallback=r.title_is_fallback,
                 last_activity=r.last_activity,
                 models=list(r.models),
                 container=live.get(
@@ -166,15 +177,20 @@ async def _transcript_view(
         if found is None:
             return None
         start, stop = page_bounds(found.entries, page.before, page.limit, page.until)
+        snapshot = ctx.hub.latest()
+        profile = live_session_profile(
+            snapshot, prefix, found.agent, parent_session or found.info.session_id
+        )
         return TranscriptView(
             session_id=found.info.session_id,
             agent=found.agent,
-            title=found.info.title,
+            title=session_display_title(
+                found.agent, profile, found.info.title, fallback=found.info.title_is_fallback
+            ),
+            title_is_fallback=found.info.title_is_fallback,
             last_activity=found.info.last_activity,
             models=list(found.info.models),
-            profile=live_session_profile(
-                ctx.hub.latest(), prefix, found.agent, parent_session or found.info.session_id
-            ),
+            profile=profile,
             entries=render_entries(
                 found.entries,
                 ctx.render_cache,
@@ -215,12 +231,18 @@ async def _live_here(ctx: Context, prefix: str, agent: str, session_id: str) -> 
     return (agent, session_id) in live_session_containers(await ctx.snapshot(), prefix)
 
 
+def _session_label(snapshot: Snapshot | None, prefix: str, agent: str, session_id: str) -> str:
+    profile = live_session_profile(snapshot, prefix, agent, session_id)
+    return session_display_title(agent, profile)
+
+
 def _awaiting_transcript(ctx: Context, prefix: str, agent: str, session_id: str) -> TranscriptView:
     """The empty view of a live session whose agent has not written anything yet."""
     return TranscriptView(
         session_id=session_id,
         agent=agent,
-        title="",
+        title=_session_label(ctx.hub.latest(), prefix, agent, session_id),
+        title_is_fallback=True,
         last_activity=None,
         models=[],
         entries=[],
@@ -397,7 +419,8 @@ async def session_summary(
         return SessionView(
             session_id=session_id,
             agent=agent,
-            title="",
+            title=_session_label(ctx.hub.latest(), prefix, agent, session_id),
+            title_is_fallback=True,
             last_activity=None,
             models=[],
             container=live[(agent, session_id)],
@@ -409,7 +432,13 @@ async def session_summary(
     return SessionView(
         session_id=row.session_id,
         agent=row.agent,
-        title=row.title,
+        title=session_display_title(
+            row.agent,
+            live_session_profile(ctx.hub.latest(), prefix, agent, session_id),
+            row.title,
+            fallback=row.title_is_fallback,
+        ),
+        title_is_fallback=row.title_is_fallback,
         last_activity=row.last_activity,
         models=list(row.models),
         container=live_session_containers(ctx.hub.latest(), prefix).get(

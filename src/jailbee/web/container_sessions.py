@@ -44,6 +44,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict
 
 from jailbee.state_service.session_log import attribution, recorded_keys, recorded_sessions
+from jailbee.transcripts.base import session_display_title
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
@@ -63,6 +64,7 @@ class ContainerSessionView(BaseModel):
     agent: str
     live: bool
     title: str
+    title_is_fallback: bool = False
     last_activity: datetime | None
     models: list[str]
 
@@ -172,7 +174,12 @@ def live_session_profile(
 
 
 def _views(
-    repo_sessions: RepoSessions, prefix: str, keys: list[tuple[str, str]], live: bool
+    repo_sessions: RepoSessions,
+    prefix: str,
+    keys: list[tuple[str, str]],
+    live: bool,
+    *,
+    snapshot: Snapshot | None = None,
 ) -> list[ContainerSessionView]:
     rows = repo_sessions.rows(prefix, keys)
     views: list[ContainerSessionView] = []
@@ -183,7 +190,13 @@ def _views(
                 session_id=sid,
                 agent=agent,
                 live=live,
-                title=row.title if row else "",
+                title=session_display_title(
+                    agent,
+                    live_session_profile(snapshot, prefix, agent, sid),
+                    row.title if row else "",
+                    fallback=row.title_is_fallback if row else True,
+                ),
+                title_is_fallback=row.title_is_fallback if row else True,
                 last_activity=row.last_activity if row else None,
                 models=list(row.models) if row else [],
             )
@@ -203,7 +216,7 @@ def live_sessions(
     if found is None:
         return None
     group, c = found
-    views = _views(repo_sessions, group.prefix, _live_keys(c), live=True)
+    views = _views(repo_sessions, group.prefix, _live_keys(c), live=True, snapshot=snapshot)
     return ContainerSessionListView(container=c.name, repo=group.prefix, sessions=views)
 
 

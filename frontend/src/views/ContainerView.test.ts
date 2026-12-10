@@ -48,7 +48,7 @@ const historyList = {
             session_id: "s-past",
             agent: "claude",
             live: false,
-            title: "",
+            title: "Claude session",
             last_activity: null,
             models: [],
         },
@@ -185,7 +185,7 @@ describe("ContainerView", () => {
         expect(wrapper.text()).toContain("No live sessions")
         await wrapper.findAll("button").find(button => button.text() === "Show all sessions")!.trigger("click")
         await flushPromises()
-        expect(wrapper.text()).toContain("Untitled session")
+        expect(wrapper.text()).toContain("Claude session")
         wrapper.unmount()
     })
 
@@ -503,7 +503,7 @@ describe("ContainerView", () => {
         expect(rows).toHaveLength(2)
         expect(rows[0].text()).toContain("Fix the login bug")
         expect(rows[0].text().includes("live")).toBe(true)
-        expect(rows[1].text()).toContain("Untitled session")
+        expect(rows[1].text()).toContain("Claude session")
         expect(rows[1].text().includes("live")).toBe(false)
     })
 
@@ -565,7 +565,7 @@ describe("ContainerView", () => {
         const rows = wrapper.findAll("li.session")
         expect(rows).toHaveLength(2)
         expect(rows[0].text().includes("live")).toBe(true)
-        expect(rows[1].text()).toContain("Untitled session")
+        expect(rows[1].text()).toContain("Claude session")
     })
 })
 

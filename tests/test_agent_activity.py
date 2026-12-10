@@ -107,6 +107,15 @@ def test_gathered_activity_carries_first_typed_session_title(
     assert summary.sessions[0].title == "Review the deployment plan"
 
 
+def test_live_session_without_a_prompt_uses_its_recorded_profile(
+    adapter: _Adapter, tmp_path: Path
+) -> None:
+    (tmp_path / "t.jsonl").write_text("{}\n")
+    lookup = aa.ActivityReader().lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    activity = lookup("c", replace(_session(), profile="codex"), 1010)
+    assert activity is not None and activity.session_title == "Codex session"
+
+
 def test_title_read_failure_does_not_hide_activity(
     adapter: _Adapter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -125,7 +134,7 @@ def test_title_read_failure_does_not_hide_activity(
     assert result.last_tool == "Bash  ls"
 
 
-def test_known_title_is_not_read_again_when_transcript_grows(
+def test_growing_transcript_title_reads_are_rate_limited(
     adapter: _Adapter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from types import SimpleNamespace
@@ -139,17 +148,51 @@ def test_known_title_is_not_read_again_when_transcript_grows(
     class Source:
         def session_info(self, session_id: str, path: Path) -> Any:
             calls.append(path)
-            return SimpleNamespace(title="Review deployment")
+            return SimpleNamespace(title="Review deployment", title_is_fallback=False)
 
     monkeypatch.setattr(transcripts, "get_source", lambda agent: Source())
-    lookup = aa.ActivityReader().lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    now = [0.0]
+    reader = aa.ActivityReader(monotonic=lambda: now[0])
+    lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    first = lookup("c", _session(), 1)
+    assert first is not None and first.session_title == "Review deployment"
+    for seconds in (1, 10, 29):
+        now[0] = seconds
+        with transcript.open("a") as stream:
+            stream.write("{}\n")
+        updated = lookup("c", _session(), 1)
+        assert updated is not None and updated.session_title == "Review deployment"
+    assert calls == [transcript]
+    now[0] = 30
+    lookup("c", _session(), 1)
+    assert calls == [transcript, transcript]
+
+
+def test_custom_title_appended_after_fallback(adapter: _Adapter, tmp_path: Path) -> None:
+    import json
+
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text(
+        json.dumps(
+            {"type": "user", "uuid": "u1", "message": {"role": "user", "content": "Initial prompt"}}
+        )
+        + "\n"
+    )
+    now = [0.0]
+    reader = aa.ActivityReader(monotonic=lambda: now[0])
+    lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {})
     first = lookup("c", _session(), 1)
     with transcript.open("a") as stream:
-        stream.write("{}\n")
+        stream.write(
+            json.dumps(
+                {"type": "custom-title", "customTitle": "Renamed session", "sessionId": "sid-1"}
+            )
+            + "\n"
+        )
+    now[0] = 30
     second = lookup("c", _session(), 1)
-    assert first is not None and first.session_title == "Review deployment"
-    assert second is not None and second.session_title == "Review deployment"
-    assert calls == [transcript]
+    assert first is not None and first.session_title == "Initial prompt"
+    assert second is not None and second.session_title == "Renamed session"
 
 
 def test_known_title_survives_transcript_stat_failure(
@@ -164,7 +207,7 @@ def test_known_title_survives_transcript_stat_failure(
 
     class Source:
         def session_info(self, session_id: str, path: Path) -> Any:
-            return SimpleNamespace(title="Review deployment")
+            return SimpleNamespace(title="Review deployment", title_is_fallback=False)
 
     monkeypatch.setattr(transcripts, "get_source", lambda agent: Source())
     lookup = aa.ActivityReader().lookup_for({("c", "claude"): tmp_path}, lambda _: {})
