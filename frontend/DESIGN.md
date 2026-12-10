@@ -28,7 +28,6 @@ All live in `src/components/ui/`.
 |---|---|---|
 | A container list value | `ListCell` | Renders a named dashboard column from its server-formatted text and optional card data; unknown columns retain their text. Resource and context cells use `displayMode` (`number`, `bar` or default `both`) and a shared load track (amber ok, orange warn, red crit, solid ink in e-ink). Without a usable track, the number or unknown marker stays visible. State is icon-only; busy labels name a `Spinner`. Conflict text names the icon-only link. Diff additions use positive ink (green); deletions and conflicts use negative ink (red). Context uses the card’s server-provided warning levels and falls back to a compact token count without a known window. Signs, values and icons carry meaning without colour. The List cells gallery covers the variants. |
 | A compact busy indicator | `BusyPill` | Displays an action in progress with its label, using the same small monospace typography as adjacent card session pills. |
-| Command progress | `ActionLogDialog` | One fixed dialog for pending, running, asking and finished commands. Continue in background only closes it. A question replaces the output without replacing the dialog; only a question offers Cancel. Bulk rows select output for a target. The Command progress gallery shows these states. |
 | A collapsible tool summary | `Disclosure` | `label`, optional `detail` summary, `error`, `v-model:open`; bundled chevron, monospace summary and tonal surface. Labels share body typography with or without a summary. Container views use a collapsed Details summary (exceptions first, then uptime and tokens) and a separate Children disclosure, initially open when populated. |
 | A pasted transcript image | `TranscriptImage` | Lazy authenticated fetch, bounded thumbnail with a minimum touch target, and a scrollable original-pixel image in a `Dialog` preserving reader scroll. The Images gallery group covers every theme and profile; images are not recoloured or animated for e-ink. |
 | A transcript entry | `TranscriptEntry` | `kind` user/assistant/thinking/orphan/queued and `meta`; user prompts use primary-container, meta uses a quiet hairline. Queued human prompts carry a small "queued" label, reduced emphasis and a dashed border (full-contrast dashed outline in e-ink). Sanitised Markdown remains document content in its slot, not primitive internals. Selected question options own inline-code contrast, including linked paths: inherited text with an on-colour tint, or a thin outline in e-ink. Answer chips show only letters, not option HTML. The containing view owns outer entry spacing. |
@@ -149,6 +148,11 @@ opened from a gallery panel keeps that panel's look.
 
 ### Action feedback
 
+`ActionLogDialog` composes one fixed dialog for pending, running, asking and
+finished commands. Continue in background only closes it. A question replaces
+the output without replacing the dialog; only a question offers Cancel. Bulk
+rows select output for a target. The Command progress gallery shows these states.
+
 Confirmed merges reuse `BusyPill` on each source card and the existing action
 menu's running ring. Their label names the merge target and lasts through
 connection interruptions until the action finishes, fails or disappears from an
@@ -221,6 +225,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 |---|---|---|
 | Surfaces | `--md-surface`, `--md-surface-container*` (`-lowest`, `-low`, plain, `-high`, `-highest`) | Page and card backgrounds; tonal elevation instead of shadows. |
 | Content on surfaces | `--md-on-surface`, `--md-on-surface-variant` | Text and icons; variant for secondary text. |
+| Command progress output | `--md-command-output-*` | Background, text and HTTPS link colors for the progress output panel. |
 | Bottom panel | `--md-panel-bg` | Shared background of the session composer and answer panel, in light, dark and e-ink. |
 | Keycaps | `--md-keycap-shadow` | Bottom shadow of the global `kbd` keycap style; none in e-ink. |
 | Outlines | `--md-outline`, `--md-outline-variant` | Strong and quiet borders, dividers. |
