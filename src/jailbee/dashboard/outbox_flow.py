@@ -96,6 +96,7 @@ class _Plan:
     draftable: bool
     kinds: tuple[str, ...]
     draft_kinds: tuple[str, ...]
+    held_back: int
 
 
 class OutboxRunner(Protocol):
@@ -354,7 +355,12 @@ def _plan_lines(result: JobResult, pid: str, revision: str) -> _Plan | tuple[str
         if action.get("will_draft") in ("draft", "publish")
     )
     return _Plan(
-        tuple(lines), plan["foreign"] is True, plan.get("draftable") is True, kinds, draft_kinds
+        tuple(lines),
+        plan["foreign"] is True,
+        plan.get("draftable") is True,
+        kinds,
+        draft_kinds,
+        sum(action.get("will_draft") == "held_back" for action in plan["actions"]),
     )
 
 
@@ -546,6 +552,7 @@ class OutboxController:
         return replace(
             sent_state,
             tab=tab,
+            published_keys=frozenset(),
             containers=containers,
             expanded=frozenset(k for k in self.state.expanded if k in keys),
             marks=frozenset(marks),
@@ -1691,7 +1698,13 @@ class OutboxController:
                 if kind in kinds
             )
             confirmation = dob.PublishConfirmation(
-                "confirm", count, breakdown, draft_now, draft and not draft_now, answer
+                "confirm",
+                count,
+                breakdown,
+                draft_now,
+                draft and not draft_now,
+                answer,
+                held_back=sum(plan.held_back for _, plan in planned) if draft_now else 0,
             )
         self._set(
             replace(

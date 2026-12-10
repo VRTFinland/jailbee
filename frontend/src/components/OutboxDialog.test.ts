@@ -228,7 +228,7 @@ it('announces cursor movement and expansion through the tree accessibility surfa
 })
 
 
-it('checks and confirms publication in the footer without opening another dialog', async () => {
+it.each([false, true])('checks and confirms publication in the footer (draft: %s)', async draft => {
     vi.useFakeTimers()
     const {views, keys} = await openOutbox()
     let phase: 'planning' | 'confirm' = 'planning'
@@ -238,7 +238,9 @@ it('checks and confirms publication in the footer without opening another dialog
             question: null, rows: [], cursor: keys[0], preview: [], structured_preview: null,
             raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true},
             tab: 'outbox', title: 'Outbox', publish_confirmation: {phase, count: 2,
-                breakdown: [['review', 1], ['new issue', 1]], lines: ['⚠ Check the foreign target']}}
+                breakdown: draft ? [['reply', 2]] : [['review', 1], ['new issue', 1]],
+                draft, draft_fallback: !draft && phase === 'confirm', answer: draft ? 'draft' : 'publish',
+                held_back: draft && phase === 'confirm' ? 2 : 0, lines: ['⚠ Check the foreign target']}}
         receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: editor as never})
         return () => {}
     })
@@ -248,31 +250,42 @@ it('checks and confirms publication in the footer without opening another dialog
     await nextTick()
     expect(footer().querySelector('[role="status"]')?.textContent).toContain('Checking 2 proposals with GitHub…')
     expect([...footer().querySelectorAll('button')].map(button => [button.textContent, button.disabled])).toEqual([['Cancel', false], ['Publish', true]])
+    await nextTick()
+    expect(document.activeElement).toBe(footer().querySelector('[data-publish-cancel]'))
     phase = 'confirm'
     await vi.advanceTimersByTimeAsync(2000)
     await nextTick()
-    expect(footer().textContent).toContain('Publish 2 proposals to GitHub?')
-    expect(footer().textContent).toContain('1 review, 1 new issue')
+    if (draft) {
+        expect(footer().textContent).toContain('Publish 2 proposals in draft review mode?')
+        expect(footer().textContent).toContain('2 replies')
+        expect(footer().textContent).toContain('2 actions stay in the outbox.')
+    } else {
+        expect(footer().textContent).toContain('Publish 2 proposals to GitHub?')
+        expect(footer().textContent).toContain('1 review, 1 new issue')
+        expect(footer().textContent).toContain('Draft review unavailable; this will publish normally.')
+    }
     expect(footer().textContent).toContain('Check the foreign target')
     expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(1)
     const buttons = [...footer().querySelectorAll<HTMLButtonElement>('button')].slice(-2)
     expect(buttons.map(button => button.textContent)).toEqual(['Cancel', 'Publish'])
     expect(buttons[1]!.disabled).toBe(false)
     buttons[1]!.click()
-    expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'answer', value: 'publish'})
+    expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'answer', value: draft ? 'draft' : 'publish'})
 })
 
 
 it('offers a split menu only when every marked proposal can be drafted', async () => {
     const {views, keys} = await openOutbox()
     let mixed = false
+    let publish = true
+    let count = 2
     views.mockImplementation((_view, _name, receive) => {
         const rows = keys.map((key, index) => ({key, role: 'proposal', marked: true,
             draftable: !index || !mixed, title: 'Review', depth: 0}))
         receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null,
             editor: {repo: 'box', container_count: 1, pending_count: 2, sent_count: 0, marked_count: 2,
-                publish_count: 2, rows, cursor: keys[0], preview: [], status: [],
-                abilities: {publish: true, create_pr: false, delete: true}, tab: 'outbox'} as never})
+                publish_count: count, rows, cursor: keys[0], preview: [], status: [],
+                abilities: {publish, create_pr: true, delete: true}, tab: 'outbox'} as never})
         return () => {}
     })
     const refresh = document.body.querySelector<HTMLButtonElement>('[aria-label="Refresh Outbox"]')!
@@ -281,6 +294,16 @@ it('offers a split menu only when every marked proposal can be drafted', async (
     await nextTick()
     expect(menu()).not.toBeNull()
     mixed = true
+    refresh.click()
+    await nextTick()
+    expect(menu()).toBeNull()
+    mixed = false
+    publish = false
+    refresh.click()
+    await nextTick()
+    expect(menu()).toBeNull()
+    publish = true
+    count = 3
     refresh.click()
     await nextTick()
     expect(menu()).toBeNull()

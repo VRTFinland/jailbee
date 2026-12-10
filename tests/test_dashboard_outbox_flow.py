@@ -211,13 +211,26 @@ def test_inline_publish_checks_counts_keeps_marks_on_cancel_and_applies_on_confi
 
     def plan_selection():
         ctl.intent("publish", None)
+        assert_ignores_competing_intents()
         checking = ctl.state.publish_confirmation
         assert checking is not None
         assert checking.phase == "planning" and checking.count == 2
         jobs = list(runner.argvs("apply"))
         ctl.intent("answer", None, "publish")
         assert runner.argvs("apply") == jobs
-        runner.finish(JobResult(0, "", _plan()))
+        runner.finish(
+            JobResult(
+                0,
+                "",
+                _plan(
+                    actions=[
+                        {"index": 0, "kind": "review", "will": "publish"},
+                        {"index": 1, "kind": "comment", "will": "publish"},
+                        {"index": 2, "kind": "review", "will": "already_published"},
+                    ]
+                ),
+            )
+        )
         runner.finish(
             JobResult(
                 0,
@@ -231,6 +244,7 @@ def test_inline_publish_checks_counts_keeps_marks_on_cancel_and_applies_on_confi
                 ),
             )
         )
+        assert_ignores_competing_intents()
         confirm = ctl.state.publish_confirmation
         assert confirm is not None
         assert (confirm.phase, confirm.count, confirm.breakdown) == (
@@ -238,6 +252,15 @@ def test_inline_publish_checks_counts_keeps_marks_on_cancel_and_applies_on_confi
             2,
             (("review", 1), ("new issue", 1), ("comment", 1)),
         )
+
+    def assert_ignores_competing_intents():
+        before = ctl.state
+        jobs = list(runner.jobs)
+        ctl.intent("mark", issue_key)
+        ctl.intent("publish", None, "draft")
+        ctl.intent("delete", issue_key)
+        assert ctl.state == before
+        assert runner.jobs == jobs
 
     marks = ctl.state.marks
     plan_selection()
@@ -282,9 +305,30 @@ def test_inline_draft_confirmation_uses_the_plan_not_the_listing():
         assert confirm.draft_fallback is not plan_draftable
         if plan_draftable:
             assert confirm.breakdown == (("review", 1),)
+            assert confirm.held_back == 1
         ctl.intent("answer", None, confirm.answer)
         apply = runner.argvs("apply")[-1]
         assert "-y" in apply and ("--draft" in apply) is plan_draftable
+
+
+def test_inline_normal_confirmation_does_not_accept_a_draft_answer():
+    runner = FakeRunner(_listing(_proposal(draftable=True)))
+    ctl = OutboxController(
+        runner,
+        title="Outbox",
+        container=C,
+        standalone=False,
+        on_change=lambda _: None,
+        inline_publish=True,
+    )
+    ctl.load()
+    ctl.intent("mark", _key())
+    ctl.intent("publish", None)
+    runner.finish(JobResult(0, "", _plan()))
+    assert ctl.state.publish_confirmation is not None
+    ctl.intent("answer", None, "draft")
+    assert ctl.state.publish_confirmation is None
+    assert all("--dry-run" in argv for argv in runner.argvs("apply"))
 
 
 def test_inline_draft_rejects_mixed_marks_before_checking_with_github():
@@ -339,13 +383,74 @@ def test_inline_publish_keeps_new_receipts_when_pr_creation_refreshes_the_listin
     ctl.intent("publish", None)
     runner.finish(JobResult(0, "", _plan()))
     ctl.intent("answer", None, "publish")
-    records.append((unrelated, published, old))
+    uncertain = _item(id=5, instance=C, outbox="review", manifest="a.json", state="uncertain")
+    gone = _item(id=6, instance=C, outbox="review", manifest="a.json", gone="Earlier incarnation")
+    records.append((uncertain, gone, unrelated, published, old))
     runner.hand_off_diagnostic = lambda argv: (  # type: ignore[method-assign]
         records.append((created, *records[-1])) or (0, None)
     )
     runner.finish(JobResult(0, "", "Published 1 action"))
     assert ctl.state.tab == "sent"
     assert ctl.state.published_keys == {dob.sent_key(published), dob.sent_key(created)}
+
+
+def test_inline_publish_all_checks_failed_releases_the_footer():
+    runner = FakeRunner(_listing(_proposal(), _proposal("issue/b.json")))
+    ctl = OutboxController(
+        runner,
+        title="Outbox",
+        container=C,
+        standalone=False,
+        on_change=lambda _: None,
+        inline_publish=True,
+    )
+    ctl.load()
+    ctl.intent("mark", _key())
+    ctl.intent("mark", _key("issue/b.json"))
+    ctl.intent("publish", None)
+    runner.finish(JobResult(1, "Review target not found"))
+    runner.finish(JobResult(1, "Issue access denied"))
+    assert ctl.state.publish_confirmation is None
+    assert ctl.state.status == (
+        "pr/a.json: Review target not found",
+        "issue/b.json: Issue access denied",
+    )
+    ctl.intent("mark", _key())
+    assert _key() not in ctl.state.marks
+
+
+def test_inline_partial_publish_stays_pending_and_later_delete_does_not_highlight_it():
+    from tests.test_dashboard_outbox_sent import _item
+
+    remaining = _proposal("pr/b.json")
+    runner = FakeRunner(_listing(_proposal(), remaining), _listing(remaining), _listing())
+    newly_sent = _item(instance=C, outbox="review", manifest="a.json")
+    records = [()]
+    ctl = OutboxController(
+        runner,
+        title="Outbox",
+        container=C,
+        standalone=False,
+        on_change=lambda _: None,
+        sent_loader=lambda: records[-1],
+        inline_publish=True,
+    )
+    ctl.load()
+    ctl.intent("mark", _key())
+    ctl.intent("mark", _key("pr/b.json"))
+    ctl.intent("publish", None)
+    runner.finish(JobResult(0, "", _plan()))
+    runner.finish(JobResult(0, "", _plan(proposal="pr/b.json")))
+    ctl.intent("answer", None, "publish")
+    runner.finish(JobResult(0, ""))
+    records.append((newly_sent,))
+    runner.finish(JobResult(1, "Publication refused"))
+    assert ctl.state.tab == "outbox"
+    assert ctl.state.published_keys == {dob.sent_key(newly_sent)}
+    ctl.intent("delete-this", _key("pr/b.json"))
+    ctl.intent("answer", None, "yes")
+    assert ctl.state.tab == "sent"
+    assert ctl.state.published_keys == frozenset()
 
 
 # --- load ------------------------------------------------------------------

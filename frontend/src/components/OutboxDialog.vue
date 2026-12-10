@@ -38,6 +38,11 @@ const proposalCount = computed(() => {
     const count = confirmation.value?.count ?? 0
     return `${count} ${count === 1 ? 'proposal' : 'proposals'}`
 })
+const draftTitle = computed(() => {
+    const plan = confirmation.value
+    if (plan?.count === 1 && plan.breakdown.some(([kind, count]) => kind === 'review' && count === 1)) return 'Publish 1 review as a draft?'
+    return `Publish ${proposalCount.value} in draft review mode?`
+})
 const breakdown = computed(() => confirmation.value?.breakdown.map(([kind, count]) => {
     const label = count === 1 ? kind : kind === 'reply' ? 'replies' : `${kind}s`
     return `${count} ${label}`
@@ -244,8 +249,9 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                     <div class="outbox-confirmation" role="status" aria-atomic="true">
                         <Spinner v-if="confirmation.phase === 'planning'" />
                         <span v-if="confirmation.phase === 'planning'">Checking {{ proposalCount }} with GitHub…</span>
-                        <span v-else><strong v-if="confirmation.draft">Publish {{ confirmation.count }} {{ confirmation.count === 1 ? 'review as a draft' : 'reviews as drafts' }}?</strong>
+                        <span v-else><strong v-if="confirmation.draft">{{ draftTitle }}</strong>
                             <strong v-else>Publish {{ proposalCount }} to GitHub?</strong><template v-if="breakdown"> — {{ breakdown }}</template>
+                            <template v-if="confirmation.held_back"> · {{ confirmation.held_back }} {{ confirmation.held_back === 1 ? 'action stays' : 'actions stay' }} in the outbox.</template>
                             <template v-if="confirmation.draft_fallback"> · Draft review unavailable; this will publish normally.</template></span>
                     </div>
                     <Button data-publish-cancel variant="text" @click="intent('cancel')">Cancel</Button>

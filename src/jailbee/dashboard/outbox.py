@@ -170,6 +170,7 @@ class PublishConfirmation:
     draft: bool = False
     draft_fallback: bool = False
     answer: str = "publish"
+    held_back: int = 0
 
 
 @dataclass(frozen=True)

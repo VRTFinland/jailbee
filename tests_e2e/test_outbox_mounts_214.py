@@ -17,9 +17,9 @@ from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 
 
-@pytest.mark.parametrize("draft", [False, True])
+@pytest.mark.parametrize("mode", ["marked", "preview", "draft"])
 def test_outbox_publish_confirms_in_footer_and_renders_sent(
-    make_server: Callable[..., E2EServer], page: Page, draft: bool
+    make_server: Callable[..., E2EServer], page: Page, mode: str
 ) -> None:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     initial = snapshot("alpha-one")
@@ -74,8 +74,10 @@ def test_outbox_publish_confirms_in_footer_and_renders_sent(
     page.get_by_role("menuitem", name="Outbox (1 pending) · o", exact=True).click()
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
     expect(dialog.get_by_label("Outbox preview")).to_contain_text("Exact review text")
-    if draft:
+    draft = mode == "draft"
+    if mode != "preview":
         dialog.get_by_role("checkbox", name="Mark", exact=False).check()
+    if draft:
         menu = dialog.get_by_role("button", name="More publish options")
         menu.focus()
         page.keyboard.press("Enter")
@@ -84,6 +86,8 @@ def test_outbox_publish_confirms_in_footer_and_renders_sent(
         page.keyboard.press("End")
         expect(choice).to_be_focused()
         page.keyboard.press("Enter")
+    elif mode == "marked":
+        dialog.get_by_role("button", name="Publish 1", exact=True).click()
     else:
         expect(dialog.get_by_role("button", name="Publish", exact=True)).to_be_disabled()
         dialog.get_by_label("Outbox preview").get_by_role("button", name="Publish this").click()

@@ -10,11 +10,6 @@ before editing `## Unreleased`.
 
 ### Added
 
-- Web Outbox publishing ([#249](https://github.com/VRTFinland/jailbee/issues/249)):
-  mark the proposals to publish or choose **Publish this** in a preview. The
-  footer checks the plan and asks for confirmation in place, with a draft
-  review option for eligible selections. When the outbox empties, Sent opens
-  with the new records highlighted and labelled links to their GitHub items.
 - Session restart and review ([#248](https://github.com/VRTFinland/jailbee/issues/248)):
   **Restart as…** in both dashboards and runner options on `jailbee agent restart`
   change the agent, profile or model tier in the existing pane, with a choice
@@ -118,14 +113,15 @@ before editing `## Unreleased`.
   ([#214](https://github.com/VRTFinland/jailbee/issues/214)): container and
   repository Outbox dialogs with structured Markdown previews, review-comment
   cards, kind chips, state columns, checkbox marking and keyboard tree navigation.
-  Counted tabs and publication controls, an accessible keyboard tree, a phone
-  preview with Manifest and explicit whole-proposal publication, and monochrome
-  selection keep review usable across devices; child-only marks explain why
-  publication needs a whole proposal. Publication remains
-  revision-pinned, with audited deletion and HTTPS Sent links; idle listings use a slower
-  reload interval. Command-only menu actions show
-  lifecycle toasts; confirmations open over their originating surface in both
-  dashboards and publication questions include the plan. Terminal question dialogs
+  Counted tabs, monochrome selection and a phone preview with Manifest keep
+  review usable across devices. Mark whole proposals for revision-pinned
+  publication, or publish one from its preview. The footer checks the plan
+  and confirms in place, with a draft review option for eligible selections.
+  When publishing empties the outbox, Sent opens with new records highlighted
+  and labelled HTTPS links ([#249](https://github.com/VRTFinland/jailbee/issues/249)).
+  Deletion is audited and idle listings refresh less often. Command-only menu
+  actions show lifecycle toasts; command confirmations open over their
+  originating surface. Terminal question dialogs
   keep their header, answer controls and actions visible while output and detail
   scroll separately, including on small terminals
   ([#231](https://github.com/VRTFinland/jailbee/issues/231)). In the terminal
