@@ -46,8 +46,8 @@ def test_repo_checkpoint_loads_yaml(repo_and_global, action, timeout):
     assert policy.model_dump() == {"action": action, "timeout": str(timeout)}
 
 
-def test_repo_checkpoint_defaults_to_no_automatic_action_and_thirty_minutes():
-    assert RepoOrchestration().checkpoint.model_dump() == {"action": "none", "timeout": "30m"}
+def test_repo_checkpoint_defaults_to_fresh_and_thirty_minutes():
+    assert RepoOrchestration().checkpoint.model_dump() == {"action": "fresh", "timeout": "30m"}
 
 
 @pytest.mark.parametrize(
