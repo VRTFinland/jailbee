@@ -472,7 +472,9 @@ def _locked_view(
         "busy": state.busy,
         "status": status,
         "abilities": asdict(state.abilities),
-        "question": asdict(state.question) if state.question and not state.publish_confirmation else None,
+        "question": asdict(state.question)
+        if state.question and not state.publish_confirmation
+        else None,
         "publish_confirmation": (
             {
                 **asdict(state.publish_confirmation),

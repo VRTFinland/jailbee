@@ -353,7 +353,9 @@ def _plan_lines(result: JobResult, pid: str, revision: str) -> _Plan | tuple[str
         for action in plan["actions"]
         if action.get("will_draft") in ("draft", "publish")
     )
-    return _Plan(tuple(lines), plan["foreign"] is True, plan.get("draftable") is True, kinds, draft_kinds)
+    return _Plan(
+        tuple(lines), plan["foreign"] is True, plan.get("draftable") is True, kinds, draft_kinds
+    )
 
 
 def _well_formed(plan: dict[str, object], revision: str) -> bool:
@@ -1581,7 +1583,9 @@ class OutboxController:
         if self.inline_publish:
             self.state = replace(
                 self.state,
-                publish_confirmation=dob.PublishConfirmation("planning", len(targets) + len(creations), draft=draft),
+                publish_confirmation=dob.PublishConfirmation(
+                    "planning", len(targets) + len(creations), draft=draft
+                ),
             )
         if not targets:
             self._ask_batch([], excluded, creations, draft=draft)
@@ -1664,14 +1668,20 @@ class OutboxController:
         count = len(planned) + len(creations)
         confirmation = None
         if self.inline_publish:
-            kinds = [kind for _, plan in planned for kind in (plan.draft_kinds if draft_now else plan.kinds)]
+            kinds = [
+                kind
+                for _, plan in planned
+                for kind in (plan.draft_kinds if draft_now else plan.kinds)
+            ]
             kinds.extend("new PR" for _ in creations)
             breakdown = tuple(
                 (kind, kinds.count(kind))
                 for kind in ("review", "new issue", "new PR", "comment", "reply", "update")
                 if kind in kinds
             )
-            confirmation = dob.PublishConfirmation("confirm", count, breakdown, draft_now, draft and not draft_now, answer)
+            confirmation = dob.PublishConfirmation(
+                "confirm", count, breakdown, draft_now, draft and not draft_now, answer
+            )
         self._set(
             replace(
                 self.state,
@@ -1959,4 +1969,11 @@ class OutboxController:
             "delete": "Nothing deleted.",
             "clear": "Nothing cleared.",
         }.get(question.purpose if question else "")
-        self._set(replace(self.state, question=None, publish_confirmation=None, status=(message,) if message else ()))
+        self._set(
+            replace(
+                self.state,
+                question=None,
+                publish_confirmation=None,
+                status=(message,) if message else (),
+            )
+        )

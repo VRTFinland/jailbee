@@ -1,12 +1,11 @@
 """Outbox and Mounts dialogs through the real authenticated browser channel."""
 
 import json
-from dataclasses import asdict
-
-import pytest
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
 
+import pytest
 from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteMountRoot, RemoteWebConfig
@@ -139,10 +138,16 @@ def test_outbox_publish_confirms_in_footer_and_renders_sent(
     assert apply.approved_outbox
     expect(page.get_by_role("dialog", name="Command question", exact=True)).to_have_count(0)
     assert not source.answers
-    record = asdict(_item(
-        instance="alpha-one", outbox="review", manifest="review.json", kind="review", target=42,
-        url="https://github.com/example/repo/pull/42#pullrequestreview-123",
-    ).row)
+    record = asdict(
+        _item(
+            instance="alpha-one",
+            outbox="review",
+            manifest="review.json",
+            kind="review",
+            target=42,
+            url="https://github.com/example/repo/pull/42#pullrequestreview-123",
+        ).row
+    )
     record["sent_at"] = record["sent_at"].isoformat()
     source.view_rows["outbox"] = [
         {"listing": {"schema": 1, "containers": []}, "sent": [{"row": record, "gone": None}]}
@@ -167,7 +172,9 @@ def test_outbox_publish_confirms_in_footer_and_renders_sent(
     )
     row = dialog.locator('[data-published="true"]')
     expect(dialog.get_by_role("tab", name="Sent (1)")).to_have_attribute("aria-selected", "true")
-    expect(row.get_by_role("link", name="Review on PR #42 ↗")).to_have_attribute("href", record["url"])
+    expect(row.get_by_role("link", name="Review on PR #42 ↗")).to_have_attribute(
+        "href", record["url"]
+    )
     expect(dialog.get_by_role("tree")).to_be_focused()
     dialog.get_by_role("button", name="Close Outbox", exact=True).click()
     page.get_by_role("button", name="Actions for repository alpha", exact=True).click()

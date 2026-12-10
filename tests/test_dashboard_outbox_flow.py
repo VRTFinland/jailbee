@@ -223,7 +223,10 @@ def test_inline_publish_checks_counts_keeps_marks_on_cancel_and_applies_on_confi
                 0,
                 "",
                 stdout=_plan(
-                    proposal="issue/b.json", kind="issue", draftable=False, total=1,
+                    proposal="issue/b.json",
+                    kind="issue",
+                    draftable=False,
+                    total=1,
                     actions=[{"index": 0, "kind": "create", "will": "publish"}],
                 ),
             )
@@ -231,7 +234,9 @@ def test_inline_publish_checks_counts_keeps_marks_on_cancel_and_applies_on_confi
         confirm = ctl.state.publish_confirmation
         assert confirm is not None
         assert (confirm.phase, confirm.count, confirm.breakdown) == (
-            "confirm", 2, (("review", 1), ("new issue", 1), ("comment", 1)),
+            "confirm",
+            2,
+            (("review", 1), ("new issue", 1), ("comment", 1)),
         )
 
     marks = ctl.state.marks
@@ -244,7 +249,15 @@ def test_inline_publish_checks_counts_keeps_marks_on_cancel_and_applies_on_confi
     plan_selection()
     ctl.intent("answer", None, "publish")
     assert ctl.state.publish_confirmation is None
-    assert runner.argvs("apply")[-1] == ["outbox", "apply", C, "pr/a.json", "--revision", "r1", "-y"]
+    assert runner.argvs("apply")[-1] == [
+        "outbox",
+        "apply",
+        C,
+        "pr/a.json",
+        "--revision",
+        "r1",
+        "-y",
+    ]
 
 
 def test_inline_draft_confirmation_uses_the_plan_not_the_listing():
@@ -252,8 +265,12 @@ def test_inline_draft_confirmation_uses_the_plan_not_the_listing():
     for plan_draftable in (True, False):
         runner = FakeRunner(_listing(review))
         ctl = OutboxController(
-            runner, title="Outbox", container=C, standalone=False,
-            on_change=lambda _: None, inline_publish=True,
+            runner,
+            title="Outbox",
+            container=C,
+            standalone=False,
+            on_change=lambda _: None,
+            inline_publish=True,
         )
         ctl.load()
         ctl.intent("mark", _key())
@@ -271,12 +288,19 @@ def test_inline_draft_confirmation_uses_the_plan_not_the_listing():
 
 
 def test_inline_draft_rejects_mixed_marks_before_checking_with_github():
-    runner = FakeRunner(_listing(
-        _proposal(draftable=True), _proposal("issue/b.json"),
-    ))
+    runner = FakeRunner(
+        _listing(
+            _proposal(draftable=True),
+            _proposal("issue/b.json"),
+        )
+    )
     ctl = OutboxController(
-        runner, title="Outbox", container=C, standalone=False,
-        on_change=lambda _: None, inline_publish=True,
+        runner,
+        title="Outbox",
+        container=C,
+        standalone=False,
+        on_change=lambda _: None,
+        inline_publish=True,
     )
     ctl.load()
     ctl.intent("mark", _key())
