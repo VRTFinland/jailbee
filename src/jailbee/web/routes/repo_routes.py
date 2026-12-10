@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
 from jailbee.agent_input import Outcome, sanitize_text
+from jailbee.transcripts.base import session_display_title
 from jailbee.transcripts.claude import read_image
 from jailbee.web import auth_admin, chat, uploads
 from jailbee.web.container_sessions import (
@@ -19,7 +20,6 @@ from jailbee.web.container_sessions import (
     live_session_profile,
     live_session_state,
     session_containers,
-    session_display_title,
 )
 from jailbee.web.deps import Context, RequireSession
 from jailbee.web.protocol import (

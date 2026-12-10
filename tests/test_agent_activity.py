@@ -107,6 +107,15 @@ def test_gathered_activity_carries_first_typed_session_title(
     assert summary.sessions[0].title == "Review the deployment plan"
 
 
+def test_live_session_without_a_prompt_uses_its_recorded_profile(
+    adapter: _Adapter, tmp_path: Path
+) -> None:
+    (tmp_path / "t.jsonl").write_text("{}\n")
+    lookup = aa.ActivityReader().lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    activity = lookup("c", replace(_session(), profile="codex"), 1010)
+    assert activity is not None and activity.session_title == "Codex session"
+
+
 def test_title_read_failure_does_not_hide_activity(
     adapter: _Adapter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -139,7 +148,7 @@ def test_known_title_is_refreshed_when_transcript_grows(
     class Source:
         def session_info(self, session_id: str, path: Path) -> Any:
             calls.append(path)
-            return SimpleNamespace(title="Review deployment")
+            return SimpleNamespace(title="Review deployment", title_is_fallback=False)
 
     monkeypatch.setattr(transcripts, "get_source", lambda agent: Source())
     lookup = aa.ActivityReader().lookup_for({("c", "claude"): tmp_path}, lambda _: {})
@@ -188,7 +197,7 @@ def test_known_title_survives_transcript_stat_failure(
 
     class Source:
         def session_info(self, session_id: str, path: Path) -> Any:
-            return SimpleNamespace(title="Review deployment")
+            return SimpleNamespace(title="Review deployment", title_is_fallback=False)
 
     monkeypatch.setattr(transcripts, "get_source", lambda agent: Source())
     lookup = aa.ActivityReader().lookup_for({("c", "claude"): tmp_path}, lambda _: {})

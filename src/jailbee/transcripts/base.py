@@ -185,6 +185,16 @@ class SessionFiles:
     subagents: dict[str, Path] = field(default_factory=dict)
 
 
+def session_display_title(
+    agent: str, profile: str | None, title: str = "", *, fallback: bool = True
+) -> str:
+    """Use recorded launch metadata only for the generic agent label."""
+    default = f"{agent.capitalize()} session"
+    if not title or (fallback and title == default):
+        return f"{(profile or agent).capitalize()} session"
+    return title
+
+
 @dataclass(frozen=True)
 class SessionInfo:
     """One session as a list shows it."""
@@ -192,7 +202,7 @@ class SessionInfo:
     session_id: str
     path: Path
     title: str
-    """Derived from the first user message; empty when there is none yet."""
+    """The agent's title, the first typed prompt, or the agent's session label."""
     started: datetime | None
     last_activity: datetime | None
     models: tuple[str, ...]

@@ -44,6 +44,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict
 
 from jailbee.state_service.session_log import attribution, recorded_keys, recorded_sessions
+from jailbee.transcripts.base import session_display_title
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
@@ -170,16 +171,6 @@ def live_session_profile(
         if mark.session_id == session_id
     ]
     return profiles[0] if len(profiles) == 1 else None
-
-
-def session_display_title(
-    agent: str, profile: str | None, title: str = "", *, fallback: bool = True
-) -> str:
-    """Use recorded launch metadata only for the generic agent label."""
-    default = f"{agent.capitalize()} session"
-    if not title or (fallback and title == default):
-        return f"{(profile or agent).capitalize()} session"
-    return title
 
 
 def _views(
