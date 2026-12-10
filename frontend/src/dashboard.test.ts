@@ -675,6 +675,35 @@ describe("Dashboard", () => {
         vi.useRealTimers()
     })
 
+    it('reopens retained output from a background completion toast', () => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        try {
+            dashboard.start()
+            const socket = sockets[0]!
+            socket.hello()
+            dashboard.state.actionMenus = {box: [{id: 'refresh', label: 'Refresh', section: '', danger: false, target: 'box'}]}
+            dashboard.runMenuItem('refresh')
+            const request = socket.sent.find(msg => msg.type === 'run_menu_item')!
+            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 7})
+            const entry = {entry_id: 7, argv: ['fetch', 'box'], target: 'box', origin: 'web', state: 'running', finished: false}
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+            vi.advanceTimersByTime(1000)
+            expect(dashboard.state.activeAction).toBe(7)
+            const before = socket.sent.length
+            dashboard.backgroundAction()
+            expect(socket.sent.slice(before).some(msg => msg.type === 'stop_action')).toBe(false)
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{...entry, state: 'done', finished: true, output: 'Fetched main'}]})
+            const toast = dashboard.state.toasts.find(toast => toast.entryId === 7)
+            expect(toast).toMatchObject({kind: 'done', showOutput: true})
+            dashboard.openToast(toast!.entryId)
+            expect(dashboard.state.actionEntries.find(item => item.entry_id === dashboard.state.activeAction)?.output).toBe('Fetched main')
+        } finally {
+            dashboard.stop()
+            vi.useRealTimers()
+        }
+    })
+
     it("shows only the terminal result of a menu action", () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()

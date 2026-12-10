@@ -5,7 +5,7 @@ import IconButton from './IconButton.vue'
 import NotificationMark from './NotificationMark.vue'
 
 /** `duration`: milliseconds an `expire` toast stays, Infinity until dismissed (default 10 s). */
-const props = withDefaults(defineProps<{label: string; kind: 'running' | 'done' | 'failed' | 'question' | 'info'; detail?: string; notification?: boolean; expire?: boolean; duration?: number}>(), {duration: 10_000})
+const props = withDefaults(defineProps<{label: string; kind: 'running' | 'done' | 'failed' | 'question' | 'info'; detail?: string; notification?: boolean; showOutput?: boolean; expire?: boolean; duration?: number}>(), {duration: 10_000})
 const emit = defineEmits<{open: []; close: []}>()
 let remaining = props.duration
 let started = 0
@@ -41,7 +41,7 @@ watch(() => [props.label, props.detail, props.duration], () => { pause(); remain
     <div class="toast" :data-kind="kind" @pointerenter="enterHover" @pointerleave="leaveHover" @focusin="enterFocus" @focusout="leaveFocus">
         <NotificationMark v-if="kind !== 'info'" :kind="kind" />
         <div class="toast-text"><strong>{{ label }}</strong><span>{{ detail || (kind === 'running' ? 'Running…' : kind === 'done' ? 'Done' : kind === 'question' ? 'Waits for an answer' : 'Failed') }}</span></div>
-        <Button v-if="kind !== 'info'" variant="text" @click="$emit('open')">{{ kind === 'question' && !notification ? 'Answer' : 'Open' }}</Button>
+        <Button v-if="kind !== 'info'" variant="text" @click="$emit('open')">{{ showOutput ? 'Show output' : kind === 'question' && !notification ? 'Answer' : 'Open' }}</Button>
         <IconButton icon="close" label="Close notification" @click="$emit('close')" />
     </div>
 </template>

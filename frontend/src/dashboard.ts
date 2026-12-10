@@ -70,7 +70,7 @@ export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was se
 
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
-export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'; notice?: UserNotification}
+export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'; notice?: UserNotification; showOutput?: boolean}
 
 /**
  * A run request the browser sent: `sent` until the server's first reply (`action_accepted`, or
@@ -313,6 +313,7 @@ export class Dashboard {
     private readonly restartRequests = new Map<string, {accepted: boolean; entryId?: number; timer?: ReturnType<typeof setTimeout>}>()
     private readonly restartRuns = new Map<string, {container: string; sessionId?: string; requestId?: string; entryId?: number}>()
     private readonly actionRuns = new Set<number>()
+    private readonly backgrounded = new Set<number>()
     private readonly backgroundRequests = new Set<string>()
     private readonly actionOpened = new Set<number>()
     private readonly pendingProgressTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -456,6 +457,11 @@ export class Dashboard {
         this.state.pendingProgress = null
         this.toastRequests.clear()
         this.toastEntries.clear()
+        this.backgrounded.clear()
+        this.backgroundRequests.clear()
+        this.actionOpened.clear()
+        this.progressStarted.clear()
+        this.progressTimes.clear()
         this.toastStates.clear()
         this.noticeToastSeen.clear()
         this.state.toasts = []
@@ -831,6 +837,13 @@ export class Dashboard {
     }
 
     backgroundAction(): void {
+        const active = this.state.actionEntries.find(entry => entry.entry_id === this.state.activeAction)
+        if (active) for (const entry of this.state.actionEntries) {
+            if (!entry.finished && (entry === active || (active.batch_id != null && entry.batch_id === active.batch_id))) {
+                this.backgrounded.add(entry.entry_id)
+                this.actionOpened.add(entry.entry_id)
+            }
+        }
         if (this.state.activeQuestion?.entry_id === this.state.activeAction) this.answerQuestion('later')
         this.state.activeAction = null
         const pending = this.state.pendingProgress
@@ -1319,14 +1332,15 @@ export class Dashboard {
 
     private updateToasts(): void {
         for (const entry of this.state.actionEntries) {
-            const label = this.toastEntries.get(entry.entry_id)
+            const showOutput = this.backgrounded.has(entry.entry_id)
+            const label = this.toastEntries.get(entry.entry_id) ?? (showOutput ? entry.argv.join(' ') : undefined)
             if (!label || !entry.finished) continue
             if (entry.state === 'cancelled') { this.dismissToast(entry.entry_id); continue }
             const kind = entry.state === 'done' && !entry.status && !entry.error && !entry.refused ? 'done' : 'failed'
             let toast = this.state.toasts.find(item => item.entryId === entry.entry_id)
             const previousKind = this.toastStates.get(entry.entry_id)
             this.toastStates.set(entry.entry_id, kind)
-            if (!(this.state.notificationSettings ?? defaultNotificationSettings()).toast_types.includes(kind === 'done' ? 'action_succeeded' : 'action_failed') || this.suppressActionToast(entry)) {
+            if ((!showOutput && !(this.state.notificationSettings ?? defaultNotificationSettings()).toast_types.includes(kind === 'done' ? 'action_succeeded' : 'action_failed')) || (showOutput ? this.state.activeAction === entry.entry_id : this.suppressActionToast(entry))) {
                 // Consume this state even while suppressed: closing the drawer is not news.
                 if (toast) this.dismissToast(entry.entry_id)
                 continue
@@ -1337,7 +1351,7 @@ export class Dashboard {
                     const oldest = this.state.toasts.find(item => item.kind === 'done') ?? this.state.toasts[0]!
                     this.dismissToast(oldest.entryId)
                 }
-                toast = {entryId: entry.entry_id, label, kind}
+                toast = {entryId: entry.entry_id, label, kind, ...(showOutput ? {showOutput} : {})}
                 this.state.toasts.push(toast)
             } else toast.kind = kind
         }
@@ -1480,7 +1494,10 @@ export class Dashboard {
                         this.progressTimes.set(id, this.progressStarted.get(message.request_id) ?? Date.now())
                     }
                     if (this.backgroundRequests.delete(message.request_id)) {
-                        for (const id of message.entry_ids ?? [message.entry_id]) this.actionOpened.add(id)
+                        for (const id of message.entry_ids ?? [message.entry_id]) {
+                            this.actionOpened.add(id)
+                            this.backgrounded.add(id)
+                        }
                     }
                     this.reportActionFinishes()
                 }
