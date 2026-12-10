@@ -6417,23 +6417,25 @@ def _pull_batch(
     """Pull ``selected`` in order; stop at the first failure, naming the rest."""
     from jailbee import git as git_helpers
     from jailbee import sync
+    from jailbee.dashboard.member_progress import member_output
     from jailbee.lifecycle import short_name
 
     for idx, full in enumerate(selected):
         short = short_name(cfg, full)
         try:
-            _do_single_pull(
-                cfg,
-                incus,
-                short,
-                branch=branch,
-                ff=ff,
-                into=into,
-                allow_checkout=allow_checkout,
-                destroy_policy=destroy_policy,
-                branch_policy=branch_policy,
-                tags=tags,
-            )
+            with member_output(full):
+                _do_single_pull(
+                    cfg,
+                    incus,
+                    short,
+                    branch=branch,
+                    ff=ff,
+                    into=into,
+                    allow_checkout=allow_checkout,
+                    destroy_policy=destroy_policy,
+                    branch_policy=branch_policy,
+                    tags=tags,
+                )
         except (sync.SyncError, git_helpers.GitError) as exc:
             error(str(exc))
             _emit_conflict_report(exc)
@@ -8080,23 +8082,26 @@ def push(
                     warn(f"⚠ host fetch of origin/{plan_branch} failed: {fetch_note[1]}")
             fetch_arg = False
 
+        from jailbee.dashboard.member_progress import member_output
+
         outcomes: list[_PushOutcome] = []
         for full in selected:
             short = short_name(cfg, full)
             try:
-                summary = _do_single_push(
-                    cfg,
-                    incus,
-                    short,
-                    source=resolved_source,
-                    action=resolved_action,
-                    prefer_ref=ref_pref,
-                    fetch=fetch_arg,
-                    source_ref=pr_source_ref,
-                    no_ff=merge_no_ff,
-                    confirm=merge_confirm,
-                    tags=tag_policy,
-                )
+                with member_output(full):
+                    summary = _do_single_push(
+                        cfg,
+                        incus,
+                        short,
+                        source=resolved_source,
+                        action=resolved_action,
+                        prefer_ref=ref_pref,
+                        fetch=fetch_arg,
+                        source_ref=pr_source_ref,
+                        no_ff=merge_no_ff,
+                        confirm=merge_confirm,
+                        tags=tag_policy,
+                    )
                 outcomes.append(_PushOutcome(short=short, ok=True, summary=summary))
             except (sync.SyncError, git_helpers.GitError) as exc:
                 # error_plain: `[<container>]` is a style tag to Rich, and
@@ -8405,6 +8410,7 @@ def _merge_sources_into_target(
     plain: bool,
     ff: bool | None,
     heading: bool,
+    source_full_names: list[str],
 ) -> _TargetOutcome:
     """Merge every source into one target, stopping at the first failure.
 
@@ -8430,6 +8436,7 @@ def _merge_sources_into_target(
     """
     from jailbee import git as git_helpers
     from jailbee import prompting, sync
+    from jailbee.dashboard.member_progress import member_output
     from jailbee.tui import console
 
     if heading:
@@ -8442,16 +8449,17 @@ def _merge_sources_into_target(
     remaining: list[str] = []
     for index, source in enumerate(sources):
         try:
-            result = sync.merge_container_into_container(
-                cfg,
-                incus,
-                source,
-                target,
-                branch=branch,
-                plain=plain,
-                no_ff=None if ff is None else not ff,
-                confirm=default_confirm if prompting.is_interactive() else None,
-            )
+            with member_output(source_full_names[index]):
+                result = sync.merge_container_into_container(
+                    cfg,
+                    incus,
+                    source,
+                    target,
+                    branch=branch,
+                    plain=plain,
+                    no_ff=None if ff is None else not ff,
+                    confirm=default_confirm if prompting.is_interactive() else None,
+                )
         except sync.MergeConflictError as exc:
             error_plain(str(exc))
             _emit_conflict_report(exc)
@@ -8798,9 +8806,11 @@ def git_merge(
         _, target_full = _resolve_existing(cfg, name)
         targets.append(short_name(cfg, target_full))
     resolved: list[str] = []
+    source_full_names: list[str] = []
     for name in sources:
         _, source_full = _resolve_existing(cfg, name)
         resolved.append(short_name(cfg, source_full))
+        source_full_names.append(source_full)
 
     # Compared on the resolved short names rather than on what was typed: `c1`
     # and `sampleapp-c1` are one container, and only resolution knows that.
@@ -8825,6 +8835,7 @@ def git_merge(
             plain=plain,
             ff=ff,
             heading=len(targets) > 1,
+            source_full_names=source_full_names,
         )
         for target in targets
     ]

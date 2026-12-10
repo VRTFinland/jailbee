@@ -572,3 +572,45 @@ def test_pull_of_one_picked_container_is_not_asked(mocker, tmp_path):
     result = CliRunner().invoke(app, ["git", "pull", "--no-confirm"])
     ask.assert_not_called()
     assert result.exit_code == 0, result.output
+
+
+def test_pull_progress_stops_after_failure(mocker, tmp_path):
+    import sys
+    from contextlib import contextmanager
+    from types import ModuleType
+
+    from jailbee.sync import SyncError
+
+    events = []
+    module = ModuleType("jailbee.dashboard.member_progress")
+
+    @contextmanager
+    def member_output(name):
+        events.append((name, "start"))
+        try:
+            yield
+        except BaseException:
+            events.append((name, "failure"))
+            raise
+        else:
+            events.append((name, "success"))
+
+    module.member_output = member_output
+    mocker.patch.dict(sys.modules, {module.__name__: module})
+    _wire(
+        mocker,
+        tmp_path,
+        containers=[_info("myrepo-a"), _info("myrepo-b"), _info("myrepo-c")],
+        picked=["myrepo-a", "myrepo-b", "myrepo-c"],
+    )
+    mocker.patch("jailbee.cli._do_single_pull", side_effect=[None, SyncError("failed")])
+
+    result = CliRunner().invoke(app, ["git", "pull"])
+
+    assert result.exit_code == 1
+    assert events == [
+        ("myrepo-a", "start"),
+        ("myrepo-a", "success"),
+        ("myrepo-b", "start"),
+        ("myrepo-b", "failure"),
+    ]
