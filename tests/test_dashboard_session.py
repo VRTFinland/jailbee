@@ -1492,7 +1492,9 @@ def test_orchestration_edit_entries_labels(mocker, tmp_path):
     ]
 
 
-@pytest.mark.parametrize("target,flag", [("children", "--checkpoint-action"), ("self", "--checkpoint-self-action")])
+@pytest.mark.parametrize(
+    "target,flag", [("children", "--checkpoint-action"), ("self", "--checkpoint-self-action")]
+)
 def test_checkpoint_overlay_sets_and_clears(mocker, tmp_path, target, flag):
     session, quiet = _orchestration_session(mocker, tmp_path, grant=True)
     picker = session.open_orchestration("alpha-one")
@@ -1507,7 +1509,11 @@ def test_checkpoint_overlay_sets_and_clears(mocker, tmp_path, target, flag):
     choices = session.submit_picker(picker, row)
     session.submit_picker(choices, PickerEntry("", "inherit"))
     assert quiet.call_args.args[1] == ["orchestrate", "grant", flag, "inherit", "--", "alpha-one"]
-    row = next(e for e in session.open_orchestration("alpha-one").entries if e.value == f"checkpoint:{target}")
+    row = next(
+        e
+        for e in session.open_orchestration("alpha-one").entries
+        if e.value == f"checkpoint:{target}"
+    )
     assert "repo-default" in row.label
 
 
