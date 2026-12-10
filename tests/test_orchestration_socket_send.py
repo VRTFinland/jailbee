@@ -1230,6 +1230,32 @@ def test_checkpoint_compact_times_out_without_forcing_input(
     assert watch.turns == expect
 
 
+def test_checkpoint_deadline_crosses_during_locked_probe(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch)
+    watch.checkpoint()
+    watch.state("idle")
+    execute = watch.execute
+    probes = 0
+
+    def cross_deadline(container: str, cmd: list[str], **kwargs: object) -> str:
+        nonlocal probes
+        result = execute(container, cmd, **kwargs)
+        if container == watch.target and cmd[-1] == "--background":
+            probes += 1
+            if probes == 2:
+                watch.mono += 46
+        return result
+
+    rig.incus.exec.side_effect = cross_deadline
+    watch.sample()
+    assert probes == 2
+    assert watch.turns == []
+    assert any(e.get("kind") == "checkpoint-failed" and "timed out" in str(e.get("detail"))
+               for e in watch.events())
+
+
 @pytest.mark.parametrize("submitted", [False, True])
 def test_checkpoint_compact_checks_live_grant_for_each_pane_input(
     rig: Rig,
