@@ -1106,6 +1106,12 @@ before editing `## Unreleased`.
 
 ### Changed
 
+- Both dashboards use the routed model's prompt-cache lifetime for known LiteLLM
+  aliases and share session names based on the title, first prompt or agent label.
+  The web reader shows a loading placeholder, puts context, quota and runner
+  details on their own tooltips, and shows New session choices as soon as the
+  breadcrumb menu opens ([#250](https://github.com/VRTFinland/jailbee/issues/250)).
+
 - Terminal dashboard table shortcuts follow the container's root menu
   ([#248](https://github.com/VRTFinland/jailbee/issues/248)). `i` opens **Agent**.
   The old direct table shortcuts `s` (Start), `f` (Fork), `R` (Rename) and `c`

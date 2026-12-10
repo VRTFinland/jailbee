@@ -223,7 +223,8 @@ Each agent session that is not busy shows its prompt-cache state: nothing while 
 glyph, the exact age in the web tooltip and container details. A Claude session's TTL is the
 one its transcript records (5 min or 1 h); otherwise the TTL per model comes
 from `dashboard.prompt_cache_ttl` in `global.yaml` (defaults `claude-*` 5 min,
-`gpt-*` and `o[0-9]*` 30 min, else 5).
+`gpt-*` and `o[0-9]*` 30 min, else 5). A known LiteLLM alias matches the routed
+model, without its provider prefix.
 The terminal dashboard includes known repositories with no containers by
 default; toggle **Show empty repos** to hide or restore all such groups, or hide
 an individual repository by prefix, in **Settings > Visibility** (its first row,
@@ -1223,9 +1224,12 @@ context meters, agent timelines and token totals/rate plots, read the
 default on both surfaces; timeline and tokens default to Panel only. Family cards
 use equal-size tiles under an orchestrator header, without terminal tree glyphs.
 The reader's context strip shows agent activity, cooling or cold cache idle minutes,
-weekly quota and five-hour quota when tighter or at least 70%. Start another session
-from the session breadcrumb; the new session opens automatically. Standalone command
-questions can maximize on desktop and open full-screen on phones.
+weekly quota and five-hour quota when tighter or at least 70%. The quota figures
+open the account breakdown; the runner label shows agent, profile and model.
+Session names use the agent's title, the first typed prompt or the agent/profile
+label. **Loading…** means the transcript has not arrived. Start another session
+from the session breadcrumb when allowed; its choices are ready on first open.
+Standalone command questions can maximize on desktop and open full-screen on phones.
 The reader's bottom panel always reserves its context strip: unknown usage shows
 an empty muted track and a dash, never zero percent, without moving the runner label.
 Its quick menu shows display settings, compact quota without a heading, then all

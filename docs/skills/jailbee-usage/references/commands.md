@@ -952,7 +952,11 @@ is in the three-dot summary, and Global config directs users to a local terminal
 The context strip is reserved before usage arrives, with a dash instead of zero.
 Its activity LED shows state and age on hover, and the strip shows cooling or cold
 cache idle minutes, weekly quota and five-hour quota when tighter or ≥70%.
-Start another session from the session breadcrumb; a successful start opens it.
+Open the quota breakdown from the figures, or the runner details from the model
+label. Session names come from the title, first typed prompt, or agent/profile
+label in that order. The reader shows **Loading…** until it has the transcript.
+When policy allows a new session, options are present from the first breadcrumb
+menu open. A successful start opens it.
 Standalone command questions can maximize on desktop and open full-screen on phones.
 Side panels fill the window except above an open reader composer/answer panel.
 The shared container merge label is **Merge this container into…**. The hierarchy follows live snapshots; nesting uses
