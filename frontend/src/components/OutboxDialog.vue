@@ -19,6 +19,7 @@ const preview = ref(false)
 const size = ref<'normal' | 'maximized' | 'minimized'>('normal')
 const tree = ref<HTMLElement>()
 const navigationCursor = ref<OutboxKey | null>(null)
+const highlighted = ref<OutboxKey[]>([])
 const treeId = useId()
 const activeKey = computed(() => navigationCursor.value ?? view.value?.cursor)
 const activeRowId = computed(() => {
@@ -33,6 +34,7 @@ const tabs = computed(() => [
 let id = ''
 let cancel = () => {}
 let timer: ReturnType<typeof setInterval> | undefined
+let userTabChange = false
 let pending = false
 /** The read in flight is the silent background one, with no user request joined to it. */
 let pendingBackground = false
@@ -67,7 +69,15 @@ function intent(intent = 'state', key: OutboxKey | null = null, value?: string, 
             backgroundError = pendingBackground && !!reply.error
         }
         if (!reply.error) {
+            const previousTab = view.value?.tab
             view.value = reply.editor as unknown as OutboxView
+            if (previousTab && previousTab !== view.value.tab) {
+                preview.value = false
+                highlighted.value = !userTabChange && previousTab === 'outbox' && view.value.tab === 'sent' ? (view.value.published_keys ?? []) : []
+                userTabChange = false
+                navigationCursor.value = view.value.cursor
+                void nextTick(() => tree.value?.focus())
+            }
             if (!queued.length) navigationCursor.value = view.value.cursor
         } else if (!queued.length) navigationCursor.value = view.value?.cursor ?? null
         const next = queued.shift()
@@ -77,7 +87,7 @@ function intent(intent = 'state', key: OutboxKey | null = null, value?: string, 
 function dispatchQueued(next: {intent: string; key: OutboxKey | null; value?: string}) { intent(next.intent, next.key, next.value) }
 function show(key: OutboxKey) { preview.value = true; intent('preview', key, 'on') }
 async function back() { preview.value = false; await nextTick(); tree.value?.focus() }
-function changeTab(tab: string) { if (view.value?.tab !== tab) { preview.value = false; intent('tab') } }
+function changeTab(tab: string) { if (view.value?.tab !== tab) { preview.value = false; highlighted.value = []; userTabChange = true; intent('tab') } }
 function treeKey(event: KeyboardEvent) {
     if (!view.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     const target = event.target as HTMLElement
@@ -109,7 +119,7 @@ function treeKey(event: KeyboardEvent) {
     if (event.key.startsWith('Arrow')) tree.value?.focus()
 }
 function closeSession() {
-    cancel(); pending = false; pendingBackground = false; backgroundError = false; refreshing.value = false; queued.length = 0; navigationCursor.value = null
+    cancel(); pending = false; pendingBackground = false; backgroundError = false; refreshing.value = false; queued.length = 0; navigationCursor.value = null; highlighted.value = []
     if (id && !props.sample) dashboard?.actionView('outbox', props.name, () => {}, {dialog_id: id, intent: 'close'})
     id = ''
 }
@@ -125,6 +135,7 @@ watch(open, value => {
     if (value) {
         error.value = null
         id = crypto.randomUUID(); view.value = props.sample ?? null; preview.value = props.samplePreview ?? false
+        highlighted.value = props.sample?.published_keys ?? []
         if (props.sample) return
         intent('refresh')
         let ticks = 0
@@ -152,13 +163,13 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                 <section ref="tree" class="outbox-tree ui-focus-ring" role="tree" aria-label="Outbox tree" :aria-activedescendant="activeRowId" tabindex="0" @keydown="treeKey">
                     <p v-if="!view.rows.length" class="outbox-empty">{{ view.tab === 'sent' ? 'No sent records yet.' : 'Nothing pending in this Outbox.' }}</p>
                     <ul role="none">
-                        <li v-for="(row, index) in view.rows" :id="`${treeId}-row-${index}`" :key="row.key ? JSON.stringify(row.key) : `${row.role}-${index}`" class="outbox-row" :role="row.key ? 'treeitem' : 'none'" :aria-level="row.key ? row.depth + 1 : undefined" :aria-selected="row.key ? sameKey(row.key, activeKey) : undefined" :aria-expanded="row.has_children ? row.expanded : undefined" :data-role="row.role" :data-depth="row.depth" :data-current="sameKey(row.key, activeKey)">
+                        <li v-for="(row, index) in view.rows" :id="`${treeId}-row-${index}`" :key="row.key ? JSON.stringify(row.key) : `${row.role}-${index}`" class="outbox-row" :role="row.key ? 'treeitem' : 'none'" :aria-level="row.key ? row.depth + 1 : undefined" :aria-selected="row.key ? sameKey(row.key, activeKey) : undefined" :aria-expanded="row.has_children ? row.expanded : undefined" :data-role="row.role" :data-depth="row.depth" :data-current="sameKey(row.key, activeKey)" :data-published="highlighted.some(key => sameKey(key, row.key))">
                             <template v-if="row.sent">
                                 <button v-if="row.key" class="outbox-row-main outbox-sent ui-focus-ring" @click="show(row.key)">
                                     <span class="outbox-line"><span v-if="row.sent.withdrawn" :title="row.sent.withdrawn" aria-label="Container destroyed or recreated">† </span><span v-if="row.sent.uncertain" aria-label="Uncertain">? </span><time :datetime="row.sent.timestamp">{{ row.sent.timestamp.slice(5, 16).replace('T', ' ') }}</time> · {{ row.sent.publisher }} · {{ row.sent.kind }} · <span class="outbox-target">{{ row.sent.target }}</span></span>
                                     <span class="outbox-line outbox-secondary">{{ row.sent.summary }}</span>
                                 </button>
-                                <a v-if="row.url" class="outbox-published ui-focus-ring" :href="row.url" target="_blank" rel="noopener noreferrer" aria-label="Open published URL">↗</a>
+                                <a v-if="row.url" class="outbox-published ui-focus-ring" :href="row.url" target="_blank" rel="noopener noreferrer" >{{ row.link_label || 'Open published link ↗' }}</a>
                             </template>
                             <template v-else-if="row.role === 'header'"><span class="outbox-group">{{ row.title }}</span><StatusChip v-if="row.state" status="unknown" plain>{{ row.state }}</StatusChip></template>
                             <template v-else>
@@ -227,6 +238,9 @@ ul { list-style: none; padding: 0; margin: 0; }
 .outbox-check input { accent-color: var(--md-primary); cursor: pointer; }
 .outbox-row-main { min-width: 0; min-height: var(--md-target-min); text-align: left; padding: 0; }
 .outbox-sent { grid-column: 1 / 4; }
+.outbox-row[data-published="true"] { border-left: var(--md-space-4) solid var(--md-primary); }
+.outbox-row[data-published="true"] .outbox-published { border: 1px solid var(--md-primary); border-radius: var(--md-shape-small); }
+.outbox-published { color: var(--md-primary); padding: 0 var(--md-space-8); text-decoration: none; }
 .outbox-line { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .outbox-target, time { font-family: var(--md-font-mono); }
 .outbox-secondary, .outbox-meta { color: var(--md-on-surface-variant); font-size: var(--md-type-body-small-size); }

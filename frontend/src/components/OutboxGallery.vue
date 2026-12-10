@@ -28,8 +28,8 @@ const pending: OutboxView = {
         {kind: 'comment', label: 'Comment', title: '', html: '<p>Thanks for the update.</p>', comments: []},
     ]},
 }
-const sent: OutboxView = {...pending, tab: 'sent', cursor: key('sent-1'), marked_count: 0, publish_count: 0, structured_preview: null, rows: [
-    row('sent-1', 'Published review', {role: 'sent', markable: false, url: 'https://github.com/example/project/pull/42', sent: {timestamp: '2026-11-27T12:00:00Z', publisher: 'user', kind: 'review/review', target: 'example/project#42', summary: 'Published review', withdrawn: 'Container destroyed or recreated', uncertain: false}}),
+const sent: OutboxView = {...pending, tab: 'sent', cursor: key('sent-1'), published_keys: [key('sent-1')], marked_count: 0, publish_count: 0, structured_preview: null, rows: [
+    row('sent-1', 'Published review', {role: 'sent', markable: false, url: 'https://github.com/example/project/pull/42', link_label: 'Review on PR #42 ↗', sent: {timestamp: '2026-11-27T12:00:00Z', publisher: 'user', kind: 'review/review', target: 'example/project#42', summary: 'Published review', withdrawn: 'Container destroyed or recreated', uncertain: false}}),
     row('sent-2', 'Uncertain issue comment', {role: 'sent', markable: false, sent: {timestamp: '2026-11-27T11:30:00Z', publisher: 'orchestrator', kind: 'issue/comment', target: 'example/project#12', summary: 'Uncertain issue comment', withdrawn: null, uncertain: true}}),
 ]}
 const open = ref(false)

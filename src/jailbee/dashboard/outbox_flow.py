@@ -559,7 +559,14 @@ class OutboxController:
             return replace(self.state, status=(*status, fetched)), False
         return self._listed(fetched, cursor=cursor, status=status), True
 
-    def _after_mutation(self, status: tuple[str, ...], *, prioritize: bool = False) -> None:
+    def _after_mutation(
+        self,
+        status: tuple[str, ...],
+        *,
+        prioritize: bool = False,
+        published: frozenset[tuple[str, str, str]] = frozenset(),
+    ) -> None:
+        before = {dob.sent_key(item) for item in self.state.sent}
         self.mutation_running = True
         self.state = replace(self.state, busy=self.state.busy or "refreshing the outbox…")
 
@@ -570,7 +577,17 @@ class OutboxController:
                 lines = (fetched, *status) if prioritize and status else (*status, fetched)
                 self._set(replace(self.state, status=lines))
             else:
-                self._set(self._listed(fetched, cursor=None, status=status))
+                state = self._listed(fetched, cursor=None, status=status)
+                if published:
+                    keys = frozenset(
+                        dob.sent_key(item)
+                        for item in state.sent
+                        if dob.sent_key(item) not in before
+                        and item.row.state == "applied"
+                        and (item.row.instance, item.row.outbox, item.row.manifest) in published
+                    )
+                    state = replace(state, published_keys=keys)
+                self._set(state)
             self.runner.changed()
 
         self._quiet_later(self._ls_argv(), done)
@@ -1295,7 +1312,11 @@ class OutboxController:
             if self._publish_token is token:
                 self._publish_token = None
             self.state = replace(self.state, busy=None)
-            self._after_mutation(_publication_result(result))
+            family, _, manifest = pid.partition("/")
+            outbox = {"pr": "review", "issue": "issue", "source": "source"}.get(family, family)
+            self._after_mutation(
+                _publication_result(result), published=frozenset({(name, outbox, manifest)})
+            )
 
         self._start(
             current_busy,
@@ -1624,7 +1645,18 @@ class OutboxController:
 
             def created_done(created: tuple[_Creation, ...], lines: tuple[str, ...]) -> None:
                 self.state = replace(self.state, marks=marks - self._creation_keys(created))
-                self._after_mutation((*results, *lines))
+                published = frozenset(
+                    (
+                        name,
+                        "review" if pid.startswith("pr/") else pid.partition("/")[0],
+                        pid.partition("/")[2],
+                    )
+                    for name, pid, _, _ in targets
+                )
+                published |= frozenset(
+                    (name, "source", proposal.id.partition("/")[2]) for name, proposal in created
+                )
+                self._after_mutation((*results, *lines), published=published)
 
             self._run_creations(creations, created_done)
 
@@ -1689,7 +1721,12 @@ class OutboxController:
 
         def done(handed: bool, ok: bool, lines: tuple[str, ...]) -> None:
             if handed:
-                self._after_mutation(lines, prioritize=True)
+                published = (
+                    frozenset({(name, "source", listed.id.partition("/")[2])})
+                    if ok
+                    else frozenset()
+                )
+                self._after_mutation(lines, prioritize=True, published=published)
             else:
                 self._set(replace(self.state, busy=None, status=lines))
 
