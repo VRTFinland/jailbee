@@ -32,8 +32,9 @@ class _Owner:
     def prune(self, runs: Collection[ChildRun]) -> None:
         for run in self.cycles.keys() - runs:
             del self.cycles[run]
+        active_instances = {run[0] for run in runs}
         for key in list(self.events):
-            if key[0] not in runs:
+            if key[0][0] not in active_instances:
                 del self.events[key]
 
     def notify(self, run: ChildRun, kind: str, child: str, **fields: object) -> None:
@@ -100,10 +101,19 @@ class ChildCheckpoints:
                 owner.cycles[run] = _Cycle(mono + policy.timeout_seconds, policy.action)
             owner.notify(run, "checkpoint-requested", name, action=policy.action, context=reading)
 
-    def received(self, owner_key: str, run: ChildRun) -> None:
-        owner = self._owners.get(owner_key)
-        if owner is not None and (cycle := owner.cycles.get(run)) is not None:
-            cycle.deadline = None
+    def received(self, ctx: ActionContext, child: Node, run: ChildRun, text: str) -> bool:
+        owner = self._owners.get(ctx.sender.key)
+        if owner is None or (cycle := owner.cycles.get(run)) is None or cycle.deadline is None:
+            return False
+        cycle.deadline = None
+        if cycle.action != "fresh":
+            return False
+        try:
+            action, outcome, detail = apply_fresh(ctx, child, text)
+        except Exception:
+            action, outcome, detail = "fresh", "failed", "checkpoint restart could not be applied"
+        owner.notify(run, "checkpoint-applied", child.short, action=action, outcome=outcome, detail=detail)
+        return outcome == "started"
 
     def take_events(self, owner_key: str) -> list[dict[str, object]]:
         owner = self._owners.get(owner_key)
@@ -112,6 +122,29 @@ class ChildCheckpoints:
         events = list(owner.events.values())
         owner.events.clear()
         return events
+
+
+def apply_fresh(ctx: ActionContext, child: Node, text: str) -> tuple[str, str, str]:
+    """Apply a checkpoint effect against the current, not inventoried, grant."""
+    from dataclasses import replace
+
+    from jailbee.orchestration import actions, labels
+    from jailbee.orchestration.protocol import RestartManifest
+
+    try:
+        raw = ctx.incus.config_get_checked(ctx.sender.full, labels.GRANT)
+    except Exception:
+        raw = None
+    sender = replace(ctx.sender, config={**ctx.sender.config, labels.GRANT: raw or ""})
+    live = replace(ctx, sender=sender)
+    grant = live.grant()
+    if grant is None or "restart" not in grant.operations:
+        return "none", "degraded", "restart is not in the current grant"
+    branch = child.config.get("user.jailbee.branch", child.short)
+    prompt = f"Continuing on branch {branch} after a context checkpoint. Your checkpoint note: «{text}». Resume from there."
+    manifest = RestartManifest(version=1, id=new_host_id(), type="restart", child=child.short, prompt=prompt, agent_only=True)
+    outcome = actions.handle_restart(live, manifest)
+    return "fresh", outcome.state, outcome.detail
 
 
 def _alert(ctx: ActionContext, child: Node, uuid: str, reading: ContextUsage, action: str) -> None:

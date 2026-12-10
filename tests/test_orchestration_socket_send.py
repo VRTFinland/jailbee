@@ -318,7 +318,7 @@ def test_checkpoint_overdue_only_after_timeout_and_never_acts(rig: Rig) -> None:
 def test_child_checkpoint_reaches_history_and_cancels_timeout_without_done(rig: Rig) -> None:
     from jailbee.orchestration import actions, labels
 
-    _checkpoint_policy(rig, timeout="45s")
+    _checkpoint_policy(rig, action="none", timeout="45s")
     rig.dispatch.side_effect = actions.dispatch
     watch = ContextWatch(rig)
     watch.child["config"][labels.ON_DONE] = labels.ON_DONE_DESTROY
@@ -362,6 +362,97 @@ def test_child_checkpoint_reaches_history_and_cancels_timeout_without_done(rig: 
         c.args[:2] == ("proj-kid", labels.STATE) for c in rig.incus.config_set.call_args_list
     )
     rig.incus.delete.assert_not_called()
+
+
+def test_checkpoint_fresh_restarts_agent_with_verbatim_note(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    from jailbee.orchestration import actions, labels
+    from jailbee.orchestration.grant import Grant
+
+    _checkpoint_policy(rig, action="fresh")
+    rig.dispatch.side_effect = actions.dispatch
+    watch = ContextWatch(rig)
+    watch.orch["config"][labels.GRANT] = Grant.model_validate(
+        {"max_running_children": 2, "operations": ["message", "spawn", "restart"]}
+    ).to_label()
+    watch.child["config"]["user.jailbee.branch"] = "feature/test"
+    calls: list[object] = []
+    monkeypatch.setattr(actions, "handle_restart", lambda ctx, manifest: calls.append(manifest) or Outcome("started", "restarted"))
+    watch.follow()
+    watch.observe(180_000)
+    watch.events()
+    body = "First line.\nResume «exactly» here."
+    socket_ops.handle_send(rig.memory.contexts["kid-uuid"], rig.memory, rig.store,
+        manifest={**_message("checkpoint-1", kind="checkpoint"), "body": body},
+        body=None, wait=True, is_connected=lambda: True)
+    assert len(calls) == 1
+    manifest = calls[0]
+    assert isinstance(manifest, actions.RestartManifest)
+    assert manifest.agent_only and manifest.resume is None
+    assert manifest.prompt == f"Continuing on branch feature/test after a context checkpoint. Your checkpoint note: «{body}». Resume from there."
+    assert any(e.get("kind") == "checkpoint-applied" and e.get("action") == "fresh" for e in watch.events())
+
+
+def test_checkpoint_uses_live_grant_and_reports_refusal(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    from jailbee.orchestration import actions, labels
+    from jailbee.orchestration.grant import Grant
+
+    _checkpoint_policy(rig, action="fresh")
+    rig.dispatch.side_effect = actions.dispatch
+    watch = ContextWatch(rig)
+    watch.orch["config"][labels.GRANT] = Grant.model_validate(
+        {"max_running_children": 2, "operations": ["message", "spawn", "restart"]}
+    ).to_label()
+    calls: list[object] = []
+    monkeypatch.setattr(actions, "handle_restart", lambda ctx, manifest: calls.append(manifest) or Outcome("refused", "agent busy"))
+    watch.follow()
+    watch.observe(180_000)
+    watch.events()
+    # The inventory still has restart; revoke it only in the live Incus read.
+    original = rig.incus.config_get_checked.side_effect
+    rig.incus.config_get_checked.side_effect = lambda full, key: _orch()["config"][labels.GRANT] if full == "proj-orch" and key == labels.GRANT else original(full, key)
+    socket_ops.handle_send(rig.memory.contexts["kid-uuid"], rig.memory, rig.store,
+        manifest=_message("cp1", kind="checkpoint"), body=None, wait=True, is_connected=lambda: True)
+    assert calls == []
+    assert any(e.get("kind") == "checkpoint-applied" and e.get("action") == "none" and e.get("outcome") == "degraded" for e in watch.events())
+
+    rig.incus.config_get_checked.side_effect = original
+    watch.observe(140_000)
+    watch.observe(180_000)
+    watch.events()
+    socket_ops.handle_send(rig.memory.contexts["kid-uuid"], rig.memory, rig.store,
+        manifest=_message("cp2", kind="checkpoint"), body=None, wait=True, is_connected=lambda: True)
+    assert len(calls) == 1
+    assert any(e.get("kind") == "checkpoint-applied" and e.get("outcome") == "refused" and e.get("detail") == "agent busy" for e in watch.events())
+
+
+def test_checkpoint_runs_guarded_restart_path(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    from jailbee import initial_prompt
+    from jailbee.orchestration import actions, agent_session, agent_watch, labels
+    from jailbee.orchestration.grant import Grant
+
+    monkeypatch.setattr(initial_prompt, "prompt_problem", lambda *a: None)
+    _checkpoint_policy(rig, action="fresh")
+    rig.dispatch.side_effect = actions.dispatch
+    watch = ContextWatch(rig)
+    watch.orch["config"][labels.GRANT] = Grant.model_validate(
+        {"max_running_children": 2, "operations": ["message", "spawn", "restart"]}
+    ).to_label()
+    watch.child["config"]["user.jailbee.branch"] = "feature/test"
+    monkeypatch.setattr(actions, "live_job_kind", lambda name: None)
+    monkeypatch.setattr(agent_watch, "probe", lambda *a, **k: agent_watch.AgentStatus(False, "claude", rc=0))
+    launches: list[tuple[tuple[object, ...], dict[str, object]]] = []
+    monkeypatch.setattr(agent_session, "relaunch", lambda *a, **k: launches.append((a, k)))
+    watch.follow()
+    watch.observe(180_000)
+    watch.events()
+    socket_ops.handle_send(rig.memory.contexts["kid-uuid"], rig.memory, rig.store,
+        manifest={**_message("cp", kind="checkpoint"), "body": "progress"}, body=None, wait=True, is_connected=lambda: True)
+    events = watch.events()
+    assert len(launches) == 1, str(events)
+    args, kwargs = launches[0]
+    assert "You are a child container" in args[3]
+    assert "Continuing on branch feature/test after a context checkpoint. Your checkpoint note: «progress». Resume from there." in args[3]
+    assert kwargs["resume"] is None
 
 
 @pytest.mark.parametrize("running, done", [(False, False), (True, True)])

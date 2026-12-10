@@ -109,12 +109,15 @@ def handle_manifest(
         ):
             parent = ctx.nodes.get(ctx.sender.config[labels.SPAWNED_BY])
             if parent is not None:
-                if manifest.kind == "checkpoint":
-                    memory.checkpoints.received(
-                        parent.key, memory.child_contexts.identity(ctx.sender)
-                    )
                 parent_ctx = memory.contexts.get(parent.key)
                 if parent_ctx is not None:
+                    if manifest.kind == "checkpoint":
+                        restarted = memory.checkpoints.received(
+                            parent_ctx, ctx.sender, memory.child_contexts.identity(ctx.sender),
+                            manifest.body,
+                        )
+                        if restarted:
+                            memory.child_contexts.restarted(ctx.sender.key, time.time())
                     query.publish_context(memory, parent_ctx)
         reply(ref, outcome)
     is_publish = (

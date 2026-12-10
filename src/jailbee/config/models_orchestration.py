@@ -307,7 +307,7 @@ class CheckpointConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    action: Literal["fresh", "compact", "none", "off"] = "none"
+    action: Literal["fresh", "compact", "none", "off"] = "fresh"
     timeout: str = "30m"
 
     @field_validator("action", mode="before")

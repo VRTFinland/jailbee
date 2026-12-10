@@ -404,9 +404,12 @@ resume from and ends its turn. Read it like any other child message; it is not
 child did not respond within `orchestration.checkpoint.timeout` (default `30m`);
 no action is forced.
 
-`orchestration.checkpoint.action: none` (the default) leaves the follow-up to
-you. `fresh` and `compact` currently behave like `none`. `off` disables the
-child alert and emits `high-context` to your follower instead.
+`orchestration.checkpoint.action: fresh` (the default) restarts the child's
+agent without resuming, using its checkpoint text. `checkpoint-applied` reports
+the outcome; without the current `restart` grant it degrades to `none`. A busy
+agent is refused, not interrupted. `none` leaves the follow-up to you; `compact`
+currently behaves like `none`. `off` disables the child alert and emits
+`high-context` to your follower instead.
 
 To intervene once the child is idle, omit `--resume` and include the checkpoint
 text or progress pointer in a fresh-session prompt:
