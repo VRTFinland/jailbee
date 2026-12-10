@@ -156,7 +156,12 @@ def test_checkpoint_override_requires_grant_edit_permission(value: str | None, p
         else:
             assert reply["type"] == "action_started", reply
             assert factory.only.runs[-1].argv == [
-                "orchestrate", "grant", "--checkpoint-self-action", value or "inherit", "--", "alpha-orch"
+                "orchestrate",
+                "grant",
+                "--checkpoint-self-action",
+                value or "inherit",
+                "--",
+                "alpha-orch",
             ]
 
 

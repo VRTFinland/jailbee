@@ -27,10 +27,10 @@ from jailbee.dashboard.commands import Transport, insert_options_before_separato
 from jailbee.dashboard.overlays import Picker, PickerEntry, TextPrompt
 
 if TYPE_CHECKING:
-    from jailbee.orchestration.grant import CheckpointAction
     from jailbee.config.models_remote import RemotePolicy
     from jailbee.dashboard.model import RepoAdvisory, RepoGroup
     from jailbee.lifecycle import ContainerInfo
+    from jailbee.orchestration.grant import CheckpointAction
     from jailbee.orchestration.runner_model import Runner
 
 Leaf = tuple[str, str]

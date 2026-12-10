@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal, TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 from pydantic import ValidationError
 
@@ -16,10 +16,10 @@ from jailbee.lifecycle import short_name
 from jailbee.orchestration import labels, service
 from jailbee.orchestration.grant import (
     DEFAULT_MAX_RUNNING_CHILDREN,
-    CheckpointAction,
     IMPLIED_OPERATIONS,
     ISSUE_ACTION_KINDS,
     OPERATIONS,
+    CheckpointAction,
     ForeignIssueRights,
     Grant,
     Grantable,
@@ -341,6 +341,7 @@ def build_grant(cfg: Config, current: Grant | None, flags: GrantFlags) -> Grant:
         egress = flags.egress
     loose = base.grantable.loose if flags.loose is None else flags.loose
     children = base.max_running_children if flags.children is None else flags.children
+
     def checkpoint_override(
         value: CheckpointAction | Literal["inherit"] | None, previous: CheckpointAction | None
     ) -> CheckpointAction | None:
@@ -391,7 +392,9 @@ def grant(
         current = read_grant(incus, full)
     except GrantError:
         current = None  # a malformed label is overwritten
-    if current is None and (flags.checkpoint_action is not None or flags.checkpoint_self_action is not None):
+    if current is None and (
+        flags.checkpoint_action is not None or flags.checkpoint_self_action is not None
+    ):
         raise GrantError("Changing a checkpoint override requires an existing grant")
     new = build_grant(cfg, current, flags)
     if remote is not None:

@@ -183,7 +183,15 @@ def test_grant_runner_flags_reach_flags(patched):
 def test_grant_accepts_independent_checkpoint_options(patched):
     res = runner.invoke(
         app,
-        ["orchestrate", "grant", "a", "--checkpoint-action", "inherit", "--checkpoint-self-action", "off"],
+        [
+            "orchestrate",
+            "grant",
+            "a",
+            "--checkpoint-action",
+            "inherit",
+            "--checkpoint-self-action",
+            "off",
+        ],
     )
     assert res.exit_code == 0, res.output
     assert patched.grant.call_args.args[3] == GrantFlags(

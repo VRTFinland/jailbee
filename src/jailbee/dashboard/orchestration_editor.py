@@ -517,7 +517,9 @@ def _field_argv(
                     raise GrantEditError(f"Egress '{host}' {beyond}")
         return dact.orchestrate_grant_argv(name, egress=hosts)
     if kind == "checkpoint":
-        if (edit.name != "children" and edit.name != "self") or "checkpoint" not in edit.model_fields_set:
+        if (
+            edit.name != "children" and edit.name != "self"
+        ) or "checkpoint" not in edit.model_fields_set:
             raise GrantEditError("Checkpoint edits need a target and an explicit value")
         return dact.orchestrate_checkpoint_argv(
             name, "self" if edit.name == "self" else "children", edit.checkpoint

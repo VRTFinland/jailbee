@@ -74,7 +74,9 @@ def test_grant_then_edit_the_children_limit(
     expect(limit).to_have_value("8")
 
 
-def test_checkpoint_override_set_and_clear(make_server: Callable[..., E2EServer], page: Page) -> None:
+def test_checkpoint_override_set_and_clear(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
     server = make_server(
         action_policy=RemoteWebConfig(
             commands=RemoteCommandPolicy(mode="full"), orchestration="ssh"
@@ -104,10 +106,26 @@ def test_checkpoint_override_set_and_clear(make_server: Callable[..., E2EServer]
         page.get_by_role("option", name=option, exact=True).click()
         wait_until(lambda: len(source.runs) == seq - 1)
         run = source.runs[-1]
-        assert run.argv == ["orchestrate", "grant", "--checkpoint-action", argument, "--", "alpha-one"]
+        assert run.argv == [
+            "orchestrate",
+            "grant",
+            "--checkpoint-action",
+            argument,
+            "--",
+            "alpha-one",
+        ]
         source.entries[run.entry_id] = ActionEntry(
-            run.entry_id, run.argv, "/repos/alpha", "alpha-one", "Phone", "web", "/repos/alpha",
-            "alpha", finished=True, state="done", status=0,
+            run.entry_id,
+            run.argv,
+            "/repos/alpha",
+            "alpha-one",
+            "Phone",
+            "web",
+            "/repos/alpha",
+            "alpha",
+            finished=True,
+            state="done",
+            status=0,
         )
         push(view, seq)
 

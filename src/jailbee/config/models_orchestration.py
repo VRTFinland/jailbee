@@ -23,12 +23,12 @@ from jailbee.inbox.cli import parse_duration
 from jailbee.inbox.errors import InboxUsage
 from jailbee.inbox.waiting import valid_wake_token
 from jailbee.orchestration.grant import (
-    CheckpointAction,
     DEFAULT_MAX_RUNNING_CHILDREN,
     DEFAULT_OPERATIONS,
     IMPLIED_OPERATIONS,
     ISSUE_ACTION_KINDS,
     OPERATIONS,
+    CheckpointAction,
     ProjectActionKind,
     ProjectRights,
     PublishRights,

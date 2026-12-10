@@ -13567,7 +13567,9 @@ def orchestrate_grant_cmd(
     ] = None,
     checkpoint_self_action: Annotated[
         Literal["fresh", "compact", "none", "off", "inherit"] | None,
-        typer.Option("--checkpoint-self-action", help="Override self-checkpoints; inherit clears it."),
+        typer.Option(
+            "--checkpoint-self-action", help="Override self-checkpoints; inherit clears it."
+        ),
     ] = None,
     publish_issues: Annotated[
         str | None,

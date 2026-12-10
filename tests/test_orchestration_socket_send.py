@@ -396,7 +396,9 @@ def test_checkpoint_action_uses_live_grant_precedence(
         assert watch.alerts() == []
     else:
         assert [
-            event.get("action") for event in watch.events() if event.get("kind") == "checkpoint-requested"
+            event.get("action")
+            for event in watch.events()
+            if event.get("kind") == "checkpoint-requested"
         ] == [expected]
         assert f"Configured follow-up action: {expected}." in str(watch.alerts()[0]["body"])
 

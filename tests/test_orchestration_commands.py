@@ -900,7 +900,9 @@ def test_checkpoint_override_edits_the_existing_grant_only(cfg, make_incus, ensu
     _, key, raw = incus.config_set.call_args.args
     assert key == labels.GRANT
     stored = Grant.from_label(raw)
-    assert stored == Grant(max_running_children=7, checkpoint_action="compact", checkpoint_self_action="off")
+    assert stored == Grant(
+        max_running_children=7, checkpoint_action="compact", checkpoint_self_action="off"
+    )
 
     incus = make_incus(_stored(stored))
     commands.grant(cfg, incus, name, GrantFlags(checkpoint_action="inherit"), remote=_remote())
@@ -916,7 +918,11 @@ def test_remote_checkpoint_override_cannot_write_when_grant_editing_is_off(cfg, 
     incus = make_incus(_stored(Grant()))
     with pytest.raises(GrantError, match=r"remote\.ssh\.orchestration is off"):
         commands.grant(
-            cfg, incus, "myrepo-a", GrantFlags(checkpoint_action="off"), remote=_remote(orchestration="off")
+            cfg,
+            incus,
+            "myrepo-a",
+            GrantFlags(checkpoint_action="off"),
+            remote=_remote(orchestration="off"),
         )
     incus.config_set.assert_not_called()
 
