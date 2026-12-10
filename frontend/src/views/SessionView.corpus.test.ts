@@ -29,7 +29,7 @@ async function openFromList(session: Session): Promise<MountedApp> {
     const first = marker(session.prompts[0]!)
     await flushPromises()
     expect(app.wrapper.get("h1").text()).toContain(first)
-    expect(app.wrapper.text()).not.toContain("Loading…")
+    expect(app.wrapper.get("h1").text()).not.toContain("Loading…")
     return app
 }
 

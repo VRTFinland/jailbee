@@ -149,21 +149,21 @@ describe("SessionView", () => {
         const row = {agent: 'claude', account: 'first', display_label: 'first', group: null, repos: ['alpha'], containers: ['box'], observed_at: new Date().toISOString(), windows: []}
         dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [row, {...row, agent: 'codex', account: 'second', display_label: 'second'}]}
         const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, transcript)), dashboard, undefined, null)
-        await wrapper.get('button.runner-label').trigger('mouseenter')
+        await wrapper.get('button.quota-limits').trigger('mouseenter')
         await flushPromises()
         const tip = document.querySelector('[data-quota-tooltip]')!
         expect(Array.from(tip.querySelectorAll('.compact-agent')).map(label => label.textContent)).toEqual(['claude', 'codex'])
         expect(tip.querySelector('.compact-label')).toBeNull()
         expect(tip.querySelector('[aria-current]')).toBeNull()
     })
-    it.each([['codex', 'codex'], ['claude', 'claude'], [null, 'claude']])('opens all quota for profile %s and refreshes on runner hover', async (profile, quotaAgent) => {
+    it.each([['codex', 'codex'], ['claude', 'claude'], [null, 'claude']])('opens all quota for profile %s and refreshes on quota hover', async (profile, quotaAgent) => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const row = {agent: quotaAgent!, account: 'session-work', display_label: 'session-work', group: null, repos: ['alpha'], containers: ['box'], observed_at: new Date().toISOString(), windows: [{name: 'seven_day', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}
         dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [{...row, agent: quotaAgent === 'codex' ? 'claude' : 'codex', account: 'other-agent', display_label: 'other-agent'}, {...row, account: 'other-box', display_label: 'other-box', containers: ['elsewhere']}, row]}
         const cancel = vi.fn()
         const refresh = vi.spyOn(dashboard, 'refreshQuota').mockReturnValue(cancel)
         const {wrapper, router} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, {...transcript, profile})), dashboard)
-        await wrapper.get('button.runner-label').trigger('mouseenter')
+        await wrapper.get('button.quota-limits').trigger('mouseenter')
         await flushPromises()
         const tip = document.querySelector('[data-quota-tooltip]')!
         expect(Array.from(tip.querySelectorAll('.compact-label')).map(label => label.textContent)).toEqual(['session-work', 'other-box'])
@@ -215,7 +215,7 @@ describe("SessionView", () => {
         expect(bar.attributes('data-level')).toBe('ok')
         expect(wrapper.get('.agent-composer .cache-icon b').text()).toBe('4')
         await bar.trigger('mouseenter')
-        expect(wrapper.get('[role="tooltip"]').text()).toBe('Context 124k / 200k · 62 % · ok Cache cooling · idle 4m 10s')
+        expect(document.getElementById(bar.attributes('aria-describedby')!)?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Context 124k / 200k · 62 % · ok Cache cooling · idle 4m 10s')
         await bar.trigger('mouseleave')
         handler?.([], undefined, undefined, {context_tokens: 180000, context_window: 200000, context_level: 'high'})
         await flushPromises()
@@ -747,7 +747,7 @@ describe("SessionView", () => {
         expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/summary"))).toEqual([])
     })
 
-    it.each(["alpha-1", null])("keeps the root and repo and adds the summary's container only when known (%s)", async container => {
+    it.each(["alpha-1", null])("keeps the root, repo and container breadcrumb (%s)", async container => {
         const {wrapper} = await mountSession(vi.fn(async input => jsonResponse(200,
             String(input).endsWith('/summary') ? {container} : transcript,
         )))
@@ -755,6 +755,7 @@ describe("SessionView", () => {
         expect(wrapper.get('nav button[aria-label="JailBee"]').attributes('aria-haspopup')).toBe('dialog')
         expect(links.map(link => link.text())).toEqual(["alpha", ...(container ? [container] : [])])
         if (container) expect(links.at(-1)!.attributes('href')).toBe('/containers/alpha-1')
+        else expect(wrapper.get('.crumb-placeholder').text()).toBe('Container unknown')
     })
 
 

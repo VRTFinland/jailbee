@@ -209,6 +209,7 @@ const chatDisabled = computed(() => agentId.value === null && transcript.value?.
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
 const sessionContainer = ref<string | null>(null)
+const summaryLoaded = ref(false)
 const sessionQuota = computed(() => quotaForContext(dashboard?.state.view?.quota ?? [], sessionContainer.value, sessionQuotaAgent(transcript.value?.agent ?? agent.value, transcript.value?.profile)))
 function refreshSessionQuota(complete: (error: string | null) => void) {
     if (dashboard) return dashboard.refreshQuota(complete)
@@ -230,7 +231,7 @@ function openContainerFile(event: MouseEvent) {
 const crumbs = computed(() => [
     {label: "JailBee", to: {name: "front"}},
     {label: prefix.value, to: {name: "repo", params: {prefix: prefix.value}}},
-    {label: sessionContainer.value ?? "Loading…", to: sessionContainer.value ? {name: "container", params: {name: sessionContainer.value}} : {name: "repo", params: {prefix: prefix.value}}},
+    {label: sessionContainer.value ?? (summaryLoaded.value ? "Container unknown" : "Loading…"), to: sessionContainer.value ? {name: "container", params: {name: sessionContainer.value}} : null},
     ...(agentId.value === null ? [] : [{label: parentTitle.value, to: {name: "session", params: sessionRef.value}}]),
 ])
 const title = computed(() => transcript.value?.title ?? "Loading…")
@@ -997,6 +998,7 @@ let summaryGeneration = 0
 function loadSummary() {
     const generation = ++summaryGeneration
     sessionContainer.value = null
+    summaryLoaded.value = false
     fileContainer.value = null
     parentTitle.value = "Parent session"
     if (![route.params.prefix, route.params.agent, route.params.sessionId].every(value => typeof value === "string" && value.length > 0)) return
@@ -1005,7 +1007,9 @@ function loadSummary() {
         if (generation !== summaryGeneration) return
         parentTitle.value = parent.title
         sessionContainer.value = parent.container ?? null
-    }).catch(() => {})
+    }).catch(() => {}).finally(() => {
+        if (generation === summaryGeneration) summaryLoaded.value = true
+    })
 }
 onMounted(() => { void load(); loadSummary() })
 watch([prefix, agent, sessionId], loadSummary, {flush: "sync"})
