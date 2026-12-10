@@ -1241,18 +1241,21 @@ def test_fresh_checkpoint_rechecks_safety_at_launch(
     monkeypatch.setattr(agent_session, "relaunch", lambda *a, **k: launches.append(a))
 
     probes: list[bool] = []
+    armed = False
 
     def probe(*args: object, **kwargs: object) -> agent_watch.AgentStatus:
-        probes.append(True)
-        if change == "grant":
-            watch.orch["config"][labels.GRANT] = _orch()["config"][labels.GRANT]
-        else:
-            watch.child["config"][labels.PENDING_DESTROY] = "1"
+        if armed:
+            probes.append(True)
+            if change == "grant":
+                watch.orch["config"][labels.GRANT] = _orch()["config"][labels.GRANT]
+            else:
+                watch.child["config"][labels.PENDING_DESTROY] = "1"
         return agent_watch.AgentStatus(False, "claude", rc=0)
 
     monkeypatch.setattr(agent_watch, "probe", probe)
     watch.observe(180_000)
     assert watch.send_checkpoint("cp", "progress")["state"] == "done"
+    armed = True
     watch.observe(180_000)
     assert probes
     assert launches == []
@@ -1260,7 +1263,8 @@ def test_fresh_checkpoint_rechecks_safety_at_launch(
     events = watch.events()
     assert any(
         e.get("kind") == "checkpoint-applied"
-        and ("grant" if change == "grant" else "pending destroy") in str(e.get("detail"))
+        and ("restart is not in the current grant" if change == "grant" else "pending destroy")
+        in str(e.get("detail"))
         for e in events
     ), events
 
