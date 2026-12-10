@@ -389,7 +389,7 @@ def test_gallery_snapshot(
             except AssertionError as error:
                 failures.append(str(error))
     if selected is None or "outbox" in selected:
-        for state in ("pending", "sent", "preview"):
+        for state in ("pending", "sent", "preview", "planning", "confirm"):
             panel.get_by_role("button", name=f"Open Outbox {state}", exact=True).click()
             overlay = page.get_by_role("dialog")
             expect(overlay).to_be_visible()

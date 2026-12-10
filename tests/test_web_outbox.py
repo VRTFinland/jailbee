@@ -230,8 +230,10 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
             output=_plan(),
         )
         state = intent("state")["editor"]
-        assert state["question"]["title"] == "Publish 1 proposal?"
-        intent("answer", answer="draft")
+        assert state["question"] is None
+        assert state["publish_confirmation"]["phase"] == "confirm"
+        assert state["publish_confirmation"]["count"] == 1
+        intent("answer", answer="publish")
         run = factory.only.runs[-1]
         assert run.argv == [
             "outbox",
@@ -241,7 +243,6 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
             "--revision",
             "r1",
             "-y",
-            "--draft",
         ]
         assert run.approved_outbox
         factory.only.entries[run.entry_id] = ActionEntry(
@@ -410,6 +411,7 @@ def test_outbox_marked_publication_asks_once_and_pins_each_apply():
             intent("mark", row["key"])
         state = intent("publish")
         assert state["question"] is None
+        assert state["publish_confirmation"]["phase"] == "planning"
         first = source.runs[-1]
         assert "--dry-run" in first.argv and "-y" not in first.argv
         finish(first, 0, _plan(notes=["First plan detail"]))
@@ -419,8 +421,10 @@ def test_outbox_marked_publication_asks_once_and_pins_each_apply():
         finish(
             second, 0, _plan(proposal="issue/b.json", revision="r2", notes=["Second plan detail"])
         )
-        question = intent("state")["question"]
-        assert question["title"] == "Publish 2 proposals?"
+        state = intent("state")
+        assert state["question"] is None
+        question = state["publish_confirmation"]
+        assert (question["phase"], question["count"]) == ("confirm", 2)
         assert (
             "First plan detail" in question["lines"] and "Second plan detail" in question["lines"]
         )
