@@ -112,7 +112,9 @@ class ChildCheckpoints:
             action, outcome, detail = apply_fresh(ctx, child, text)
         except Exception:
             action, outcome, detail = "fresh", "failed", "checkpoint restart could not be applied"
-        owner.notify(run, "checkpoint-applied", child.short, action=action, outcome=outcome, detail=detail)
+        owner.notify(
+            run, "checkpoint-applied", child.short, action=action, outcome=outcome, detail=detail
+        )
         return outcome == "started"
 
     def take_events(self, owner_key: str) -> list[dict[str, object]]:
@@ -141,8 +143,18 @@ def apply_fresh(ctx: ActionContext, child: Node, text: str) -> tuple[str, str, s
     if grant is None or "restart" not in grant.operations:
         return "none", "degraded", "restart is not in the current grant"
     branch = child.config.get("user.jailbee.branch", child.short)
-    prompt = f"Continuing on branch {branch} after a context checkpoint. Your checkpoint note: «{text}». Resume from there."
-    manifest = RestartManifest(version=1, id=new_host_id(), type="restart", child=child.short, prompt=prompt, agent_only=True)
+    prompt = (
+        f"Continuing on branch {branch} after a context checkpoint. "
+        f"Your checkpoint note: «{text}». Resume from there."
+    )
+    manifest = RestartManifest(
+        version=1,
+        id=new_host_id(),
+        type="restart",
+        child=child.short,
+        prompt=prompt,
+        agent_only=True,
+    )
     outcome = actions.handle_restart(live, manifest)
     return "fresh", outcome.state, outcome.detail
 

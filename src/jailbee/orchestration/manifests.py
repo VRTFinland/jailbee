@@ -113,7 +113,9 @@ def handle_manifest(
                 if parent_ctx is not None:
                     if manifest.kind == "checkpoint":
                         restarted = memory.checkpoints.received(
-                            parent_ctx, ctx.sender, memory.child_contexts.identity(ctx.sender),
+                            parent_ctx,
+                            ctx.sender,
+                            memory.child_contexts.identity(ctx.sender),
                             manifest.body,
                         )
                         if restarted:
