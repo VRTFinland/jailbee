@@ -597,6 +597,33 @@ def test_checkpoint_requires_text_and_sends_a_message(
     assert request.args["body"] == "Resume with the parser tests."
 
 
+@pytest.mark.parametrize("kind", ["spawn", "restart"])
+def test_checkpoint_compact_broker_refusal_is_shown(
+    broker: FakeBroker, sockdir: Path, tmp_path: Path, kind: str
+) -> None:
+    broker.on("send", {"version": 1, "type": "status", "ref": "x", "state": "refused",
+                       "detail": "checkpoint compact is not supported by agent"})
+    target = ("--branch", "feature") if kind == "spawn" else ("--child", "kid")
+    result = run(sockdir, "send", kind, *target, "--text", "Start", "--checkpoint", "compact", tmp=tmp_path)
+    assert result.returncode != 0
+    assert "compact" in result.stderr
+    assert broker.requests[-1].args["manifest"]["checkpoint"] == "compact"
+
+
+def test_spawn_checkpoint_flag_reaches_broker_and_rejects_invalid(
+    broker: FakeBroker, sockdir: Path, tmp_path: Path
+) -> None:
+    broker.on("send", send_status("started"))
+    args = ("send", "spawn", "--branch", "feature", "--text", "Start")
+    bad = run(sockdir, *args, "--checkpoint", "invalid", tmp=tmp_path)
+    assert bad.returncode == 2
+    assert "checkpoint" in bad.stderr
+    assert not broker.requests
+    good = run(sockdir, *args, "--checkpoint", "none", tmp=tmp_path)
+    assert good.returncode == 0, good.stderr
+    assert broker.requests[-1].args["manifest"]["checkpoint"] == "none"
+
+
 @pytest.mark.parametrize("branch", [None, "review-feature"])
 @pytest.mark.parametrize("wait", [False, True])
 def test_spawn_pr_sends_json_integer_and_exact_manifest(

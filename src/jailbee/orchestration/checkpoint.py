@@ -62,6 +62,11 @@ class _Owner:
         self.events[run, kind] = {"kind": kind, "child": child, **fields}
 
 
+def child_action(config: Mapping[str, str], default: str) -> str:
+    value = config.get(labels.CHECKPOINT)
+    return value if value in {"fresh", "compact", "none", "off"} else default
+
+
 class ChildCheckpoints:
     """One request per run and high crossing, without depending on a follower."""
 
@@ -90,14 +95,15 @@ class ChildCheckpoints:
     ) -> list[str]:
         restarted: list[str] = []
         policy = ctx.cfg.orchestration_view().repo.checkpoint
-        if policy.action == "off":
-            self._owners.pop(ctx.sender.key, None)
-            return restarted
         owner = self._owners.setdefault(ctx.sender.key, _Owner())
         owner.prune(set(identities.values()))
         mono = clock()
         for name, run in identities.items():
             child = nodes[name]
+            action = child_action(child.config, policy.action)
+            if action == "off":
+                owner.cycles.pop(run, None)
+                continue
             reading = readings[name]
             cycle = owner.cycles.get(run)
             uuid = child.config.get("volatile.uuid")
@@ -127,13 +133,13 @@ class ChildCheckpoints:
                     cycle.armed = True
             if reading["level"] != "high" or (cycle is not None and not cycle.armed):
                 continue
-            _alert(ctx, child, uuid, reading, policy.action)
+            _alert(ctx, child, uuid, reading, action)
             # A second crossing can repeat the reminder, but it does not extend an open request.
             if cycle is not None and cycle.deadline is not None:
                 cycle.armed = False
             else:
-                owner.cycles[run] = _Cycle(mono + policy.timeout_seconds, policy.action)
-            owner.notify(run, "checkpoint-requested", name, action=policy.action, context=reading)
+                owner.cycles[run] = _Cycle(mono + policy.timeout_seconds, action)
+            owner.notify(run, "checkpoint-requested", name, action=action, context=reading)
         return restarted
 
     def received(

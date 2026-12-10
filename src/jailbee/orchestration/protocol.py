@@ -29,6 +29,7 @@ from jailbee.orchestration.runner import Runner
 MAX_PROMPT_BYTES = 64 * 1024
 
 OnDone = Literal["destroy", "keep"]
+Checkpoint = Literal["fresh", "compact", "none", "off"]
 FINISH_SUFFIX = ".finish.json"
 
 ORCHESTRATOR_TYPES = frozenset(
@@ -168,6 +169,7 @@ class SpawnManifest(_ServicesManifest):
     rights: ChildRights
     runner: Runner | None = None
     on_done: OnDone | None = None
+    checkpoint: Checkpoint | None = None
     autostart_profile: str | None = None
     note: str | None = None
     warm_paths: list[str] | None = None
@@ -329,6 +331,7 @@ class RestartManifest(_ServicesManifest):
     # (see `restart_sets_runner`).
     runner: Runner | None = None
     on_done: OnDone | None = None
+    checkpoint: Checkpoint | None = None
     autostart_profile: str | None = None
     resume: str | None = None
 
@@ -435,6 +438,7 @@ class InboxMessage(BaseModel):
     merged_head: str | None = None
     import_error: str | None = None
     on_done: OnDone | None = None
+    checkpoint: Checkpoint | None = None
     autostart_profile: str | None = None
     services: list[str] | None = None
     on_done_reason: str | None = None
