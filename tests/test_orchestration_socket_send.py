@@ -1164,8 +1164,9 @@ def test_review_policy_change_reports_cancelled(
     watch.child["config"][labels.CHECKPOINT] = "none"
     watch.sample()
     events = watch.events()
-    assert any(e.get("outcome") == "cancelled" and "action changed" in str(e.get("detail"))
-               for e in events), events
+    assert any(
+        e.get("outcome") == "cancelled" and "action changed" in str(e.get("detail")) for e in events
+    ), events
     assert watch.turns == []
 
 
@@ -1231,8 +1232,9 @@ def test_review_fresh_rejects_oversized_continuation(
     watch.events()
     watch.sample()
     events = watch.events()
-    assert any(e.get("outcome") == "refused" and "size limit" in str(e.get("detail"))
-               for e in events), events
+    assert any(
+        e.get("outcome") == "refused" and "size limit" in str(e.get("detail")) for e in events
+    ), events
 
 
 def test_review_fallback_retries_busy_child(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
