@@ -213,6 +213,10 @@ def test_follow_prints_safe_message_without_ack(
             "JailBee inbox: checkpoint overdue from child kid? — no automatic action was taken",
         ),
         (
+            {"kind": "checkpoint-late", "child": "kid\x1b", "action": "compact"},
+            "JailBee inbox: late checkpoint from child kid? — no automatic action was taken",
+        ),
+        (
             {
                 "kind": "checkpoint-failed",
                 "child": "kid",
