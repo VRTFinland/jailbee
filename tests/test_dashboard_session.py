@@ -1478,6 +1478,8 @@ def test_orchestration_edit_entries_labels(mocker, tmp_path):
         ("Grant mount docs: off", "mount:docs"),
         ("Egress for children: pypi.org…", "egress"),
         ("Default runner: inherit (agent default)…", "runner"),
+        ("Checkpoint children: fresh (repo-default)…", "checkpoint:children"),
+        ("Checkpoint self: compact (repo-default)…", "checkpoint:self"),
         ("Publish issues: none…", "publish-issues"),
         ("Publish projects: none…", "publish-projects"),
         ("Publish foreign issues: none…", "publish-foreign"),
@@ -1488,6 +1490,25 @@ def test_orchestration_edit_entries_labels(mocker, tmp_path):
         ("Save as profile…", "save-profile"),
         ("Revoke…", "revoke"),
     ]
+
+
+@pytest.mark.parametrize("target,flag", [("children", "--checkpoint-action"), ("self", "--checkpoint-self-action")])
+def test_checkpoint_overlay_sets_and_clears(mocker, tmp_path, target, flag):
+    session, quiet = _orchestration_session(mocker, tmp_path, grant=True)
+    picker = session.open_orchestration("alpha-one")
+    row = next(e for e in picker.entries if e.value == f"checkpoint:{target}")
+    assert "repo-default" in row.label
+    choices = session.submit_picker(picker, row)
+    session.submit_picker(choices, PickerEntry("", "off"))
+    assert quiet.call_args.args[1] == ["orchestrate", "grant", flag, "off", "--", "alpha-one"]
+    picker = session.open_orchestration("alpha-one")
+    row = next(e for e in picker.entries if e.value == f"checkpoint:{target}")
+    assert "off (override)" in row.label
+    choices = session.submit_picker(picker, row)
+    session.submit_picker(choices, PickerEntry("", "inherit"))
+    assert quiet.call_args.args[1] == ["orchestrate", "grant", flag, "inherit", "--", "alpha-one"]
+    row = next(e for e in session.open_orchestration("alpha-one").entries if e.value == f"checkpoint:{target}")
+    assert "repo-default" in row.label
 
 
 def test_orchestration_mount_kinds_fall_back_to_repo(mocker, tmp_path):
@@ -1985,6 +2006,8 @@ def test_menu_locally_unchanged(mocker, tmp_path):
         "mount:data",
         "egress",
         "runner",
+        "checkpoint:children",
+        "checkpoint:self",
         "publish-issues",
         "publish-projects",
         "publish-foreign",
