@@ -40,14 +40,15 @@ watch(() => visited.value && `${visited.value.prefix}\n${visited.value.container
 }, {immediate: true})
 interface PopupContext {level: 'repository' | 'container' | 'session'; repo: RepoRow; row?: ContainerRow; items: ActionMenuEntry[]; session?: {agent: string; id: string; title?: string}}
 type Level = 'repository' | 'container' | 'session'
-function routeLevel(to: RouteLocationRaw): Level | null {
+function routeLevel(to: RouteLocationRaw | null): Level | null {
+    if (!to) return 'container'
     if (typeof to !== 'object' || !('name' in to)) return null
     return ({repo: 'repository', container: 'container', session: 'session'} as Record<string, Level>)[String(to.name)] ?? null
 }
 const iconFor = (level: Level) => ({repository: 'folder', container: 'deployed-code', session: 'chat'} as const)[level]
 const trail = computed(() => (props.crumbs ?? []).filter(crumb => crumb.label !== "JailBee").map(crumb => {
     const popup = crumbData(crumb)
-    return {...crumb, level: crumb.to ? routeLevel(crumb.to) : 'container', label: popup?.level === 'container' ? popup.row?.short_name ?? crumb.label : crumb.label, popup}
+    return {...crumb, level: routeLevel(crumb.to), label: popup?.level === 'container' ? popup.row?.short_name ?? crumb.label : crumb.label, popup}
 }))
 const currentLevel = computed<Level | null>(() => {
     if (route?.name === 'subagent') return null
