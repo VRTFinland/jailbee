@@ -25,9 +25,10 @@ function dismissActive(entry_id: number) {
     if (row) dashboard.dismissRow(row)
 }
 const active = computed(() => entries.value.find(e => e.entry_id === dashboard?.state.activeAction))
+const pending = computed(() => dashboard?.state.pendingProgress)
 const title = computed(() => {
     const entry = active.value
-    if (!entry) return 'Command progress'
+    if (!entry) return pending.value ? `${pending.value.label} ${pending.value.target}`.trim() : 'Command question'
     const label = dashboard?.actionLabel(entry.entry_id) ?? entry.argv.filter(arg => arg !== entry.target).slice(0, 2).join(' ')
     const target = containerName(dashboard?.state.view, entry.target, true)
     return label.includes(target) ? label : `${label} ${target}`.trim()
@@ -38,7 +39,7 @@ const displayActive = computed(() => {
     const name = containerName(dashboard?.state.view, entry.target, true)
     return {...entry, target: name, argv: entry.argv.map(arg => arg === entry.target ? name : arg), output: rendered[entry.entry_id]}
 })
-const inlineQuestion = computed(() => dashboard?.state.activeQuestion?.entry_id === active.value?.entry_id ? dashboard?.state.activeQuestion : null)
+const inlineQuestion = computed(() => dashboard?.state.activeQuestion ?? null)
 // Keep the displayed retained output separate from live state, including while
 // the drawer is closed. Reopening is not an implicit e-ink refresh.
 const rendered = reactive<Record<number, string>>({})
@@ -51,13 +52,14 @@ watch([entries, () => settings.displayProfile], () => {
 }, {deep: true, immediate: true})
 </script>
 <template>
-    <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!active && (!dashboard.state.activeQuestion || !!inlineQuestion)" :title="title" data-command-surface fixed maximizable v-model:size="logSize" close-label="Close action output"
+    <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!(active || inlineQuestion || pending)" :title="title" data-command-surface fixed maximizable v-model:size="logSize" :aria-label="title" :close-label="inlineQuestion ? 'Later question' : 'Close action output'"
         @update:open="open => { if (!open) dashboard?.backgroundAction() }">
-        <QueueEntry v-if="active" fill progress :entry="displayActive!" :origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
+        <QueueEntry v-if="active" fill progress :asking="!!inlineQuestion" :entry="displayActive!" :origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
             :new-output="settings.displayProfile === 'eink' && rendered[active.entry_id] !== (active.output ?? '')" @refresh="rendered[active.entry_id] = active.output ?? ''" @dismiss="dismissActive(active.entry_id)">
-            <CommandQuestion v-if="inlineQuestion" :key="`${inlineQuestion.entry_id}/${inlineQuestion.question_id}`" :prompt="inlineQuestion.prompt" :can-answer="inlineQuestion.can_answer" :reason="inlineQuestion.reason" :pending="dashboard.state.questionSending"
-                @answer="value => dashboard?.answerQuestion('answer', value)" @cancel="dashboard.answerQuestion('cancel')" @later="dashboard.backgroundAction()" />
         </QueueEntry>
-        <template #actions><Button :variant="active?.finished ? 'primary' : 'text'" @click="dashboard.backgroundAction()">{{ active?.finished ? 'Close' : 'Continue in background' }}</Button></template>
+        <CommandQuestion v-if="inlineQuestion" :key="`${inlineQuestion.entry_id}/${inlineQuestion.question_id}`" :prompt="inlineQuestion.prompt" :can-answer="inlineQuestion.can_answer" :reason="inlineQuestion.reason" :pending="dashboard.state.questionSending"
+            @answer="value => dashboard?.answerQuestion('answer', value)" @cancel="dashboard.answerQuestion('cancel')" @later="dashboard.backgroundAction()" />
+        <p v-else-if="pending && !active" role="status">{{ pending.waiting ? 'Still waiting for the server…' : 'Waiting for command to start…' }}</p>
+        <template v-if="!inlineQuestion" #actions><Button :variant="active?.finished ? 'primary' : 'text'" @click="dashboard.backgroundAction()">{{ active?.finished ? 'Close' : 'Continue in background' }}</Button></template>
     </Dialog>
 </template>

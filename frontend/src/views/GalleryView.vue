@@ -548,13 +548,6 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     <span class="c1"># Render the selected source</span>
     <span class="k">return</span> <span class="s">"Hello"</span> <span class="o">+</span> <span class="n">name</span></code></pre>
                     </div>
-                    <div class="group" data-group="command-progress">
-                        <h3 class="group-title">Command progress</h3>
-                        <ProgressGallery label="Pending" :entry="{entry_id: 0, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'running', finished: false}" />
-                        <ProgressGallery label="Running" :entry="{entry_id: 1, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'running', finished: false, output: 'Pushing branch...'}" />
-                        <ProgressGallery label="Succeeded" :entry="{entry_id: 2, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'done', finished: true, output: 'Published https://example.com/pull/42'}" />
-                        <ProgressGallery label="Failed" :entry="{entry_id: 3, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'failed', finished: true, error: 'Push failed'}" />
-                    </div>
                     <div class="group" data-group="command-output">
                         <h3 class="group-title">Command output</h3>
                         <CommandOutput :text="'\u001b[1mPreparing workspace\u001b[0m\n\u001b[31mConflict\u001b[0m\n\u001b[32mReady\u001b[0m\n\u001b[33mWarning\u001b[0m\n\u001b[34mFetching\u001b[0m \u001b[35mPR\u001b[0m \u001b[36mNetwork\u001b[0m'" />
@@ -969,6 +962,13 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                     <div class="group">
                         <h3 class="group-title">Answer discard confirmation</h3>
                         <AnswerPanel :set="sampleQuestions" :available="true" />
+                    </div>
+                    <div class="group" data-group="command-progress">
+                        <h3 class="group-title">Command progress</h3>
+                        <ProgressGallery label="Pending" :entry="{entry_id: 0, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'running', finished: false}" />
+                        <ProgressGallery label="Running" :entry="{entry_id: 1, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'running', finished: false, output: 'Pushing branch...'}" />
+                        <ProgressGallery label="Succeeded" :entry="{entry_id: 2, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'done', finished: true, output: 'Published https://example.com/pull/42'}" />
+                        <ProgressGallery label="Failed" :entry="{entry_id: 3, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'failed', finished: true, error: 'Push failed'}" />
                     </div>
                 </section>
             </template>

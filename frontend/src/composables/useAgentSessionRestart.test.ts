@@ -65,21 +65,6 @@ it('reports a repeated restart and a refusal through shared feedback', async () 
     wrapper.unmount()
 })
 
-it('Cancel before action_started releases the restart helper without refusal feedback', async () => {
-    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() { return true }}))
-    dashboard.start(); dashboard.state.connected = true
-    const router = createAppRouter(createMemoryHistory())
-    const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="restart({sessionId: \'old\'})">Restart</button><p>{{starting}}</p>'})
-    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
-    await wrapper.get('button').trigger('click')
-    expect(wrapper.text()).toContain('true')
-    dashboard.cancelPreparing()
-    await flushPromises()
-    expect(wrapper.text()).toContain('false')
-    expect(dashboard.state.actionNotice).toBeNull()
-    wrapper.unmount(); dashboard.stop()
-})
-
 it('reopens the existing restart question from another surface without dispatching twice', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const restart = vi.spyOn(dashboard, 'restartAgentSession').mockImplementation(() => new Promise(() => {}))
@@ -144,12 +129,12 @@ it.each(['session', 'container'])('reveals the pending %s restart when an unreso
     await first.get('button').trigger('click')
     const request = sent.find(m => m.type === 'restart_agent_session' || m.type === 'run_menu_item')!
     if (request.type !== 'restart_agent_session' && request.type !== 'run_menu_item') throw new Error('missing restart')
-    dashboard.state.preparingAction = null
+    dashboard.state.pendingProgress = null
     await second.get('button').trigger('click')
     expect(sent.filter(m => m.type === 'restart_agent_session' || m.type === 'run_menu_item')).toHaveLength(1)
-    expect(dashboard.state.preparingAction).toMatchObject({requestId: request.request_id})
+    expect(dashboard.state.pendingProgress).toMatchObject({requestId: request.request_id})
     expect(dashboard.state.actionNotice).toBeNull()
-    dashboard.cancelPreparing()
+    dashboard.backgroundAction()
     handlers.onMessage({type: 'action_rejected', v: 55, request_id: request.request_id, reason: 'Cancelled'})
     await flushPromises()
     first.unmount(); second.unmount(); dashboard.stop()

@@ -72,7 +72,7 @@ it('keeps the creation phase visible while the create action is running', () => 
 
 it("shows the shared busy pill for a pending container action", async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-    dashboard.state.pendingActions = [{requestId: "1", label: "Restarting…", target: "alpha", asks: false, cancelRequested: false}]
+    dashboard.state.pendingActions = [{requestId: "1", label: "Restarting…", target: "alpha"}]
     const card = mount(ContainerCard, {props: {row}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
     dashboard.state.actionMenus = {alpha: [{id: 'restart', label: 'Restart', section: '', danger: false}]}
     await flushPromises()

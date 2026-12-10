@@ -5,7 +5,7 @@ import Button from './Button.vue'
 import CommandOutput from './CommandOutput.vue'
 import StatusChip, {type StatusName} from './StatusChip.vue'
 import {isPinnedToBottom} from './pinToBottom'
-const props = defineProps<{entry: ActionEntry; originLabel: string; question?: string; newOutput?: boolean; fill?: boolean; progress?: boolean}>()
+const props = defineProps<{entry: ActionEntry; originLabel: string; question?: string; newOutput?: boolean; fill?: boolean; progress?: boolean; asking?: boolean}>()
 const emit = defineEmits<{dismiss: []; answer: []; refresh: []}>()
 const expanded = defineModel<boolean>('expanded', {default: false})
 const output = ref<InstanceType<typeof CommandOutput>>()
@@ -45,12 +45,12 @@ watch(output, (component, _previous, onCleanup) => {
         <header><strong>{{ command }}</strong><StatusChip v-if="!progress" :status="status" :label="entry.state === 'awaiting' || question ? 'Waiting for answer' : entry.state" /></header>
         <p v-if="!progress" class="ui-queue-meta">{{ entry.target }} · From {{ originLabel }}</p>
         <p v-if="entry.error || entry.refused" class="ui-queue-error">{{ entry.error || entry.refused }}</p>
-        <CommandOutput v-if="text" ref="output" :text="text" :diff="entry.argv[0] === 'git' && entry.argv[1] === 'diff'" :collapsed="!expanded" :aria-label="`Output for ${command}`" :tabindex="expanded ? 0 : undefined" />
+        <CommandOutput v-if="text && !asking" ref="output" :text="text" :diff="entry.argv[0] === 'git' && entry.argv[1] === 'diff'" :collapsed="!expanded" :aria-label="`Output for ${command}`" :tabindex="expanded ? 0 : undefined" />
         <slot />
         <div class="ui-queue-controls">
             <Button v-if="question" variant="tonal" :aria-label="`Answer pending question: ${question}`" @click="emit('answer')">Answer</Button>
             <Button v-if="text && !progress" variant="text" :aria-label="`${expanded ? 'Collapse' : 'Show'} output for ${command}`" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? 'Collapse output' : 'Show output' }}</Button>
-            <Button v-if="newOutput" variant="tonal" @click="emit('refresh')">New output - update</Button>
+            <Button v-if="newOutput && !asking" variant="tonal" @click="emit('refresh')">New output - update</Button>
             <Button v-if="entry.finished && !progress" variant="text" :aria-label="`Dismiss ${command}`" @click="emit('dismiss')">Dismiss</Button>
         </div>
     </article>
