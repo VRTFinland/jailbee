@@ -312,8 +312,9 @@ class PushDelivery:
                 continue
             payload = locked_payload(notice, secret) if locked else notification_payload(notice)
             payload["dismiss"] = self._dismiss_proof(secret, target, payload["tag"], episode)
-            if await self._send(target, payload, notice.key):
-                await asyncio.to_thread(store.mark_shown, target, notice.key)
+            # A timeout can follow provider acceptance, so record before sending.
+            await asyncio.to_thread(store.mark_shown, target, notice.key)
+            await self._send(target, payload, notice.key)
 
     async def _send(self, target: PushTarget, payload: dict[str, Any], key: str) -> bool:
         """One device, at most one retry. A failed device must not prevent

@@ -557,3 +557,25 @@ def test_close_waits_for_inflight_send_without_display_confirmation(tmp_path: Pa
     for endpoint in {endpoint for endpoint, _ in messages}:
         assert [kind for name, kind in messages if name == endpoint] == ["notification", "close"]
     assert len(messages) == 8
+
+
+def test_close_reaches_device_after_unacknowledged_send(tmp_path: Path) -> None:
+    import asyncio
+    from dataclasses import replace
+
+    from jailbee.web.push_transport import PushDeliveryError
+
+    ctx, _sent, _tokens, notice = _lock_push_rig(tmp_path)
+    messages = []
+
+    def send(sub, payload, keys, headers):
+        messages.append((sub.endpoint, payload["kind"]))
+        if payload["kind"] == "notification":
+            raise PushDeliveryError()  # Provider may have queued the request.
+
+    ctx.push_delivery.send = send
+    asyncio.run(ctx.push_delivery.deliver(notice))
+    asyncio.run(ctx.push_delivery.deliver(replace(notice, resolved=True)))
+    endpoints = {endpoint for endpoint, kind in messages if kind == "notification"}
+    assert len(endpoints) == 4
+    assert {endpoint for endpoint, kind in messages if kind == "close"} == endpoints
