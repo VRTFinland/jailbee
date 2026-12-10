@@ -1422,7 +1422,18 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path, monkey
     try:
         client.wait_first_snapshot(3)
         requests = [
-            RunAction(i, [name], str(tmp_path), "x", "one", "none", str(tmp_path), "repo", batch_id=99, batch_members=[name])
+            RunAction(
+                i,
+                [name],
+                str(tmp_path),
+                "x",
+                "one",
+                "none",
+                str(tmp_path),
+                "repo",
+                batch_id=99,
+                batch_members=[name],
+            )
             for i, name in [(101, "first"), (102, "second")]
         ]
         client.run_action_batch(RunActionBatch(requests))
@@ -1436,7 +1447,7 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path, monkey
         assert client.action_entries()[101].started_at is not None
         assert client.action_entries()[102].started_at is None
         assert client.action_entries()[101].batch_id == 99
-        assert client.action_entries()[102].batch_members == ['second']
+        assert client.action_entries()[102].batch_members == ["second"]
         assert not second.is_set()
         future = Clock.current + server.notifications.archive_expiry + timedelta(seconds=1)
         gatherer.gathered_at = future

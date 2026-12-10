@@ -1171,7 +1171,15 @@ class BrowserActions:
                 for run in foreground_runs(snapshot.groups, plan):
                     # The CLI, not a browser confirmation, owns all questions.
                     argv = [arg for arg in run.argv if arg != "--no-confirm"]
-                    resolved.append((argv, str(run.target.cwd()), run.prefix, ", ".join(run.names), list(run.names)))
+                    resolved.append(
+                        (
+                            argv,
+                            str(run.target.cwd()),
+                            run.prefix,
+                            ", ".join(run.names),
+                            list(run.names),
+                        )
+                    )
             else:
                 for name in plan.eligible:
                     group = next(
@@ -1441,7 +1449,8 @@ class BrowserActions:
                 "entry_id": self.wire_id(entry.entry_id),
                 "argv": entry.argv,
                 "display_command": " ".join(
-                    "<container>" if entry.batch_id is not None and arg in entry.batch_members
+                    "<container>"
+                    if entry.batch_id is not None and arg in entry.batch_members
                     else shlex.quote(arg)
                     for arg in ["jb", *entry.argv]
                 ),
