@@ -42,7 +42,9 @@ def log_in_with_pin(page: Page, url: str, pin: str) -> None:
 
 
 def gallery_group(panel: Locator, title: str) -> Locator:
-    return panel.locator(".group").filter(has=panel.page.get_by_role("heading", name=title, exact=True))
+    return panel.locator(".group").filter(
+        has=panel.page.get_by_role("heading", name=title, exact=True)
+    )
 
 
 def show_container_cards(page: Page) -> None:

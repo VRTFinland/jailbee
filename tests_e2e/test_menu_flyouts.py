@@ -21,7 +21,9 @@ def test_desktop_flyout_aligns_with_its_row_without_overlapping_parent(
     panel = page.get_by_role(
         "region", name="JailBee palette, Light theme, normal profile", exact=True
     )
-    trigger = gallery_group(panel, "Overlays").get_by_role("button", name="Container actions", exact=True)
+    trigger = gallery_group(panel, "Overlays").get_by_role(
+        "button", name="Container actions", exact=True
+    )
     trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
     trigger.evaluate(
         "(el, side) => Object.assign(el.style, "

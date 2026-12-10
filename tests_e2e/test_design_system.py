@@ -403,8 +403,11 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                             white = bg === 'rgb(255, 255, 255)'; break;
                         }
                     }
-                    return {allowed, white, context: el.closest('.group')?.querySelector('h3')?.textContent,
-                        parent: el.parentElement?.outerHTML.slice(0, 360)};
+                    return {
+                        allowed, white,
+                        context: el.closest('.group')?.querySelector('h3')?.textContent,
+                        parent: el.parentElement?.outerHTML.slice(0, 360),
+                    };
                 })""")
             violations = [icon for icon in black_icons if not (icon["allowed"] and icon["white"])]
             assert not violations, violations

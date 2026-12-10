@@ -199,7 +199,9 @@ def test_dialog_size_states_keep_scroll_and_release_the_page(
     # outside the minimized edge and need not scroll the document to another group.
     opener.focus()
     expect(opener).to_be_focused()
-    gallery_group(panel, "Overlays").get_by_role("button", name="Container actions", exact=True).click()
+    gallery_group(panel, "Overlays").get_by_role(
+        "button", name="Container actions", exact=True
+    ).click()
     menu = page.get_by_role("menu", name="Container actions", exact=True)
     expect(menu).to_be_visible()
     page.keyboard.press("Escape")

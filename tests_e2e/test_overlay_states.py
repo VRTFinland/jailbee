@@ -29,7 +29,9 @@ def test_menu_popup_quick_chips_fit_without_clipping(logged_in: Page, width: int
     panel = page.get_by_role(
         "region", name="JailBee palette, Light theme, normal profile", exact=True
     )
-    gallery_group(panel, "Overlays").get_by_role("button", name="Container actions", exact=True).click()
+    gallery_group(panel, "Overlays").get_by_role(
+        "button", name="Container actions", exact=True
+    ).click()
     menu = page.get_by_role("menu")
     chips = menu.locator(".ui-menu-quick-chip")
     expect(chips).to_have_count(6)
@@ -67,7 +69,9 @@ def test_overlay_rows_use_coarse_targets_and_disabled_rows_have_no_state_layer(
         "region", name="JailBee palette, Light theme, normal profile", exact=True
     )
     if kind == "menu":
-        gallery_group(panel, "Overlays").get_by_role("button", name="Container actions", exact=True).click()
+        gallery_group(panel, "Overlays").get_by_role(
+            "button", name="Container actions", exact=True
+        ).click()
         row = page.get_by_role("menuitem", name="Destroy", exact=True)
         disabled = page.get_by_role("menuitem", name="Show diff", exact=True)
     else:
@@ -137,7 +141,9 @@ def test_menu_shows_a_leading_icon_and_danger_action(logged_in: Page) -> None:
     panel = page.get_by_role(
         "region", name="JailBee palette, Light theme, normal profile", exact=True
     )
-    gallery_group(panel, "Overlays").get_by_role("button", name="Container actions", exact=True).click()
+    gallery_group(panel, "Overlays").get_by_role(
+        "button", name="Container actions", exact=True
+    ).click()
     danger = page.get_by_role("menuitem", name="Destroy", exact=True)
     expect(danger).to_be_visible()
     expect(danger.locator("svg")).to_have_count(1)
