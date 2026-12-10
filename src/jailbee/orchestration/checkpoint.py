@@ -254,8 +254,14 @@ def _observe_run(
     if cycle is not None:
         if action != (cycle.fallback_from or cycle.action):
             if cycle.deadline is not None or cycle.pending is not None:
-                owner.notify(run, "checkpoint-applied", node.short, action=action,
-                             outcome="cancelled", detail="action changed")
+                owner.notify(
+                    run,
+                    "checkpoint-applied",
+                    node.short,
+                    action=action,
+                    outcome="cancelled",
+                    detail="action changed",
+                )
             cycle.deadline = None
             cycle.pending = None
             cycle.overdue = False

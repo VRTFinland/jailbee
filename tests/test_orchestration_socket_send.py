@@ -1145,14 +1145,18 @@ def test_review_fallback_retries_busy_child(rig: Rig, monkeypatch: pytest.Monkey
     assert len(launches) == 1
 
 
-def test_review_non_claude_self_fallback_is_explicit(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_review_non_claude_self_fallback_is_explicit(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
     watch = CompactWatch(rig, monkeypatch, agent="codex", self_target=True)
     watch.checkpoint()
     watch.sample()
     events = watch.events()
     assert any(
-        e["kind"] == "checkpoint-fallback" and e["action"] == "none"
-        and "restart" in str(e["detail"]) and "codex" in str(e["detail"])
+        e["kind"] == "checkpoint-fallback"
+        and e["action"] == "none"
+        and "restart" in str(e["detail"])
+        and "codex" in str(e["detail"])
         for e in events
     ), events
 
