@@ -12,6 +12,8 @@ const props = withDefaults(defineProps<{
     title: string
     description?: string
     placement?: "dialog" | "drawer" | "sheet" | "popover"
+    /** The invoking control for a popover opened from another menu. */
+    popoverAnchor?: HTMLElement
     closeLabel?: string
     /** Live readers keep following the document while preferences are open. */
     preserveScroll?: boolean
@@ -59,9 +61,14 @@ const anchor = ref<HTMLElement>()
 const scope = useOverlayScope(anchor, open)
 const position = ref<Record<string, string>>()
 const anchored = computed(() => props.placement === "popover")
+function restorePopoverFocus(event: Event) {
+    if (!anchored.value || !props.popoverAnchor?.isConnected) return
+    event.preventDefault()
+    props.popoverAnchor.focus({preventScroll: true})
+}
 function place() {
     if (!anchored.value || !anchor.value) return
-    const trigger = anchor.value.querySelector("button")?.getBoundingClientRect()
+    const trigger = (props.popoverAnchor ?? anchor.value.querySelector("button"))?.getBoundingClientRect()
     if (!trigger) return
     const v = viewportBounds()
     const gap = 4 * v.scale
@@ -107,7 +114,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
                     <DialogContent class="ui-dialog ui-focus-ring" :class="{'ui-popup': anchored}" :data-placement="placement" :data-size="effectiveSize" :data-docked="nonModal || undefined" :data-flush="flush || undefined" :data-fixed="fixed || undefined" :data-maximizable="maximizable || undefined" :style="position"
                         v-bind="{...$attrs, 'aria-modal': minimized || nonModal ? undefined : 'true', ...(!description && {'aria-describedby': undefined})}"
                         @interact-outside="nonModal && $event.preventDefault()"
-                        @after-leave="focusMinimizedBar">
+                        @close-auto-focus="restorePopoverFocus" @after-leave="focusMinimizedBar">
                         <header class="ui-dialog-header" :class="{'ui-dialog-hidden-header': hideHeader}">
                             <slot name="leading" />
                             <DialogTitle class="ui-dialog-title"><slot name="title">{{ title }}</slot></DialogTitle>

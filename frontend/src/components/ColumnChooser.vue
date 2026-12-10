@@ -4,7 +4,7 @@ import type {ViewSettings} from '../protocol'
 import Dialog from './ui/Dialog.vue'
 import IconButton from './ui/IconButton.vue'
 
-const props = defineProps<{settings: ViewSettings; pending?: boolean; error?: string | null}>()
+const props = defineProps<{settings: ViewSettings; anchor?: HTMLElement; pending?: boolean; error?: string | null}>()
 const emit = defineEmits<{change: [columns: string[]]}>()
 const open = defineModel<boolean>('open', {default: false})
 const order = ref<string[]>([])
@@ -57,8 +57,7 @@ function drop(target: string) {
 </script>
 
 <template>
-    <Dialog v-model:open="open" title="Columns" placement="popover" preserve-scroll>
-        <template #trigger><IconButton icon="settings" label="Choose columns" compact :busy="pending" /></template>
+    <Dialog v-model:open="open" title="Columns" placement="popover" :popover-anchor="anchor" preserve-scroll>
         <p class="hint">Drag to reorder</p>
         <p v-if="pending" role="status" class="hint">Saving columns...</p>
         <p v-if="error" role="alert" class="error">{{ error }}</p>

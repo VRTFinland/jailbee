@@ -905,18 +905,18 @@ the pane cannot dock.
 State icons open available lifecycle actions; busy spinners name the active work
 in a tooltip. AI dots link to individual sessions and show activity, model,
 context and cache details on hover. The conflict warning links to Git and shows
-the description on hover. Git, network, mounts and inbox cells link to their
-matching sections; outbox and child counts open dialogs. Right-click opens the
+the description on hover. Git and inbox cells link to their matching sections; Mounts and network cells
+open the Mounts dialog and Network menu directly, even when empty; outbox and child counts open dialogs. Right-click opens the
 table menu at the pointer; its compact card has live links.
 
 In list view, `j`/`k` and Up/Down move the cursor and update the pane, Enter opens
 it, Space toggles bulk selection, and `/` focuses the filter. Fields and browser
 modifier shortcuts retain their normal keys.
 
-Use **Choose columns** at the right of the list header to show, hide and reorder
-columns. Name is always first and cannot be hidden. Each header's three-dot menu
-appears on hover or focus, or is always visible on touch. It offers **Hide column**
-(except Name), **Columns…**, explicit sort directions on sortable columns and
+Drag headers to reorder columns with a mouse; Name stays first and cannot be
+hidden. Each header's three-dot menu
+appears on hover or focus, or is always visible on touch. It offers **Add column right**, **Hide column**
+(except Name), **Columns…** (the full chooser, with touch reordering), explicit sort directions on sortable columns and
 **Display** (Number, Bar or Both) on CPU, memory and context columns. The web
 column selection and display modes sync across devices and remain separate from
 the terminal dashboard.

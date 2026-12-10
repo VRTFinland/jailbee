@@ -577,8 +577,8 @@ async function openContainerMenu(wrapper: ReturnType<typeof mount>) {
 async function openCardAction(wrapper: ReturnType<typeof mount>, labels: string[]) {
     const card = wrapper.get<HTMLElement>('[role="dialog"] [data-container="alpha-1"]').element
     const user = userEvent.setup()
-    await user.click(getByRole(card, 'button', {name: 'Actions for 1'}))
-    for (const label of labels) await user.click(getByRole(document.body, 'menuitem', {name: label}))
+    await user.click(getByRole(card, 'button', {name: 'one'}))
+    for (const label of labels) await user.click(getByRole(wrapper.element, 'button', {name: label}))
     await flushPromises()
 }
 

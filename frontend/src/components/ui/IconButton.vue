@@ -27,7 +27,7 @@ defineEmits<{click: [event: MouseEvent]}>()
     <button type="button" class="icon-button ui-state-layer ui-focus-ring" :aria-label="label" :title="label"
         :data-variant="variant" :data-target="target" :data-compact="compact || undefined" :data-inline-header="inlineHeader || undefined" :disabled="disabled" @click="$emit('click', $event)">
         <Spinner v-if="busy" :inherit-color="inheritSpinnerColor" />
-        <Icon v-else :name="icon" />
+        <Icon v-else :name="icon" :size="inlineHeader ? 'small' : undefined" />
         <slot />
     </button>
 </template>
@@ -92,8 +92,8 @@ defineEmits<{click: [event: MouseEvent]}>()
 }
 @media (hover: hover) and (pointer: fine) {
     .icon-button[data-inline-header] {
-        width: var(--md-space-24);
-        height: var(--md-space-24);
+        width: var(--md-target-inline-header);
+        height: var(--md-target-inline-header);
     }
 }
 .icon-button:disabled {

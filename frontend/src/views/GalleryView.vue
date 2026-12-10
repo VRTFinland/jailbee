@@ -35,6 +35,11 @@ async function sampleDiff(file: FileChange): Promise<FileChange> {
     return {...file, deferred: false, diff_html: '<div class="highlight"><pre><span class="gi">+Loaded on demand</span>\n</pre></div>'}
 }
 import BreadcrumbPopup from "../components/BreadcrumbPopup.vue"
+import GalleryDashboard from '../components/GalleryDashboard.vue'
+import ContainerList from '../components/ContainerList.vue'
+import {PROTOCOL_VERSION, type ViewSettings, type FrontPageView} from '../protocol'
+import {CONTEXT_MENU_SECTIONS, containerMenuItems} from '../test-data/contextMenus'
+import TitleBar from "../components/TitleBar.vue"
 import FilePathHeader from "../components/ui/FilePathHeader.vue"
 import AgentComposer from "../components/AgentComposer.vue"
 import IncomingComposerSample from "../components/IncomingComposerSample.vue"
@@ -258,6 +263,21 @@ const BREADCRUMB_MENUS = {
     container: [{id: 'sessions', label: 'Sessions', section: '', danger: false, context: 'container' as const, view: 'sessions' as const}],
     session: [{id: 'more', label: 'More sessions', section: '', danger: false, context: 'session' as const, view: 'more-sessions' as const}],
 }
+const TABLE_COLUMNS = [{name: 'name', header: 'NAME'}, {name: 'state', header: 'ST'}, {name: 'cpu', header: 'CPU'}, {name: 'mem_pct', header: 'MEM'}]
+const TABLE_SORTABLE = new Set(TABLE_COLUMNS.map(column => column.name))
+const TABLE_EMPTY = new Set<string>()
+const TABLE_REPOS = [{prefix: 'sample', containers: [
+    {...LIST_CELL_SAMPLE, cells: ['reader', '', '42%', '50%']},
+    {...CARD_SAMPLES[5]!, cells: ['stopped', '', '', '']},
+]}]
+const GALLERY_VIEW_SETTINGS: ViewSettings = {type: 'view_settings', v: PROTOCOL_VERSION, columns: TABLE_COLUMNS.map(column => column.name), sort_field: null, sort_desc: false,
+    fields: [...TABLE_COLUMNS, {name: 'mounts', header: 'MOUNT'}, {name: 'network', header: 'LOOSE'}].map(({name, header}) => ({name, label: header, sortable: TABLE_SORTABLE.has(name), sort_desc_first: false, resource_display: ['cpu', 'mem_pct'].includes(name)}))}
+const GALLERY_MENUS = Object.fromEntries([...BREADCRUMB_FAMILY_REPO.containers, ...BREADCRUMB_REPO.containers].map(row => [row.name, containerMenuItems(row.name, 'sample', [
+    {id: 'files', label: 'Files', section: 'Quick', danger: false, view: 'files', icon: 'files', short_title: 'Files'},
+    {id: 'sessions', label: 'Sessions', section: 'Quick', danger: false, view: 'sessions', icon: 'sessions', short_title: 'Sessions'},
+    {id: 'outbox', label: 'Outbox', section: 'Quick', danger: false, view: 'outbox', icon: 'outbox', short_title: 'Outbox'},
+    {label: 'Network', icon: 'network', items: [{id: 'egress', label: 'Egress…', section: '', danger: false, view: 'egress'}]},
+])]))
 const DETAILS_SAMPLE: ContainerDetailsView = {
     name: 'sample-waiting', mode: 'clone', base_image: 'Ubuntu 24.04', uptime_seconds: 7200,
     card: {...CARD_SAMPLES[0].card!, cpu: {percent: 380, limit_cores: 4, load_level: 'hi'},
@@ -273,6 +293,7 @@ const HOST_SAMPLE: HostStatus = {segments: [
     {kind: 'pool', label: 'Pool', text: '45.0G/100.0G', short: '45%', fraction: 0.45, level: 'ok'},
     {kind: 'root', label: '/', text: '195.0G/200.0G', short: '98%', fraction: 0.975, level: 'crit'},
 ]}
+const GALLERY_VIEW: FrontPageView = {seq: 1, gathered_at: '2026-12-01', repos: BREADCRUMB_FAMILY_REPOS, columns: TABLE_COLUMNS, host: HOST_SAMPLE}
 const EMPTY_DETAILS: ContainerDetailsView = {...DETAILS_SAMPLE, name: 'sample-stopped', base_image: null, uptime_seconds: null,
     card: {...DETAILS_SAMPLE.card, fresh_tokens: null, cache_read_tokens: null, sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'},
         memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}, pr: null, inbox_unread: null, warnings: [], network: null}, history: []}
@@ -658,9 +679,23 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <FilePathHeader path="/repo/a-very-long-directory-name-for-a-narrow-panel/a-very-long-file-name-that-needs-truncation.md" :href="path => `#/containers/sample-reader/files${path}`" @navigate="() => {}" />
                     </div>
 
+                    <div class="group" data-group="table-headers">
+                        <h3 class="group-title">Table headers</h3>
+                        <GalleryDashboard :view="GALLERY_VIEW" :menus="GALLERY_MENUS" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
+                            <ContainerList :columns="TABLE_COLUMNS" :repos="TABLE_REPOS" :sortable="TABLE_SORTABLE" :folded="TABLE_EMPTY" :context="TABLE_EMPTY" sort-field="cpu" sort-desc :selection-enabled="false" :selecting="false" :selected="[]" />
+                        </GalleryDashboard>
+                    </div>
+                    <div class="group" data-group="title-bar">
+                        <h3 class="group-title">Title bar</h3>
+                        <GalleryDashboard :view="GALLERY_VIEW" :menus="GALLERY_MENUS" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
+                            <div class="title-bar-sample"><TitleBar title="Session" context="session" /></div>
+                            <div class="title-bar-sample"><TitleBar title="Review the signup form" context="session" container="sample-reader" /></div>
+                        </GalleryDashboard>
+                    </div>
                     <div class="group">
                         <h3 class="group-title">Breadcrumb popups</h3>
                         <MenuRow><SessionTitle title="A long session title keeps its full tooltip while wrapping to two lines instead of making every session menu taller and taller" /></MenuRow>
+                        <GalleryDashboard :view="GALLERY_VIEW" :menus="GALLERY_MENUS" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
                         <div class="breadcrumb-samples">
                             <BreadcrumbPopup label="Logo breadcrumb" level="global" list-repositories :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.global"><Button variant="text">Logo breadcrumb</Button></BreadcrumbPopup>
                             <BreadcrumbPopup label="Repository breadcrumb" level="repository" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :items="BREADCRUMB_MENUS.repository"><Button variant="text">Repository breadcrumb</Button></BreadcrumbPopup>
@@ -669,6 +704,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <BreadcrumbPopup label="Child breadcrumb" level="container" :repos="BREADCRUMB_FAMILY_REPOS" :repo="BREADCRUMB_FAMILY_REPO" :row="BREADCRUMB_CHILD"><Button variant="text">Child breadcrumb</Button></BreadcrumbPopup>
                             <BreadcrumbPopup label="Session breadcrumb" level="session" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :session="{agent: 'claude', id: 'current'}" :items="BREADCRUMB_MENUS.session"><Button variant="text">Session breadcrumb</Button></BreadcrumbPopup>
                         </div>
+                        </GalleryDashboard>
                     </div>
 
                     <div class="group">
@@ -973,6 +1009,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 .gallery-strips { display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }
 .diagram-sample { height: calc(var(--md-space-32) * 3); overflow: hidden; }
 .notification-rows-sample { margin: 0; padding: 0; list-style: none; }
+.title-bar-sample { position: relative; overflow: clip; contain: paint; }
 .breadcrumb-samples { display: flex; flex-wrap: wrap; gap: var(--md-space-8); }
 .gallery {
     padding: var(--md-space-16);

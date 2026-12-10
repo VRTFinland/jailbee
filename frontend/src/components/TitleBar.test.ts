@@ -79,6 +79,29 @@ describe("TitleBar host row height", () => {
     })
 })
 
+it("reserves container actions while loading and opens the resolved container menu", async () => {
+    const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
+    const router = createRouter({history: createMemoryHistory(), routes: [
+        {path: '/containers/:name', name: 'container', component: {template: '<div />'}},
+    ]})
+    await router.push('/containers/work-one')
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.view = view
+    seedContextMenus(dashboard, {prefix: 'work', names: ['work-one']})
+    const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'Reader', context: 'session', container: null}, global: {plugins: [router], stubs: {QuickSettings: true}, provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(wrapper)
+    expect((getByRole(wrapper.element, 'button', {name: 'Container actions'}) as HTMLButtonElement).disabled).toBe(true)
+    await wrapper.setProps({container: 'work-one'})
+    dashboard.state.pendingActions.push({requestId: 'start-1', target: 'work-one', label: 'Starting container', asks: false, cancelRequested: false})
+    await nextTick()
+    const trigger = getByRole(wrapper.element, 'button', {name: /Container actions for .+, working/})
+    expect(trigger.querySelector('.spinner')).not.toBeNull()
+    await userEvent.setup().click(trigger)
+    expect(getByRole(document.body, 'menu').querySelector('[data-container="work-one"]')).not.toBeNull()
+    await wrapper.setProps({context: null, container: null})
+    expect(wrapper.find('[aria-label="Container actions"]').exists()).toBe(false)
+})
+
 describe("TitleBar breadcrumbs", () => {
     it('shows level icons even when breadcrumb menus lack snapshot data', async () => {
         const router = createRouter({history: createMemoryHistory(), routes: [
@@ -320,8 +343,8 @@ describe("TitleBar breadcrumbs", () => {
         await flushPromises()
         expect(document.activeElement).toBe(getByRole(popup, 'link', {name: 'Open repository view'}))
         await user.keyboard('{ArrowDown}')
-        const firstCardLink = popup.querySelector<HTMLElement>('[data-container] a[href]')!
-        expect(document.activeElement).toBe(firstCardLink)
+        const firstCard = popup.querySelector<HTMLElement>('[data-container] button[aria-expanded]')!
+        expect(document.activeElement).toBe(firstCard)
         await user.keyboard('{ArrowUp}{Enter}')
         await flushPromises()
         expect(router.currentRoute.value.path).toBe('/repos/beta')

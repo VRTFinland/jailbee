@@ -318,6 +318,12 @@ def test_gallery_snapshot(
             if name.strip()
         }
     )
+    if selected is None or "title-bar" in selected:
+        title_bar = panel.locator('[data-group="title-bar"]')
+        expect(title_bar.locator(".title-bar")).to_have_count(2)
+        expect(
+            title_bar.get_by_role("button", name="Container actions", exact=True)
+        ).to_be_disabled()
     if selected is None or "notification-rows" in selected:
         notification_rows = panel.locator('[data-group="notification-rows"]')
         expect(notification_rows.get_by_text("Build finished", exact=True)).to_be_visible()
@@ -418,6 +424,45 @@ def test_gallery_snapshot(
                 failures.append(str(error))
             overlay.get_by_role("button", name="Close Outbox", exact=True).click()
             expect(overlay).not_to_be_visible()
+    for group_name, trigger_name, menu_name, slug in (
+        (
+            "title-bar",
+            "Container actions for waiting",
+            "Actions for waiting",
+            "open-title-bar-container-actions",
+        ),
+        ("table-headers", "MEM column menu", "MEM column menu", "open-table-hidden-columns"),
+    ):
+        if selected is not None and group_name not in selected:
+            continue
+        group = panel.locator(f'[data-group="{group_name}"]')
+        sample_trigger = group.get_by_role("button", name=trigger_name, exact=True)
+        sample_trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+        sample_trigger.click()
+        menu = page.get_by_role("menu", name=menu_name, exact=True)
+        if group_name == "table-headers":
+            menu.get_by_role("menuitem", name="Add column right", exact=True).click()
+            expect(menu.get_by_role("menuitem", name="MOUNT", exact=True)).to_be_visible()
+        expect(menu).to_be_visible()
+        sample = (
+            menu.locator("[data-submenu-level]").last if group_name == "table-headers" else menu
+        )
+        reference = references / f"{stem}-{slug}.png"
+        expected.add(reference)
+        try:
+            assert_image_matches(
+                capture_overlay(page, sample),
+                reference=reference,
+                output=Path(output_path) / slug,
+                update=update,
+            )
+        except AssertionError as error:
+            failures.append(str(error))
+        if group_name == "table-headers":
+            page.keyboard.press("Escape")
+        page.keyboard.press("Escape")
+        expect(menu).not_to_be_visible()
+
     if selected is None or "breadcrumb-popups" in selected:
         page.set_viewport_size({"width": width, "height": 844})
         breadcrumb_group = groups.nth(titles.index("Breadcrumb popups"))
@@ -443,6 +488,23 @@ def test_gallery_snapshot(
                 )
             except AssertionError as error:
                 failures.append(str(error))
+            card = overlay.locator("[data-container]").first
+            card.get_by_role("button").first.click()
+            submenu = overlay.locator("[data-submenu-level]").last
+            expect(submenu.get_by_role("link", name=re.compile(r"^Open "))).to_be_visible()
+            slug = f"open-breadcrumb-{name.lower()}-card-menu"
+            reference = references / f"{stem}-{slug}.png"
+            expected.add(reference)
+            try:
+                assert_image_matches(
+                    capture_overlay(page, submenu),
+                    reference=reference,
+                    output=Path(output_path) / slug,
+                    update=update,
+                )
+            except AssertionError as error:
+                failures.append(str(error))
+            page.keyboard.press("Escape")
             page.keyboard.press("Escape")
             expect(overlay).not_to_be_visible()
 

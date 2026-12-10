@@ -19,7 +19,9 @@ before editing `## Unreleased`.
   folders and files share one linked path header; step between visible sibling
   files with buttons, arrow keys or a swipe on an image. Container breadcrumb
   menus group orchestrators and children, and breadcrumb icons leave more room
-  for the container name on phones.
+  for the container name on phones. The title bar opens container actions with
+  a compact summary. Breadcrumb cards open action submenus and mark the current
+  container ([#252](https://github.com/VRTFinland/jailbee/issues/252)).
 - `make test-loaded` runs suites under local CPU contention; `make web-e2e-gallery` runs gallery comparisons in bounded serial batches ([#245](https://github.com/VRTFinland/jailbee/issues/245)).
 - The web session strip shows account quota, cache idle minutes and agent activity
   in place of the title-bar status pill. The quota figures open the account
@@ -67,7 +69,10 @@ before editing `## Unreleased`.
   scrolling, with Name pinned. State and conflicts use icons, AI sessions use
   dots, and row actions are always visible. Each header menu can sort or hide
   its column, open the chooser, or change how a resource value is displayed
-  ([#246](https://github.com/VRTFinland/jailbee/issues/246)).
+  ([#246](https://github.com/VRTFinland/jailbee/issues/246)). Drag headers to
+  reorder columns, or insert a hidden column through Add column right. Mounts
+  and network cells open their editors directly
+  ([#252](https://github.com/VRTFinland/jailbee/issues/252)).
   Its context menu opens at the pointer, and the details toggle floats above
   the list controls ([#240](https://github.com/VRTFinland/jailbee/issues/240)).
   The list fills the viewport without scrolling the page; its details pane

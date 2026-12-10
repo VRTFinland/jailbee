@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
+from jailbee.agent_status import AgentSummary, SessionMark
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import log_in_with_pin, open_settings_overlay
 from tests_e2e.server import E2EServer
@@ -29,7 +31,6 @@ def chrome_server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2ES
 def test_new_session_from_breadcrumb(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
 ) -> None:
-    from jailbee.agent_status import AgentSummary, SessionMark
     from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
     from tests.web_fakes import wait_until
 
@@ -279,3 +280,48 @@ def test_settings_title_bar_stays_topmost_and_opaque_when_scrolled(
     assert result["top"] == 0
     assert all(result["topmost"]), result
     assert not result["fill"].startswith("rgba(") or result["fill"].endswith(", 1)"), result
+
+
+@pytest.mark.parametrize("width", [375, 430, 1280], ids=["narrow-phone", "wide-phone", "desktop"])
+def test_container_actions_in_title_bar(page: Page, chrome_server: E2EServer, width: int) -> None:
+    live = AgentSummary(
+        "claude",
+        "idle",
+        None,
+        None,
+        1,
+        session_ids=(SESSION_ID,),
+        sessions=(SessionMark("idle", session_id=SESSION_ID),),
+    )
+    chrome_server.push(
+        snapshot_of(repo_group("work", container("work-main", "work", agent_status=(live,))))
+    )
+    page.set_viewport_size({"width": width, "height": 844})
+    log_in_with_pin(page, chrome_server.url, chrome_server.pin.current)
+    page.goto(f"{chrome_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
+    bar = page.locator(".title-bar")
+    trigger = bar.get_by_role("button", name="Container actions for main")
+    expect(trigger).to_be_enabled()
+    expect(bar.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
+    assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
+    follow = bar.get_by_role("button", name=re.compile(r"^Jump to end"))
+    quick = bar.get_by_role("button", name="Quick settings", exact=True)
+    expect(follow).to_be_in_viewport()
+    expect(trigger).to_be_in_viewport()
+    expect(quick).to_be_in_viewport()
+    boxes = [button.bounding_box() for button in (follow, trigger, quick)]
+    first, second, third = boxes
+    assert first and second and third and first["x"] < second["x"] < third["x"]
+    if width < 600:
+        expect(trigger.locator(".chevron")).to_be_hidden()
+    else:
+        expect(trigger.locator(".chevron")).to_be_visible()
+    trigger.click()
+    menu = page.get_by_role("menu", name="Actions for main")
+    expect(menu.locator('[data-container="work-main"]')).to_be_visible()
+    expect(menu.get_by_role("menuitem").first).to_be_visible()
+    page.keyboard.press("Escape")
+    page.goto(f"{chrome_server.url}/#/settings")
+    expect(
+        page.locator(".title-bar").get_by_role("button", name="Container actions")
+    ).to_have_count(0)

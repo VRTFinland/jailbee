@@ -21,6 +21,7 @@ defineProps<{
     to?: RouteLocationRaw
     /** Full-row activation for history-aware document navigation. */
     action?: boolean
+    submenu?: string; expanded?: boolean
     /** Preserve supporting context in the route's accessible name. */
     linkLabel?: string
     /** Visible supporting status announced when the link receives focus. */
@@ -47,7 +48,7 @@ defineEmits<{activate: [event: MouseEvent]}>()
         <span class="list-row-title">
             <router-link v-if="to !== undefined" :to="to" class="list-row-link"
                 :aria-label="linkLabel" :aria-describedby="linkDescription" :aria-current="selected ? 'true' : undefined"><slot name="title">{{ title }}</slot></router-link>
-            <button v-else-if="action" type="button" class="list-row-link" :aria-label="linkLabel" :aria-current="selected ? 'true' : undefined" @click="$emit('activate', $event)"><slot name="title">{{ title }}</slot></button>
+            <button v-else-if="action" type="button" class="list-row-link" :data-submenu="submenu" :aria-expanded="submenu ? expanded : undefined" :aria-describedby="linkDescription" :aria-label="linkLabel" :aria-current="selected ? 'true' : undefined" @click="$emit('activate', $event)"><slot name="title">{{ title }}</slot></button>
             <slot v-else name="title">{{ title }}</slot>
         </span>
         <span v-if="secondary || $slots.secondary" class="list-row-secondary" :class="{'ui-clamp-secondary': clampSecondary}" :title="clampSecondary ? secondary : undefined"><slot name="secondary">{{

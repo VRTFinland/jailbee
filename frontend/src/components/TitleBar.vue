@@ -3,6 +3,8 @@ import {computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, 
 import QuickSettings from "./QuickSettings.vue"
 import Icon from "./ui/Icon.vue"
 import HostBar from "./ui/HostBar.vue"
+import ContainerActions from "./ContainerActions.vue"
+import ContainerActionTrigger from "./ui/ContainerActionTrigger.vue"
 import BreadcrumbPopup from "./BreadcrumbPopup.vue"
 import {useDashboard} from "../dashboard"
 import logo from "../assets/jailbee-mark.png"
@@ -27,6 +29,11 @@ const quickSettings = ref<{openContext(id: string): void} | null>(null)
 const home = computed(() => props.title === "JailBee")
 const repos = computed(() => dashboard?.state.view?.repos ?? [])
 const activeRepo = computed(() => repos.value.find(repo => repo.prefix === route?.params.prefix || repo.containers.some(row => row.name === props.container || row.name === route?.params.name)))
+const containerSummary = computed(() => {
+    const repo = repos.value.find(repo => repo.containers.some(row => row.name === props.container))
+    const row = repo?.containers.find(row => row.name === props.container)
+    return repo && row ? {row, prefix: repo.prefix} : null
+})
 const recentRepos = computed(() => menuRepositories(dashboard?.state.view, settings.menuOrder))
 // Opening a repository, container or session view is use: it moves up the recent-use menu order.
 const visited = computed(() => {
@@ -146,6 +153,12 @@ onBeforeUnmount(() => {
             </template>
         </nav>
         <slot />
+        <template v-if="context === 'session' || context === 'container' || container">
+            <ContainerActions v-if="containerSummary && container && dashboard?.state.actionMenus?.[container]?.length" :name="container" :summary="containerSummary">
+                <template #trigger="{running}"><ContainerActionTrigger :running="running" :label="`Container actions for ${containerSummary.row.short_name}`" /></template>
+            </ContainerActions>
+            <ContainerActionTrigger v-else label="Container actions" disabled />
+        </template>
         <QuickSettings ref="quickSettings" class="title-menu" :context="context" :session="session" :container="container" :follow-count="followCount" @jump-to-end="emit('jump-to-end')" />
         </div>
         <HostBar v-if="host" :host="host" class="title-host" />

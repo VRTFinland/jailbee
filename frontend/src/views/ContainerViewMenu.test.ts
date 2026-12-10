@@ -50,12 +50,12 @@ const buttons = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>("bu
 
 beforeEach(() => { document.body.innerHTML = "" })
 
-describe("the container page's single title bar menu", () => {
-    it("is the only menu trigger in the title bar and the container actions trigger is gone", async () => {
+describe("the container page title bar menus", () => {
+    it("offers container actions beside quick settings", async () => {
         const {wrapper} = await mountWithMenu({"alpha-1": [{id: "restart-title", label: "Restart", section: "", danger: false}]})
         expect(wrapper.findAll("header button.quick-trigger")).toHaveLength(1)
         expect(wrapper.get('nav button[aria-label="JailBee"]').attributes('aria-haspopup')).toBe('dialog')
-        expect(wrapper.find('[aria-label="Actions for alpha-1"]').exists()).toBe(false)
+        expect(wrapper.find('header [aria-label="Container actions for 1"]').exists()).toBe(true)
         wrapper.unmount()
     })
 
@@ -78,9 +78,9 @@ describe("the container page's single title bar menu", () => {
         expect(card).not.toBeNull()
         expect(buttons(popup).map(menuLabel)).not.toContain("Git")
         const user = userEvent.setup()
-        await user.click(getByRole(card, "button", {name: "Actions for 1"}))
-        await user.click(getByRole(document.body, "menuitem", {name: "Git"}))
-        await user.click(getByRole(document.body, "menuitem", {name: "Send commits"}))
+        await user.click(getByRole(card, "button", {name: "one"}))
+        await user.click(getByRole(popup, "button", {name: "Git"}))
+        await user.click(getByRole(popup, "button", {name: "Send commits"}))
         expect(send).toHaveBeenCalledWith(expect.objectContaining({type: "run_menu_item", item_id: "pull-id"}))
         wrapper.unmount()
     })
