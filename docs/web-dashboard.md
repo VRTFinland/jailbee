@@ -520,12 +520,11 @@ and opens that specific new session once it is live, unless the user has left th
 source view. Container-level Restart targets the current session when the reader
 is showing a session in that container; otherwise the CLI resolves or prompts for
 the session. Restart replaces the process in the same tmux pane, keeping an
-attached terminal on the new agent. Preparing stays visible until the action starts
-or asks its first question; there is no six-second restart timeout. An accepted
-restart survives a brief disconnect (up to one minute); Cancel releases the browser
-wait without a refusal toast. Repeated clicks reopen that restart's question or
-Preparing state instead of launching another one. Unavailable or stale action
-targets show their reason through the shared action-feedback toast. The action
+attached terminal on the new agent. An accepted restart survives a brief
+disconnect (up to one minute). Repeated clicks reopen that restart's progress or
+pending question instead of launching another one. Cancel on a question releases
+the browser wait without a refusal toast. Unavailable or stale action targets
+show their reason through the shared action-feedback toast. The action
 queue retains the result either way. Unchanged explicit model IDs stay verbatim; aliases stay verbatim (including `[1m]`)
 when the first and latest observed response models match the alias's family. Model
 switches keep the launch context suffix; an unreadable baseline uses the latest model,
@@ -596,15 +595,12 @@ questions: rename asks for a name,
 and merge asks for a target through the same prompt channel the terminal
 dashboard uses. The dialog supports confirmation, choices, multiple choices,
 text and secrets. Its buttons are named by the question: **Yes** and **No** for
-a confirmation, **OK** for a choice, text or secret. Actions known to ask open
-**Preparing ‹action›…** immediately, with a spinner and enabled Cancel; the first
-question replaces that state. The server acknowledges every action request as
-soon as it reads it, and Preparing stays open until the first question, the
-action's finish or a refusal, never closed by a timer. If no acknowledgement
-arrives within 30 s, a neutral **Still waiting for the server…** line appears;
-it is not an error, and Cancel keeps working. Action menus are pushed by the
-server when they change, so an open dashboard does not re-request them. **Cancel** closes immediately and aborts the
-question (or preparation), recording a neutral **Cancelled** result without a
+a confirmation, **OK** for a choice, text or secret. A question replaces the
+progress dialog's body, or opens that dialog immediately if it was not yet
+visible. When answered, the same dialog returns to the command output.
+Action menus are pushed by the server when they change, so an open dashboard
+does not re-request them. **Cancel** is available only on a question and
+aborts it, recording a neutral **Cancelled** result without a
 failure notice. A rejected cancellation raises an error toast. **Later** leaves
 an arrived question waiting in the queue on this tab. Questions from an action started here open while you
 are with that action. Questions from another tab or terminal dashboard wait in
@@ -638,7 +634,7 @@ other action as an icon button named in its tooltip (**Answer**, **Open** or
 **Show log**); a row with several such actions gathers them in a per-row ⋮ menu,
 so a row never shows more than three buttons. Clicking the row performs its
 primary action: answer a command question, open a waiting session or notice, or
-show a command's log in the action output dialog. Stop (danger-styled) asks
+show a command's log in the progress dialog. Stop (danger-styled) asks
 first (**Keep running** / **Stop**) and then kills the command; the entry then
 reads interrupted in every dashboard. Background jobs (create, start/restart,
 autostart, destroy) are rows too, running while their worker lives and failed
@@ -689,13 +685,16 @@ The first Outbox load shows skeleton rows and a Refresh spinner until the
 reply; manual Refresh also spins. The automatic 30-second refresh keeps loaded
 content visible without a spinner. Their timeout comes from the server handshake; closing and reopening a
 view does not queue behind the abandoned dialog's lock.
-Merge, push-and-merge, pull and PR push open their output in the action output dialog
-(after the first question for actions showing Preparing): a wide dialog of
-fixed size (a full-height sheet on a phone), so it does not resize as output
-arrives. The output follows the newest line; scrolling up pauses that until you
-scroll back to the bottom. **Continue in background** returns the action to the
-list; once the action has finished the button reads **Close**. Diff, memory and log actions open their output too. Failures stay
-marked until dismissed.
+Commands started in this tab open a progress dialog if they take about a second
+or longer, or as soon as they ask a question. Quick commands that do not ask
+only show a result toast. The dialog names the action and its target and shows
+the corresponding `jb` command with live output, including clickable HTTPS
+links. It keeps a fixed size as output arrives (a full-height sheet on a
+phone). The output follows the newest line; scrolling up pauses that until you
+scroll back to the bottom. **Continue in background** only closes the dialog
+and does not stop the command. The finish toast's **Show output** and the
+action's notification reopen the same dialog. The dialog stays open on success
+or failure until you choose **Close**. Failures stay marked until dismissed.
 Closing the browser never aborts a running action or answers its question.
 
 Shift-click, Ctrl-click or long-press a card to enter selection mode. Click to
@@ -712,6 +711,8 @@ selection's request, including a request whose reply was lost. A missing selecte
 retained for up to ten seconds; its return refreshes the actions, while a longer
 absence removes it from the selection. Git actions run sequentially once per
 repository; parallel lifecycle actions launch once per container without waiting for another container's question.
+A bulk command has one progress dialog, a command line with `<container>` as the
+target, and one row per target. Select a row to read that target's output.
 Escape first closes an open More menu or dialog; otherwise Escape or the close
 button clears selection.
 
@@ -854,8 +855,8 @@ Settings says so when it is opened in Safari instead.
 With push enabled, the service worker can show notifications while the tab or
 installed app is closed. Dashboard command questions use the Questions setting.
 Opening one shows the pending command question. Maximize or restore it in the
-header on desktop; each new question starts at normal size. On a phone the
-question and its Preparing phase are already full-screen. Its notification includes the
+header on desktop; progress and questions share the same window. On a phone the
+dialog is already full-screen. Its notification includes the
 command and question text, not the prompt default or answer. Answering, aborting
 or stopping the command closes the push on every device. Later leaves it pending. Both browser and push notifications use the JailBee
 app icon and a monochrome bee badge. Push payloads contain the short title,

@@ -1894,12 +1894,15 @@ Enter, because the dashboard repaints over the screen the moment it returns.
 Prompts those commands would normally ask (`git push`'s merge/rebase picker,
 `pr`'s branch-name confirmation) use the shared prompt channel for background
 actions. The terminal dashboard shows the running action in its queue and status
-line until its first question arrives. The web dashboard opens **Preparing…**
-before the first question. The web server acknowledges each action request at once;
-Preparing stays until the first question, finish or refusal, and shows a neutral
-**Still waiting for the server…** line after 30 s without acknowledgement (no
-error notice). Web action menus are pushed when they change, never re-requested. Cancel records **Cancelled**, not a failed action; Stop
-still records **interrupted**. **Clear archive** clears finished informational
+line until its first question arrives. The web dashboard opens a progress
+dialog after about a second, or as soon as a command question arrives. It
+shows the equivalent `jb` command and live output; a question uses the same
+dialog. Quick commands without questions only toast. **Continue in background**
+closes the dialog without stopping the command. **Show output** on the finish
+toast or the notification list reopens its output. Bulk commands share one
+dialog with selectable output per target. Web action menus are pushed when
+they change, never re-requested. Cancel on a question records **Cancelled**,
+not a failed action; Stop in the notification list records **interrupted**. **Clear archive** clears finished informational
 history; **Dismiss all (N)** batches eligible archive entries, dismissable failed
 actions and failed job records, including rows not visible in the five-item menu.
 N is the total swept count and appears in the button's accessible name. Job
@@ -1909,8 +1912,8 @@ finished entries can also be dismissed from the web within repository scope. Slo
 confirmations never restore dismissed rows; explicit refusals show their reason.
 Dismissing a browser-local notice is final.
 Web **Dismiss all (N)** is unavailable with commands disabled and audits each accepted
-or refused row. **Clear archive** remains separate and clears only informational history. Preparing's close button and Escape both cancel; once a question
-arrives, Later leaves it pending instead.
+or refused row. **Clear archive** remains separate and clears only informational
+history. Closing a question or choosing **Later** leaves it pending.
 
 The first Web Outbox load shows skeleton rows and a Refresh spinner; manual
 Refresh spins too, but the automatic 30-second refresh is silent and retains the
@@ -1927,7 +1930,7 @@ three-dot action button show **Merging into target…** until the action finishe
 fails, also after reload or on another device. Session restart replaces the process
 in the existing tmux pane and follows the exact new session. An accepted restart
 survives a brief disconnect (up to one minute); repeat clicks reopen its pending
-question or Preparing state. Unavailable action clicks show a reason toast.
+question or progress dialog. Unavailable action clicks show a reason toast.
 Every dashboard shows
 what one shared background service (`jailbee _state-service`, started on demand,
 exits 30 s after the last dashboard closes) gathers; the pace comes from
