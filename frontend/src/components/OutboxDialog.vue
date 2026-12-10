@@ -68,7 +68,6 @@ const tabs = computed(() => [
 let id = ''
 let cancel = () => {}
 let timer: ReturnType<typeof setInterval> | undefined
-let userTabChange = false
 let pending = false
 /** The read in flight is the silent background one, with no user request joined to it. */
 let pendingBackground = false
@@ -107,8 +106,7 @@ function intent(intent = 'state', key: OutboxKey | null = null, value?: string, 
             view.value = reply.editor as unknown as OutboxView
             if (previousTab && previousTab !== view.value.tab) {
                 preview.value = false
-                highlighted.value = !userTabChange && previousTab === 'outbox' && view.value.tab === 'sent' ? (view.value.published_keys ?? []) : []
-                userTabChange = false
+                highlighted.value = intent !== 'tab' && previousTab === 'outbox' && view.value.tab === 'sent' ? (view.value.published_keys ?? []) : []
                 navigationCursor.value = view.value.cursor
                 void nextTick(() => tree.value?.focus())
             }
@@ -121,7 +119,7 @@ function intent(intent = 'state', key: OutboxKey | null = null, value?: string, 
 function dispatchQueued(next: {intent: string; key: OutboxKey | null; value?: string}) { intent(next.intent, next.key, next.value) }
 function show(key: OutboxKey) { preview.value = true; intent('preview', key, 'on') }
 async function back() { preview.value = false; await nextTick(); tree.value?.focus() }
-function changeTab(tab: string) { if (view.value?.tab !== tab) { preview.value = false; highlighted.value = []; userTabChange = true; intent('tab') } }
+function changeTab(tab: string) { if (view.value?.tab !== tab) { preview.value = false; highlighted.value = []; intent('tab') } }
 function treeKey(event: KeyboardEvent) {
     if (!view.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     const target = event.target as HTMLElement

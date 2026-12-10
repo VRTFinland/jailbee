@@ -36,6 +36,7 @@ async function openOutbox(child?: 'action' | 'comment') {
 
 it('resets the preview and highlights a published Sent row on a server tab change', async () => {
     const {views} = await openOutbox()
+    const pending = views.getMockImplementation()!
     document.body.querySelector<HTMLButtonElement>('.outbox-row-main')!.click()
     await nextTick()
     expect(document.body.querySelector('.outbox-content')?.getAttribute('data-preview')).toBe('true')
@@ -52,6 +53,16 @@ it('resets the preview and highlights a published Sent row on a server tab chang
     expect(document.body.querySelector('.outbox-content')?.getAttribute('data-preview')).toBe('false')
     expect(document.body.querySelector('[data-published="true"] a')?.textContent).toBe('PR #42 ↗')
     expect(document.activeElement?.getAttribute('role')).toBe('tree')
+    const sent = views.getMockImplementation()!
+    const clickTab = (name: string) => [...document.body.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent?.includes(name))!.click()
+    views.mockImplementation(pending)
+    clickTab('Pending')
+    await nextTick()
+    views.mockImplementation(sent)
+    clickTab('Sent')
+    await nextTick()
+    expect(document.body.querySelector('[data-published="true"]')).toBeNull()
+    expect(document.body.querySelector('a[href="https://github.com/o/r/pull/42"]')?.textContent).toBe('PR #42 ↗')
 })
 
 it('requires explicit marks for footer publishing while keeping preview publishing available', async () => {

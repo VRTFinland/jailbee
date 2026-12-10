@@ -54,6 +54,15 @@ describe("Menu", () => {
         expect(row("No icon").querySelector("svg")).toBeNull()
     })
 
+    it('shows an action description without preventing keyboard selection', async () => {
+        const wrapper = await open([{value: 'draft', label: 'Save draft', description: 'Visible only to you'}])
+        const item = row('Save draft Visible only to you')
+        expect(item.textContent).toContain('Visible only to you')
+        item.focus()
+        await userEvent.setup().keyboard('{Enter}')
+        expect(wrapper.get('output').text()).toBe('draft')
+    })
+
     it("keeps a disabled row single-line with its reason in a tooltip and does not select it", async () => {
         const wrapper = await open([
             {value: "loose", label: "Network: loose", disabled: true, hint: "disabled for remote use: remote.web.network is off"},
