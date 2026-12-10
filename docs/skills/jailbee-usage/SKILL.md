@@ -1041,6 +1041,10 @@ separate unlocks. Attach-style shell/tmux/GUI actions and host editors stay
 terminal-only. For policy setup, queue behaviour and e-ink details see
 [web dashboard commands](references/commands.md#web-dashboard).
 
+To tune the context warnings shared by the web dashboard and broker, set
+`context_levels` in the host's `~/.config/jailbee/global.yaml`. See the
+[config schema](../jailbee-repo-setup/references/config-schema.md#context_levels-host-global-only).
+
 ## The repo's default agent — `jailbee agent`
 
 `jailbee agent use [PROFILE[/MODEL]] [--clear]` sets `agents.default_runner` in the

@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from jailbee.agent_status import context_level
 from jailbee.config import ConfigError
 from jailbee.global_config import (
     GlobalConfig,
@@ -62,6 +63,78 @@ def test_load_global_config_with_overrides(tmp_path):
 
     assert cfg.docker_registry_mirror.port == 25000
     assert cfg.docker_registry_mirror.data_dir == Path("/srv/registry")
+
+
+def test_context_levels_use_first_matching_model_rule_and_either_threshold(tmp_path):
+    path = tmp_path / "global.yaml"
+    path.write_text("""\
+context_levels:
+  - model: 'claude-opus-*'
+    warn: [50k, '50%']
+    high: [100k, '80%']
+  - model: 'claude-*'
+    warn: '70%'
+    high: '90%'
+  - model: '*'
+    warn: 25000
+    high: 40k
+""")
+    cfg, warnings = load_global_config(path)
+
+    assert warnings == []
+    rules = cfg.context_levels
+    assert context_level(99_999, 1_000_000, "claude-opus-5-5", rules) == "warn"
+    assert context_level(100_000, None, "claude-opus-5-5", rules) == "high"
+    assert context_level(80_000, 100_000, "claude-opus-5-5", rules) == "high"
+    assert context_level(150_000, 200_000, "claude-sonnet-5-5", rules) == "warn"
+    assert context_level(150_000, None, "claude-sonnet-5-5", rules) == "ok"
+    assert context_level(40_000, None, "unmatched", rules) == "high"
+    assert context_level(25_000, None, None, rules) == "warn"
+
+
+@pytest.mark.parametrize(
+    ("warn", "high", "error"),
+    [
+        ("50mb", "90k", "use a token count"),
+        ("101%", "90%", "between 1% and 100%"),
+        ([], "90k", "cannot be empty"),
+        (["20k", "50k"], "90k", "only one value per unit"),
+        ("100k", "90k", "each high threshold needs a warn threshold"),
+        (["20k", "95%"], ["90k", "90%"], "each high threshold needs a warn threshold"),
+        ("70%", "90k", "each high threshold needs a warn threshold"),
+    ],
+)
+def test_context_levels_reject_invalid_thresholds(tmp_path, warn, high, error):
+    path = tmp_path / "global.yaml"
+    path.write_text(
+        yaml.safe_dump({"context_levels": [{"model": "*", "warn": warn, "high": high}]})
+    )
+
+    with pytest.raises(ConfigError, match=error):
+        load_global_config(path)
+
+
+@pytest.mark.parametrize(
+    ("tokens", "window", "expected"),
+    [
+        (None, 200_000, None),
+        (139_999, 200_000, "ok"),
+        (140_000, 200_000, "warn"),
+        (179_999, 200_000, "warn"),
+        (180_000, 200_000, "high"),
+        (149_999, None, "ok"),
+        (150_000, None, "warn"),
+        (299_999, 1_000_000, "warn"),
+        (300_000, 1_000_000, "high"),
+    ],
+)
+def test_context_levels_default_when_no_rule_matches(tmp_path, tokens, window, expected):
+    path = tmp_path / "global.yaml"
+    path.write_text("context_levels: [{model: 'test-*', warn: 20k, high: 40k}]\n")
+    cfg, _ = load_global_config(path)
+
+    assert context_level(tokens, window, "unmatched", cfg.context_levels) == expected
+    assert context_level(tokens, window) == expected
 
 
 def test_load_global_config_partial_override(tmp_path, monkeypatch):

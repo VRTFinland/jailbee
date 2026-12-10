@@ -478,6 +478,29 @@ def test_run_service_replaces_a_stale_socket(runtime_dir, mocker):
     assert not paths.socket_path().exists()
 
 
+def test_run_service_publishes_configured_context_rules_in_shared_state(runtime_dir, mocker):
+    from jailbee.global_config import default_global_config_path
+
+    path = default_global_config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("context_levels: [{model: '*', warn: 50k, high: 100k}]\n")
+    mocker.patch("jailbee.state_service.gatherer.sample_activity")
+    mocker.patch("jailbee.state_service.gatherer.resumable_repos", return_value=[])
+    snapshots = []
+
+    async def serve(self, _path):
+        snapshots.append(self._gatherer.tick(active=True, refresh=False, roots=[]))
+
+    mocker.patch.object(StateServer, "serve", serve)
+    incus = mocker.Mock()
+    incus.list_containers.return_value = []
+    assert run_service(incus) == 0
+    assert isinstance(snapshots[0], Snapshot)
+    assert [(rule.model, rule.warn, rule.high) for rule in snapshots[0].context_levels] == [
+        ("*", "50k", "100k")
+    ]
+
+
 def test_run_service_hands_the_configured_prompt_cache_ttl_rows_to_the_gatherer(
     runtime_dir, mocker
 ):

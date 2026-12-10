@@ -75,6 +75,7 @@ from jailbee.web.protocol import (
 )
 
 if TYPE_CHECKING:
+    from jailbee.context_levels import ContextLevelRule
     from jailbee.dashboard.model import RepoGroup
     from jailbee.dashboard.system import SystemStatus
     from jailbee.git_status import GitStatus
@@ -274,7 +275,9 @@ def _load_level(value: float | None, capacity: float | None) -> LoadLevel:
     return "mid" if value >= capacity * 0.5 else "ok"
 
 
-def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
+def _sessions(
+    info: ContainerInfo, now: datetime, rules: tuple[ContextLevelRule, ...]
+) -> list[CardSession]:
     result = []
     for summary in info.agent_status:
         if summary.sessions:
@@ -299,7 +302,9 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                         title=session_display_title(summary.agent, source.profile, source.title),
                         context_tokens=source.context_tokens,
                         context_window=source.context_window,
-                        context_level=context_level(source.context_tokens, source.context_window),
+                        context_level=context_level(
+                            source.context_tokens, source.context_window, source.model, rules
+                        ),
                         activity_age_seconds=max(0.0, (now - stamp).total_seconds())
                         if stamp
                         else None,
@@ -336,11 +341,13 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
         if 0 < percentage <= 100:
             memory = host_memory * percentage // 100
     capacity = cores or host_cpus
-    sessions = _sessions(info, now)
+    sessions = _sessions(info, now, snapshot.context_levels)
     fullest = fullest_context(info.agent_status)
     context = None
     if fullest and fullest.context_tokens is not None:
-        level = context_level(fullest.context_tokens, fullest.context_window)
+        level = context_level(
+            fullest.context_tokens, fullest.context_window, fullest.model, snapshot.context_levels
+        )
         assert level is not None
         context = CardContext(
             context_tokens=fullest.context_tokens,

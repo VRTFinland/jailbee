@@ -82,6 +82,7 @@ _HOST_LEVEL_KEYS: frozenset[str] = frozenset(
         "docker_registry_mirror",
         "ls",
         "dashboard",
+        "context_levels",
         "credentials",
         "scratch",
         "config_edit",
