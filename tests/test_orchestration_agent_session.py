@@ -110,10 +110,17 @@ def test_checkpoint_relaunch_refuses_replaced_session(cfg, monkeypatch):
     monkeypatch.setattr(agent_session.lifecycle, "container_repo_dir", lambda *a: "/repo")
     kill = MagicMock()
     monkeypatch.setattr(agent_session.tmux, "kill_window", kill)
-    monkeypatch.setattr(agent_input, "live_sessions", lambda *a: [SimpleNamespace(session_id="new")])
+    monkeypatch.setattr(
+        agent_input, "live_sessions", lambda *a: [SimpleNamespace(session_id="new")]
+    )
     with pytest.raises(RuntimeError, match="session changed"):
         agent_session.relaunch(
-            cfg, incus, "child", "task", runner=None, old_agent="claude",
+            cfg,
+            incus,
+            "child",
+            "task",
+            runner=None,
+            old_agent="claude",
             checkpoint_session="original",
         )
     kill.assert_not_called()

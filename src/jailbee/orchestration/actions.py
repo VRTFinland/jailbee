@@ -1335,8 +1335,10 @@ def _restart_agent(
             )
             return Outcome("waiting", detail) if checkpoint else refused(detail)
         idle_evidence = evidence
-    if checkpoint and checkpoint_session is not None and (
-        idle_evidence is None or idle_evidence.session.session_id != checkpoint_session
+    if (
+        checkpoint
+        and checkpoint_session is not None
+        and (idle_evidence is None or idle_evidence.session.session_id != checkpoint_session)
     ):
         return refused("child session changed or is not idle")
     problem = initial_prompt.prompt_problem(ctx.cfg, runner)

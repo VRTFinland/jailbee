@@ -698,9 +698,7 @@ def test_checkpoint_runs_guarded_restart_path(rig: Rig, monkeypatch: pytest.Monk
     ).to_label()
     watch.child["config"]["user.jailbee.branch"] = "feature/test"
     monkeypatch.setattr(actions, "live_job_kind", lambda name: None)
-    monkeypatch.setattr(
-        agent_watch, "probe", lambda *a, **k: idle_evidence().status
-    )
+    monkeypatch.setattr(agent_watch, "probe", lambda *a, **k: idle_evidence().status)
     monkeypatch.setattr(agent_watch, "restart_idle_evidence", lambda *a, **k: idle_evidence())
     launches: list[tuple[tuple[object, ...], dict[str, object]]] = []
     monkeypatch.setattr(agent_session, "relaunch", lambda *a, **k: launches.append((a, k)))
@@ -1252,8 +1250,10 @@ def test_checkpoint_deadline_crosses_during_locked_probe(
     watch.sample()
     assert probes == 2
     assert watch.turns == []
-    assert any(e.get("kind") == "checkpoint-failed" and "timed out" in str(e.get("detail"))
-               for e in watch.events())
+    assert any(
+        e.get("kind") == "checkpoint-failed" and "timed out" in str(e.get("detail"))
+        for e in watch.events()
+    )
 
 
 @pytest.mark.parametrize("submitted", [False, True])
@@ -1300,7 +1300,9 @@ def test_checkpoint_compact_falls_back_to_guarded_fresh_for_unsupported_agent(
     from jailbee.orchestration import actions, agent_session, agent_watch
 
     watch = CompactWatch(rig, monkeypatch, agent="codex")
-    monkeypatch.setattr(agent_watch, "restart_idle_evidence", lambda *a, **k: idle_evidence("claude"))
+    monkeypatch.setattr(
+        agent_watch, "restart_idle_evidence", lambda *a, **k: idle_evidence("claude")
+    )
     monkeypatch.setattr(initial_prompt, "prompt_problem", lambda *a: None)
     monkeypatch.setattr(actions, "live_job_kind", lambda name: None)
     launches: list[tuple[tuple[object, ...], dict[str, object]]] = []

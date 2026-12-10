@@ -225,7 +225,11 @@ class ChildCheckpoints:
         owner = (self._self if self_target else self._owners).get(ctx.sender.key)
         if owner is None or (cycle := owner.cycles.get(run)) is None:
             return False
-        if cycle.deadline is not None and cycle.action in ("compact", "fresh") and cycle.session_id is not None:
+        if (
+            cycle.deadline is not None
+            and cycle.action in ("compact", "fresh")
+            and cycle.session_id is not None
+        ):
             from jailbee.agent_input import ContainerNotRunningError, live_sessions
             from jailbee.incus import IncusError
 
