@@ -307,6 +307,15 @@ class AgentApiError:
 
 
 @dataclass(frozen=True)
+class Compaction:
+    """Evidence that an agent finished a manual compaction of its session."""
+
+    at: datetime
+    post_tokens: int | None
+    window: int | None
+
+
+@dataclass(frozen=True)
 class AgentActivity:
     """What one live agent session is doing, from what the agent itself wrote.
 

@@ -2802,7 +2802,11 @@ See [orchestration](https://jailbee.gisgro.io/docs/orchestration/#lifecycle).
 A child answers a broker high-context alert with `jailbee inbox send message
 --kind checkpoint --wait --text 'Resume from ...'`. This requires text and
 appears in its orchestrator's inbox history without marking the child done.
-Use `checkpoint` or `msg:checkpoint` in inbox wake filters.
+Use `checkpoint` or `msg:checkpoint` in inbox wake filters. With repo action
+`compact`, the broker waits for verified idle, submits the agent's compact
+command, then continues the same session once compaction and idle are verified.
+Both turns require a current `restart` grant. The follower reports timeout,
+unsupported-agent fallback to `fresh`, or a compact that left context high.
 
 | Command | Notes |
 |---|---|

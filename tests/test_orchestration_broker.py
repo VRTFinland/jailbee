@@ -344,12 +344,12 @@ class Rig:
                 before_publish=lambda: None,
             )
 
-    def tick(self, memory: broker_state.BrokerMemory | None = None) -> bool:
+    def tick(self, memory: broker_state.BrokerMemory | None = None, *, now: datetime = NOW) -> bool:
         return broker.tick(
             self.incus,
             root=self.root,
             journal=self.journal,
-            now=NOW,
+            now=now,
             memory=memory if memory is not None else self.memory,
         )
 

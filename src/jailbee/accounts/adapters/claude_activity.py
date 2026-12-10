@@ -28,6 +28,7 @@ from jailbee.accounts.models import (
     AgentActivity,
     AgentApiError,
     ApiErrorKind,
+    Compaction,
 )
 
 TAIL_BYTES = 64 * 1024
@@ -784,6 +785,30 @@ def _non_empty(directory: Path) -> bool:
         return False
     except OSError:
         return True
+
+
+def latest_compaction(
+    paths: ActivityPaths, session_id: str, *, now: float, window: int | None
+) -> Compaction | None:
+    """A manual compact boundary, not the command echo or an arbitrary idle turn."""
+    tail = read_tail(paths.transcript)
+    if tail is None:
+        return None
+    for record in reversed(_records(tail)):
+        if (
+            record.get("type") != "system"
+            or record.get("subtype") != "compact_boundary"
+            or record.get("isSidechain") is not False
+            or record.get("sessionId") != session_id
+        ):
+            continue
+        metadata = record.get("compactMetadata")
+        at = _record_time(record, now)
+        if at is None or not isinstance(metadata, dict) or metadata.get("trigger") != "manual":
+            return None
+        tokens = metadata.get("postTokens")
+        return Compaction(at, tokens if type(tokens) is int and tokens >= 0 else None, window)
+    return None
 
 
 def read_activity(paths: ActivityPaths, *, now: float) -> AgentActivity | None:

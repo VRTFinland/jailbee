@@ -27,6 +27,7 @@ from jailbee.accounts.models import (
     ActivityPaths,
     AgentActivity,
     AgentSession,
+    Compaction,
     Identity,
     LiveAccount,
     slug_for,
@@ -1020,6 +1021,20 @@ class ClaudeAdapter:
 
     def read_activity(self, paths: ActivityPaths, *, now: float) -> AgentActivity | None:
         return claude_activity.read_activity(paths, now=now)
+
+    def latest_compaction(
+        self, cfg: Config, session: AgentSession, *, now: float
+    ) -> Compaction | None:
+        home = self.config_home(cfg)
+        paths = self.locate_activity(home, session)
+        if paths is None or session.session_id is None:
+            return None
+        return claude_activity.latest_compaction(
+            paths,
+            session.session_id,
+            now=now,
+            window=claude_activity.recorded_window(home, session.session_id),
+        )
 
     def session_home(self, cfg: Config, container: str) -> Path:
         """The container's private overlay of `~/.claude` (see `agent_private`).

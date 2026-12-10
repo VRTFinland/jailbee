@@ -51,6 +51,25 @@ def render_event(event: dict[str, Any], *, now: float | None = None) -> str | No
             f"JailBee inbox: child {child} has high context{count} "
             "— check it with jailbee inbox children"
         )
+    if kind in ("checkpoint-applied", "checkpoint-failed", "checkpoint-fallback"):
+        child = clean_c0c1(str(event.get("child", "")))
+        action = clean_c0c1(str(event.get("action", "")))
+        result = {
+            "checkpoint-applied": "result",
+            "checkpoint-failed": "failed",
+            "checkpoint-fallback": "fallback",
+        }[kind]
+        detail = "; ".join(
+            clean_c0c1(str(event[key])) for key in ("outcome", "detail") if event.get(key)
+        )
+        suffix = f": {detail}" if detail else ""
+        return f"JailBee inbox: checkpoint {result} for child {child} ({action}){suffix}"
+    if kind == "checkpoint-ineffective":
+        child = clean_c0c1(str(event.get("child", "")))
+        return (
+            f"JailBee inbox: child {child} still has high context after compaction "
+            "— no repeat until its context drops"
+        )
     if kind == "digest":
         return "JailBee inbox: child status digest — check it with jailbee inbox children"
     if kind == "grant-changed":
