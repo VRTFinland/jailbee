@@ -24,7 +24,6 @@ from jailbee.web.container_sessions import NewSessionOptions
 if TYPE_CHECKING:
     from jailbee.dashboard.model import RepoGroup
     from jailbee.lifecycle import ContainerInfo
-    from jailbee.state_service.protocol import Snapshot
     from jailbee.web.actions import BrowserActions
     from jailbee.web.context import WebContext
     from jailbee.web.protocol import (
@@ -50,12 +49,9 @@ def open_argv(container: str, agent: str | None, session_id: str | None) -> list
     return argv
 
 
-def _target(
-    ctx: WebContext, name: str, snapshot: Snapshot | None = None
-) -> tuple[RepoGroup, ContainerInfo] | None:
+def _target(ctx: WebContext, name: str) -> tuple[RepoGroup, ContainerInfo] | None:
     """The running container in a repository the web may act on; None otherwise."""
-    if snapshot is None:
-        snapshot = ctx.hub.latest()
+    snapshot = ctx.hub.latest()
     excluded = ctx.scope.excluded | frozenset(ctx.deps.action_policy.excluded_repos)
     for group in snapshot.groups if snapshot else []:
         if group.prefix in excluded:
@@ -92,18 +88,27 @@ def effective_agent(group: RepoGroup, c: ContainerInfo) -> str | None:
     return profile
 
 
-def new_session_options(
-    ctx: WebContext, name: str, snapshot: Snapshot | None = None
-) -> NewSessionOptions | None:
+def new_session_options(ctx: WebContext, name: str) -> NewSessionOptions | None:
     """The New session control for the container; None where it would be refused."""
-    found = _target(ctx, name, snapshot)
-    if found is None:
+    found = _target(ctx, name)
+    return row_session_options(ctx, *found) if found else None
+
+
+def row_session_options(
+    ctx: WebContext, group: RepoGroup, c: ContainerInfo
+) -> NewSessionOptions | None:
+    """Project options from the same container snapshot used to build the row."""
+    if (
+        c.state != "Running"
+        or group.repo_root is None
+        or not ctx.scope.allows(group.prefix)
+        or group.prefix in ctx.deps.action_policy.excluded_repos
+    ):
         return None
     try:
-        _check(ctx, open_argv(name, None, None))
+        _check(ctx, open_argv(c.name, None, None))
     except RouteError:
         return None
-    group, c = found
     effective = effective_agent(group, c)
     # The snapshot names LiteLLM's profiles only where LiteLLM is enabled.
     offered = runner_agents(bool(group.runner_profiles))

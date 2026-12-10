@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Literal
@@ -80,6 +81,7 @@ if TYPE_CHECKING:
     from jailbee.remote_ssh.repo_scope import RemoteRepoScope
     from jailbee.state_service.protocol import Snapshot
     from jailbee.table_format import FieldSpec
+    from jailbee.web.container_sessions import NewSessionOptions
 
 
 def _plain(markup: str) -> str:
@@ -92,7 +94,12 @@ def agent_state(info: ContainerInfo) -> str | None:
 
 
 def front_page_view(
-    snapshot: Snapshot, scope: RemoteRepoScope, now: datetime, state: ViewState | None = None
+    snapshot: Snapshot,
+    scope: RemoteRepoScope,
+    now: datetime,
+    state: ViewState | None = None,
+    *,
+    session_options: Callable[[RepoGroup, ContainerInfo], NewSessionOptions | None] | None = None,
 ) -> FrontPageView:
     allowed = [g for g in snapshot.groups if scope.allows(g.prefix)]
     groups = visible_repo_groups(allowed, show_empty_repos=True, hidden_repos=frozenset())
@@ -172,7 +179,7 @@ def front_page_view(
             RepoRow(
                 prefix=group.prefix,
                 containers=_rows(
-                    group.containers,
+                    group,
                     specs,
                     prefixes,
                     parent_repos,
@@ -182,7 +189,7 @@ def front_page_view(
                     scope,
                     now,
                     snapshot,
-                    addressable=group.repo_root is not None,
+                    session_options=session_options,
                 ),
             )
             for group in groups
@@ -476,7 +483,7 @@ def _job(info: ContainerInfo) -> ContainerJob | None:
 
 
 def _rows(
-    containers: list[ContainerInfo],
+    group: RepoGroup,
     specs: list[FieldSpec[ContainerInfo]],
     prefixes: list[str],
     parent_repos: dict[str, str],
@@ -487,8 +494,9 @@ def _rows(
     now: datetime,
     snapshot: Snapshot,
     *,
-    addressable: bool,
+    session_options: Callable[[RepoGroup, ContainerInfo], NewSessionOptions | None] | None,
 ) -> list[ContainerRow]:
+    containers = group.containers
     layout = fork_layout(containers)
     return [
         ContainerRow(
@@ -508,7 +516,7 @@ def _rows(
             state=info.state,
             actions_key=json.dumps(
                 [
-                    addressable,
+                    group.repo_root is not None,
                     info.state,
                     info.alias,
                     info.network,
@@ -527,6 +535,7 @@ def _rows(
             # so its name cell drops the terminal's glyph.
             cells=[info.shown_name if s.name == "name" else _plain(s.cell(info)) for s in specs],
             card=_card(info, snapshot, now),
+            new_session=session_options(group, info) if session_options else None,
             depth=layout.depth.get(info.name, 0),
             orchestrator=info.grant is not None,
             child_count=child_counts[info.name],

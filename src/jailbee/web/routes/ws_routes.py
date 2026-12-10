@@ -25,6 +25,7 @@ from jailbee.web.agent_sessions import (
     close_agent_session,
     open_agent_session,
     restart_agent_session,
+    row_session_options,
 )
 from jailbee.web.auth import SessionInfo, token_hash
 from jailbee.web.context import WebContext
@@ -362,23 +363,15 @@ async def _push(
                         )
             view_state = ctx.view_state
             last_view_revision = ctx.view_settings_revision
-            from jailbee.web.agent_sessions import new_session_options
-
-            view = front_page_view(snapshot, ctx.scope, ctx.deps.clock(), view_state)
-            repos = [
-                repo.model_copy(
-                    update={
-                        "containers": [
-                            row.model_copy(
-                                update={"new_session": new_session_options(ctx, row.name, snapshot)}
-                            )
-                            for row in repo.containers
-                        ]
-                    }
+            page = FrontPage(
+                view=front_page_view(
+                    snapshot,
+                    ctx.scope,
+                    ctx.deps.clock(),
+                    view_state,
+                    session_options=lambda group, row: row_session_options(ctx, group, row),
                 )
-                for repo in view.repos
-            ]
-            page = FrontPage(view=view.model_copy(update={"repos": repos}))
+            )
             if page != last_view:
                 last_view = page
                 await outbox.send(page)
