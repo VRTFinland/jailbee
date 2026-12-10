@@ -211,8 +211,8 @@ class ChildCheckpoints:
             cycle.pending = _PendingAction(text, mono + timeout)
         return False
 
-    def cancel(self, owner_key: str, run: ChildRun) -> None:
-        owner = self._owners.get(owner_key)
+    def cancel(self, owner_key: str, run: ChildRun, *, self_target: bool = False) -> None:
+        owner = (self._self if self_target else self._owners).get(owner_key)
         if owner is not None and (cycle := owner.cycles.get(run)) is not None:
             cycle.deadline = None
             cycle.pending = None
@@ -350,6 +350,14 @@ def apply_fresh(ctx: ActionContext, child: Node, text: str) -> tuple[str, str, s
     )
     if not _is_live_child(live, child):
         return "fresh", "refused", "child identity or ownership changed"
+    from jailbee.agent_input import ContainerNotRunningError, live_sessions
+    from jailbee.incus import IncusError
+
+    try:
+        if len(live_sessions(ctx.cfg, ctx.incus, child.full)) != 1:
+            return "fresh", "refused", "child session could not be identified unambiguously"
+    except (IncusError, ContainerNotRunningError):
+        return "fresh", "refused", "child session could not be identified unambiguously"
     outcome = actions.handle_restart(live, manifest, checkpoint=True)
     if outcome.state == "refused" and "is working (" in outcome.detail:
         return "fresh", "waiting", outcome.detail
@@ -513,9 +521,19 @@ def _compact_step(
             if child != ctx.sender or ctx.role() != "orchestrator":
                 return None
             return agent_watch.probe_live_session(ctx.cfg, ctx.incus, child.full, session_id)
-        return agent_watch.probe(
+        status = agent_watch.probe(
             ctx.incus, child.full, uid=ctx.cfg.container_user.uid, background=True
         )
+        if status is None:
+            return None
+        from jailbee.agent_input import ContainerNotRunningError, live_sessions
+        from jailbee.incus import IncusError
+
+        try:
+            sessions = live_sessions(ctx.cfg, ctx.incus, child.full)
+        except (IncusError, ContainerNotRunningError):
+            return None
+        return status if len(sessions) == 1 else None
 
     status = probe()
     if status is None:
