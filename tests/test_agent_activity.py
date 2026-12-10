@@ -156,11 +156,21 @@ def test_custom_title_appended_after_fallback(adapter: _Adapter, tmp_path: Path)
     import json
 
     transcript = tmp_path / "t.jsonl"
-    transcript.write_text(json.dumps({"type": "user", "uuid": "u1", "message": {"role": "user", "content": "Initial prompt"}}) + "\n")
+    transcript.write_text(
+        json.dumps(
+            {"type": "user", "uuid": "u1", "message": {"role": "user", "content": "Initial prompt"}}
+        )
+        + "\n"
+    )
     lookup = aa.ActivityReader().lookup_for({("c", "claude"): tmp_path}, lambda _: {})
     first = lookup("c", _session(), 1)
     with transcript.open("a") as stream:
-        stream.write(json.dumps({"type": "custom-title", "customTitle": "Renamed session", "sessionId": "sid-1"}) + "\n")
+        stream.write(
+            json.dumps(
+                {"type": "custom-title", "customTitle": "Renamed session", "sessionId": "sid-1"}
+            )
+            + "\n"
+        )
     second = lookup("c", _session(), 1)
     assert first is not None and first.session_title == "Initial prompt"
     assert second is not None and second.session_title == "Renamed session"
