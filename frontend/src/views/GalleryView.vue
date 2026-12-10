@@ -54,6 +54,7 @@ import SelectionBar from "../components/ui/SelectionBar.vue"
 import ActionMenu from "../components/ui/ActionMenu.vue"
 import CommandQuestion from "../components/ui/CommandQuestion.vue"
 import QueueEntry from "../components/ui/QueueEntry.vue"
+import ProgressGallery from "../components/ProgressGallery.vue"
 import CommandOutput from "../components/ui/CommandOutput.vue"
 import Menu from "../components/ui/Menu.vue"
 import MenuRow from "../components/ui/MenuRow.vue"
@@ -546,6 +547,13 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <pre class="highlight"><code><span class="k">def</span> <span class="nf">render</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
     <span class="c1"># Render the selected source</span>
     <span class="k">return</span> <span class="s">"Hello"</span> <span class="o">+</span> <span class="n">name</span></code></pre>
+                    </div>
+                    <div class="group" data-group="command-progress">
+                        <h3 class="group-title">Command progress</h3>
+                        <ProgressGallery label="Pending" :entry="{entry_id: 0, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'running', finished: false}" />
+                        <ProgressGallery label="Running" :entry="{entry_id: 1, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'running', finished: false, output: 'Pushing branch...'}" />
+                        <ProgressGallery label="Succeeded" :entry="{entry_id: 2, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'done', finished: true, output: 'Published https://example.com/pull/42'}" />
+                        <ProgressGallery label="Failed" :entry="{entry_id: 3, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'failed', finished: true, error: 'Push failed'}" />
                     </div>
                     <div class="group" data-group="command-output">
                         <h3 class="group-title">Command output</h3>

@@ -70,6 +70,6 @@ describe("Command questions overlay report", () => {
         document.querySelector<HTMLElement>('.row-controls button[aria-label="Show log: fork review-2"]')!.click()
         await flushPromises()
         expect(dashboard.notificationListOpen).toBe(false)
-        expect(document.querySelector('[aria-label="Action output"] [aria-label="Output for fork review-2"]')?.textContent?.trim()).toBe('boom')
+        expect(document.querySelector('[role="dialog"] [aria-label="Output for $ jb fork review-2"]')?.textContent?.trim()).toBe('boom')
     })
 })

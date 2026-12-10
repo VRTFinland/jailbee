@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
+import shlex
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
@@ -1433,6 +1434,7 @@ class BrowserActions:
             {
                 "entry_id": self.wire_id(entry.entry_id),
                 "argv": entry.argv,
+                "display_command": shlex.join(["jb", *entry.argv]),
                 "merge_targets": entry.merge_targets,
                 "request_id": entry.request_id,
                 "target": entry.target,

@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 68
+export const PROTOCOL_VERSION = 69
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -118,7 +118,7 @@ export interface ActionAccepted {type: "action_accepted"; v: number; request_id:
 export interface ActionStarted {type: "action_started"; v: number; request_id: string; entry_id: number; entry_ids?: number[] | null}
 export interface ActionRejected {type: "action_rejected"; v: number; request_id: string; reason: string}
 /** `dismissable`: absent (an older server) means true; false for a terminal-started entry the web policy may not dismiss. */
-export interface ActionEntry {entry_id: number; request_id?: string | null; argv: string[]; target: string; origin: string; transport?: 'none' | 'ssh' | 'web'; output?: string; state: string; finished: boolean; cancelled?: boolean; status?: number | null; refused?: string | null; error?: string | null; dismissable?: boolean; timestamp?: string | null; merge_targets?: string[]}
+export interface ActionEntry {display_command?: string; entry_id: number; request_id?: string | null; argv: string[]; target: string; origin: string; transport?: 'none' | 'ssh' | 'web'; output?: string; state: string; finished: boolean; cancelled?: boolean; status?: number | null; refused?: string | null; error?: string | null; dismissable?: boolean; timestamp?: string | null; merge_targets?: string[]}
 export interface ActionState {type: "action_state"; v: number; entries: ActionEntry[]}
 export interface ActionOutput {type: 'action_output'; v: number; outputs: {entry_id: number; offset: number; text: string; reset: boolean}[]}
 export interface DismissActions {type: 'dismiss_actions'; v: number; request_id: string; entry_id?: number}

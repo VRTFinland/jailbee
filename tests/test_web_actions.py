@@ -1952,7 +1952,7 @@ def test_queue_replay_and_finishing_entry_reach_both_tabs():
         assert receive(one, "action_state")["entries"] == []
         entry = ActionEntry(
             123,
-            ["restart", "alpha-one"],
+            ["restart", "alpha one", "--option=hello world"],
             "/repos/alpha",
             "alpha-one",
             "Phone",
@@ -1965,6 +1965,7 @@ def test_queue_replay_and_finishing_entry_reach_both_tabs():
         factory.only.push(snapshot("alpha-one", seq=2))
         running = receive(one, "action_state")["entries"][0]
         assert running["origin"] == "Phone"
+        assert running["display_command"] == "jb restart 'alpha one' '--option=hello world'"
         assert running["timestamp"] == START.isoformat().replace("+00:00", "Z")
         with client.websocket_connect("/api/ws") as two:
             send(two, "auth", token="")
