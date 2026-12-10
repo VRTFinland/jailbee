@@ -8,7 +8,7 @@ from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.orchestration.view import ChildView
 from jailbee.web.card_settings import save
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import show_container_cards
+from tests_e2e.flows import log_in_with_pin, show_container_cards
 from tests_e2e.server import E2EServer
 
 
@@ -90,12 +90,11 @@ def test_container_view_route_survives_reload_and_browser_back(
 
 
 def test_loose_network_link_keeps_attention_visible_with_details_closed(
-    logged_in: Page, server: E2EServer
+    page: Page, server: E2EServer
 ) -> None:
     save(server.engine, None, [])
     server.push(snapshot_of(repo_group("work", container("work-main", "work", network="loose"))))
-    page = logged_in
-    page.reload()
+    log_in_with_pin(page, server.url, server.pin.current)
     show_container_cards(page)
     page.get_by_role("link", name="Network loose, no expiry", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-main?section=attention")
