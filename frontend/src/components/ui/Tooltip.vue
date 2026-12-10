@@ -16,11 +16,21 @@ async function position() {
     const current = ++generation
     await nextTick()
     if (!props.open || !props.trigger || !tip.value || current !== generation) return
-    const bounds = viewportBounds(), edge = 8 * bounds.scale, gap = 4 * bounds.scale
+    const bounds = viewportBounds()
+    const edge = 8 * bounds.scale, gap = 4 * bounds.scale
+    const maxWidth = `${Math.max(0, bounds.right - bounds.left - 2 * edge) / bounds.scale}px`
+    placement.value = {...placement.value, maxWidth}
+    await nextTick()
+    if (!props.open || !props.trigger || !tip.value || current !== generation) return
     const box = props.trigger.getBoundingClientRect(), size = tip.value.getBoundingClientRect()
     const x = props.pointerX ?? box.left
-    const y = box.top - size.height - gap >= bounds.top + edge ? box.top - size.height - gap : box.bottom + gap
-    placement.value = {left: `${Math.max(bounds.left + edge, Math.min(x, bounds.right - edge - size.width)) / bounds.scale}px`, top: `${Math.max(bounds.top + edge, Math.min(y, bounds.bottom - edge - size.height)) / bounds.scale}px`, maxWidth: `${Math.max(0, bounds.right - bounds.left - 2 * edge) / bounds.scale}px`}
+    const above = box.top - size.height - gap
+    const y = above >= bounds.top + edge ? above : box.bottom + gap
+    placement.value = {
+        left: `${Math.max(bounds.left + edge, Math.min(x, bounds.right - edge - size.width)) / bounds.scale}px`,
+        top: `${Math.max(bounds.top + edge, Math.min(y, bounds.bottom - edge - size.height)) / bounds.scale}px`,
+        maxWidth,
+    }
 }
 watch(() => props.open, (open, _, cleanup) => {
     if (!open) return
