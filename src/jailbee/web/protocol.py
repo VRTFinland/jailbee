@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from jailbee.dashboard.format import MountLevel
 from jailbee.state_service.drafts import MAX_KEY_CHARS
 from jailbee.state_service.protocol import UserNotification
+from jailbee.web.container_sessions import NewSessionOptions
 
 # 12 adds per-surface card defaults, seen fields, and session context usage.
 # 13 adds per-interval fresh token deltas.
@@ -872,6 +873,7 @@ class ContainerRow(BaseModel):
     agent_recent_idle: str | None = None
     """Age of an emphasized idle session, even if another session is more urgent."""
     state: str
+    new_session: NewSessionOptions | None = None
     actions_key: str = ""
     """Opaque fingerprint of shared-action policy inputs, not an authorization token."""
     phase: str | None

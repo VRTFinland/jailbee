@@ -262,6 +262,7 @@ export interface ContainerCardData {
 }
 
 export interface ContainerRow {
+    new_session?: NewSessionOptions | null
     name: string
     short_name: string
     agent: string | null

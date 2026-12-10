@@ -68,12 +68,16 @@ def test_new_session_from_breadcrumb(
     publish(SESSION_ID)
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
+    page.route("**/api/containers/*/sessions", lambda route: route.abort())
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "button", name=SESSION_TITLE, exact=True
     ).click()
-    page.get_by_role("dialog", name=SESSION_TITLE).get_by_role(
+    option = page.get_by_role("dialog", name=SESSION_TITLE).get_by_role(
         "button", name="New session (claude)", exact=True
-    ).click()
+    )
+    assert option.count() == 1
+    page.unroute_all()
+    option.click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     assert server.snapshots.only.runs[-1].argv == ["agent", "open", "work-main"]
     publish(SESSION_ID, new_id)
