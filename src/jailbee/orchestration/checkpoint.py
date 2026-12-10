@@ -419,8 +419,6 @@ def apply_fresh(ctx: ActionContext, child: Node, text: str) -> tuple[str, str, s
         prompt=_continuation(child, text),
         agent_only=True,
     )
-    if not _is_live_child(live, child):
-        return "fresh", "refused", "child identity or ownership changed"
     outcome = actions.handle_restart(live, manifest, checkpoint=True)
     return "fresh", outcome.state, outcome.detail
 
