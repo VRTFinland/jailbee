@@ -17,9 +17,9 @@ from jailbee.web import auth_admin, chat, uploads
 from jailbee.web.container_sessions import (
     live_session_containers,
     live_session_profile,
-    session_display_title,
     live_session_state,
     session_containers,
+    session_display_title,
 )
 from jailbee.web.deps import Context, RequireSession
 from jailbee.web.protocol import (
@@ -129,8 +129,10 @@ async def repo_sessions(prefix: str, ctx: Context, _auth: RequireSession) -> Ses
                 session_id=r.session_id,
                 agent=r.agent,
                 title=session_display_title(
-                    r.agent, live_session_profile(snapshot, prefix, r.agent, r.session_id),
-                    r.title, fallback=r.title_is_fallback,
+                    r.agent,
+                    live_session_profile(snapshot, prefix, r.agent, r.session_id),
+                    r.title,
+                    fallback=r.title_is_fallback,
                 ),
                 title_is_fallback=r.title_is_fallback,
                 last_activity=r.last_activity,
@@ -431,8 +433,10 @@ async def session_summary(
         session_id=row.session_id,
         agent=row.agent,
         title=session_display_title(
-            row.agent, live_session_profile(ctx.hub.latest(), prefix, agent, session_id),
-            row.title, fallback=row.title_is_fallback,
+            row.agent,
+            live_session_profile(ctx.hub.latest(), prefix, agent, session_id),
+            row.title,
+            fallback=row.title_is_fallback,
         ),
         title_is_fallback=row.title_is_fallback,
         last_activity=row.last_activity,

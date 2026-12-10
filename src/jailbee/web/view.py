@@ -288,7 +288,8 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                         else None,
                         session_id=source.session_id,
                         latest_task=source.latest_task,
-                        title=source.title or f"{(source.profile or summary.agent).capitalize()} session",
+                        title=source.title
+                        or f"{(source.profile or summary.agent).capitalize()} session",
                         context_tokens=source.context_tokens,
                         context_window=source.context_window,
                         context_level=context_level(source.context_tokens, source.context_window),

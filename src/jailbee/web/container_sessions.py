@@ -172,7 +172,9 @@ def live_session_profile(
     return profiles[0] if len(profiles) == 1 else None
 
 
-def session_display_title(agent: str, profile: str | None, title: str = "", *, fallback: bool = True) -> str:
+def session_display_title(
+    agent: str, profile: str | None, title: str = "", *, fallback: bool = True
+) -> str:
     """Use recorded launch metadata only for the generic agent label."""
     default = f"{agent.capitalize()} session"
     if not title or (fallback and title == default):
@@ -181,8 +183,12 @@ def session_display_title(agent: str, profile: str | None, title: str = "", *, f
 
 
 def _views(
-    repo_sessions: RepoSessions, prefix: str, keys: list[tuple[str, str]], live: bool,
-    *, snapshot: Snapshot | None = None,
+    repo_sessions: RepoSessions,
+    prefix: str,
+    keys: list[tuple[str, str]],
+    live: bool,
+    *,
+    snapshot: Snapshot | None = None,
 ) -> list[ContainerSessionView]:
     rows = repo_sessions.rows(prefix, keys)
     views: list[ContainerSessionView] = []
