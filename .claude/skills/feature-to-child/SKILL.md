@@ -47,8 +47,13 @@ Write the brief to the scratchpad, never the work tree. **Line 1 is the bare com
 
 Task: implement spec #<spec-issue> (requested in #N) — all tickets in .local/tickets/<dir>/.
 Design (decided): <the grilling decisions that bound the work, especially security boundaries>
-<Acceptance, Report and commit lines from ../issue-to-child/BRIEF-TEMPLATE.md>
+<Child workflow, Acceptance, Report and commit lines from ../issue-to-child/BRIEF-TEMPLATE.md; keep the Spec and Ticket-backed work bullets>
 ```
+
+For a high-context restart, ask the child to update the current ticket's
+**Status** and name its path in the checkpoint note. After the note, start a
+fresh `--agent-only` session without `--resume`; point the new brief at that
+`.local/tickets/` path and any review notes.
 
 The harness allows a child's Skill call for a user-only skill only when the command starts a line of the user message. Mid-sentence or in backticks, the child's Skill tool refuses it and the child stops to ask. The broker's preamble goes before the brief; that is fine.
 
@@ -90,7 +95,9 @@ Write accepted findings as one more ticket (`NN-review-rework.md`) in the same d
 /mattpocock-skills:implement .local/tickets/<dir>/NN-review-rework.md
 ```
 
-Review its corrected import before merging, as in step 6.
+Include the applicable workflow and verification rules from the shared brief
+template, including the ticket-backed checkpoint. Review the corrected import
+before merging, as in step 6.
 
 **Done when** the rework is merged.
 

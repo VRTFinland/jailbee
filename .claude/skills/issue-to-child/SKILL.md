@@ -39,12 +39,15 @@ Pick the mattpocock skill that matches the kind of issue:
 
 ## 4. Brief and spawn
 
-Fill in [BRIEF-TEMPLATE.md](BRIEF-TEMPLATE.md) and write it to the scratchpad, never into the work tree. Then spawn a fork child with `--file <brief> --wait --until done`:
+Fill in [BRIEF-TEMPLATE.md](BRIEF-TEMPLATE.md) and write it to the scratchpad, never into the work tree. Point to existing tickets and findings in `.local/` rather than pasting long reports. Then spawn a fork child with `--file <brief> --wait --until done`:
 
 - **Runner:** query `jailbee agent models` and `jailbee inbox runners`; follow the effective model policy and explicit session guidance.
 - **Branch:** `fix/issue-N-<slug>`.
 - **Note:** `--note "GitHub #N"`.
+- **Lifetime:** use the default destroy policy unless the user asks to keep the child.
 
+For a ticket-backed fix, use the ticket's updated **Status** and path when
+briefing a fresh session after a high-context checkpoint, as in `feature-to-child`.
 Arm the inbox waiter in the background.
 
 **Done when** the spawn's final status reads `is ready; agent is alive` and the waiter is armed.
@@ -79,7 +82,9 @@ uv run ruff check src/ tests/
 uv run ruff format --check src/ tests/
 ```
 
-**Done when** all required checks are clean. Stage a PR manifest only if the user asks. A failure in a test the change does not touch: rerun it alone, and if it passes, report it as a flake with its node id. That flake is a candidate for its own diagnosing-bugs child.
+**Done when** all required checks are clean. A failure in a test the change does not touch: rerun it alone, and if it passes, report it as a flake with its node id. That flake is a candidate for its own diagnosing-bugs child.
+
+The default is to merge onto the orchestrator branch, not to open a PR per child. Use the independent-PR flow or stage a PR manifest only if the user asks.
 
 ## 8. Close the issue
 

@@ -442,6 +442,7 @@ End-to-end smoke-test recipes (require a real Incus daemon) live in
   command, flag or config field changes, update `docs/skills/jailbee-usage/`
   and `docs/skills/jailbee-repo-setup/references/config-schema.md` in the same
   change, then `make install-skill` for the host copy.
+  Keep shipped skills and the child preamble workflow-neutral: describe JailBee mechanisms there and put workflow-specific guidance in repo-local `.claude/skills/`.
 - **Sandbox writes:** Claude Code's sandbox blocks writes outside the current
   working directory. Most Bash commands here need `dangerouslyDisableSandbox: true`.
 - **`uv run` vs installed `jailbee`:** Tests and dev work use `uv run jailbee`.

@@ -525,6 +525,31 @@ def test_bundled_skills_include_orchestration_child() -> None:
     assert CHILD in agent_skills.bundled_skill_names()
 
 
+@pytest.mark.parametrize("name", [ORCH, CHILD])
+def test_bundled_orchestration_guidance_leaves_workflow_to_the_project(name: str) -> None:
+    text = " ".join(_skill_text(name).lower().replace("`", "").replace("*", "").split())
+    for workflow_detail in (
+        "implement-spec",
+        "mattpocock",
+        "code-review",
+        "tdd",
+        "ticket status",
+        "ticket's status",
+        "ticket path",
+        "shared ticket",
+        ".local/tickets",
+    ):
+        assert workflow_detail not in text, workflow_detail
+
+
+def test_child_checkpoint_records_progress_and_yields_without_done() -> None:
+    text = " ".join(_skill_text(CHILD).split())
+    assert "record what is complete, what was verified and what remains" in text
+    assert "Name that location in the checkpoint note" in text
+    assert "Yield for a fresh `--agent-only` session without `--resume`" in text
+    assert "do not send `done`" in text
+
+
 def test_child_skill_limits_the_child() -> None:
     text = _skill_text(CHILD)
     for needle in (
