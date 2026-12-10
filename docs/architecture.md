@@ -588,10 +588,14 @@ The terminal dashboard consumes the shared stream through its desktop/terminal
 notifier. The authenticated web server forwards it to open browsers and delivers
 encrypted Web Push to eligible device subscriptions. Notification preferences
 and push subscriptions belong to web login sessions; presence tracks visible
-tabs so those devices do not receive redundant system alerts. Service workers
-only present producer events and handle navigation, never gather or infer state.
-The host retains its VAPID private key, and push-provider access remains a web
-server delivery concern outside database transactions.
+tabs so those devices do not receive redundant system alerts. Delivery tracks
+which devices were sent a push, not just which displayed one, so resolution or
+archive can close a queued alert too. A notice and its close share an opaque
+Web Push topic and both use high urgency. The service worker applies the
+producer's expiry for cache-cooling warnings without an authenticated state
+check; it never gathers host state. The host retains its VAPID private key, and
+push-provider access remains a web server delivery concern outside database
+transactions.
 
 ## Prompt channel and action runner
 

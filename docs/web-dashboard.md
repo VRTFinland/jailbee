@@ -868,9 +868,13 @@ subscription. A subscription the push service reports gone (404 or 410) is
 removed at once and never retried.
 
 Notifications use stable tags. Updates replace an existing notification rather
-than adding another; resolution clears it on connected surfaces and sends a
-close message to each device it was pushed to, even if that device now hides
-the type or has the dashboard open. A waiting notification resolves when the
+than adding another. Resolution or dismissal also sends a close to each device
+that was sent the push, even if the device has not displayed it, now hides the
+type or has the dashboard open. Pushes and closes are marked high priority and
+share an opaque topic so a close can replace an undelivered alert. The service
+worker drops a cache-cooling warning if it arrives after that cache episode
+expires. Other notices have no extra age cutoff beyond normal push retention.
+A waiting notification resolves when the
 session stops waiting, and question notifications resolve when answered or
 discarded. Opening a one-shot item resolves it across devices; dismissing it
 moves it to the archive on every device until the archive expiry or **Clear
