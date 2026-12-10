@@ -53,6 +53,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', dashboardKey, true))
 
 const route = useRoute()
 const router = useRouter()
+// File paths within one container share a reader and its stepping controls.
+const viewKey = computed(() => route.name === 'container-files' ? `container-files:${route.params.name}` : route.path)
 const dashboard = useDashboard()
 const destroyTargets = computed(() => (dashboard?.state.destroyConfirmation?.targets ?? [])
     .map(name => containerName(dashboard?.state.view, name)))
@@ -346,7 +348,7 @@ onBeforeUnmount(() => {
         A new version is ready; it will load when your draft is sent or cleared.
     </aside>
     <!-- Route-specific documents must reload and release their live follow on navigation. -->
-    <div ref="viewRoot" :inert="settingsOpen || undefined"><router-view :key="route.path" /></div>
+    <div ref="viewRoot" :inert="settingsOpen || undefined"><router-view :key="viewKey" /></div>
     <ActionToasts v-if="route.meta.public !== true" />
     <ReaderShortcuts v-model:open="shortcutsOpen" />
     <CommandQuestions v-if="route.meta.public !== true" />

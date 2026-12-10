@@ -53,6 +53,43 @@ def test_listing_selects_global_sorted_top_n_with_bounded_output(
     assert response.json()["truncated"] is True
 
 
+def test_real_listing_marks_unreadable_files_and_symlinks_as_not_navigable(
+    files_client, tmp_path, monkeypatch
+):
+    import os
+    import subprocess
+    import sys
+
+    if os.geteuid() == 0:
+        pytest.skip("Requires an unprivileged user to verify file permissions")
+    client, fake, _, _ = files_client
+    directory = tmp_path / "listing"
+    directory.mkdir()
+    blocked = directory / "blocked.txt"
+    blocked.touch(mode=0o000)
+    (directory / "alias.txt").symlink_to(blocked)
+    (directory / "readable.txt").write_text("hello")
+    fake.metadata = f"ok\x00{directory}\x00directory\x000\x001\x00".encode()
+    original = fake.exec_capped_bytes
+
+    def execute(name, cmd, **kwargs):
+        if cmd[3].endswith("# metadata"):
+            return original(name, cmd, **kwargs)
+        return subprocess.run(
+            [sys.executable, *cmd[1:]], check=True, capture_output=True, timeout=10
+        ).stdout
+
+    monkeypatch.setattr(fake, "exec_capped_bytes", execute)
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": str(directory)})
+    assert response.status_code == 200
+    rows = {row["name"]: (row["type"], row["navigable"]) for row in response.json()["entries"]}
+    assert rows == {
+        "alias.txt": ("file", False),
+        "blocked.txt": ("file", False),
+        "readable.txt": ("file", True),
+    }
+
+
 def test_real_listing_preserves_broken_symlink_target(files_client, tmp_path, monkeypatch):
     import subprocess
     import sys

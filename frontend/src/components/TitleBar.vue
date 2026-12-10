@@ -198,7 +198,8 @@ h1 { font-size: var(--md-type-body-medium-size); line-height: var(--md-type-body
     .separator { padding-inline: 0; }
     .logo-wrap + .separator { display: none; }
     [data-level="repository"] .crumb-label, [data-level="session"] .crumb-label { display: none; }
-    .breadcrumbs :is(a, .crumb-dialog, h1)[data-level="container"] { flex: 0 1 auto; }
+    /* Container crumbs keep the shared flex basis so text crumbs (such as
+       the subagent title) also get room. Only the container label wraps. */
     .breadcrumbs [data-level="container"] .crumb-label {
         display: -webkit-box;
         -webkit-box-orient: vertical;

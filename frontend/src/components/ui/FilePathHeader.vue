@@ -6,8 +6,9 @@ import Menu from "./Menu.vue"
 const props = defineProps<{path: string; href?: (path: string) => string}>()
 const emit = defineEmits<{navigate: [path: string]}>()
 const crumbs = computed(() => {
-    const parts = props.path.split("/").filter(Boolean)
-    return [{label: "/", path: "/"}, ...parts.map((label, index) => ({label, path: "/" + parts.slice(0, index + 1).join("/")}))]
+    const root = props.path.startsWith("~/") ? "~/" : "/"
+    const parts = props.path.slice(root === "~/" ? 2 : 0).split("/").filter(Boolean)
+    return [{label: root, path: root}, ...parts.map((label, index) => ({label, path: root + parts.slice(0, index + 1).join("/")}))]
 })
 const parent = computed(() => crumbs.value.length > 2 ? crumbs.value[crumbs.value.length - 2] : null)
 const ancestors = computed(() => crumbs.value.slice(0, parent.value && props.href ? -2 : -1).map(crumb => ({value: crumb.path, label: crumb.path})))
@@ -20,7 +21,7 @@ function follow(event: MouseEvent, path: string) {
 </script>
 
 <template>
-    <nav aria-label="File breadcrumb" class="file-breadcrumb">
+    <nav aria-label="File breadcrumb" class="file-breadcrumb" data-file-path-header>
         <Menu v-if="ancestors.length" label="Ancestor directories" :items="ancestors" @select="emit('navigate', $event)">
             <template #trigger><Button variant="text" narrow aria-label="Ancestor directories" title="Ancestor directories">…</Button></template>
         </Menu>

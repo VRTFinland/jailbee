@@ -7,7 +7,8 @@ import ContainerFolderListing from "./ContainerFolderListing.vue"
 
 import type {FileEntry} from "../fileTypes"
 const props = withDefaults(defineProps<{container: string; path: string; line?: string; controls?: boolean; hidden?: boolean; fetchEntry?: (path: string, hidden: boolean) => Promise<FileEntry>}>(), {controls: true, line: ""})
-const emit = defineEmits<{entry: [FileEntry | null]; navigate: [string, string?]; hiddenChange: [boolean]; swipe: [number]}>()
+// undefined while loading, null on failure, otherwise the routed entry.
+const emit = defineEmits<{entry: [FileEntry | null | undefined]; navigate: [string, string?]; hiddenChange: [boolean]; swipe: [number]}>()
 const entry = ref<FileEntry | null>(null)
 const source = ref(false)
 const error = ref("")
@@ -98,7 +99,7 @@ async function refresh() {
     clearPreview()
     clearMarkdownImages()
     entry.value = null
-    emit("entry", null)
+    emit("entry", undefined)
     error.value = ""
     try {
         const query = new URLSearchParams({path: props.path, show_hidden: String(hidden.value)})
@@ -117,6 +118,7 @@ async function refresh() {
         if (data.kind === 'markdown' && !source.value) void hydrateImages(current)
     } catch (cause) {
         if (current !== generation) return
+        if (!entry.value) emit("entry", null)
         const code = /"code"\s*:\s*"([a-z_]+)"/.exec(String(cause))?.[1]
         error.value = messages[code ?? ""] ?? "Unable to read this file."
     }

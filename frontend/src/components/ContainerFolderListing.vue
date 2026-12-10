@@ -22,7 +22,7 @@ function age(mtime: number) {
             <ListRow v-for="entry in entries" :key="entry.name" wrap :action="entry.navigable !== false" :link-label="`Open ${entry.name}`" @activate="emit('navigate', (path === '/' ? '' : path) + '/' + entry.name)">
                 <template #title>
                     <template v-if="entry.navigable !== false"><span aria-hidden="true">{{ entry.type === 'directory' ? '▸' : '·' }}</span> {{ entry.name }}</template>
-                    <span v-else :title="'This name cannot be opened'">{{ entry.name }} (cannot open)</span>
+                    <span v-else title="This entry cannot be opened">{{ entry.name }} (cannot open)</span>
                 </template>
                 <template #secondary>{{ entry.size }} B · {{ age(entry.mtime) }}<span v-if="entry.symlink_target"> → {{ entry.symlink_target }}</span></template>
             </ListRow>

@@ -67,8 +67,10 @@ try:
                 result.append(c)
         return ''.join(result)
     for kind, name, size, mtime, target in entries:
+        entry_path = os.path.join(path, name)
         navigable = (all(c.isprintable() and not 0xdc80 <= ord(c) <= 0xdcff for c in name)
-                     and len(os.fsencode(os.path.join(path, name))) <= 4096)
+                     and len(os.fsencode(entry_path)) <= 4096
+                     and (kind != 'file' or os.access(entry_path, os.R_OK)))
         for value in (kind, safe(name), size, mtime, safe(target), '1' if navigable else '0'):
             field(value)
 except FileNotFoundError:
