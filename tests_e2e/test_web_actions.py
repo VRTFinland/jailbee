@@ -219,7 +219,8 @@ def test_repository_credential_group_completes_command_question(
         output="This repo now uses group `personal`.\n",
     )
     server.push(snapshot("alpha-one", seq=3))
-    expect(question).to_have_count(0)
+    expect(question).to_contain_text("This repo now uses group `personal`.")
+    question.get_by_role("button", name="Close", exact=True).click()
     queue = open_notifications(page)
     expect(queue.get_by_text("done · alpha", exact=True)).to_be_visible()
     choose_row_action(queue, "account group set", "Show log")
