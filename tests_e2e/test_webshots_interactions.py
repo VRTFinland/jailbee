@@ -7,6 +7,7 @@ from playwright.sync_api import Browser, Page, expect
 
 from website.shots.fixture import load_world
 from website.webshots.fixture import parse_web
+from website.webshots.recording import FrameRecorder
 from website.webshots.runner import NullRecorder, RunOptions, run
 
 FIXTURE = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-interactions.yaml"
@@ -62,10 +63,12 @@ def test_scroll_moves_through_intermediate_positions(tmp_path: Path, browser: Br
     raw = yaml.safe_load(FIXTURE.read_text())
     raw["web"]["steps"] = [
         {"goto": "/"},
+        {"record_start": None},
         {"scroll": {"target": {"css": "#scroll-destination"}, "duration": 0.3}},
+        {"record_stop": None},
     ]
 
-    class ObserveScroll(NullRecorder):
+    class ObserveScroll(FrameRecorder):
         def step(self, page: Page, kind: str) -> None:
             if kind == "goto":
                 page.evaluate("""() => {
@@ -88,5 +91,5 @@ def test_scroll_moves_through_intermediate_positions(tmp_path: Path, browser: Br
     run(
         load_world(FIXTURE),
         RunOptions(parse_web(raw["web"]), tmp_path, browser=browser),
-        ObserveScroll(),
+        ObserveScroll(tmp_path / "scroll.mp4"),
     )
