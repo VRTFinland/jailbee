@@ -289,6 +289,8 @@ def _locked_view(
             if not controller.state.busy and controller.state.question is None:
                 controller.load()
         elif message.intent != "state":
+            if message.intent == "publish" and not controller.state.marks:
+                raise ValueError("Mark proposals to publish")
             if message.intent not in {
                 "expand",
                 "collapse",
@@ -444,9 +446,7 @@ def _locked_view(
             for c in state.containers
             for p in c.proposals
             if (c.name, p.id, None, None) in state.marks
-        )
-        if state.marks
-        else int(dob.find_proposal(state, cursor) is not None),
+        ),
         "rows": rows,
         "cursor": cursor,
         "preview": [safe_text(line.plain) for line in dob.preview_lines(state, cursor, 2000)],

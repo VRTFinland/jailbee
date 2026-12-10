@@ -26,6 +26,12 @@ const activeRowId = computed(() => {
     return index >= 0 ? `${treeId}-row-${index}` : undefined
 })
 const current = computed(() => view.value?.rows.find(row => sameKey(row.key, view.value?.cursor)))
+const orderedQuestionChoices = computed(() => {
+    const choices = view.value?.question?.choices ?? []
+    const cancel = choices.filter(([, value]) => value === 'cancel' || value === 'no')
+    const primary = choices.filter(([, value]) => value !== 'cancel' && value !== 'no')
+    return [...cancel, ...primary].map(([label, value], index, all) => [label, value, index === all.length - 1] as const)
+})
 const tabs = computed(() => [
     {value: 'outbox', label: 'Pending', count: view.value?.pending_count ?? 0},
     {value: 'sent', label: 'Sent', count: view.value?.sent_count ?? 0},
@@ -197,14 +203,15 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                 <Button v-if="view.abilities.delete && preview" class="outbox-phone-delete" variant="danger" :disabled="!!view.busy || !view.cursor" @click="intent('delete-this', view.cursor)">Delete</Button>
                 <Button class="outbox-manifest" variant="text" @click="intent('raw')">{{ view.raw ? 'Preview' : 'Manifest' }}</Button>
                 <span class="outbox-marked">{{ view.marked_count }} marked</span>
-                <Button v-if="view.abilities.publish || view.abilities.create_pr" class="outbox-list-publish" variant="primary" :disabled="!!view.busy || !view.publish_count" @click="intent('publish')">Publish {{ view.publish_count }}…</Button>
+                <span v-if="(view.abilities.publish || view.abilities.create_pr) && !view.publish_count" class="outbox-publish-hint">Mark proposals to publish</span>
+                <Button v-if="view.abilities.publish || view.abilities.create_pr" class="outbox-list-publish" variant="primary" :disabled="!!view.busy || !view.publish_count" @click="intent('publish')">{{ view.publish_count ? `Publish ${view.publish_count}` : 'Publish' }}</Button>
                 <Button v-if="preview && (view.abilities.publish || view.abilities.create_pr)" class="outbox-phone-publish" variant="primary" :disabled="!!view.busy || !view.cursor" @click="intent('publish-this', view.cursor)">{{ current?.role === 'action' || current?.role === 'comment' ? 'Publish proposal…' : 'Publish this' }}</Button>
             </div>
         </template>
     </Dialog>
     <Dialog :open="!!view?.question && open" :title="view?.question?.title ?? 'Outbox question'" @update:open="!$event && intent('cancel')">
         <div class="outbox-question"><p v-for="(line, index) in view?.question?.lines" :key="index">{{ line }}</p></div>
-        <template #actions><Button v-for="[label, value] in view?.question?.choices" :key="value" :variant="value === 'cancel' || value === 'no' ? 'text' : 'primary'" @click="intent('answer', null, value)">{{ label }}</Button></template>
+        <template #actions><Button v-for="[label, value, primary] in orderedQuestionChoices" :key="value" :variant="primary ? 'primary' : 'text'" @click="intent('answer', null, value)">{{ label }}</Button></template>
     </Dialog>
 </template>
 <style scoped>

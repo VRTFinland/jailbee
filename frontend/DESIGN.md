@@ -129,6 +129,9 @@ content is sent to the existing server sanitizer for rendering after the browser
 combines related question fragments and stored drafts; it is not delivered as HTML
 fields over the transcript WebSocket.
 
+In dialogs and confirmation rows, place the Cancel text button first and the single primary
+action last. Each surface has at most one primary button.
+
 `Button` and `IconButton` also accept `compact` for the transcript reader's
 compact gallery controls. Drawn chrome is compact, but a pseudo-element extends
 the hit area upwards to `--md-target-min`. Leave

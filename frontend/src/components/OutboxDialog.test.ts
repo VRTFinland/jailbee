@@ -19,7 +19,12 @@ async function openOutbox(child?: 'action' | 'comment') {
     let cursor = keys[0]
     const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive, options) => {
         if (options?.intent === 'preview' && options.key) cursor = options.key
-        const editor: OutboxView = {repo: 'box', container_count: 1, pending_count: 2, sent_count: 0, marked_count: 0, publish_count: 1, busy: null, question: null, rows, cursor, preview: [], structured_preview: null, raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true}, tab: 'outbox', title: 'Outbox'}
+        if (options?.intent === 'mark' && options.key) {
+            const row = rows.find(item => JSON.stringify(item.key) === JSON.stringify(options.key))
+            if (row) row.marked = !row.marked
+        }
+        const markedCount = rows.filter(row => row.marked && row.role === 'proposal').length
+        const editor: OutboxView = {repo: 'box', container_count: 1, pending_count: 2, sent_count: 0, marked_count: markedCount, publish_count: markedCount, busy: null, question: null, rows, cursor, preview: [], structured_preview: null, raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true}, tab: 'outbox', title: 'Outbox'}
         receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: editor as never})
         return () => {}
     })
@@ -28,6 +33,27 @@ async function openOutbox(child?: 'action' | 'comment') {
     await wrapper.setProps({open: true})
     return {views, keys}
 }
+
+it('requires explicit marks for footer publishing while keeping preview publishing available', async () => {
+    const {keys} = await openOutbox()
+    const publish = document.body.querySelector<HTMLButtonElement>('.outbox-list-publish')!
+    expect(publish.disabled).toBe(true)
+    expect(publish.textContent).toBe('Publish')
+    expect(document.body.textContent).toContain('Mark proposals to publish')
+
+    const checkbox = document.body.querySelector<HTMLInputElement>('.outbox-check input')!
+    checkbox.click()
+    await nextTick()
+    expect(publish.disabled).toBe(false)
+    expect(publish.textContent).toBe('Publish 1')
+
+    document.body.querySelectorAll<HTMLButtonElement>('.outbox-row-main')[1]!.click()
+    await nextTick()
+    const previewPublish = document.body.querySelector<HTMLButtonElement>('.outbox-phone-publish')!
+    expect(previewPublish.disabled).toBe(false)
+    expect(previewPublish.textContent).toBe('Publish this')
+    expect(keys).toHaveLength(2)
+})
 
 it('keeps background refresh silent and shows progress for manual Refresh', async () => {
     vi.useFakeTimers()
