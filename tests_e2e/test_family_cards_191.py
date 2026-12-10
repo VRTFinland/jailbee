@@ -119,18 +119,19 @@ def test_compact_card_menu_matches_container_view(server: E2EServer, logged_in: 
     ).click()
     popup = logged_in.get_by_role("dialog", name="child", exact=True)
     popup.locator('[data-container="work-child"]').get_by_role(
-        "button", name="Actions for child", exact=True
+        "button", name="child", exact=True
     ).click()
-    expect(menu).to_be_visible()
-    expect(menu.locator(".ui-menu-label")).to_have_text(labels)
+    breadcrumb_actions = popup.get_by_role("group", name="child", exact=True)
+    expect(breadcrumb_actions).to_be_visible()
+    expect(breadcrumb_actions.locator(".ui-menu-label")).to_have_text(labels)
     assert (
-        menu.locator(".ui-menu-quick-chip").evaluate_all(
+        breadcrumb_actions.locator(".ui-menu-quick-chip").evaluate_all(
             "els => els.map(el => el.getAttribute('aria-label'))"
         )
         == quick
     )
-    menu.get_by_role("menuitem", name="Lifecycle", exact=True).click()
-    breadcrumb_submenu = logged_in.get_by_role("menu", name="Lifecycle", exact=True)
+    breadcrumb_actions.get_by_role("button", name="Lifecycle", exact=True).click()
+    breadcrumb_submenu = popup.get_by_role("group", name="Lifecycle", exact=True)
     expect(breadcrumb_submenu).to_be_visible()
     assert breadcrumb_submenu.locator(".ui-menu-label").all_text_contents() == lifecycle
 
@@ -154,9 +155,19 @@ def test_child_submenu_navigates_to_child(server: E2EServer, logged_in: Page, su
             "button", name="parent", exact=True
         ).click()
         popup = logged_in.get_by_role("dialog", name="parent", exact=True)
-        parent = popup.locator('[data-container="work-parent"]')
-    else:
-        parent = logged_in.locator('[data-container="work-parent"]').first
+        child = popup.locator('[data-container="work-child"]')
+        trigger = child.get_by_role("button", name="child", exact=True)
+        trigger.click()
+        link = popup.get_by_role("link", name="Open child", exact=True)
+        expect(link).to_be_focused()
+        logged_in.keyboard.press("Escape")
+        expect(trigger).to_be_focused()
+        logged_in.keyboard.press("Enter")
+        expect(link).to_be_focused()
+        logged_in.keyboard.press("Enter")
+        expect(logged_in).to_have_url(f"{server.url}/#/containers/work-child")
+        return
+    parent = logged_in.locator('[data-container="work-parent"]').first
     parent.get_by_role("button", name="Actions for parent", exact=True).click()
     menu = logged_in.get_by_role("menu", name="Actions for parent", exact=True)
     origin = menu.get_by_role("menuitem", name="Child containers (1)", exact=True)

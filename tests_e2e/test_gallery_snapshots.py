@@ -15,6 +15,7 @@ import pytest
 from playwright.sync_api import Browser, CDPSession, Locator, Page, expect
 
 from tests.load_env import scaled
+from tests_e2e.flows import gallery_group
 from tests_e2e.image_snapshots import assert_image_matches
 
 # The full tier only (`make web-e2e-full`), the whole module: every test here
@@ -606,7 +607,8 @@ def test_gallery_snapshot(
             ("select", "Theme", "listbox"),
         ]
         for name, trigger, role in overlays:
-            control = panel.get_by_role(
+            samples = gallery_group(panel, "Overlays") if name == "menu" else panel
+            control = samples.get_by_role(
                 "combobox" if name == "select" else "button", name=trigger, exact=True
             )
             trigger_box = None

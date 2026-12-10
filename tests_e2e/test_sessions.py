@@ -355,7 +355,7 @@ def test_follow_resumes_after_restart_without_losing_or_duplicating_entries(
     entries = page.locator("article.transcript .entry .prose")
     expect(entries).to_have_text(
         [
-            SESSION_TITLE,
+            "Fix the login bug in the auth module",
             "I'll read the file.",
             "Thanks, now add a test",
             "Done.",
