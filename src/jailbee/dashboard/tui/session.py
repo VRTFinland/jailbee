@@ -2117,6 +2117,13 @@ class DashboardSession:
                 inherited += f" from {group.default_runner_source}"
             runner_label = grant.default_runner or f"inherit ({inherited})"
             entries.append(PickerEntry(f"Default runner: {runner_label}…", "runner"))
+            for target, row in orchestration_editor.checkpoint_rows(group, grant).items():
+                entries.append(
+                    PickerEntry(
+                        f"Checkpoint {target}: {row['effective']} ({row['source']})…",
+                        f"checkpoint:{target}",
+                    )
+                )
             entries.extend(self._publish_entries(container, grant))
             for p in group.orchestration_profiles:
                 entries.append(PickerEntry(f"Re-apply profile '{p}'", f"profile:{p}"))
@@ -2297,6 +2304,45 @@ class DashboardSession:
             return self._project_actions_picker(container, entry.value)
         if picker.purpose == "container-orchestration-project-actions":
             return self._change_project_action(container, picker.carry[0], entry.value)
+        if picker.purpose == "container-orchestration-checkpoint":
+            target = picker.carry[0]
+            if (
+                target not in ("children", "self")
+                or entry.value not in ("inherit", "fresh", "compact", "none", "off")
+                or info.grant is None
+            ):
+                return None
+            from typing import cast
+
+            from jailbee.orchestration.grant import CheckpointAction
+
+            action = None if entry.value == "inherit" else cast(CheckpointAction, entry.value)
+            if target == "children":
+                argv = dact.orchestrate_checkpoint_argv(container, "children", action)
+                patched = replace(info.grant, checkpoint_action=action)
+            else:
+                argv = dact.orchestrate_checkpoint_argv(container, "self", action)
+                patched = replace(info.grant, checkpoint_self_action=action)
+            return self._grant_edit(
+                container,
+                repo,
+                argv,
+                apply=lambda: self._patch_grant(container, patched),
+                then=lambda: self._reopen_orchestration(container, f"checkpoint:{target}"),
+            )
+        if entry.value in ("checkpoint:children", "checkpoint:self") and info.grant is not None:
+            target = entry.value.split(":", 1)[1]
+            return Picker(
+                "container-orchestration-checkpoint",
+                f"Checkpoint {target}",
+                tuple(
+                    PickerEntry(value.title(), value)
+                    for value in ("inherit", "fresh", "compact", "none", "off")
+                ),
+                target=container,
+                carry=(target,),
+                back=self.open_orchestration(container),
+            )
         if picker.purpose == "container-orchestration-runner":
             return self._submit_runner(container, entry.value)
         if picker.purpose == "container-orchestration-publish-issues":
@@ -4156,6 +4202,7 @@ class DashboardSession:
             "container-orchestration",
             "container-orchestration-revoke",
             "container-orchestration-runner",
+            "container-orchestration-checkpoint",
             "container-orchestration-publish-issues",
             "container-orchestration-projects",
             "container-orchestration-project-actions",
