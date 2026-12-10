@@ -11,8 +11,16 @@ from tests.test_state_server import FakeGatherer
 
 def _running_entry() -> ActionEntry:
     return ActionEntry(
-        1, ["git", "pull", "repo-a", "repo-b"], "/repo", "repo-a, repo-b", "web", "web",
-        "/repo", "repo", batch_id=9, batch_members=["repo-a", "repo-b"],
+        1,
+        ["git", "pull", "repo-a", "repo-b"],
+        "/repo",
+        "repo-a, repo-b",
+        "web",
+        "web",
+        "/repo",
+        "repo",
+        batch_id=9,
+        batch_members=["repo-a", "repo-b"],
         member_progress={"repo-a": MemberProgress("running", "old"), "repo-b": MemberProgress()},
     )
 
@@ -28,10 +36,11 @@ def test_member_output_is_capped_independently_of_the_other_member():
 
 def test_loading_interrupted_members_rewrites_the_persisted_result(db_engine):
     actions.save(db_engine, _running_entry())
-    first, = actions.load(db_engine)
+    (first,) = actions.load(db_engine)
     assert first.state == "interrupted"
     assert first.member_progress == {
-        "repo-a": MemberProgress("failed", "old"), "repo-b": MemberProgress(),
+        "repo-a": MemberProgress("failed", "old"),
+        "repo-b": MemberProgress(),
     }
     assert actions.load(db_engine) == [first]
 

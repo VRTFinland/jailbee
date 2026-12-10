@@ -2013,13 +2013,26 @@ def test_web_bulk_members_match_cli_output_boundaries(mocker, monkeypatch, capfd
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
         receive(ws, "hello")
-        send(ws, "run_bulk_action", request_id="pull", verb="git pull", targets=["alpha-two", "alpha-one"])
+        send(
+            ws,
+            "run_bulk_action",
+            request_id="pull",
+            verb="git pull",
+            targets=["alpha-two", "alpha-one"],
+        )
         receive(ws, "action_started")
-        request, = factory.only.batches[0].requests
+        (request,) = factory.only.batches[0].requests
 
-    cfg = SimpleNamespace(repo_root=tmp_path, container_prefix="alpha", pull=SimpleNamespace(
-        ff="auto", destroy_container="never", delete_branch="never", tags="none",
-    ))
+    cfg = SimpleNamespace(
+        repo_root=tmp_path,
+        container_prefix="alpha",
+        pull=SimpleNamespace(
+            ff="auto",
+            destroy_container="never",
+            delete_branch="never",
+            tags="none",
+        ),
+    )
     mocker.patch("jailbee.cli._load_or_exit", return_value=cfg)
     incus = mocker.patch("jailbee.incus.Incus").return_value
     incus.exists.side_effect = lambda name: name in {"alpha-one", "alpha-two"}
@@ -2235,19 +2248,37 @@ def test_web_actions_run_with_the_web_servers_host_environment(monkeypatch):
         receive(ws, "action_started")
         source = factory.only
         request = source.runs[0]
-        entry = ActionEntry(request.entry_id, ["restart", "alpha one"], request.cwd,
-                            request.target, request.origin, "web", request.repo_root, request.prefix,
-                            state="awaiting")
+        entry = ActionEntry(
+            request.entry_id,
+            ["restart", "alpha one"],
+            request.cwd,
+            request.target,
+            request.origin,
+            "web",
+            request.repo_root,
+            request.prefix,
+            state="awaiting",
+        )
         source.entries[entry.entry_id] = entry
-        source.questions[entry.entry_id] = ActionQuestion(entry.entry_id, 1, Prompt(1, "text", "Value?"))
+        source.questions[entry.entry_id] = ActionQuestion(
+            entry.entry_id, 1, Prompt(1, "text", "Value?")
+        )
         source.push(replace(initial, seq=2))
         receive(ws, "action_questions")
-        send(ws, "answer_question", entry_id=entry.entry_id, question_id=1,
-             disposition="answer", value="answer-not-in-command")
+        send(
+            ws,
+            "answer_question",
+            entry_id=entry.entry_id,
+            question_id=1,
+            disposition="answer",
+            value="answer-not-in-command",
+        )
         send(ws, "get_action_menus")
         receive(ws, "action_menus")
         assert source.answers == [(entry.entry_id, 1, "answer-not-in-command")]
-        source.entries[entry.entry_id] = replace(entry, state="running", output="answer-not-in-command")
+        source.entries[entry.entry_id] = replace(
+            entry, state="running", output="answer-not-in-command"
+        )
         source.push(replace(initial, seq=3))
         while True:
             shown = receive(ws, "action_state")["entries"][0]

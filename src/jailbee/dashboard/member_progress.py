@@ -130,8 +130,8 @@ class MemberStream:
         self._pending = ""
         while text:
             if self._discarding:
-                _, end, text = text.partition("\x00")
-                if not end:
+                _, delimiter, text = text.partition("\x00")
+                if not delimiter:
                     break
                 self._discarding = False
                 continue
