@@ -104,6 +104,7 @@ class ChildCheckpoints:
         identities: Mapping[str, ChildRun],
         readings: Mapping[str, ContextUsage],
         sample_times: Mapping[str, float | None],
+        sessions: Mapping[str, str | None],
         finished: Collection[str],
         *,
         clock: Callable[[], float],
@@ -150,6 +151,7 @@ class ChildCheckpoints:
                 mono=mono,
                 clock=clock,
                 wall=wall,
+                session_id=sessions[name],
             ):
                 restarted.append(child.key)
         return restarted
@@ -223,6 +225,20 @@ class ChildCheckpoints:
         owner = (self._self if self_target else self._owners).get(ctx.sender.key)
         if owner is None or (cycle := owner.cycles.get(run)) is None:
             return False
+        if cycle.deadline is not None and cycle.action in ("compact", "fresh"):
+            if not labels.valid_session_id(cycle.session_id):
+                self.cancel(ctx.sender.key, run, self_target=self_target, child=child.short)
+                return False
+            from jailbee.agent_input import ContainerNotRunningError, live_sessions
+            from jailbee.incus import IncusError
+
+            try:
+                sessions = live_sessions(ctx.cfg, ctx.incus, child.full)
+            except (IncusError, ContainerNotRunningError):
+                sessions = []
+            if len(sessions) != 1 or sessions[0].session_id != cycle.session_id:
+                self.cancel(ctx.sender.key, run, self_target=self_target, child=child.short)
+                return False
         if cycle.deadline is None:
             if cycle.overdue:
                 cycle.overdue = False
@@ -250,9 +266,25 @@ class ChildCheckpoints:
             cycle.pending = _PendingAction(text, mono + timeout)
         return False
 
-    def cancel(self, owner_key: str, run: ChildRun, *, self_target: bool = False) -> None:
+    def cancel(
+        self,
+        owner_key: str,
+        run: ChildRun,
+        *,
+        self_target: bool = False,
+        child: str | None = None,
+    ) -> None:
         owner = (self._self if self_target else self._owners).get(owner_key)
         if owner is not None and (cycle := owner.cycles.get(run)) is not None:
+            if child is not None and (cycle.deadline is not None or cycle.pending is not None):
+                owner.notify(
+                    run,
+                    "checkpoint-applied",
+                    child,
+                    action=cycle.action,
+                    outcome="cancelled",
+                    detail="session is ambiguous",
+                )
             cycle.deadline = None
             cycle.pending = None
             cycle.armed = False
@@ -283,6 +315,20 @@ def _observe_run(
 ) -> bool:
     cycle = owner.cycles.get(run)
     if cycle is not None:
+        if session_id is not None and session_id != cycle.session_id:
+            if cycle.deadline is not None or cycle.pending is not None:
+                owner.notify(
+                    run,
+                    "checkpoint-applied",
+                    node.short,
+                    action=cycle.action,
+                    outcome="cancelled",
+                    detail="session changed",
+                )
+            cycle.deadline = None
+            cycle.pending = None
+            cycle.armed = False
+            return False
         if action != (cycle.fallback_from or cycle.action):
             if cycle.deadline is not None or cycle.pending is not None:
                 owner.notify(
@@ -389,7 +435,7 @@ def _fresh(
         if self_target:
             action, outcome, detail = _fresh_self(ctx, child, self_session, text)
         else:
-            action, outcome, detail = apply_fresh(ctx, child, text)
+            action, outcome, detail = apply_fresh(ctx, child, text, session_id=self_session)
     except Exception:
         action, outcome, detail = "fresh", "failed", "checkpoint restart could not be applied"
     if outcome == "waiting":
@@ -400,7 +446,9 @@ def _fresh(
     return outcome == "started"
 
 
-def apply_fresh(ctx: ActionContext, child: Node, text: str) -> tuple[str, str, str]:
+def apply_fresh(
+    ctx: ActionContext, child: Node, text: str, *, session_id: str | None = None
+) -> tuple[str, str, str]:
     from jailbee.orchestration import actions
     from jailbee.orchestration.protocol import RestartManifest
 
@@ -423,11 +471,12 @@ def apply_fresh(ctx: ActionContext, child: Node, text: str) -> tuple[str, str, s
     from jailbee.incus import IncusError
 
     try:
-        if len(live_sessions(ctx.cfg, ctx.incus, child.full)) != 1:
+        sessions = live_sessions(ctx.cfg, ctx.incus, child.full)
+        if session_id is None or len(sessions) != 1 or sessions[0].session_id != session_id:
             return "fresh", "refused", "child session could not be identified unambiguously"
     except (IncusError, ContainerNotRunningError):
         return "fresh", "refused", "child session could not be identified unambiguously"
-    outcome = actions.handle_restart(live, manifest, checkpoint=True)
+    outcome = actions.handle_restart(live, manifest, checkpoint=True, checkpoint_session=session_id)
     return "fresh", outcome.state, outcome.detail
 
 
@@ -604,8 +653,10 @@ def _compact_step(
             sessions = live_sessions(ctx.cfg, ctx.incus, child.full)
         except (IncusError, ContainerNotRunningError):
             return None
-        return status if len(sessions) == 1 else None
+        return status if len(sessions) == 1 and sessions[0].session_id == session_id else None
 
+    if not labels.valid_session_id(session_id):
+        return agent_input.Outcome("failed", "checkpoint session could not be identified")
     status = probe()
     if status is None:
         return waiting
@@ -623,9 +674,8 @@ def _compact_step(
     if isinstance(evidence, str) or evidence.session.waiting_for:
         return waiting
     session = evidence.session
-    session_id = session.session_id
-    if not labels.valid_session_id(session_id):
-        return waiting
+    if session.session_id != session_id:
+        return agent_input.Outcome("failed", "checkpoint session changed")
     assert session_id is not None
     process = (session.pid, session.proc_start)
     submitted = pending.submitted
