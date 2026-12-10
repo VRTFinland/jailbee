@@ -251,14 +251,24 @@ class ChildCheckpoints:
         return False
 
     def cancel(
-        self, owner_key: str, run: ChildRun, *, self_target: bool = False,
+        self,
+        owner_key: str,
+        run: ChildRun,
+        *,
+        self_target: bool = False,
         child: str | None = None,
     ) -> None:
         owner = (self._self if self_target else self._owners).get(owner_key)
         if owner is not None and (cycle := owner.cycles.get(run)) is not None:
             if child is not None and (cycle.deadline is not None or cycle.pending is not None):
-                owner.notify(run, "checkpoint-applied", child, action=cycle.action,
-                             outcome="cancelled", detail="session is ambiguous")
+                owner.notify(
+                    run,
+                    "checkpoint-applied",
+                    child,
+                    action=cycle.action,
+                    outcome="cancelled",
+                    detail="session is ambiguous",
+                )
             cycle.deadline = None
             cycle.pending = None
             cycle.armed = False

@@ -992,8 +992,7 @@ def test_new_ambiguous_session_cancels_pending_checkpoint(
     rig.tick(now=watch.now)
     assert watch.turns == []
     assert any(
-        event["kind"] == "checkpoint-applied"
-        and event.get("outcome") == "cancelled"
+        event["kind"] == "checkpoint-applied" and event.get("outcome") == "cancelled"
         for event in watch.events()
     )
     watch.sample()
