@@ -28,6 +28,7 @@ from jailbee.orchestration.grant import (
     IMPLIED_OPERATIONS,
     ISSUE_ACTION_KINDS,
     OPERATIONS,
+    CheckpointAction,
     ProjectActionKind,
     ProjectRights,
     PublishRights,
@@ -307,8 +308,8 @@ class CheckpointConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    action: Literal["fresh", "compact", "none", "off"] = "fresh"
-    self_action: Literal["fresh", "compact", "none", "off"] = "compact"
+    action: CheckpointAction = "fresh"
+    self_action: CheckpointAction = "compact"
     timeout: str = "30m"
 
     @field_validator("action", "self_action", mode="before")

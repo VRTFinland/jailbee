@@ -21,7 +21,7 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import takewhile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from jailbee.dashboard.commands import Transport, insert_options_before_separator, permitted
 from jailbee.dashboard.overlays import Picker, PickerEntry, TextPrompt
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from jailbee.config.models_remote import RemotePolicy
     from jailbee.dashboard.model import RepoAdvisory, RepoGroup
     from jailbee.lifecycle import ContainerInfo
+    from jailbee.orchestration.grant import CheckpointAction
     from jailbee.orchestration.runner_model import Runner
 
 Leaf = tuple[str, str]
@@ -731,6 +732,13 @@ def parse_foreign_issue_answer(text: str) -> tuple[tuple[str, ...], tuple[str, .
     except ValidationError as e:
         raise ValueError(str(e.errors()[0]["msg"]).removeprefix("Value error, ")) from e
     return repos, kinds
+
+
+def orchestrate_checkpoint_argv(
+    name: str, target: Literal["children", "self"], action: CheckpointAction | None
+) -> list[str]:
+    flag = "--checkpoint-self-action" if target == "self" else "--checkpoint-action"
+    return ["orchestrate", "grant", flag, action or "inherit", "--", name]
 
 
 def orchestrate_profile_save_argv(name: str, profile: str, *, force: bool = False) -> list[str]:

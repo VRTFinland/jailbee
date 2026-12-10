@@ -1226,7 +1226,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 72
+  "v": 73
  },
  "action_state": {
   "entries": [
@@ -1256,7 +1256,7 @@
    }
   ],
   "type": "action_state",
-  "v": 72
+  "v": 73
  },
  "answers": {
   "content_blocks": {
@@ -1805,7 +1805,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 72,
+  "v": 73,
   "view": {
    "columns": [
     {
@@ -4308,7 +4308,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 72,
+  "v": 73,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -4320,6 +4320,20 @@
      "name": "alpha-free"
     }
    ],
+   "checkpoint": {
+    "children": {
+     "default": "fresh",
+     "effective": "fresh",
+     "override": null,
+     "source": "repo-default"
+    },
+    "self": {
+     "default": "compact",
+     "effective": "compact",
+     "override": null,
+     "source": "repo-default"
+    }
+   },
    "detail": [
     "orchestrator · children 0/4",
     "may: import",
@@ -4526,7 +4540,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 72
+  "v": 73
  },
  "transcript": {
   "agent": "claude",

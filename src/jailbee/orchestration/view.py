@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from jailbee.db import state_dir
 from jailbee.orchestration import labels
-from jailbee.orchestration.grant import ChildRights, Grant, GrantError
+from jailbee.orchestration.grant import CheckpointAction, ChildRights, Grant, GrantError
 from jailbee.orchestration.runner import parse_runner_label
 from jailbee.orchestration.state import QUEUE_FILE
 from jailbee.orchestration.store import StoreError, read_items, read_state_snapshot
@@ -50,6 +50,8 @@ class GrantView:
     publish_pr_comment_edits: bool = False
     publish_rate: int = 30
     publish_projects: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    checkpoint_action: CheckpointAction | None = None
+    checkpoint_self_action: CheckpointAction | None = None
 
 
 @dataclass(frozen=True)
@@ -86,6 +88,8 @@ def parse_grant_view(raw: object) -> GrantView | None:
         publish_pr_reviews=g.publish.pr_reviews,
         publish_pr_comment_edits=g.publish.pr_comment_edits,
         publish_rate=g.publish.max_actions_per_hour,
+        checkpoint_action=g.checkpoint_action,
+        checkpoint_self_action=g.checkpoint_self_action,
         publish_projects=tuple((entry.board, tuple(entry.actions)) for entry in g.publish.projects),
     )
 

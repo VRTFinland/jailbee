@@ -200,6 +200,8 @@ def _full_snapshot() -> Snapshot:
                 publish_pr_reviews=True,
                 publish_rate=12,
                 publish_projects=(("org/3", ("remove", "set")),),
+                checkpoint_action="off",
+                checkpoint_self_action="fresh",
             ),
             child=ChildView("alpha-orch", "done", ("data",), True, ("pypi.org",), "claude-jb opus"),
             running_children=2,
@@ -227,6 +229,8 @@ def _full_snapshot() -> Snapshot:
             orchestration_profiles=("bugfixer",),
             default_runner="claude haiku",
             default_runner_source="repo",
+            checkpoint_action="none",
+            checkpoint_self_action="off",
             runner_profiles=("grok",),
             default_project="Org/7",
             agent_label="grok/sonnet",
@@ -518,7 +522,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (91, "817028debc74893eb8bf05c67cb3f81d7a1586d035793317b0b7db087b3ec148")
+WIRE_SCHEMA = (92, "d863fcec7fec65c2ed9fa8e52db17c9f0a189c04443c821c16cd251acef3ecdf")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

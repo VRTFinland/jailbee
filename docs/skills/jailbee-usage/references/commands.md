@@ -2791,6 +2791,12 @@ its base."
 
 ## Orchestration grants
 
+Use `jailbee orchestrate grant NAME --checkpoint-action ACTION` to override the
+child checkpoint default or `--checkpoint-self-action ACTION` for the
+orchestrator itself. Use `inherit` to clear either override. Both edit an
+existing grant and use the same permission as the grant editor. A child's
+explicit `--checkpoint` action still takes precedence.
+
 A grant lets a container start and manage child containers. Inside the
 orchestrator, `jailbee inbox send cancel (--request ID | --child SHORT)
 [--wait] [--timeout DUR]` removes its queued spawn or restart using the existing

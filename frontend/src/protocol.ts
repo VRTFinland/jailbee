@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 72
+export const PROTOCOL_VERSION = 73
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -147,6 +147,14 @@ export interface EditorToggle {name: string; on: boolean; implied?: boolean}
 export interface RunnerChoice {label: string; agent: string | null; profile?: string | null; model?: string | null}
 /** The orchestration grant editor (`jailbee.dashboard.orchestration_editor.editor_view`): the terminal
  * editor's rows, each present exactly when the terminal shows it. A null row is not offered. */
+export type CheckpointAction = 'fresh' | 'compact' | 'none' | 'off'
+export type CheckpointTarget = 'children' | 'self'
+export interface CheckpointRow {
+    effective: CheckpointAction
+    override: CheckpointAction | null
+    default: CheckpointAction
+    source: 'repo-default' | 'override'
+}
 export interface OrchestrationEditor {
     name: string
     display_name: string
@@ -154,6 +162,7 @@ export interface OrchestrationEditor {
     granted: boolean
     /** Grant edits are permitted; otherwise `unavailable` says why. */
     editable: boolean
+    checkpoint: Record<CheckpointTarget, CheckpointRow> | null
     unavailable: string | null
     /** Profiles to grant (no grant yet) or re-apply. */
     profiles: string[]
@@ -182,7 +191,7 @@ export interface OrchestrationEditor {
 }
 /** One editor change (`orchestration_editor.GrantEdit`): the wanted value, never a toggle. */
 export interface GrantEdit {
-    kind: 'grant' | 'limit' | 'operation' | 'loose' | 'mount' | 'egress' | 'runner' | 'publish_issues' | 'publish_project'
+    kind: 'grant' | 'limit' | 'operation' | 'loose' | 'mount' | 'egress' | 'runner' | 'checkpoint' | 'publish_issues' | 'publish_project'
         | 'publish_foreign' | 'publish_prs' | 'publish_pr_reviews' | 'publish_pr_comment_edits' | 'publish_rate'
         | 'save_profile' | 'revoke' | 'adopt' | 'release'
     name?: string | null
@@ -194,6 +203,7 @@ export interface GrantEdit {
     agent?: string | null
     profile?: string | null
     model?: string | null
+    checkpoint?: CheckpointAction | null
 }
 /** Run one orchestration editor change: answered `action_started` or `action_rejected`. */
 export interface EditOrchestration {type: 'edit_orchestration'; v: number; request_id: string; name: string; edit: GrantEdit}

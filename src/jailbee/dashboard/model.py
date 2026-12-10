@@ -36,6 +36,7 @@ from jailbee.lifecycle import (
     list_containers,
     tracking_findings,
 )
+from jailbee.orchestration.grant import CheckpointAction
 from jailbee.paths import repo_config_path
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 
@@ -221,6 +222,8 @@ class RepoGroup:
     orchestration_profiles: tuple[str, ...] = ()
     default_runner: str | None = None
     default_runner_source: str | None = None
+    checkpoint_action: CheckpointAction = "fresh"
+    checkpoint_self_action: CheckpointAction = "compact"
     # The effective agent as `profile/model` for the repo row (`claude/opus`, `codex`).
     agent_label: str | None = None
     runner_profiles: tuple[str, ...] = ()
@@ -634,6 +637,8 @@ def _gather_rows(
                 default_project=cfg.github.project,
                 default_runner=runner.describe() if runner else None,
                 default_runner_source=orch_view.default_runner_source,
+                checkpoint_action=orch_view.repo.checkpoint.action,
+                checkpoint_self_action=orch_view.repo.checkpoint.self_action,
                 agent_label=_agent_label(cfg, runner),
                 cache_aliases=cache_aliases(gcfg.litellm, litellm_view),
                 runner_profiles=tuple(sorted(litellm_config.effective_profiles()))

@@ -126,7 +126,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 71 (#253) adds UserNotification.stale_after for prompt-cache cooling.
 # 72 (#251) adds display commands, per-member bulk progress and streamed
 #    per-member output deltas, and drops menu feedback flags.
-PROTOCOL_VERSION = 72
+# 73 adds checkpoint settings to the orchestration editor.
+PROTOCOL_VERSION = 73
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""

@@ -53,6 +53,10 @@ The schema is **fail-closed** — unknown keys are rejected at load. An empty fi
 
 ## `orchestration.checkpoint` (per repo)
 
+These are repository defaults. An orchestrator's live grant can override
+`action` and `self_action` independently; a child's explicit checkpoint label
+wins for that child only.
+
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `action` | `fresh` \| `compact` \| `none` \| `off` | `fresh` | `fresh` restarts the child's agent; `compact` compacts and continues the same idle session (falls back to `fresh` for unsupported agents). Both require the current `restart` grant. `none` leaves follow-up to the orchestrator. `off` alerts only the orchestrator. |

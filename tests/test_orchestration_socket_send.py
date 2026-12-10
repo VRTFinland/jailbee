@@ -362,6 +362,47 @@ def test_child_checkpoint_off_override_controls_event(
     assert len(watch.alerts()) == (0 if override == "off" else 1)
 
 
+@pytest.mark.parametrize(
+    ("self_target", "override", "child_label", "expected"),
+    [
+        (False, "none", None, "none"),
+        (False, "off", None, None),
+        (False, "off", "compact", "compact"),
+        (False, None, None, "compact"),
+        (True, "none", "off", "none"),
+        (True, None, None, "fresh"),
+    ],
+)
+def test_checkpoint_action_uses_live_grant_precedence(
+    rig: Rig, self_target: bool, override: str | None, child_label: str | None, expected: str | None
+) -> None:
+    import json
+
+    from jailbee.orchestration import labels
+
+    _checkpoint_policy(rig, action="compact", self_action="fresh")
+    watch = ContextWatch(rig, self_target=self_target)
+    watch.observe(140_000)
+    grant = json.loads(watch.orch["config"][labels.GRANT])
+    grant["checkpoint_self_action" if self_target else "checkpoint_action"] = override
+    grant["checkpoint_action" if self_target else "checkpoint_self_action"] = "off"
+    watch.orch["config"][labels.GRANT] = json.dumps(grant)
+    if child_label is not None:
+        watch.child["config"][labels.CHECKPOINT] = child_label
+    watch.follow()
+    watch.observe(180_000)
+    if expected is None:
+        assert [event["kind"] for event in watch.events()] == ["high-context"]
+        assert watch.alerts() == []
+    else:
+        assert [
+            event.get("action")
+            for event in watch.events()
+            if event.get("kind") == "checkpoint-requested"
+        ] == [expected]
+        assert f"Configured follow-up action: {expected}." in str(watch.alerts()[0]["body"])
+
+
 @pytest.mark.parametrize("action", ["none", "compact", "fresh", "off"])
 def test_child_context_alert_is_independent_of_follower_and_rearms(rig: Rig, action: str) -> None:
     _checkpoint_policy(rig, action=action)

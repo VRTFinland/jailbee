@@ -64,7 +64,12 @@ class _Label(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     def to_label(self) -> str:
-        return json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+        return self._dump_label()
+
+    def _dump_label(self, *, exclude: set[str] | None = None) -> str:
+        return json.dumps(
+            self.model_dump(mode="json", exclude=exclude), sort_keys=True, separators=(",", ":")
+        )
 
     @classmethod
     def from_label(cls, raw: str) -> Self:
@@ -323,6 +328,9 @@ class PublishRights(BaseModel):
         )
 
 
+CheckpointAction = Literal["fresh", "compact", "none", "off"]
+
+
 class Grant(_Label):
     version: Literal[1] = 1
     max_running_children: int = Field(
@@ -332,6 +340,17 @@ class Grant(_Label):
     grantable: Grantable = Grantable()
     publish: PublishRights = PublishRights()
     default_runner: Runner | None = None
+    checkpoint_action: CheckpointAction | None = None
+    checkpoint_self_action: CheckpointAction | None = None
+
+    def to_label(self) -> str:
+        # Inheriting grants keep the original label shape.
+        unset = {
+            key
+            for key in ("checkpoint_action", "checkpoint_self_action")
+            if getattr(self, key) is None
+        }
+        return self._dump_label(exclude=unset)
 
     @field_validator("operations")
     @classmethod

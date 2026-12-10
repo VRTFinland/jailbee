@@ -728,8 +728,7 @@ def _context_events(
         from jailbee.orchestration.checkpoint import child_action
 
         node = next((node for node in ctx.nodes.values() if node.short == name), None)
-        default = ctx.cfg.orchestration_view().repo.checkpoint.action
-        if node is None or child_action(node.config, default) != "off":
+        if node is None or child_action(ctx, node.config) != "off":
             seen.discard(identity)
             continue
         context = child.get("context")
