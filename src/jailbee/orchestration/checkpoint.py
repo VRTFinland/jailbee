@@ -314,8 +314,14 @@ def _observe_run(
     if cycle is not None:
         if session_id is not None and session_id != cycle.session_id:
             if cycle.deadline is not None or cycle.pending is not None:
-                owner.notify(run, "checkpoint-applied", node.short, action=cycle.action,
-                             outcome="cancelled", detail="session changed")
+                owner.notify(
+                    run,
+                    "checkpoint-applied",
+                    node.short,
+                    action=cycle.action,
+                    outcome="cancelled",
+                    detail="session changed",
+                )
             cycle.deadline = None
             cycle.pending = None
             cycle.armed = False

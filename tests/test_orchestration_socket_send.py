@@ -1022,7 +1022,7 @@ def test_child_replacement_before_checkpoint_receipt_is_cancelled(
     watch.transcript = watch.transcript.with_name(f"{watch.session_id}.jsonl")
     watch.transcript.touch()
     watch.state("idle")
-    assert watch.send_checkpoint("replacement", "Old note")['state'] == "done"
+    assert watch.send_checkpoint("replacement", "Old note")["state"] == "done"
     assert any(e.get("outcome") == "cancelled" for e in watch.events())
     watch.sample()
     assert watch.turns == []

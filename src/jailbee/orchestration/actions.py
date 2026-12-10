@@ -1436,17 +1436,25 @@ def _restart_agent(
 
 
 def handle_restart(
-    ctx: ActionContext, m: Manifest, *, checkpoint: bool = False,
+    ctx: ActionContext,
+    m: Manifest,
+    *,
+    checkpoint: bool = False,
     checkpoint_session: str | None = None,
 ) -> Outcome:
     from jailbee.orchestration.watch import mutation_locked
 
     with mutation_locked(ctx.root):
-        return _handle_restart_locked(ctx, m, checkpoint=checkpoint, checkpoint_session=checkpoint_session)
+        return _handle_restart_locked(
+            ctx, m, checkpoint=checkpoint, checkpoint_session=checkpoint_session
+        )
 
 
 def _handle_restart_locked(
-    ctx: ActionContext, m: Manifest, *, checkpoint: bool = False,
+    ctx: ActionContext,
+    m: Manifest,
+    *,
+    checkpoint: bool = False,
     checkpoint_session: str | None = None,
 ) -> Outcome:
     """Restart a stopped child with a fresh prompt; queue FIFO when no slot is free."""
