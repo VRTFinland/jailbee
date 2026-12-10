@@ -200,7 +200,7 @@ class ChildCheckpoints:
         return False
 
     def take_events(self, owner_key: str) -> list[dict[str, object]]:
-        events = []
+        events: list[dict[str, object]] = []
         for cache in (self._owners, self._self):
             if (owner := cache.get(owner_key)) is not None:
                 events.extend(owner.events.values())
