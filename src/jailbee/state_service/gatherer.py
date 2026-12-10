@@ -248,7 +248,8 @@ class Gatherer:
                 self._sleep(PRIME_INTERVAL_SECONDS)
                 self._primed = True
             sample_activity(groups, self._sampler, self._reader)
-            annotate_cache_ttl(groups, self._cache_ttl)
+            for group in groups:
+                annotate_cache_ttl([group], self._cache_ttl, group.cache_aliases)
             self._annotate_sent(groups)
             self._annotate_pr_heads(groups)
             self._annotate_services(groups)

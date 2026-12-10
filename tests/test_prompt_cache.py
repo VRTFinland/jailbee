@@ -63,6 +63,29 @@ def test_the_ttl_recorded_in_the_transcript_beats_the_model_rules() -> None:
     assert [m.cache_ttl_seconds for m in summary.sessions] == [3600, 300, 600, 1800, 3600]
 
 
+def test_alias_ttl_uses_routed_model_and_preserves_transcript_priority() -> None:
+    from jailbee.agent_status import AgentSummary
+    from jailbee.dashboard.model import ContainerInfo, RepoGroup
+    from jailbee.dashboard.prompt_cache import annotate_cache_ttl
+    from jailbee.global_config import PromptCacheTtl
+
+    info = ContainerInfo("x", "Running", "strict", None, None, repo="a")
+    info.agent_status = (AgentSummary("claude", "idle", None, None, 5, sessions=(
+        SessionMark("idle", model="jb.codex.capable"),
+        SessionMark("idle", model="jb.claude.capable"),
+        SessionMark("idle", model="jb.unknown.capable"),
+        SessionMark("idle", model="jb.codex.capable", cache_write_ttl_seconds=3600),
+        SessionMark("idle", model="jb.custom.capable"),
+    )),)
+    group = RepoGroup("a", "/a", None, [info])
+    annotate_cache_ttl([group], [PromptCacheTtl(match="gpt-custom", minutes=12)], {
+        "jb.codex.capable": "chatgpt/gpt-5",
+        "jb.claude.capable": "anthropic/claude-sonnet-4",
+        "jb.custom.capable": "openai/gpt-custom",
+    })
+    assert [m.cache_ttl_seconds for m in info.agent_status[0].sessions] == [1800, 300, 300, 3600, 720]
+
+
 def test_a_one_hour_session_stays_warm_for_the_hour() -> None:
     now = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
     event = now - timedelta(minutes=30)

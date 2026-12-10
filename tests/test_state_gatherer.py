@@ -902,6 +902,32 @@ def test_each_live_session_carries_its_model_cache_ttl_from_the_configured_rows(
     assert [m.cache_ttl_seconds for m in summary.sessions] == [3600, 1800, 300]
 
 
+def test_gather_resolves_host_and_scoped_litellm_aliases(mocker, tmp_path):
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
+
+    info = _ci("x")
+    info.agent_status = (AgentSummary("claude", "idle", None, None, 2, sessions=(
+        SessionMark("idle", model="jb.codex.capable"),
+        SessionMark("idle", model="jb-alpha.codex.capable"),
+    )),)
+    from jailbee.litellm_render import cache_aliases
+
+    cfg = LiteLLMConfig()
+    view = LiteLLMRepoView(config=cfg, scope="alpha")
+    aliases = cache_aliases(cfg, view)
+    assert aliases["jb.codex.capable"].startswith("chatgpt/gpt-")
+    assert aliases["jb-alpha.codex.capable"].startswith("chatgpt/gpt-")
+    mocker.patch("jailbee.state_service.gatherer.sample_activity")
+    group = RepoGroup("alpha", str(tmp_path), None, [info])
+    group.cache_aliases = aliases
+    g = Gatherer(mocker.Mock(), CAD, gather=lambda *a, **k: [group],
+                 clock=_Clock(), sleep=lambda _s: None)
+    snap = g.tick(active=True, refresh=False, roots=[])
+    assert isinstance(snap, Snapshot)
+    assert [m.cache_ttl_seconds for m in info.agent_status[0].sessions] == [1800, 1800]
+
+
 def test_periodic_quota_collection_never_probes_codex(mocker, tmp_path):
     from jailbee.state_service.gatherer import _collect_quota
     from tests.web_fakes import repo_group

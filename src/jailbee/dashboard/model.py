@@ -11,7 +11,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
 
 from jailbee import agent_status, git, notices
 from jailbee.autostart_profiles import profile_names
@@ -192,6 +192,14 @@ class RepoGroup:
     ``orchestration_profiles`` are the sorted names of the orchestration
     profiles the repo can grant (host and host-local; the repo layer adds
     none); orphan groups keep ``()``."""
+
+    @property
+    def cache_aliases(self) -> dict[str, str]:
+        return cast("dict[str, str]", self.__dict__.get("_cache_aliases", {}))
+
+    @cache_aliases.setter
+    def cache_aliases(self, value: dict[str, str]) -> None:
+        self.__dict__["_cache_aliases"] = value
 
     prefix: str
     repo_root: str | None
@@ -586,7 +594,8 @@ def _gather_rows(
             if c.agent_runner is None:  # no label of its own: the repo default applies
                 c.agent_runner = _agent_label(cfg, applied)
                 c.agent_source = orch_view.default_runner_source if applied else "legacy"
-        litellm_config = cfg.litellm_view().config
+        litellm_view = cfg.litellm_view()
+        litellm_config = litellm_view.config
         groups.append(
             RepoGroup(
                 cfg.container_prefix,
@@ -631,6 +640,10 @@ def _gather_rows(
                 else (),
             )
         )
+        # Gather-only metadata, deliberately excluded from the snapshot wire schema.
+        from jailbee.litellm_render import cache_aliases
+
+        groups[-1].cache_aliases = cache_aliases(gcfg.litellm, litellm_view)
 
     unavailable: dict[str, str] = {}
     if failed_roots:

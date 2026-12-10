@@ -1162,6 +1162,29 @@ def test_the_cache_write_ttl_comes_from_the_last_cache_writing_turn(
     assert tail.cache_write_ttl_seconds == expected
 
 
+def test_litellm_zero_cache_write_keeps_alias_for_cache_resolution() -> None:
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.dashboard.model import ContainerInfo, RepoGroup
+    from jailbee.dashboard.prompt_cache import annotate_cache_ttl
+
+    records = [
+        json.dumps({"type": "user", "message": {"role": "user", "content": "Hello"}}),
+        _usage_record(_w(0, 0), model="jb.codex.capable"),
+        json.dumps({"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "tool-1", "content": "done"}
+        ]}}),
+        *_TRAILERS,
+    ]
+    parsed = ca.parse_tail(_tail(*records))
+    info = ContainerInfo("x", "Running", "strict", None, None, repo="a")
+    info.agent_status = (AgentSummary("claude", "idle", None, None, 1, sessions=(
+        SessionMark("idle", model=parsed.model, cache_write_ttl_seconds=parsed.cache_write_ttl_seconds),
+    )),)
+    annotate_cache_ttl([RepoGroup("a", "/a", None, [info])], (),
+                       {"jb.codex.capable": "chatgpt/gpt-5"})
+    assert info.agent_status[0].sessions[0].cache_ttl_seconds == 1800
+
+
 def test_the_cache_write_ttl_reaches_the_activity(tmp_path: Path) -> None:
     transcript = _transcript(tmp_path)
     transcript.write_text("\n".join([_usage_record(_w(0, 9000)), *_TRAILERS]) + "\n")
