@@ -665,11 +665,15 @@ describe("App", () => {
             await flushPromises()
         }
         await choose('Resume…')
-        expect(socket.sent.filter(m => m.type === 'run_menu_item').at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'resume'})
+        const resume = socket.sent.filter(m => m.type === 'run_menu_item').at(-1)!
+        expect(resume).toMatchObject({type: 'run_menu_item', item_id: 'resume'})
+        socket.handlers.onMessage({type: 'action_rejected', v: PROTOCOL_VERSION, request_id: resume.request_id, reason: 'No containers to resume'})
         await choose('Stop all…')
-        expect(socket.sent.filter(m => m.type === 'run_menu_item').at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'stop'})
+        const stop = socket.sent.filter(m => m.type === 'run_menu_item').at(-1)!
+        expect(stop).toMatchObject({type: 'run_menu_item', item_id: 'stop'})
+        socket.handlers.onMessage({type: 'action_rejected', v: PROTOCOL_VERSION, request_id: stop.request_id, reason: 'No running containers'})
         await choose('Notifications')
-        expect(wrapper.get(NOTIFICATIONS).text()).toContain('No notifications.')
+        expect(wrapper.get(NOTIFICATIONS).text()).toContain('No running containers')
         await closeQueue(wrapper)
         await choose('Accounts')
         const request = socket.sent.filter(m => m.type === 'get_action_view').find(m => m.view === 'accounts')!
