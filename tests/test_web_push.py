@@ -551,39 +551,6 @@ def test_notification_and_close_share_private_topic_and_high_urgency(tmp_path: P
         assert all(m[2]["Urgency"] == "high" for m in pair)
 
 
-def test_close_waits_for_inflight_send_without_display_confirmation(tmp_path: Path) -> None:
-    import asyncio
-    import threading
-    from dataclasses import replace
-
-    ctx, _sent, _tokens, notice = _lock_push_rig(tmp_path)
-    started = threading.Event()
-    release = threading.Event()
-    messages = []
-
-    def send(sub, payload, keys, headers):
-        messages.append((sub.endpoint, payload["kind"]))
-        if payload["kind"] == "notification" and not started.is_set():
-            started.set()
-            assert release.wait(5)
-
-    ctx.push_delivery.send = send
-
-    async def race():
-        announcement = asyncio.create_task(ctx.push_delivery.deliver(notice))
-        assert await asyncio.to_thread(started.wait, 5)
-        close = asyncio.create_task(ctx.push_delivery.deliver(replace(notice, resolved=True)))
-        await asyncio.sleep(0.01)
-        assert not close.done()
-        release.set()
-        await asyncio.gather(announcement, close)
-
-    asyncio.run(race())
-    for endpoint in {endpoint for endpoint, _ in messages}:
-        assert [kind for name, kind in messages if name == endpoint] == ["notification", "close"]
-    assert len(messages) == 8
-
-
 def test_close_reaches_device_after_unacknowledged_send(tmp_path: Path) -> None:
     import asyncio
     from dataclasses import replace

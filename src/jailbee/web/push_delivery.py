@@ -27,6 +27,11 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
+def _add_stale_after(payload: dict[str, Any], notice: UserNotification) -> None:
+    if notice.type == "cache_cooling" and notice.stale_after is not None:
+        payload["stale_after"] = notice.stale_after.isoformat()
+
+
 def notification_payload(notice: UserNotification) -> dict[str, Any]:
     """The push message. Its URL is relative to the service worker's scope (the
     app's own path), so a dashboard behind a sub-path reverse proxy still works."""
@@ -59,8 +64,7 @@ def notification_payload(notice: UserNotification) -> dict[str, Any]:
         "url": url,
         "created_at": notice.created_at.isoformat(),
     }
-    if notice.type == "cache_cooling" and notice.stale_after is not None:
-        payload["stale_after"] = notice.stale_after.isoformat()
+    _add_stale_after(payload, notice)
     return payload
 
 
@@ -74,15 +78,16 @@ def opaque_tag(secret: bytes, key: str) -> str:
 
 
 def locked_payload(notice: UserNotification, secret: bytes) -> dict[str, Any]:
-    """The push for a locked session: nothing of the notice but an opaque tag (which
-    only lets a later close find it), and the dashboard root as the click target."""
-    return {
+    """A content-free push with an opaque tag and optional cooling expiry."""
+    payload = {
         "kind": "notification",
         "tag": opaque_tag(secret, notice.key),
         "title": LOCKED_TITLE,
         "body": "",
         "url": "./#/",
     }
+    _add_stale_after(payload, notice)
+    return payload
 
 
 GONE = (404, 410)
@@ -193,10 +198,10 @@ class PushDelivery:
             yield
 
     async def deliver(self, notice: UserNotification) -> None:
-        """Push ``notice`` to each eligible device, or close it where it was shown.
+        """Push ``notice`` to each eligible device, or close it where delivery was attempted.
 
-        A close ignores visibility and type filters: it only removes what this
-        device was already pushed. All provider work is outside DB scopes.
+        A close ignores visibility and type filters: the device may have
+        received the push. All provider work is outside DB scopes.
         """
         async with self._serialize(notice.key):
             if notice.resolved:
@@ -215,7 +220,7 @@ class PushDelivery:
         targets = await asyncio.to_thread(store.active, self.ctx.deps.clock())
         opaque = opaque_tag(await asyncio.to_thread(self._secret), notice.key)
         for target in targets:
-            if target != skip and await asyncio.to_thread(store.was_shown, target, notice.key):
+            if target != skip and await asyncio.to_thread(store.was_attempted, target, notice.key):
                 await self._send(
                     target, {"kind": "close", "tag": notice.key, "also": [opaque]}, notice.key
                 )
@@ -236,7 +241,7 @@ class PushDelivery:
         return hmac.new(secret, b"dismiss-v1\0" + data, hashlib.sha256).hexdigest()
 
     async def dismiss(self, tag: str, proof: str) -> bool:
-        """Authorize only the live enrollment and exact notice shown by this worker."""
+        """Authorize a dismissal only for a live enrollment and matching push attempt."""
         if len(proof) != 64 or not proof.isascii():
             return False
         source = self.ctx.hub.source
@@ -266,7 +271,7 @@ class PushDelivery:
             for target in targets:
                 expected = self._dismiss_proof(secret, target, tag, episode)
                 if hmac.compare_digest(expected, proof) and await asyncio.to_thread(
-                    store.was_shown, target, notice.key
+                    store.was_attempted, target, notice.key
                 ):
                     if (
                         await asyncio.to_thread(self.ctx.session_lock.state_of_login, target.login)
@@ -315,14 +320,12 @@ class PushDelivery:
             ):
                 continue
             payload = locked_payload(notice, secret) if locked else notification_payload(notice)
-            if locked and notice.type == "cache_cooling" and notice.stale_after is not None:
-                payload["stale_after"] = notice.stale_after.isoformat()
             payload["dismiss"] = self._dismiss_proof(secret, target, payload["tag"], episode)
             # A timeout can follow provider acceptance, so record before sending.
-            await asyncio.to_thread(store.mark_shown, target, notice.key)
+            await asyncio.to_thread(store.record_attempt, target, notice.key)
             await self._send(target, payload, notice.key)
 
-    async def _send(self, target: PushTarget, payload: dict[str, Any], key: str) -> bool:
+    async def _send(self, target: PushTarget, payload: dict[str, Any], key: str) -> None:
         """One device, at most one retry. A failed device must not prevent
         delivery to the others; a gone one is removed and never retried."""
         store = self.ctx.push_subscriptions
@@ -336,24 +339,23 @@ class PushDelivery:
             if attempt and not await asyncio.to_thread(
                 store.is_current, target, self.ctx.deps.clock()
             ):
-                return False
+                return
             try:
                 await asyncio.to_thread(
                     self.send, target.subscription, payload, self.ctx.push_keys, headers
                 )
-                return True
+                return
             except PushDeliveryError as exc:
                 if exc.status in GONE:
                     await asyncio.to_thread(
                         store.remove, target.session_id, target.subscription.endpoint
                     )
-                    return False
+                    return
                 if exc.status is not None and exc.status != 429 and exc.status < 500:
-                    return False
+                    return
                 if attempt == 0:
                     await asyncio.sleep(0.25)
             except Exception:
                 # Do not log endpoint/key/auth details, even inside an exception.
                 log.warning("Could not deliver a web push notification")
-                return False
-        return False
+                return

@@ -41,7 +41,7 @@ def test_cooling_push_has_expiry_but_question_has_no_cutoff(tmp_path: Path) -> N
             clock=FakeClock(),
             pin=PinHolder(generate=pin_sequence()),
             push_key_path=tmp_path / "key",
-            push_send=lambda sub, payload, keys: sent.append(payload),
+            push_send=lambda sub, payload, keys, headers: sent.append(payload),
         )
     )
     ctx = app.state.web
@@ -67,6 +67,8 @@ def test_cooling_push_has_expiry_but_question_has_no_cutoff(tmp_path: Path) -> N
         client.portal.call(
             ctx.push_delivery.deliver, replace(notice, key="question", type="questions")
         )
+    assert len(sent) == 2
+    assert sent[1]["created_at"] == START.isoformat()
     assert sent[0]["stale_after"] == (START + timedelta(minutes=5)).isoformat()
     assert sent[0]["created_at"] == START.isoformat()
     assert "stale_after" not in sent[1]
