@@ -449,7 +449,7 @@ def test_run_step_sync_timeout_raises():
 
     incus.exec.side_effect = _exec
     with pytest.raises(RuntimeError, match="timed out"):
-        run_step(
+        run_step(  # timing-policy: mock checks the fixed step timeout
             incus,
             "c1",
             name="step",

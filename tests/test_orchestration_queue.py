@@ -16,6 +16,7 @@ from jailbee.orchestration.grant import ChildRights, Grant
 from jailbee.orchestration.protocol import SpawnManifest
 from jailbee.orchestration.state import QueuedRequest, load_queue, save_queue
 from tests.conftest import make_config
+from tests.load_env import scaled
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -606,7 +607,7 @@ def test_cancel_serializes_with_drain(tmp_path: Path, seams):
         try:
             assert cancelling.wait(5)
             with pytest.raises(FutureTimeout):
-                cancellation.result(timeout=0.2)
+                cancellation.result(timeout=scaled(0.2))
         finally:
             release.set()
         assert [out.state for _, out in draining.result(5)] == ["started"]

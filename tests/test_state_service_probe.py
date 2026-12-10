@@ -11,6 +11,8 @@ from jailbee.lifecycle import ContainerInfo, ServiceState
 from jailbee.state_service.gatherer import Cadence, Gatherer
 from jailbee.state_service.protocol import Snapshot
 from jailbee.state_service.service_probe import ServiceProbe
+from tests.load_env import scaled
+from tests.web_fakes import wait_until
 
 
 def _ci(name: str, state: str = "Running") -> ContainerInfo:
@@ -196,23 +198,27 @@ def test_a_hanging_probe_neither_blocks_annotate_nor_other_containers() -> None:
 
     release = threading.Event()
     seen: list[str] = []
+    clock = _Clock()
 
     def fetch(root: Path, name: str):
         seen.append(name)
         if name == "alpha-hang":
-            release.wait(5)
+            release.wait(scaled(5))
         return [{"name": "web", "state": "ready"}]
 
-    probe = ServiceProbe(fetch, timeout=0.05)
+    probe = ServiceProbe(  # timing-policy: fake clock tests the probe deadline
+        fetch, timeout=0.05, clock=clock
+    )
     try:
         for _ in range(3):
             started = time.monotonic()
             groups = _groups(_ci("alpha-hang"), _ci("alpha-ok"))
             probe.annotate(groups)
             assert time.monotonic() - started < 0.5
-            time.sleep(0.1)
+            wait_until(lambda: seen.count("alpha-hang") == 1)
         assert seen.count("alpha-hang") == 1
-        deadline = time.monotonic() + 2
+        clock.t = 0.1  # Only the held probe passes its logical deadline.
+        deadline = time.monotonic() + scaled(2)
         while time.monotonic() < deadline:
             groups = _groups(_ci("alpha-hang"), _ci("alpha-ok"))
             probe.annotate(groups)
@@ -287,7 +293,7 @@ def test_after_shutdown_nothing_is_submitted_and_workers_are_daemons() -> None:
 
     live = ServiceProbe(fetch)
     live.annotate(_groups(_ci("alpha-x")))
-    assert done.wait(2) and seen == [True]
+    assert done.wait(scaled(2)) and seen == [True]
 
 
 def test_the_live_fetch_reads_in_probe_mode(mocker) -> None:

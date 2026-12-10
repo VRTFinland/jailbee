@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 from jailbee.state_service.protocol import UserNotification
+from tests.load_env import scaled
 from tests.test_state_server import T0, Running, reap_servers, wait_until  # noqa: F401
 from tests.test_state_server import sock_path as _socket_fixture
 from tests.test_user_notifications import Gathered, connect
@@ -52,7 +53,7 @@ def test_pending_hook_expires_and_does_not_cross_container_incarnation(notificat
     client = connect(notification_socket)
     try:
         gathered.push("busy")
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         gathered.hook("Obsolete permission")
         gathered.push("busy")
         wait_until(lambda: client.latest().seq == 2, "cached hook")
@@ -81,7 +82,7 @@ def test_unmatched_and_explicit_agent_messages_are_published_normally(notificati
     client = connect(notification_socket)
     try:
         gathered.push("busy")
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         gathered.hook("No known session", session=None, source="notify")
         gathered.push("busy")
         wait_until(lambda: bool(client.notifications()), "ordinary message")
@@ -97,7 +98,7 @@ def test_hook_arriving_before_wait_is_applied_without_an_agent_notice(notificati
     client = connect(notification_socket)
     try:
         gathered.push("busy")
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         gathered.hook("Waiting for permission")
         gathered.push("busy")
         wait_until(lambda: client.latest().seq == 2, "hook before wait")
@@ -117,7 +118,7 @@ def test_hook_refines_same_waiting_key_and_survives_next_tick(notification_socke
     client = connect(notification_socket)
     try:
         gathered.push("waiting", latest_task="Deploy")
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         original = next(iter(client.notifications().values()))
         gathered.hook("Claude needs your permission to use Bash")
         gathered.push("waiting", latest_task="Deploy")
@@ -159,7 +160,7 @@ def test_hook_for_a_session_the_service_does_not_know_never_becomes_its_own_noti
     client = connect(notification_socket)
     try:
         gathered.push("busy")
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         gathered.hook("Spoofed wording", session="not-a-live-session")
         gathered.push("busy")
         wait_until(lambda: client.latest().seq == 2, "hook observed")

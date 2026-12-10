@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.load_env import scaled
 from tests.web_fakes import wait_until
 from tests_e2e.flows import pause_reader_follow
 from tests_e2e.server import E2EServer
@@ -338,7 +339,7 @@ def test_placed_question_stays_above_the_composer_when_it_grows(
         page.evaluate(grow)
     wait_for_scroll_settled(page)
     expect(page.locator(".question-highlight").first).to_contain_text("Who should own this?")
-    page.wait_for_function(aligned, timeout=5000)
+    page.wait_for_function(aligned, timeout=scaled(5000))
 
 
 def test_placed_question_is_left_alone_after_the_reader_interacts(
@@ -356,7 +357,6 @@ def test_placed_question_is_left_alone_after_the_reader_interacts(
     page.get_by_text("Earlier reasoning.").last.click()
     position = page.evaluate("window.scrollY")
     page.evaluate(GROW_COMPOSER)
-    page.wait_for_timeout(300)
     wait_for_scroll_settled(page)
     assert page.evaluate("window.scrollY") == position
 
@@ -392,5 +392,5 @@ def test_placed_question_stays_in_view_while_the_note_grows(
             const lineHeight = parseFloat(getComputedStyle(blocks[0]).lineHeight);
             return Math.abs(composer.top - last.bottom - lineHeight) <= 3;
         }""",
-        timeout=5000,
+        timeout=scaled(5000),
     )

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 import re
-import time
 from typing import TYPE_CHECKING
 
 import pytest
 from playwright.sync_api import Browser, Page, WebSocketRoute, expect
 
+from tests.load_env import scaled
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import (
@@ -17,6 +17,7 @@ from tests_e2e.flows import (
     open_settings,
     open_settings_overlay,
     show_container_cards,
+    wait_for_browser_event,
 )
 from tests_e2e.server import E2EServer
 
@@ -182,7 +183,7 @@ def test_desktop_card_opens_container_view_with_details(server: E2EServer, logge
     row.hover()
     page.mouse.move(400, 300)
     row.hover()
-    page.wait_for_timeout(1200)
+    page.wait_for_timeout(1200)  # timing-policy: Observe that hover never opens a dialog.
     expect(page.get_by_role("dialog")).to_have_count(0)
     page.get_by_role("link", name="main", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
@@ -596,7 +597,7 @@ def test_protocol_mismatch_on_reconnect_reloads_the_page(server: E2EServer, page
         ),
     )
 
-    with page.expect_navigation(wait_until="load", timeout=10_000):
+    with page.expect_navigation(wait_until="load", timeout=scaled(10_000)):
         sockets[0].close(code=1012, reason="Service restart")
 
     expect(page.get_by_role("link", name="before", exact=True)).to_be_visible()
@@ -645,10 +646,7 @@ def test_repository_heading_keeps_its_height_when_action_menus_arrive(
     heading = page.locator(f'[data-repo="{repo}"] .repo-heading')
     expect(page.locator(f'[data-container="{repo}-1"]')).to_be_visible()
     page.wait_for_function("() => document.fonts.status === 'loaded'")
-    for _ in range(250):  # Playwright delivers socket messages only while it waits.
-        if held:
-            break
-        page.wait_for_timeout(20)
+    wait_for_browser_event(page, lambda: bool(held), "action menus")
     assert held, "the action menus never arrived"
     card = page.locator(f'[data-container="{repo}-1"]')
     before, card_before = heading.bounding_box(), card.bounding_box()
@@ -705,9 +703,7 @@ def test_parallel_details_requests_share_one_socket(server: E2EServer, page: Pag
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
     page.get_by_role("button", name=re.compile(r"^Details ")).click()
     expect(page.get_by_role("img", name=re.compile("CPU history"))).to_be_visible()
-    deadline = time.monotonic() + 10
-    while len(responses) < 2 and time.monotonic() < deadline:
-        page.wait_for_timeout(50)
+    wait_for_browser_event(page, lambda: len(responses) >= 2, "details replies", seconds=10)
     assert set(responses) == {"parallel-first", "parallel-second"}
 
 
@@ -732,7 +728,9 @@ def test_concurrent_details_views_remain_open_without_timeout(
         view.goto(f"{server.url}/#/containers/work-main")
         view.get_by_role("button", name=re.compile(r"^Details ")).click()
         expect(view.get_by_text(re.compile("Concurrent image")).first).to_be_visible()
-        panel_page.wait_for_timeout(6500)
+        panel_page.wait_for_timeout(
+            6500
+        )  # timing-policy: Observe both requests beyond the former timeout.
         expect(panel.get_by_text(re.compile("Concurrent image"))).to_be_visible()
         expect(view.get_by_text(re.compile("Concurrent image")).first).to_be_visible()
         expect(panel_page.get_by_text("Details request timed out")).to_have_count(0)

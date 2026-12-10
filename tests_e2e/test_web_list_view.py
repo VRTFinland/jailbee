@@ -7,6 +7,7 @@ import pytest
 from playwright.sync_api import Browser, Page, expect
 
 from jailbee.git_status import GitStatus
+from tests.load_env import scaled
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
 
@@ -270,7 +271,7 @@ def test_eink_details_button_leaves_page_navigation_clear(
         """([button, next]) => button.getBoundingClientRect().right
             <= next.getBoundingClientRect().left""",
         arg=[button.element_handle(), next_page.element_handle()],
-        timeout=2000,
+        timeout=scaled(2000),
     )
     scroller = page.locator(".table-scroll")
     scrollbar_left = scroller.evaluate("el => el.getBoundingClientRect().left + el.clientWidth")
@@ -491,7 +492,7 @@ def test_list_scroll_stays_inside_page(server: E2EServer, logged_in: Page, selec
     page.wait_for_function("(el) => el.scrollTop > 0", arg=viewport.element_handle())
     viewport.evaluate("el => { el.scrollTop = el.scrollHeight }")
     page.mouse.wheel(0, 2000)
-    page.wait_for_timeout(150)
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     assert page.evaluate("document.scrollingElement.scrollTop") == 0
     header = page.get_by_role("columnheader", name="NAME", exact=True).bounding_box()
     title = page.locator(".title-bar").bounding_box()

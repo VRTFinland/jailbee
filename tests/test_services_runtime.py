@@ -13,6 +13,7 @@ import pytest
 from jailbee.services.local_proc import LocalProc, ProbeResult
 from jailbee.services.runtime import ServiceRuntime, compose_detail
 from tests.conftest import make_config
+from tests.load_env import scaled
 
 
 class FakeProc(LocalProc):
@@ -218,17 +219,17 @@ def test_probe_lock_wait_is_bounded_without_overwriting_writer(tmp_path, fresh):
     proc.run_probe = blocked
     with ThreadPoolExecutor(max_workers=2) as pool:
         writer = pool.submit(rt.status, fresh=True)
-        assert entered.wait(2)
+        assert entered.wait(scaled(2))
         try:
             start = time.monotonic()
-            result = pool.submit(rt.status, fresh=fresh).result(timeout=3)[0]
+            result = pool.submit(rt.status, fresh=fresh).result(timeout=scaled(3))[0]
             assert time.monotonic() - start < 2.5
             assert result.state == "unhealthy"
             assert "lock timed out" in result.detail
             assert result.since is not None
         finally:
             release.set()
-        assert writer.result(timeout=3)[0].state == "ready"
+        assert writer.result(timeout=scaled(3))[0].state == "ready"
     assert rt.status()[0].state == "ready"
     assert len(calls) == 1
 
@@ -252,14 +253,21 @@ def test_probe_launch_error_is_isolated_from_other_services(tmp_path):
     statuses = rt.status()
     assert [item.state for item in statuses] == ["unhealthy", "ready"]
     assert "missing directory" in statuses[0].detail
-    assert rt.wait(["good"], "ready", timeout=1, interval=1)[0] == 0
+    assert (
+        rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+            ["good"], "ready", timeout=1, interval=1
+        )[0]
+        == 0
+    )
 
 
 def test_wait_any_ready_prefers_later_match_over_earlier_failure(tmp_path):
     rt, proc = runtime(tmp_path, {"a": {"run": "a"}, "b": {"run": "b"}})
     proc.windows.update({"svc-a": (0, "", 1), "svc-b": (0, "", 2)})
     rt._save("a", "failed")
-    code, item = rt.wait(["a", "b"], "ready", timeout=1, interval=1)
+    code, item = rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+        ["a", "b"], "ready", timeout=1, interval=1
+    )
     assert code == 0 and item.name == "b"
 
 
@@ -278,7 +286,7 @@ def test_concurrent_success_does_not_erase_failed_status_since(tmp_path):
         result = original(*args, **kwargs)
         if threading.current_thread().name == "failure":
             failed.set()
-            assert resume.wait(3)
+            assert resume.wait(scaled(3))
         return result
 
     rt._probe_launch = pause_after_failure
@@ -289,12 +297,12 @@ def test_concurrent_success_does_not_erase_failed_status_since(tmp_path):
         target=lambda: statuses.append(rt._health(item, fresh=True)), name="failure"
     )
     thread.start()
-    assert failed.wait(3)
+    assert failed.wait(scaled(3))
     try:
         assert rt._health(item, fresh=True).state == "ready"
     finally:
         resume.set()
-        thread.join(3)
+        thread.join(scaled(3))
     assert not thread.is_alive()
     assert statuses[0].state == "unhealthy"
     assert statuses[0].since != launch
@@ -482,8 +490,8 @@ def test_lock_serializes_threads(tmp_path):
     with rt.locked():
         thread = threading.Thread(target=worker)
         thread.start()
-        assert not entered.wait(0.2)
-    thread.join(timeout=2)
+        assert not entered.wait(scaled(0.2))
+    thread.join(timeout=scaled(2))
     assert entered.is_set()
 
 
@@ -705,9 +713,13 @@ def test_follow_snapshot_preserves_protocol_looking_lines(monkeypatch):
 def test_wait_matches_and_validates_before_status(tmp_path, monkeypatch):
     rt, proc = runtime(tmp_path, {"web": {"run": "web"}, "db": {"run": "db"}})
     proc.windows["svc-db"] = (1, 1, 123)
-    code, result = rt.wait(["web", "db"], "unhealthy", timeout=2, interval=1)
+    code, result = rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+        ["web", "db"], "unhealthy", timeout=2, interval=1
+    )
     assert code == 0 and result.name == "web" and result.state == "stopped"
-    code, result = rt.wait(["db"], "ready", timeout=2, interval=1)
+    code, result = rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+        ["db"], "ready", timeout=2, interval=1
+    )
     assert code == 3 and result.state == "exited"
     monkeypatch.setattr(rt, "status", lambda **kwargs: pytest.fail("must validate first"))
     for names, until, timeout, interval in [
@@ -723,7 +735,9 @@ def test_wait_matches_and_validates_before_status(tmp_path, monkeypatch):
 def test_wait_timeout_and_unlimited_fresh_poll(tmp_path, monkeypatch):
     rt, proc = runtime(tmp_path, {"web": {"run": "web"}})
     proc.windows["svc-web"] = (0, "", 1)
-    assert rt.wait(["web"], "failed", timeout=2, interval=1) == (1, None)
+    assert rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+        ["web"], "failed", timeout=2, interval=1
+    ) == (1, None)
     assert proc.clock == 2
     original = rt.status
     calls = []
@@ -742,10 +756,14 @@ def test_wait_timeout_and_unlimited_fresh_poll(tmp_path, monkeypatch):
 def test_wait_ready_and_unhealthy_probe(tmp_path):
     rt, proc = runtime(tmp_path, {"web": {"run": "web", "health": "check"}})
     proc.windows["svc-web"] = (0, "", 1)
-    code, item = rt.wait(["web"], "ready", timeout=1, interval=1)
+    code, item = rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+        ["web"], "ready", timeout=1, interval=1
+    )
     assert code == 0 and item.state == "ready"
     proc.health_result = ProbeResult(1, "", "bad", False)
-    code, item = rt.wait(["web"], "unhealthy", timeout=1, interval=1)
+    code, item = rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+        ["web"], "unhealthy", timeout=1, interval=1
+    )
     assert code == 0 and item.state == "unhealthy"
     assert len(proc.health_calls) == 2
 
@@ -988,7 +1006,9 @@ def test_wait_log_timeout_and_pane_gone(tmp_path, monkeypatch):
             closed.append(True)
 
     monkeypatch.setattr(proc, "follow_pane", follow)
-    assert rt.wait_log("web", re.compile("x"), timeout=2, before=0, after=0) == (1, [])
+    assert rt.wait_log(  # timing-policy: fake runtime tests fixed timeout behavior
+        "web", re.compile("x"), timeout=2, before=0, after=0
+    ) == (1, [])
     assert closed == [True]
     proc.windows.clear()
     code, lines = rt.wait_log("web", re.compile("x"), timeout=0, before=0, after=0)
@@ -1116,7 +1136,9 @@ def test_wait_runs_health_without_status_probes(tmp_path):
     )
     proc.windows.update({"svc-web": (0, "", 1), "svc-other": (0, "", 2)})
     proc.health_result = ProbeResult(1, "", "bad", False)
-    code, item = rt.wait(["web"], "unhealthy", timeout=1, interval=1)
+    code, item = rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+        ["web"], "unhealthy", timeout=1, interval=1
+    )
     assert code == 0 and item.state == "unhealthy"
     assert [call[0] for call in proc.health_calls] == ["check"]
     assert item.status is None
@@ -1181,7 +1203,7 @@ def test_status_does_not_change_state(tmp_path):
 def test_status_and_health_run_concurrently(tmp_path):
     rt, proc = runtime(tmp_path, {"web": {"run": "x", "status": "status", "health": "health"}})
     proc.windows["svc-web"] = (0, "", 1)
-    barrier = threading.Barrier(2, timeout=2)
+    barrier = threading.Barrier(2, timeout=scaled(2))
 
     def probe(cmd, **kwargs):
         barrier.wait()

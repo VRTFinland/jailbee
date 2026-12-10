@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Locator, Page, Position, expect
 
+from tests.load_env import scaled
 from tests_e2e.flows import open_settings
 from tests_e2e.server import E2EServer
 
@@ -294,9 +295,12 @@ def _host_level_look(bar: Locator, level: str) -> str:
 def test_image_gallery_opens_and_preserves_scroll(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
-    panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile")
-    panel.get_by_role("heading", name="Images", exact=True).scroll_into_view_if_needed()
-    button = panel.get_by_role("button", name="Open image full size")
+    # Scope the role lookup to the lazy image, not the entire gallery region.
+    image = page.locator(
+        'section[aria-label="JailBee palette, Light theme, normal profile"] .transcript-image'
+    )
+    image.scroll_into_view_if_needed()
+    button = image.get_by_role("button", name="Open image full size", exact=True)
     expect(button).to_be_visible()
     before = page.evaluate("window.scrollY")
     button.click()
@@ -638,6 +642,32 @@ _PRIMITIVES = """
 _LAYER_OPACITY = "(el) => getComputedStyle(el, '::before').opacity"
 
 
+def _wait_for_pointer_paint(page: Page, hovered: Locator, animated: Locator) -> None:
+    page.wait_for_function("el => el.matches(':hover')", arg=hovered.element_handle())
+    # Let the pointer state reach style calculation before looking for transitions.
+    page.evaluate(
+        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+    )
+    page.wait_for_function(
+        "el => el.getAnimations({subtree: true})"
+        ".every(a => a.playState !== 'running' && !a.pending)",
+        arg=animated.element_handle(),
+    )
+
+
+def _expect_css_batch(page: Page, locator: Locator, **properties: str) -> None:
+    """Wait for all properties in one browser call, without serial CSS assertions."""
+    page.wait_for_function(
+        """([el, properties]) => {
+            if (!el.isConnected) return false;
+            const style = getComputedStyle(el);
+            return Object.entries(properties).every(([key, value]) => style[key] === value);
+        }""",
+        arg=[locator.element_handle(), properties],
+        timeout=scaled(10_000),
+    )
+
+
 def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
     """The static primitives (#167 ticket 05) in the gallery: token colours, a
     44px icon button, Material 3 state layers (8 % hover, 10 % pressed) and a
@@ -669,8 +699,9 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
             assert row.evaluate("el => el.getBoundingClientRect().height") >= 48
 
         primary = light.get_by_role("button", name="primary", exact=True)
-        expect(primary).to_have_css("background-color", "rgb(128, 80, 0)")
-        expect(primary).to_have_css("border-top-left-radius", "9999px")
+        _expect_css_batch(
+            page, primary, backgroundColor="rgb(128, 80, 0)", borderTopLeftRadius="9999px"
+        )
         tonal = light.get_by_role("button", name="tonal", exact=True)
         expect(tonal).to_have_css("background-color", "rgb(255, 222, 166)")
         tonal.hover()
@@ -687,32 +718,44 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
         primary.focus()
         page.keyboard.press("Tab")
         expect(tonal).to_be_focused()
-        expect(tonal).to_have_css("outline-style", "solid")
-        expect(tonal).to_have_css("outline-width", "2px")
-        expect(tonal).to_have_css("outline-color", "rgb(128, 80, 0)")
+        _expect_css_batch(
+            page, tonal, outlineStyle="solid", outlineWidth="2px", outlineColor="rgb(128, 80, 0)"
+        )
         page.mouse.move(0, 0)
 
         selected = light.locator('li[aria-current="true"]')
-        expect(selected).to_have_css("background-color", "rgb(255, 222, 166)")
-        expect(selected).to_have_css("outline-color", "rgb(216, 207, 189)")
+        _expect_css_batch(
+            page, selected, backgroundColor="rgb(255, 222, 166)", outlineColor="rgb(216, 207, 189)"
+        )
 
         # E-ink: no tints, no greys, hairlines and outlines instead.
         eink_tonal = eink.get_by_role("button", name="tonal", exact=True)
         eink_tonal.hover()
-        page.wait_for_timeout(200)
+        _wait_for_pointer_paint(page, eink_tonal, eink_tonal)
         assert eink_tonal.evaluate(_LAYER_OPACITY) == "0"
         expect(eink_tonal).to_have_css("border-top-color", "rgb(0, 0, 0)")
         disabled = eink.get_by_role("button", name="tonal disabled", exact=True)
-        expect(disabled).to_have_css("color", "rgb(0, 0, 0)")
-        expect(disabled).to_have_css("border-top-style", "dashed")
+        _expect_css_batch(page, disabled, color="rgb(0, 0, 0)", borderTopStyle="dashed")
         eink_selected = eink.locator('li[aria-current="true"]')
-        expect(eink_selected).to_have_css("background-color", "rgb(255, 255, 255)")
-        expect(eink_selected).to_have_css("outline-color", "rgb(0, 0, 0)")
-        expect(eink_selected).to_have_css("outline-width", "2px")
-        for chip in eink.locator(".status-chip").all():
-            expect(chip).to_have_css("border-top-color", "rgb(0, 0, 0)")
-            expect(chip).to_have_css("color", "rgb(0, 0, 0)")
-            expect(chip).to_have_css("background-color", "rgb(255, 255, 255)")
+        _expect_css_batch(
+            page,
+            eink_selected,
+            backgroundColor="rgb(255, 255, 255)",
+            outlineColor="rgb(0, 0, 0)",
+            outlineWidth="2px",
+        )
+        page.wait_for_function(
+            """panel => {
+                const chips = panel.querySelectorAll('.status-chip');
+                return chips.length > 0 && [...chips].every(chip => {
+                    const {borderTopColor, color, backgroundColor} = getComputedStyle(chip);
+                    return borderTopColor === 'rgb(0, 0, 0)' && color === 'rgb(0, 0, 0)' &&
+                        backgroundColor === 'rgb(255, 255, 255)';
+                });
+            }""",
+            arg=eink.element_handle(),
+            timeout=scaled(10_000),
+        )
         page.mouse.move(0, 0)
 
 
@@ -812,7 +855,7 @@ def test_linked_list_row_opens_from_anywhere_with_layer_and_focus_ring(logged_in
     # row, clicking it does not open the row; a chip beside it is part of the row.
     actions = row.get_by_role("button", name="Actions for dev-ork", exact=True)
     actions.hover()
-    page.wait_for_timeout(200)
+    _wait_for_pointer_paint(page, actions, row)
     assert row.evaluate(_LAYER_OPACITY) == "0"
     actions.click()
     expect(page).to_have_url(re.compile(r"#/ui$"))
@@ -856,10 +899,10 @@ def test_disabled_switch_draws_no_hover_or_pressed_halo(logged_in: Page) -> None
     disabled = panel.get_by_role("switch", name="On, disabled", exact=True)
     handle = disabled.locator(".switch-handle")
     disabled.hover()
-    page.wait_for_timeout(200)
+    _wait_for_pointer_paint(page, disabled, handle)
     assert handle.evaluate(_LAYER_OPACITY) == "0"
     page.mouse.down()
-    page.wait_for_timeout(200)
+    _wait_for_pointer_paint(page, disabled, handle)
     assert handle.evaluate(_LAYER_OPACITY) == "0"
     page.mouse.up()
     # The enabled switch still draws its halo.

@@ -12,6 +12,7 @@ from jailbee.state_service import paths
 from jailbee.state_service.client import StateClient
 from jailbee.state_service.protocol import RunAction
 from jailbee.state_service.server import StateServer
+from tests.load_env import scaled
 from tests.test_state_client import _until
 from tests.test_state_server import FakeGatherer, reap_servers, track_server  # noqa: F401
 
@@ -42,7 +43,7 @@ def test_rejected_request_settles_instead_of_waiting_forever(runtime_dir, tmp_pa
     client = StateClient(None, dashboard_id="origin", version="v1", spawn=lambda: None)
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.run_action(
             RunAction(55, ["ls"], str(tmp_path), "target", "origin", "none", str(tmp_path), "repo")
         )
@@ -70,7 +71,7 @@ def test_rejected_request_settles_instead_of_waiting_forever(runtime_dir, tmp_pa
                 transport="none",
             )
             try:
-                outcome = pending.result(2)
+                outcome = pending.result(scaled(2))
                 assert "duplicate" in outcome.results[0].error
             finally:
                 client.close()
@@ -280,7 +281,7 @@ def test_batch_retries_if_successful_send_was_not_accepted(tmp_path, monkeypatch
             transport="none",
         )
         try:
-            outcome = future.result(timeout=3)
+            outcome = future.result(timeout=scaled(3))
         finally:
             if not future.done():
                 client.generation = None
@@ -423,7 +424,7 @@ def test_real_service_replays_accepted_action_and_continues_batch(runtime_dir, t
 
         def run_action_batch(self, request):
             client.run_action_batch(request)
-            assert started.wait(3)
+            assert started.wait(scaled(3))
             generation = client.action_connection()
             client._sock.shutdown(socket.SHUT_RDWR)
             _until(lambda: client.action_connection() not in (None, generation))
@@ -442,7 +443,7 @@ def test_real_service_replays_accepted_action_and_continues_batch(runtime_dir, t
             pass
 
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         with ThreadPoolExecutor() as pool:
             future = pool.submit(
                 run_actions,

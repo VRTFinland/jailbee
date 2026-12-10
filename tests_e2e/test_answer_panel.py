@@ -225,6 +225,15 @@ def test_default_option_highlight_and_scroll_gap(
     open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
     selected = page.locator(".question-highlight .question-option-selected")
     expect(selected).to_contain_text("Canary")
+    page.wait_for_function("""() => {
+        const last = document.querySelectorAll('.question-highlight');
+        const block = last[last.length - 1];
+        const composer = document.querySelector('.agent-composer');
+        if (!block || !composer) return false;
+        const gap = composer.getBoundingClientRect().top - block.getBoundingClientRect().bottom;
+        const line = parseFloat(getComputedStyle(block).lineHeight);
+        return window.scrollY > 0 && Math.abs(gap - line) <= 2;
+    }""")
     geometry = page.evaluate("""() => {
         const blocks = [...document.querySelectorAll('.question-highlight')];
         const last = blocks.at(-1);

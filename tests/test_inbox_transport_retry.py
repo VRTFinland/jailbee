@@ -36,7 +36,7 @@ def test_connect_gives_up_after_the_retry_window(path):  # noqa: F811
         Client(path, retry_for=10, clock=lambda: now[0], sleep=sleep) as c,
         pytest.raises(BrokerUnreachable),
     ):
-        c.call("list", {}, timeout=1)
+        c.call("list", {}, timeout=1)  # timing-policy: fake clock tests the fixed retry budget
     assert 10 <= now[0] < 16  # waited the window, not much more
 
 
@@ -50,7 +50,7 @@ def test_missing_socket_keeps_its_own_message_after_retrying(path):  # noqa: F81
         missing_message="socket is missing",
     )
     with client, pytest.raises(BrokerUnreachable, match="socket is missing"):
-        client.call("list", {}, timeout=1)
+        client.call("list", {}, timeout=1)  # timing-policy: fake clock tests the fixed retry budget
     assert now[0] >= 2
 
 

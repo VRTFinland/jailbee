@@ -13,6 +13,7 @@ from sqlmodel import Session, select
 
 from jailbee.db.models import WebFido2Key
 from jailbee.web import auth_admin
+from tests.load_env import scaled
 from tests.web_fakes import snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import DERIVED_DEVICE, log_in_with_pin, open_settings_overlay, reveal_setting
@@ -113,7 +114,7 @@ def test_setup_mode_routes_old_dashboard_urls_to_key_registration(
         page.add_init_script("localStorage.setItem('jailbee.token', 'expired-session')")
     page.goto(f"{url}{path}")
 
-    expect(page.get_by_label("Setup PIN")).to_be_visible(timeout=2_000)
+    expect(page.get_by_label("Setup PIN")).to_be_visible(timeout=scaled(2_000))
     page.get_by_label("Key name").fill("Recovered tab key")
     page.get_by_label("Setup PIN").fill(server.pin.current)
     page.get_by_role("button", name="Register key", exact=True).click()

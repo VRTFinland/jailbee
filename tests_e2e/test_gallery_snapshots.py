@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import json
+import os
 import re
 from collections.abc import Callable, Iterator
 from io import BytesIO
@@ -12,6 +14,7 @@ from typing import Literal
 import pytest
 from playwright.sync_api import Browser, CDPSession, Locator, Page, expect
 
+from tests.load_env import scaled
 from tests_e2e.image_snapshots import assert_image_matches
 
 # The full tier only (`make web-e2e-full`), the whole module: every test here
@@ -283,7 +286,7 @@ def test_gallery_snapshot(
     page.goto(f"{page.url.split('#')[0]}#/ui")
     page.reload()
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
-        timeout=60_000
+        timeout=scaled(60_000)
     )
     page.evaluate("document.fonts.ready")
     # Token labels use the platform monospace stack. Pin its Linux face so CI
@@ -299,6 +302,12 @@ def test_gallery_snapshot(
     groups = panel.locator(".group")
     titles = groups.locator(".group-title").all_inner_texts()
     assert len(titles) >= 10 and len(set(titles)) == len(titles), titles
+    if pytestconfig.getoption("--list-gallery-groups"):
+        slugs = [re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") for title in titles]
+        # The logo breadcrumb has additional portal captures, separate from
+        # the in-panel Breadcrumb popups group.
+        print(f"GALLERY_GROUPS={','.join([*slugs, 'repository-menus'])}")
+        return
     raw_groups = pytestconfig.getoption("--gallery-groups")
     selected = (
         None
@@ -644,6 +653,19 @@ def test_gallery_snapshot(
                     ).click()
             overlay.get_by_role("button", name="Close dialog", exact=True).click()
             expect(overlay).not_to_be_visible()
+    export = os.environ.get("JAILBEE_GALLERY_EXPECTED")
+    if export:
+        Path(export).write_text(
+            json.dumps(
+                {
+                    "stem": stem,
+                    "width": width,
+                    "theme": theme.lower(),
+                    "profile": profile,
+                    "expected": sorted(path.name for path in expected),
+                }
+            )
+        )
     # Palette-qualified references replace the old single-palette filenames.
     legacy = set(references.glob(f"{width}-{theme.lower()}-{profile}-*.png"))
     # The Blue palette is gone: its references are dead weight.
@@ -731,7 +753,7 @@ def test_group_capture_is_stable_with_an_identity_transformed_panel(
     page.emulate_media(reduced_motion="reduce", color_scheme="light")
     page.goto(f"{page.url.split('#')[0]}#/ui")
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
-        timeout=60_000
+        timeout=scaled(60_000)
     )
     page.evaluate("document.fonts.ready")
     panel = page.get_by_role(
@@ -767,7 +789,7 @@ def test_group_capture_is_stable_at_fractional_document_offsets(
     page.goto(f"{page.url.split('#')[0]}#/ui")
     page.reload()
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
-        timeout=60_000
+        timeout=scaled(60_000)
     )
     page.evaluate("document.fonts.ready")
     panel = page.get_by_role(
@@ -814,7 +836,7 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
     page.goto(f"{page.url.split('#')[0]}#/ui")
     page.reload()
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
-        timeout=60_000
+        timeout=scaled(60_000)
     )
     page.evaluate("document.fonts.ready")
     panel = page.get_by_role(
@@ -919,7 +941,7 @@ def test_group_capture_clears_the_details_sheet(
     page.goto(f"{page.url.split('#')[0]}#/ui")
     page.reload()
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
-        timeout=60_000
+        timeout=scaled(60_000)
     )
     page.evaluate("document.fonts.ready")
     page.locator("html").evaluate(
@@ -932,7 +954,7 @@ def test_group_capture_clears_the_details_sheet(
         has=page.get_by_role("heading", name="Container cards", exact=True)
     )
     group.get_by_role("link", name="busy", exact=True).hover()
-    page.wait_for_timeout(1000)
+    page.wait_for_timeout(1000)  # timing-policy: Observe that hover does not open a dialog.
     expect(page.get_by_role("dialog")).to_have_count(0)
     panel.get_by_role("button", name="Open details sheet", exact=True).click()
     expect(page.get_by_role("dialog", name="Container sheet details", exact=True)).to_be_visible()

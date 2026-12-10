@@ -7,6 +7,18 @@ import vue from "@vitejs/plugin-vue"
 // `make web` builds straight into the Python package, which serves it.
 // That directory is gitignored: built assets are never committed.
 const outDir = path.resolve(import.meta.dirname, "../src/jailbee/web/static")
+function testTimeScale(): number {
+    const raw = process.env.JAILBEE_TEST_TIME_SCALE
+    if (!process.env.VITEST || raw === undefined) return 1
+    // Keep decimal syntax in sync with tests/load_env.py.
+    const decimal = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/
+    const scale = Number(raw)
+    if (decimal.test(raw.trim()) && scale >= 1 && scale <= 8) return scale
+    console.warn("JAILBEE_TEST_TIME_SCALE must be a number from 1 to 8; using 1")
+    return 1
+}
+
+const timeScale = testTimeScale()
 
 export default defineConfig({
     plugins: [vue(), {
@@ -32,6 +44,8 @@ export default defineConfig({
         }},
     },
     test: {
+        testTimeout: 5000 * timeScale,
+        hookTimeout: 10000 * timeScale,
         environment: "jsdom",
         include: ["src/**/*.test.ts"],
         setupFiles: ["src/test-setup.ts"],

@@ -24,6 +24,7 @@ from jailbee.remote_ssh.pty import (
     validated_term,
 )
 from jailbee.remote_ssh.session import WaypipeSession
+from tests.load_env import scaled
 
 
 class Reader:
@@ -420,7 +421,7 @@ def test_child_exit_does_not_wait_for_client_stdin_eof(spec, boundary):
     process.stdin = Reader(pending=True)
     child = pipe_child(status=-signal.SIGINT)
     boundary.create.return_value = child
-    asyncio.run(asyncio.wait_for(run_child(process, spec), 1))
+    asyncio.run(asyncio.wait_for(run_child(process, spec), scaled(1)))
     assert process.stdin.cancelled
     assert child.stdin.closed
     process.exit_with_signal.assert_called_once_with("INT")
@@ -570,7 +571,7 @@ def test_disconnect_during_redirect_setup_terminates_child(spec, boundary):
         await process.redirected.wait()
         process.disconnected.set()
         with pytest.raises(ConnectionError):
-            await asyncio.wait_for(task, 0.1)
+            await asyncio.wait_for(task, scaled(0.1))
 
     asyncio.run(scenario())
     boundary.killpg.assert_called_once_with(4321, signal.SIGHUP)
@@ -660,7 +661,7 @@ def test_pipe_disconnect_drains_blocked_output_before_reaping(spec, boundary):
         await writing.wait()
         process.disconnected.set()
         with pytest.raises(ConnectionError):
-            await asyncio.wait_for(task, 0.1)
+            await asyncio.wait_for(task, scaled(0.1))
         assert drained.is_set()
 
     asyncio.run(scenario())
@@ -788,7 +789,7 @@ def test_raw_pty_eof_terminates_and_reaps(spec, boundary, monkeypatch):
         task = asyncio.create_task(run_child(process, spec))
         await process.redirected.wait()
         try:
-            await asyncio.wait_for(reaped.wait(), 0.1)
+            await asyncio.wait_for(reaped.wait(), scaled(0.1))
             assert call(4321, signal.SIGHUP) in boundary.killpg.call_args_list
         finally:
             reaped.set()

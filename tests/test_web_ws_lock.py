@@ -25,6 +25,7 @@ from jailbee.orchestration.view import GrantView
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
+from tests.load_env import scaled
 from tests.web_fakes import (
     FakeClock,
     FakeSourceFactory,
@@ -57,9 +58,9 @@ class Reader:
             except Exception:  # the test client was torn down
                 return
 
-    def next(self, timeout: float = 5.0) -> Any:
+    def next(self, timeout: float | None = None) -> Any:
         try:
-            return self._items.get(timeout=timeout)
+            return self._items.get(timeout=scaled(5) if timeout is None else timeout)
         except queue.Empty:
             raise AssertionError("no message arrived in time") from None
 
@@ -210,6 +211,31 @@ def test_requests_on_a_locked_socket_get_no_answer(rig: Rig) -> None:
         assert reader.next_type() == "front_page"
         ws.send_text(json.dumps({"type": "get_card_settings", "v": PROTOCOL_VERSION}))
         assert reader.next_type() == "card_settings"
+
+
+def test_revoking_during_a_lock_check_closes_without_unlocking(rig: Rig, monkeypatch) -> None:
+    sessions = rig.client.app.state.web.sessions  # type: ignore[attr-defined]  # test controls the lookup boundary
+    looked_up = sessions.is_active
+    revoke_on_next_lookup = threading.Event()
+
+    def check(token):
+        active = looked_up(token)
+        if revoke_on_next_lookup.is_set():
+            revoke_on_next_lookup.clear()
+            sessions.revoke(token)
+        return active
+
+    monkeypatch.setattr(sessions, "is_active", check)
+    with rig.connect() as ws:
+        reader = open_socket(rig, ws)
+        assert reader.next_type() == "hello"
+        assert reader.next_type() == "front_page"
+        rig.lock()
+        assert reader.next_type() == "locked"
+        revoke_on_next_lookup.set()
+        closed = reader.next()
+        assert isinstance(closed, WebSocketDisconnect)
+        assert closed.code == 4001
 
 
 @pytest.mark.parametrize("locked", [False, True])
@@ -372,6 +398,54 @@ def test_the_outbox_itself_drops_everything_while_locked() -> None:
     assert types == ["unlocked", "locked", "unlocked", "unlocked"]
 
 
+def test_overlapping_session_observations_do_not_undo_a_newer_lock(mocker) -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from jailbee.web.routes import ws_routes
+
+    async def scenario() -> None:
+        read_started = asyncio.Event()
+        release = asyncio.Event()
+        next_started = asyncio.Event()
+        frames: list[str] = []
+        calls = 0
+
+        async def lookup(_query):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                read_started.set()
+                await release.wait()
+                return "active"
+            return "locked"
+
+        async def send_text(text: str) -> None:
+            frames.append(json.loads(text)["type"])
+
+        mocker.patch.object(ws_routes, "run_in_threadpool", side_effect=lookup)
+        ws = SimpleNamespace(send_text=send_text)
+        ctx = SimpleNamespace(deps=SimpleNamespace(auth_enabled=True))
+        outbox = ws_routes._Outbox(ws)
+        gate = ws_routes._SessionGate(ws, ctx, "test", outbox, mocker.Mock())
+
+        async def second():
+            next_started.set()
+            return await gate.state()
+
+        async with asyncio.timeout(scaled(5)), asyncio.TaskGroup() as group:
+            earlier = group.create_task(gate.state())
+            await read_started.wait()
+            later = group.create_task(second())
+            await next_started.wait()
+            release.set()
+        assert (earlier.result(), later.result()) == ("active", "locked")
+        assert frames == ["locked"]
+        assert outbox.locked
+
+    asyncio.run(scenario())
+
+
 ACTING_REQUESTS = {
     "close_agent_session": {
         "container": "alpha-orch",
@@ -442,7 +516,7 @@ def test_closing_or_editing_from_a_locked_or_revoked_socket_runs_nothing(
             time.sleep(0.3)
             while True:
                 try:
-                    item = reader.next(timeout=0.1)
+                    item = reader.next(timeout=scaled(0.1))
                 except AssertionError:
                     break
                 assert item["type"] not in {"action_started", "action_rejected"}, item

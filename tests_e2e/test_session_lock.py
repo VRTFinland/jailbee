@@ -215,7 +215,9 @@ def test_an_idle_dashboard_ends_on_the_lock_screen(
     page.clock.install()
     page.mouse.move(40, 40)
     page.mouse.move(60, 60)
-    page.wait_for_timeout(200)
+    page.wait_for_timeout(
+        200
+    )  # timing-policy: Drive installed fake browser clock before idle check.
     expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
 
     clock.offset = timedelta(seconds=301)

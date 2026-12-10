@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from textual.app import App
@@ -12,7 +13,8 @@ from textual.widgets import Button, Input, OptionList, SelectionList
 
 from jailbee.dashboard.tui import prompt_modals as pm
 from jailbee.prompt_channel import Prompt, WireContext, WireOption
-from tests.dashboard_pilot import burst, screen_text
+from tests.dashboard_pilot import burst, screen_text, settle_resize
+from tests.load_env import scaled
 
 
 class Host(App[None]):
@@ -22,6 +24,25 @@ class Host(App[None]):
 
     def ask(self, prompt: Prompt) -> None:
         self.push_screen(pm.modal_for(prompt), self.answers.append)
+
+
+def test_queued_layout_is_safe_after_a_question_closes():
+    host = Host()
+
+    async def scenario():
+        async with host.run_test() as pilot:
+            underlying = host.screen
+            modal = pm.modal_for(Prompt(1, "text", "Waiting?"))
+            await host.push_screen(modal)
+            await pilot.pause()
+            with patch.object(modal, "call_after_refresh") as deferred:
+                modal.on_resize()
+                callback, *args = deferred.call_args.args
+            await host.pop_screen()
+            assert host.screen is underlying
+            callback(*args)
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("kind", ["confirm", "choose_one", "choose_many", "text", "secret"])
@@ -161,11 +182,30 @@ def test_answer_key_burst_returns_once_without_popping_the_underlying_screen(
     async def script():
         async with host.run_test() as pilot:
             underlying = Screen()
-            host.push_screen(underlying)
-            await pilot.pause()
-            host.ask(prompt)
-            await pilot.pause()
+            await host.push_screen(underlying)
+            await host.push_screen(pm.modal_for(prompt), host.answers.append)
+            # Textual queues focus separately from mount. Wait for the answer
+            # control to receive focus and, for single choice, highlight a row.
+            focus_type = {
+                "confirm": OptionList,
+                "choose_one": OptionList,
+                "choose_many": SelectionList,
+                "text": Input,
+                "secret": Input,
+            }[prompt.kind]
+            async with asyncio.timeout(scaled(5)):
+                while True:
+                    focused = host.focused
+                    if isinstance(focused, focus_type) and (
+                        prompt.kind not in {"confirm", "choose_one"}
+                        or (isinstance(focused, OptionList) and focused.highlighted is not None)
+                    ):
+                        break
+                    await pilot.pause()
             burst(*keys)(host)
+            async with asyncio.timeout(scaled(5)):
+                while not host.answers or host.screen is not underlying:
+                    await pilot.pause()
             await pilot.pause()
             assert host.answers == [expected]
             assert host.screen is underlying
@@ -700,11 +740,10 @@ def test_question_layout_and_scroll_focus_follow_terminal_resize(kind):
                 if kind == "readonly"
                 else pm.modal_for(prompt, entry=entry)
             )
-            host.push_screen(screen)
-            await pilot.pause()
+            await host.push_screen(screen)
             for size in ((80, 20), (120, 60), (80, 20)):
                 await pilot.resize_terminal(*size)
-                await pilot.pause()
+                await settle_resize(pilot, host)
                 scroll = screen.query_one(".question-scroll")
                 answer = screen.query_one("OptionList, SelectionList, Input, #close")
                 if size == (80, 20):

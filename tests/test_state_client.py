@@ -22,6 +22,7 @@ from jailbee.state_service import server as server_module
 from jailbee.state_service.client import DISCONNECTED, StateClient
 from jailbee.state_service.protocol import PROTOCOL, Hello, Snapshot, encode
 from jailbee.state_service.server import LOCK_WAIT_SECONDS, StateServer
+from tests.load_env import scaled
 from tests.test_state_server import T0, FakeGatherer, reap_servers, track_server  # noqa: F401
 
 # Stands in for run_service's lifetime lock: a replacement server must not bind
@@ -48,7 +49,7 @@ class Spawner:
     def _socket_accepts_connections(self):
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
-                probe.settimeout(0.1)
+                probe.settimeout(scaled(0.1))
                 probe.connect(str(paths.socket_path()))
         except (FileNotFoundError, ConnectionRefusedError):
             return False
@@ -89,7 +90,7 @@ def _client(spawner, **kw):
 
 
 def _until(predicate, timeout=3.0):
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + scaled(timeout)
     while not predicate():
         assert time.monotonic() < deadline
         time.sleep(0.02)
@@ -114,7 +115,7 @@ def test_spawner_start_waits_until_the_socket_listens(runtime_dir, monkeypatch):
 
     def observed_until(predicate, timeout=3.0):
         def observed_predicate():
-            assert listen_entered.wait(3), "the server never reached listen"
+            assert listen_entered.wait(scaled(3)), "the server never reached listen"
             result = predicate()
             readiness_results.append(result)
             readiness_checked.set()
@@ -135,7 +136,7 @@ def test_spawner_start_waits_until_the_socket_listens(runtime_dir, monkeypatch):
     startup = threading.Thread(target=start)
     startup.start()
     try:
-        assert readiness_checked.wait(3), "startup never checked socket readiness"
+        assert readiness_checked.wait(scaled(3)), "startup never checked socket readiness"
         assert readiness_results and not readiness_results[0], (
             "startup accepted a bound but non-listening socket"
         )
@@ -146,7 +147,7 @@ def test_spawner_start_waits_until_the_socket_listens(runtime_dir, monkeypatch):
     assert not startup.is_alive(), "startup outlived the test"
     assert not startup_errors, f"startup failed: {startup_errors!r}"
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
-        probe.settimeout(1)
+        probe.settimeout(scaled(1))
         probe.connect(str(path))
 
 
@@ -154,7 +155,7 @@ def test_the_first_client_spawns_the_server(runtime_dir):
     spawner = Spawner()
     client = _client(spawner)
     try:
-        snap = client.wait_first_snapshot(3)
+        snap = client.wait_first_snapshot(scaled(3))
         assert snap.seq >= 1
         assert len(spawner.servers) == 1
         assert client.status() is None
@@ -210,15 +211,15 @@ def test_delayed_first_hello_does_not_spawn_a_replacement(runtime_dir, monkeypat
     spawner = Spawner(ObservedGatherer)
     client = _client(spawner)
     try:
-        assert hello_entered.wait(3), "the client never connected before Hello"
+        assert hello_entered.wait(scaled(3)), "the client never connected before Hello"
         assert len(spawner.servers) == 1
         assert not spawner.servers[0]._clients
         # Exceed the old 0.5-second grace without advancing the client's clock.
         server_time[0] = 1.0
-        assert idle_checked.wait(3), "the server never evaluated the advanced clock"
+        assert idle_checked.wait(scaled(3)), "the server never evaluated the advanced clock"
         assert not spawner.servers[0]._clients
         release_hello.set()
-        snap = client.wait_first_snapshot(3)
+        snap = client.wait_first_snapshot(scaled(3))
         assert snap.seq >= 1
         assert len(spawner.servers) == 1
         assert client.status() is None
@@ -231,8 +232,8 @@ def test_two_clients_share_one_server(runtime_dir):
     spawner = Spawner()
     a, b = _client(spawner), _client(spawner)
     try:
-        a.wait_first_snapshot(3)
-        b.wait_first_snapshot(3)
+        a.wait_first_snapshot(scaled(3))
+        b.wait_first_snapshot(scaled(3))
         assert len(spawner.servers) == 1
     finally:
         a.close()
@@ -244,7 +245,7 @@ def test_racing_clients_spawn_once(runtime_dir):
     clients = [_client(spawner) for _ in range(4)]
     try:
         for c in clients:
-            c.wait_first_snapshot(3)
+            c.wait_first_snapshot(scaled(3))
         assert len(spawner.servers) == 1
     finally:
         for c in clients:
@@ -256,7 +257,7 @@ def test_on_update_fires_for_snapshots(runtime_dir):
     seen = threading.Event()
     client = _client(spawner, on_update=seen.set)
     try:
-        assert seen.wait(3)
+        assert seen.wait(scaled(3))
     finally:
         client.close()
 
@@ -265,7 +266,7 @@ def test_no_server_is_unavailable_with_the_log_path(runtime_dir):
     client = _client(Spawner(), spawn=lambda: None, connect_timeout=0.2)
     try:
         with pytest.raises(StateServiceUnavailable, match=r"state-service\.log"):
-            client.wait_first_snapshot(0.5)
+            client.wait_first_snapshot(scaled(0.5))
     finally:
         client.close()
 
@@ -274,7 +275,7 @@ def test_a_gather_error_becomes_the_status_and_keeps_the_snapshot(runtime_dir):
     spawner = Spawner(lambda: FakeGatherer(fail_on=2))
     client = _client(spawner)
     try:
-        first = client.wait_first_snapshot(3)
+        first = client.wait_first_snapshot(scaled(3))
         client.refresh()
         _until(lambda: client.status() == "refresh failed: boom")
         assert client.latest().seq >= first.seq
@@ -305,9 +306,9 @@ def test_client_survives_a_server_killed_with_a_stale_socket_left_behind(runtime
 
     client = _client(spawner, spawn=spawn)
     try:
-        first = client.wait_first_snapshot(3)
+        first = client.wait_first_snapshot(scaled(3))
         spawner.servers[0]._stopping = True  # the server is gone...
-        spawner.threads[0].join(timeout=3)
+        spawner.threads[0].join(timeout=scaled(3))
         assert not spawner.threads[0].is_alive()
         # ...and, as after a SIGKILL, its socket file is still there, unanswered.
         stale = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -343,7 +344,7 @@ def test_legacy_without_action_host_is_replaced(runtime_dir, monkeypatch):
     client = _client(Spawner(version="v1"))
     try:
         client.wait_first_snapshot(5)
-        old.threads[0].join(3)
+        old.threads[0].join(scaled(3))
         assert not old.threads[0].is_alive()
     finally:
         client.close()
@@ -374,7 +375,7 @@ def test_unknown_old_service_can_be_replaced_only_by_explicit_choice(runtime_dir
     client = _client(Spawner(version="v1"))
     try:
         client.wait_first_snapshot(5)
-        old.threads[0].join(3)
+        old.threads[0].join(scaled(3))
         assert not old.threads[0].is_alive()
     finally:
         client.close()
@@ -394,7 +395,7 @@ def test_cancelled_replacement_prompt_closes_client(runtime_dir, monkeypatch):
     monkeypatch.setattr(prompting, "choose_one", cancel)
     client = _client(Spawner(version="v1"))
     with pytest.raises(prompting.Cancelled):
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
     assert not client._thread.is_alive()
     assert old.threads[0].is_alive()
 
@@ -416,7 +417,7 @@ def test_close_unblocks_startup_waiting_for_unknown_service(runtime_dir, monkeyp
     waiter.start()
     _until(lambda: (client.status() or "").startswith("waiting for older state service"))
     client.close()
-    waiter.join(2)
+    waiter.join(scaled(2))
     assert not waiter.is_alive()
     assert errors
     assert old.threads[0].is_alive()
@@ -445,15 +446,15 @@ def test_running_old_service_drains_past_startup_timeouts(runtime_dir, tmp_path,
     old = Spawner(version="v0", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]))
     old.start()
     original = _client(old, dashboard_id="one")
-    original.wait_first_snapshot(3)
+    original.wait_first_snapshot(scaled(3))
     original.run_action(
         RunAction(1, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
     )
-    assert started.wait(2)
+    assert started.wait(scaled(2))
     new = Spawner(version="v1")
     client = _client(new, connect_timeout=0.2)
     result = []
-    waiter = threading.Thread(target=lambda: result.append(client.wait_first_snapshot(0.3)))
+    waiter = threading.Thread(target=lambda: result.append(client.wait_first_snapshot(scaled(0.3))))
     waiter.start()
     try:
         _until(lambda: old.servers[0]._draining)
@@ -465,13 +466,13 @@ def test_running_old_service_drains_past_startup_timeouts(runtime_dir, tmp_path,
         assert waiter.is_alive()
         original.close()
         finish.set()
-        waiter.join(4)
+        waiter.join(scaled(4))
         assert result
     finally:
         finish.set()
         client.close()
         original.close()
-        waiter.join(2)
+        waiter.join(scaled(2))
 
 
 def test_replacement_prompt_runs_on_waiting_thread_and_can_interrupt(
@@ -500,11 +501,11 @@ def test_replacement_prompt_runs_on_waiting_thread_and_can_interrupt(
     old = Spawner(version="v0", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]))
     old.start()
     original = _client(old, dashboard_id="one")
-    original.wait_first_snapshot(3)
+    original.wait_first_snapshot(scaled(3))
     original.run_action(
         RunAction(1, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
     )
-    assert started.wait(2)
+    assert started.wait(scaled(2))
     caller = threading.get_ident()
     questions = []
     monkeypatch.setattr(prompting, "is_interactive", lambda: True)
@@ -553,22 +554,22 @@ def test_action_started_after_idle_query_is_drained(runtime_dir, tmp_path, monke
     old = Spawner(version="v0", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]))
     old.start()
     original = _client(old, dashboard_id="one")
-    original.wait_first_snapshot(3)
+    original.wait_first_snapshot(scaled(3))
 
     def delayed_encode(message):
         if isinstance(message, Drain):
             drain_ready.set()
-            assert send_drain.wait(3)
+            assert send_drain.wait(scaled(3))
         return real_encode(message)
 
     monkeypatch.setattr(client_module, "encode", delayed_encode)
     client = _client(Spawner(version="v1"), connect_timeout=1)
     try:
-        assert drain_ready.wait(3)
+        assert drain_ready.wait(scaled(3))
         original.run_action(
             RunAction(1, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
         )
-        assert started.wait(2)
+        assert started.wait(scaled(2))
         send_drain.set()
         _until(lambda: old.servers[0]._draining)
         assert old.threads[0].is_alive()
@@ -607,11 +608,11 @@ def test_prompt_channel_offers_wait_by_default(runtime_dir, tmp_path, monkeypatc
     old = Spawner(version="v0", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]))
     old.start()
     original = _client(old, dashboard_id="one")
-    original.wait_first_snapshot(3)
+    original.wait_first_snapshot(scaled(3))
     original.run_action(
         RunAction(1, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
     )
-    assert started.wait(2)
+    assert started.wait(scaled(2))
     command, ui = socket.socketpair()
     monkeypatch.setenv("JAILBEE_PROMPT_FD", str(command.fileno()))
     prompting.adopt_channel()
@@ -646,7 +647,7 @@ def test_client_replaces_a_server_of_another_version(runtime_dir):
     try:
         client.wait_first_snapshot(5)
         assert len(new.servers) == 1
-        old.threads[0].join(timeout=3)
+        old.threads[0].join(timeout=scaled(3))
         assert not old.threads[0].is_alive()
     finally:
         client.close()
@@ -708,7 +709,7 @@ def test_a_newer_protocol_client_replaces_an_older_protocol_server(runtime_dir, 
     client = _client(new)
     try:
         client.wait_first_snapshot(5)
-        old.threads[0].join(timeout=3)
+        old.threads[0].join(timeout=scaled(3))
         assert not old.threads[0].is_alive()
     finally:
         client.close()
@@ -721,7 +722,7 @@ def test_client_replaces_an_older_server_even_with_parseable_versions(runtime_di
     client = _client(new)
     try:
         client.wait_first_snapshot(5)
-        old.threads[0].join(timeout=3)
+        old.threads[0].join(timeout=scaled(3))
         assert not old.threads[0].is_alive()
     finally:
         client.close()
@@ -731,7 +732,7 @@ def test_set_active_reaches_the_server_and_survives_a_reconnect(runtime_dir):
     spawner = Spawner()
     client = _client(spawner)
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         client.set_active(False)
         _until(lambda: not any(c.active for c in spawner.servers[0]._clients))
         spawner.servers[0]._stopping = True
@@ -777,7 +778,7 @@ def test_the_cwd_root_is_sent_in_hello(runtime_dir):
     spawner = Spawner()
     client = _client(spawner, cwd_root=Path("/repos/a"))
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         assert [c.cwd_root for c in spawner.servers[0]._clients] == [Path("/repos/a")]
     finally:
         client.close()
@@ -795,12 +796,12 @@ def test_close_during_a_connection_attempt_leaves_no_connected_client(runtime_di
     client = _client(spawner, spawn=slow_spawn)
     closer = threading.Thread(target=client.close)
     try:
-        assert entered.wait(3)
+        assert entered.wait(scaled(3))
         closer.start()
         _until(client._closed.is_set)
         release.set()
         closer.join(timeout=5)
-        client._thread.join(timeout=3)
+        client._thread.join(timeout=scaled(3))
         assert not client._thread.is_alive()
         _until(lambda: not spawner.servers[0]._clients)
     finally:
@@ -818,7 +819,7 @@ def test_a_failing_on_update_does_not_stop_the_reader(runtime_dir):
 
     client = _client(Spawner(), on_update=on_update)
     try:
-        first = client.wait_first_snapshot(3)
+        first = client.wait_first_snapshot(scaled(3))
         client.refresh()
         _until(lambda: client.latest().seq > first.seq)
         assert client._thread.is_alive()
@@ -860,7 +861,7 @@ def test_a_set_active_between_reading_and_replaying_the_flag_is_not_overwritten(
     client.set_active(False)
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         assert fired.is_set()
         client.refresh()
         gatherer = spawner.servers[0]._gatherer
@@ -901,7 +902,7 @@ def test_a_server_that_handshakes_then_drops_us_is_retried_with_backoff(runtime_
         with contextlib.suppress(OSError):
             listener.shutdown(socket.SHUT_RDWR)  # wakes the blocked accept
         listener.close()
-        thread.join(timeout=2)
+        thread.join(timeout=scaled(2))
 
 
 def test_spawn_server_logs_to_the_state_dir_and_detaches(tmp_path, monkeypatch):

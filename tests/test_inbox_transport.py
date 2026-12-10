@@ -16,6 +16,7 @@ from jailbee.inbox.transport import (
     call_send,
 )
 from jailbee.orchestration import wire
+from tests.load_env import scaled
 
 
 class FakeServer:
@@ -114,7 +115,7 @@ def test_version_error_is_unreachable(path):
 
 def test_missing_socket(path):
     with Client(path) as c, pytest.raises(BrokerUnreachable) as ei:
-        c.call("list", {}, timeout=1)
+        c.call("list", {}, timeout=scaled(1))
     assert str(ei.value) == transport.UNREACHABLE_MESSAGE
 
 
@@ -124,7 +125,7 @@ def test_refused_stale_socket(path):
     s.close()  # file remains, nobody listening
     assert path.exists()
     with Client(path) as c, pytest.raises(BrokerUnreachable):
-        c.call("list", {}, timeout=1)
+        c.call("list", {}, timeout=scaled(1))
 
 
 def test_client_timeout(path):
@@ -137,7 +138,9 @@ def test_client_timeout(path):
     srv = serve(path, slow)
     try:
         with Client(path) as c, pytest.raises(TimeoutError):
-            c.call("next", {}, timeout=0.2)
+            c.call(  # timing-policy: timeout behavior or simulated clock under test
+                "next", {}, timeout=0.2
+            )
     finally:
         release.set()
         srv.close()
@@ -179,8 +182,8 @@ def test_call_next_deadline_returns_timeout(path):
         now[0] += s
 
     try:
-        result = call_next(
-            lambda: Client(path, connect_timeout=1),
+        result = call_next(  # timing-policy: Exact retry budget on the injected logical clock.
+            lambda: Client(path, connect_timeout=scaled(1)),
             {},
             timeout=3.0,
             clock=lambda: now[0],
@@ -534,7 +537,7 @@ def test_call_send_connect_failure_not_resent(path):
         return Client(path)
 
     with pytest.raises(BrokerUnreachable):
-        call_send(factory, {}, timeout=1)
+        call_send(factory, {}, timeout=scaled(1))
     assert len(made) == 1
 
 
@@ -713,7 +716,9 @@ def test_call_send_timeout_propagates(path):
     srv = serve(path, slow)
     try:
         with pytest.raises(TimeoutError):
-            call_send(lambda: Client(path), {"id": "x"}, timeout=0.2)
+            call_send(  # timing-policy: timeout behavior or simulated clock under test
+                lambda: Client(path), {"id": "x"}, timeout=0.2
+            )
         assert len(srv.requests) == 1
     finally:
         release.set()
@@ -738,7 +743,9 @@ def test_first_connect_retry_window_is_capped_by_wait_deadline(path):
         return Client(path, retry_for=10.0, clock=lambda: now[0], sleep=sleep)
 
     with pytest.raises(BrokerUnreachable):
-        call_next(factory, {}, timeout=2.0, clock=lambda: now[0], sleep=sleep)
+        call_next(  # timing-policy: timeout behavior or simulated clock under test
+            factory, {}, timeout=2.0, clock=lambda: now[0], sleep=sleep
+        )
     assert now[0] <= 2.0
 
 
@@ -765,7 +772,9 @@ def test_reconnect_retry_window_is_capped_by_wait_deadline(path):
         return Client(path, connect_timeout=1, retry_for=10.0, clock=lambda: now[0], sleep=sleep)
 
     try:
-        result = call_next(factory, {}, timeout=3.0, clock=lambda: now[0], sleep=sleep)
+        result = call_next(  # timing-policy: timeout behavior or simulated clock under test
+            factory, {}, timeout=3.0, clock=lambda: now[0], sleep=sleep
+        )
     finally:
         srv.close()
     assert result == {"kind": "timeout"}
@@ -781,7 +790,9 @@ def test_send_first_connect_retry_window_is_capped_by_its_deadline(path):
         return Client(path, retry_for=10.0, clock=lambda: now[0], sleep=sleep)
 
     with pytest.raises(BrokerUnreachable):
-        call_send(factory, {"id": "x"}, timeout=2.0, clock=lambda: now[0])
+        call_send(  # timing-policy: timeout behavior or simulated clock under test
+            factory, {"id": "x"}, timeout=2.0, clock=lambda: now[0]
+        )
     assert now[0] <= 2.0
 
 
@@ -809,7 +820,9 @@ def test_send_resend_retry_window_is_capped_by_the_remaining_deadline(path):
 
     try:
         with pytest.raises(BrokerUnreachable):
-            call_send(factory, {"id": "x"}, timeout=3.0, clock=lambda: now[0])
+            call_send(  # timing-policy: timeout behavior or simulated clock under test
+                factory, {"id": "x"}, timeout=3.0, clock=lambda: now[0]
+            )
     finally:
         srv.close()
     assert now[0] <= 3.0

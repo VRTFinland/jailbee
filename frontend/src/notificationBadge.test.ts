@@ -4,6 +4,23 @@ import {createNotificationBadge} from "./notificationBadge"
 
 afterEach(() => document.head.querySelectorAll('link[rel="icon"]').forEach(link => link.remove()))
 
+it("keeps the identical badge URL usable while Chrome finishes reading it", () => {
+    const create = vi.fn((_blob: Blob) => "blob:dot")
+    const revoke = vi.fn()
+    Object.defineProperty(URL, "createObjectURL", {value: create, configurable: true})
+    Object.defineProperty(URL, "revokeObjectURL", {value: revoke, configurable: true})
+    const badge = createNotificationBadge()
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!
+    badge.update(2)
+    expect(icon.href).toBe("blob:dot")
+    badge.update(0)
+    expect(icon.getAttribute("href")).toBe("/icon-192.png")
+    expect(revoke).not.toHaveBeenCalled()
+    badge.update(1)
+    expect(icon.href).toBe("blob:dot")
+    expect(create).toHaveBeenCalledTimes(1)
+})
+
 it("draws the dot on the page's own favicon image, not on other artwork", async () => {
     const link = document.createElement("link")
     link.rel = "icon"

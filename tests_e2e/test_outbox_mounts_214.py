@@ -12,6 +12,7 @@ from playwright.sync_api import Page, expect
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteMountRoot, RemoteWebConfig
 from jailbee.outbox.sent import SentRow
 from jailbee.state_service.protocol import ActionEntry
+from tests.load_env import scaled
 from tests.web_fakes import snapshot, wait_until
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
@@ -184,7 +185,7 @@ def test_outbox_publish_confirms_in_footer_and_renders_sent(
     )
     server.push(initial)
     expect(dialog).to_contain_text(
-        "Published https://github.com/example/repo/pull/42", timeout=10000
+        "Published https://github.com/example/repo/pull/42", timeout=scaled(10000)
     )
     row = dialog.locator('[data-published="true"]')
     expect(dialog.get_by_role("tab", name="Sent (1)")).to_have_attribute("aria-selected", "true")

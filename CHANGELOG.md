@@ -20,7 +20,7 @@ before editing `## Unreleased`.
   files with buttons, arrow keys or a swipe on an image. Container breadcrumb
   menus group orchestrators and children, and breadcrumb icons leave more room
   for the container name on phones.
-
+- `make test-loaded` runs suites under local CPU contention; `make web-e2e-gallery` runs gallery comparisons in bounded serial batches ([#245](https://github.com/VRTFinland/jailbee/issues/245)).
 - The web session strip shows account quota, cache idle minutes and agent activity
   in place of the title-bar status pill. The session breadcrumb can start and
   open another session, desktop command questions can maximize, and two-space

@@ -605,7 +605,7 @@ def test_two_orchestrators_sharing_one_cache_both_get_cpu(tmp_path, probes):
     a = _orch_context(tmp_path, "orch-a", "kid-a")
     b = _orch_context(tmp_path, "orch-b", "kid-b")
     seen = []
-    for round_no in range(4):
+    for round_no in range(4):  # timing-policy: each iteration submits a distinct sample
         for ctx, kid in ((a, "kid-a"), (b, "kid-b")):
             node = dataclasses.replace(ctx.nodes[kid], cpu_usage_ns=round_no * 10_000_000_000)
             ctx.nodes[kid] = node

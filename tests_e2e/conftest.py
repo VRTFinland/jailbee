@@ -29,12 +29,16 @@ from sqlalchemy.engine import Engine
 
 from jailbee.db import get_engine
 from jailbee.web import assets
+from tests.load_env import scaled
 from tests.web_fakes import snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer, stop_and_dispose
 
-expect.set_options(timeout=10_000)
+
+@pytest.fixture(scope="session", autouse=True)
+def scaled_expect_timeout() -> None:
+    expect.set_options(timeout=scaled(10) * 1000)
 
 
 def _static_dir() -> Path:
@@ -61,17 +65,16 @@ def _engine_in(state_home: Path) -> Engine:
             os.environ["XDG_STATE_HOME"] = previous
 
 
-def pytest_configure(config: pytest.Config) -> None:
-    config.addinivalue_line(
-        "markers", "snapshots: gallery pixel comparisons; only `make web-e2e-full` runs them"
-    )
-
-
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
         "--gallery-groups",
         default=None,
         help="Comma-separated gallery group titles or slugs; overlays selects portal captures.",
+    )
+    parser.addoption(
+        "--list-gallery-groups",
+        action="store_true",
+        help="Print gallery group slugs without capturing snapshots.",
     )
     parser.addoption(
         "--update-gallery-snapshots",
@@ -160,12 +163,16 @@ def collector_guard() -> Iterator[Callable[[BrowserErrors | None], None]]:
         def new_context(browser: Browser, **kwargs: Any) -> BrowserContext:
             errors = collector()
             made = original_context(browser, **kwargs)
+            made.set_default_timeout(scaled(30) * 1000)
+            made.set_default_navigation_timeout(scaled(30) * 1000)
             watch(made, errors)
             return made
 
         def new_page(browser: Browser, **kwargs: Any) -> Page:
             errors = collector()
             page = original_page(browser, **kwargs)
+            page.context.set_default_timeout(scaled(30) * 1000)
+            page.context.set_default_navigation_timeout(scaled(30) * 1000)
             watch(page.context, errors)
             return page
 

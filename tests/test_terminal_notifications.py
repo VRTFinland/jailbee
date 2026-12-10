@@ -8,6 +8,7 @@ import pytest
 from jailbee.dashboard.desktop_notifications import TerminalNotifier
 from jailbee.global_config import TerminalNotificationConfig
 from jailbee.state_service.protocol import UserNotification
+from tests.load_env import scaled
 
 
 def test_forced_osc9_sanitizes_untrusted_terminal_controls():
@@ -189,13 +190,12 @@ def test_dbus_action_focuses_terminal_and_resolution_reaps_waiter(monkeypatch, m
     mocker.patch("jailbee.dashboard.notify_send.subprocess.run", side_effect=run)
     adapter = NotifySend()
     adapter.show("k", "Title", "<b>literal</b>")
-    import threading
     import time
 
-    deadline = time.monotonic() + 2
+    deadline = time.monotonic() + scaled(2)
     while not any(argv[:1] == ["wmctrl"] for argv in calls) and time.monotonic() < deadline:
         adapter.poll()
-        threading.Event().wait(0.001)
+        time.sleep(0.001)
     adapter.resolve("k")
     adapter.close()
     os.close(write_fd)
@@ -390,7 +390,6 @@ def test_display_without_bus_uses_osc(monkeypatch):
 def test_old_notify_send_falls_back_to_informational_delivery(monkeypatch, mocker):
     import os
     import subprocess
-    import threading
     import time
 
     from jailbee.dashboard.notify_send import NotifySend
@@ -412,10 +411,10 @@ def test_old_notify_send_falls_back_to_informational_delivery(monkeypatch, mocke
     mocker.patch("jailbee.dashboard.notify_send.subprocess.run", side_effect=run)
     adapter = NotifySend()
     adapter.show("k", "Title", "Body")
-    deadline = time.monotonic() + 1
+    deadline = time.monotonic() + scaled(1)
     while not any(argv[0] == "notify-send" for argv in calls) and time.monotonic() < deadline:
         adapter.poll()
-        threading.Event().wait(0.001)
+        time.sleep(0.001)
     adapter.close()
     os.close(write_fd)
     assert ["notify-send", "--app-name=JailBee", "--print-id", "--", "Title", "Body"] in calls
@@ -575,7 +574,7 @@ def test_body_is_escaped_only_for_a_server_that_renders_markup(mocker, capabilit
     mocker.patch("jailbee.dashboard.notify_send.subprocess.run", side_effect=run)
     adapter = NotifySend()
     adapter.show("k", "Title <x>", BODY)
-    deadline = time.monotonic() + 2
+    deadline = time.monotonic() + scaled(2)
     sent: list[list[str]] = []
     while not sent and time.monotonic() < deadline:
         adapter.poll()

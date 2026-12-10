@@ -14,6 +14,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
+from tests.load_env import scaled
+
 
 def helper():
     return importlib.import_module("jailbee.provision.litellm.xai_login")
@@ -32,7 +34,7 @@ def test_manual_code_is_bound_to_this_session_and_server_closed():
     read, write = os.pipe()
     os.write(write, b"bare-code\n")
     try:
-        result = helper().wait_for_callback(s, read, timeout=0.1)
+        result = helper().wait_for_callback(s, read, timeout=scaled(0.1))
         assert result == {"code": "bare-code", "state": "session-state"}
         assert s.fileno() == -1
     finally:
@@ -48,7 +50,7 @@ def test_invalid_callback_url_never_becomes_a_code(query):
     os.write(write, f"http://127.0.0.1:{s.server_port}/callback?{query}\n".encode())
     try:
         with pytest.raises(helper().LoginError):
-            helper().wait_for_callback(s, read, timeout=0.1)
+            helper().wait_for_callback(s, read, timeout=scaled(0.1))
         assert s.fileno() == -1
     finally:
         os.close(read)
@@ -63,7 +65,7 @@ def test_callback_beats_eof_and_preserves_state():
     read, write = os.pipe()
     os.close(write)
     try:
-        assert helper().wait_for_callback(s, read, timeout=0.2) == {
+        assert helper().wait_for_callback(s, read, timeout=scaled(0.2)) == {
             "code": "c",
             "state": "session-state",
         }
@@ -81,7 +83,7 @@ def test_partial_http_cannot_extend_timeout_and_terminal_is_restored():
     client.sendall(b"GET /callback")
     try:
         with pytest.raises(helper().LoginError, match="Timed out"):
-            helper().wait_for_callback(s, slave, timeout=0.02)
+            helper().wait_for_callback(s, slave, timeout=scaled(0.02))
         assert termios.tcgetattr(slave) == original
         assert s.fileno() == -1
     finally:
@@ -97,7 +99,7 @@ def test_eof_without_callback_cancels():
     os.close(write)
     try:
         with pytest.raises(helper().LoginError, match="cancelled"):
-            helper().wait_for_callback(s, read, timeout=0.1)
+            helper().wait_for_callback(s, read, timeout=scaled(0.1))
         assert s.fileno() == -1
     finally:
         os.close(read)
@@ -155,7 +157,7 @@ def test_waiter_supports_high_numbered_descriptors(nofile_above_1100):
     high = fcntl.fcntl(read, fcntl.F_DUPFD, 1100)
     os.write(write, b"high-code\n")
     try:
-        assert helper().wait_for_callback(s, high, timeout=0.1)["code"] == "high-code"
+        assert helper().wait_for_callback(s, high, timeout=scaled(0.1))["code"] == "high-code"
     finally:
         os.close(high)
         os.close(read)
@@ -197,7 +199,7 @@ def test_valid_pasted_callback_url():
         f"http://127.0.0.1:{s.server_port}/callback?code=url-code&state=session-state\n".encode(),
     )
     try:
-        assert helper().wait_for_callback(s, read, timeout=0.1)["code"] == "url-code"
+        assert helper().wait_for_callback(s, read, timeout=scaled(0.1))["code"] == "url-code"
     finally:
         os.close(read)
         os.close(write)
@@ -218,10 +220,10 @@ def test_oversize_paste_rejected():
     worker.start()
     try:
         with pytest.raises(helper().LoginError, match="too long"):
-            helper().wait_for_callback(s, read, timeout=1)
+            helper().wait_for_callback(s, read, timeout=scaled(1))
     finally:
         os.close(read)
-        worker.join(1)
+        worker.join(scaled(1))
         os.close(write)
         s.server_close()
 
@@ -244,9 +246,9 @@ def test_fragmented_callback_survives_a_reset_connection():
     worker = threading.Thread(target=feed)
     worker.start()
     try:
-        assert helper().wait_for_callback(s, read, timeout=1)["code"] == "fragmented"
+        assert helper().wait_for_callback(s, read, timeout=scaled(1))["code"] == "fragmented"
     finally:
-        worker.join(1)
+        worker.join(scaled(1))
         os.close(read)
         os.close(write)
         s.server_close()
@@ -262,7 +264,7 @@ def test_denied_callback_fails_immediately_without_error_description():
     )
     try:
         with pytest.raises(helper().LoginError, match="authorization failed") as error:
-            helper().wait_for_callback(s, read, timeout=0.1)
+            helper().wait_for_callback(s, read, timeout=scaled(0.1))
         assert "SECRET" not in str(error.value)
     finally:
         client.close()

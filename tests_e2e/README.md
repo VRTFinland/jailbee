@@ -48,6 +48,35 @@ takes tests still queued on a busy one. Under the default `--dist load`, the
 last long gallery cases once queued on one worker, which then ran for 55
 minutes after the others had finished.
 
+## Load
+
+`python -m tests.load_env --kind e2e` shows the timing scale and worker limit
+(`pytest` and `vitest` are the other kinds). The scale uses CPU pressure and
+widens deadlines, not polling intervals or assertion tolerances. Override it
+with `JAILBEE_TEST_TIME_SCALE=1` through `8`. Override the automatic worker
+count with `JAILBEE_TEST_WORKERS=N`; `E2E_ARGS='-n 2'` still takes precedence
+for e2e. Automatic pools use the smaller of the CPU quota/affinity and
+memory headroom after reclaimable file cache is excluded. Without a usable
+cgroup memory limit, the resolver uses Linux `MemAvailable` or macOS physical
+memory. Fractional CPU quotas round down, with a minimum of one worker. CPU
+pressure changes deadlines, not worker counts. Plain pytest stays serial and
+plain `npm test` does not auto-scale.
+
+```bash
+make test-loaded                         # default: Python suite
+make test-loaded LOADED_SUITE=web-test   # browser unit tests
+make test-loaded LOADED_CPUS=4 LOADED_SUITE='make web-e2e E2E_ARGS="-n 2"'
+make web-e2e-gallery                     # all gallery images, in serial batches
+make web-e2e-gallery GALLERY_GROUPS=buttons,overlays
+```
+
+`make test-loaded` runs the suite without terminal input. Run the full
+gallery target in the background: it can exceed a 600-second
+foreground tool call. It prints a timestamped log path under `E2E_OUTPUT`.
+Pass `UPDATE=1` only to regenerate intentional changes; review the PNG diff.
+Do not add retries or relax assertions, pixel tolerances, or geometry checks
+for load failures. Wait for the observable condition instead.
+
 ## Gallery screenshot references
 
 `test_gallery_snapshots.py` compares every group of the labelled gallery

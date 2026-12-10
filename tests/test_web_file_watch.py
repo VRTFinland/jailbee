@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from jailbee.web.file_watch import FileWatch, InotifyWatch, PollingWatch, watch_file
+from tests.load_env import scaled
 from tests.web_fakes import wait_until
 
 
@@ -54,7 +55,7 @@ def test_an_append_is_reported_and_close_stops_it(
     with path.open("a") as f:
         f.write("three\n")
     watch.close()  # idempotent
-    threading.Event().wait(0.1)
+    threading.Event().wait(scaled(0.1))
     assert changes.count == seen
 
 

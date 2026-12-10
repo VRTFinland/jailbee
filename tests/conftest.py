@@ -19,7 +19,7 @@ from sqlalchemy.engine import Engine
 from sqlmodel import Session, create_engine
 
 from jailbee.config import Config, resolve_agents_raw
-from jailbee.db import _ENGINES, _ensure_schema
+from jailbee.db import _ENGINE_LOCK, _ENGINES, _ensure_schema
 
 
 def make_config(
@@ -707,11 +707,12 @@ def _isolate_state_dir(_test_isolation_dir, monkeypatch):
     iso.mkdir()
     monkeypatch.setenv("XDG_STATE_HOME", str(iso))
     yield
-    # A copy: a background thread a test leaves behind may still open an
-    # engine while this teardown runs.
-    for engine in list(_ENGINES.values()):
+    # Snapshot and drain the cache under the same lock used by get_engine.
+    with _ENGINE_LOCK:
+        engines = tuple(_ENGINES.values())
+        _ENGINES.clear()
+    for engine in engines:
         engine.dispose()
-    _ENGINES.clear()
 
 
 @pytest.fixture(autouse=True)

@@ -29,7 +29,8 @@ def pytest_command(target: str, *variables: str) -> list[str]:
     ).stdout.replace("\\\n", " ")
     runs = [line for line in recipe.splitlines() if "pytest tests_e2e" in line]
     assert len(runs) == 1, recipe
-    return shlex.split(runs[0])
+    invocation = runs[0].split("uv run --group e2e pytest ", 1)[1]
+    return ["pytest", *shlex.split(invocation)]
 
 
 def marker_option(argv: list[str]) -> str | None:
@@ -99,7 +100,7 @@ def test_only_the_gallery_module_is_in_the_snapshot_tier():
 
 def test_the_snapshot_marker_is_registered():
     markers = subprocess.run(
-        [sys.executable, "-m", "pytest", "tests_e2e", "--markers", "-p", "no:cacheprovider"],
+        [sys.executable, "-m", "pytest", "-rfE", "--markers", "-p", "no:cacheprovider"],
         cwd=ROOT,
         capture_output=True,
         text=True,

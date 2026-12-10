@@ -7,6 +7,7 @@ import pytest
 
 from jailbee import agent_input
 from jailbee.accounts.adapters.base import get_adapter
+from tests.load_env import scaled
 
 
 @pytest.fixture
@@ -124,7 +125,7 @@ def test_concurrent_sends_do_not_interleave(setup_session):
         first = pool.submit(agent_input.send, Mock(), incus, "box", "old", "one")
         assert entered.wait(5)
         second = pool.submit(agent_input.send, Mock(), incus, "box", "old", "two")
-        second_pasted.wait(0.5)
+        second_pasted.wait(scaled(0.5))
         release.set()
         assert first.result().code == second.result().code == "delivered"
     assert operations == ["paste", "enter", "paste", "enter"]

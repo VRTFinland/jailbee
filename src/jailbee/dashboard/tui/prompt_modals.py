@@ -70,12 +70,15 @@ def _row_text(option: WireOption) -> Text:
 
 
 def _update_question_layout(screen: ModalScreen[Any]) -> None:
+    # A queued refresh can run after a disconnected command closes its modal.
+    if not screen.is_attached or not screen.is_current:
+        return
     dialog = screen.query_one(".dialog")
+    scroll = screen.query_one(".question-scroll", VerticalScroll)
     width = dialog.content_size.width
     for widget in screen.query(".full-header").results(Static):
         text = str(widget.render())
         widget.display = "\n" in text or cell_len(text) > width
-    scroll = screen.query_one(".question-scroll", VerticalScroll)
     # An auto-height dialog stays compact; only the middle yields to its footer.
     fixed_height = sum(
         child.outer_size.height + child.styles.margin.height

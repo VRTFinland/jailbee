@@ -28,6 +28,7 @@ from jailbee.state_service.protocol import (
     encode,
 )
 from jailbee.state_service.server import StateServer, run_service
+from tests.load_env import scaled
 
 T0 = datetime(2026, 10, 4, tzinfo=UTC)
 
@@ -61,8 +62,8 @@ class FakeGatherer:
         return Snapshot(self.seq, T0, True, [RepoGroup(f"g{self.seq}", None, None, [])])
 
 
-def wait_until(predicate, what: str, timeout: float = 5.0) -> None:
-    deadline = time.monotonic() + timeout
+def wait_until(predicate, what: str, timeout: float | None = None) -> None:
+    deadline = time.monotonic() + (scaled(5.0) if timeout is None else timeout)
     while not predicate():
         assert time.monotonic() < deadline, f"timed out waiting for {what}"
         time.sleep(0.01)
@@ -108,7 +109,7 @@ class Running:
     def _socket_accepts_connections(self) -> bool:
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
-                probe.settimeout(0.1)
+                probe.settimeout(scaled(0.1))
                 probe.connect(str(self.path))
         except (FileNotFoundError, ConnectionRefusedError):
             return False
@@ -231,7 +232,7 @@ def test_mismatched_client_can_query_activity_and_drain_idle_server(sock_path):
     assert conn.recv() == ServiceActivity(0, 0)
     conn.send(Drain())
     assert conn.recv() == ServiceActivity(0, 0, draining=True)
-    running.thread.join(timeout=3)
+    running.thread.join(timeout=scaled(3))
     assert not running.thread.is_alive()
 
 
@@ -415,12 +416,12 @@ def test_a_client_of_another_version_gets_no_snapshots_but_can_shut_it_down(sock
     running = Running(FakeGatherer(), sock_path)
     conn = Conn(sock_path, version="v0")
     assert conn.hello == Hello(PROTOCOL, "v1")
-    conn.sock.settimeout(0.3)
+    conn.sock.settimeout(0.3)  # timing-policy: negative socket observation window
     with pytest.raises(TimeoutError):
         conn.reader.readline()
     conn.sock.settimeout(5)
     conn.send(Shutdown())
-    running.thread.join(timeout=3)
+    running.thread.join(timeout=scaled(3))
     assert not running.thread.is_alive()
 
 
@@ -441,7 +442,7 @@ def test_the_server_exits_when_idle(sock_path):
     running = Running(FakeGatherer(), sock_path, idle_timeout=0.3)
     conn = Conn(sock_path)
     conn.close()
-    running.thread.join(timeout=3)
+    running.thread.join(timeout=scaled(3))
     assert not running.thread.is_alive()
 
 

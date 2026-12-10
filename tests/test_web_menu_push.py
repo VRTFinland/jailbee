@@ -12,6 +12,7 @@ from jailbee.db import get_engine
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
+from tests.load_env import scaled
 from tests.web_fakes import FakeSourceFactory, snapshot, wait_until
 
 
@@ -191,15 +192,27 @@ def test_changes_during_a_build_coalesce_into_one_follow_up_that_keeps_the_last(
         factory.push(snapshot("alpha-one", "alpha-five", seq=5))
         # The server has taken in the last change (its front page) before the
         # held build lets go, so only coalescing can carry it into the menus.
-        for _ in range(60):
-            message = ws.receive_json()
-            if message["type"] == "front_page" and message["view"]["seq"] == 5:
-                break
-        else:
-            raise AssertionError("no front page for the last change")
+        deadline = time.monotonic() + scaled(5)
+        last_page = False
+        while time.monotonic() < deadline and not last_page:
+            messages = collect(ws, "front_page", wait=0.1)
+            last_page = any(
+                message["type"] == "front_page" and message["view"]["seq"] == 5
+                for message in messages
+            )
+        assert last_page, "no front page for the last change"
         builds.release.set()
-        seen = collect(ws, "never", wait=0.5)
+        seen = []
+        deadline = time.monotonic() + scaled(5)
+        while time.monotonic() < deadline:
+            seen.extend(collect(ws, "action_menus", wait=0.1))
+            pushed = menus_in(seen)
+            if pushed and set(pushed[-1]["containers"]) == {"alpha-one", "alpha-five"}:
+                break
+        # Observe beyond the final menu: a redundant delayed build or push is a failure.
+        seen += collect(ws, "never", wait=scaled(0.5))
         pushed = menus_in(seen)
+        assert pushed, "no menus for the last change"
         assert builds.count == before + 2
         assert set(pushed[-1]["containers"]) == {"alpha-one", "alpha-five"}
         assert len(pushed) <= 2
@@ -332,11 +345,12 @@ def test_old_menus_never_overtake_a_listener_that_moved_context(mocker):
 
         publisher.watch(first, None, send_first)
         publisher.watch(second, None, send_second)
-        for _ in range(200):
-            await asyncio.sleep(0.01)
-            if any(who == "second" for who, _ in got):
-                break
-        await publisher.aclose()
+        try:
+            async with asyncio.timeout(scaled(2)):
+                while not any(who == "second" for who, _ in got):
+                    await asyncio.sleep(0.01)
+        finally:
+            await publisher.aclose()
 
     asyncio.run(scenario())
     assert ("first", [{"c": "None"}]) in got

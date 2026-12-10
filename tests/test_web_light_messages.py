@@ -13,6 +13,7 @@ from jailbee.db import get_engine
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
+from tests.load_env import scaled
 from tests.web_fakes import START, FakeSourceFactory, flat_items, snapshot, wait_until
 
 
@@ -136,7 +137,7 @@ def test_run_dismiss_resolve_and_details_are_answered_while_heavy_work_is_held(m
         assert resolution["request_id"] == "resolve"
         assert resolution["removed"] == ["n-1"]
         assert resolution["refused"] == {}
-        wait_until(lambda: factory.only.user_notifications["n-1"].resolved, timeout=3.0)
+        wait_until(lambda: factory.only.user_notifications["n-1"].resolved, timeout=scaled(3.0))
         send(ws, "resolve_notification", request_id="again", key="n-1")
         again = promptly(ws, "resolve_result")
         assert again["removed"] == ["n-1"]
@@ -306,7 +307,7 @@ def test_concurrent_details_keep_both_request_ids(mocker):
         until(ws, "front_page")
         held = Hold(mocker, FakeSnapshotSource, "container_details")
         send(ws, "container_details", request_id="first", name="alpha-one")
-        assert held.entered.wait(3)
+        assert held.entered.wait(scaled(3))
         send(ws, "container_details", request_id="second", name="alpha-two")
         held.released.set()
         replies = [until(ws, "container_details"), until(ws, "container_details")]
@@ -324,6 +325,7 @@ def test_a_lane_request_that_fails_unexpectedly_closes_the_socket(mocker, error)
 
     from jailbee.web.actions import BrowserActions
     from jailbee.web.app import WebDeps, create_app
+    from tests.test_web_ws_lock import Reader
 
     # Session routes have their own refusal guard; bulk menu resolution does not.
     mocker.patch.object(BrowserActions, "bulk_menu", side_effect=error)
@@ -337,15 +339,17 @@ def test_a_lane_request_that_fails_unexpectedly_closes_the_socket(mocker, error)
     )
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
-        assert ws.receive_json()["type"] == "hello"
+        reader = Reader(ws)
+        assert reader.next_type() == "hello"
         send(ws, "get_bulk_actions", request_id="bulk", targets=["alpha-one"])
-        with pytest.raises(WebSocketDisconnect) as closed:
-            for _ in range(200):
-                time.sleep(0.01)
-                send(ws, "get_card_settings")
-                while ws.receive_json()["type"] != "card_settings":
-                    pass
-        assert closed.value.code == 1011
+        deadline = time.monotonic() + scaled(5)
+        while True:
+            remaining = deadline - time.monotonic()
+            assert remaining > 0, "socket did not close after a failed request"
+            frame = reader.next(timeout=remaining)
+            if isinstance(frame, WebSocketDisconnect):
+                assert frame.code == 1011
+                break
 
 
 def _plain_deps(factory):

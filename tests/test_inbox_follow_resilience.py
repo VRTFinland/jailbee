@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from jailbee.inbox import container_cmd, socket_cli
 from jailbee.orchestration import wire
+from tests.load_env import scaled
 
 
 class StopFollowingError(Exception):
@@ -37,7 +38,7 @@ def test_missing_socket_sleeps_silently_and_caps_backoff(monkeypatch, tmp_path):
             # A service thread must not consume the follower's stop condition.
             worker = threading.Thread(target=background_sleep, daemon=True)
             worker.start()
-            worker.join(timeout=1)
+            worker.join(timeout=scaled(1))
             assert not worker.is_alive()
 
     monkeypatch.setattr(socket_cli, "time", SimpleNamespace(sleep=sleep))
@@ -88,7 +89,7 @@ def test_follow_recovers_after_role_refusal_and_disconnect(monkeypatch, tmp_path
     assert "no role" not in result.output
     assert pauses == [0.5, 1, 0.5, 0.5]
     assert thread is not None
-    thread.join(timeout=1)
+    thread.join(timeout=scaled(1))
     assert not thread.is_alive()
 
 
@@ -138,7 +139,7 @@ def test_reconnects_announce_each_id_once_but_a_new_follower_replays_backlog(mon
         result = CliRunner().invoke(container_cmd.inbox_app, ["follow"])
         assert isinstance(result.exception, StopFollowingError)
         assert [line.split()[2] for line in result.output.splitlines()] == ["m1", "m2"]
-    thread.join(timeout=1)
+    thread.join(timeout=scaled(1))
     assert not thread.is_alive()
 
 
@@ -185,7 +186,7 @@ def test_follow_renders_malformed_messages_without_dedup_and_keeps_following(
 
     monkeypatch.setattr(socket_cli, "time", SimpleNamespace(sleep=sleep))
     result = CliRunner().invoke(container_cmd.inbox_app, ["follow"])
-    thread.join(timeout=1)
+    thread.join(timeout=scaled(1))
     assert not thread.is_alive()
     assert isinstance(result.exception, StopFollowingError)
     lines = result.output.splitlines()
@@ -221,5 +222,5 @@ def test_follow_retries_protocol_errors_silently(monkeypatch, tmp_path, response
     result = CliRunner().invoke(container_cmd.inbox_app, ["follow"])
     assert isinstance(result.exception, StopFollowingError)
     assert result.output == ""
-    thread.join(timeout=1)
+    thread.join(timeout=scaled(1))
     assert not thread.is_alive()

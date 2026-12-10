@@ -19,6 +19,7 @@ from jailbee.orchestration.watch import (
     save_watch,
     verdict,
 )
+from tests.load_env import scaled
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -103,15 +104,15 @@ def test_register_and_cancel_wait_for_watch_lock(tmp_path, monkeypatch: pytest.M
             second = pool.submit(cancel)
             third = pool.submit(record_message)
             try:
-                assert register_started.wait(timeout=2)
-                assert cancel_started.wait(timeout=2)
-                assert message_started.wait(timeout=2)
-                assert not reached_load.wait(timeout=0.1)
+                assert register_started.wait(timeout=scaled(2))
+                assert cancel_started.wait(timeout=scaled(2))
+                assert message_started.wait(timeout=scaled(2))
+                assert not reached_load.wait(timeout=scaled(0.1))
             finally:
                 monkeypatch.setattr(watch, "load_watch", original_load)
-        first.result(timeout=2)
-        second.result(timeout=2)
-        third.result(timeout=2)
+        first.result(timeout=scaled(2))
+        second.result(timeout=scaled(2))
+        third.result(timeout=scaled(2))
     final = load_watch(tmp_path)[ORCH]
     assert {item.child_full for item in final} == {"keep", "new"}
     assert next(item for item in final if item.child_full == "keep").last_message_line == "working"
@@ -129,7 +130,7 @@ def test_mutation_locked_serializes_threads(tmp_path):
     def first():
         with watch.mutation_locked(tmp_path):
             entered.set()
-            assert release.wait(timeout=2)
+            assert release.wait(timeout=scaled(2))
 
     def second():
         attempted.set()
@@ -138,15 +139,15 @@ def test_mutation_locked_serializes_threads(tmp_path):
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         one = pool.submit(first)
-        assert entered.wait(timeout=2)
+        assert entered.wait(timeout=scaled(2))
         two = pool.submit(second)
         try:
-            assert attempted.wait(timeout=2)
-            assert not second_entered.wait(timeout=0.1)
+            assert attempted.wait(timeout=scaled(2))
+            assert not second_entered.wait(timeout=scaled(0.1))
         finally:
             release.set()
-        one.result(timeout=2)
-        two.result(timeout=2)
+        one.result(timeout=scaled(2))
+        two.result(timeout=scaled(2))
         assert second_entered.is_set()
 
 

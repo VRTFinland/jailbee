@@ -132,6 +132,8 @@ def _difference(actual: bytes, reference: Path) -> tuple[str, Image.Image] | Non
     expected_canvas = Image.new("RGB", canvas)
     expected_canvas.paste(baseline)
     diff = ImageChops.difference(actual_canvas, expected_canvas)
+    if image.size == baseline.size and diff.getbbox() is None:
+        return None  # Identical pixels cannot exceed either comparison budget.
     # Both ways round: a thin stroke that appears lies outside the reference's
     # range; one that vanishes leaves the reference outside the actual's.
     outside = ImageChops.lighter(

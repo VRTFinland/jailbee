@@ -7,6 +7,7 @@ import threading
 import pytest
 
 from jailbee.orchestration import wire
+from tests.load_env import scaled
 from tests.test_orchestration_listener import _connect_long, recv_line
 from tests.test_orchestration_query import Env, env  # noqa: F401 - shared fixture
 
@@ -30,13 +31,13 @@ def test_slow_live_queries_leave_store_workers_available(env: Env) -> None:
                 client = _connect_long(env.rig.root / uuid)
                 clients.append(client)
                 client.sendall(wire.encode_request(wire.Request("host.status")))
-        assert entered.wait(2)
+        assert entered.wait(scaled(2))
         for client in clients[:6]:
-            client.settimeout(0.05)
+            client.settimeout(0.05)  # timing-policy: negative socket observation window
             with pytest.raises(TimeoutError):
                 client.recv(1)
         with _connect_long(env.rig.root / "proj-orch") as ordinary:
-            ordinary.settimeout(1)
+            ordinary.settimeout(scaled(1))
             ordinary.sendall(wire.encode_request(wire.Request("read", {"id": "ordinary-message"})))
             response = wire.decode_response(recv_line(ordinary))
             assert response.ok
@@ -62,18 +63,18 @@ def test_live_budget_survives_disconnect_and_resumes_siblings(env: Env) -> None:
     first = _connect_long(env.rig.root / "proj-kid")
     try:
         first.sendall(wire.encode_request(wire.Request("host.status")))
-        assert seen.get(timeout=2) == "proj-kid"
+        assert seen.get(timeout=scaled(2)) == "proj-kid"
         first.close()
         with _connect_long(env.rig.root / "proj-kid") as sibling:
             sibling.sendall(wire.encode_request(wire.Request("host.status")))
-            sibling.settimeout(0.1)
+            sibling.settimeout(0.1)  # timing-policy: negative socket observation window
             with pytest.raises(TimeoutError):
                 sibling.recv(1)
             assert seen.empty()
             unblock.set()
-            sibling.settimeout(3)
+            sibling.settimeout(scaled(3))
             assert wire.decode_response(recv_line(sibling)).result == {"caller": "proj-kid"}
-            assert seen.get(timeout=2) == "proj-kid"
+            assert seen.get(timeout=scaled(2)) == "proj-kid"
     finally:
         unblock.set()
         first.close()
@@ -175,14 +176,14 @@ def test_concurrent_status_queries_share_incus_readings(env: Env, monkeypatch, s
     ):
         try:
             first.sendall(wire.encode_request(wire.Request("host.status")))
-            assert entered.wait(2)
+            assert entered.wait(scaled(2))
             second.sendall(wire.encode_request(wire.Request("host.status")))
-            second.settimeout(0.1)
+            second.settimeout(0.1)  # timing-policy: negative socket observation window
             with pytest.raises(TimeoutError):
                 second.recv(1)
         finally:
             unblock.set()
-        second.settimeout(3)
+        second.settimeout(scaled(3))
         assert wire.decode_response(recv_line(first)).result["disk_available"] == 7
         assert wire.decode_response(recv_line(second)).result["disk_available"] == 7
     assert env.rig.incus.list_containers.call_count == 1
@@ -219,14 +220,14 @@ def test_slow_new_pool_is_coalesced_after_inventory_cache_expires(env: Env, monk
     ):
         try:
             first.sendall(wire.encode_request(wire.Request("host.status")))
-            assert entered.wait(2)
+            assert entered.wait(scaled(2))
             second.sendall(wire.encode_request(wire.Request("host.status")))
-            second.settimeout(0.1)
+            second.settimeout(0.1)  # timing-policy: negative socket observation window
             with pytest.raises(TimeoutError):
                 second.recv(1)
         finally:
             unblock.set()
-        second.settimeout(3)
+        second.settimeout(scaled(3))
         assert wire.decode_response(recv_line(first)).result["disk_available"] == 16
         assert wire.decode_response(recv_line(second)).result["disk_available"] == 16
     assert env.rig.incus.storage_pool_resources.call_count == 2
@@ -479,9 +480,9 @@ def test_slow_host_refresh_cannot_starve_model_queries(env: Env) -> None:
     ):
         try:
             first.sendall(wire.encode_request(wire.Request("host.status")))
-            assert entered.wait(2)
+            assert entered.wait(scaled(2))
             second.sendall(wire.encode_request(wire.Request("host.status")))
-            models.settimeout(1)
+            models.settimeout(scaled(1))
             models.sendall(wire.encode_request(wire.Request("agent.models")))
             assert wire.decode_response(recv_line(models)).result == {
                 "models": {},

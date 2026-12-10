@@ -7,6 +7,7 @@ from jailbee.git_status import GitStatus
 from jailbee.host_target import SyncTarget
 from jailbee.lifecycle import ContainerInfo
 from jailbee.pr_autofetch import AutofetchPolicy, PrHeadAutofetcher
+from tests.load_env import scaled
 
 ROOT = Path("/repos/alpha")
 
@@ -320,6 +321,7 @@ def test_read_policy_is_none_when_the_config_cannot_load(tmp_path, mocker):
 
 def test_the_real_thread_path_records_a_raising_fetch_and_frees_the_slot():
     import threading
+    import time
 
     done = threading.Event()
 
@@ -339,10 +341,11 @@ def test_the_real_thread_path_records_a_raising_fetch_and_frees_the_slot():
     fetcher.annotate([_group(_container())])
     assert done.wait(5)
     state = fetcher._states[(ROOT, 7)]
-    for _ in range(500):
+    deadline = time.monotonic() + scaled(5)
+    while time.monotonic() < deadline:
         if not state.in_flight:
             break
-        threading.Event().wait(0.01)
+        time.sleep(0.01)
     assert state.in_flight is False
     assert state.error == "net down" and state.error_at == 42.0
 

@@ -22,6 +22,7 @@ from rich.style import Style
 from textual import _wait as textual_wait
 from textual import events
 from textual.app import App, ComposeResult
+from textual.pilot import Pilot
 from textual.widget import Widget
 
 from jailbee.dashboard import model as dmodel
@@ -46,10 +47,10 @@ from jailbee.state_service.protocol import (
     Snapshot,
 )
 from tests.conftest import memory_engine
+from tests.load_env import scaled
 
 _MAX_PADDING = 5  # trailing Ctrl-Cs before a run that will not quit fails
 _MAX_CALLBACK_PAUSES = 50  # pauses after a key or callable step before the run moves on regardless
-_MAX_SETTLE_PAUSES = 20  # pauses before a resize whose layout keeps changing fails
 # Pilot's wait_for_idle sleeps this long per poll (20 ms by default, twice per
 # key press); the session is synchronous, so a poll of 1 ms is as deterministic.
 _SLEEP_GRANULARITY = 0.001
@@ -559,7 +560,7 @@ def keys(text: str) -> list[str]:
     return ["space" if ch == " " else ch for ch in text]
 
 
-def _in_flight(app: tapp.DashboardApp) -> bool:
+def _in_flight(app: App) -> bool:
     """Whether a resize, layout, message or after-refresh callback is still pending."""
     screen = app.screen
     return bool(
@@ -573,7 +574,7 @@ def _in_flight(app: tapp.DashboardApp) -> bool:
     )
 
 
-async def _settle_resize(pilot, app: tapp.DashboardApp) -> None:  # type: ignore[no-untyped-def]
+async def settle_resize(pilot: Pilot[Any], app: App) -> None:
     """Lay the resized screen out before the next step, as a person sees it.
 
     Textual 8.2.8 debounces a resize: `App._on_resize` only arms a 1/120 s
@@ -585,11 +586,14 @@ async def _settle_resize(pilot, app: tapp.DashboardApp) -> None:  # type: ignore
     messages, and the reclamps they trigger.
     """
     app._check_resize()
-    for _ in range(_MAX_SETTLE_PAUSES):
-        await pilot.pause()
-        if not _in_flight(app):
-            return
-    raise AssertionError("the resized layout did not settle")
+    try:
+        async with asyncio.timeout(scaled(5)):
+            while True:
+                await pilot.pause()
+                if not _in_flight(app):
+                    return
+    except TimeoutError:
+        raise AssertionError("the resized layout did not settle") from None
 
 
 async def _settle(pilot, app: tapp.DashboardApp) -> None:  # type: ignore[no-untyped-def]
@@ -613,7 +617,7 @@ async def _apply(pilot, app: tapp.DashboardApp, step: Step) -> None:  # type: ig
         await _settle(pilot, app)
     elif isinstance(step, Resize):
         await pilot.resize_terminal(step.width, step.height)
-        await _settle_resize(pilot, app)
+        await settle_resize(pilot, app)
     elif isinstance(step, Paste):
         app.post_message(events.Paste(step.text))
         await pilot.pause()

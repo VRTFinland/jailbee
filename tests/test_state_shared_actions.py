@@ -8,6 +8,7 @@ from jailbee.state_service import paths
 from jailbee.state_service.client import StateClient
 from jailbee.state_service.protocol import RunAction
 from jailbee.state_service.server import StateServer
+from tests.load_env import scaled
 from tests.test_state_client import _until
 from tests.test_state_server import FakeGatherer, reap_servers, track_server  # noqa: F401
 
@@ -61,7 +62,7 @@ def test_live_stream_is_scoped_and_mid_run_client_gets_output_so_far(runtime_dir
         )
         client.start()
         clients.append(client)
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         return client
 
     repo = tmp_path / "repo"
@@ -76,7 +77,7 @@ def test_live_stream_is_scoped_and_mid_run_client_gets_output_so_far(runtime_dir
         first.run_action(
             RunAction(71, ["ls"], str(repo), "repo-a", "origin", "none", str(repo), "repo")
         )
-        assert ready.wait(3)
+        assert ready.wait(scaled(3))
         _until(
             lambda: (
                 second.action_entries().get(71) is not None
@@ -159,8 +160,8 @@ def test_terminal_started_action_reaches_a_web_client(runtime_dir, tmp_path, mon
     terminal.start()
     web.start()
     try:
-        terminal.wait_first_snapshot(3)
-        web.wait_first_snapshot(3)
+        terminal.wait_first_snapshot(scaled(3))
+        web.wait_first_snapshot(scaled(3))
         _until(lambda: web.action_connection() is not None)
         group = RepoGroup(
             "alpha", str(repo), repo / ".jailbee/config.yaml", [container("alpha-one")]

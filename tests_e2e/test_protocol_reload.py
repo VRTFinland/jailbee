@@ -7,7 +7,7 @@ import json
 from playwright.sync_api import Page, WebSocketRoute, expect
 
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import log_in_with_pin
+from tests_e2e.flows import log_in_with_pin, wait_for_browser_event
 from tests_e2e.server import E2EServer
 
 
@@ -61,10 +61,7 @@ def test_a_second_server_upgrade_after_a_good_reload_reloads_again(
     upstream.close(code=1012, reason="restart")
     route.close(code=1012, reason="restart")
     # Playwright delivers route and request events only while it is called.
-    for _ in range(100):
-        if len(documents) == 3:
-            break
-        page.wait_for_timeout(100)
+    wait_for_browser_event(page, lambda: len(documents) >= 3, "second reload", seconds=10)
     server.push(snapshot_of(repo_group("work", container("work-second", "work"))))
     expect(page.get_by_role("link", name="second", exact=True)).to_be_visible()
     expect(page.get_by_role("alert")).to_have_count(0)

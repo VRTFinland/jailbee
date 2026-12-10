@@ -72,7 +72,10 @@ def test_a_draft_reaches_every_client_with_its_writer_and_order(draft_socket):
         first = two.drafts()[KEY]
         assert (first.content, first.origin, first.client_revision) == ("first", "tab-a", 3)
         two.update_draft(update(content="second", origin="tab-b", revision=1, base=first.revision))
-        wait_until(lambda: one.drafts()[KEY].content == "second", "the newer write")
+        wait_until(
+            lambda: KEY in one.drafts() and one.drafts()[KEY].content == "second",
+            "the newer write",
+        )
         second = one.drafts()[KEY]
         assert second.revision > first.revision
         # Each writer's own write is acknowledged, even once a later write replaced it.

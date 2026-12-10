@@ -1,5 +1,7 @@
 """Web state-service action identity."""
 
+from tests.load_env import scaled
+
 
 def test_web_source_sends_web_identity_in_real_hello(runtime_dir):
     import socket
@@ -27,7 +29,7 @@ def test_web_source_sends_web_identity_in_real_hello(runtime_dir):
     thread.start()
     source = state_client_source(lambda: None)
     source.start()
-    thread.join(timeout=0.2)
+    thread.join(timeout=scaled(0.2))
     try:
         from tests.test_state_client import _until
 
@@ -37,7 +39,7 @@ def test_web_source_sends_web_identity_in_real_hello(runtime_dir):
     finally:
         source.close()
         server.close()
-        thread.join(timeout=3)
+        thread.join(timeout=scaled(3))
 
 
 def test_web_source_identifies_its_transport_and_dashboard(monkeypatch):

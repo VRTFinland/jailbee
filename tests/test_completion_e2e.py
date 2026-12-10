@@ -73,7 +73,9 @@ def test_snapshot_restore_resolves_tags_from_short_container_name(completion_rep
     incus.snapshot_list.return_value = [{"name": "clean"}, {"name": "pre-upgrade"}]
 
     assert _complete(["snapshot", "restore", "feat-foo"], "") == ["clean", "pre-upgrade"]
-    incus.snapshot_list.assert_called_once_with("myrepo-feat-foo", timeout=2)
+    incus.snapshot_list.assert_called_once_with(  # timing-policy: mock checks forwarded timeout
+        "myrepo-feat-foo", timeout=2
+    )
 
 
 def test_snapshot_restore_resolves_tags_from_full_container_name(completion_repo):

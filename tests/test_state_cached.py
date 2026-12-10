@@ -17,6 +17,7 @@ from jailbee.state_service.protocol import (
     decode,
     encode,
 )
+from tests.load_env import scaled
 
 
 def test_read_existing_snapshot_skips_replay_without_requesting_gather(tmp_path, mocker):
@@ -43,7 +44,7 @@ def test_read_existing_snapshot_skips_replay_without_requesting_gather(tmp_path,
         thread = threading.Thread(target=serve, daemon=True)
         thread.start()
         result = read_snapshot(tmp_path)
-        thread.join(timeout=1)
+        thread.join(timeout=scaled(1))
         assert not thread.is_alive()
     assert result == snapshot
     assert observed == [Hello(PROTOCOL, __version__, str(tmp_path)), b""]

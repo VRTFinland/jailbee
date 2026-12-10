@@ -81,10 +81,10 @@ def test_run_settles_endpoint_after_last_mark(tmp_path, monkeypatch):
 def test_wait_captures_half_open_interval(recorder):
     state = _Steps(SimpleNamespace(), None, [], {}, recorder=recorder)
     state.advance = lambda seconds: setattr(state, "elapsed", state.elapsed + seconds)
-    state.wait(0.2)
+    state.wait(0.2)  # timing-policy: fake clock checks frame capture cadence
     assert len(recorder._frames) == 2
     assert recorder.next_frame == pytest.approx(0.2)
-    state.wait(0.1)
+    state.wait(0.1)  # timing-policy: fake clock checks frame capture cadence
     assert len(recorder._frames) == 3
 
 
@@ -114,7 +114,7 @@ def test_marks_require_an_endpoint_frame(recorder):
 def test_wait_tolerates_small_floating_point_drift(recorder):
     state = _Steps(SimpleNamespace(), None, [], {}, recorder=recorder)
     state.advance = lambda seconds: setattr(state, "elapsed", state.elapsed + seconds)
-    for _ in range(10):
+    for _ in range(10):  # timing-policy: fake clock checks frame capture cadence
         state.wait(0.01 + 1e-11)
     assert len(recorder._frames) == 1
     assert recorder.next_frame == pytest.approx(0.1)

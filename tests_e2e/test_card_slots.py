@@ -13,7 +13,7 @@ from playwright.sync_api import Page, WebSocketRoute, expect
 from jailbee.git_status import GitStatus
 from jailbee.host_target import SyncTarget
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import show_container_cards
+from tests_e2e.flows import show_container_cards, wait_for_browser_event
 from tests_e2e.server import E2EServer
 
 if TYPE_CHECKING:
@@ -139,10 +139,7 @@ def test_exception_link_scrolls_after_details_arrive(
     )
     card.locator(f'[data-exception="{exception}"]').click()
     expect(logged_in).to_have_url(f"{server.url}/#/containers/work-mounted?section={section}")
-    for _ in range(250):
-        if held:
-            break
-        logged_in.wait_for_timeout(20)
+    wait_for_browser_event(logged_in, lambda: bool(held), "container details")
     assert held, "container details never arrived"
     target = logged_in.locator(f"#container-work-mounted-{section}")
     expect(target).to_have_count(0)

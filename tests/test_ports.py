@@ -798,8 +798,10 @@ def test_list_forwards_passes_the_timeout_through(mocker):
     """`complete_port_handle` relies on this to bound a wedged daemon."""
     incus = mocker.MagicMock()
     incus.list_containers.return_value = []
-    list_forwards(incus, ["app-a"], timeout=2)
-    incus.list_containers.assert_called_once_with(timeout=2)
+    list_forwards(incus, ["app-a"], timeout=2)  # timing-policy: mock checks forwarded timeout
+    incus.list_containers.assert_called_once_with(  # timing-policy: mock checks forwarded timeout
+        timeout=2
+    )
 
 
 def test_add_forward_duplicate_message_keeps_ipv6_brackets(mocker):

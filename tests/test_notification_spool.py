@@ -11,6 +11,7 @@ from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo
 from jailbee.state_service.gatherer import Cadence, Gatherer
 from jailbee.state_service.protocol import Snapshot
+from tests.load_env import scaled
 from tests.test_state_server import Running, reap_servers, wait_until  # noqa: F401
 from tests.test_state_server import sock_path as _socket_fixture
 
@@ -80,7 +81,7 @@ def test_real_spool_reaches_state_service_clients(tmp_path, mocker, notification
     client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.01,))
     client.start()
     try:
-        client.wait_first_snapshot(3)
+        client.wait_first_snapshot(scaled(3))
         wait_until(
             lambda: any(n.type == "agent" for n in client.notifications().values()),
             "spool delivery",
