@@ -294,6 +294,8 @@ def test_agent_only_relaunch_at_capacity_without_boot_or_queue(
         runner=old if mode == "keep" else selected,
         old_agent="claude",
         resume=None,
+        idle_evidence=None,
+        checkpoint_session=None,
     )
     (entry,) = load_watch(tmp_path)[rig.sender.full]
     assert entry.ref == "r-new" and entry.supervise and entry.agent_only and not entry.confirmed
