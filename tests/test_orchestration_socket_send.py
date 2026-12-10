@@ -1126,12 +1126,19 @@ def test_checkpoint_compact_falls_back_to_guarded_fresh_for_unsupported_agent(
 
 @pytest.mark.parametrize(
     ("self_target", "agent", "grant_restart", "expected"),
-    [(False, "claude", False, "none"), (False, "codex", True, "fresh"),
-     (True, "codex", True, "none")],
+    [
+        (False, "claude", False, "none"),
+        (False, "codex", True, "fresh"),
+        (True, "codex", True, "none"),
+    ],
 )
 def test_review_alert_names_effective_action(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, agent: str,
-    grant_restart: bool, expected: str,
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    self_target: bool,
+    agent: str,
+    grant_restart: bool,
+    expected: str,
 ) -> None:
     from jailbee.orchestration import labels
 
