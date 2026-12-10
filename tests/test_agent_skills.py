@@ -568,11 +568,12 @@ def test_child_preamble_leaves_workflow_to_the_project() -> None:
 
 def test_child_checkpoint_records_progress_and_yields_without_done() -> None:
     text = " ".join(_skill_text(CHILD).split())
-    assert "record what is complete, what was verified and what remains" in text
-    assert "Name that location in the checkpoint note" in text
-    assert "include a short progress summary in the note if there is no shared location" in text
-    assert "Yield for a fresh `--agent-only` session without `--resume`" in text
-    assert "do not send `done`" in text
+    assert "commit your work and send enough text for a new session to resume" in text
+    assert "what is complete, what is verified and what to do next" in text
+    assert "Include a progress pointer if the next session can access it" in text
+    assert "jailbee inbox send message --kind checkpoint --wait" in text
+    assert "End your turn after an accepted checkpoint" in text
+    assert "Use `checkpoint`, not `done`" in text
 
 
 def test_child_skill_limits_the_child() -> None:
