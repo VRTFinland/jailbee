@@ -991,6 +991,11 @@ def test_new_ambiguous_session_cancels_pending_checkpoint(
     rig.memory.child_contexts.snapshot = lambda: Snapshot(1, watch.now, True, watch.groups)
     rig.tick(now=watch.now)
     assert watch.turns == []
+    assert any(
+        event["kind"] == "checkpoint-applied"
+        and event.get("outcome") == "cancelled"
+        for event in watch.events()
+    )
     watch.sample()
     assert watch.turns == []
 
