@@ -499,6 +499,22 @@ def test_list_scroll_stays_inside_page(server: E2EServer, logged_in: Page, selec
     assert header["y"] >= title["y"] + title["height"] - 1
 
 
+def test_drag_header_reorders_columns_across_reload(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1440, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-one", "work"))))
+    table = page.get_by_role("table", name="Containers")
+    name = table.get_by_role("columnheader", name="NAME", exact=True)
+    status = table.get_by_role("columnheader", name="ST", exact=True)
+    cpu = table.get_by_role("columnheader", name="CPU", exact=True)
+    expect(name).to_have_attribute("draggable", "false")
+    cpu.drag_to(status, target_position={"x": 1, "y": 12})
+    first_three = table.get_by_role("columnheader").filter(has_text=re.compile(r"^(NAME|ST|CPU)"))
+    expect(first_three).to_have_text([re.compile(r"^NAME"), "CPU", "ST"])
+    page.reload()
+    expect(first_three).to_have_text([re.compile(r"^NAME"), "CPU", "ST"])
+
+
 def test_header_menu_reveals_on_hover_and_focus(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})

@@ -71,6 +71,8 @@
     --md-type-label-small-weight: 500;
     --md-type-emphasis-weight: 700;
     --md-context-opacity: 0.5;
+    --md-column-drag-opacity: 0.5;
+    --md-column-drop-width: 3px;
     --md-selected-code-tint: 12%;
     --md-selected-code-outline: 1px;
 

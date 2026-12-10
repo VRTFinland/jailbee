@@ -7,6 +7,7 @@ import {useDashboard} from '../dashboard'
 import OutboxDialog from './OutboxDialog.vue'
 import OrchestrationDialog from './OrchestrationDialog.vue'
 import type {RowSelectionGesture} from '../composables/useContainerRowGestures'
+import {useMediaQuery} from '../composables/usePhoneWidth'
 import Menu from './ui/Menu.vue'
 import IconButton from './ui/IconButton.vue'
 import type {MenuEntry} from './ui/menuTree'
@@ -43,6 +44,57 @@ const chooserOpen = ref(false)
 const chooserAnchor = ref<HTMLElement>()
 const modes = {number: 'Number', bar: 'Bar', both: 'Both'} satisfies Record<DisplayMode, string>
 const displayModes = computed(() => dashboard?.state.viewSettings?.display_modes)
+const finePointer = useMediaQuery('(hover: hover) and (pointer: fine)')
+const draggedColumn = ref<string>()
+const dropPoint = ref<{name: string; side: 'before' | 'after'}>()
+function canDrag(name: string) {
+    return finePointer.value && !!dashboard?.state.viewSettings && name !== 'name'
+}
+function startDrag(name: string, event: DragEvent) {
+    if (!canDrag(name)) return
+    draggedColumn.value = name
+    if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move'
+        // The browser captures the labelled header as its native drag image.
+        event.dataTransfer.setData('text/plain', name)
+    }
+}
+function endDrag() {
+    draggedColumn.value = undefined
+    dropPoint.value = undefined
+}
+function hoverColumn(name: string, event: DragEvent) {
+    if (!draggedColumn.value || name === draggedColumn.value || !canDrag(name)) {
+        dropPoint.value = undefined
+        return
+    }
+    event.preventDefault()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+    const header = event.currentTarget as HTMLElement
+    const {left, width} = header.getBoundingClientRect()
+    const trailingHalf = event.clientX > left + width / 2
+    const rtl = getComputedStyle(header).direction === 'rtl'
+    dropPoint.value = {name, side: trailingHalf !== rtl ? 'after' : 'before'}
+}
+function leaveColumn(name: string, event: DragEvent) {
+    if (dropPoint.value?.name === name && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
+        dropPoint.value = undefined
+    }
+}
+function dropColumn(name: string, event: DragEvent) {
+    const source = draggedColumn.value
+    const point = dropPoint.value
+    endDrag()
+    if (!source || point?.name !== name || !canDrag(source) || !canDrag(name)) return
+    event.preventDefault()
+    const current = props.columns.map(column => column.name)
+    if (!current.includes(source)) return
+    const next = current.filter(column => column !== source)
+    const index = next.indexOf(name)
+    if (index < 1) return
+    next.splice(index + Number(point.side === 'after'), 0, source)
+    if (next.some((column, i) => column !== current[i])) dashboard?.saveViewColumns(next)
+}
 function columnItems(name: string): MenuEntry[] {
     const items: MenuEntry[] = []
     if (props.sortable.has(name)) items.push(
@@ -86,7 +138,9 @@ onBeforeUnmount(() => observer?.disconnect())
         <table aria-label="Containers">
             <thead ref="heading">
                 <tr>
-                    <th v-for="column in columns" :key="column.name" :ref="el => rememberHeader(column.name, el)" scope="col" :aria-label="column.header" :class="{'identity-cell': column.name === 'name'}" :aria-sort="sortField === column.name ? (sortDesc ? 'descending' : 'ascending') : undefined">
+                    <th v-for="column in columns" :key="column.name" :ref="el => rememberHeader(column.name, el)" scope="col" :aria-label="column.header" :class="{'identity-cell': column.name === 'name', 'dragging-column': draggedColumn === column.name}" :aria-sort="sortField === column.name ? (sortDesc ? 'descending' : 'ascending') : undefined"
+                        :draggable="canDrag(column.name)" :data-drop="dropPoint?.name === column.name ? dropPoint.side : undefined"
+                        @dragstart="startDrag(column.name, $event)" @dragend="endDrag" @dragover="hoverColumn(column.name, $event)" @dragleave="leaveColumn(column.name, $event)" @drop="dropColumn(column.name, $event)">
                         <button v-if="sortable.has(column.name)" class="ui-focus-ring" type="button" @click="emit('sort', column.name)">{{ column.header }}<span v-if="sortField === column.name" aria-hidden="true" class="sort-mark">{{ sortDesc ? '▼' : '▲' }}</span></button>
                         <template v-else>{{ column.header }}</template>
                         <span v-if="dashboard?.state.viewSettings" class="column-menu"><Menu :label="`${column.header} column menu`" :items="columnItems(column.name)" @select="columnAction(column.name, $event)"><template #trigger><IconButton icon="menu" :label="`${column.header} column menu`" inline-header /></template></Menu></span>
@@ -98,7 +152,7 @@ onBeforeUnmount(() => observer?.disconnect())
             <tbody v-for="repo in repos" :key="repo.prefix" :data-repo="repo.prefix">
                 <tr class="repo-row"><th scope="rowgroup" :colspan="columns.length + 2"><div class="repo-heading-sticky"><slot name="heading" :repo="repo" /></div></th></tr>
                 <ContainerListRow v-for="row in folded.has(repo.prefix) ? [] : repo.containers" :key="row.name"
-                    :row="row" :prefix="repo.prefix" :columns="columns" :display-modes="displayModes" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
+                    :row="row" :prefix="repo.prefix" :columns="columns" :display-modes="displayModes" :dragged-column="draggedColumn" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
                     :selecting="selecting" :selected="selected.includes(row.name)" :cursor="cursor === row.name" @select="emit('select', row.name, $event)"
                     :docked="docked" @show-details="emit('showDetails', row.name, $event)" @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" @shortcut="shortcut = {name: row.name, kind: $event}" />
             </tbody>
@@ -119,6 +173,11 @@ thead .table-spacer { position: sticky; top: 0; z-index: var(--md-layer-sticky);
 th { padding-inline: var(--md-space-8); border-bottom: 1px solid var(--md-hairline); text-align: start; white-space: nowrap; }
 thead th { position: sticky; top: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); height: var(--md-space-32); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
 thead .identity-cell { z-index: var(--md-layer-panel); }
+th[draggable='true'] { cursor: grab; }
+.dragging-column { opacity: var(--md-column-drag-opacity); }
+th[data-drop]::after { content: ''; position: absolute; inset-block: 0; width: var(--md-column-drop-width); background: var(--md-primary); pointer-events: none; }
+th[data-drop='before']::after { inset-inline-start: 0; }
+th[data-drop='after']::after { inset-inline-end: 0; }
 .sort-mark { margin-inline-start: var(--md-space-4); }
 @media (hover: hover) and (pointer: fine) {
     .column-menu { opacity: 0; }
