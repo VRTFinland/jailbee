@@ -874,9 +874,8 @@ type or has the dashboard open. Pushes and closes are marked high priority and
 share an opaque topic so a close can replace an undelivered alert. The service
 worker drops a cache-cooling warning if it arrives after that cache episode
 expires. Other notices have no extra age cutoff beyond normal push retention.
-A waiting notification resolves when the
-session stops waiting, and question notifications resolve when answered or
-discarded. Opening a one-shot item resolves it across devices; dismissing it
+A waiting notification resolves when the session stops waiting; a question
+notification resolves when answered or discarded. Opening a one-shot item resolves it across devices; dismissing it
 moves it to the archive on every device until the archive expiry or **Clear
 archive**.
 On browsers that report a swipe dismissal (such as Android Chrome), swiping
