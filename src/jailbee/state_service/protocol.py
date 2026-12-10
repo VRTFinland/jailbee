@@ -122,7 +122,8 @@ from jailbee.update_check import UpdateNotice
 #    and .recent_containers.
 # 87 adds the Outbox approval marker to RunAction.
 # 88 retains the approval on ActionEntry for cancellation policy checks.
-PROTOCOL = 88
+# 89 adds UserNotification.stale_after for prompt-cache cooling.
+PROTOCOL = 89
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -282,6 +283,7 @@ class UserNotification:
     repo_root: str | None = None
     agent: str | None = None
     source: str | None = None
+    stale_after: datetime | None = None
     archived: bool = False
     """Dismissed while still pending (a question, a waiting agent): in the
     archive, still answerable, no longer attention and never pushed again.

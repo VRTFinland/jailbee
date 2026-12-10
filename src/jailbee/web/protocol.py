@@ -123,7 +123,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 69 (#249) adds the inline Outbox publish confirmation, draftability and Sent
 #    keys/labels; a question carrying a publish confirmation omits its text.
 # 70 (#250) carries canonical session names and New session options.
-PROTOCOL_VERSION = 70
+# 71 (#253) adds UserNotification.stale_after for prompt-cache cooling.
+PROTOCOL_VERSION = 71
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""

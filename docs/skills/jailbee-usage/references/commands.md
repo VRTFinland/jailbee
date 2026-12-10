@@ -567,9 +567,11 @@ notifications selected in Settings > Notifications > Toast appear once, sharing
 the action stack (at most three) on the web. Questions, waiting agents, failed
 actions and agent messages default on; successful actions, child reports and
 cache cooling default off. The independent Desktop column controls browser/push
-notifications and requires the Browser notifications master switch. Toast choices
-work without HTTPS or browser notification support; the Notifications list keeps
-every type regardless of either column. Every toast expires after 10 seconds by default (Settings → Notifications → Toast duration: 5, 10, 20 s or until dismissed; per device),
+notifications and requires the Browser notifications master switch. A push
+close is sent to every device that was sent the alert, even if it has not shown
+it yet. A cache-cooling push arriving after the cache expires is dropped.
+Toast choices work without HTTPS or browser notification support; the
+Notifications list keeps every type regardless of either column. Every toast expires after 10 seconds by default (Settings → Notifications → Toast duration: 5, 10, 20 s or until dismissed; per device),
 pausing while hovered or focused and resuming with its remaining time. Actions
 show their final result, not a running or pending-question toast. Open navigates
 to the target. The ⋮ menu open at its notifications or

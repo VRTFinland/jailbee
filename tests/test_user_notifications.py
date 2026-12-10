@@ -623,6 +623,7 @@ def test_cache_cooling_fires_once_on_the_cooling_transition_of_a_waiting_session
     [notice] = _cooling(producer).values()
     assert not notice.resolved and notice.session == "session-1"
     assert notice.title == "alpha-one: prompt cache is cooling"
+    assert notice.stale_after == T0 + timedelta(seconds=300)
 
 
 def test_cache_cooling_fires_for_an_idle_session_but_not_a_busy_one():

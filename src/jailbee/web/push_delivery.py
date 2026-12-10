@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import hashlib
 import hmac
@@ -24,6 +25,12 @@ if TYPE_CHECKING:
     from jailbee.web.push_subscriptions import PushTarget
 
 log = logging.getLogger(__name__)
+
+
+def _add_stale_after(payload: dict[str, Any], notice: UserNotification) -> None:
+    if notice.type == "cache_cooling" and notice.stale_after is not None:
+        # Epoch milliseconds avoid browser-specific parsing of microsecond timestamps.
+        payload["stale_after"] = int(notice.stale_after.timestamp() * 1000)
 
 
 def notification_payload(notice: UserNotification) -> dict[str, Any]:
@@ -50,13 +57,16 @@ def notification_payload(notice: UserNotification) -> dict[str, Any]:
         # Nothing else resolves a one-shot notice: the app resolves this key
         # once it is open and authenticated.
         url += ("&" if "?" in url else "?") + "notice=" + quote(notice.key, safe="")
-    return {
+    payload = {
         "kind": "notification",
         "tag": notice.key,
         "title": notice.title,
         "body": notice.body or "",
         "url": url,
+        "created_at": notice.created_at.isoformat(),
     }
+    _add_stale_after(payload, notice)
+    return payload
 
 
 LOCKED_TITLE = "JailBee: new notification"
@@ -68,16 +78,23 @@ def opaque_tag(secret: bytes, key: str) -> str:
     return hmac.new(secret, key.encode(), hashlib.sha256).hexdigest()[:32]
 
 
+def _push_headers(secret: bytes, key: str) -> dict[str, str]:
+    # Separate the public topic from the encrypted locked-notification tag.
+    digest = hmac.new(secret, b"topic-v1\0" + key.encode(), hashlib.sha256).digest()
+    return {"Topic": base64.urlsafe_b64encode(digest).decode("ascii")[:32], "Urgency": "high"}
+
+
 def locked_payload(notice: UserNotification, secret: bytes) -> dict[str, Any]:
-    """The push for a locked session: nothing of the notice but an opaque tag (which
-    only lets a later close find it), and the dashboard root as the click target."""
-    return {
+    """A content-free push with an opaque tag and optional cooling expiry."""
+    payload = {
         "kind": "notification",
         "tag": opaque_tag(secret, notice.key),
         "title": LOCKED_TITLE,
         "body": "",
         "url": "./#/",
     }
+    _add_stale_after(payload, notice)
+    return payload
 
 
 GONE = (404, 410)
@@ -188,10 +205,10 @@ class PushDelivery:
             yield
 
     async def deliver(self, notice: UserNotification) -> None:
-        """Push ``notice`` to each eligible device, or close it where it was shown.
+        """Push ``notice`` to each eligible device, or close it where delivery was attempted.
 
-        A close ignores visibility and type filters: it only removes what this
-        device was already pushed. All provider work is outside DB scopes.
+        A close ignores visibility and type filters: the device may have
+        received the push. All provider work is outside DB scopes.
         """
         async with self._serialize(notice.key):
             if notice.resolved:
@@ -208,10 +225,14 @@ class PushDelivery:
     async def _close(self, notice: UserNotification, *, skip: PushTarget | None = None) -> None:
         store = self.ctx.push_subscriptions
         targets = await asyncio.to_thread(store.active, self.ctx.deps.clock())
-        opaque = opaque_tag(await asyncio.to_thread(self._secret), notice.key)
+        secret = await asyncio.to_thread(self._secret)
+        opaque = opaque_tag(secret, notice.key)
+        headers = _push_headers(secret, notice.key)
         for target in targets:
-            if target != skip and await asyncio.to_thread(store.was_shown, target, notice.key):
-                await self._send(target, {"kind": "close", "tag": notice.key, "also": [opaque]})
+            if target != skip and await asyncio.to_thread(store.was_attempted, target, notice.key):
+                await self._send(
+                    target, {"kind": "close", "tag": notice.key, "also": [opaque]}, headers
+                )
         await asyncio.to_thread(store.forget, notice.key)
 
     @staticmethod
@@ -229,7 +250,7 @@ class PushDelivery:
         return hmac.new(secret, b"dismiss-v1\0" + data, hashlib.sha256).hexdigest()
 
     async def dismiss(self, tag: str, proof: str) -> bool:
-        """Authorize only the live enrollment and exact notice shown by this worker."""
+        """Authorize a dismissal only for a live enrollment and matching push attempt."""
         if len(proof) != 64 or not proof.isascii():
             return False
         source = self.ctx.hub.source
@@ -259,7 +280,7 @@ class PushDelivery:
             for target in targets:
                 expected = self._dismiss_proof(secret, target, tag, episode)
                 if hmac.compare_digest(expected, proof) and await asyncio.to_thread(
-                    store.was_shown, target, notice.key
+                    store.was_attempted, target, notice.key
                 ):
                     if (
                         await asyncio.to_thread(self.ctx.session_lock.state_of_login, target.login)
@@ -292,6 +313,7 @@ class PushDelivery:
         if not targets:
             return
         secret = await asyncio.to_thread(self._secret)
+        headers = _push_headers(secret, notice.key)
         visible_at_arrival = [t for t in targets if self._target_visible(t)]
         for target in targets:
             # A locked screen shows nothing, whatever visibility its tab last
@@ -309,10 +331,13 @@ class PushDelivery:
                 continue
             payload = locked_payload(notice, secret) if locked else notification_payload(notice)
             payload["dismiss"] = self._dismiss_proof(secret, target, payload["tag"], episode)
-            if await self._send(target, payload):
-                await asyncio.to_thread(store.mark_shown, target, notice.key)
+            # A timeout can follow provider acceptance, so record before sending.
+            await asyncio.to_thread(store.record_attempt, target, notice.key)
+            await self._send(target, payload, headers)
 
-    async def _send(self, target: PushTarget, payload: dict[str, Any]) -> bool:
+    async def _send(
+        self, target: PushTarget, payload: dict[str, Any], headers: dict[str, str]
+    ) -> None:
         """One device, at most one retry. A failed device must not prevent
         delivery to the others; a gone one is removed and never retried."""
         store = self.ctx.push_subscriptions
@@ -322,22 +347,23 @@ class PushDelivery:
             if attempt and not await asyncio.to_thread(
                 store.is_current, target, self.ctx.deps.clock()
             ):
-                return False
+                return
             try:
-                await asyncio.to_thread(self.send, target.subscription, payload, self.ctx.push_keys)
-                return True
+                await asyncio.to_thread(
+                    self.send, target.subscription, payload, self.ctx.push_keys, headers
+                )
+                return
             except PushDeliveryError as exc:
                 if exc.status in GONE:
                     await asyncio.to_thread(
                         store.remove, target.session_id, target.subscription.endpoint
                     )
-                    return False
+                    return
                 if exc.status is not None and exc.status != 429 and exc.status < 500:
-                    return False
+                    return
                 if attempt == 0:
                     await asyncio.sleep(0.25)
             except Exception:
                 # Do not log endpoint/key/auth details, even inside an exception.
                 log.warning("Could not deliver a web push notification")
-                return False
-        return False
+                return

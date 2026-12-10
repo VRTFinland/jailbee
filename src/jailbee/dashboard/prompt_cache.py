@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING, Literal, Protocol
 
@@ -51,6 +51,7 @@ class CacheReading:
     """Seconds since the session's last real transcript event."""
     last_event_at: datetime
     """That event: it names one cache episode."""
+    expires_at: datetime
 
 
 def ttl_seconds(model: str | None, rules: Sequence[TtlRule] = ()) -> float:
@@ -77,7 +78,7 @@ def cache_reading(
     state: CacheState = (
         "cold" if age >= limit else "cooling" if age >= limit * COOLING_FRACTION else "warm"
     )
-    return CacheReading(state, age, last_event_at)
+    return CacheReading(state, age, last_event_at, last_event_at + timedelta(seconds=limit))
 
 
 def session_cache(mark: SessionMark, now: datetime) -> CacheReading | None:

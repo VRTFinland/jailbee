@@ -41,6 +41,17 @@ def test_save_replaces_entries_and_cursors(engine):
     assert load_cursors(engine) == {"spool": 2}
 
 
+def test_cooling_expiry_survives_persistence_and_state_wire(engine):
+    from jailbee.state_service.protocol import Notifications, decode, encode
+
+    expiry = datetime(2026, 11, 28, 12, 5, tzinfo=UTC)
+    cooling = replace(notice("cool"), type="cache_cooling", stale_after=expiry)
+    save(engine, [cooling])
+    restored = load(engine)
+    assert restored[0].stale_after == expiry
+    assert decode(encode(Notifications(restored))).entries[0].stale_after == expiry
+
+
 def test_saving_one_change_among_many_writes_only_that_row(engine):
     entries = [notice(f"n{i}") for i in range(50)]
     save(engine, entries, {"spool": 1})

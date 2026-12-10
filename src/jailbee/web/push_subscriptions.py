@@ -174,14 +174,16 @@ class PushSubscriptionStore:
             if live.session_id == target.session_id
         )
 
-    def mark_shown(self, target: PushTarget, tag: str) -> None:
+    def record_attempt(self, target: PushTarget, tag: str) -> None:
+        """Record a possible recipient before attempting provider delivery."""
         statement = insert(self._receipts).values(
             session_id=target.session_id, endpoint=target.subscription.endpoint, tag=tag
         )
         with self._engine.begin() as conn:
             conn.execute(statement.on_conflict_do_nothing())
 
-    def was_shown(self, target: PushTarget, tag: str) -> bool:
+    def was_attempted(self, target: PushTarget, tag: str) -> bool:
+        """Return whether delivery was attempted, not whether it was displayed."""
         with self._engine.connect() as conn:
             row = conn.execute(
                 select(self._receipts.c.tag).where(

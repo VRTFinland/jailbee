@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs'
 import {describe, expect, it, vi} from 'vitest'
+import samples from './test-data/push-samples.json'
 
 const source = readFileSync('public/notification-worker.js', 'utf8')
 
@@ -33,6 +34,24 @@ function worker() {
 }
 
 describe('service worker notification cleanup', () => {
+    it('drops expired cooling pushes but shows fresh cooling and old questions', async () => {
+        const {self, push} = worker()
+        self.clients.matchAll.mockResolvedValue([])
+        const now = vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 10, 22))
+        try {
+            await push(samples.cooling)
+            expect(self.registration.showNotification).not.toHaveBeenCalled()
+            await push(samples.question)
+            now.mockReturnValue(Date.UTC(2026, 10, 21, 12, 4))
+            await push(samples.cooling)
+            expect(self.registration.showNotification.mock.calls.map(call => call[0])).toEqual([
+                samples.question.title, samples.cooling.title,
+            ])
+        } finally {
+            now.mockRestore()
+        }
+    })
+
     it('closes only the resolved tag even with a visible app, without displaying another notification', async () => {
         const {self, matching, unrelated, push} = worker()
         await push({kind: 'close', tag: 'waiting:s'})

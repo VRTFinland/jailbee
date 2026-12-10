@@ -191,7 +191,7 @@ def test_push_delivers_without_tabs_and_filters_replay_settings_and_visibility(
         clock=FakeClock(),
         pin=PinHolder(generate=pin_sequence()),
         push_key_path=tmp_path / "key",
-        push_send=lambda sub, payload, keys: sent.append((sub, payload)),
+        push_send=lambda sub, payload, keys, headers: sent.append((sub, payload)),
     )
     app = create_app(deps)
     token = app.state.web.sessions.create("phone")
@@ -223,6 +223,7 @@ def test_push_delivers_without_tabs_and_filters_replay_settings_and_visibility(
             "kind": "notification",
             "tag": "waiting:s",
             "title": "Needs Bash permission",
+            "created_at": updated.created_at.isoformat(),
             "body": "Please help",
             "url": "./#/repos/alpha/sessions/claude/s",
         }
@@ -291,12 +292,19 @@ def test_transport_encrypts_and_never_follows_redirects(
     monkeypatch.setattr(requests.Session, "send", local_response)
     value = PushSubscription.model_validate(subscription())
     with pytest.raises(PushDeliveryError) as error:
-        send_push(value, {"title": "private message"}, VapidKeys(tmp_path / "key"))
+        send_push(
+            value,
+            {"title": "private message"},
+            VapidKeys(tmp_path / "key"),
+            {"Topic": "opaque-topic", "Urgency": "high"},
+        )
     assert error.value.status == 307
     assert len(captured) == 1
     request, options = captured[0]
     assert options["allow_redirects"] is False
     assert options["timeout"] == 10
+    assert request.headers["Topic"] == "opaque-topic"
+    assert request.headers["Urgency"] == "high"
     assert request.headers["Content-Encoding"] == "aes128gcm"
     assert b"private message" not in request.body
     assert request.headers["Authorization"].startswith("vapid ")
@@ -385,7 +393,7 @@ def _lock_push_rig(
         clock=clock,
         pin=PinHolder(generate=pin_sequence()),
         push_key_path=tmp_path / "key",
-        push_send=lambda sub, payload, keys: sent.append((sub.endpoint, payload)),
+        push_send=lambda sub, payload, keys, headers: sent.append((sub.endpoint, payload)),
     )
     ctx = create_app(deps).state.web
     tokens = {name: ctx.sessions.create(name) for name in ("locked", "idle", "open", "plain")}
@@ -454,6 +462,30 @@ def test_a_locked_session_gets_a_content_free_push_and_others_the_normal_one(
     assert len(sent) == 4
 
 
+def test_locked_cooling_push_has_only_expiry_metadata(tmp_path: Path) -> None:
+    import asyncio
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from jailbee.web.notification_settings import NotificationSettings
+
+    ctx, sent, _tokens, notice = _lock_push_rig(tmp_path)
+    expiry = notice.created_at + timedelta(minutes=5)
+    cooling = replace(notice, type="cache_cooling", stale_after=expiry)
+    for token in _tokens.values():
+        session = ctx.sessions.validate(token)
+        assert session is not None
+        ctx.notification_settings.put(
+            session.id, NotificationSettings(browser_enabled=True, enabled_types=["cache_cooling"])
+        )
+    asyncio.run(ctx.push_delivery.deliver(cooling))
+    locked = next(p for endpoint, p in sent if endpoint.endswith("/locked"))
+    assert locked["stale_after"] == 1795262700000
+    assert "created_at" not in locked
+    assert "type" not in locked
+    assert locked["title"] == "JailBee: new notification"
+
+
 def test_a_locked_device_that_was_visible_when_it_locked_still_gets_the_push(
     tmp_path: Path,
 ) -> None:
@@ -493,3 +525,80 @@ def test_a_close_also_names_the_opaque_tag_so_a_locked_push_is_closed(tmp_path: 
     assert closes["locked"]["kind"] == "close"
     assert shown_tag in {closes["locked"]["tag"], *closes["locked"].get("also", [])}
     assert "waiting:s" in {closes["plain"]["tag"], *closes["plain"].get("also", [])}
+
+
+def test_notification_and_close_share_private_topic_and_high_urgency(tmp_path: Path) -> None:
+    import asyncio
+    import re
+    from dataclasses import replace
+
+    ctx, _sent, _tokens, notice = _lock_push_rig(tmp_path)
+    messages = []
+    ctx.push_delivery.send = lambda sub, payload, keys, headers: messages.append(
+        (sub.endpoint, payload, headers)
+    )
+    asyncio.run(ctx.push_delivery.deliver(notice))
+    asyncio.run(ctx.push_delivery.deliver(replace(notice, resolved=True)))
+    assert len(messages) == 8
+    for endpoint in {m[0] for m in messages}:
+        pair = [m for m in messages if m[0] == endpoint]
+        assert [m[1]["kind"] for m in pair] == ["notification", "close"]
+        assert all("Topic" in m[2] and "Urgency" in m[2] for m in pair)
+        topic = pair[0][2]["Topic"]
+        assert re.fullmatch(r"[A-Za-z0-9_-]{1,32}", topic)
+        assert notice.key not in topic
+        assert pair[1][2]["Topic"] == topic
+        assert all(m[2]["Urgency"] == "high" for m in pair)
+
+    original_topic = messages[0][2]["Topic"]
+    messages.clear()
+    asyncio.run(ctx.push_delivery.deliver(replace(notice, key="another-notice")))
+    assert len(messages) == 4
+    assert all(m[2]["Topic"] != original_topic for m in messages)
+
+
+def test_push_topic_depends_on_vapid_identity_and_is_separate_from_locked_tag(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+    import base64
+
+    def locked_delivery(key_home: Path) -> tuple[str, str, str]:
+        ctx, _sent, _tokens, notice = _lock_push_rig(key_home)
+        deliveries = []
+        ctx.push_delivery.send = lambda sub, payload, keys, headers: deliveries.append(
+            (sub.endpoint, payload, headers)
+        )
+        asyncio.run(ctx.push_delivery.deliver(notice))
+        locked = [(p, h) for endpoint, p, h in deliveries if endpoint.endswith("/locked")]
+        assert len(locked) == 1
+        payload, headers = locked[0]
+        return notice.key, headers["Topic"], payload["tag"]
+
+    key, topic, locked_tag = locked_delivery(tmp_path / "first")
+    other_key, other_topic, _ = locked_delivery(tmp_path / "second")
+    assert key == other_key
+    assert topic != other_topic
+    assert not base64.urlsafe_b64decode(topic).hex().startswith(locked_tag)
+
+
+def test_close_reaches_device_after_unacknowledged_send(tmp_path: Path) -> None:
+    import asyncio
+    from dataclasses import replace
+
+    from jailbee.web.push_transport import PushDeliveryError
+
+    ctx, _sent, _tokens, notice = _lock_push_rig(tmp_path)
+    messages = []
+
+    def send(sub, payload, keys, headers):
+        messages.append((sub.endpoint, payload["kind"]))
+        if payload["kind"] == "notification":
+            raise PushDeliveryError()  # Provider may have queued the request.
+
+    ctx.push_delivery.send = send
+    asyncio.run(ctx.push_delivery.deliver(notice))
+    asyncio.run(ctx.push_delivery.deliver(replace(notice, resolved=True)))
+    endpoints = {endpoint for endpoint, kind in messages if kind == "notification"}
+    assert len(endpoints) == 4
+    assert {endpoint for endpoint, kind in messages if kind == "close"} == endpoints
