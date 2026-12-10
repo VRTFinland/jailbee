@@ -125,7 +125,9 @@ def test_very_long_container_name_leaves_room_for_the_subagent_title(
     expect(link).to_have_attribute("title", container)
     label = link.locator(".crumb-label")
     expect(label).to_be_visible()
-    assert label.evaluate("el => el.clientHeight === 2 * parseFloat(getComputedStyle(el).lineHeight)")
+    assert label.evaluate(
+        "el => el.clientHeight === 2 * parseFloat(getComputedStyle(el).lineHeight)"
+    )
     title = breadcrumb.get_by_role("heading", name=SUBAGENT_TITLE, exact=True)
     expect(title).to_have_attribute("aria-label", SUBAGENT_TITLE)
     assert title.evaluate("el => el.clientWidth >= 48")

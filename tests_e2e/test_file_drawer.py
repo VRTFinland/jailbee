@@ -261,9 +261,11 @@ def test_direct_file_step_keeps_focus_and_reuses_the_listing(
     listing_requests: list[str] = []
     page.on(
         "request",
-        lambda request: listing_requests.append(request.url)
-        if f"path={ROOT.replace('/', '%2F')}%2Fdocs&" in request.url
-        else None,
+        lambda request: (
+            listing_requests.append(request.url)
+            if f"path={ROOT.replace('/', '%2F')}%2Fdocs&" in request.url
+            else None
+        ),
     )
     page.goto(files_url + "one.md")
     next_file = page.get_by_role("button", name="Next file", exact=True)
