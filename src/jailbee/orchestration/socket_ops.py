@@ -587,7 +587,9 @@ class Waiters:
                         if ctx.role() == "orchestrator":
                             if waiter.uuid not in context_events:
                                 context_events[waiter.uuid] = _context_events(memory, ctx)
-                            answered.extend((waiter, event) for event in context_events[waiter.uuid])
+                            answered.extend(
+                                (waiter, event) for event in context_events[waiter.uuid]
+                            )
                             answered.extend(
                                 (waiter, event)
                                 for event in _follow_events(waiter, memory, store, now)
