@@ -564,9 +564,7 @@ def run_broker(incus: Incus) -> int:
                 log.info("jailbee %s installed, running %s; restarting", installed, __version__)
                 return UPGRADED_EXIT
             has_children = any(
-                child.get("running")
-                for view in memory.children.values()
-                for child in view.children
+                child.get("running") for view in memory.children.values() for child in view.children
             )
             if has_children and state is None:
                 state = StateClient(None, allow_replacement=False)

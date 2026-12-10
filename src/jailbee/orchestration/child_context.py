@@ -60,7 +60,11 @@ class ChildContexts:
             if now - at <= MAX_SAMPLE_AGE and at >= since:
                 for group in snap.groups:
                     for row in group.containers:
-                        if row.name != child.full or row.uuid != child.key or row.state != "Running":
+                        if (
+                            row.name != child.full
+                            or row.uuid != child.key
+                            or row.state != "Running"
+                        ):
                             continue
                         mark = fullest_context(row.agent_status)
                         if mark is not None:
@@ -73,4 +77,6 @@ class ChildContexts:
                             self._last[child.key] = _Reading(child.started_at, usage)
                             return usage
         previous = self._last.get(child.key)
-        return previous.usage if done and previous and previous.boot == child.started_at else unknown
+        return (
+            previous.usage if done and previous and previous.boot == child.started_at else unknown
+        )
