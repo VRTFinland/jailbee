@@ -55,8 +55,8 @@ container can support.
 
 If a subagent stalls, check `git status` and contact the same subagent if your
 harness supports it. After signal 9 inspect `git worktree list` before retrying.
-If you need to restart the session to recover, ask the orchestrator about
-`--agent-only --resume last`. Check for unfinished work before starting another fix.
+If crash recovery requires a restart, ask the orchestrator about `--agent-only
+--resume last`. Check for unfinished work before starting another fix.
 
 When notifications are available, yield rather than poll. Otherwise poll no
 more often than every five minutes. Omit keep-warm checks.
@@ -66,10 +66,11 @@ The `kill -0` PID-wait recipe is host-only, not an agent harness wait.
 
 When the orchestrator requests a high-context checkpoint, finish the current
 step, commit, and record what is complete, what was verified and what remains
-where your workflow keeps progress (a plan, work item or notes file). Name
-that location in the checkpoint note so the orchestrator can include it in the
-next prompt. Yield for a fresh `--agent-only` session without `--resume`;
-this applies even when the child has destroy-on-done policy: do not send `done`.
+where your workflow keeps progress. If it has no such location, use a notes file
+in a shared directory such as `.local/` where available. Name that location in
+the checkpoint note, or include a short progress summary in the note if there
+is no shared location. Yield for a fresh `--agent-only` session without
+`--resume`, even with destroy-on-done policy: do not send `done`.
 
 ## Runner switch
 

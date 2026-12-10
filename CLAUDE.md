@@ -466,6 +466,8 @@ End-to-end smoke-test recipes (require a real Incus daemon) live in
 
 ## Agent skills
 
+**Orchestration defaults for this repo:** In orchestration sessions, use independent PRs, stage PR manifests, or set `--on-done keep` only on explicit user request. Planning-only containers do not spawn children.
+
 ### Issue tracker
 
 GitHub Issues on `VRTFinland/jailbee` for umbrella issues and specs; read with `gh`, write through the JailBee issue outbox (an orchestrator may self-publish within its grant). Tickets split from a spec live as files in the shared `.local/tickets/`. See `docs/agents/issue-tracker.md`.

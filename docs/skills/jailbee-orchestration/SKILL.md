@@ -11,8 +11,8 @@ You are an orchestrator inside a sandbox. Use `jailbee inbox` for every orchestr
 grant and delivers replies. Nothing reaches GitHub, and children cannot spawn
 further children. Requests are accepted or refused as a whole.
 
-Use these skills for JailBee orchestration. Follow the project's own instructions
-for its development workflow.
+Keep JailBee orchestration and child guidance in these skills, and development
+workflow rules in the project's instructions, not in agent auto-memory.
 
 ## Containers are not subagents
 
@@ -34,12 +34,11 @@ work needs:
   tiny text edits (docs, skill wording, tickets or plans) can be done inline,
   never code, tests or config, however small.
   Delegation is the default for any reading or writing task larger than a few
-  lookups: code surveys across many files, spec drafts, implementation plans,
-  long write-ups and code reviews. Reading many files to anchor a plan burns
-  the context that keeps children, merges and the final gate moving. After a
-  brainstorm with the user, hand plan and spec writing to a fork of your own
-  agent session (it inherits the conversation, so the decisions travel); use a
-  fresh subagent for surveys and reviews. Keep in your own context the live
+  lookups: code surveys across many files, design notes, task breakdowns,
+  long write-ups and code reviews. Keep that reading out of the context that
+  tracks children, merges and verification. For writing based on decisions
+  made with the user, use a fork that inherits the conversation if available;
+  use a fresh subagent for surveys and reviews. Keep in your own context the live
   conversation with the user, decisions, merges, manifests and short lookups.
   Investigation stays read-only here. Investigation that must run programs
   or change code (debugging, reproducing, bisecting, adding instrumentation)
@@ -50,11 +49,11 @@ work needs:
 - **Child containers** have their own checkout, branch, environment and
   long-running agent session. Use one when work benefits from its own
   development environment: all code, test and config changes, services, long
-  multi-step implementation or whole plans.
+  multi-step work.
   Small review findings and feature requests also go to a child; a cheap
   runner is fine, and one child may group findings. Brief it with your
-  findings and acceptance tests. The child implements, tests and commits the
-  plan itself; on `done`, merge or stage its work.
+  findings and acceptance tests. The child implements, tests and commits its
+  assigned work; on `done`, merge or stage its work.
 
 The orchestrator's branch receives code changes only through
 merges of child work and their conflict resolutions. Apart from resolving
@@ -399,10 +398,10 @@ Do not combine with `--agent-only`.
 ## High-context checkpoint and fresh restart
 
 On a high-context alert, ask the child to finish its current step, commit its
-work, record completed work, verification and remaining work where its workflow
-keeps progress, then send a checkpoint note with that location and yield. After
-that note, or at an accepted `done` boundary in a kept child, start a new session.
-Include the child's progress pointer in the new prompt:
+work, send a checkpoint note with a progress pointer or short summary, then
+yield. After that note, or at an accepted `done` boundary in a kept child, start
+a new session. Include the child's progress pointer or checkpoint summary in
+the new prompt:
 
 ```bash
 jailbee inbox send restart --child C --agent-only --text 'Continue on branch B from the progress recorded in PATH. Review FILE if applicable.'

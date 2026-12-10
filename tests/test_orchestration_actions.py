@@ -120,7 +120,9 @@ def test_child_preamble_runs_full_suites_and_delegates_fixes() -> None:
 
 
 def test_child_preamble_uses_notifications_instead_of_routine_inbox_checks() -> None:
-    assert "Skip routine inbox checks" in actions.child_preamble("orch")
+    preamble = actions.child_preamble("orch")
+    assert "Let the monitor or waiter surface messages" in preamble
+    assert "instead of routinely polling `jailbee inbox ls`" in preamble
 
 
 def test_child_preamble_discourages_progress_notes() -> None:
