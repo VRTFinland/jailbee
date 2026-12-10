@@ -46,7 +46,7 @@ const crumbs = computed(() => [
 
 <template>
     <div>
-        <TitleBar :title="commit?.range || commit?.subject || rev" :crumbs="crumbs" />
+        <TitleBar :container="name" :title="commit?.range || commit?.subject || rev" :crumbs="crumbs" />
         <main class="page">
             <p v-if="error" role="alert">{{ error }}</p>
             <p v-else-if="!commit">Loading commit…</p>

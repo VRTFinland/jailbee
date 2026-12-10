@@ -60,7 +60,7 @@ function navigate(next: string) {
 
 <template>
     <div>
-        <TitleBar :title="path.split('/').filter(Boolean).at(-1) || '/'" :crumbs="crumbs" />
+        <TitleBar :container="name" :title="path.split('/').filter(Boolean).at(-1) || '/'" :crumbs="crumbs" />
         <main class="page">
             <FilePathHeader :path="entry?.path ?? path" :href="ancestorHref" @navigate="router.push(target($event))" />
             <div v-if="entry?.kind !== 'directory'" ref="steppingControls" class="file-stepping" tabindex="-1">
