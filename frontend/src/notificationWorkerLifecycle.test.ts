@@ -33,6 +33,16 @@ function worker() {
 }
 
 describe('service worker notification cleanup', () => {
+    it('drops expired cooling pushes but shows fresh cooling and old questions', async () => {
+        const {self, push} = worker()
+        self.clients.matchAll.mockResolvedValue([])
+        await push({kind: 'notification', tag: 'old', title: 'Old cooling', stale_after: '2000-01-01T00:00:00Z'})
+        expect(self.registration.showNotification).not.toHaveBeenCalled()
+        await push({kind: 'notification', tag: 'fresh', title: 'Fresh cooling', stale_after: '2999-01-01T00:00:00Z'})
+        await push({kind: 'notification', tag: 'question', title: 'Old question', created_at: '2000-01-01T00:00:00Z'})
+        expect(self.registration.showNotification.mock.calls.map(call => call[0])).toEqual(['Fresh cooling', 'Old question'])
+    })
+
     it('closes only the resolved tag even with a visible app, without displaying another notification', async () => {
         const {self, matching, unrelated, push} = worker()
         await push({kind: 'close', tag: 'waiting:s'})

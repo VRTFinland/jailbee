@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,27 @@ def deny_provider_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(requests.sessions.Session, "send", denied)
     monkeypatch.setattr(socket, "create_connection", denied)
+
+
+def test_cooling_push_has_expiry_but_question_has_no_cutoff(tmp_path: Path) -> None:
+    sent: list[dict[str, Any]] = []
+    app = create_app(WebDeps(snapshot_source=FakeSourceFactory(), engine=get_engine(),
+                             clock=FakeClock(), pin=PinHolder(generate=pin_sequence()),
+                             push_key_path=tmp_path / "key",
+                             push_send=lambda sub, payload, keys: sent.append(payload)))
+    ctx = app.state.web
+    headers = {"Authorization": f"Bearer {ctx.sessions.create('phone')}"}
+    notice = UserNotification("cool", "cache_cooling", "alpha-one", "s", "Cooling", None,
+                              START, stale_after=START + timedelta(minutes=5))
+    with TestClient(app) as client:
+        client.put("/api/push/subscription", headers=headers, json=subscription())
+        client.put("/api/session/notifications", headers=headers,
+                   json={"browser_enabled": True, "enabled_types": ["cache_cooling", "questions"]})
+        client.portal.call(ctx.push_delivery.deliver, notice)
+        client.portal.call(ctx.push_delivery.deliver, replace(notice, key="question", type="questions"))
+    assert sent[0]["stale_after"] == (START + timedelta(minutes=5)).isoformat()
+    assert sent[0]["created_at"] == START.isoformat()
+    assert "stale_after" not in sent[1]
 
 
 def test_resolution_closes_only_previously_notified_devices_despite_filters(tmp_path: Path) -> None:
@@ -79,6 +101,7 @@ def test_resolution_closes_only_previously_notified_devices_despite_filters(tmp_
                 "kind": "notification",
                 "tag": "waiting:s",
                 "title": "Needs input",
+                "created_at": START.isoformat(),
                 "body": "Help",
                 "url": "./#/containers/alpha-one",
             },

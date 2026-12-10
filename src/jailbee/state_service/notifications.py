@@ -311,6 +311,7 @@ class NotificationProducer:
                                         template,
                                         key=key,
                                         type="cache_cooling",
+                                        stale_after=reading.expires_at,
                                         title=_notice_title(
                                             container.name,
                                             "prompt cache is cooling",

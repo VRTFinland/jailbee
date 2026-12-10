@@ -223,6 +223,7 @@ def test_push_delivers_without_tabs_and_filters_replay_settings_and_visibility(
             "kind": "notification",
             "tag": "waiting:s",
             "title": "Needs Bash permission",
+            "created_at": updated.created_at.isoformat(),
             "body": "Please help",
             "url": "./#/repos/alpha/sessions/claude/s",
         }
@@ -452,6 +453,30 @@ def test_a_locked_session_gets_a_content_free_push_and_others_the_normal_one(
         assert by_name[name]["body"] == "Secret body"
         assert by_name[name]["url"] == "./#/repos/alpha/sessions/claude/s"
     assert len(sent) == 4
+
+
+def test_locked_cooling_push_has_only_expiry_metadata(tmp_path: Path) -> None:
+    import asyncio
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from jailbee.web.notification_settings import NotificationSettings
+
+    ctx, sent, _tokens, notice = _lock_push_rig(tmp_path)
+    expiry = notice.created_at + timedelta(minutes=5)
+    cooling = replace(notice, type="cache_cooling", stale_after=expiry)
+    for token in _tokens.values():
+        session = ctx.sessions.validate(token)
+        assert session is not None
+        ctx.notification_settings.put(
+            session.id, NotificationSettings(browser_enabled=True, enabled_types=["cache_cooling"])
+        )
+    asyncio.run(ctx.push_delivery.deliver(cooling))
+    locked = next(p for endpoint, p in sent if endpoint.endswith("/locked"))
+    assert locked["stale_after"] == expiry.isoformat()
+    assert "created_at" not in locked
+    assert "type" not in locked
+    assert locked["title"] == "JailBee: new notification"
 
 
 def test_a_locked_device_that_was_visible_when_it_locked_still_gets_the_push(

@@ -6,7 +6,7 @@ export const PROTOCOL_VERSION = 68
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
     key: string; type: UserNotificationType; container: string; session: string | null
-    title: string; body: string | null; created_at: string; resolved: boolean
+    title: string; body: string | null; created_at: string; resolved: boolean; stale_after?: string | null
     /** Dismissed while still pending: in the archive, still answerable, not attention (#239). */
     archived?: boolean
     prefix: string; repo_root: string | null; agent: string | null; source: string | null

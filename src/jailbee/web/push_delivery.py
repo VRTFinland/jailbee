@@ -50,13 +50,17 @@ def notification_payload(notice: UserNotification) -> dict[str, Any]:
         # Nothing else resolves a one-shot notice: the app resolves this key
         # once it is open and authenticated.
         url += ("&" if "?" in url else "?") + "notice=" + quote(notice.key, safe="")
-    return {
+    payload = {
         "kind": "notification",
         "tag": notice.key,
         "title": notice.title,
         "body": notice.body or "",
         "url": url,
+        "created_at": notice.created_at.isoformat(),
     }
+    if notice.type == "cache_cooling" and notice.stale_after is not None:
+        payload["stale_after"] = notice.stale_after.isoformat()
+    return payload
 
 
 LOCKED_TITLE = "JailBee: new notification"
@@ -308,6 +312,8 @@ class PushDelivery:
             ):
                 continue
             payload = locked_payload(notice, secret) if locked else notification_payload(notice)
+            if locked and notice.type == "cache_cooling" and notice.stale_after is not None:
+                payload["stale_after"] = notice.stale_after.isoformat()
             payload["dismiss"] = self._dismiss_proof(secret, target, payload["tag"], episode)
             if await self._send(target, payload):
                 await asyncio.to_thread(store.mark_shown, target, notice.key)
