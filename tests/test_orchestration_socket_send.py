@@ -1207,8 +1207,15 @@ def test_fresh_checkpoint_cannot_restart_after_done(
     ctx = rig.memory.contexts["kid-uuid"]
     rig.dispatch.side_effect = None
     rig.dispatch.return_value = Outcome("done", "accepted")
-    result = socket_ops.handle_send(ctx, rig.memory, rig.store, manifest=_message("done", kind="done"),
-                                    body=None, wait=True, is_connected=lambda: True)
+    result = socket_ops.handle_send(
+        ctx,
+        rig.memory,
+        rig.store,
+        manifest=_message("done", kind="done"),
+        body=None,
+        wait=True,
+        is_connected=lambda: True,
+    )
     assert result["state"] in ("done", "queued"), result
     watch.observe(180_000)
     assert launches == []

@@ -435,7 +435,13 @@ def _advance_action(
             )
             return False
         result = _fresh(
-            ctx, child, owner, run, pending.note, self_session=cycle.session_id, self_target=self_target
+            ctx,
+            child,
+            owner,
+            run,
+            pending.note,
+            self_session=cycle.session_id,
+            self_target=self_target,
         )
         if result is not None:
             cycle.pending = None
@@ -562,7 +568,12 @@ def _compact_step(
                 return agent_input.Outcome("failed", "child identity or ownership changed")
             live_state = {
                 key: ctx.incus.config_get_checked(child.full, key) or ""
-                for key in (labels.STATE, labels.DONE_SHA, labels.LAST_IMPORT, labels.PENDING_DESTROY)
+                for key in (
+                    labels.STATE,
+                    labels.DONE_SHA,
+                    labels.LAST_IMPORT,
+                    labels.PENDING_DESTROY,
+                )
             }
             if labels.is_finished(live_state) or live_state[labels.PENDING_DESTROY]:
                 return agent_input.Outcome("failed", "child is already finished")

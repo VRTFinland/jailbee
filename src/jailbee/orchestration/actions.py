@@ -1350,7 +1350,11 @@ def _restart_agent(
     if old_agent is None:
         return refused(f"child `{child.short}`: previous agent could not be identified")
     if checkpoint:
-        from jailbee.orchestration.checkpoint import _is_live_child, _live_restart_context, child_action
+        from jailbee.orchestration.checkpoint import (
+            _is_live_child,
+            _live_restart_context,
+            child_action,
+        )
 
         try:
             live = _live_restart_context(ctx)
@@ -1363,7 +1367,12 @@ def _restart_agent(
                 return refused("child identity or ownership changed")
             live_config = {
                 key: ctx.incus.config_get_checked(child.full, key) or ""
-                for key in (labels.STATE, labels.DONE_SHA, labels.LAST_IMPORT, labels.PENDING_DESTROY)
+                for key in (
+                    labels.STATE,
+                    labels.DONE_SHA,
+                    labels.LAST_IMPORT,
+                    labels.PENDING_DESTROY,
+                )
             }
             if labels.is_finished(live_config) or live_config[labels.PENDING_DESTROY]:
                 return refused("child is already finished or pending destroy")
@@ -1474,7 +1483,13 @@ def _handle_restart_locked(ctx: ActionContext, m: Manifest, *, checkpoint: bool 
         return refused(f"a request for `{child.short}` is already queued")
     if m.agent_only:
         return _restart_agent(
-            ctx, child, m, prompt, effective, set_runner=set_runner, resume=resume,
+            ctx,
+            child,
+            m,
+            prompt,
+            effective,
+            set_runner=set_runner,
+            resume=resume,
             checkpoint=checkpoint,
         )
     if not queued and running_children(ctx) < grant.max_running_children:
