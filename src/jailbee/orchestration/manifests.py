@@ -162,7 +162,9 @@ def _refresh_children_snapshot(
         if isinstance(manifest, RestartManifest):
             child = ctx.child(manifest.child)
             if isinstance(child, Node):
-                memory.child_contexts.restarted(child.key, time.time())
+                memory.child_contexts.restarted(
+                    child.key, time.time(), resumed=manifest.agent_only and manifest.resume is not None
+                )
         ctx.nodes = broker_state.nodes(
             ctx.incus.list_containers(), broker_state.repo_configs(memory)
         )

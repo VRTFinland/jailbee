@@ -42,17 +42,22 @@ class ChildContexts:
         self.snapshot: Callable[[], Snapshot | None] = lambda: None
         self._last: dict[str, _Reading] = {}
         self._restarted: dict[str, float] = {}
+        self._resumed: dict[str, float] = {}
 
     def identity(self, child: Node) -> ChildRun:
         return child.key, child.started_at, self._restarted.get(child.key)
 
-    def restarted(self, key: str, at: float) -> None:
-        """An agent-only restart changes the session without changing the boot time."""
+    def restarted(self, key: str, at: float, *, resumed: bool = False) -> None:
+        """Reject pre-restart samples without rearming alerts on agent-only resume."""
         self._last.pop(key, None)
-        self._restarted[key] = at
+        if resumed:
+            self._resumed[key] = at
+        else:
+            self._restarted[key] = at
+            self._resumed.pop(key, None)
 
     def prune(self, children: Collection[str]) -> None:
-        for cache in (self._last, self._restarted):
+        for cache in (self._last, self._restarted, self._resumed):
             for key in list(cache):
                 if key not in children:
                     del cache[key]
@@ -65,7 +70,11 @@ class ChildContexts:
         snap = self.snapshot()
         if snap is not None:
             at = snap.gathered_at.timestamp()
-            since = max(child.started_at or 0, self._restarted.get(child.key, 0))
+            since = max(
+                child.started_at or 0,
+                self._restarted.get(child.key, 0),
+                self._resumed.get(child.key, 0),
+            )
             if now - at <= MAX_SAMPLE_AGE and at >= since:
                 for group in snap.groups:
                     for row in group.containers:

@@ -122,6 +122,12 @@ def test_follower_reports_each_crossing_into_high_context(env: Env) -> None:
     )
     assert [(w.conn_id, event) for w, event in env.evaluate(ws, now=1007)] == [(1, expected)]
 
+    child["done"] = True
+    env.memory.children["proj-orch"] = replace(
+        view, identities={"kid": ("finished-instance", None, None)}
+    )
+    assert env.evaluate(ws, now=1008) == []
+
 
 def test_child_follower_never_gets_orchestrator_events(env: Env) -> None:
     ws = Waiters()
