@@ -1583,6 +1583,7 @@ class NewContainerOptions:
     # the configured launch.
     runner: Runner | None = None
     on_done: Literal["destroy", "keep"] | None = None
+    checkpoint: str | None = None
 
 
 def check_storage_pool(incus: Incus, pool: str | None) -> None:
@@ -1918,6 +1919,8 @@ def _child_instance_config(opts: NewContainerOptions) -> dict[str, str]:
         config[orchestration_labels.RUNNER] = opts.runner.to_label()
     if opts.on_done is not None:
         config[orchestration_labels.ON_DONE] = opts.on_done
+    if opts.checkpoint is not None:
+        config[orchestration_labels.CHECKPOINT] = opts.checkpoint
     return config
 
 

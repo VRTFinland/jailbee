@@ -330,6 +330,7 @@ class SpawnPlan:
     manifest_id: str = ""
     services: list[str] | None = None
     warm_paths: list[str] | None = None
+    checkpoint: str | None = None
 
 
 def _profile_problem(cfg: Config, name: str | None) -> str | None:
@@ -340,6 +341,18 @@ def _profile_problem(cfg: Config, name: str | None) -> str | None:
             validate_profile_name(cfg.autostart, name)
         except ProfileError:
             return f"autostart profile `{name}` is not defined"
+    return None
+
+
+def _checkpoint_problem(
+    ctx: ActionContext, action: str | None, runner: Runner | None
+) -> str | None:
+    from jailbee.agents import primary_agent
+    from jailbee.orchestration.checkpoint import compact_command
+
+    agent = "claude" if runner is not None else primary_agent(ctx.cfg).name
+    if action == "compact" and (agent is None or not compact_command(ctx.cfg, agent)):
+        return f"checkpoint compact is not supported by agent `{agent or 'unknown'}`"
     return None
 
 
@@ -357,6 +370,8 @@ def plan_spawn(
         grant, profiles.repo_cap(ctx.cfg), m.rights, ctx.cfg.optional_mounts.keys()
     )
     runner = m.runner if m.runner is not None else ctx.default_runner()[0]
+    if (problem := _checkpoint_problem(ctx, m.checkpoint, runner)) is not None:
+        return refused(problem)
     if runner is not None:
         problems += runner_problems(ctx.cfg, ctx.incus, ctx.gcfg, runner)
     if problems:
@@ -417,6 +432,7 @@ def plan_spawn(
         m.id,
         services=m.services,
         warm_paths=m.warm_paths,
+        checkpoint=m.checkpoint,
     )
     problem = _base_problem(ctx, plan)
     return refused(problem) if problem is not None else plan
@@ -482,6 +498,7 @@ def child_options(
         rights=plan.rights,
         runner=plan.runner,
         on_done=plan.on_done,
+        checkpoint=plan.checkpoint,
         autostart_profile=plan.autostart_profile,
         autostart_services=plan.services,
         assume_yes=False,
@@ -752,6 +769,7 @@ def _handle_spawn_locked(ctx: ActionContext, m: Manifest) -> Outcome:
             runner=plan.runner.model_dump(mode="json") if plan.runner else None,
             runner_set=plan.runner is not None,
             on_done=plan.on_done,
+            checkpoint=plan.checkpoint,
             autostart_profile=plan.autostart_profile,
             services=plan.services,
             warm_paths=plan.warm_paths,
@@ -789,6 +807,7 @@ def _boot(
     runner: Runner | None = None,
     set_runner: bool = False,
     on_done: str | None = None,
+    checkpoint: str | None = None,
     autostart_profile: str | None = None,
     services: list[str] | None = None,
     manifest_id: str = "",
@@ -819,6 +838,8 @@ def _boot(
         _set_resume(ctx, child, resume)
         if on_done is not None:
             ctx.incus.config_set(child.full, labels.ON_DONE, on_done)
+        if checkpoint is not None:
+            ctx.incus.config_set(child.full, labels.CHECKPOINT, checkpoint)
         if autostart_profile is not None:
             from jailbee.autostart_profiles import PROFILE_KEY
 
@@ -886,6 +907,8 @@ def _start_spawn(ctx: ActionContext, req: QueuedRequest) -> Outcome:
         return refused(NOT_ALLOWED)
     problems = check_rights(raw, profiles.repo_cap(ctx.cfg), rights, ctx.cfg.optional_mounts.keys())
     runner = Runner.model_validate(req.runner) if req.runner is not None else None
+    if (problem := _checkpoint_problem(ctx, req.checkpoint, runner)) is not None:
+        return refused(problem)
     if runner is not None:
         problems += runner_problems(ctx.cfg, ctx.incus, ctx.gcfg, runner)
     if problems:
@@ -910,6 +933,7 @@ def _start_spawn(ctx: ActionContext, req: QueuedRequest) -> Outcome:
         autostart_profile=req.autostart_profile,
         services=req.services,
         warm_paths=req.warm_paths,
+        checkpoint=req.checkpoint,
         manifest_id=req.manifest_id,
         on_done=(
             "destroy"
@@ -959,6 +983,8 @@ def _start_restart(ctx: ActionContext, req: QueuedRequest) -> Outcome:
         return refused(f"child `{short}` is still being created")
     runner = Runner.model_validate(req.runner) if req.runner is not None else None
     effective = runner if req.runner_set else parse_runner_label(node.config.get(labels.RUNNER))
+    if (problem := _checkpoint_problem(ctx, req.checkpoint, effective)) is not None:
+        return refused(problem)
     if effective is not None:
         problems = runner_problems(ctx.cfg, ctx.incus, ctx.gcfg, effective)
         if problems:
@@ -984,6 +1010,7 @@ def _start_restart(ctx: ActionContext, req: QueuedRequest) -> Outcome:
         runner=runner,
         set_runner=req.runner_set,
         on_done=policy,
+        checkpoint=req.checkpoint,
         autostart_profile=req.autostart_profile,
         services=req.services,
         manifest_id=req.manifest_id,
@@ -1351,6 +1378,8 @@ def _restart_agent(
         _set_resume(ctx, child, resume)
         if m.on_done is not None:
             ctx.incus.config_set(child.full, labels.ON_DONE, m.on_done)
+        if m.checkpoint is not None:
+            ctx.incus.config_set(child.full, labels.CHECKPOINT, m.checkpoint)
         agent_session.relaunch(
             ctx.cfg,
             ctx.incus,
@@ -1406,6 +1435,8 @@ def _handle_restart_locked(ctx: ActionContext, m: Manifest) -> Outcome:
     # must still be launchable, so it is checked like a named one.
     runner = ctx.default_runner()[0] if set_runner and m.runner is None else m.runner
     effective = runner if set_runner else parse_runner_label(child.config.get(labels.RUNNER))
+    if (problem := _checkpoint_problem(ctx, m.checkpoint, effective)) is not None:
+        return refused(problem)
     if effective is not None:
         problems = runner_problems(ctx.cfg, ctx.incus, ctx.gcfg, effective)
         if problems:
@@ -1433,6 +1464,7 @@ def _handle_restart_locked(ctx: ActionContext, m: Manifest) -> Outcome:
             runner=runner,
             set_runner=set_runner,
             on_done=m.on_done,
+            checkpoint=m.checkpoint,
             autostart_profile=m.autostart_profile,
             services=m.services,
             manifest_id=m.id,
@@ -1453,6 +1485,7 @@ def _handle_restart_locked(ctx: ActionContext, m: Manifest) -> Outcome:
             runner_set=set_runner,
             resume=resume,
             on_done=m.on_done,
+            checkpoint=m.checkpoint,
             autostart_profile=m.autostart_profile,
             services=m.services,
         )
