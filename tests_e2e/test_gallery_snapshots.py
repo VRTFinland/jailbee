@@ -429,8 +429,10 @@ def test_gallery_snapshot(
         expected.add(reference)
         try:
             assert_image_matches(
-                capture_overlay(page, menu), reference=reference,
-                output=Path(output_path) / slug, update=update,
+                capture_overlay(page, menu),
+                reference=reference,
+                output=Path(output_path) / slug,
+                update=update,
             )
         except AssertionError as error:
             failures.append(str(error))
@@ -473,8 +475,10 @@ def test_gallery_snapshot(
             expected.add(reference)
             try:
                 assert_image_matches(
-                    capture_overlay(page, submenu), reference=reference,
-                    output=Path(output_path) / slug, update=update,
+                    capture_overlay(page, submenu),
+                    reference=reference,
+                    output=Path(output_path) / slug,
+                    update=update,
                 )
             except AssertionError as error:
                 failures.append(str(error))

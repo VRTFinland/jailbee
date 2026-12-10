@@ -626,14 +626,16 @@ def test_header_sort_reverses_and_survives_reload(server: E2EServer, logged_in: 
     expect(table.locator("tbody tr[data-container]").first).to_contain_text("zulu")
 
 
-
 def test_mounts_and_network_cells_open_editors_in_docked_table(
     make_server: Callable[..., E2EServer], page: Page, tmp_path: Path
 ) -> None:
-    server = make_server(action_policy=RemoteWebConfig(
-        commands=RemoteCommandPolicy(mode="full"), network=True,
-        mount_roots=[RemoteMountRoot(path=tmp_path)],
-    ))
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="full"),
+            network=True,
+            mount_roots=[RemoteMountRoot(path=tmp_path)],
+        )
+    )
     repo = repo_group("work", container("work-one", "work"))
     repo.optional_mounts = ("data",)
     repo.web_mountable = ("data",)

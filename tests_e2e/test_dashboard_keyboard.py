@@ -120,7 +120,9 @@ def test_context_chord_opens_container_view_inline_actions(
     expect(popup.get_by_role("button", name="Lifecycle", exact=True)).to_have_count(0)
     expect(popup.get_by_role("button", name="Repository", exact=True)).to_have_count(0)
     expect(popup.get_by_role("button", name="Global", exact=True)).to_have_count(0)
-    card = popup.locator('[data-container="alpha-one"]').get_by_role("button", name="one", exact=True)
+    card = popup.locator('[data-container="alpha-one"]').get_by_role(
+        "button", name="one", exact=True
+    )
     card.press("ArrowRight")
     expect(popup.get_by_role("link", name="Open one", exact=True)).to_be_focused()
     expect(popup.get_by_role("button", name="Lifecycle", exact=True)).to_be_visible()
