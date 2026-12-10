@@ -325,6 +325,7 @@ def test_a_lane_request_that_fails_unexpectedly_closes_the_socket(mocker, error)
 
     from jailbee.web.actions import BrowserActions
     from jailbee.web.app import WebDeps, create_app
+    from tests.test_web_ws_lock import Reader
 
     # Session routes have their own refusal guard; bulk menu resolution does not.
     mocker.patch.object(BrowserActions, "bulk_menu", side_effect=error)
@@ -338,16 +339,17 @@ def test_a_lane_request_that_fails_unexpectedly_closes_the_socket(mocker, error)
     )
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
-        assert ws.receive_json()["type"] == "hello"
+        reader = Reader(ws)
+        assert reader.next_type() == "hello"
         send(ws, "get_bulk_actions", request_id="bulk", targets=["alpha-one"])
-        with pytest.raises(WebSocketDisconnect) as closed:
-            deadline = time.monotonic() + scaled(2)
-            while time.monotonic() < deadline:
-                time.sleep(0.01)
-                send(ws, "get_card_settings")
-                while ws.receive_json()["type"] != "card_settings":
-                    pass
-        assert closed.value.code == 1011
+        deadline = time.monotonic() + scaled(5)
+        while True:
+            remaining = deadline - time.monotonic()
+            assert remaining > 0, "socket did not close after a failed request"
+            frame = reader.next(timeout=remaining)
+            if isinstance(frame, WebSocketDisconnect):
+                assert frame.code == 1011
+                break
 
 
 def _plain_deps(factory):
