@@ -20,7 +20,7 @@ function jsonResponse(status: number, body: unknown): Response {
 const sessions = [
     {live: true, session_id: "s-new", agent: "claude", title: "Fix the login bug",
         last_activity: "2026-11-01T10:05:00Z", models: ["claude-opus-4", "claude-haiku-4"], container: "alpha-1"},
-    {live: false, session_id: "s-old", agent: "claude", title: "", last_activity: null, models: [], container: null},
+    {live: false, session_id: "s-old", agent: "claude", title: "Claude session", last_activity: null, models: [], container: null},
 ]
 
 async function mountSessions(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, repo = "alpha", withHost = false) {
@@ -54,7 +54,7 @@ describe("RepoSessionsView", () => {
         expect(rows[0].text()).toContain("claude-opus-4")
         expect(rows[0].get(".container").text()).toBe("alpha-1")
         expect(rows[0].get("time").attributes("datetime")).toBe("2026-11-01T10:05:00Z")
-        expect(rows[1].text()).toContain("Untitled session")
+        expect(rows[1].text()).toContain("Claude session")
         expect(rows[1].get(".container").text()).toBe("unattributed")
         wrapper.unmount()
     })
@@ -64,7 +64,7 @@ describe("RepoSessionsView", () => {
         const links = wrapper.findAll("li.session a")
         expect(links[0].attributes("href")).toBe("/repos/alpha/sessions/claude/s-new")
         expect(links[0].attributes("aria-label")).toBe("Fix the login bug live claude alpha-1 Nov 1, 2026, 12:05 PM claude-opus-4, claude-haiku-4")
-        expect(links[1].attributes("aria-label")).toBe("Untitled session claude unattributed")
+        expect(links[1].attributes("aria-label")).toBe("Claude session claude unattributed")
         wrapper.unmount()
     })
 

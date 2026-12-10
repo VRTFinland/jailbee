@@ -14,6 +14,21 @@ from tests_e2e.server import E2EServer
 SESSION = "11111111-1111-4111-8111-111111111111"
 
 
+def test_command_only_session_has_the_same_fallback_in_history_and_conversation(
+    make_server: Callable[..., E2EServer], page: Page, tmp_path: Path
+) -> None:
+    home = tmp_path / "claude"
+    project = home / "projects" / "-work-repo"
+    project.mkdir(parents=True)
+    record = {"type": "user", "uuid": "clear", "message": {"content": "<command-name>/clear</command-name>"}}
+    (project / f"{SESSION}.jsonl").write_text(json.dumps(record) + "\n")
+    server = make_server(agent_homes=lambda prefix: [("claude", home)] if prefix == "work" else None)
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/repos/work/sessions")
+    page.get_by_role("link", name="Claude session", exact=False).click()
+    expect(page.get_by_role("heading", name="Claude session", exact=True)).to_be_visible()
+
+
 def test_session_titles_by_the_typed_prompt_and_transcript_marks_clear_as_meta(
     make_server: Callable[..., E2EServer], page: Page, tmp_path: Path
 ) -> None:

@@ -230,10 +230,10 @@ function openContainerFile(event: MouseEvent) {
 const crumbs = computed(() => [
     {label: "JailBee", to: {name: "front"}},
     {label: prefix.value, to: {name: "repo", params: {prefix: prefix.value}}},
-    ...(sessionContainer.value ? [{label: sessionContainer.value, to: {name: "container", params: {name: sessionContainer.value}}}] : []),
+    {label: sessionContainer.value ?? "Loading…", to: sessionContainer.value ? {name: "container", params: {name: sessionContainer.value}} : {name: "repo", params: {prefix: prefix.value}}},
     ...(agentId.value === null ? [] : [{label: parentTitle.value, to: {name: "session", params: sessionRef.value}}]),
 ])
-const title = computed(() => transcript.value?.title || (agentId.value === null ? "Untitled session" : "Subagent"))
+const title = computed(() => transcript.value?.title ?? "Loading…")
 
 /** Tool results and subagent refs, by the call they belong to. */
 const byCall = computed(() => {
@@ -1003,7 +1003,7 @@ function loadSummary() {
     const path = [prefix.value, "sessions", agent.value, sessionId.value].map(encodeURIComponent).join("/")
     void apiFetch<SessionSummary>(`/api/repos/${path}/summary`).then(parent => {
         if (generation !== summaryGeneration) return
-        parentTitle.value = parent.title || "Untitled session"
+        parentTitle.value = parent.title
         sessionContainer.value = parent.container ?? null
     }).catch(() => {})
 }
@@ -1027,7 +1027,7 @@ watch(
 
 <template>
     <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop / rootZoom()}px`, '--composer-height': `${composerHeight / rootZoom()}px`, '--session-root-zoom': rootZoom()}">
-        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :crumbs="crumbs" context="session" :container="sessionContainer" :session="transcript ? {agent: transcript.agent, profile: transcript.profile, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount">
+        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :fallback-title="!transcript || transcript.title_is_fallback" :crumbs="crumbs" context="session" :container="sessionContainer" :session="transcript ? {agent: transcript.agent, profile: transcript.profile, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount">
             <span v-if="transcript" class="follow-indicator">
                 <IconButton icon="page-down" :label="followLabel" :variant="!following || !atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>

@@ -12,7 +12,7 @@ import {menuRepositories} from "../menuOrder"
 import {settings} from "../settings"
 import type {ActionMenuEntry, ContainerRow, RepoRow} from '../protocol'
 
-const props = defineProps<{container?: string | null; title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number}>()
+const props = defineProps<{container?: string | null; title: string; fallbackTitle?: boolean; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number}>()
 const emit = defineEmits<{"readable-top": [bottom: number]; "jump-to-end": []}>()
 // The host status comes from the shared dashboard state, so every view shows it.
 const dashboard = useDashboard()
@@ -138,10 +138,10 @@ onBeforeUnmount(() => {
                     </BreadcrumbPopup></span>
                     <router-link v-else :to="crumb.to" :title="crumb.label" :aria-label="crumb.label" :data-level="crumb.level"><Icon v-if="crumb.level" :name="iconFor(crumb.level)" size="small" /><span class="crumb-label">{{ crumb.label }}</span></router-link><span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
                 </template>
-                <h1 v-if="currentPopup" :data-level="currentLevel" :title="titleTooltip" :aria-label="title" aria-current="page"><BreadcrumbPopup v-model:open="popupOpen[currentPopup.level]" :label="title" v-bind="currentPopup" :repos="recentRepos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
+                <h1 v-if="currentPopup" :class="{'fallback-title': fallbackTitle}" :data-level="currentLevel" :title="titleTooltip" :aria-label="title" aria-current="page"><BreadcrumbPopup v-model:open="popupOpen[currentPopup.level]" :label="title" v-bind="currentPopup" :repos="recentRepos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
                     <button type="button" class="crumb-trigger ui-focus-ring" :title="`${titleTooltip}\nCtrl+K, ${shortcut(currentPopup.level)}`" :aria-label="title"><Icon v-if="currentLevel" :name="iconFor(currentLevel)" size="small" /><span class="crumb-label">{{ title }}</span></button>
                 </BreadcrumbPopup></h1>
-                <h1 v-else :data-level="currentLevel" :title="titleTooltip" :aria-label="title" aria-current="page"><Icon v-if="currentLevel" :name="iconFor(currentLevel)" size="small" /><span class="crumb-label">{{ title }}</span></h1>
+                <h1 v-else :class="{'fallback-title': fallbackTitle}" :data-level="currentLevel" :title="titleTooltip" :aria-label="title" aria-current="page"><Icon v-if="currentLevel" :name="iconFor(currentLevel)" size="small" /><span class="crumb-label">{{ title }}</span></h1>
             </template>
         </nav>
         <slot />
@@ -161,6 +161,7 @@ onBeforeUnmount(() => {
    budgets push the trail past the bar (large reader type on a phone). */
 .logo-wrap { flex: 0 1 var(--md-icon-large); min-width: var(--md-icon-small); }
 .logo { display: flex; align-items: center; justify-content: center; width: 100%; height: var(--title-row-height); border: 0; padding: 0; background: transparent; cursor: pointer; }
+h1.fallback-title { color: var(--md-on-surface-variant); }
 h1 .crumb-trigger { color: inherit; }
 .logo img { display: block; width: min(100%, var(--md-logo-size)); height: auto; aspect-ratio: 1; object-fit: contain; }
 /* The mark is a grey-and-amber illustration; e-ink shows it in greyscale. */

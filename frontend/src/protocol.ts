@@ -412,6 +412,7 @@ export interface SessionSummary {
     session_id: string
     agent: string
     title: string
+    title_is_fallback?: boolean
     last_activity: string | null
     models: string[]
     /** The container the session was seen in; null when unattributed. */
@@ -428,6 +429,7 @@ export interface ContainerSession {
     agent: string
     live: boolean
     title: string
+    title_is_fallback?: boolean
     last_activity: string | null
     models: string[]
 }
@@ -587,6 +589,7 @@ export interface TranscriptView {
     session_id: string
     agent: string
     title: string
+    title_is_fallback?: boolean
     last_activity: string | null
     models: string[]
     entries: RenderedEntry[]

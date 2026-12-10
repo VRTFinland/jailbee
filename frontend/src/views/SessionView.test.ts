@@ -94,6 +94,13 @@ async function mountSession(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, d
     return {wrapper, router}
 }
 
+it('renders the fallback title muted after loading', async () => {
+    const view = {...transcript, title: 'Claude session', title_is_fallback: true}
+    const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
+    expect(wrapper.get('h1').text()).toContain('Claude session')
+    expect(wrapper.get('h1').classes()).toContain('fallback-title')
+})
+
 it('renders a sent answer card followed by its message and pasted text', async () => {
     const view = {...transcript, entries: [{kind: 'user', id: 'combined', timestamp: null, html: '<p>Extra <strong>context</strong></p>', text: 'Q1: a', meta: false, label: null, expandable: false, answers: [{number: '1', source: null, value: 'a', note: null}], pasted: ['<pre>pasted detail</pre>']}]}
     const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
