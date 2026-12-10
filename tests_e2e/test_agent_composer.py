@@ -250,6 +250,9 @@ def test_composer_delivery_and_refusal(
     expect(
         page.get_by_role("button", name=re.compile(r"^Quick settings.*1 running"))
     ).to_be_visible()
+    progress = page.get_by_role("dialog", name="Restart work-1", exact=True)
+    progress.get_by_role("button", name="Continue in background", exact=True).click()
+    expect(progress).to_have_count(0)
     assert page.locator(".agent-composer").bounding_box() == empty_composer
     field.fill("first")
     field.press("Shift+Enter")
