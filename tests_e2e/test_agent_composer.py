@@ -246,6 +246,9 @@ def test_composer_delivery_and_refusal(
         run.prefix,
     )
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
+    progress = page.locator("[role=dialog][data-command-surface]")
+    progress.get_by_role("button", name="Continue in background", exact=True).click()
+    expect(progress).to_have_count(0)
     expect(page.locator(".toast")).to_have_count(0)
     expect(
         page.get_by_role("button", name=re.compile(r"^Quick settings.*1 running"))
