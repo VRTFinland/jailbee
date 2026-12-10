@@ -1044,6 +1044,21 @@ def test_child_replacement_before_checkpoint_receipt_is_cancelled(
     assert watch.turns == []
 
 
+@pytest.mark.parametrize("action", ["compact", "fresh"])
+def test_checkpoint_without_sampled_session_cancels_before_receipt(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, action: str
+) -> None:
+    watch = CompactWatch(rig, monkeypatch)
+    _checkpoint_policy(rig, action=action)
+    watch.observe(180_000, session_id=None)
+    assert any(e["kind"] == "checkpoint-requested" for e in watch.events())
+    assert watch.send_checkpoint("missing-id", "Old note")["state"] == "done"
+    assert any(e.get("outcome") == "cancelled" for e in watch.events())
+    watch.state("idle")
+    watch.sample()
+    assert watch.turns == []
+
+
 def test_self_checkpoint_compacts_default_and_continues_in_own_pane(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:

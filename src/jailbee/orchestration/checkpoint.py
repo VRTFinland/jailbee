@@ -225,11 +225,10 @@ class ChildCheckpoints:
         owner = (self._self if self_target else self._owners).get(ctx.sender.key)
         if owner is None or (cycle := owner.cycles.get(run)) is None:
             return False
-        if (
-            cycle.deadline is not None
-            and cycle.action in ("compact", "fresh")
-            and cycle.session_id is not None
-        ):
+        if cycle.deadline is not None and cycle.action in ("compact", "fresh"):
+            if not labels.valid_session_id(cycle.session_id):
+                self.cancel(ctx.sender.key, run, self_target=self_target, child=child.short)
+                return False
             from jailbee.agent_input import ContainerNotRunningError, live_sessions
             from jailbee.incus import IncusError
 
@@ -656,6 +655,8 @@ def _compact_step(
             return None
         return status if len(sessions) == 1 and sessions[0].session_id == session_id else None
 
+    if not labels.valid_session_id(session_id):
+        return agent_input.Outcome("failed", "checkpoint session could not be identified")
     status = probe()
     if status is None:
         return waiting
@@ -673,9 +674,8 @@ def _compact_step(
     if isinstance(evidence, str) or evidence.session.waiting_for:
         return waiting
     session = evidence.session
-    session_id = session.session_id
-    if not labels.valid_session_id(session_id):
-        return waiting
+    if session.session_id != session_id:
+        return agent_input.Outcome("failed", "checkpoint session changed")
     assert session_id is not None
     process = (session.pid, session.proc_start)
     submitted = pending.submitted
