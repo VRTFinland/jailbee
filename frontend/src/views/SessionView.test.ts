@@ -94,11 +94,19 @@ async function mountSession(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, d
     return {wrapper, router}
 }
 
-it('renders the fallback title muted after loading', async () => {
+it('distinguishes loading from a resolved fallback title and container', async () => {
     const view = {...transcript, title: 'Claude session', title_is_fallback: true}
-    const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
+    let resolve!: (response: Response) => void
+    const pending = new Promise<Response>(done => { resolve = done })
+    const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => (await pending).clone()))
+    expect(wrapper.get('h1').text()).toBe('Loading…')
+    expect(wrapper.get('.crumb-placeholder').text()).toBe('Loading…')
+    expect(wrapper.find('.crumb-placeholder a').exists()).toBe(false)
+    resolve(jsonResponse(200, view))
+    await flushPromises()
     expect(wrapper.get('h1').text()).toContain('Claude session')
     expect(wrapper.get('h1').classes()).toContain('fallback-title')
+    expect(wrapper.find('.crumb-placeholder').exists()).toBe(false)
 })
 
 it('renders a sent answer card followed by its message and pasted text', async () => {
