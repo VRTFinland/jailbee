@@ -43,6 +43,8 @@ class _Cycle:
     pending: _PendingAction | None = None
     rearm_after: float = 0.0
     session_id: str | None = None
+    fallback_from: str | None = None
+    overdue: bool = False
 
 
 @dataclass
@@ -116,7 +118,17 @@ class ChildCheckpoints:
             child = nodes[name]
             action = child_action(ctx, child.config)
             if action == "off":
-                owner.cycles.pop(run, None)
+                if (cycle := owner.cycles.pop(run, None)) is not None and (
+                    cycle.deadline is not None or cycle.pending is not None
+                ):
+                    owner.notify(
+                        run,
+                        "checkpoint-applied",
+                        child.short,
+                        action="off",
+                        outcome="cancelled",
+                        detail="action changed",
+                    )
                 continue
             uuid = child.config.get("volatile.uuid")
             if not child.running or not uuid or uuid in shared_uuids:
@@ -156,9 +168,24 @@ class ChildCheckpoints:
     ) -> bool:
         action = _self_action(ctx)
         node = ctx.sender
+        if action == "off":
+            owner = self._self.get(node.key)
+            if (
+                owner is not None
+                and (cycle := owner.cycles.pop(run, None)) is not None
+                and (cycle.deadline is not None or cycle.pending is not None)
+            ):
+                owner.notify(
+                    run,
+                    "checkpoint-applied",
+                    node.short,
+                    action="off",
+                    outcome="cancelled",
+                    detail="action changed",
+                )
+            return False
         if (
-            action == "off"
-            or ctx.role() != "orchestrator"
+            ctx.role() != "orchestrator"
             or not node.running
             or not node.config.get("volatile.uuid")
             or node.key in shared_uuids
@@ -193,17 +220,29 @@ class ChildCheckpoints:
         self_target: bool = False,
     ) -> bool:
         action = _self_action(ctx) if self_target else child_action(ctx, child.config)
-        if action == "off":
-            return False
         owner = (self._self if self_target else self._owners).get(ctx.sender.key)
-        if owner is None or (cycle := owner.cycles.get(run)) is None or cycle.deadline is None:
+        if owner is None or (cycle := owner.cycles.get(run)) is None:
+            return False
+        if cycle.deadline is None:
+            if cycle.overdue:
+                cycle.overdue = False
+                owner.notify(run, "checkpoint-late", child.short, action=cycle.action)
             return False
         if mono >= cycle.deadline:
             cycle.deadline = None
             owner.notify(run, "checkpoint-overdue", child.short, action=cycle.action)
+            owner.notify(run, "checkpoint-late", child.short, action=cycle.action)
             return False
         cycle.deadline = None
         if action != cycle.action:
+            owner.notify(
+                run,
+                "checkpoint-applied",
+                child.short,
+                action=action,
+                outcome="cancelled",
+                detail="action changed",
+            )
             return False
         if cycle.action in ("compact", "fresh"):
             timeout = ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
@@ -244,9 +283,19 @@ def _observe_run(
 ) -> bool:
     cycle = owner.cycles.get(run)
     if cycle is not None:
-        if action != cycle.action:
+        if action != (cycle.fallback_from or cycle.action):
+            if cycle.deadline is not None or cycle.pending is not None:
+                owner.notify(
+                    run,
+                    "checkpoint-applied",
+                    node.short,
+                    action=action,
+                    outcome="cancelled",
+                    detail="action changed",
+                )
             cycle.deadline = None
             cycle.pending = None
+            cycle.overdue = False
         if cycle.pending is not None:
             # Ignore crossings during an in-flight action, including stale samples.
             return _advance_action(
@@ -254,6 +303,7 @@ def _observe_run(
             )
         if cycle.deadline is not None and mono >= cycle.deadline:
             cycle.deadline = None
+            cycle.overdue = True
             owner.notify(run, "checkpoint-overdue", node.short, action=cycle.action)
         if (
             reading["level"] in ("ok", "warn")
@@ -264,7 +314,24 @@ def _observe_run(
     if reading["level"] != "high" or (cycle is not None and not cycle.armed):
         return False
     uuid = node.config["volatile.uuid"]
-    _alert(ctx, node, uuid, reading, action)
+    effective = action
+    if action in ("fresh", "compact"):
+        if _live_restart_context(ctx, self_target=self_target) is None:
+            effective = "none"
+        else:
+            status = (
+                agent_watch.probe_live_session(ctx.cfg, ctx.incus, node.full, session_id)
+                if self_target
+                else agent_watch.probe(
+                    ctx.incus, node.full, uid=ctx.cfg.container_user.uid, background=True
+                )
+            )
+            if status is not None and status.agent not in ("", "agent"):
+                if action == "compact" and compact_command(ctx.cfg, status.agent) is None:
+                    effective = "none" if self_target else "fresh"
+                elif action == "fresh" and self_target and status.agent != "claude":
+                    effective = "none"
+    _alert(ctx, node, uuid, reading, effective)
     # A second crossing can repeat the reminder, but it does not extend an open request.
     if cycle is not None and cycle.deadline is not None:
         cycle.armed = False
@@ -340,6 +407,10 @@ def apply_fresh(ctx: ActionContext, child: Node, text: str) -> tuple[str, str, s
     live = _live_restart_context(ctx)
     if live is None:
         return "none", "degraded", _DEGRADED
+    from jailbee.orchestration.protocol import MAX_PROMPT_BYTES
+
+    if len(_continuation(child, text).encode("utf-8")) > MAX_PROMPT_BYTES:
+        return "fresh", "refused", "checkpoint continuation exceeds the prompt size limit"
     manifest = RestartManifest(
         version=1,
         id=new_host_id(),
@@ -348,8 +419,6 @@ def apply_fresh(ctx: ActionContext, child: Node, text: str) -> tuple[str, str, s
         prompt=_continuation(child, text),
         agent_only=True,
     )
-    if not _is_live_child(live, child):
-        return "fresh", "refused", "child identity or ownership changed"
     from jailbee.agent_input import ContainerNotRunningError, live_sessions
     from jailbee.incus import IncusError
 
@@ -359,8 +428,6 @@ def apply_fresh(ctx: ActionContext, child: Node, text: str) -> tuple[str, str, s
     except (IncusError, ContainerNotRunningError):
         return "fresh", "refused", "child session could not be identified unambiguously"
     outcome = actions.handle_restart(live, manifest, checkpoint=True)
-    if outcome.state == "refused" and "is working (" in outcome.detail:
-        return "fresh", "waiting", outcome.detail
     return "fresh", outcome.state, outcome.detail
 
 
@@ -382,6 +449,8 @@ def _fresh_self(
     evidence = idle()
     if isinstance(evidence, str) or evidence.session.waiting_for:
         return "fresh", "waiting", "waiting for the orchestrator to become idle"
+    if evidence.session.agent != "claude":
+        return "none", "degraded", f"{evidence.session.agent} cannot restart; using none"
 
     def before_restart() -> agent_input.Outcome | None:
         if idle() != evidence:
@@ -465,12 +534,14 @@ def _advance_action(
     cycle.pending = None
     name = child.short
     if outcome.code == "fallback":
-        owner.notify(run, "checkpoint-fallback", name, action="fresh", detail=outcome.message)
         if self_target:
-            cycle.action = "fresh"
-            cycle.pending = pending
+            owner.notify(run, "checkpoint-fallback", name, action="none", detail=outcome.message)
             return False
-        return bool(_fresh(ctx, child, owner, run, pending.note))
+        owner.notify(run, "checkpoint-fallback", name, action="fresh", detail=outcome.message)
+        cycle.fallback_from = cycle.action
+        cycle.action = "fresh"
+        cycle.pending = pending
+        return _advance_action(ctx, child, owner, run, cycle, clock, wall, self_target=self_target)
     if outcome.code == "degraded":
         owner.notify(
             run,
@@ -543,6 +614,10 @@ def _compact_step(
         agent = "claude" if child.config.get(labels.RUNNER) else primary_agent(ctx.cfg).name or ""
     command = compact_command(ctx.cfg, agent)
     if command is None and agent and pending.submitted is None:
+        if self_target:
+            return agent_input.Outcome(
+                "fallback", f"{agent} does not support compaction and cannot restart; using none"
+            )
         return agent_input.Outcome("fallback", f"{agent} does not support compaction; using fresh")
     evidence = agent_watch.restart_idle_evidence(ctx.cfg, child.full, status, now=now())
     if isinstance(evidence, str) or evidence.session.waiting_for:
@@ -647,7 +722,7 @@ def _alert(ctx: ActionContext, child: Node, uuid: str, reading: ContextUsage, ac
     if window is not None:
         usage += f" of {window:,}"
     body = (
-        f"Your context level is high ({usage}). Configured follow-up action: {action}.\n\n"
+        f"Your context level is high ({usage}). Effective follow-up action: {action}.\n\n"
         "At your next clean boundary, commit your work and send a checkpoint with enough "
         'text to resume: `jailbee inbox send message --kind checkpoint --wait --text "..."`. '
         "End your turn after sending it. A checkpoint is not a done report."

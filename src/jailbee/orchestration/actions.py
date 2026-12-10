@@ -103,7 +103,7 @@ class Node:
 
 @dataclass(frozen=True)
 class Outcome:
-    state: Literal["queued", "started", "done", "refused", "failed"]
+    state: Literal["queued", "started", "done", "refused", "failed", "waiting"]
     detail: str
     results: list[dict[str, object]] = field(default_factory=list)
 
@@ -1298,7 +1298,8 @@ def _restart_agent(
     if not child.running:
         return refused(f"child `{child.short}` must be running for agent_only")
     if child.full in creating_children(ctx) or live_job_kind(child.full) is not None:
-        return refused(f"child `{child.short}` is working (startup is still running)")
+        detail = f"child `{child.short}` is working (startup is still running)"
+        return Outcome("waiting", detail) if checkpoint else refused(detail)
     status = agent_watch.probe(
         ctx.incus, child.full, uid=ctx.cfg.container_user.uid, background=True
     )
@@ -1327,10 +1328,11 @@ def _restart_agent(
     if not finished and not ended:
         evidence = agent_watch.restart_idle_evidence(ctx.cfg, child.full, status, now=ctx.now)
         if isinstance(evidence, str):
-            return refused(
+            detail = (
                 f"child `{child.short}` is working ({evidence}); "
                 "wait for accepted done, idle agent or agent exit"
             )
+            return Outcome("waiting", detail) if checkpoint else refused(detail)
         idle_evidence = evidence
     problem = initial_prompt.prompt_problem(ctx.cfg, runner)
     if problem is not None:

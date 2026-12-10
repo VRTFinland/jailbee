@@ -440,7 +440,8 @@ def test_checkpoint_action_uses_live_grant_precedence(
             for event in watch.events()
             if event.get("kind") == "checkpoint-requested"
         ] == [expected]
-        assert f"Configured follow-up action: {expected}." in str(watch.alerts()[0]["body"])
+        effective = "none" if expected in ("fresh", "compact") else expected
+        assert f"Effective follow-up action: {effective}." in str(watch.alerts()[0]["body"])
 
 
 @pytest.mark.parametrize("action", ["none", "compact", "fresh", "off"])
@@ -455,7 +456,7 @@ def test_child_context_alert_is_independent_of_follower_and_rearms(rig: Rig, act
     assert len(watch.alerts()) == expected_count  # Before the orchestrator connects.
     if action != "off":
         (alert,) = watch.alerts()
-        for part in ("high", "180,000", "200,000", action, "clean boundary", "--kind checkpoint"):
+        for part in ("high", "180,000", "200,000", "clean boundary", "--kind checkpoint"):
             assert part in str(alert["body"])
     watch.follow()
     (event,) = watch.events()
@@ -735,7 +736,7 @@ def test_self_and_child_checkpoint_actions_are_independent(
     assert len(self_alerts) == (self_action != "off")
     assert len(watch.alerts()) == (action != "off")
     if self_alerts:
-        assert "Configured follow-up action: none." in self_alerts[0].item["body"]
+        assert "Effective follow-up action: none." in self_alerts[0].item["body"]
     watch.follow()
     assert {(e["kind"], e["child"]) for e in watch.events() if "child" in e} == (
         {("high-context", "kid"), ("checkpoint-requested", "orch")}
@@ -906,7 +907,7 @@ def test_checkpoint_compact_waits_for_each_idle_and_a_new_completion(
     body = "/another-command\nKeep «this» note intact."
     watch.checkpoint(body)
     watch.sample()
-    assert watch.calls == ["probe:busy"]
+    assert watch.calls == ["probe:busy", "probe:busy"]
     assert watch.turns == []
     watch.state("idle")
     watch.sample()
@@ -1241,6 +1242,173 @@ def test_checkpoint_compact_falls_back_to_guarded_fresh_for_unsupported_agent(
     ((args, kwargs),) = launches
     assert "Your checkpoint note: «Continue with the remaining tests.»" in args[3]
     assert kwargs["resume"] is None
+
+
+@pytest.mark.parametrize(
+    ("self_target", "agent", "grant_restart", "expected"),
+    [
+        (False, "claude", False, "none"),
+        (False, "codex", True, "fresh"),
+        (True, "codex", True, "none"),
+    ],
+)
+def test_review_alert_names_effective_action(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    self_target: bool,
+    agent: str,
+    grant_restart: bool,
+    expected: str,
+) -> None:
+    from jailbee.orchestration import labels
+
+    watch = CompactWatch(rig, monkeypatch, agent=agent, self_target=self_target)
+    if not grant_restart:
+        watch.orch["config"][labels.GRANT] = _orch()["config"][labels.GRANT]
+    watch.sample()
+    assert f"follow-up action: {expected}." in str(watch.alerts()[0]["body"])
+
+
+@pytest.mark.parametrize("phase", ["awaiting", "pending"])
+def test_review_policy_change_reports_cancelled(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, phase: str
+) -> None:
+    from jailbee.orchestration import labels
+
+    watch = CompactWatch(rig, monkeypatch)
+    watch.sample()
+    watch.events()
+    if phase == "pending":
+        assert watch.send_checkpoint("change-policy", "Continue.")["state"] == "done"
+        watch.events()
+    watch.child["config"][labels.CHECKPOINT] = "none"
+    watch.sample()
+    events = watch.events()
+    assert any(
+        e.get("outcome") == "cancelled" and "action changed" in str(e.get("detail")) for e in events
+    ), events
+    assert watch.turns == []
+
+
+def test_review_received_after_policy_change_does_not_restart(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.orchestration import labels
+
+    watch = CompactWatch(rig, monkeypatch)
+    watch.child["config"][labels.CHECKPOINT] = "none"
+    watch.sample()
+    watch.events()
+    watch.child["config"][labels.CHECKPOINT] = "fresh"
+    rig.memory.contexts["kid-uuid"].sender.config[labels.CHECKPOINT] = "fresh"
+    assert watch.send_checkpoint("changed-at-receipt", "Continue.")["state"] == "done"
+    events = watch.events()
+    assert any(e.get("outcome") == "cancelled" for e in events), events
+    watch.sample()
+    assert watch.turns == []
+
+
+@pytest.mark.parametrize("change", ["finished", "destroy", "action"])
+def test_review_compact_rechecks_state_under_lock(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    from jailbee import agent_input
+    from jailbee.orchestration import labels
+
+    watch = CompactWatch(rig, monkeypatch)
+    watch.checkpoint()
+    watch.state("idle")
+    send = agent_input.send
+    original = rig.incus.config_get_checked.side_effect
+
+    def mutate(*args, **kwargs):
+        key, value = {
+            "finished": (labels.STATE, "done"),
+            "destroy": (labels.PENDING_DESTROY, "yes"),
+            "action": (labels.CHECKPOINT, "none"),
+        }[change]
+        rig.incus.config_get_checked.side_effect = lambda name, field: (
+            value if name == "proj-kid" and field == key else original(name, field)
+        )
+        return send(*args, **kwargs)
+
+    monkeypatch.setattr(agent_input, "send", mutate)
+    watch.sample()
+    events = watch.events()
+    assert watch.turns == []
+    assert any(e.get("kind") == "checkpoint-failed" for e in events), events
+
+
+def test_review_fresh_rejects_oversized_continuation(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.orchestration.protocol import MAX_PROMPT_BYTES
+
+    watch = CompactWatch(rig, monkeypatch)
+    _checkpoint_policy(rig, action="fresh")
+    watch.sample()
+    watch.events()
+    assert watch.send_checkpoint("large-note", "x" * MAX_PROMPT_BYTES)["state"] == "done"
+    watch.events()
+    watch.sample()
+    events = watch.events()
+    assert any(
+        e.get("outcome") == "refused" and "size limit" in str(e.get("detail")) for e in events
+    ), events
+
+
+def test_review_fallback_retries_busy_child(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    from jailbee import initial_prompt
+    from jailbee.orchestration import actions, agent_session
+
+    watch = CompactWatch(rig, monkeypatch, agent="codex")
+    execute = watch.execute
+    monkeypatch.setattr(initial_prompt, "prompt_problem", lambda *a: None)
+    monkeypatch.setattr(actions, "live_job_kind", lambda name: None)
+    launches: list[object] = []
+    monkeypatch.setattr(agent_session, "relaunch", lambda *a, **k: launches.append(a))
+    watch.checkpoint()
+    watch.sample()
+    watch.events()
+    rig.incus.exec.side_effect = lambda name, cmd, **kwargs: (
+        '{"alive":false,"agent":"codex","recorded":true,"rc":0}'
+        if name == "proj-kid" and cmd[-1] == "--background"
+        else execute(name, cmd, **kwargs)
+    )
+    watch.sample()
+    assert len(launches) == 1
+
+
+def test_review_non_claude_self_fallback_is_explicit(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, agent="codex", self_target=True)
+    watch.checkpoint()
+    watch.sample()
+    events = watch.events()
+    assert any(
+        e["kind"] == "checkpoint-fallback"
+        and e["action"] == "none"
+        and "restart" in str(e["detail"])
+        and "codex" in str(e["detail"])
+        for e in events
+    ), events
+
+
+def test_review_late_checkpoint_reports_outcome(rig: Rig) -> None:
+    _checkpoint_policy(rig, action="compact", timeout="45s")
+    watch = ContextWatch(rig)
+    rig.dispatch.return_value = Outcome("done", "delivered")
+    watch.follow()
+    watch.observe(180_000)
+    watch.events()
+    watch.mono += 46
+    watch.observe(180_000)
+    watch.events()
+    assert watch.send_checkpoint("late-review", "Continue.")["state"] == "done"
+    watch.observe(180_000)
+    events = watch.events()
+    assert any(e["kind"] == "checkpoint-late" for e in events), events
 
 
 def test_checkpoint_ineffective_compact_continues_once_but_does_not_loop(
