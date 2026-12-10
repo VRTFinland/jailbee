@@ -563,8 +563,12 @@ def run_broker(incus: Incus) -> int:
             if installed is not None and installed != __version__:
                 log.info("jailbee %s installed, running %s; restarting", installed, __version__)
                 return UPGRADED_EXIT
+            from jailbee.orchestration.checkpoint import _self_action
+
             has_context_targets = any(
-                ctx.sender.running and ctx.role() == "orchestrator"
+                ctx.sender.running
+                and ctx.role() == "orchestrator"
+                and (_self_action(ctx) != "off" or any(child.running for child in ctx.children()))
                 for ctx in memory.contexts.values()
             )
             if has_context_targets and state is None:

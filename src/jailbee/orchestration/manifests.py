@@ -224,6 +224,8 @@ def remember_children(
                 )
                 item["context"] = readings[child.short] = reading
                 sample_times[child.short] = memory.child_contexts.sampled_at(child)
+                if memory.child_contexts.ambiguous(child):
+                    memory.checkpoints.cancel(ctx.sender.key, memory.child_contexts.identity(child))
         identities = {name: memory.child_contexts.identity(nodes[name]) for name in readings}
         for key in memory.checkpoints.observe(
             ctx,
@@ -239,10 +241,13 @@ def remember_children(
             memory.child_contexts.restarted(key, time.time())
         own = ctx.sender
         contexts = memory.child_contexts
+        own_reading = contexts.read(own, now=ctx.now.timestamp(), done=False)
+        if contexts.ambiguous(own):
+            memory.checkpoints.cancel(ctx.sender.key, contexts.identity(own), self_target=True)
         if memory.checkpoints.observe_self(
             ctx,
             contexts.identity(own),
-            contexts.read(own, now=ctx.now.timestamp(), done=False),
+            own_reading,
             contexts.sampled_at(own),
             contexts.sampled_session(own),
             clock=memory.clock,

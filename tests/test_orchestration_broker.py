@@ -1133,13 +1133,18 @@ def test_run_broker_subscribes_for_running_orchestrator_without_children(
     second = MagicMock()
     factory = MagicMock(side_effect=[observed, second])
     monkeypatch.setattr(client, "StateClient", factory)
-    observations = iter([True, False, True])
+    observations = iter([(True, "compact", False), (True, "off", False), (True, "off", True)])
+    monkeypatch.setattr("jailbee.orchestration.checkpoint._self_action", lambda ctx: ctx.action)
 
     def tick(*args, memory, **kwargs):
-        running = next(observations)
+        running, action, child_running = next(observations)
         ctx = MagicMock()
         ctx.sender.running = running
         ctx.role.return_value = "orchestrator"
+        ctx.action = action
+        child = MagicMock()
+        child.running = child_running
+        ctx.children.return_value = [child] if child_running else []
         memory.contexts = {"orch": ctx}
         memory.children["proj-orch"] = broker_state.ChildrenView(0, [])
         return running

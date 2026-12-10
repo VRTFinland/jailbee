@@ -215,6 +215,34 @@ def test_child_context_rearms_while_follower_is_disconnected(
     assert events() == []
 
 
+def test_high_context_uses_own_child_when_short_names_overlap(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.dashboard.model import RepoGroup
+    from jailbee.lifecycle import ContainerInfo
+    from jailbee.orchestration import labels
+    from jailbee.state_service.protocol import Snapshot
+
+    _checkpoint_policy(rig, action="off")
+    other = _child("other-kid", of="other-orch")
+    other["config"][labels.CHECKPOINT] = "compact"
+    child = _child()
+    child["config"]["volatile.uuid"] = "kid-uuid"
+    rig.incus.list_containers.return_value = [other, _orch(), child]
+    row = ContainerInfo("proj-kid", "Running", None, None, None, uuid="kid-uuid")
+    row.agent_status = (AgentSummary("claude", "busy", None, None, 1, sessions=(
+        SessionMark("busy", context_tokens=180_000, context_window=200_000),
+    )),)
+    groups = [RepoGroup("proj", str(rig.root), None, [row])]
+    rig.memory.child_contexts.snapshot = lambda: Snapshot(1, NOW, True, groups)
+    rig.tick(now=NOW)
+    ctx = next(c for c in rig.memory.contexts.values() if c.sender.full == "proj-orch")
+    rig.memory.waiters.add(socket_ops.Waiter(ctx.sender.key, 1, None, 0, 0, None, follow=True))
+    events = [event for _, event in rig.memory.waiters.evaluate(rig.memory, rig.store, now=time.time(), mono=0)]
+    assert any(event.get("kind") == "high-context" and event.get("child") == "kid" for event in events)
+
+
 class ContextWatch:
     def __init__(self, rig: Rig, *, self_target: bool = False) -> None:
         from jailbee.dashboard.model import RepoGroup
@@ -514,6 +542,7 @@ def test_checkpoint_fresh_restarts_agent_with_verbatim_note(
     from jailbee.orchestration.grant import Grant
 
     _checkpoint_policy(rig, action="fresh")
+    monkeypatch.setattr("jailbee.agent_input.live_sessions", lambda *args: [object()])
     rig.dispatch.side_effect = actions.dispatch
     watch = ContextWatch(rig)
     watch.orch["config"][labels.GRANT] = Grant.model_validate(
@@ -561,6 +590,7 @@ def test_checkpoint_uses_live_grant_and_reports_refusal(
     from jailbee.orchestration.grant import Grant
 
     _checkpoint_policy(rig, action="fresh")
+    monkeypatch.setattr("jailbee.agent_input.live_sessions", lambda *args: [object()])
     rig.dispatch.side_effect = actions.dispatch
     watch = ContextWatch(rig)
     watch.orch["config"][labels.GRANT] = Grant.model_validate(
@@ -630,6 +660,7 @@ def test_checkpoint_runs_guarded_restart_path(rig: Rig, monkeypatch: pytest.Monk
 
     monkeypatch.setattr(initial_prompt, "prompt_problem", lambda *a: None)
     _checkpoint_policy(rig, action="fresh")
+    monkeypatch.setattr("jailbee.agent_input.live_sessions", lambda *args: [object()])
     rig.dispatch.side_effect = actions.dispatch
     watch = ContextWatch(rig)
     watch.orch["config"][labels.GRANT] = Grant.model_validate(
@@ -893,6 +924,46 @@ def test_checkpoint_compact_waits_for_each_idle_and_a_new_completion(
     assert len(watch.turns) == 2
 
 
+@pytest.mark.parametrize("self_target", [False, True])
+def test_ambiguous_sessions_do_not_trigger_checkpoint(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.state_service.protocol import Snapshot
+
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    watch.row.agent_status = (AgentSummary("claude", "busy", None, None, 2, sessions=(
+        SessionMark("busy", session_id=watch.session_id, context_tokens=10_000, context_window=200_000),
+        SessionMark("busy", session_id="other", context_tokens=180_000, context_window=200_000),
+    )),)
+    rig.memory.child_contexts.snapshot = lambda: Snapshot(1, watch.now, True, watch.groups)
+    rig.tick(now=watch.now)
+    assert watch.events() == []
+    assert watch.turns == []
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+def test_new_ambiguous_session_cancels_pending_checkpoint(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.state_service.protocol import Snapshot
+
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    watch.checkpoint()
+    watch.state("idle")
+    marks = (
+        SessionMark("idle", session_id=watch.session_id, context_tokens=180_000, context_window=200_000),
+        SessionMark("busy", session_id="other", context_tokens=10_000, context_window=200_000),
+    )
+    watch.row.agent_status = (AgentSummary("claude", "busy", None, None, 2, sessions=marks),)
+    rig.memory.child_contexts.snapshot = lambda: Snapshot(1, watch.now, True, watch.groups)
+    rig.tick(now=watch.now)
+    assert watch.turns == []
+    watch.sample()
+    assert watch.turns == []
+
+
 def test_self_checkpoint_compacts_default_and_continues_in_own_pane(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -994,6 +1065,24 @@ def test_self_checkpoint_fresh_replays_runner_in_same_pane(
     assert not any(c.args[1] == labels.SPAWNED_BY for c in rig.incus.config_set.call_args_list)
     watch.sample()
     assert len(watch.alerts()) == 1
+
+
+def test_self_checkpoint_refuses_when_live_ownership_changes(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.orchestration import labels
+
+    watch = CompactWatch(rig, monkeypatch, self_target=True)
+    watch.checkpoint()
+    watch.state("idle")
+    lookup = rig.incus.config_get_checked.side_effect
+    rig.incus.config_get_checked.side_effect = lambda name, key: (
+        "other-orchestrator" if (name, key) == ("proj-orch", labels.SPAWNED_BY)
+        else lookup(name, key)
+    )
+    watch.sample()
+    assert watch.turns == []
+    assert any(e.get("outcome") == "degraded" for e in watch.events())
 
 
 @pytest.mark.parametrize("submitted", [False, True])
@@ -1195,6 +1284,7 @@ def test_fresh_checkpoint_cannot_restart_after_done(
     from jailbee.orchestration.grant import Grant
 
     _checkpoint_policy(rig, action="fresh")
+    monkeypatch.setattr("jailbee.agent_input.live_sessions", lambda *args: [object()])
     rig.dispatch.side_effect = actions.dispatch
     watch = ContextWatch(rig)
     watch.orch["config"][labels.GRANT] = Grant.model_validate(
@@ -1230,6 +1320,7 @@ def test_fresh_checkpoint_rechecks_safety_at_launch(
     from jailbee.orchestration.grant import Grant
 
     _checkpoint_policy(rig, action="fresh")
+    monkeypatch.setattr("jailbee.agent_input.live_sessions", lambda *args: [object()])
     rig.dispatch.side_effect = actions.dispatch
     watch = ContextWatch(rig)
     watch.orch["config"][labels.GRANT] = Grant.model_validate(

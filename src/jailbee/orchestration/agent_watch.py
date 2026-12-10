@@ -471,10 +471,10 @@ def probe_live_session(
     if session_id is None:
         return None
     try:
-        matches = [s for s in live_sessions(cfg, incus, name) if s.session_id == session_id]
+        matches = live_sessions(cfg, incus, name)
     except (IncusError, ContainerNotRunningError):
         return None
-    if len(matches) != 1:
+    if len(matches) != 1 or matches[0].session_id != session_id:
         return None
     session = matches[0]
     return _probe(

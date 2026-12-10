@@ -42,6 +42,7 @@ class ChildContexts:
     def __init__(self) -> None:
         self.snapshot: Callable[[], Snapshot | None] = lambda: None
         self._last: dict[str, _Reading] = {}
+        self._ambiguous: set[str] = set()
         self._restarted: dict[str, float] = {}
         self._resumed: dict[str, float] = {}
 
@@ -58,10 +59,14 @@ class ChildContexts:
             self._resumed.pop(key, None)
 
     def prune(self, children: Collection[str]) -> None:
+        self._ambiguous.intersection_update(children)
         for cache in (self._last, self._restarted, self._resumed):
             for key in list(cache):
                 if key not in children:
                     del cache[key]
+
+    def ambiguous(self, node: Node) -> bool:
+        return node.key in self._ambiguous
 
     def sampled_at(self, child: Node) -> float | None:
         reading = self._last.get(child.key)
@@ -93,6 +98,11 @@ class ChildContexts:
                             or row.state != "Running"
                         ):
                             continue
+                        if sum(summary.count for summary in row.agent_status) > 1:
+                            self._ambiguous.add(child.key)
+                            self._last.pop(child.key, None)
+                            return unknown
+                        self._ambiguous.discard(child.key)
                         mark = fullest_context(row.agent_status)
                         if mark is not None:
                             tokens, window = mark.context_tokens, mark.context_window
