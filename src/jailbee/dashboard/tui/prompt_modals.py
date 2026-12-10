@@ -19,7 +19,6 @@ from textual.app import ComposeResult
 from textual.await_complete import AwaitComplete
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.css.query import NoMatches
 from textual.screen import ModalScreen
 from textual.suggester import SuggestFromList
 from textual.widgets import Button, Input, OptionList, SelectionList, Static
@@ -71,12 +70,11 @@ def _row_text(option: WireOption) -> Text:
 
 
 def _update_question_layout(screen: ModalScreen[Any]) -> None:
-    try:
-        dialog = screen.query_one(".dialog")
-        scroll = screen.query_one(".question-scroll", VerticalScroll)
-    except NoMatches:
-        # A queued refresh can run after a disconnected command closes its modal.
+    # A queued refresh can run after a disconnected command closes its modal.
+    if not screen.is_attached or not screen.is_current:
         return
+    dialog = screen.query_one(".dialog")
+    scroll = screen.query_one(".question-scroll", VerticalScroll)
     width = dialog.content_size.width
     for widget in screen.query(".full-header").results(Static):
         text = str(widget.render())
