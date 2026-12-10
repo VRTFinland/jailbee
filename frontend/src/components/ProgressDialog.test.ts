@@ -2,6 +2,7 @@ import {config, flushPromises, mount} from '@vue/test-utils'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {DASHBOARD, Dashboard} from '../dashboard'
 import ActionLogDialog from './ActionLogDialog.vue'
+import {settings} from '../settings'
 
 config.global.stubs.DialogPortal = {template: '<slot />'}
 
@@ -27,6 +28,57 @@ describe('command progress dialog', () => {
         expect(wrapper.text()).toContain('second output')
         expect(wrapper.text()).not.toContain('first output')
         wrapper.unmount()
+    })
+    it('switches between member output and the complete invocation output', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionsDisabled = false
+        dashboard.state.actionEntries = [{entry_id: 1, batch_id: 8, batch_members: ['one', 'two'], argv: ['merge'], target: 'one, two', origin: 'web', state: 'running', finished: false, output: 'shared plan', member_progress: {one: {state: 'done', output: 'one output'}, two: {state: 'running', output: 'two output'}}}]
+        dashboard.state.activeAction = 1
+        dashboard.state.expandedActions[1] = true
+        const wrapper = mount(ActionLogDialog, {attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+        await flushPromises()
+        const button = (text: string) => wrapper.findAll('button').find(b => b.text().includes(text))!
+        expect(button('one').text()).toContain('Done')
+        expect(button('two').text()).toContain('Running')
+        await button('one').trigger('click')
+        expect(button('one').attributes('aria-pressed')).toBe('true')
+        expect(button('two').attributes('aria-pressed')).toBe('false')
+        expect(wrapper.text()).toContain('one output')
+        expect(wrapper.text()).not.toContain('two output')
+        await button('two').trigger('click')
+        expect(button('one').attributes('aria-pressed')).toBe('false')
+        expect(button('two').attributes('aria-pressed')).toBe('true')
+        expect(wrapper.text()).toContain('two output')
+        expect(wrapper.text()).not.toContain('one output')
+        await button('All output').trigger('click')
+        expect(wrapper.text()).toContain('shared plan')
+        expect(wrapper.text()).not.toContain('two output')
+        wrapper.unmount()
+    })
+    it('freezes each member independently in e-ink and marks unrun members', async () => {
+        const previous = settings.displayProfile
+        settings.displayProfile = 'eink'
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionsDisabled = false
+        dashboard.state.actionEntries = [{entry_id: 1, batch_id: 8, batch_members: ['one', 'two'], argv: ['merge'], target: 'both', origin: 'web', state: 'running', finished: false, output: 'shared', member_progress: {one: {state: 'running', output: 'old one'}, two: {state: 'queued', output: ''}}}]
+        dashboard.state.activeAction = 1
+        dashboard.state.expandedActions[1] = true
+        const wrapper = mount(ActionLogDialog, {attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+        await flushPromises()
+        const button = (text: string) => wrapper.findAll('button').find(b => b.text().includes(text))!
+        await button('one').trigger('click')
+        dashboard.state.actionEntries[0]!.member_progress!.one!.output = 'new one'
+        dashboard.state.actionEntries[0]!.finished = true
+        await flushPromises()
+        expect(wrapper.text()).toContain('old one')
+        expect(button('two').text()).toContain('Not run')
+        await button('New output - update').trigger('click')
+        expect(wrapper.text()).toContain('new one')
+        await button('two').trigger('click')
+        expect(wrapper.text()).not.toContain('new one')
+        expect(wrapper.text()).not.toContain('shared')
+        wrapper.unmount()
+        settings.displayProfile = previous
     })
     it.each([
         ['pending', '', false, null],

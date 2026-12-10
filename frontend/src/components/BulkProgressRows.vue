@@ -2,9 +2,11 @@
 import type {ActionEntry} from '../protocol'
 import MenuRow from './ui/MenuRow.vue'
 
-defineProps<{entries: ActionEntry[]; selected: number}>()
-const emit = defineEmits<{select: [id: number]}>()
-function status(entry: ActionEntry): string {
+defineProps<{entries: ActionEntry[]; selected: number; selectedMember: string | null}>()
+const emit = defineEmits<{select: [id: number, member: string | null]}>()
+function status(entry: ActionEntry, name: string): string {
+    const member = entry.member_progress?.[name]
+    if (member) return member.state === 'queued' && entry.finished ? 'Not run' : member.state[0]!.toUpperCase() + member.state.slice(1)
     if (entry.finished) return entry.error || entry.refused || entry.state !== 'done' ? 'Failed' : 'Done'
     return entry.started_at ? 'Running' : 'Queued'
 }
@@ -13,9 +15,10 @@ function status(entry: ActionEntry): string {
 <template>
     <div class="bulk-rows" aria-label="Bulk progress">
         <template v-for="entry in entries" :key="entry.entry_id">
+            <MenuRow v-if="entry.member_progress" action :selected="entry.entry_id === selected && selectedMember === null" @click="emit('select', entry.entry_id, null)">All output</MenuRow>
             <MenuRow v-for="name in entry.batch_members" :key="name" action
-                :selected="entry.entry_id === selected" @click="emit('select', entry.entry_id)">
-                <span class="bulk-name">{{ name }}</span><span>{{ status(entry) }}</span>
+                :selected="entry.entry_id === selected && selectedMember === name" @click="emit('select', entry.entry_id, name)">
+                <span class="bulk-name">{{ name }}</span><span>{{ status(entry, name) }}</span>
             </MenuRow>
         </template>
     </div>
