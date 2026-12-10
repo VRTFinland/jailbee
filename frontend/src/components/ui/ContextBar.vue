@@ -98,6 +98,14 @@ const contextTrigger = ref<HTMLElement>()
 const pointerX = ref<number>()
 const runnerOpen = ref(false)
 const runnerId = useId()
+let runnerTapped = false
+function closeRunner() { runnerOpen.value = runnerTapped = false }
+function inspectRunner(event: MouseEvent) {
+    if ('pointerType' in event && event.pointerType === 'touch') {
+        runnerTapped = !runnerTapped
+        runnerOpen.value = runnerTapped
+    } else runnerOpen.value = true
+}
 function enterContext(event: MouseEvent) { pointerX.value = event.clientX; open.value = canInspect.value }
 function focusContext() { pointerX.value = undefined; open.value = canInspect.value }
 const tapped = ref(false)
@@ -191,7 +199,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
             <span v-if="fiveHour" class="ui-load-figure quota-separator" aria-hidden="true">·</span>
             <span v-if="fiveHour" class="quota-value ui-load-figure" data-window="five_hour" :data-level="quotaLevel(fiveHour.used_percentage)">5h <b>{{ fiveHour.used_percentage }}</b> %</span>
         </button>
-        <button v-if="model" ref="runner" type="button" class="runner-label ui-load-figure ui-focus-ring" :aria-label="`Runner ${profile ? `${profile} · ` : ''}${model}`" :aria-describedby="runnerOpen ? runnerId : undefined" @mouseenter="runnerOpen = true" @mouseleave="runnerOpen = false" @focus="runnerOpen = true" @blur="runnerOpen = false" @click="runnerOpen = !runnerOpen" @keydown.esc.stop="runnerOpen = false"><span ref="modelWidth" class="runner-text"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ model }}</span></button>
+        <button v-if="model" ref="runner" type="button" class="runner-label ui-load-figure ui-focus-ring" :aria-label="`Runner ${profile ? `${profile} · ` : ''}${model}`" :aria-describedby="runnerOpen ? runnerId : undefined" @mouseenter="runnerOpen = true" @mouseleave="closeRunner" @focus="runnerOpen = true" @blur="closeRunner" @click="inspectRunner" @keydown.esc="closeRunner"><span ref="modelWidth" class="runner-text"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ model }}</span></button>
         <Teleport to="body">
             <div v-if="quotaOpen" :id="quotaId" ref="tooltip" v-bind="scope" class="quota-tooltip ui-overlay-scope" data-quota-tooltip role="tooltip" tabindex="0" :style="placement" @mouseenter="tooltipEnter" @mouseleave="tooltipLeave" @focus="keepQuota" @blur="hideQuota">
                 <div class="quota-tooltip-heading">{{ crowded ? `Quota for ${profile ? `${profile} · ` : ''}${model}` : 'Quota' }} <span v-if="updating" class="quota-updating"><Spinner label="Updating quota" /> updating</span></div>

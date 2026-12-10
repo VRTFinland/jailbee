@@ -298,5 +298,52 @@ it('shows runner details on the model, not account quota', async () => {
         expect(tip.textContent).toContain('profile codex')
         expect(tip.textContent).toContain('jb.codex.capable')
         expect(document.querySelector('[data-quota-tooltip]')).toBeNull()
+        await runner.trigger('keydown', {key: 'Escape'})
+        expect(document.body.contains(tip)).toBe(false)
+    } finally { wrapper.unmount() }
+})
+
+it('places the context tooltip at the pointer or focused figure and keeps it inside the viewport', async () => {
+    vi.stubGlobal('innerWidth', 320)
+    vi.stubGlobal('innerHeight', 240)
+    let top = 120
+    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('role') === 'tooltip'
+            ? new DOMRect(0, 0, 110, 40)
+            : new DOMRect(12, top, 100, 12)
+    })
+    const wrapper = mount(ContextBar, {attachTo: document.body, props: {context}})
+    const figure = wrapper.get('[role="progressbar"]')
+    const position = () => {
+        const tip = document.querySelector<HTMLElement>('[role="tooltip"]')!
+        expect(figure.attributes('aria-describedby')).toBe(tip.id)
+        return [tip.style.left, tip.style.top]
+    }
+    try {
+        await figure.trigger('mouseenter', {clientX: 75})
+        await vi.waitFor(() => expect(position()).toEqual(['75px', '76px']))
+        await figure.trigger('mouseleave')
+        await figure.trigger('focus')
+        await vi.waitFor(() => expect(position()).toEqual(['12px', '76px']))
+        await figure.trigger('blur')
+        top = 10
+        await figure.trigger('mouseenter', {clientX: 280})
+        await vi.waitFor(() => expect(position()).toEqual(['202px', '26px']))
+    } finally { wrapper.unmount(); bounds.mockRestore(); vi.unstubAllGlobals() }
+})
+
+it('keeps the runner details open on the first touch tap after focus', async () => {
+    const wrapper = mount(ContextBar, {global: inline, props: {context, model: 'jb.codex.capable'}})
+    const runner = wrapper.get('button.runner-label')
+    const tap = async () => {
+        runner.element.dispatchEvent(Object.assign(new MouseEvent('click', {bubbles: true}), {pointerType: 'touch'}))
+        await nextTick()
+    }
+    try {
+        await runner.trigger('focus')
+        await tap()
+        expect(wrapper.get('[role="tooltip"]').text()).toContain('Model jb.codex.capable')
+        await tap()
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
     } finally { wrapper.unmount() }
 })
