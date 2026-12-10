@@ -406,10 +406,15 @@ no action is forced.
 
 `orchestration.checkpoint.action: fresh` (the default) restarts the child's
 agent without resuming, using its checkpoint text. `checkpoint-applied` reports
-the outcome; without the current `restart` grant it degrades to `none`. A busy
-agent is refused, not interrupted. `none` leaves the follow-up to you; `compact`
-currently behaves like `none`. `off` disables the child alert and emits
-`high-context` to your follower instead.
+the outcome. `compact` waits for verifiable idle, submits the agent's compact
+command, then waits for completion and idle before continuing the same session.
+Both actions degrade to `none` without the current `restart` grant; a busy
+agent is never interrupted. `checkpoint-failed` reports a timed-out compact;
+`checkpoint-fallback` reports a switch to `fresh` for an unsupported agent. If
+context is still high after compact, `checkpoint-ineffective` reports that the
+broker will not start another cycle until context drops. `none` leaves the
+follow-up to you. `off` emits `high-context` to your follower instead of
+alerting the child.
 
 To intervene once the child is idle, omit `--resume` and include the checkpoint
 text or progress pointer in a fresh-session prompt:

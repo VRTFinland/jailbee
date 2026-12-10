@@ -117,6 +117,7 @@ def handle_manifest(
                             ctx.sender,
                             memory.child_contexts.identity(ctx.sender),
                             manifest.body,
+                            mono=memory.clock(),
                         )
                         if restarted:
                             memory.child_contexts.restarted(ctx.sender.key, time.time())
@@ -191,6 +192,7 @@ def remember_children(
     if isinstance(children, list):
         nodes = {child.short: child for child in ctx.children()}
         readings = {}
+        sample_times = {}
         finished = set()
         for item in children:
             child = nodes.get(item["name"])
@@ -201,16 +203,20 @@ def remember_children(
                     child, now=ctx.now.timestamp(), done=item["done"]
                 )
                 item["context"] = readings[child.short] = reading
+                sample_times[child.short] = memory.child_contexts.sampled_at(child)
         identities = {name: memory.child_contexts.identity(nodes[name]) for name in readings}
-        memory.checkpoints.observe(
+        for key in memory.checkpoints.observe(
             ctx,
             nodes,
             identities,
             readings,
+            sample_times,
             finished,
-            mono=memory.clock(),
+            clock=memory.clock,
+            wall=memory.wall,
             shared_uuids=memory.shared_uuids,
-        )
+        ):
+            memory.child_contexts.restarted(key, time.time())
         seen = memory.high_context_seen.get(ctx.sender.key)
         if seen is not None:
             # Rearm on measured drops even when the follower is reconnecting.

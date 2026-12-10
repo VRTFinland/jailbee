@@ -87,6 +87,8 @@ class BrokerMemory:
     waiters: Waiters = field(default_factory=lambda: _new_waiters())
     # Monotonic clock behind `pulse` (injected by tests).
     clock: Callable[[], float] = field(default_factory=lambda: time.monotonic)
+    # Wall time for matching transcript records to pane input.
+    wall: Callable[[], float] = field(default_factory=lambda: time.time)
     # `monotonic()` of the last retention purge; None until the first round.
     last_purge: float | None = None
     # Store uuids the previous purge did not find in the listing.

@@ -212,6 +212,34 @@ def test_follow_prints_safe_message_without_ack(
             {"kind": "checkpoint-overdue", "child": "kid\x1b", "action": "none"},
             "JailBee inbox: checkpoint overdue from child kid? — no automatic action was taken",
         ),
+        (
+            {
+                "kind": "checkpoint-failed",
+                "child": "kid",
+                "action": "compact",
+                "detail": "timed out waiting for idle\x1b",
+            },
+            "JailBee inbox: checkpoint failed for child kid (compact): timed out waiting for idle?",
+        ),
+        (
+            {
+                "kind": "checkpoint-fallback",
+                "child": "kid",
+                "action": "fresh",
+                "detail": "codex does not support compaction; using fresh",
+            },
+            "JailBee inbox: checkpoint fallback for child kid (fresh): "
+            "codex does not support compaction; using fresh",
+        ),
+        (
+            {"kind": "checkpoint-ineffective", "child": "kid", "action": "compact"},
+            "JailBee inbox: child kid still has high context after compaction "
+            "— no repeat until its context drops",
+        ),
+        (
+            {"kind": "checkpoint-applied", "child": "kid", "action": "compact", "outcome": "done"},
+            "JailBee inbox: checkpoint result for child kid (compact): done",
+        ),
     ],
 )
 def test_follow_prints_event(

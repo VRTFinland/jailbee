@@ -794,8 +794,13 @@ alone does not count as a drop. The orchestrator's follower receives
 `checkpoint-requested`, then `checkpoint-overdue` if the child has not sent a
 checkpoint within the configured timeout. The child sends `jailbee inbox send
 message --kind checkpoint --wait --text 'Resume from ...'`; the message enters
-its orchestrator's inbox history and does not finish the child. With
-`orchestration.checkpoint.action: off` only the orchestrator receives a
+its orchestrator's inbox history and does not finish the child. With `compact`,
+the broker submits the agent's compact command only when idle, then continues
+the same session after it verifies completion and idle again. It checks the
+effective `restart` grant before each turn. The follower reports timeouts,
+fallback to `fresh` for unsupported agents, and compaction that leaves context
+high; in the latter case the agent continues once but the broker does not retry
+until it measures a drop. With `orchestration.checkpoint.action: off` only the orchestrator receives a
 `high-context` event. The broker remembers the crossing across follower
 reconnects until the broker restarts. Child followers stay unfiltered.
 Within one follower process, each message id is announced only once, including

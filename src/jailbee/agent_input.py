@@ -16,6 +16,8 @@ from jailbee.incus import IncusError
 from jailbee.tmux import runuser
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from jailbee.accounts.models import AgentSession
     from jailbee.config import Config
     from jailbee.incus import Incus
@@ -125,14 +127,22 @@ def _pane_of(
 
 
 def _resolve(
-    cfg: Config, incus: Incus, container: str, session_id: str
+    cfg: Config,
+    incus: Incus,
+    container: str,
+    session_id: str,
+    *,
+    expected_process: tuple[int, int] | None = None,
 ) -> tuple[Outcome, str | None]:
     try:
         if not _running(incus, container):
             return Outcome("container_not_running", "Container not running"), None
         tree = _processes(incus, container)
         matches = [s for s in _sessions(cfg, container, tree) if s.session_id == session_id]
-        if len(matches) != 1:
+        if len(matches) != 1 or (
+            expected_process is not None
+            and (matches[0].pid, matches[0].proc_start) != expected_process
+        ):
             return Outcome("no_live_session", "No live session"), None
         session = matches[0]
         if session.agent != "claude":
@@ -170,14 +180,23 @@ def sanitize_text(text: str) -> str:
     return "".join(c for c in text if c in "\n\t" or (ord(c) >= 32 and not 127 <= ord(c) <= 159))
 
 
-def send(cfg: Config, incus: Incus, container: str, session_id: str, text: str) -> Outcome:
-    """Deliver a user turn; Claude queues busy turns and owns any existing input."""
+def send(
+    cfg: Config,
+    incus: Incus,
+    container: str,
+    session_id: str,
+    text: str,
+    *,
+    before_submit: Callable[[], Outcome | None] | None = None,
+    expected_process: tuple[int, int] | None = None,
+) -> Outcome:
+    """Deliver a user turn, optionally requiring a final check under the pane lock."""
     from jailbee.state_service.paths import ensure_runtime_dir
 
     text = sanitize_text(text)
     if not text.strip():
         return Outcome("invalid_message", "Message must not be blank")
-    outcome, pane = _resolve(cfg, incus, container, session_id)
+    outcome, pane = _resolve(cfg, incus, container, session_id, expected_process=expected_process)
     for _ in range(4):
         if pane is None:
             return outcome
@@ -186,20 +205,30 @@ def send(cfg: Config, incus: Incus, container: str, session_id: str, text: str) 
         directory = ensure_runtime_dir() / "agent-input-locks"
         directory.mkdir(mode=0o700, exist_ok=True)
         with (directory / f"{digest}.lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            outcome, current = _resolve(cfg, incus, container, session_id)
+            try:
+                mode = fcntl.LOCK_EX if before_submit is None else fcntl.LOCK_EX | fcntl.LOCK_NB
+                fcntl.flock(lock, mode)
+            except BlockingIOError:
+                return Outcome("pane_busy", "Another turn is being submitted")
+            outcome, current = _resolve(
+                cfg, incus, container, session_id, expected_process=expected_process
+            )
             if current == pane:
-                return _paste(incus, container, pane, text)
+                if before_submit is not None and (refusal := before_submit()) is not None:
+                    return refusal
+                return _paste(incus, container, pane, text, timeout=15 if before_submit else None)
             if current is None:
                 return outcome
             pane = current
     return Outcome("delivery_error", "Agent pane changed during delivery")
 
 
-def _paste(incus: Incus, container: str, pane: str, text: str) -> Outcome:
+def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int | None) -> Outcome:
     buffer = "jailbee-" + uuid.uuid4().hex
     try:
-        incus.exec_with_input(container, runuser(f"tmux load-buffer -b {buffer} -"), text)
+        incus.exec_with_input(
+            container, runuser(f"tmux load-buffer -b {buffer} -"), text, timeout=timeout
+        )
         try:
             incus.exec(container, runuser(f"tmux paste-buffer -pr -b {buffer} -t {pane}"))
             incus.exec(container, runuser(f"tmux send-keys -t {pane} Enter"))

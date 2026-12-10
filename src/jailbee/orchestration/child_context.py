@@ -62,6 +62,10 @@ class ChildContexts:
                 if key not in children:
                     del cache[key]
 
+    def sampled_at(self, child: Node) -> float | None:
+        reading = self._last.get(child.key)
+        return reading.at if reading is not None else None
+
     def read(self, child: Node, *, now: float, done: bool) -> ContextUsage:
         unknown: ContextUsage = {"tokens": None, "window": None, "level": None}
         if not child.running:

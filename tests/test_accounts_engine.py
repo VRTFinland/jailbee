@@ -96,6 +96,11 @@ class FakeAdapter:
     ) -> models.AgentActivity | None:
         return None
 
+    def latest_compaction(
+        self, cfg: Any, session: models.AgentSession, *, now: float
+    ) -> models.Compaction | None:
+        return None
+
     def session_home(self, cfg: Any, container: str) -> Path:
         return Path("/nonexistent") / container
 

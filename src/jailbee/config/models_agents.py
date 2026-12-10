@@ -8,7 +8,7 @@ from __future__ import annotations
 import posixpath
 import re
 from pathlib import PurePosixPath
-from typing import Literal, Self
+from typing import ClassVar, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -460,6 +460,9 @@ class AgentConfig(BaseModel):
     `~/.npm-global/bin` are on PATH for them.
     """
 
+    # This is an integration capability, not a repo-configurable command.
+    compact_command: ClassVar[str | None] = None
+
     model_config = ConfigDict(extra="forbid")
     enabled: bool = Field(
         default=False,
@@ -675,6 +678,8 @@ class ClaudeAgentConfig(AgentConfig):
     read. `autostart`, `command` and `auto_update` are otherwise identical in
     meaning to any other agent's.
     """
+
+    compact_command: ClassVar[str | None] = "/compact"
 
     unattended: bool = Field(
         default=True,

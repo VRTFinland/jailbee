@@ -55,8 +55,8 @@ The schema is **fail-closed** — unknown keys are rejected at load. An empty fi
 
 | Key | Type | Default | Effect |
 |---|---|---|---|
-| `action` | `fresh` \| `compact` \| `none` \| `off` | `fresh` | `fresh` restarts the child's agent after its checkpoint if the grant permits. `none` leaves follow-up to the orchestrator; `compact` currently behaves like `none`. `off` alerts only the orchestrator. |
-| `timeout` | Positive duration | `30m` | Time to wait for the child's checkpoint. Accepts seconds or `s`, `m`, `h`, like `orchestration.follow`. Expiry only emits an event. |
+| `action` | `fresh` \| `compact` \| `none` \| `off` | `fresh` | `fresh` restarts the child's agent; `compact` compacts and continues the same idle session (falls back to `fresh` for unsupported agents). Both require the current `restart` grant. `none` leaves follow-up to the orchestrator. `off` alerts only the orchestrator. |
+| `timeout` | Positive duration | `30m` | Bounds the wait for the child's checkpoint and, separately, for idle and completion during compaction. Accepts seconds or `s`, `m`, `h`, like `orchestration.follow`. Expiry only emits an event. |
 
 ## `remote.web.files` (host-global)
 

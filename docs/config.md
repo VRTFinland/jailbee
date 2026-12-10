@@ -3241,8 +3241,8 @@ may set idle-report thresholds and follower notifications freely.
 | `follow.wake_on` | all message kinds plus `status:failed`, `status:refused` | List of the same tokens as `inbox wait --wake-on`. `null` announces everything; `[]` suppresses item notifications. Applies only to orchestrator followers. |
 | `follow.quiet_after` | `120m` | Quiet-child notification threshold: positive seconds or `<n>s\|m\|h`, or `off`. |
 | `follow.digest` | `off` | Periodic child-status digest: positive seconds or `<n>s\|m\|h`, or `off`. |
-| `checkpoint.action` | `fresh` | `fresh` restarts the child's agent after its checkpoint if the grant permits. `none` leaves follow-up to the orchestrator; `compact` currently behaves like `none`. `off` sends only the orchestrator's `high-context` event. |
-| `checkpoint.timeout` | `30m` | Positive seconds or `<n>s\|m\|h`. A missing checkpoint emits `checkpoint-overdue`; it never forces an action. |
+| `checkpoint.action` | `fresh` | `fresh` restarts the child's agent. `compact` compacts and continues the same idle session, or falls back to `fresh` for an unsupported agent. Both require the current `restart` grant. `none` leaves follow-up to the orchestrator. `off` sends only the orchestrator's `high-context` event. |
+| `checkpoint.timeout` | `30m` | Positive seconds or `<n>s\|m\|h`. Bounds the wait for the child's checkpoint and, separately, for idle and completion during compaction. Expiry never forces an action. |
 | `allowed` | `true` | `false`: containers of this repo cannot be granted and existing grants have no effect |
 | `max_running_children` | none | Lowers the grant's limit |
 | `mounts` | none | Mounts children may be given; others are dropped |

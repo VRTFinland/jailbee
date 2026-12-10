@@ -2,25 +2,46 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from jailbee.orchestration import outbox
+from jailbee import agent_input
+from jailbee.agents import primary_agent
+from jailbee.context_levels import context_level
+from jailbee.orchestration import agent_watch, labels, outbox
 from jailbee.orchestration.protocol import InboxMessage, new_host_id
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Callable, Collection, Mapping
 
+    from jailbee.config import Config
     from jailbee.orchestration.actions import ActionContext, Node
     from jailbee.orchestration.child_context import ChildRun, ContextUsage
 
 
+@dataclass(frozen=True)
+class _Submitted:
+    process: tuple[int, int]
+    session_id: str
+    at: datetime
+
+
+@dataclass
+class _Compact:
+    note: str
+    deadline: float
+    submitted: _Submitted | None = None
+
+
 @dataclass
 class _Cycle:
-    # None after the checkpoint arrives, the child finishes, or the timeout fires.
+    # None once the checkpoint reply is no longer awaited.
     deadline: float | None
     action: str
     armed: bool = False
+    compact: _Compact | None = None
+    rearm_after: float = 0.0
 
 
 @dataclass
@@ -60,38 +81,51 @@ class ChildCheckpoints:
         nodes: Mapping[str, Node],
         identities: Mapping[str, ChildRun],
         readings: Mapping[str, ContextUsage],
+        sample_times: Mapping[str, float | None],
         finished: Collection[str],
         *,
-        mono: float,
+        clock: Callable[[], float],
+        wall: Callable[[], float],
         shared_uuids: Collection[str],
-    ) -> None:
+    ) -> list[str]:
+        restarted: list[str] = []
         policy = ctx.cfg.orchestration_view().repo.checkpoint
         if policy.action == "off":
             self._owners.pop(ctx.sender.key, None)
-            return
+            return restarted
         owner = self._owners.setdefault(ctx.sender.key, _Owner())
         owner.prune(set(identities.values()))
+        mono = clock()
         for name, run in identities.items():
             child = nodes[name]
             reading = readings[name]
             cycle = owner.cycles.get(run)
-            if not child.running:
+            uuid = child.config.get("volatile.uuid")
+            if not child.running or not uuid or uuid in shared_uuids:
                 owner.cycles.pop(run, None)
                 continue
             if name in finished:
                 if cycle is not None:
                     cycle.deadline = None
+                    cycle.compact = None
+                continue
+            if cycle is not None and cycle.compact is not None:
+                if _advance_compact(ctx, child, owner, run, cycle, clock, wall):
+                    restarted.append(child.key)
+                # Ignore crossings during an in-flight action, including stale samples.
                 continue
             if cycle is not None:
                 if cycle.deadline is not None and mono >= cycle.deadline:
                     cycle.deadline = None
                     owner.notify(run, "checkpoint-overdue", name, action=cycle.action)
-                if reading["level"] in ("ok", "warn"):
+                sampled_at = sample_times[name]
+                if (
+                    reading["level"] in ("ok", "warn")
+                    and sampled_at is not None
+                    and sampled_at > cycle.rearm_after
+                ):
                     cycle.armed = True
             if reading["level"] != "high" or (cycle is not None and not cycle.armed):
-                continue
-            uuid = child.config.get("volatile.uuid")
-            if not uuid or uuid in shared_uuids:
                 continue
             _alert(ctx, child, uuid, reading, policy.action)
             # A second crossing can repeat the reminder, but it does not extend an open request.
@@ -100,22 +134,26 @@ class ChildCheckpoints:
             else:
                 owner.cycles[run] = _Cycle(mono + policy.timeout_seconds, policy.action)
             owner.notify(run, "checkpoint-requested", name, action=policy.action, context=reading)
+        return restarted
 
-    def received(self, ctx: ActionContext, child: Node, run: ChildRun, text: str) -> bool:
+    def received(
+        self, ctx: ActionContext, child: Node, run: ChildRun, text: str, *, mono: float
+    ) -> bool:
         owner = self._owners.get(ctx.sender.key)
         if owner is None or (cycle := owner.cycles.get(run)) is None or cycle.deadline is None:
             return False
-        cycle.deadline = None
-        if cycle.action != "fresh":
+        if mono >= cycle.deadline:
+            cycle.deadline = None
+            owner.notify(run, "checkpoint-overdue", child.short, action=cycle.action)
             return False
-        try:
-            action, outcome, detail = apply_fresh(ctx, child, text)
-        except Exception:
-            action, outcome, detail = "fresh", "failed", "checkpoint restart could not be applied"
-        owner.notify(
-            run, "checkpoint-applied", child.short, action=action, outcome=outcome, detail=detail
-        )
-        return outcome == "started"
+        cycle.deadline = None
+        if cycle.action == "compact":
+            timeout = ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
+            cycle.armed = False
+            cycle.compact = _Compact(text, mono + timeout)
+        if cycle.action == "fresh":
+            return _fresh(ctx, child, owner, run, text)
+        return False
 
     def take_events(self, owner_key: str) -> list[dict[str, object]]:
         owner = self._owners.get(owner_key)
@@ -126,37 +164,235 @@ class ChildCheckpoints:
         return events
 
 
-def apply_fresh(ctx: ActionContext, child: Node, text: str) -> tuple[str, str, str]:
-    """Apply a checkpoint effect against the current, not inventoried, grant."""
-    from dataclasses import replace
+_DEGRADED = "restart is not in the current grant"
 
-    from jailbee.orchestration import actions, labels
-    from jailbee.orchestration.protocol import RestartManifest
 
+def compact_command(cfg: Config, agent: str) -> str | None:
+    """Only a supported agent definition may supply the pane command."""
+    definition = cfg.claude if agent == "claude" else cfg.agents.get(agent)
+    return definition.compact_command if definition is not None else None
+
+
+def _live_restart_context(ctx: ActionContext) -> ActionContext | None:
+    """Use the current label, clamped to the repo's cap, not the inventory grant."""
     try:
+        if ctx.incus.config_get_checked(ctx.sender.full, "volatile.uuid") != ctx.sender.key:
+            return None
         raw = ctx.incus.config_get_checked(ctx.sender.full, labels.GRANT)
     except Exception:
-        raw = None
+        return None
     sender = replace(ctx.sender, config={**ctx.sender.config, labels.GRANT: raw or ""})
     live = replace(ctx, sender=sender)
     grant = live.grant()
-    if grant is None or "restart" not in grant.operations:
-        return "none", "degraded", "restart is not in the current grant"
+    return live if grant is not None and "restart" in grant.operations else None
+
+
+def _continuation(child: Node, note: str) -> str:
     branch = child.config.get("user.jailbee.branch", child.short)
-    prompt = (
+    return (
         f"Continuing on branch {branch} after a context checkpoint. "
-        f"Your checkpoint note: «{text}». Resume from there."
+        f"Your checkpoint note: «{note}». Resume from there."
     )
+
+
+def _fresh(ctx: ActionContext, child: Node, owner: _Owner, run: ChildRun, text: str) -> bool:
+    try:
+        action, outcome, detail = apply_fresh(ctx, child, text)
+    except Exception:
+        action, outcome, detail = "fresh", "failed", "checkpoint restart could not be applied"
+    owner.notify(
+        run, "checkpoint-applied", child.short, action=action, outcome=outcome, detail=detail
+    )
+    return outcome == "started"
+
+
+def apply_fresh(ctx: ActionContext, child: Node, text: str) -> tuple[str, str, str]:
+    from jailbee.orchestration import actions
+    from jailbee.orchestration.protocol import RestartManifest
+
+    live = _live_restart_context(ctx)
+    if live is None:
+        return "none", "degraded", _DEGRADED
     manifest = RestartManifest(
         version=1,
         id=new_host_id(),
         type="restart",
         child=child.short,
-        prompt=prompt,
+        prompt=_continuation(child, text),
         agent_only=True,
     )
+    if not _is_live_child(live, child):
+        return "fresh", "refused", "child identity or ownership changed"
     outcome = actions.handle_restart(live, manifest)
     return "fresh", outcome.state, outcome.detail
+
+
+def _is_live_child(ctx: ActionContext, child: Node) -> bool:
+    return (
+        ctx.incus.config_get_checked(child.full, "volatile.uuid") == child.key
+        and ctx.incus.config_get_checked(child.full, labels.SPAWNED_BY) == ctx.sender.full
+    )
+
+
+def _advance_compact(
+    ctx: ActionContext,
+    child: Node,
+    owner: _Owner,
+    run: ChildRun,
+    cycle: _Cycle,
+    clock: Callable[[], float],
+    wall: Callable[[], float],
+) -> bool:
+    pending = cycle.compact
+    assert pending is not None
+    try:
+        outcome = _compact_step(ctx, child, pending, clock, wall)
+    except Exception:
+        outcome = agent_input.Outcome("failed", "checkpoint input could not be submitted")
+    if outcome.code == "waiting":
+        return False
+    cycle.compact = None
+    name = child.short
+    if outcome.code == "fallback":
+        owner.notify(run, "checkpoint-fallback", name, action="fresh", detail=outcome.message)
+        return _fresh(ctx, child, owner, run, pending.note)
+    if outcome.code == "degraded":
+        owner.notify(
+            run,
+            "checkpoint-applied",
+            name,
+            action="none",
+            outcome="degraded",
+            detail=outcome.message,
+        )
+    elif outcome.code in ("delivered", "ineffective"):
+        owner.notify(run, "checkpoint-applied", name, action="compact", outcome="done")
+        if outcome.code == "ineffective":
+            # A stale pre-compact drop cannot rearm a failed reduction.
+            cycle.rearm_after = wall()
+            owner.notify(run, "checkpoint-ineffective", name, action="compact")
+    else:
+        owner.notify(run, "checkpoint-failed", name, action="compact", detail=outcome.message)
+    return False
+
+
+def _compact_step(
+    ctx: ActionContext,
+    child: Node,
+    pending: _Compact,
+    clock: Callable[[], float],
+    wall: Callable[[], float],
+) -> agent_input.Outcome:
+    from jailbee.accounts.adapters.base import get_adapter
+
+    waiting = agent_input.Outcome("waiting", "waiting for idle agent or compaction")
+    expired = agent_input.Outcome(
+        "failed",
+        "timed out waiting for the agent to become idle"
+        if pending.submitted is None
+        else "timed out waiting for compaction to finish and the agent to become idle",
+    )
+    if clock() >= pending.deadline:
+        return expired
+
+    def now() -> datetime:
+        return datetime.fromtimestamp(wall(), UTC)
+
+    def probe() -> agent_watch.AgentStatus | None:
+        return agent_watch.probe(
+            ctx.incus, child.full, uid=ctx.cfg.container_user.uid, background=True
+        )
+
+    status = probe()
+    if status is None:
+        return waiting
+    agent = status.agent
+    if agent == "agent":
+        agent = "claude" if child.config.get(labels.RUNNER) else primary_agent(ctx.cfg).name or ""
+    command = compact_command(ctx.cfg, agent)
+    if command is None and agent and pending.submitted is None:
+        return agent_input.Outcome("fallback", f"{agent} does not support compaction; using fresh")
+    evidence = agent_watch.restart_idle_evidence(ctx.cfg, child.full, status, now=now())
+    if isinstance(evidence, str) or evidence.session.waiting_for:
+        return waiting
+    session = evidence.session
+    session_id = session.session_id
+    if not labels.valid_session_id(session_id):
+        return waiting
+    assert session_id is not None
+    process = (session.pid, session.proc_start)
+    submitted = pending.submitted
+    level = None
+    if submitted is not None:
+        if (process, session_id) != (submitted.process, submitted.session_id):
+            return agent_input.Outcome("failed", "agent session changed during compaction")
+        completion = get_adapter(session.agent).latest_compaction(
+            ctx.cfg, session, now=now().timestamp()
+        )
+        if (
+            completion is None
+            or completion.at <= submitted.at
+            or session.since is None
+            or session.since <= submitted.at
+        ):
+            return waiting
+        level = context_level(
+            completion.post_tokens,
+            completion.window,
+            evidence.activity.model,
+            ctx.gcfg.context_levels,
+        )
+    elif command is None:
+        return waiting
+
+    sent_at = now()
+
+    def before_submit() -> agent_input.Outcome | None:
+        nonlocal sent_at
+        if not _is_live_child(ctx, child):
+            return agent_input.Outcome("failed", "child identity or ownership changed")
+        live_state = {
+            key: ctx.incus.config_get_checked(child.full, key) or ""
+            for key in (labels.STATE, labels.DONE_SHA, labels.LAST_IMPORT)
+        }
+        if labels.is_finished(live_state):
+            return agent_input.Outcome("failed", "child is already finished")
+        current = agent_watch.restart_idle_evidence(ctx.cfg, child.full, probe(), now=now())
+        if (
+            isinstance(current, str)
+            or current.session.waiting_for
+            or (current.session.pid, current.session.proc_start, current.session.session_id)
+            != (*process, session_id)
+        ):
+            return waiting
+        if _live_restart_context(ctx) is None:
+            return agent_input.Outcome("degraded", _DEGRADED)
+        if clock() >= pending.deadline:
+            return expired
+        sent_at = now()
+        return None
+
+    text = _continuation(child, pending.note) if submitted is not None else command
+    assert text is not None
+    outcome = agent_input.send(
+        ctx.cfg,
+        ctx.incus.with_exec_timeout(15),
+        child.full,
+        session_id,
+        text,
+        before_submit=before_submit,
+        expected_process=process,
+    )
+    if outcome.code == "pane_busy":
+        return waiting
+    if outcome.code != "delivered":
+        return outcome
+    if submitted is None:
+        pending.submitted = _Submitted(process, session_id, sent_at)
+        return waiting
+    return (
+        agent_input.Outcome("ineffective", "context is still high") if level == "high" else outcome
+    )
 
 
 def _alert(ctx: ActionContext, child: Node, uuid: str, reading: ContextUsage, action: str) -> None:
