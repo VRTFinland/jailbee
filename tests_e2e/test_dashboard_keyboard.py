@@ -6,7 +6,7 @@ from functools import partial
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import snapshot
@@ -201,7 +201,7 @@ def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     page.keyboard.press("Escape")
     expect(reader_popup).not_to_be_visible()
     # The container's compact card now lives in its breadcrumb menu: its PR link and
-    # its ⋮ actions close that menu, as they closed the Quick settings menu before.
+    # its actions close that menu, as they closed the Quick settings menu before.
     breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
     breadcrumb.get_by_role("button", name="1", exact=True).click()
     container_popup = page.get_by_role("dialog", name="1", exact=True)
@@ -221,11 +221,9 @@ def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     breadcrumb.get_by_role("button", name="1", exact=True).click()
     expect(container_popup).to_be_visible()
     container_popup.locator('[data-container="work-1"]').get_by_role(
-        "button", name="Actions for 1"
+        "button", name="1", exact=True
     ).click()
-    page.get_by_role("menu", name="Actions for 1").get_by_role(
-        "menuitem", name="Outbox · o", exact=True
-    ).click()
+    container_popup.get_by_role("button", name="Outbox · o", exact=True).click()
     expect(container_popup).not_to_be_visible()
     outbox = page.get_by_role("dialog", name="Outbox · work · 0 containers", exact=True)
     expect(outbox).to_be_visible()
@@ -262,8 +260,7 @@ def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2
     log_in_with_pin(page, server.url, server.pin.current)
     show_container_cards(page)
 
-    def assert_aligned(selector: str) -> None:
-        keys = page.locator(selector)
+    def assert_aligned(keys: Locator) -> None:
         assert keys.count() >= 2
         edges = []
         for i in range(keys.count()):
@@ -273,7 +270,7 @@ def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2
         assert max(edges) - min(edges) < 1
 
     page.get_by_role("button", name="Actions for one", exact=True).click()
-    assert_aligned('[role="menu"] .ui-menu-key kbd')
+    assert_aligned(page.get_by_role("menu", name="Actions for one").locator(".ui-menu-key kbd"))
     page.keyboard.press("Escape")
     page.goto(f"{server.url}/#/containers/alpha-one")
     page.get_by_role("button", name="Quick settings").click()
@@ -287,4 +284,5 @@ def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2
     container_popup.locator('[data-container="alpha-one"]').get_by_role(
         "button", name="one", exact=True
     ).click()
-    assert_aligned('[role="dialog"][aria-label="one"] .ui-menu-key kbd')
+    expect(container_popup.get_by_role("link", name="Open one", exact=True)).to_be_visible()
+    assert_aligned(container_popup.locator(".ui-menu-key kbd"))
