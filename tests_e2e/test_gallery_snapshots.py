@@ -496,7 +496,14 @@ def test_gallery_snapshot(
             page.keyboard.press("Escape")
             expect(repo_popup).not_to_be_visible()
 
-    progress_variants: tuple[str, ...] = ("pending", "running", "succeeded", "failed", "asking", "bulk")
+    progress_variants: tuple[str, ...] = (
+        "pending",
+        "running",
+        "succeeded",
+        "failed",
+        "asking",
+        "bulk",
+    )
     if selected is not None and "command-progress" not in selected:
         progress_variants = tuple(
             variant for variant in progress_variants if f"command-progress-{variant}" in selected
