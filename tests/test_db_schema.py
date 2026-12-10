@@ -1566,7 +1566,7 @@ def test_v40_database_gains_pid_start_and_keeps_its_jobs() -> None:
 
 
 def test_v43_database_gains_display_modes_and_keeps_preferences() -> None:
-    from jailbee.db import _ensure_schema
+    from jailbee.db import CURRENT_SCHEMA_VERSION, _ensure_schema
     from jailbee.db.models import SchemaMeta
     from jailbee.db.view_prefs import load_view_state
 
@@ -1585,4 +1585,4 @@ def test_v43_database_gains_display_modes_and_keeps_preferences() -> None:
     assert state.columns == ("name",)
     assert state.display_modes == ()
     with Session(engine) as session:
-        assert session.get(SchemaMeta, 1).version == 44
+        assert session.get(SchemaMeta, 1).version == CURRENT_SCHEMA_VERSION
