@@ -56,9 +56,11 @@ widens deadlines, not polling intervals or assertion tolerances. Override it
 with `JAILBEE_TEST_TIME_SCALE=1` through `8`. Override the automatic worker
 count with `JAILBEE_TEST_WORKERS=N`; `E2E_ARGS='-n 2'` still takes precedence
 for e2e. Automatic pools use the smaller of the CPU quota/affinity and
-memory headroom after reclaimable file cache is excluded. CPU pressure
-changes deadlines, not worker counts. Plain pytest stays serial and plain
-`npm test` does not auto-scale.
+memory headroom after reclaimable file cache is excluded. Without a usable
+cgroup memory limit, the resolver uses Linux `MemAvailable` or macOS physical
+memory. Fractional CPU quotas round down, with a minimum of one worker. CPU
+pressure changes deadlines, not worker counts. Plain pytest stays serial and
+plain `npm test` does not auto-scale.
 
 ```bash
 make test-loaded                         # default: Python suite
@@ -68,7 +70,8 @@ make web-e2e-gallery                     # all gallery images, in serial batches
 make web-e2e-gallery GALLERY_GROUPS=buttons,overlays
 ```
 
-Run the full gallery target in the background: it can exceed a 600-second
+`make test-loaded` runs the suite without terminal input. Run the full
+gallery target in the background: it can exceed a 600-second
 foreground tool call. It prints a timestamped log path under `E2E_OUTPUT`.
 Pass `UPDATE=1` only to regenerate intentional changes; review the PNG diff.
 Do not add retries or relax assertions, pixel tolerances, or geometry checks

@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import math
 import os
+import re
+import subprocess
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -50,13 +52,32 @@ def _reclaimable_cache(cgroup: Path) -> int:
     )
 
 
-def _parse_scale(raw: str) -> float:
+def _memory_headroom(cgroup: Path, proc: Path) -> int | None:
     try:
-        scale = float(raw)
-        if math.isfinite(scale) and 1 <= scale <= 8:
-            return scale
+        maximum = int(_read(cgroup / "memory.max"))
+        current = int(_read(cgroup / "memory.current"))
+        return maximum - max(0, current - _reclaimable_cache(cgroup))
     except ValueError:
         pass
+
+    if sys.platform == "darwin":
+        # macOS does not expose a directly comparable MemAvailable estimate.
+        try:
+            size = int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"], timeout=2))
+            return size if size > 0 else None
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+
+    match = re.search(r"^MemAvailable:[ \t]+([0-9]+)[ \t]+kB$", _read(proc / "meminfo"), re.M)
+    return int(match[1]) * 1024 if match else None
+
+
+def _parse_scale(raw: str) -> float:
+    # Match the decimal syntax accepted by the Vitest configuration.
+    if re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", raw.strip()):
+        scale = float(raw)
+        if 1 <= scale <= 8:
+            return scale
     raise ValueError(f"{SCALE} must be a number from 1 to 8")
 
 
@@ -119,13 +140,9 @@ def resolve(
         return Settings(scale, scale_source, count, "env")
 
     limits = {"cpu": cpus}
-    try:
-        maximum = int(_read(cgroup / "memory.max"))
-        current = int(_read(cgroup / "memory.current"))
-        working_set = max(0, current - _reclaimable_cache(cgroup))
-        limits["memory"] = max(1, int((maximum - working_set) / (_BUDGETS[kind] * 1024**3)))
-    except ValueError:
-        pass
+    headroom = _memory_headroom(cgroup, proc)
+    if headroom is not None:
+        limits["memory"] = max(1, int(headroom / (_BUDGETS[kind] * 1024**3)))
     source = min(limits, key=limits.__getitem__)
     return Settings(scale, scale_source, limits[source], source)
 
