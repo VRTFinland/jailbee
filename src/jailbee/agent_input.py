@@ -362,6 +362,9 @@ def restart_session(
     profile: str | None = None,
     model: str | None = None,
     resume: bool | None = None,
+    prompt: str | None = None,
+    before_restart: Callable[[], Outcome | None] | None = None,
+    expected_process: tuple[int, int] | None = None,
 ) -> RestartOutcome:
     """Replay a live launch in its pane, optionally changing runner or resuming."""
     import inspect
@@ -376,7 +379,10 @@ def restart_session(
             return RestartOutcome("container_not_running", "Container not running")
         tree = _processes(incus, container)
         sessions = [s for s in _sessions(cfg, container, tree) if s.session_id == session_id]
-        if len(sessions) != 1:
+        if len(sessions) != 1 or (
+            expected_process is not None
+            and (sessions[0].pid, sessions[0].proc_start) != expected_process
+        ):
             return RestartOutcome("no_live_session", "Session is closed or no longer live")
         session = sessions[0]
         if session.agent != "claude":
@@ -513,6 +519,8 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
             argv += shlex.split(resume_args)
         else:
             argv += ["--session-id", new_id]
+        if prompt is not None:
+            argv += ["--", prompt]
         run = shlex.join(argv)
         if cfg.claude.enabled:
             run = with_settings(run)
@@ -535,6 +543,8 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
             return RestartOutcome(
                 "no_live_session", "Session changed before restart; nothing closed"
             )
+        if before_restart is not None and (refusal := before_restart()) is not None:
+            return RestartOutcome(refusal.code, refusal.message)
         tmux.respawn_pane(incus, container, pane, run, {**env, "REPO_DIR": entry.cwd}, entry.cwd)
         return RestartOutcome("restarted", f"Restarted session {session_id}", new_id)
     except (IncusError, OSError, ValueError) as exc:

@@ -423,6 +423,23 @@ text or progress pointer in a fresh-session prompt:
 jailbee inbox send restart --child C --agent-only --text 'Continue on branch B from the progress recorded in PATH.'
 ```
 
+## Your own context checkpoint
+
+When your session reaches high context, read the inbox alert from `broker`.
+At the next clean boundary, save the orchestration state and enough information
+for the next turn to pick up outstanding work. Send a checkpoint without `--to`
+and end your turn so the broker can verify that the agent is idle:
+
+```bash
+jailbee inbox send message --kind checkpoint --wait --text 'Read the saved orchestration state and resume there.'
+```
+
+`orchestration.checkpoint.self_action` is independent of the child action.
+The default, `compact`, continues in the same session after compaction. `fresh`
+restarts the idle agent in its own pane with the current runner and checkpoint
+text, without resuming. `none` alerts without acting; `off` disables your own
+alert. The live `restart` grant, idle checks, and checkpoint timeout still apply.
+
 ## Refreshing a child's services
 
 After `update --merge` changes dependencies or migrations, or the child asks, use

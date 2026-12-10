@@ -216,17 +216,19 @@ def test_child_context_rearms_while_follower_is_disconnected(
 
 
 class ContextWatch:
-    def __init__(self, rig: Rig) -> None:
+    def __init__(self, rig: Rig, *, self_target: bool = False) -> None:
         from jailbee.dashboard.model import RepoGroup
         from jailbee.lifecycle import ContainerInfo
 
         self.rig = rig
+        self.target = "proj-orch" if self_target else "proj-kid"
+        self.target_uuid = "orch-uuid" if self_target else "kid-uuid"
         self.orch = _orch()
         self.orch["config"]["volatile.uuid"] = "orch-uuid"
         self.child = _child()
         self.child["config"]["volatile.uuid"] = "kid-uuid"
         rig.incus.list_containers.return_value = [self.orch, self.child]
-        self.row = ContainerInfo("proj-kid", "Running", None, None, None, uuid="kid-uuid")
+        self.row = ContainerInfo(self.target, "Running", None, None, None, uuid=self.target_uuid)
         self.groups = [RepoGroup("proj", str(rig.root), None, [self.row])]
         self.mono = 100.0
         rig.memory.clock = lambda: self.mono
@@ -253,7 +255,7 @@ class ContextWatch:
 
     def send_checkpoint(self, mid: str, body: str) -> dict[str, object]:
         return socket_ops.handle_send(
-            self.rig.memory.contexts["kid-uuid"],
+            self.rig.memory.contexts[self.target_uuid],
             self.rig.memory,
             self.rig.store,
             manifest={**_message(mid, kind="checkpoint"), "body": body},
@@ -277,7 +279,7 @@ class ContextWatch:
         ]
 
     def alerts(self) -> list[dict[str, object]]:
-        return [row.item for row in self.rig.store.history("kid-uuid") if row.from_name == "broker"]
+        return [row.item for row in self.rig.store.history(self.target_uuid) if row.from_name == "broker"]
 
 
 def _checkpoint_policy(rig: Rig, **values: object) -> None:
@@ -552,10 +554,54 @@ def test_checkpoint_runs_guarded_restart_path(rig: Rig, monkeypatch: pytest.Monk
     assert kwargs["resume"] is None
 
 
+@pytest.mark.parametrize("action,self_action", [("off", "none"), ("none", "off")])
+def test_self_and_child_checkpoint_actions_are_independent(
+    rig: Rig, action: str, self_action: str
+) -> None:
+    from jailbee.orchestration import actions
+
+    _checkpoint_policy(rig, action=action, self_action=self_action)
+    watch = ContextWatch(rig)
+    rig.dispatch.side_effect = actions.dispatch
+    watch.groups[0].containers.append(
+        type(watch.row)("proj-orch", "Running", None, None, None, uuid="orch-uuid")
+    )
+    orch_row = watch.groups[0].containers[-1]
+    watch.observe(140_000)
+    orch_row.agent_status = watch.row.agent_status
+    watch.observe(180_000)
+    orch_row.agent_status = watch.row.agent_status
+    watch.observe(180_000)
+    watch.observe(180_000)
+    self_alerts = [row for row in rig.store.history("orch-uuid") if row.from_name == "broker"]
+    assert len(self_alerts) == (self_action != "off")
+    assert len(watch.alerts()) == (action != "off")
+    if self_alerts:
+        assert "Configured follow-up action: none." in self_alerts[0].item["body"]
+    watch.follow()
+    assert {(e["kind"], e["child"]) for e in watch.events() if "child" in e} == (
+        {("high-context", "kid"), ("checkpoint-requested", "orch")}
+        if self_action == "none"
+        else {("checkpoint-requested", "kid")}
+    )
+    status = socket_ops.handle_send(
+        rig.memory.contexts["orch-uuid"], rig.memory, rig.store,
+        manifest=_message("self-note", kind="checkpoint"), body=None, wait=True,
+        is_connected=lambda: True,
+    )
+    assert status["state"] == "done" and "self-checkpoint" in str(status["detail"])
+    watch.mono += 1801
+    watch.observe(180_000)
+    assert not any(e.get("child") == "orch" for e in watch.events())
+    rig.incus.exec_with_input.assert_not_called()
+
+
 class CompactWatch(ContextWatch):
     session_id = "00000001-0000-4000-8000-000000000001"
 
-    def __init__(self, rig: Rig, monkeypatch: pytest.MonkeyPatch, *, agent: str = "claude"):
+    def __init__(
+        self, rig: Rig, monkeypatch: pytest.MonkeyPatch, *, agent: str = "claude", self_target: bool = False,
+    ):
         from jailbee.accounts.adapters.base import get_adapter
         from jailbee.claude_statusline import window_path
         from jailbee.orchestration import actions, labels
@@ -563,20 +609,22 @@ class CompactWatch(ContextWatch):
         from tests.conftest import make_config
 
         cfg = make_config(rig.root, shared_dir=rig.root / "shared", claude={"enabled": True})
+        cfg = cfg.model_copy(update={"container_prefix": "proj"})
         rig.configs.return_value = {"proj": cfg}
-        _checkpoint_policy(rig, action="compact", timeout="45s")
-        super().__init__(rig)
+        _checkpoint_policy(rig, action="off" if self_target else "compact", timeout="45s")
+        super().__init__(rig, self_target=self_target)
         rig.dispatch.side_effect = actions.dispatch
         self.orch["config"][labels.GRANT] = Grant.model_validate(
             {"max_running_children": 2, "operations": ["message", "spawn", "restart"]}
         ).to_label()
-        self.child["config"]["user.jailbee.branch"] = "feature/test"
+        target = self.orch if self_target else self.child
+        target["config"]["user.jailbee.branch"] = "feature/test"
         self.rig.incus.exec.side_effect = self.execute
         self.rig.incus.with_exec_timeout.return_value = self.rig.incus
         self.rig.incus.exec_with_input.side_effect = self.load_buffer
         monkeypatch.setenv("XDG_RUNTIME_DIR", str(rig.root))
         adapter = get_adapter("claude")
-        session_dir = adapter.session_home(cfg, "proj-kid") / "sessions"
+        session_dir = adapter.session_home(cfg, self.target) / "sessions"
         session_dir.mkdir(parents=True)
         self.record = session_dir / "42.json"
         project = adapter.config_home(cfg) / "projects" / "-work-test"
@@ -645,9 +693,9 @@ class CompactWatch(ContextWatch):
                 transcript.write(json.dumps(record) + "\n")
 
     def execute(self, container: str, cmd: list[str], **kwargs: object) -> str:
-        if container != "proj-kid":
+        if container != self.target:
             return ""
-        if cmd[-1] == "--background":
+        if cmd[-1] == "--background" or cmd[-1] == str(self.start):
             self.calls.append(f"probe:{self.phase}")
             return json.dumps(
                 {
@@ -669,7 +717,7 @@ class CompactWatch(ContextWatch):
         return ""
 
     def load_buffer(self, container: str, cmd: list[str], text: str, **kwargs: object) -> str:
-        assert container == "proj-kid" and "tmux load-buffer" in cmd[-1]
+        assert container == self.target and "tmux load-buffer" in cmd[-1]
         self.turns.append(text)
         return ""
 
@@ -719,6 +767,117 @@ def test_checkpoint_compact_waits_for_each_idle_and_a_new_completion(
     )
     watch.sample()
     assert len(watch.turns) == 2
+
+
+def test_self_checkpoint_compacts_default_and_continues_in_own_pane(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=True)
+    watch.checkpoint("Continue from the saved plan.")
+    watch.sample()
+    assert watch.turns == []
+    watch.state("idle")
+    watch.sample()
+    assert watch.turns == ["/compact"]
+    watch.sample()
+    assert watch.turns == ["/compact"]
+    watch.complete()
+    watch.state("busy")
+    watch.sample()
+    assert watch.turns == ["/compact"]
+    watch.state("idle")
+    watch.sample()
+    assert watch.turns == [
+        "/compact",
+        "Continuing on branch feature/test after a context checkpoint. "
+        "Your checkpoint note: «Continue from the saved plan.». Resume from there.",
+    ]
+    assert watch.calls.count("submit") == 2
+    events = watch.events()
+    assert any(e["kind"] == "checkpoint-applied" and e["child"] == "orch" for e in events), events
+    watch.sample(None)
+    watch.sample()
+    assert len(watch.alerts()) == 1
+    assert len(watch.turns) == 2
+
+
+def test_self_checkpoint_fresh_replays_runner_in_same_pane(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shlex
+
+    from jailbee.orchestration import labels
+
+    watch = CompactWatch(rig, monkeypatch, self_target=True)
+    _checkpoint_policy(rig, action="off", self_action="fresh")
+    rig.incus.config_get.side_effect = rig.incus.config_get_checked.side_effect
+    rig.incus.exec_capped.return_value = json.dumps({
+        "version": 1,
+        "source": "capture",
+        "sessions": [{
+            "agent": "claude", "session_id": watch.session_id, "cwd": "/work/test",
+            "launcher": ["claude-jb", "-P", "active", "--model", "jb.capable",
+                         "--resume", watch.session_id, "old prompt"],
+        }],
+    })
+    watch.checkpoint("Continue from the saved plan.\nKeep 'this' text.")
+    watch.sample()
+    assert not any("tmux respawn-pane" in call.args[1][-1] for call in rig.incus.exec.call_args_list)
+    watch.state("idle")
+    watch.sample()
+    events = watch.events()
+    assert any(e["kind"] == "checkpoint-applied" and e["outcome"] == "started" for e in events), events
+    ((target, command),) = [call.args for call in rig.incus.exec.call_args_list
+                            if "tmux respawn-pane" in call.args[1][-1]]
+    assert target == "proj-orch"
+    shell = command[-1]
+    assert "-t %1 -c /work/test" in shell
+    assert "JAILBEE_DEFAULT_AGENT=" in shell
+    assert "JAILBEE_ROLE=child" not in shell and "JAILBEE_ORCHESTRATOR=" not in shell
+    run = shlex.split(shlex.split(shell)[-1])[-1]
+    argv = shlex.split(run)
+    assert argv[0] == "claude-jb"
+    profile = argv.index("-P")
+    assert argv[profile:profile + 4] == ["-P", "active", "--model", "jb.capable"]
+    assert "--resume" not in argv and watch.session_id not in argv
+    assert argv[-1] == (
+        "Continuing on branch feature/test after a context checkpoint. "
+        "Your checkpoint note: «Continue from the saved plan.\nKeep 'this' text.». Resume from there."
+    )
+    assert watch.turns == []
+    assert not any(c.args[1] == labels.SPAWNED_BY for c in rig.incus.config_set.call_args_list)
+    watch.sample()
+    assert len(watch.alerts()) == 1
+
+
+@pytest.mark.parametrize("submitted", [False, True])
+def test_self_checkpoint_checks_live_grant_before_each_pane_input(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, submitted: bool,
+) -> None:
+    from jailbee.orchestration import labels
+
+    watch = CompactWatch(rig, monkeypatch, self_target=True)
+    watch.checkpoint()
+    watch.state("idle")
+    if submitted:
+        watch.sample()
+        assert watch.turns == ["/compact"]
+        watch.complete()
+    lookup = rig.incus.config_get_checked.side_effect
+    rig.incus.config_get_checked.side_effect = lambda name, key: (
+        _orch()["config"][labels.GRANT]
+        if (name, key) == ("proj-orch", labels.GRANT)
+        else lookup(name, key)
+    )
+    watch.sample()
+    assert watch.turns == (["/compact"] if submitted else [])
+    (event,) = watch.events()
+    assert (event["kind"], event["action"], event["outcome"]) == (
+        "checkpoint-applied", "none", "degraded",
+    )
+    rig.incus.config_get_checked.side_effect = lookup
+    watch.sample()
+    assert watch.turns == (["/compact"] if submitted else [])
 
 
 @pytest.mark.parametrize("submitted", [False, True])

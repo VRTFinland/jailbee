@@ -33,6 +33,7 @@ class _Reading:
     at: float
     usage: ContextUsage
     finished: bool = False
+    session_id: str | None = None
 
 
 class ChildContexts:
@@ -66,6 +67,10 @@ class ChildContexts:
         reading = self._last.get(child.key)
         return reading.at if reading is not None else None
 
+    def sampled_session(self, node: Node) -> str | None:
+        reading = self._last.get(node.key)
+        return reading.session_id if reading is not None else None
+
     def read(self, child: Node, *, now: float, done: bool) -> ContextUsage:
         unknown: ContextUsage = {"tokens": None, "window": None, "level": None}
         if not child.running:
@@ -98,7 +103,9 @@ class ChildContexts:
                                     tokens, window, mark.model, snap.context_levels
                                 ),
                             }
-                            self._last[child.key] = _Reading(child.started_at, at, usage, done)
+                            self._last[child.key] = _Reading(
+                                child.started_at, at, usage, done, mark.session_id
+                            )
                             return usage
         previous = self._last.get(child.key)
         if (

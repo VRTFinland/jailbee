@@ -586,11 +586,10 @@ class Waiters:
                             answered.append((waiter, change))
                         if ctx.role() == "orchestrator":
                             if waiter.uuid not in context_events:
-                                context_events[waiter.uuid] = (
-                                    _context_events(memory, ctx)
-                                    if ctx.cfg.orchestration_view().repo.checkpoint.action == "off"
-                                    else memory.checkpoints.take_events(waiter.uuid)
-                                )
+                                events = memory.checkpoints.take_events(waiter.uuid)
+                                if ctx.cfg.orchestration_view().repo.checkpoint.action == "off":
+                                    events.extend(_context_events(memory, ctx))
+                                context_events[waiter.uuid] = events
                             answered.extend(
                                 (waiter, event) for event in context_events[waiter.uuid]
                             )

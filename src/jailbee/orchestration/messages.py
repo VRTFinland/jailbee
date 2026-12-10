@@ -93,6 +93,8 @@ def _relay(ctx: ActionContext, target: Node, manifest: MessageManifest) -> Outco
 
 def _from_orchestrator(ctx: ActionContext, manifest: MessageManifest) -> Outcome:
     if manifest.to is None:
+        if manifest.kind == "checkpoint":
+            return done("self-checkpoint received by the broker")
         return refused("`to` is required for a message from an orchestrator")
     from jailbee.orchestration.watch import load_watch
 

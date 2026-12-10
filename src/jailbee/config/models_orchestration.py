@@ -303,14 +303,15 @@ class FollowConfig(BaseModel):
 
 
 class CheckpointConfig(BaseModel):
-    """Policy for requesting a checkpoint from a child at high context."""
+    """Policy for requesting a checkpoint at high context."""
 
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["fresh", "compact", "none", "off"] = "fresh"
+    self_action: Literal["fresh", "compact", "none", "off"] = "compact"
     timeout: str = "30m"
 
-    @field_validator("action", mode="before")
+    @field_validator("action", "self_action", mode="before")
     @classmethod
     def _yaml_action(cls, value: object) -> object:
         return "off" if value is False else value  # YAML 1.1 reads unquoted off as false.

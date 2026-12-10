@@ -122,6 +122,18 @@ def handle_manifest(
                         if restarted:
                             memory.child_contexts.restarted(ctx.sender.key, time.time())
                     query.publish_context(memory, parent_ctx)
+        if (
+            isinstance(manifest, MessageManifest)
+            and manifest.kind == "checkpoint"
+            and manifest.to is None
+            and outcome.state == "done"
+            and ctx.role() == "orchestrator"
+            and ctx.sender.key not in memory.shared_uuids
+        ):
+            memory.checkpoints.received(
+                ctx, ctx.sender, memory.child_contexts.identity(ctx.sender), manifest.body,
+                mono=memory.clock(), self_target=True,
+            )
         reply(ref, outcome)
     is_publish = (
         isinstance(manifest, PublishManifest) and outcome is not None and outcome.state == "started"
@@ -217,6 +229,14 @@ def remember_children(
             shared_uuids=memory.shared_uuids,
         ):
             memory.child_contexts.restarted(key, time.time())
+        own = ctx.sender
+        contexts = memory.child_contexts
+        if memory.checkpoints.observe_self(
+            ctx, contexts.identity(own), contexts.read(own, now=ctx.now.timestamp(), done=False),
+            contexts.sampled_at(own), contexts.sampled_session(own),
+            clock=memory.clock, wall=memory.wall, shared_uuids=memory.shared_uuids,
+        ):
+            contexts.restarted(own.key, memory.wall())
         seen = memory.high_context_seen.get(ctx.sender.key)
         if seen is not None:
             # Rearm on measured drops even when the follower is reconnecting.
