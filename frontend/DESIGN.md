@@ -102,7 +102,11 @@ The Buttons and Reader gallery groups show these targets.
 Markdown, text and code. Source rows wrap with a hanging indent; line numbers
 occupy a fixed-width column aligned with the first visual line. The file drawer
 and full-page file view reuse `usePager` and `PageNav` in the e-ink display profile,
-including the page-step setting, margin taps and reader keys. PDF previews use an
+including the page-step setting, margin taps and reader keys. File stepping uses
+navigable sibling files in listing order and reuses the listing within a folder.
+The header and stepping keep the requested name and parent of symlinked files.
+Left and Right also work on the file path header, but not inside a menu, another
+dialog or a text input, or while text is selected. PDF previews use an
 authenticated Blob URL in the browser's own iframe viewer, or Open and Download
 controls when inline PDF support is unavailable. PDF and image drawers leave their
 edges and keys to the native viewer instead of drawing file page-turn zones. The
