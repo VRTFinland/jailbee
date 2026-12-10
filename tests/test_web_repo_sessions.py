@@ -110,8 +110,8 @@ def test_session_summary_returns_metadata_without_transcript_entries(client: Tes
     assert response.json() == {
         "session_id": SESSION_A,
         "agent": "claude",
-        "title": "Fix the login bug in the auth module",
-        "title_is_fallback": True,
+        "title": "Login bug fix",
+        "title_is_fallback": False,
         "last_activity": "2026-11-01T10:05:01Z",
         "models": ["claude-opus-5-5", "claude-sonnet-5"],
         "container": None,

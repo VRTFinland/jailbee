@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from tests_e2e.server import E2EServer
 
 SESSION_ID = "11111111-1111-4111-8111-111111111111"
-SESSION_TITLE = "Fix the login bug in the auth module"
+SESSION_TITLE = "Login bug fix"
 OTHER_TITLE = "hello there"
 SUBAGENT_ID = "a1b2c3d4e5f6a7b8c"
 

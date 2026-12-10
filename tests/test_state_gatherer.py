@@ -902,9 +902,11 @@ def test_each_live_session_carries_its_model_cache_ttl_from_the_configured_rows(
     assert [m.cache_ttl_seconds for m in summary.sessions] == [3600, 1800, 300]
 
 
-def test_gather_resolves_host_and_scoped_litellm_aliases(mocker, tmp_path):
+def test_gather_resolves_host_and_scoped_litellm_aliases(mocker, tmp_path, make_cfg):
     from jailbee.agent_status import AgentSummary, SessionMark
     from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
+    from jailbee.dashboard import model
+    from jailbee.global_config import GlobalConfig
 
     info = _ci("x")
     info.agent_status = (
@@ -920,20 +922,18 @@ def test_gather_resolves_host_and_scoped_litellm_aliases(mocker, tmp_path):
             ),
         ),
     )
-    from jailbee.litellm_render import cache_aliases
-
-    cfg = LiteLLMConfig()
-    view = LiteLLMRepoView(config=cfg, scope="alpha")
-    aliases = cache_aliases(cfg, view)
-    assert aliases["jb.codex.capable"].startswith("chatgpt/gpt-")
-    assert aliases["jb-alpha.codex.capable"].startswith("chatgpt/gpt-")
-    mocker.patch("jailbee.state_service.gatherer.sample_activity")
-    group = RepoGroup("alpha", str(tmp_path), None, [info])
-    group.cache_aliases = aliases
-    g = Gatherer(
-        mocker.Mock(), CAD, gather=lambda *a, **k: [group], clock=_Clock(), sleep=lambda _s: None
+    root = tmp_path / "alpha"
+    root.mkdir()
+    cfg = make_cfg(root)
+    proxy = LiteLLMConfig(enabled=True)
+    mocker.patch.object(type(cfg), "litellm_view", return_value=LiteLLMRepoView(proxy, "alpha"))
+    mocker.patch.object(model, "load_repo_config", return_value=cfg)
+    mocker.patch.object(model, "global_config_or_defaults", return_value=GlobalConfig(litellm=proxy))
+    mocker.patch.object(
+        model, "list_containers", side_effect=lambda *a, all_repos, **kw: [] if all_repos else [info]
     )
-    snap = g.tick(active=True, refresh=False, roots=[])
+    g = _gatherer(mocker, lambda incus, roots, **kw: model.gather_rows(incus, roots, **kw), _Clock())
+    snap = g.tick(active=True, refresh=False, roots=[root])
     assert isinstance(snap, Snapshot)
     assert [m.cache_ttl_seconds for m in info.agent_status[0].sessions] == [1800, 1800]
 
