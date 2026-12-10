@@ -3,14 +3,15 @@
 import json
 from collections.abc import Callable
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteMountRoot, RemoteWebConfig
+from jailbee.outbox.sent import SentRow
 from jailbee.state_service.protocol import ActionEntry
-from tests.test_dashboard_outbox_sent import _item
 from tests.web_fakes import snapshot, wait_until
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
@@ -139,14 +140,25 @@ def test_outbox_publish_confirms_in_footer_and_renders_sent(
     expect(page.get_by_role("dialog", name="Command question", exact=True)).to_have_count(0)
     assert not source.answers
     record = asdict(
-        _item(
+        SentRow(
+            id=1,
+            sent_at=datetime(2026, 12, 10, tzinfo=UTC),
+            container_prefix="alpha",
+            container="one",
             instance="alpha-one",
+            uuid="uuid-alpha-one",
+            publisher="user",
+            state="applied",
             outbox="review",
             manifest="review.json",
+            index=0,
             kind="review",
+            repo="example/repo",
             target=42,
             url="https://github.com/example/repo/pull/42#pullrequestreview-123",
-        ).row
+            title=None,
+            content="Exact review text",
+        )
     )
     record["sent_at"] = record["sent_at"].isoformat()
     source.view_rows["outbox"] = [
