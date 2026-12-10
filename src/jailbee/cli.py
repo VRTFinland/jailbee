@@ -8473,7 +8473,9 @@ def _merge_sources_into_target(
             except (sync.SyncError, git_helpers.GitError) as exc:
                 member.fail()
                 error_plain(str(exc))
-                extra = _ff_only_divergence_hint(str(exc), source=source, target=target, branch=branch)
+                extra = _ff_only_divergence_hint(
+                    str(exc), source=source, target=target, branch=branch
+                )
                 if extra is not None:
                     warn_plain(extra)
                 # First non-blank line only: git's output can run to many lines and

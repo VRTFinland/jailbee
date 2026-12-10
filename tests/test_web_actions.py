@@ -1965,7 +1965,10 @@ def test_queue_replay_and_finishing_entry_reach_both_tabs():
             started_at=START,
             batch_id=777,
             batch_members=["alpha one", "alpha two"],
-            member_progress={"alpha one": MemberProgress("running", "working\n"), "alpha two": MemberProgress()},
+            member_progress={
+                "alpha one": MemberProgress("running", "working\n"),
+                "alpha two": MemberProgress(),
+            },
         )
         factory.only.entries[123] = entry
         factory.only.push(snapshot("alpha-one", seq=2))

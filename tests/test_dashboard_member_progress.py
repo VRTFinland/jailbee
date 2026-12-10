@@ -38,7 +38,8 @@ def test_member_stream_waits_for_invocation_result_after_multiple_output_spans()
     stream.feed(f"{prefix}start:one\x00second target{prefix}pause:one\x00")
     stream.feed(f"{prefix}result-failed:one\x00", final=True)
     assert [event for event in events if event.state] == [
-        MemberEvent("one", "running"), MemberEvent("one", "failed")
+        MemberEvent("one", "running"),
+        MemberEvent("one", "failed"),
     ]
     assert "".join(event.output for event in events) == "first targetsecond target"
     assert "".join(output) == "first targetsummarysecond target"
