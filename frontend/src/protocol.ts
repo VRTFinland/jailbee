@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 69
+export const PROTOCOL_VERSION = 70
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -120,7 +120,7 @@ export interface ActionRejected {type: "action_rejected"; v: number; request_id:
 /** `dismissable`: absent (an older server) means true; false for a terminal-started entry the web policy may not dismiss. */
 export interface ActionEntry {batch_id?: number | null; batch_members?: string[]; member_progress?: Record<string, {state: 'queued' | 'running' | 'done' | 'failed'; output: string}>; started_at?: string | null; display_command?: string; entry_id: number; request_id?: string | null; argv: string[]; target: string; origin: string; transport?: 'none' | 'ssh' | 'web'; output?: string; state: string; finished: boolean; cancelled?: boolean; status?: number | null; refused?: string | null; error?: string | null; dismissable?: boolean; timestamp?: string | null; merge_targets?: string[]}
 export interface ActionState {type: "action_state"; v: number; entries: ActionEntry[]}
-export interface ActionOutput {type: 'action_output'; v: number; outputs: {entry_id: number; offset: number; text: string; reset: boolean}[]}
+export interface ActionOutput {type: 'action_output'; v: number; outputs: {entry_id: number; member?: string; offset: number; text: string; reset: boolean}[]}
 export interface DismissActions {type: 'dismiss_actions'; v: number; request_id: string; entry_id?: number}
 export interface ClearFinished {type: 'clear_finished'; v: number; request_id: string; entry_ids: number[]; notice_keys: string[]; job_targets: string[]; job_identities?: Record<string, string>}
 export interface DismissResult {type: 'dismiss_result'; v: number; request_id: string; removed: number[]; refused: Record<string, string>; error?: string | null}

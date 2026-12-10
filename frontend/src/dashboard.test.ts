@@ -48,6 +48,29 @@ function setup() {
 const key: FollowKey = {prefix: "alpha", agent: "claude", session_id: "s-1", subagent_id: null}
 const entry = {kind: "assistant", id: "a9", timestamp: null, html: "<p>new</p>", model: null} as const
 
+describe('Member output deltas', () => {
+    it('appends and resets member output and requests replay for invalid offsets', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 3, argv: [], target: 'box', origin: 'web', state: 'running', finished: false, member_progress: {box: {state: 'running', output: '😀'}}}]})
+        socket.deliver({type: 'action_output', v: PROTOCOL_VERSION, outputs: [{entry_id: 3, member: 'box', offset: 2, text: 'x', reset: false}]})
+        expect(dashboard.state.actionEntries[0]!.member_progress!.box!.output).toBe('😀x')
+        socket.deliver({type: 'action_output', v: PROTOCOL_VERSION, outputs: [{entry_id: 3, member: 'box', offset: 0, text: 'new', reset: true}]})
+        expect(dashboard.state.actionEntries[0]!.member_progress!.box!.output).toBe('new')
+        socket.deliver({type: 'action_output', v: PROTOCOL_VERSION, outputs: [{entry_id: 3, member: 'box', offset: 9, text: 'bad', reset: false}]})
+        expect(socket.sent.at(-1)).toEqual({type: 'get_action_state', v: PROTOCOL_VERSION})
+        expect(dashboard.state.actionEntries[0]!.member_progress!.box!.output).toBe('new')
+        socket.sent.length = 0
+        socket.deliver({type: 'action_output', v: PROTOCOL_VERSION, outputs: [{entry_id: 3, member: 'box', offset: 1, text: 'wrong', reset: false}]})
+        expect(socket.sent.at(-1)).toEqual({type: 'get_action_state', v: PROTOCOL_VERSION})
+        socket.sent.length = 0
+        socket.deliver({type: 'action_output', v: PROTOCOL_VERSION, outputs: [{entry_id: 3, member: 'missing', offset: 0, text: 'x', reset: false}]})
+        expect(socket.sent.at(-1)).toEqual({type: 'get_action_state', v: PROTOCOL_VERSION})
+    })
+})
+
 describe('View settings writes', () => {
     it('combines pending sort and column changes and ignores superseded replies', () => {
         const {dashboard, sockets} = setup()

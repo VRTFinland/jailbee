@@ -1595,10 +1595,19 @@ export class Dashboard {
                 for (const delta of message.outputs) {
                     const entry = this.state.actionEntries.find(e => e.entry_id === delta.entry_id)
                     if (!entry) continue
-                    const output = entry.output ?? ''
-                    if (delta.reset) entry.output = delta.text
-                    else if (delta.offset === output.length) entry.output = output + delta.text
-                    else if (delta.offset + delta.text.length > output.length) this.socket?.send({type: 'get_action_state', v: PROTOCOL_VERSION})
+                    const member = delta.member === undefined ? undefined : entry.member_progress?.[delta.member]
+                    if (delta.member !== undefined && !member) {
+                        this.socket?.send({type: 'get_action_state', v: PROTOCOL_VERSION})
+                        continue
+                    }
+                    const output = member ? member.output : entry.output ?? ''
+                    if (delta.reset || delta.offset === output.length) {
+                        const next = delta.reset ? delta.text : output + delta.text
+                        if (member) member.output = next
+                        else entry.output = next
+                    } else if (!Number.isInteger(delta.offset) || delta.offset < 0 || output.slice(delta.offset, delta.offset + delta.text.length) !== delta.text) {
+                        this.socket?.send({type: 'get_action_state', v: PROTOCOL_VERSION})
+                    }
                 }
                 break
             case "action_state":

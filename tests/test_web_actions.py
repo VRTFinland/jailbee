@@ -1185,6 +1185,59 @@ def test_web_output_and_merge_actions_resolve_policy_checked_streaming_commands(
         assert len(factory.only.runs) == len(expected)
 
 
+def test_member_output_delta_and_replay():
+    from jailbee.state_service.protocol import ActionEntry, MemberProgress
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "action_state")
+        entry = ActionEntry(
+            123,
+            ["restart"],
+            "/repos/alpha",
+            "alpha-one",
+            "Terminal dashboard",
+            "none",
+            "/repos/alpha",
+            "alpha",
+            member_progress={"one": MemberProgress("running", "😀")},
+        )
+        factory.only.entries[123] = entry
+        factory.only.push(snapshot("alpha-one", seq=2))
+        assert receive(ws, "action_state")["entries"][0]["member_progress"]["one"]["output"] == "😀"
+        factory.only.entries[123] = replace(
+            entry, member_progress={"one": MemberProgress("running", "😀x")}
+        )
+        factory.only.push(snapshot("alpha-one", seq=3))
+        message = ws.receive_json()
+        while message["type"] == "front_page":
+            message = ws.receive_json()
+        assert message["type"] == "action_output"
+        assert message["outputs"] == [
+            {"entry_id": 123, "member": "one", "offset": 2, "text": "x", "reset": False}
+        ]
+        factory.only.entries[123] = replace(
+            entry, member_progress={"one": MemberProgress("running", "new")}
+        )
+        factory.only.push(snapshot("alpha-one", seq=4))
+        assert receive(ws, "action_output")["outputs"] == [
+            {"entry_id": 123, "member": "one", "offset": 0, "text": "new", "reset": True}
+        ]
+        send(ws, "get_action_state")
+        assert (
+            receive(ws, "action_state")["entries"][0]["member_progress"]["one"]["output"] == "new"
+        )
+
+
 def test_queue_output_delta_and_truncation_replace_without_duplicate_replay():
     from jailbee.state_service.protocol import ActionEntry
 

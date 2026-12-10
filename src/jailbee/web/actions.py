@@ -1481,7 +1481,15 @@ class BrowserActions:
             # prefix (truncation or source replay) must replace, never append.
             def metadata(value: ActionState) -> list[dict[str, object]]:
                 return [
-                    {key: item for key, item in entry.items() if key != "output"}
+                    {
+                        key: (
+                            {name: {"state": member["state"]} for name, member in item.items()}
+                            if key == "member_progress"
+                            else item
+                        )
+                        for key, item in entry.items()
+                        if key != "output"
+                    }
                     for entry in value.entries
                 ]
 
@@ -1489,17 +1497,31 @@ class BrowserActions:
                 updates.append(state)
             else:
                 outputs = []
+
+                def add_delta(
+                    entry_id: int, before: str, after: str, member: str | None = None
+                ) -> None:
+                    if before == after:
+                        return
+                    append = after.startswith(before)
+                    delta = {
+                        "entry_id": entry_id,
+                        "offset": len(before.encode("utf-16-le")) // 2 if append else 0,
+                        "text": after[len(before) :] if append else after,
+                        "reset": not append,
+                    }
+                    if member is not None:
+                        delta["member"] = member
+                    outputs.append(delta)
+
                 for old, new in zip(previous.entries, entries, strict=True):
-                    before, after = old["output"], new["output"]
-                    if before != after:
-                        append = after.startswith(before)
-                        outputs.append(
-                            {
-                                "entry_id": new["entry_id"],
-                                "offset": len(before.encode("utf-16-le")) // 2 if append else 0,
-                                "text": after[len(before) :] if append else after,
-                                "reset": not append,
-                            }
+                    add_delta(new["entry_id"], old["output"], new["output"])
+                    for name, member in new.get("member_progress", {}).items():
+                        add_delta(
+                            new["entry_id"],
+                            old["member_progress"][name]["output"],
+                            member["output"],
+                            name,
                         )
                 updates.append(ActionOutput(outputs=outputs))
         return updates

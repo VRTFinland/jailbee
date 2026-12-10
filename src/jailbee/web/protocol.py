@@ -120,7 +120,8 @@ from jailbee.state_service.protocol import UserNotification
 # front page keeps every enabled column, even when its values are empty.
 # 68 (#248) adds runner selection to the live session restart request.
 # 69 adds display commands and per-member bulk progress, and drops menu feedback flags.
-PROTOCOL_VERSION = 69
+# 70 streams per-member output deltas.
+PROTOCOL_VERSION = 70
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
