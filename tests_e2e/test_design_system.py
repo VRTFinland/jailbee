@@ -199,7 +199,7 @@ def test_context_strip_prioritizes_quota_when_the_runner_no_longer_fits(logged_i
     strip = panel.locator(".context-strip").filter(has_text="75k / 1M")
     weekly = strip.locator('[data-window="seven_day"]')
     short = strip.locator('[data-window="five_hour"]')
-    runner = strip.get_by_role("button", name="Quota for default · opus-5.5")
+    runner = strip.get_by_role("button", name="Runner default · opus-5.5")
     expect(weekly).to_have_text("7d 63 %")
     expect(short).to_have_text("5h 92 %")
     expect(runner.locator(".runner-text")).to_be_visible()
@@ -221,7 +221,7 @@ def test_context_strip_prioritizes_quota_when_the_runner_no_longer_fits(logged_i
         "el.closest('.context-strip').getBoundingClientRect().right"
     )
     expect(short).to_have_text("5h 92 %")
-    runner.focus()
+    strip.get_by_role("button", name="Account quota").focus()
     expect(page.get_by_role("tooltip")).to_contain_text("Quota for default · opus-5.5")
     page.keyboard.press("Escape")
     strip.evaluate("el => el.style.removeProperty('width')")

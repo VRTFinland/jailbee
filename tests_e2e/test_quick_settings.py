@@ -119,7 +119,7 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
         },
     ]
     page.goto(f"{reader_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
-    runner = page.get_by_role("button", name="Quota for claude · opus", exact=True)
+    runner = page.get_by_role("button", name="Account quota", exact=True)
     expect(runner).to_be_visible()
     page.evaluate("document.documentElement.style.zoom = '1.5'")
     assert runner.evaluate("""el => {
