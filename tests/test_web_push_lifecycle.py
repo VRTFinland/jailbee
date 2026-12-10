@@ -40,7 +40,7 @@ def test_resolution_closes_only_previously_notified_devices_despite_filters(tmp_
             clock=FakeClock(),
             pin=PinHolder(generate=pin_sequence()),
             push_key_path=tmp_path / "key",
-            push_send=lambda sub, payload, keys: sent.append((sub, payload)),
+            push_send=lambda sub, payload, keys, headers: sent.append((sub, payload)),
         )
     )
     ctx = app.state.web
@@ -99,7 +99,7 @@ def test_archiving_closes_a_pushed_question_and_it_is_never_pushed_again(tmp_pat
             clock=FakeClock(),
             pin=PinHolder(generate=pin_sequence()),
             push_key_path=tmp_path / "key",
-            push_send=lambda sub, payload, keys: sent.append(payload),
+            push_send=lambda sub, payload, keys, headers: sent.append(payload),
         )
     )
     ctx = app.state.web
@@ -129,7 +129,7 @@ def test_gone_provider_deletes_subscription_without_retry(tmp_path: Path, status
 
     attempts: list[str] = []
 
-    def send(sub: Any, payload: dict[str, Any], keys: Any) -> None:
+    def send(sub: Any, payload: dict[str, Any], keys: Any, headers: dict[str, str]) -> None:
         attempts.append(sub.endpoint)
         raise PushDeliveryError(status)
 
@@ -222,7 +222,7 @@ def test_logout_and_expiry_stop_delivery_to_that_device_only(tmp_path: Path) -> 
 
     sent: list[str] = []
     clock = FakeClock()
-    app = _app(tmp_path, lambda sub, payload, keys: sent.append(sub.endpoint), clock)
+    app = _app(tmp_path, lambda sub, payload, keys, headers: sent.append(sub.endpoint), clock)
     ctx = app.state.web
     phone, desktop = ctx.sessions.create("phone"), ctx.sessions.create("desktop")
     with TestClient(app) as client:
@@ -242,7 +242,7 @@ def test_retry_is_dropped_when_the_login_is_revoked_meanwhile(tmp_path: Path) ->
     attempts: list[str] = []
     holder: dict[str, Any] = {}
 
-    def send(sub: Any, payload: dict[str, Any], keys: Any) -> None:
+    def send(sub: Any, payload: dict[str, Any], keys: Any, headers: dict[str, str]) -> None:
         attempts.append(sub.endpoint)
         holder["ctx"].sessions.revoke(holder["token"])
         raise PushDeliveryError(503)
@@ -260,7 +260,7 @@ def test_reused_session_id_does_not_inherit_old_login_presence(tmp_path: Path) -
     from jailbee.web.auth import token_hash
 
     sent: list[str] = []
-    app = _app(tmp_path, lambda sub, payload, keys: sent.append(sub.endpoint))
+    app = _app(tmp_path, lambda sub, payload, keys, headers: sent.append(sub.endpoint))
     ctx = app.state.web
     old = ctx.sessions.create("old phone")
     with TestClient(app) as client:
@@ -285,7 +285,7 @@ def test_shared_question_resolution_closes_all_notified_devices(
 
     sent: list[tuple[str, dict[str, Any]]] = []
     app, factory = _replayed_app(
-        tmp_path, [], push_send=lambda sub, payload, keys: sent.append((sub.endpoint, payload))
+        tmp_path, [], push_send=lambda sub, payload, keys, headers: sent.append((sub.endpoint, payload))
     )
     tokens = [app.state.web.sessions.create(name) for name in ("phone", "tablet")]
     endpoints = [f"https://fcm.googleapis.com/fcm/send/{name}" for name in ("phone", "tablet")]
@@ -339,7 +339,7 @@ def _replayed_app(tmp_path: Path, sent: list[dict[str, Any]], **deps: Any) -> tu
     from tests.web_fakes import snapshot
 
     factory = ReplayedFactory(initial=snapshot("alpha-one"))
-    send = deps.pop("push_send", lambda sub, payload, keys: sent.append(payload))
+    send = deps.pop("push_send", lambda sub, payload, keys, headers: sent.append(payload))
     app = create_app(
         WebDeps(
             snapshot_source=factory,
@@ -361,7 +361,7 @@ def test_swipe_closes_other_devices_without_answering_a_question(tmp_path: Path,
     sent: list[dict[str, Any]] = []
     recipients: list[tuple[str, str]] = []
 
-    def send(sub, payload, keys):
+    def send(sub, payload, keys, headers):
         sent.append(payload)
         recipients.append((sub.endpoint.rsplit("/", 1)[1], payload["kind"]))
 
@@ -570,7 +570,7 @@ def test_command_question_push_lifecycle(runtime_dir, tmp_path, monkeypatch, end
             pin=PinHolder(generate=pin_sequence()),
             push_key_path=tmp_path / "key",
             action_policy=cfg.remote.web,
-            push_send=lambda sub, payload, keys: sent.append((sub.endpoint, payload)),
+            push_send=lambda sub, payload, keys, headers: sent.append((sub.endpoint, payload)),
         )
     )
     ctx = app.state.web

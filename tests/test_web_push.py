@@ -191,7 +191,7 @@ def test_push_delivers_without_tabs_and_filters_replay_settings_and_visibility(
         clock=FakeClock(),
         pin=PinHolder(generate=pin_sequence()),
         push_key_path=tmp_path / "key",
-        push_send=lambda sub, payload, keys: sent.append((sub, payload)),
+        push_send=lambda sub, payload, keys, headers: sent.append((sub, payload)),
     )
     app = create_app(deps)
     token = app.state.web.sessions.create("phone")
@@ -291,12 +291,17 @@ def test_transport_encrypts_and_never_follows_redirects(
     monkeypatch.setattr(requests.Session, "send", local_response)
     value = PushSubscription.model_validate(subscription())
     with pytest.raises(PushDeliveryError) as error:
-        send_push(value, {"title": "private message"}, VapidKeys(tmp_path / "key"))
+        send_push(
+            value, {"title": "private message"}, VapidKeys(tmp_path / "key"),
+            {"Topic": "opaque-topic", "Urgency": "high"},
+        )
     assert error.value.status == 307
     assert len(captured) == 1
     request, options = captured[0]
     assert options["allow_redirects"] is False
     assert options["timeout"] == 10
+    assert request.headers["Topic"] == "opaque-topic"
+    assert request.headers["Urgency"] == "high"
     assert request.headers["Content-Encoding"] == "aes128gcm"
     assert b"private message" not in request.body
     assert request.headers["Authorization"].startswith("vapid ")
@@ -385,7 +390,7 @@ def _lock_push_rig(
         clock=clock,
         pin=PinHolder(generate=pin_sequence()),
         push_key_path=tmp_path / "key",
-        push_send=lambda sub, payload, keys: sent.append((sub.endpoint, payload)),
+        push_send=lambda sub, payload, keys, headers: sent.append((sub.endpoint, payload)),
     )
     ctx = create_app(deps).state.web
     tokens = {name: ctx.sessions.create(name) for name in ("locked", "idle", "open", "plain")}
@@ -493,3 +498,62 @@ def test_a_close_also_names_the_opaque_tag_so_a_locked_push_is_closed(tmp_path: 
     assert closes["locked"]["kind"] == "close"
     assert shown_tag in {closes["locked"]["tag"], *closes["locked"].get("also", [])}
     assert "waiting:s" in {closes["plain"]["tag"], *closes["plain"].get("also", [])}
+
+
+def test_notification_and_close_share_private_topic_and_high_urgency(tmp_path: Path) -> None:
+    import asyncio
+    import re
+    from dataclasses import replace
+
+    ctx, _sent, _tokens, notice = _lock_push_rig(tmp_path)
+    messages = []
+    ctx.push_delivery.send = lambda sub, payload, keys, headers: messages.append(
+        (sub.endpoint, payload, headers)
+    )
+    asyncio.run(ctx.push_delivery.deliver(notice))
+    asyncio.run(ctx.push_delivery.deliver(replace(notice, resolved=True)))
+    assert len(messages) == 8
+    for endpoint in {m[0] for m in messages}:
+        pair = [m for m in messages if m[0] == endpoint]
+        assert [m[1]["kind"] for m in pair] == ["notification", "close"]
+        assert all("Topic" in m[2] and "Urgency" in m[2] for m in pair)
+        topic = pair[0][2]["Topic"]
+        assert re.fullmatch(r"[A-Za-z0-9_-]{1,32}", topic)
+        assert notice.key not in topic
+        assert pair[1][2]["Topic"] == topic
+        assert all(m[2]["Urgency"] == "high" for m in pair)
+
+
+def test_close_waits_for_inflight_send_without_display_confirmation(tmp_path: Path) -> None:
+    import asyncio
+    import threading
+    from dataclasses import replace
+
+    ctx, _sent, _tokens, notice = _lock_push_rig(tmp_path)
+    started = threading.Event()
+    release = threading.Event()
+    messages = []
+
+    def send(sub, payload, keys, headers):
+        messages.append((sub.endpoint, payload["kind"]))
+        if payload["kind"] == "notification" and not started.is_set():
+            started.set()
+            assert release.wait(5)
+
+    ctx.push_delivery.send = send
+
+    async def race():
+        announcement = asyncio.create_task(ctx.push_delivery.deliver(notice))
+        assert await asyncio.to_thread(started.wait, 5)
+        close = asyncio.create_task(ctx.push_delivery.deliver(replace(notice, resolved=True)))
+        await asyncio.sleep(0.01)
+        assert not close.done()
+        release.set()
+        await asyncio.gather(announcement, close)
+
+    asyncio.run(race())
+    for endpoint in {endpoint for endpoint, _ in messages}:
+        assert [kind for name, kind in messages if name == endpoint] == [
+            "notification", "close"
+        ]
+    assert len(messages) == 8
