@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 # merges the constant cleanly (both wrote the same literal), so the lost
 # `_MIGRATIONS` step is silent: keep one at N, renumber the other to N+1,
 # bump this, and register the step.
-CURRENT_SCHEMA_VERSION = 44
+CURRENT_SCHEMA_VERSION = 45
 
 
 def state_dir() -> Path:
@@ -481,6 +481,15 @@ def _migrate_to_v44(conn: Connection) -> None:
         conn.exec_driver_sql("ALTER TABLE view_prefs ADD COLUMN display_modes VARCHAR")
 
 
+def _migrate_to_v45(conn: Connection) -> None:
+    """Add the fallback marker to cached transcript metadata."""
+    cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(session_info_cache)")}
+    if "title_is_fallback" not in cols:
+        conn.exec_driver_sql(
+            "ALTER TABLE session_info_cache ADD COLUMN title_is_fallback BOOLEAN NOT NULL DEFAULT 0"
+        )
+
+
 # target_version -> non-destructive migration step
 _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _migrate_to_v2,
@@ -526,6 +535,7 @@ _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     42: _migrate_to_v42,
     43: _migrate_to_v43,
     44: _migrate_to_v44,
+    45: _migrate_to_v45,
 }
 
 

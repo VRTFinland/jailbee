@@ -63,6 +63,7 @@ class ContainerSessionView(BaseModel):
     agent: str
     live: bool
     title: str
+    title_is_fallback: bool = False
     last_activity: datetime | None
     models: list[str]
 
@@ -183,7 +184,8 @@ def _views(
                 session_id=sid,
                 agent=agent,
                 live=live,
-                title=row.title if row else "",
+                title=row.title if row else f"{agent.capitalize()} session",
+                title_is_fallback=row.title_is_fallback if row else True,
                 last_activity=row.last_activity if row else None,
                 models=list(row.models) if row else [],
             )

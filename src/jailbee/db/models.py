@@ -693,6 +693,7 @@ class SessionInfoRow(SQLModel, table=True):
     format: int
     session_id: str
     title: str
+    title_is_fallback: bool = False
     started: datetime | None = Field(default=None, sa_column=Column(_UTCDateTime, nullable=True))
     last_activity: datetime | None = Field(
         default=None, sa_column=Column(_UTCDateTime, nullable=True)

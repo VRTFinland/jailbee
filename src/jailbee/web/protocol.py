@@ -903,6 +903,7 @@ class SessionView(BaseModel):
     session_id: str
     agent: str
     title: str
+    title_is_fallback: bool = False
     last_activity: datetime | None
     models: list[str]
     live: bool = False
@@ -1091,6 +1092,7 @@ class TranscriptView(BaseModel):
     session_id: str
     agent: str
     title: str
+    title_is_fallback: bool = False
     last_activity: datetime | None
     models: list[str]
     entries: list[RenderedEntry]

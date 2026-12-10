@@ -691,6 +691,7 @@ class _InfoScan:
 
     def __init__(self) -> None:
         self.title = ""
+        self.agent_title = ""
         self.first_command = ""
         self.candidates = 0
         self.started: datetime | None = None
@@ -712,6 +713,7 @@ class _InfoScan:
         if self.cwd is None and b'"cwd"' in line:
             self.place_line(line)
         self.model_line(line)
+        self.title_line(line)
         if self.title_settled or not any(marker in line for marker in _USER_RECORD):
             return
         self.candidates += 1
@@ -726,6 +728,18 @@ class _InfoScan:
             if typed:
                 self.title = one_line(typed[: TITLE_CHARS * 8], TITLE_CHARS)
                 return
+
+    def title_line(self, line: bytes) -> None:
+        if b'ai-title' not in line and b'custom-title' not in line:
+            return
+        record = _record(line)
+        if record is None:
+            return
+        kind = record.get("type")
+        key = {"ai-title": "aiTitle", "custom-title": "customTitle"}.get(kind) if isinstance(kind, str) else None
+        value = record.get(key) if key else None
+        if isinstance(value, str) and value.strip():
+            self.agent_title = one_line(value, TITLE_CHARS)
 
     def place_line(self, line: bytes) -> None:
         """Where the session started: the first record with a ``cwd``, and its
@@ -831,14 +845,21 @@ def session_info(session_id: str, path: Path) -> SessionInfo | None:
             window *= 4
         for line in data.split(b"\n"):
             scan.model_line(line)
+            scan.title_line(line)
     except OSError:
         return None
     finally:
         os.close(fd)
+    profile = next(
+        (match.group(1) for model in scan.models if (match := re.match(r"^jb(?:-[^.]+)?\.([^.]+)\.", model))),
+        None,
+    )
+    label = f"{profile.capitalize()} session" if profile else "Claude session"
     return SessionInfo(
         session_id=session_id,
         path=path,
-        title=scan.title or one_line(scan.first_command[: TITLE_CHARS * 8], TITLE_CHARS),
+        title=scan.agent_title or scan.title or label,
+        title_is_fallback=not bool(scan.agent_title),
         started=scan.started,
         last_activity=last_activity or last_line_time,
         models=tuple(scan.models),

@@ -94,6 +94,7 @@ class SessionRow:
     started: datetime | None = None
     cwd: str | None = None
     git_branch: str | None = None
+    title_is_fallback: bool = False
 
     @classmethod
     def of(cls, agent: str, info: SessionInfo) -> SessionRow:
@@ -106,6 +107,7 @@ class SessionRow:
             info.started,
             info.cwd,
             info.git_branch,
+            info.title_is_fallback,
         )
 
 

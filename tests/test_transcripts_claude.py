@@ -364,7 +364,7 @@ def test_sessions_are_listed_newest_activity_first(home: Path, source: ClaudeSou
 def test_session_metadata_comes_from_the_transcript(home: Path, source: ClaudeSource) -> None:
     info = source.list_sessions(home)[0]
 
-    assert info.title == "Fix the login bug in the auth module"
+    assert info.title == "Login bug fix"
     assert info.started == datetime(2026, 11, 1, 10, 0, 0, tzinfo=UTC)
     assert info.last_activity == datetime(2026, 11, 1, 10, 5, 1, tzinfo=UTC)
     assert info.models == ("claude-opus-5-5", "claude-sonnet-5")
@@ -390,7 +390,20 @@ def test_session_title_uses_the_typed_prompt_after_local_command_records(
     assert info.title == "Fix the session titles"
 
 
-def test_a_command_only_session_uses_its_first_command_as_the_title(
+def test_title_record_overrides_first_prompt(home: Path, source: ClaudeSource) -> None:
+    _write(
+        _transcript(home),
+        _user_text("prompt", "First prompt"),
+        {"type": "unknown", "content": "ignored"},
+        {"type": "ai-title", "aiTitle": "Agent title", "sessionId": SID},
+    )
+    info = source.session_info(SID, _transcript(home))
+    assert info is not None
+    assert info.title == "Agent title"
+    assert info.title_is_fallback is False
+
+
+def test_a_command_only_session_uses_the_agent_label(
     home: Path, source: ClaudeSource
 ) -> None:
     _write(
@@ -407,7 +420,8 @@ def test_a_command_only_session_uses_its_first_command_as_the_title(
 
     info = next(s for s in source.list_sessions(home) if s.session_id == SID)
 
-    assert info.title == "/model"
+    assert info.title == "Claude session"
+    assert info.title_is_fallback is True
 
 
 @pytest.mark.parametrize(
@@ -522,12 +536,12 @@ def test_command_only_sessions_have_a_bounded_title_parse_budget(
 
     info = source.session_info(SID, _transcript(home))
 
-    assert info is not None and info.title == "/model"
+    assert info is not None and info.title == "Claude session"
     assert parsed <= 32
 
 
 @pytest.mark.parametrize(
-    ("candidate", "expected"), [(32, "A prompt at the boundary"), (33, "/model")]
+    ("candidate", "expected"), [(32, "A prompt at the boundary"), (33, "Claude session")]
 )
 def test_the_title_budget_keeps_prompts_at_but_not_beyond_its_boundary(
     home: Path, source: ClaudeSource, candidate: int, expected: str
@@ -587,7 +601,7 @@ def test_an_empty_session_has_an_empty_title_and_no_models(
 
     (info,) = source.list_sessions(home)
 
-    assert (info.title, info.models, info.started, info.last_activity) == ("", (), None, None)
+    assert (info.title, info.models, info.started, info.last_activity) == ("Claude session", (), None, None)
 
 
 def test_only_session_transcripts_are_listed(tmp_path: Path, source: ClaudeSource) -> None:
@@ -689,7 +703,7 @@ def test_session_info_reads_a_bounded_head_and_tail_of_a_large_transcript(
 
     assert info is not None
     assert read < bound
-    assert info.title == (prompt or "/x")
+    assert info.title == (prompt or "Claude session")
     assert info.started == datetime(2026, 11, 1, 10, 0, 0, tzinfo=UTC)
     assert info.last_activity == datetime(2026, 11, 2, 9, 30, 0, tzinfo=UTC)
     # Models come from what the head and the tail read; the most recent is last.

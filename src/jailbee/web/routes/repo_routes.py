@@ -110,7 +110,8 @@ async def repo_sessions(prefix: str, ctx: Context, _auth: RequireSession) -> Ses
             SessionView(
                 session_id=sid,
                 agent=agent,
-                title="",
+                title=f"{agent.capitalize()} session",
+                title_is_fallback=True,
                 last_activity=None,
                 models=[],
                 container=owner,
@@ -124,6 +125,7 @@ async def repo_sessions(prefix: str, ctx: Context, _auth: RequireSession) -> Ses
                 session_id=r.session_id,
                 agent=r.agent,
                 title=r.title,
+                title_is_fallback=r.title_is_fallback,
                 last_activity=r.last_activity,
                 models=list(r.models),
                 container=live.get(
@@ -170,6 +172,7 @@ async def _transcript_view(
             session_id=found.info.session_id,
             agent=found.agent,
             title=found.info.title,
+            title_is_fallback=found.info.title_is_fallback,
             last_activity=found.info.last_activity,
             models=list(found.info.models),
             profile=live_session_profile(
