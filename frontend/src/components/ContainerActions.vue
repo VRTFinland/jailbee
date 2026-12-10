@@ -35,6 +35,7 @@ function select(id: string) {
 <template>
     <ActionMenu v-if="dashboard && items.length" v-model:open="open"
         :label="[`Actions for ${containerName(dashboard?.state.view, name)}`, mergeLabel].filter(Boolean).join(', ')" :items="items" :pointer="pointer" :viewport-anchor="!!summary" :running="!!busyContainer(dashboard.state, name)" :sections="dashboard.state.menuSections" @select="select">
+        <template #trigger v-if="$slots.trigger"><slot name="trigger" /></template>
         <template #leading="{close}">
             <ContainerCard v-if="summary" :row="summary.row" :prefix="summary.prefix" compact hide-actions @navigate="close" />
         </template>

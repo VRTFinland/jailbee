@@ -18,7 +18,7 @@ const entries = computed(() => actionMenuEntries(props.items, props.sections))
 <template>
     <span @click.stop @pointerdown.stop>
         <Menu v-model:open="open" :label="label" :items="entries" :pointer="pointer" :viewport-anchor="viewportAnchor" @select="$emit('select', $event)">
-            <template #trigger><MenuButton icon="menu" :label="running ? `${label}, working` : label" :running="running" title="Context menu (Ctrl+K / Cmd+K)" /></template>
+            <template #trigger><slot name="trigger"><MenuButton icon="menu" :label="running ? `${label}, working` : label" :running="running" title="Context menu (Ctrl+K / Cmd+K)" /></slot></template>
             <template #leading="slotProps"><slot name="leading" v-bind="slotProps" /></template>
             <template #children="slotProps"><slot name="children" v-bind="slotProps" /></template>
         </Menu>

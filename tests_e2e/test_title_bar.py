@@ -275,3 +275,26 @@ def test_settings_title_bar_stays_topmost_and_opaque_when_scrolled(
     assert result["top"] == 0
     assert all(result["topmost"]), result
     assert not result["fill"].startswith("rgba(") or result["fill"].endswith(", 1)"), result
+
+
+@pytest.mark.parametrize("width", [390, 1280], ids=["phone", "desktop"])
+def test_container_actions_in_title_bar(page: Page, chrome_server: E2EServer, width: int) -> None:
+    page.set_viewport_size({"width": width, "height": 844})
+    log_in_with_pin(page, chrome_server.url, chrome_server.pin.current)
+    page.goto(f"{chrome_server.url}/#/containers/work-main")
+    bar = page.locator(".title-bar")
+    trigger = bar.get_by_role("button", name="Actions for main")
+    expect(trigger).to_be_enabled()
+    if width == 390:
+        expect(trigger.locator(".chevron")).to_be_hidden()
+    else:
+        expect(trigger.locator(".chevron")).to_be_visible()
+    trigger.click()
+    menu = page.get_by_role("menu", name="Actions for main")
+    expect(menu.locator('[data-container="work-main"]')).to_be_visible()
+    expect(menu.get_by_role("menuitem").first).to_be_visible()
+    page.keyboard.press("Escape")
+    page.goto(f"{chrome_server.url}/#/settings")
+    expect(
+        page.locator(".title-bar").get_by_role("button", name="Container actions")
+    ).to_have_count(0)

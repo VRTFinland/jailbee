@@ -35,6 +35,7 @@ async function sampleDiff(file: FileChange): Promise<FileChange> {
     return {...file, deferred: false, diff_html: '<div class="highlight"><pre><span class="gi">+Loaded on demand</span>\n</pre></div>'}
 }
 import BreadcrumbPopup from "../components/BreadcrumbPopup.vue"
+import TitleBar from "../components/TitleBar.vue"
 import FilePathHeader from "../components/ui/FilePathHeader.vue"
 import AgentComposer from "../components/AgentComposer.vue"
 import IncomingComposerSample from "../components/IncomingComposerSample.vue"
@@ -659,6 +660,10 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <FilePathHeader path="/repo/a-very-long-directory-name-for-a-narrow-panel/a-very-long-file-name-that-needs-truncation.md" :href="path => `#/containers/sample-reader/files${path}`" @navigate="() => {}" />
                     </div>
 
+                    <div class="group" data-group="title-bar">
+                        <h3 class="group-title">Title bar</h3>
+                        <TitleBar title="Session" context="session" container="sample-reader" />
+                    </div>
                     <div class="group">
                         <h3 class="group-title">Breadcrumb popups</h3>
                         <MenuRow><SessionTitle title="A long session title keeps its full tooltip while wrapping to two lines instead of making every session menu taller and taller" /></MenuRow>

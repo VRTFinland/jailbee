@@ -309,6 +309,10 @@ def test_gallery_snapshot(
             if name.strip()
         }
     )
+    if selected is None or "title-bar" in selected:
+        title_bar = panel.locator('[data-group="title-bar"]')
+        expect(title_bar.locator(".title-bar")).to_be_visible()
+        expect(title_bar.get_by_role("button", name="Container actions")).to_be_disabled()
     if selected is None or "notification-rows" in selected:
         notification_rows = panel.locator('[data-group="notification-rows"]')
         expect(notification_rows.get_by_text("Build finished", exact=True)).to_be_visible()
