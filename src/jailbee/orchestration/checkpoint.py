@@ -225,7 +225,7 @@ class ChildCheckpoints:
         owner = (self._self if self_target else self._owners).get(ctx.sender.key)
         if owner is None or (cycle := owner.cycles.get(run)) is None:
             return False
-        if cycle.action in ("compact", "fresh") and cycle.session_id is not None:
+        if cycle.deadline is not None and cycle.action in ("compact", "fresh") and cycle.session_id is not None:
             from jailbee.agent_input import ContainerNotRunningError, live_sessions
             from jailbee.incus import IncusError
 
@@ -469,7 +469,7 @@ def apply_fresh(
 
     try:
         sessions = live_sessions(ctx.cfg, ctx.incus, child.full)
-        if len(sessions) != 1 or (session_id is not None and sessions[0].session_id != session_id):
+        if session_id is None or len(sessions) != 1 or sessions[0].session_id != session_id:
             return "fresh", "refused", "child session could not be identified unambiguously"
     except (IncusError, ContainerNotRunningError):
         return "fresh", "refused", "child session could not be identified unambiguously"

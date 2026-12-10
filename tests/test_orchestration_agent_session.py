@@ -100,6 +100,25 @@ def test_relaunch_only_prompted_agent_with_shared_environment(tmp_path, monkeypa
     assert kw["env"][initial_prompt.PROMPT_ENV] == initial_prompt.CONSUMED_PATH
 
 
+def test_checkpoint_relaunch_refuses_replaced_session(cfg, monkeypatch):
+    from types import SimpleNamespace
+
+    from jailbee import agent_input
+
+    incus = MagicMock()
+    incus.config_get.return_value = "orch"
+    monkeypatch.setattr(agent_session.lifecycle, "container_repo_dir", lambda *a: "/repo")
+    kill = MagicMock()
+    monkeypatch.setattr(agent_session.tmux, "kill_window", kill)
+    monkeypatch.setattr(agent_input, "live_sessions", lambda *a: [SimpleNamespace(session_id="new")])
+    with pytest.raises(RuntimeError, match="session changed"):
+        agent_session.relaunch(
+            cfg, incus, "child", "task", runner=None, old_agent="claude",
+            checkpoint_session="original",
+        )
+    kill.assert_not_called()
+
+
 def test_relaunch_passes_resume(cfg, monkeypatch):
     incus = MagicMock()
     incus.config_get.return_value = "orch"
