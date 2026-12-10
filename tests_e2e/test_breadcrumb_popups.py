@@ -80,8 +80,8 @@ def server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2EServer:
         3,
         session_ids=(SESSION_ID, OTHER_ID),
         sessions=(
-            SessionMark("idle", START - timedelta(hours=2), OTHER_ID, "hello there"),
-            SessionMark("busy", START - timedelta(minutes=2), SESSION_ID, SESSION_TITLE),
+            SessionMark("idle", START - timedelta(hours=2), OTHER_ID, title="hello there"),
+            SessionMark("busy", START - timedelta(minutes=2), SESSION_ID, title=SESSION_TITLE),
             SessionMark("waiting", START, latest_task="No session id"),
         ),
     )
@@ -458,8 +458,8 @@ def test_session_titles_clamp_to_two_lines_with_full_tooltips(
         1,
         session_ids=(SESSION_ID,),
         sessions=(
-            SessionMark("busy", START, SESSION_ID, LONG_TITLE),
-            SessionMark("idle", START, OTHER_ID, LONG_TITLE),
+            SessionMark("busy", START, SESSION_ID, title=LONG_TITLE),
+            SessionMark("idle", START, OTHER_ID, title=LONG_TITLE),
         ),
     )
     server.push(
