@@ -117,7 +117,7 @@ def test_interrupt_stops_load_generator(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="requires Linux process state")
-def test_killed_runner_stops_hog_descendants(tmp_path):
+def test_killed_runner_stops_hog_and_suite_descendants(tmp_path):
     marker = tmp_path / "hog-pids"
     suite_marker = tmp_path / "suite"
     fake = tmp_path / "stress-ng"
@@ -128,7 +128,7 @@ def test_killed_runner_stops_hog_descendants(tmp_path):
         "CI": "",
         "LOADED_CPUS": "1",
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
-        "LOADED_SUITE": f'printf "%s" "$$" > {suite_marker}; exec sleep 300',
+        "LOADED_SUITE": f'sleep 300 & printf "%s %s" "$$" "$!" > {suite_marker}; wait',
     }
     runner = subprocess.Popen(
         [sys.executable, "-m", "scripts.test_loaded"],
@@ -145,7 +145,7 @@ def test_killed_runner_stops_hog_descendants(tmp_path):
                 break
             time.sleep(0.01)
         assert all(p.exists() and p.stat().st_size for p in (suite_marker, marker))
-        pids = [int(pid) for pid in marker.read_text().split()]
+        pids = [int(pid) for path in (marker, suite_marker) for pid in path.read_text().split()]
         runner.kill()
         runner.wait(timeout=10)
         deadline = time.monotonic() + scaled(5)
@@ -153,21 +153,19 @@ def test_killed_runner_stops_hog_descendants(tmp_path):
             if all(not _running(pid) for pid in pids):
                 break
             time.sleep(0.02)
-        assert all(not _running(pid) for pid in pids), "hog survived runner death"
+        assert all(not _running(pid) for pid in pids), "hog or suite survived runner death"
     finally:
         if runner.poll() is None:
             runner.kill()
             runner.wait()
-        for pid in pids:
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-        if suite_marker.exists():
-            try:
-                os.kill(int(suite_marker.read_text()), signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+        for path in (marker, suite_marker):
+            if path.exists():
+                for pid in path.read_text().split():
+                    if _running(int(pid)):
+                        try:
+                            os.kill(int(pid), signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
 
 
 def _running(pid):

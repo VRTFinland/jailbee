@@ -12,19 +12,27 @@ from pathlib import Path
 
 from tests.load_env import SCALE, resolve
 
-# The watchdog owns the hog's process group and kills it if the runner dies.
-# A pipe, unlike a parent-death signal, also covers grandchildren of stress-ng.
+# Each process group has a supervisor. Losing the driver's pipe also stops
+# grandchildren, which do not inherit a parent-death signal.
 _WATCHDOG = """
 import os, select, signal, subprocess, sys
-child = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL)
 signal.signal(signal.SIGTERM, lambda *_: None)
-while child.poll() is None:
-    if select.select([sys.stdin.buffer], [], [], 0.1)[0]:
-        if not os.read(0, 1):
-            os.killpg(os.getpgrp(), signal.SIGKILL)
-            break
-os.killpg(os.getpgrp(), signal.SIGKILL)
+child = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL)
+while (status := child.poll()) is None:
+    if select.select([0], [], [], 0.1)[0] and not os.read(0, 1):
+        os.killpg(os.getpgrp(), signal.SIGKILL)
+# The driver reaps any remaining descendants on normal exit.
+sys.exit(status if status >= 0 else 128 - status)
 """
+
+
+def start(command: list[str], env: dict[str, str] | None = None) -> subprocess.Popen[bytes]:
+    return subprocess.Popen(
+        [sys.executable, "-c", _WATCHDOG, *command],
+        stdin=subprocess.PIPE,
+        start_new_session=True,
+        env=env,
+    )
 
 
 def pressure_total() -> int | None:
@@ -102,13 +110,7 @@ def main() -> int:
         # A child can start before Popen returns. Record it before honoring
         # an interrupt so it cannot escape the cleanup list.
         for command in commands:
-            hogs.append(
-                subprocess.Popen(
-                    [sys.executable, "-c", _WATCHDOG, *command],
-                    stdin=subprocess.PIPE,
-                    start_new_session=True,
-                )
-            )
+            hogs.append(start(command))
             check_interrupt()
         starting = False
         check_interrupt()
@@ -136,7 +138,7 @@ def main() -> int:
             suite = f"uv run pytest -rfE -n {settings.workers}"
         starting = True
         check_interrupt()
-        child = subprocess.Popen(suite, shell=True, env=env, start_new_session=True)
+        child = start(["/bin/sh", "-c", suite], env)
         starting = False
         check_interrupt()
         status = child.wait()
