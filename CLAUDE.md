@@ -171,7 +171,8 @@ of merged work, at the orchestrator's gate, not per change. The full tier
 `make check` and `make web-e2e` size their worker pools automatically.
 Override the pool with `JAILBEE_TEST_WORKERS` or, for e2e, `E2E_ARGS='-n N'`.
 
-Browser app UI work follows the design guide [`frontend/DESIGN.md`](frontend/DESIGN.md).
+Browser app UI work follows [`frontend/DESIGN.md`](frontend/DESIGN.md). List its
+headings first and read the sections for the components being changed.
 
 ### Lint and type-check
 ```bash
@@ -335,7 +336,8 @@ simply never arrives.
 - **Every new test must fail when the behaviour it covers is broken.** A test
   that still passes with its implementation removed or inverted is not done.
   For guards, authorization, scope and other safety checks, demonstrate this
-  by mutation (break the check, see the test fail, restore from a copy).
+  by mutation (break the check, see the test fail, restore from a backup copy;
+  never use `git checkout` to restore uncommitted edits).
 - **A test must fail by assertion, not by hanging.** A mutant caught only
   through a timeout needs an explicit assertion on the refusal or error.
 - **Fixtures reflect real formats.** Parsers of agent transcripts, tool output
@@ -380,8 +382,10 @@ End-to-end smoke-test recipes (require a real Incus daemon) live in
   `git -C <repo-root> diff` invocation.
 - **Read files with the `Read` tool, not `sed`/`cat`/`head`/`tail`/`awk`.**
   `grep` via Bash is fine for pattern searches, but read actual content
-  through `Read` (with `offset`/`limit` for large files). User flagged
-  this explicitly after a `sed -n '195,235p'` invocation.
+  through `Read` (with `offset`/`limit` for large files). Bound searches by
+  path and output, read only needed ranges, and reuse them until changed.
+- **Use `Edit` for targeted file changes** with the smallest unique match;
+  avoid heredoc patch scripts that repeat large blocks in the transcript.
 - **Prose artifacts (GitHub issues, PR descriptions, longer comments)
   are written in concise technical English in Claude's own voice, not
   by mimicking the user's casual Finnish issue titles.** Lead with the

@@ -375,7 +375,7 @@ def test_run_apply_restages_instructions_for_running_container_without_restart(
     )
 
     assert b"Old verbose preamble" not in target.read_bytes()
-    assert b"Load the jailbee-container skill" in target.read_bytes()
+    assert b"load the jailbee-container skill" in target.read_bytes()
     assert target.read_bytes().endswith(b"\n\nKeep the host policy.\n")
     assert directory.stat().st_ino == directory_inode
     assert result.restarted == []

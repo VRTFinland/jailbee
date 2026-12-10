@@ -10,6 +10,10 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Child context visibility ([#255](https://github.com/VRTFinland/jailbee/issues/255)):
+  `jailbee inbox children --json` reports context usage, and the orchestrator's
+  inbox monitor alerts when a child reaches high context. Orchestration skills
+  describe fresh-session rework and how to keep child sessions lean.
 - Web command progress ([#251](https://github.com/VRTFinland/jailbee/issues/251)):
   slow commands open one dialog with the equivalent `jb` command and live output.
   Prompt-channel questions appear in place; bulk commands show one selectable row

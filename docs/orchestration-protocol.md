@@ -89,11 +89,11 @@ client exits 4 (`jb apply` / restart the broker to align versions).
 | `read` | `id`, `keep` (bool) | The unread item, plus `created_at` (when the broker stored it, ISO 8601 UTC, e.g. `2026-11-28T10:00:00Z`; not part of the stored item). Marks it read unless `keep`. `jailbee inbox read` calls it with `keep: true`, prints the item, then calls `ack`. |
 | `ack` | `id` | `{"acked": bool}`. Marks the item read. `jailbee inbox read` uses it after printing; if the ack fails the message stays unread. |
 | `next` | `wake_on` (list of wake tokens or null), `quiet_after` and `digest` (positive seconds or null), `timeout` (seconds or null for none) | A long-poll: `{"kind":"message","id":...}`, `{"kind":"quiet-child","child":...}`, `{"kind":"digest","children":[...],"last_from_child":{...},"observed_at":...}` or `{"kind":"timeout"}`. Nothing is marked read. |
-| `children` | none | Orchestrators only: `{"observed_at", "children", "last_from_child"}`. |
+| `children` | none | Orchestrators only: `{"observed_at", "children", "last_from_child"}`. Each child has `context: {tokens, window, level}`; fields may be null. |
 | `status` | `child` (string or null) | Like `children`, narrowed to one child. |
 | `grant` | none | The container's [grant document](#grantjson), with `default_runner_source`. |
 | `host.status` | none | Every container: `{"load1", "cpus", "memory_total", "memory_available", "storage_pool", "disk_available", "running_containers"}`. Memory/disk figures are bytes; unavailable readings are null. |
-| `follow` | none (the host repo's `orchestration.follow` policy applies to orchestrators) | A stream of events: `{"kind":"message","item":{...},"created_at":ISO,"child_state":...}` for each unread item, plus orchestrator-only `quiet-child`, `digest` and `grant-changed` events. `child_state` is present only on an orchestrator's message from one of its children: `destroyed` when the broker recorded destroying that child (explicitly or through `on_done: destroy`) after the message was stored, otherwise the child's `running`, `stopped` or `done` state from the children view. It is omitted when the broker cannot tell, for example for a child released by adoption, which leaves the children view but still exists; a later child reusing a destroyed child's name does not make the old child's notices read as live. Older brokers send neither `created_at` nor `child_state`. Nothing is marked read. |
+| `follow` | none (the host repo's `orchestration.follow` policy applies to orchestrators) | A stream of events: `{"kind":"message","item":{...},"created_at":ISO,"child_state":...}` for each unread item, plus orchestrator-only `quiet-child`, `digest`, `grant-changed` and `high-context` events. `high-context` includes `child` (short name) and the child's `context` object. `child_state` is present only on an orchestrator's message from one of its children: `destroyed` when the broker recorded destroying that child (explicitly or through `on_done: destroy`) after the message was stored, otherwise the child's `running`, `stopped` or `done` state from the children view. It is omitted when the broker cannot tell, for example for a child released by adoption, which leaves the children view but still exists; a later child reusing a destroyed child's name does not make the old child's notices read as live. Older brokers send neither `created_at` nor `child_state`. Nothing is marked read. |
 
 The broker serves `list`, `read` and `ack` outside the executor, including
 while a long-running handler is executing. Each container may have at most two
@@ -352,6 +352,8 @@ Ordinary messages are delivered to the broker store even while the child is
 stopped, normally with a `done` acknowledgement (`delivered to <child>`).
 A `queued` acknowledgement means store delivery is pending, for example behind
 older pending work; it does not depend on whether the child is running.
+Message text goes to the inbox, not the agent pane; a body such as `/compact`
+is not executed as a slash command.
 
 <!-- kind: outbox -->
 ```json

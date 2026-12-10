@@ -11,6 +11,8 @@ You are an orchestrator inside a sandbox. Use `jailbee inbox` for every orchestr
 grant and delivers replies. Nothing reaches GitHub, and children cannot spawn
 further children. Requests are accepted or refused as a whole.
 
+Keep orchestration and child workflow rules in these skills, not auto-memory.
+
 ## Containers are not subagents
 
 A grant is a permission, not a prompt to use it. Loading this skill means
@@ -63,11 +65,17 @@ container's own live environment or the user asks you to.
 
 When a skill or plan tells you to dispatch subagents, use them at the
 appropriate level: here for investigation, review and light work; in the
-implementing child for plan tasks.
+implementing child for plan tasks. For shared-tree subagents use worktrees or
+path-limited commits. Give test-running subagents harness-appropriate timeouts
+and completion handling; use foreground execution for short targeted tests.
+For long work, yield for completion notices. If expected waiting exceeds a known
+runner prompt-cache TTL, at most one keep-warm check just before expiry is
+allowed; fallback polling is at least five minutes apart. Do not hardcode TTLs.
 
 One child takes one whole unit of work: a ticket, or a whole plan. Never
 split a plan's tasks across children; the child runs them itself, with its
-own subagents. In the merged-fork workflow, when plans depend on each other, spawn a dependent plan only
+own subagents. Scope a ticket chain to roughly two or three tickets per child;
+split longer chains at dependency boundaries. In the merged-fork workflow, when plans depend on each other, spawn a dependent plan only
 after its prerequisites are imported, merged and committed, as a `fork`, so
 it starts from the merged work. If it is unclear which the user means, ask
 without blocking (see below) and spawn only the unambiguous work meanwhile.
@@ -134,7 +142,8 @@ it short: point at commits, tickets and refs instead of copying them.
 
 ## Read your grant first
 
-Run `jailbee inbox grant` to inspect your grant before planning requests.
+Run `jailbee inbox grant` to inspect your entire grant before planning requests;
+publishing rights appear at the end.
 
 - `max_running_children` is the limit on children **running** at once.
   Stopped children do not count. A spawn over the limit waits as `queued`.
@@ -255,7 +264,10 @@ arrives as a note so update your picture of its access.
 The child already receives a preamble that names its own skill, so do not
 repeat protocol rules. Sparse messaging is the child's default (no progress
 notes; only `question`, `blocked`, scope changes and `done`), so you need not
-ask for it. Give it:
+ask for it. Name `tdd` and `code-review` for implementation; put any
+user-only slash command and its argument alone on line 1, not a SKILL.md path.
+Point to shared `.local/` tickets and findings rather than pasting long reports.
+Give it:
 
 ```text
 Task: <one sentence>
@@ -302,8 +314,8 @@ EOF
   Ids are never reused, not even after a refusal.
 
 New children default to `on_done: destroy`: after importing and delivering
-`done`, the broker removes them. Use `--on-done keep` for multi-session
-children. Without the `destroy` operation the default is `keep`; explicitly
+`done`, the broker removes them. Use `--on-done keep` only when the user asks
+for a multi-session child. Without the `destroy` operation the default is `keep`; explicitly
 requesting `destroy` is refused. Restart may change the policy; omission
 keeps the current value.
 
@@ -314,6 +326,9 @@ outbox proposals make the broker keep the child on done, even with `keep`
 already configured; inspect and resolve the leftovers. A broker stop records a
 pending count; an externally stopped child without that record has unknown
 outbox state and is conservatively kept.
+
+Spawn independent children in parallel even if conflicts are likely; name the
+sibling's overlapping functions in each brief so they can coordinate.
 
 ## Cancelling a queued spawn
 
@@ -382,6 +397,21 @@ elevation (legacy containers use host-effective declarations). Re-assessment is
 needed to widen it; an accepted host or orchestrator refresh can update it. Live profile
 switches defer unprepared elevated services and their dependents until restart.
 Do not combine with `--agent-only`.
+
+## Fresh-session rework
+
+At a rework or new-task boundary, check `jailbee inbox children --json`. For a
+kept child with `context.level: high`, start fresh after accepted `done` (or
+confirmed agent exit with clean, committed work and current ticket Status):
+
+```bash
+jailbee inbox send restart --child C --agent-only --text 'Use branch B and ticket PATH. Read review FILE and fix the listed findings.'
+```
+
+Omit `--resume`; this replaces the agent session and leaves services running.
+A high-context notice is a cue for the next boundary, not permission to
+interrupt. Prefer restart over compaction. `send message` with `/compact`
+only stores and announces text; it does not submit a command to Claude Code.
 
 ## Refreshing a child's services
 
@@ -468,7 +498,8 @@ For non-Claude agents and headless Claude sessions, use the command below; the
 interactive Claude Code JailBee inbox monitor is automatic and announces messages
 without acknowledging them. For orchestrators it surfaces every child message
 and failed/refused statuses, while routine success acks stay unread. Quiet-child
-notifications default to 120 minutes; digests are off. The host repo's
+notifications default to 120 minutes; digests are off. The monitor announces
+each child's crossing into high context. The host repo's
 `orchestration.follow` block configures `wake_on` (the `wait` token grammar),
 `quiet_after` and `digest` (positive duration or `off`); reconnect the monitor
 after the broker loads changes. `jailbee inbox wait` leaves those interval
@@ -708,7 +739,12 @@ jailbee inbox send message --to fix-issue-12 --reply-to h-3fa9c012 --text "Use t
    `import_error`, fix the cause and send `import --child C --wait` to retry.
    `on_done_reason` is not an error: the import succeeded, but the child was
    kept instead of destroyed for that reason.
-2. In the merged-fork workflow, `git merge <imported_ref>` and resolve conflicts yourself. For one PR per child, stage the source manifest instead and do not merge.
+2. Before merging, send an independent reviewer the imported ref and task intent;
+   ask for concrete failure scenarios and whether tests fail when the behaviour is
+   broken. Resolve findings on a fresh-session child from that ref and review the
+   corrected import before merging. Then, in the merged-fork workflow, `git merge
+   <imported_ref>` and resolve conflicts yourself. For one PR per child, stage the
+   source manifest instead and do not merge.
    Submodule commits are already local; run `git submodule update` after
    merging so the working trees match their gitlinks.
    A report warning that superproject commits record submodule commits the
@@ -728,7 +764,11 @@ jailbee inbox send message --to fix-issue-12 --reply-to h-3fa9c012 --text "Use t
 
 ## Rework
 
-For merged work, prefer a fresh fork for rework: it starts from your latest merged state. For independent PRs, use the ref or PR workflow above.
+Review rework always starts in a fresh session: write findings to a shared ticket
+and fork from the merged state, or use `--ref` for an unmerged import. For a
+kept child at high context, use the agent-only fresh restart above without
+`--resume`; never send review rework into its finished session. For independent
+PRs, use the ref or PR workflow above.
 For an existing `keep` child, `jailbee inbox send update --child C --wait`
 transports your branch and tells the child which ref to merge. To send a
 different source without switching your branch, add `--ref refs/heads/topic`
@@ -797,6 +837,10 @@ needed, even at capacity, and agent-only restart never queues. It returns
 agent exit yields `blocked`. Without `--agent-only`, stop the child first;
 ordinary restart runs boot/autostart and can queue.
 
+For a runner switch, warn the child, ask it to pause its subagents and record
+outstanding work, and wait for its acknowledgement before restarting. This is a
+resume handoff, unlike fresh-session review rework.
+
 To resume a conversation, find the child's latest session with
 `jailbee inbox children` (or `children --json`), then restart with a new prompt:
 
@@ -818,6 +862,11 @@ context window is smaller than the session, Claude Code compacts the conversatio
 on resume; it still works but some detail is summarised away.
 
 ## Finishing
+
+At wrap-up, read handled inbox messages and clear success acknowledgements;
+check that no unintended children, suites or waiters remain. `destroy` takes
+`--wait`, not `--until`. Check each send's exit code. For messages use `--to`
+(not `--child`); stdin is the bare `-` argument.
 
 When everything is merged, offer the human a pull request through the
 **jailbee-pr-review** / `jb pr push` path. You cannot push. Summarise what each

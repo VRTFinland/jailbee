@@ -49,27 +49,29 @@ Arm the inbox waiter in the background.
 
 **Done when** the spawn's final status reads `is ready; agent is alive` and the waiter is armed.
 
-## 5. Merge and review
+## 5. Review and merge
 
 When the child sends `done`:
 
-1. Merge its `imported_ref`.
-2. Send an independent review subagent (opus) the diff range and the issue's intent. Do not give it your own conclusions. Ask it for verified findings with failure scenarios. For each weak test, it should ask "would this test fail if the code were wrong?"
+1. Send an independent review subagent the imported ref's diff and the issue's intent, without your conclusions. Ask for verified failure scenarios and whether each weak test fails when the code is wrong.
+2. Resolve accepted findings in a fresh-session child from the imported ref and review the corrected import before merging. Merge only the reviewed result.
 
-**Done when** the work is merged and every review finding is either fixed or explicitly rejected with a reason.
+**Done when** the work is merged and every finding is fixed or rejected with a reason.
 
 ## 6. Rework the findings
 
-Write the findings you accept into a new brief, built from the same template. Send it to a new fork child from the merged HEAD, then merge that child's `done` the same way. Leave out the findings you reject, and tell the user why.
+Write accepted findings to a shared ticket and brief a fresh-session child from the imported ref (or merged HEAD if already merged). Review its corrected import before merging. Leave out rejected findings and tell the user why.
 
 **Done when** the rework is merged, or there was nothing to rework.
 
 ## 7. Gate the merged tree
 
-Run on the merged tree:
+Assign a verification subagent the merged-tree gate and fixes for failures. Schedule
+long runs as its harness permits, yield to completion notifications, and avoid
+foreground `-n auto`:
 
 ```bash
-uv run pytest -n auto -q
+uv run pytest -q
 uv run mypy src/
 uv run ruff check src/ tests/
 uv run ruff format --check src/ tests/
