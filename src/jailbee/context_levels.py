@@ -51,7 +51,9 @@ class ContextLevelRule(BaseModel):
         warn, high = self._limits
         # Any high threshold can be the first to fire, depending on the window size.
         if any(unit not in warn or warn[unit] > limit for unit, limit in high.items()):
-            raise ValueError("each high threshold needs a warn threshold in the same unit at or below it")
+            raise ValueError(
+                "each high threshold needs a warn threshold in the same unit at or below it"
+            )
         return self
 
     def level(self, tokens: int, window: int | None) -> ContextLevel:

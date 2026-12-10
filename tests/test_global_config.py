@@ -106,7 +106,9 @@ context_levels:
 )
 def test_context_levels_reject_invalid_thresholds(tmp_path, warn, high, error):
     path = tmp_path / "global.yaml"
-    path.write_text(yaml.safe_dump({"context_levels": [{"model": "*", "warn": warn, "high": high}]}))
+    path.write_text(
+        yaml.safe_dump({"context_levels": [{"model": "*", "warn": warn, "high": high}]})
+    )
 
     with pytest.raises(ConfigError, match=error):
         load_global_config(path)

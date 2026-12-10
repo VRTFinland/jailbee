@@ -658,7 +658,9 @@ def test_follow_sends_matching_session_context_and_updates(started, configured):
     from jailbee.context_levels import ContextLevelRule
     from tests.web_fakes import container, repo_group, snapshot_of
 
-    rules = (ContextLevelRule(model="claude-opus-*", warn="125k", high="160k"),) if configured else ()
+    rules = (
+        (ContextLevelRule(model="claude-opus-*", warn="125k", high="160k"),) if configured else ()
+    )
 
     client, token = started
     factory = client.app.state.web.deps.snapshot_source
@@ -672,7 +674,10 @@ def test_follow_sends_matching_session_context_and_updates(started, configured):
             2,
             sessions=(
                 SessionMark(
-                    "busy", session_id=SESSION, context_tokens=tokens, context_window=200_000,
+                    "busy",
+                    session_id=SESSION,
+                    context_tokens=tokens,
+                    context_window=200_000,
                     model="claude-opus-5-5",
                 ),
                 SessionMark(

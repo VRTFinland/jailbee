@@ -99,8 +99,12 @@ def test_context_rules_apply_to_each_dashboard_session_and_the_compact_card(tmp_
         agent("busy"),
         count=2,
         sessions=(
-            SessionMark("busy", context_tokens=100_000, context_window=200_000, model="claude-opus-5-5"),
-            SessionMark("idle", context_tokens=90_000, context_window=200_000, model="claude-sonnet-5-5"),
+            SessionMark(
+                "busy", context_tokens=100_000, context_window=200_000, model="claude-opus-5-5"
+            ),
+            SessionMark(
+                "idle", context_tokens=90_000, context_window=200_000, model="claude-sonnet-5-5"
+            ),
         ),
     )
     info = container("alpha-one", agent_status=(summary,))
