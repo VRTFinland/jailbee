@@ -12,11 +12,15 @@ function attention(event?: Event) {
     if (target?.closest('[data-command-surface]')) return
     const surfaces = document.querySelectorAll<HTMLElement>('[role="dialog"]:not([data-command-surface]), [role="menu"]')
     const top = surfaces.item(surfaces.length - 1)
-    const state = {interacted: !!event && event.type !== 'visibilitychange', suspended: document.hidden,
+    const state = {suspended: document.hidden,
         on_top: true, top_surface: top?.closest<HTMLElement>('[data-action-surface]')?.dataset.actionSurface ?? (top ? 'other' : 'dashboard'),
         overlay: top ? 'other' as const : dashboard?.notificationListOpen ? 'queue' as const : 'none' as const}
+    const interacted = !!event && event.type !== 'visibilitychange'
+    // Always report input; deduplicate only surface state. The server assumes
+    // selection closes the overlay, so a surface that stays open is reported
+    // again only on the next input or state change.
     const key = JSON.stringify(state)
-    if (state.interacted || key !== lastAttention) dashboard?.questionAttention(state)
+    if (interacted || key !== lastAttention) dashboard?.questionAttention({...state, interacted})
     lastAttention = key
 }
 onMounted(() => {
