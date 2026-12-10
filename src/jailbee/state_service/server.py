@@ -1561,8 +1561,14 @@ class StateServer:
         from jailbee.state_service.action_progress import apply_output
 
         previous = self._actions.get(message.entry_id)
-        if previous is None or previous.finished:
+        if previous is None:
             return
+        if previous.finished and message.member_state is not None:
+            # The output reader may outlive the command's wait. Keep its text,
+            # but a late boundary must not reopen a settled member.
+            if not message.chunk:
+                return
+            message = replace(message, member_state=None)
         entry = apply_output(previous, message)
         if entry is previous:
             return

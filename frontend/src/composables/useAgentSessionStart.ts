@@ -171,6 +171,7 @@ export function useAgentSessionStart(container: () => string) {
                                 if (exact) {
                                     followingRestart = false
                                     if (stayedInView) {
+                                        if (dashboard.state.activeAction === run.entry_id) dashboard.backgroundAction()
                                         await router.push({name: "session", params: {prefix: prefix || list.repo, agent: exact.agent, sessionId: exact.session_id}})
                                     } else {
                                         inform("Session restarted; open the container's sessions to continue.")

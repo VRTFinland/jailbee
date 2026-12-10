@@ -75,6 +75,19 @@ if TYPE_CHECKING:
     from jailbee.web.protocol import RunMenuItem, StopAction
 
 
+def _display_command(entry: ActionEntry) -> str:
+    """Quote only the argv, replacing the bulk planner's target span."""
+    argv = entry.argv
+    if entry.batch_id is not None and entry.batch_members:
+        for verb in BULK_VERBS:
+            prefix = verb.split()
+            start = len(prefix)
+            end = start + len(entry.batch_members)
+            if argv[:start] == prefix and argv[start:end] == entry.batch_members:
+                return " ".join(["jb", *prefix, "<container>", *map(shlex.quote, argv[end:])])
+    return shlex.join(["jb", *argv])
+
+
 def host_environment() -> dict[str, str]:
     """The environment a browser-started action runs with: this web server's own.
 
@@ -1431,12 +1444,7 @@ class BrowserActions:
             {
                 "entry_id": self.wire_id(entry.entry_id),
                 "argv": entry.argv,
-                "display_command": " ".join(
-                    "<container>"
-                    if entry.batch_id is not None and arg in entry.batch_members
-                    else shlex.quote(arg)
-                    for arg in ["jb", *entry.argv]
-                ),
+                "display_command": _display_command(entry),
                 "batch_id": entry.batch_id,
                 "batch_members": entry.batch_members,
                 **(

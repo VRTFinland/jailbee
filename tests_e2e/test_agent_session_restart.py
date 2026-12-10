@@ -199,7 +199,6 @@ def test_restart_replaces_the_session_and_reader_follows(
     )
     # The old live mark may already be visible when the resumed action finishes.
     publish(restarted_id)
-    question.get_by_role("button", name="Close", exact=True).click()
     expect(question).to_have_count(0)
     expect(page).to_have_url(f"{server.url}/#/repos/work/sessions/claude/{restarted_id}")
     if mode == "resume":

@@ -1046,18 +1046,32 @@ describe('pending actions', () => {
     })
 
     it('opens an early question as progress and keeps the run open after answering', () => {
+        vi.useFakeTimers()
         const {dashboard, sockets} = setup()
-        dashboard.start(); sockets[0]!.hello()
-        const socket = sockets[0]!
-        const entry = {entry_id: 8, argv: ['git', 'retarget', 'box'], target: 'box', origin: 'web', state: 'awaiting', finished: false}
-        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
-        socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{entry_id: 8, question_id: 1, prompt: {id: 1, kind: 'confirm', question: 'Retarget?', options: []}, can_answer: true, reason: null, show_now: true}]})
-        expect(dashboard.state.activeAction).toBe(8)
-        expect(dashboard.state.activeQuestion?.question_id).toBe(1)
-        dashboard.answerQuestion('answer', true)
-        socket.deliver({type: 'question_resolved', v: PROTOCOL_VERSION, entry_id: 8, question_id: 1, answered_by: null})
-        expect(dashboard.state.activeQuestion).toBeNull()
-        expect(dashboard.state.activeAction).toBe(8)
+        try {
+            dashboard.start(); sockets[0]!.hello()
+            const socket = sockets[0]!
+            dashboard.state.actionMenus = {box: [{id: 'retarget', label: 'Retarget', section: '', danger: false, target: 'box'}]}
+            dashboard.runMenuItem('retarget')
+            const request = socket.sent.find(msg => msg.type === 'run_menu_item')
+            expect(request).toMatchObject({item_id: 'retarget'})
+            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request!.request_id, entry_id: 8})
+            vi.advanceTimersByTime(200)
+            expect(dashboard.state.activeAction).toBeNull()
+            expect(dashboard.state.pendingProgress).toBeNull()
+            const entry = {entry_id: 8, argv: ['git', 'retarget', 'box'], target: 'box', origin: 'web', state: 'awaiting', finished: false}
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+            socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{entry_id: 8, question_id: 1, prompt: {id: 1, kind: 'confirm', question: 'Retarget?', options: []}, can_answer: true, reason: null, show_now: true}]})
+            expect(dashboard.state.activeAction).toBe(8)
+            expect(dashboard.state.activeQuestion?.question_id).toBe(1)
+            dashboard.answerQuestion('answer', true)
+            socket.deliver({type: 'question_resolved', v: PROTOCOL_VERSION, entry_id: 8, question_id: 1, answered_by: null})
+            expect(dashboard.state.activeQuestion).toBeNull()
+            expect(dashboard.state.activeAction).toBe(8)
+        } finally {
+            dashboard.stop()
+            vi.useRealTimers()
+        }
     })
 
     it('shows the card merge after its real INTO picker is answered, including on another browser', () => {

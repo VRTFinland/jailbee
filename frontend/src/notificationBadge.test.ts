@@ -18,3 +18,18 @@ it("draws the dot on the page's own favicon image, not on other artwork", async 
     expect(svg).toContain(`data:image/png;base64,${icon}`)
     expect(svg).toContain('fill="#f5b700"')
 })
+
+it('keeps the favicon fetchable through a brief question and releases it on dispose', () => {
+    const create = vi.fn(() => 'blob:dot')
+    const revoke = vi.fn()
+    Object.defineProperty(URL, 'createObjectURL', {value: create, configurable: true})
+    Object.defineProperty(URL, 'revokeObjectURL', {value: revoke, configurable: true})
+    const badge = createNotificationBadge()
+    badge.update(1)
+    badge.update(0)
+    expect(revoke).not.toHaveBeenCalled()
+    badge.update(1)
+    expect(create).toHaveBeenCalledOnce()
+    badge.dispose()
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:dot')
+})

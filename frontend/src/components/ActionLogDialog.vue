@@ -90,7 +90,7 @@ watch([entries, () => settings.displayProfile], () => {
         <QueueEntry v-if="active" :fill="!inlineQuestion" progress :asking="!!inlineQuestion" :entry="displayActive!" :origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
             :new-output="settings.displayProfile === 'eink' && displayedOutput !== liveOutput" @refresh="refreshOutput">
             <template #before-output>
-                <BulkProgressRows v-if="batchEntries.length && !inlineQuestion" :entries="batchEntries" :selected="active.entry_id" :selected-member="selectedMember" @select="selectBatchEntry" />
+                <BulkProgressRows v-if="batchEntries.length && !inlineQuestion" :entries="batchEntries" :selected="active.entry_id" :selected-member="selectedMember" :label="name => containerName(dashboard?.state.view, name, true)" @select="selectBatchEntry" />
             </template>
         </QueueEntry>
         <CommandQuestion v-if="inlineQuestion" :key="`${inlineQuestion.entry_id}/${inlineQuestion.question_id}`" class="progress-question" :prompt="inlineQuestion.prompt" :can-answer="inlineQuestion.can_answer" :reason="inlineQuestion.reason" :pending="dashboard.state.questionSending"
