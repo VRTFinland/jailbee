@@ -10,6 +10,11 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Web Outbox publishing ([#249](https://github.com/VRTFinland/jailbee/issues/249)):
+  mark the proposals to publish or choose **Publish this** in a preview. The
+  footer checks the plan and asks for confirmation in place, with a draft
+  review option for eligible selections. When the outbox empties, Sent opens
+  with the new records highlighted and labelled links to their GitHub items.
 - Session restart and review ([#248](https://github.com/VRTFinland/jailbee/issues/248)):
   **Restart as…** in both dashboards and runner options on `jailbee agent restart`
   change the agent, profile or model tier in the existing pane, with a choice
