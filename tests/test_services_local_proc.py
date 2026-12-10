@@ -50,7 +50,9 @@ def test_follow_poll_frames_ticks_and_decodes(follow_control):
     selector.close.assert_called_once()
     process.stdout.close.assert_called_once()
     process.stdin.close.assert_called_once()
-    process.wait.assert_called_with(timeout=0.1)
+    process.wait.assert_called_with(  # timing-policy: fixed timeout under test
+        timeout=0.1
+    )
 
 
 def test_follow_poll_ticks_during_continuous_unrelated_buffered_output(follow_control, monkeypatch):
@@ -86,7 +88,9 @@ def test_follow_poll_attach_error_cleans_up(follow_control):
         list(proc.follow_pane("svc", 10, initial=False, poll_interval=0.1))
     selector.close.assert_called_once()
     process.terminate.assert_called_once()
-    process.wait.assert_called_with(timeout=0.1)
+    process.wait.assert_called_with(  # timing-policy: fixed timeout under test
+        timeout=0.1
+    )
 
 
 def test_follow_poll_close_bounds_reap(follow_control):
@@ -111,7 +115,8 @@ def test_shell_timeout_kills_group_and_reaps(monkeypatch, tmp_path):
     monkeypatch.setattr("os.getpgid", getpgid)
     monkeypatch.setattr("os.killpg", killpg)
 
-    result = LocalProc().run_shell("sleep 50", cwd=str(tmp_path), env={}, timeout=2, capture=False)
+    result = LocalProc(  # timing-policy: fixed timeout under test
+    ).run_shell("sleep 50", cwd=str(tmp_path), env={}, timeout=2, capture=False)
 
     assert result == 124
     assert popen.call_args.kwargs["start_new_session"] is True
@@ -160,7 +165,7 @@ def test_run_probe_timeout_kills_process_group(tmp_path):
     # `bash -lc` sources the login profile before the command runs; an empty
     # HOME and a 1 s budget keep a slow host profile from eating the timeout
     # before `printf` has run.
-    result = LocalProc().run_probe(
+    result = LocalProc().run_probe(  # timing-policy: fixed timeout under test
         f"(sleep 2; touch {marker}) & printf out; printf err >&2; sleep 30",
         cwd=str(tmp_path),
         env={"HOME": str(tmp_path)},
@@ -190,7 +195,8 @@ def test_run_probe_bounds_cleanup_when_wait_times_out(monkeypatch, tmp_path):
     monkeypatch.setattr("os.set_blocking", Mock())
     monkeypatch.setattr("os.close", Mock())
     monkeypatch.setattr("selectors.DefaultSelector", lambda: Mock(get_map=lambda: {}))
-    result = LocalProc().run_probe("sleep 30", cwd=str(tmp_path), env={}, timeout=1)
+    result = LocalProc(  # timing-policy: fixed timeout under test
+    ).run_probe("sleep 30", cwd=str(tmp_path), env={}, timeout=1)
     assert result.timed_out
     assert process.wait.call_count == 2
     assert all(call.kwargs.get("timeout") is not None for call in process.wait.call_args_list)
@@ -199,7 +205,7 @@ def test_run_probe_bounds_cleanup_when_wait_times_out(monkeypatch, tmp_path):
 def test_run_probe_timeout_does_not_wait_for_escaped_pipe_holder(tmp_path):
     pidfile = tmp_path / "escaped.pid"
     started = time.monotonic()
-    result = LocalProc().run_probe(
+    result = LocalProc().run_probe(  # timing-policy: fixed timeout under test
         f"setsid sh -c 'echo $$ > {pidfile}; exec sleep 30' & sleep 0.1; sleep 30",
         cwd=str(tmp_path),
         env={"HOME": str(tmp_path)},
@@ -228,7 +234,8 @@ def test_interrupted_shell_kills_and_reaps_before_propagating(monkeypatch, tmp_p
     monkeypatch.setattr("os.getpgid", Mock(side_effect=ProcessLookupError))
     monkeypatch.setattr("os.killpg", kill)
     with pytest.raises(KeyboardInterrupt):
-        LocalProc().run_shell("sleep 50", cwd=str(tmp_path), env={}, timeout=2, capture=True)
+        LocalProc(  # timing-policy: fixed timeout under test
+        ).run_shell("sleep 50", cwd=str(tmp_path), env={}, timeout=2, capture=True)
     kill.assert_called_once_with(123, signal.SIGKILL)
     assert process.wait.call_count == 2
 

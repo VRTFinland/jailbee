@@ -783,7 +783,7 @@ def test_store_query_cap_resumes_pipelines_and_siblings(
         assert lis._query_queue.qsize() == 0
         assert len(seen) == 2
         for client in clients:
-            client.settimeout(0.05)
+            client.settimeout(0.05)  # timing-policy: negative socket observation window
             with pytest.raises(TimeoutError):
                 client.recv(1)
             client.settimeout(5)
@@ -926,7 +926,7 @@ def test_reopened_container_keeps_blocked_store_budget(
         with connect(new_dir) as new:
             new.sendall(req("read", n=3))
             _wait_until(lambda: any(conn.inbuf for conn in lis._conns.values()))
-            new.settimeout(0.1)
+            new.settimeout(0.1)  # timing-policy: negative socket observation window
             with pytest.raises(TimeoutError):
                 new.recv(1)
             new.settimeout(5)

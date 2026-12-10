@@ -413,7 +413,7 @@ def test_real_socket_replace_replies_to_both_connections(env: Env, short_tmp_pat
     clients = [socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) for _ in range(2)]
     try:
         for client, replace in zip(clients, (False, True), strict=True):
-            client.settimeout(2)
+            client.settimeout(scaled(2))
             client.connect(str(short_tmp_path / "wait-sock" / "broker.sock"))
             client.sendall(wire.encode_request(wire.Request("next", {"replace": replace})))
             event = env.memory.requests.get(timeout=scaled(2))
@@ -449,7 +449,7 @@ def test_follow_real_socket_coexists_with_replaced_waiter(env: Env, short_tmp_pa
             ({}, {}, {}, {"replace": True}),
             strict=True,
         ):
-            client.settimeout(3)
+            client.settimeout(scaled(3))
             client.connect(str(short_tmp_path / "follow-sock" / "broker.sock"))
             client.sendall(wire.encode_request(wire.Request(op, args)))
             executor.handle_event(env.memory, env.memory.requests.get(timeout=scaled(3)))

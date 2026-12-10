@@ -52,6 +52,7 @@ def test_batch_fake_exposes_all_entries_before_first_finishes(tmp_path):
 @pytest.mark.parametrize("result", ["refused", "error"])
 def test_batch_fake_stops_after_refusal_or_error(tmp_path, result):
     import threading
+    import time
 
     from jailbee.dashboard.runner import RunResult
     from jailbee.state_service.protocol import RunAction, RunActionBatch
@@ -71,11 +72,12 @@ def test_batch_fake_stops_after_refusal_or_error(tmp_path, result):
         for i in (1, 2)
     ]
     client.run_action_batch(RunActionBatch(requests))
-    for _ in range(1000):
+    deadline = time.monotonic() + scaled(10)
+    while time.monotonic() < deadline:
         if client.action_entries()[2].finished:
             done.set()
             break
-        done.wait(scaled(0.01))
+        time.sleep(0.01)
     assert done.is_set()
     assert ran == ["1"]
     assert client.action_entries()[2].state == "interrupted"

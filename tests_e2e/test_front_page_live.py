@@ -183,7 +183,7 @@ def test_desktop_card_opens_container_view_with_details(server: E2EServer, logge
     row.hover()
     page.mouse.move(400, 300)
     row.hover()
-    page.wait_for_timeout(1200)
+    page.wait_for_timeout(1200)  # timing-policy: Observe that hover never opens a dialog.
     expect(page.get_by_role("dialog")).to_have_count(0)
     page.get_by_role("link", name="main", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
@@ -728,7 +728,9 @@ def test_concurrent_details_views_remain_open_without_timeout(
         view.goto(f"{server.url}/#/containers/work-main")
         view.get_by_role("button", name=re.compile(r"^Details ")).click()
         expect(view.get_by_text(re.compile("Concurrent image")).first).to_be_visible()
-        panel_page.wait_for_timeout(6500)
+        panel_page.wait_for_timeout(
+            6500
+        )  # timing-policy: Observe both requests beyond the former timeout.
         expect(panel.get_by_text(re.compile("Concurrent image"))).to_be_visible()
         expect(view.get_by_text(re.compile("Concurrent image")).first).to_be_visible()
         expect(panel_page.get_by_text("Details request timed out")).to_have_count(0)

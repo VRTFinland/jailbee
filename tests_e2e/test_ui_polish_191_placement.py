@@ -22,7 +22,7 @@ def test_quick_settings_stays_in_zoomed_visual_viewport(logged_in: Page, scale: 
     expect(dialog).to_be_visible()
     cdp = page.context.new_cdp_session(page)
     cdp.send("Emulation.setPageScaleFactor", {"pageScaleFactor": 2})
-    page.wait_for_timeout(200)
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     geometry = dialog.evaluate("""el => {
         const r = el.getBoundingClientRect(), v = window.visualViewport;
         return {left:r.left, right:r.right, top:r.top, bottom:r.bottom,
@@ -53,7 +53,7 @@ def test_quick_settings_fits_simulated_keyboard_viewport(logged_in: Page, width:
     }""",
         width,
     )
-    page.wait_for_timeout(200)
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     box = dialog.bounding_box()
     assert box is not None
     assert box["x"] >= 20

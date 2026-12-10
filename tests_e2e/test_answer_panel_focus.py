@@ -127,11 +127,11 @@ def test_tab_to_answers_does_not_place_question(
     panel.get_by_role("button", name="Write message").click()
     page.mouse.move(400, 200)
     page.mouse.wheel(0, -10000)
-    page.wait_for_timeout(300)
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     before = page.evaluate("window.scrollY")
     page.keyboard.press("Tab")
     expect(panel.get_by_role("radio", name=re.compile("Canary"))).to_be_focused()
-    page.wait_for_timeout(300)
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     assert page.evaluate("window.scrollY") == before
 
 

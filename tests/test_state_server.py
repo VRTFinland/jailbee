@@ -109,7 +109,7 @@ class Running:
     def _socket_accepts_connections(self) -> bool:
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
-                probe.settimeout(0.1)
+                probe.settimeout(scaled(0.1))
                 probe.connect(str(self.path))
         except (FileNotFoundError, ConnectionRefusedError):
             return False
@@ -416,7 +416,7 @@ def test_a_client_of_another_version_gets_no_snapshots_but_can_shut_it_down(sock
     running = Running(FakeGatherer(), sock_path)
     conn = Conn(sock_path, version="v0")
     assert conn.hello == Hello(PROTOCOL, "v1")
-    conn.sock.settimeout(0.3)
+    conn.sock.settimeout(0.3)  # timing-policy: negative socket observation window
     with pytest.raises(TimeoutError):
         conn.reader.readline()
     conn.sock.settimeout(5)

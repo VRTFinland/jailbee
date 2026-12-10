@@ -109,19 +109,21 @@ def test_outbox_loading_and_refresh_remain_visible_for_slow_view(
         ) -> ActionViewReply:
             calls.append(1)
             started.set()
-            assert release.wait(12), "view was not released"
+            assert release.wait(scaled(12)), "view was not released"
             return original(view, name, excluded_prefixes, timeout, argv)
 
         source.__dict__["action_view"] = gated
 
     try:
         open_outbox(make_server, page, delay=delay)
-        assert started.wait(3)
+        assert started.wait(scaled(3))
         loading = page.get_by_role("status", name="Reading the Outbox")
         expect(loading.locator(".skeleton")).to_have_count(4)
         refresh = page.get_by_role("button", name="Refresh Outbox")
         expect(refresh).to_have_attribute("aria-busy", "true")
-        page.wait_for_timeout(6500)
+        page.wait_for_timeout(
+            6500
+        )  # timing-policy: Observe loading beyond the former request timeout.
         expect(loading).to_be_visible()
         release.set()
         expect(page.get_by_role("tree", name="Outbox tree")).to_be_visible(timeout=scaled(5000))
@@ -129,7 +131,7 @@ def test_outbox_loading_and_refresh_remain_visible_for_slow_view(
         release.clear()
         started.clear()
         refresh.click()
-        assert started.wait(3)
+        assert started.wait(scaled(3))
         expect(refresh).to_have_attribute("aria-busy", "true")
         release.set()
         expect(refresh).to_have_attribute("aria-busy", "false")
@@ -158,13 +160,13 @@ def test_outbox_automatic_refresh_keeps_loaded_content_without_spinner(
         argv: list[str] | None = None,
     ) -> ActionViewReply:
         started.set()
-        assert release.wait(10), "background read was not released"
+        assert release.wait(scaled(10)), "background read was not released"
         return original(view, name, excluded_prefixes, timeout, argv)
 
     source.__dict__["action_view"] = gated
     try:
         page.clock.run_for(30_000)
-        assert started.wait(3), "automatic refresh did not read the Outbox"
+        assert started.wait(scaled(3)), "automatic refresh did not read the Outbox"
         expect(refresh).to_have_attribute("aria-busy", "false")
         expect(page.get_by_role("tree", name="Outbox tree")).to_be_visible()
         expect(page.get_by_role("status", name="Reading the Outbox")).to_have_count(0)

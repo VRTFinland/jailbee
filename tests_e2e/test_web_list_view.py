@@ -441,7 +441,7 @@ def test_list_scroll_stays_inside_page(server: E2EServer, logged_in: Page, selec
     page.wait_for_function("(el) => el.scrollTop > 0", arg=viewport.element_handle())
     viewport.evaluate("el => { el.scrollTop = el.scrollHeight }")
     page.mouse.wheel(0, 2000)
-    page.wait_for_timeout(150)
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     assert page.evaluate("document.scrollingElement.scrollTop") == 0
     header = page.get_by_role("columnheader", name="NAME", exact=True).bounding_box()
     title = page.locator(".title-bar").bounding_box()

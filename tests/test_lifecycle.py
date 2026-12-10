@@ -1626,9 +1626,13 @@ def test_list_containers_threads_fast_and_timeout(mocker, tmp_path):
     incus = mocker.MagicMock()
     incus.list_containers.return_value = []
 
-    list_containers(cfg, incus, fast=True, timeout=2)
+    list_containers(  # timing-policy: mock checks forwarded timeout
+        cfg, incus, fast=True, timeout=2
+    )
 
-    incus.list_containers.assert_called_once_with(fast=True, timeout=2)
+    incus.list_containers.assert_called_once_with(  # timing-policy: mock checks forwarded timeout
+        fast=True, timeout=2
+    )
 
 
 def test_list_containers_tolerates_null_state_from_fast(mocker, tmp_path):

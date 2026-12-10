@@ -604,10 +604,14 @@ def test_timeout_is_normalized_to_incus_error(incus, mocker):
     """
     mocker.patch(
         "jailbee.incus.subprocess.run",
-        side_effect=subprocess.TimeoutExpired(cmd=["incus", "exec"], timeout=3),
+        side_effect=subprocess.TimeoutExpired(  # timing-policy: fixed timeout under test
+            cmd=["incus", "exec"], timeout=3
+        ),
     )
     with pytest.raises(IncusError) as exc:
-        incus.exec("feat-foo", ["bash", "-c", "true"], timeout=3)
+        incus.exec(  # timing-policy: fixed timeout under test
+            "feat-foo", ["bash", "-c", "true"], timeout=3
+        )
     assert "timed out" in str(exc.value)
     assert "feat-foo" in str(exc.value)
 
@@ -624,10 +628,14 @@ def test_timeout_is_an_incus_error_subclass_callers_can_single_out(incus, mocker
 
     mocker.patch(
         "jailbee.incus.subprocess.run",
-        side_effect=subprocess.TimeoutExpired(cmd=["incus", "exec"], timeout=3),
+        side_effect=subprocess.TimeoutExpired(  # timing-policy: fixed timeout under test
+            cmd=["incus", "exec"], timeout=3
+        ),
     )
     with pytest.raises(IncusTimeoutError):
-        incus.exec("feat-foo", ["bash", "-c", "true"], timeout=3)
+        incus.exec(  # timing-policy: fixed timeout under test
+            "feat-foo", ["bash", "-c", "true"], timeout=3
+        )
     assert issubclass(IncusTimeoutError, IncusError)
 
 
@@ -1146,7 +1154,9 @@ def test_image_delete_raises_on_in_use(incus, mocker):
 def test_list_containers_fast_adds_flag_and_timeout(incus, mocker):
     """Completion queries pass --fast and a timeout; both are opt-in."""
     mock_run = _mock_run(mocker, stdout="[]")
-    incus.list_containers(fast=True, timeout=2)
+    incus.list_containers(  # timing-policy: fixed timeout under test
+        fast=True, timeout=2
+    )
     assert mock_run.call_args.args[0] == [
         "incus",
         "list",
@@ -1189,7 +1199,9 @@ def test_config_device_remove_in_another_project(incus, mocker):
 
 def test_snapshot_list_accepts_timeout(incus, mocker):
     mock_run = _mock_run(mocker, stdout="[]")
-    incus.snapshot_list("myrepo-feat-foo", timeout=2)
+    incus.snapshot_list(  # timing-policy: fixed timeout under test
+        "myrepo-feat-foo", timeout=2
+    )
     assert mock_run.call_args.kwargs["timeout"] == 2
 
 
@@ -1587,7 +1599,9 @@ def test_exec_capped_times_out(tmp_path):
     incus = _fake_incus(tmp_path)
 
     with pytest.raises(IncusTimeoutError):
-        incus.exec_capped("c", ["sh", "-c", "exec sleep 30"], max_bytes=10, timeout=1)
+        incus.exec_capped(  # timing-policy: fixed timeout under test
+            "c", ["sh", "-c", "exec sleep 30"], max_bytes=10, timeout=1
+        )
 
 
 def test_exec_capped_raises_on_a_failing_command(tmp_path):
@@ -1951,7 +1965,9 @@ def test_deadline_composes_with_exec_timeout_and_nested_deadlines(incus, mocker)
     bounded = incus.with_exec_timeout(8).with_deadline(105).with_deadline(120)
     bounded.exec("c", ["true"])
     assert run.call_args.kwargs["timeout"] == 5
-    bounded.exec("c", ["true"], timeout=2)
+    bounded.exec(  # timing-policy: fixed timeout under test
+        "c", ["true"], timeout=2
+    )
     assert run.call_args.kwargs["timeout"] == 2
     bounded.start("c")
     assert run.call_args.kwargs["timeout"] == 5

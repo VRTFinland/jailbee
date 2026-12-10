@@ -639,6 +639,19 @@ _PRIMITIVES = """
 _LAYER_OPACITY = "(el) => getComputedStyle(el, '::before').opacity"
 
 
+def _wait_for_pointer_paint(page: Page, hovered: Locator, animated: Locator) -> None:
+    page.wait_for_function("el => el.matches(':hover')", arg=hovered.element_handle())
+    # Let the pointer state reach style calculation before looking for transitions.
+    page.evaluate(
+        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+    )
+    page.wait_for_function(
+        "el => el.getAnimations({subtree: true})"
+        ".every(a => a.playState !== 'running' && !a.pending)",
+        arg=animated.element_handle(),
+    )
+
+
 def _expect_css_batch(page: Page, locator: Locator, **properties: str) -> None:
     """Wait for all properties in one browser call, without serial CSS assertions."""
     page.wait_for_function(
@@ -715,10 +728,7 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
         # E-ink: no tints, no greys, hairlines and outlines instead.
         eink_tonal = eink.get_by_role("button", name="tonal", exact=True)
         eink_tonal.hover()
-        page.wait_for_function(
-            "el => getComputedStyle(el, '::before').opacity === '0'",
-            arg=eink_tonal.element_handle(),
-        )
+        _wait_for_pointer_paint(page, eink_tonal, eink_tonal)
         assert eink_tonal.evaluate(_LAYER_OPACITY) == "0"
         expect(eink_tonal).to_have_css("border-top-color", "rgb(0, 0, 0)")
         disabled = eink.get_by_role("button", name="tonal disabled", exact=True)
@@ -842,7 +852,7 @@ def test_linked_list_row_opens_from_anywhere_with_layer_and_focus_ring(logged_in
     # row, clicking it does not open the row; a chip beside it is part of the row.
     actions = row.get_by_role("button", name="Actions for dev-ork", exact=True)
     actions.hover()
-    page.wait_for_timeout(200)
+    _wait_for_pointer_paint(page, actions, row)
     assert row.evaluate(_LAYER_OPACITY) == "0"
     actions.click()
     expect(page).to_have_url(re.compile(r"#/ui$"))
@@ -886,10 +896,10 @@ def test_disabled_switch_draws_no_hover_or_pressed_halo(logged_in: Page) -> None
     disabled = panel.get_by_role("switch", name="On, disabled", exact=True)
     handle = disabled.locator(".switch-handle")
     disabled.hover()
-    page.wait_for_timeout(200)
+    _wait_for_pointer_paint(page, disabled, handle)
     assert handle.evaluate(_LAYER_OPACITY) == "0"
     page.mouse.down()
-    page.wait_for_timeout(200)
+    _wait_for_pointer_paint(page, disabled, handle)
     assert handle.evaluate(_LAYER_OPACITY) == "0"
     page.mouse.up()
     # The enabled switch still draws its halo.

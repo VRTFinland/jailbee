@@ -25,7 +25,7 @@ def wait_for_browser_event(
     deadline = time.monotonic() + scaled(seconds)
     while not ready():
         assert time.monotonic() < deadline, f"Timed out: {description}"
-        page.wait_for_timeout(20)
+        page.wait_for_timeout(20)  # timing-policy: Pump Playwright callbacks at a fixed cadence.
 
 
 def log_in_with_pin(page: Page, url: str, pin: str) -> None:

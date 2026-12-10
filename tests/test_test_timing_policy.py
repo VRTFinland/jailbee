@@ -1,49 +1,21 @@
-"""Keep real-time test synchronization scalable under CPU pressure."""
+"""Keep test readiness waits bounded by scaled deadlines, not fixed sleeps."""
 
 import ast
+import io
+import re
+import tokenize
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-# Exceptions name the test boundary whose numeric argument is input data, not
-# a deadline for the test runner. Each has a reason to keep the value literal.
-FIXED = {
-    "test_inbox_transport.py": (
-        {"call", "call_send", "call_next"},
-        "Fake transport clock and wire deadlines.",
-    ),
-    "test_inbox_transport_retry.py": ({"call"}, "Exercise the transport's retry budget itself."),
-    "test_incus.py": (
-        {"exec", "exec_capped", "snapshot_list", "list_containers", "TimeoutExpired"},
-        "Mock Incus invocation or exception data.",
-    ),
-    "test_lifecycle.py": (
-        {"list_containers", "assert_called_once_with"},
-        "Mock command arguments.",
-    ),
-    "test_ports.py": ({"list_forwards", "assert_called_once_with"}, "Mock command arguments."),
-    "test_completion_e2e.py": ({"assert_called_once_with"}, "Mock command arguments."),
-    "test_services_local_proc.py": (
-        {"assert_called_once_with", "assert_called_with", "run_shell", "run_probe"},
-        "Timeout and subprocess arguments are under test.",
-    ),
-    "test_state_service_probe.py": (
-        {"ServiceProbe"},
-        "Exercise the probe's internal expiration policy.",
-    ),
-    "test_services_runtime.py": (
-        {"wait", "wait_log"},
-        "Fake service clock and product timeout behavior.",
-    ),
-    "test_tmux.py": ({"run_step"}, "Mock command arguments."),
-    "test_webshots_frames.py": ({"wait"}, "Advance the recorder's logical frame clock."),
-    "test_webshots_life.py": ({"wait"}, "Advance the seeded gallery clock."),
-    "test_outbox_fidelity.py": (
-        {"wait"},
-        "Advance a fake clock or release a deliberately held operation.",
-    ),
-}
+_REASON = "timing-policy:"
+_POSITION = dict.fromkeys(
+    ("wait", "join", "result", "timeout", "settimeout", "wait_first_snapshot"), 0
+)
+_POSITION["wait_for"] = 1
+# asyncio, sockets and subprocesses still use seconds inside browser tests.
+_BROWSER_MS = re.compile(r"^(?:to_|not_to_|expect_|wait_for_|set_default_)")
 
 
 def name(expr: ast.expr) -> str:
@@ -52,49 +24,91 @@ def name(expr: ast.expr) -> str:
     return expr.id if isinstance(expr, ast.Name) else ""
 
 
-def small(node: ast.expr) -> bool:
+def small(node: ast.expr, limit: int = 5) -> bool:
     # Zero is the nonblocking/disabled sentinel, not a time budget.
     return (
-        isinstance(node, ast.Constant) and type(node.value) in (float, int) and 0 < node.value < 5
+        isinstance(node, ast.Constant)
+        and type(node.value) in (float, int)
+        and 0 < node.value < limit
     )
 
 
-def violations(source: str, exempt: set[str]) -> list[tuple[int, str]]:
-    problems = []
+def pauses(body: list[ast.stmt]) -> bool:
+    return any(
+        isinstance(node, ast.Call)
+        and name(node.func) in {"sleep", "wait", "wait_for_timeout"}
+        and not (node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value == 0)
+        for statement in body
+        for node in ast.walk(statement)
+    )
+
+
+def counted(loop: ast.For | ast.While) -> bool:
+    if isinstance(loop, ast.For):
+        return isinstance(loop.iter, ast.Call) and name(loop.iter.func) == "range"
+    if not isinstance(loop.test, ast.Compare):
+        return False
+    names = {node.id for node in ast.walk(loop.test) if isinstance(node, ast.Name)}
+    return any(
+        isinstance(node, ast.AugAssign)
+        and isinstance(node.target, ast.Name)
+        and node.target.id in names
+        for statement in loop.body
+        for node in ast.walk(statement)
+    )
+
+
+def violations(source: str, *, browser: bool = False) -> list[tuple[int, str]]:
+    reasons = {}
+    if _REASON in source:
+        reasons = {
+            token.start[0]: token.string.partition(_REASON)[2].strip()
+            for token in tokenize.generate_tokens(io.StringIO(source).readline)
+            if token.type == tokenize.COMMENT and _REASON in token.string
+        }
+    problems = [
+        (line, "fixed timing requires a reason") for line, reason in reasons.items() if not reason
+    ]
     for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Call) and (called := name(node.func)) not in exempt:
-            index = 1 if called == "wait_for" else 0
-            keyword_budget = any(k.arg == "timeout" and small(k.value) for k in node.keywords)
-            positional_budget = (
-                called in {"wait", "wait_for", "join", "result"}
-                and len(node.args) > index
-                and small(node.args[index])
+        if isinstance(node, ast.Call):
+            if reasons.get(node.lineno) or reasons.get(node.end_lineno):
+                continue
+            called = name(node.func)
+            ms = browser and (
+                bool(_BROWSER_MS.match(called))
+                or called
+                in {
+                    "goto",
+                    "reload",
+                    "click",
+                    "hover",
+                    "fill",
+                    "screenshot",
+                    "locator",
+                    "press",
+                    "bounding_box",
+                    "scroll_into_view_if_needed",
+                    "new_page",
+                    "inner_text",
+                    "text_content",
+                    "element_handle",
+                    "set_viewport_size",
+                }
             )
-            if keyword_budget or positional_budget:
-                problems.append((node.lineno, "use scaled() for literal timeout"))
-        if (
-            isinstance(node, ast.For)
-            and isinstance(node.target, ast.Name)
-            and node.target.id == "_"
-            and isinstance(node.iter, ast.Call)
-            and name(node.iter.func) == "range"
-            and any(
-                isinstance(call, ast.Call)
-                and isinstance(call.func, ast.Attribute)
-                and isinstance(call.func.value, ast.Name)
-                and call.func.value.id in {"time", "asyncio"}
-                and call.func.attr == "sleep"
-                # sleep(0) yields to the scheduler; no elapsed time is measured.
-                and not (
-                    call.args and isinstance(call.args[0], ast.Constant) and call.args[0].value == 0
+            index = _POSITION.get(called, -1)
+            if called == "wait_for_timeout":
+                problems.append(
+                    (node.lineno, "wait for readiness or document this observation window")
                 )
-                for statement in node.body
-                for call in ast.walk(statement)
-            )
-        ):
-            problems.append(
-                (node.lineno, "poll to a deadline or condition, not an iteration count")
-            )
+            elif any(
+                k.arg == "timeout" and small(k.value, 5000 if ms else 5) for k in node.keywords
+            ) or (0 <= index < len(node.args) and small(node.args[index])):
+                problems.append((node.lineno, "use scaled() for literal timeout"))
+        elif isinstance(node, (ast.For, ast.While)) and not reasons.get(node.lineno):
+            if counted(node) and pauses(node.body):
+                problems.append(
+                    (node.lineno, "poll to a deadline or condition, not an iteration count")
+                )
     return problems
 
 
@@ -104,11 +118,12 @@ def test_real_waits_follow_timing_policy() -> None:
         for path in sorted(directory.rglob("*.py")):
             if path.name in {"load_env.py", Path(__file__).name}:
                 continue
-            exempt, reason = FIXED.get(path.name, (set(), ""))
-            assert not exempt or reason.strip(), f"{path.name}: fixed timing requires a reason"
+            source = path.read_text(encoding="utf-8")
+            if not any(word in source for word in ("timeout", "wait", "join", "result", "sleep")):
+                continue
             failures.extend(
                 f"{path.relative_to(ROOT)}:{line}: {problem}"
-                for line, problem in violations(path.read_text(encoding="utf-8"), exempt)
+                for line, problem in violations(source, browser=directory.name == "tests_e2e")
             )
     assert not failures, "\n".join(failures)
 
@@ -120,7 +135,26 @@ def test_real_waits_follow_timing_policy() -> None:
         "future.result(timeout=2)",
         "asyncio.wait_for(event.wait(), 1)",
         "for _ in range(10):\n    time.sleep(0.1)",
+        "asyncio.timeout(1)",
+        "sock.settimeout(1)",
+        "wait_first_snapshot(1)",
+        "page.wait_for_timeout(delay)",
+        "for attempt in range(10):\n    event.wait(scaled(0.1))",
+        "i = 0\nwhile i < attempts:\n    time.sleep(0.1)\n    i += 1",
     ],
 )
 def test_policy_catches_unscaled_waits_and_counted_polls(source: str) -> None:
-    assert violations(source, set())
+    assert violations(source)
+
+
+def test_playwright_uses_milliseconds_without_reinterpreting_python_timeouts() -> None:
+    assert violations("expect(x).to_be_visible(timeout=2000)", browser=True)
+    assert violations("page.wait_for_function(ready, timeout=1500)", browser=True)
+    assert not violations("subprocess.run(cmd, timeout=30)", browser=True)
+
+
+def test_reason_exempts_only_its_wait() -> None:
+    assert violations("e.wait(.1) # timing-policy: Observe silence.\ne.wait(.1)") == [
+        (2, "use scaled() for literal timeout")
+    ]
+    assert violations("e.wait(.1) # timing-policy:")

@@ -36,13 +36,13 @@ def test_view_workers_are_bounded_per_connection_and_globally(runtime_dir, monke
         for client in clients:
             client.start()
             client.wait_first_snapshot(scaled(3))
-        for index in range(2):
+        for index in range(2):  # timing-policy: each iteration starts a distinct concurrent request
             futures.append(pool.submit(clients[0].action_view, "accounts", str(index)))
             assert started[index].wait(scaled(2))
         reply = clients[0].action_view("accounts", "over-connection-limit", timeout=scaled(0.5))
         assert reply.error and "busy" in reply.error.lower()
         assert len(calls) == 2
-        for index in range(2, 4):
+        for index in range(2, 4):  # timing-policy: distinct requests
             futures.append(pool.submit(clients[1].action_view, "accounts", str(index)))
             assert started[index].wait(scaled(2))
         clients[0].close()

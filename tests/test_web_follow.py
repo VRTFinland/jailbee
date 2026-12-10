@@ -478,7 +478,7 @@ def test_subscriptions_per_socket_are_capped(
         assert ws.receive_json()["type"] == "append"
 
 
-@pytest.mark.timeout(3)
+@pytest.mark.timeout(scaled(3))
 def test_caught_up_subagent_subscription_acknowledges_offset(started):
     client, token = started
     url = f"/api/repos/alpha/sessions/claude/{FIXTURE_SESSION}/subagents/{SUBAGENT}"

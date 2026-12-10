@@ -116,7 +116,10 @@ def test_normal_panel_spans_title_bar_to_composer_and_leaves_the_composer_usable
     expect(panel).to_be_visible()
     # The composer follows its own height; the panel follows the composer.
     field.fill("one\ntwo\nthree\nfour")
-    page.wait_for_timeout(200)
+    page.wait_for_function(
+        "top => document.querySelector('.agent-composer').getBoundingClientRect().top < top",
+        arg=composer["top"],
+    )
     grown = page.locator(".agent-composer").evaluate(BOX)
     assert grown["top"] < composer["top"]
     near(panel.evaluate(BOX)["bottom"], grown["top"], "panel bottom vs grown composer top")

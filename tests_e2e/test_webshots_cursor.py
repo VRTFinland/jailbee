@@ -16,7 +16,9 @@ def test_cursor_moves_clicks_and_survives_navigation(page: Page, server: E2EServ
         box = marker.bounding_box()
         assert box is not None
         positions.append((box["x"], box["y"]))
-        page.wait_for_timeout(delay)
+        page.wait_for_timeout(
+            delay
+        )  # timing-policy: Preserve the cursor animation sampling cadence.
 
     cursor = Cursor(wait=observe)
     cursor.ready(page)

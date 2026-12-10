@@ -48,7 +48,7 @@ def test_browser_view_workers_are_bounded_across_disconnects(monkeypatch):
             with client.websocket_connect("/api/ws") as one:
                 send(one, "auth", token="")
                 receive(one, "hello")
-                for index in range(2):
+                for index in range(2):  # timing-policy: distinct requests
                     send(one, "get_action_view", request_id=str(index), view="accounts")
                     assert started[index].wait(scaled(2))
                 send(one, "get_action_view", request_id="overflow", view="accounts")
@@ -59,7 +59,7 @@ def test_browser_view_workers_are_bounded_across_disconnects(monkeypatch):
                 with client.websocket_connect("/api/ws") as two:
                     send(two, "auth", token="")
                     receive(two, "hello")
-                    for index in range(2, 4):
+                    for index in range(2, 4):  # timing-policy: distinct requests
                         send(two, "get_action_view", request_id=str(index), view="accounts")
                         assert started[index].wait(scaled(2))
                 with client.websocket_connect("/api/ws") as three:

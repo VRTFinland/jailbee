@@ -923,7 +923,7 @@ def test_group_capture_clears_the_details_sheet(
         has=page.get_by_role("heading", name="Container cards", exact=True)
     )
     group.get_by_role("link", name="busy", exact=True).hover()
-    page.wait_for_timeout(1000)
+    page.wait_for_timeout(1000)  # timing-policy: Observe that hover does not open a dialog.
     expect(page.get_by_role("dialog")).to_have_count(0)
     panel.get_by_role("button", name="Open details sheet", exact=True).click()
     expect(page.get_by_role("dialog", name="Container sheet details", exact=True)).to_be_visible()

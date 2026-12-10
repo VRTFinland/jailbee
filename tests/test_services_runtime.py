@@ -253,14 +253,21 @@ def test_probe_launch_error_is_isolated_from_other_services(tmp_path):
     statuses = rt.status()
     assert [item.state for item in statuses] == ["unhealthy", "ready"]
     assert "missing directory" in statuses[0].detail
-    assert rt.wait(["good"], "ready", timeout=1, interval=1)[0] == 0
+    assert (
+        rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+            ["good"], "ready", timeout=1, interval=1
+        )[0]
+        == 0
+    )
 
 
 def test_wait_any_ready_prefers_later_match_over_earlier_failure(tmp_path):
     rt, proc = runtime(tmp_path, {"a": {"run": "a"}, "b": {"run": "b"}})
     proc.windows.update({"svc-a": (0, "", 1), "svc-b": (0, "", 2)})
     rt._save("a", "failed")
-    code, item = rt.wait(["a", "b"], "ready", timeout=1, interval=1)
+    code, item = rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+        ["a", "b"], "ready", timeout=1, interval=1
+    )
     assert code == 0 and item.name == "b"
 
 
@@ -706,9 +713,13 @@ def test_follow_snapshot_preserves_protocol_looking_lines(monkeypatch):
 def test_wait_matches_and_validates_before_status(tmp_path, monkeypatch):
     rt, proc = runtime(tmp_path, {"web": {"run": "web"}, "db": {"run": "db"}})
     proc.windows["svc-db"] = (1, 1, 123)
-    code, result = rt.wait(["web", "db"], "unhealthy", timeout=2, interval=1)
+    code, result = rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+        ["web", "db"], "unhealthy", timeout=2, interval=1
+    )
     assert code == 0 and result.name == "web" and result.state == "stopped"
-    code, result = rt.wait(["db"], "ready", timeout=2, interval=1)
+    code, result = rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+        ["db"], "ready", timeout=2, interval=1
+    )
     assert code == 3 and result.state == "exited"
     monkeypatch.setattr(rt, "status", lambda **kwargs: pytest.fail("must validate first"))
     for names, until, timeout, interval in [
@@ -724,7 +735,9 @@ def test_wait_matches_and_validates_before_status(tmp_path, monkeypatch):
 def test_wait_timeout_and_unlimited_fresh_poll(tmp_path, monkeypatch):
     rt, proc = runtime(tmp_path, {"web": {"run": "web"}})
     proc.windows["svc-web"] = (0, "", 1)
-    assert rt.wait(["web"], "failed", timeout=2, interval=1) == (1, None)
+    assert rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+        ["web"], "failed", timeout=2, interval=1
+    ) == (1, None)
     assert proc.clock == 2
     original = rt.status
     calls = []
@@ -743,10 +756,14 @@ def test_wait_timeout_and_unlimited_fresh_poll(tmp_path, monkeypatch):
 def test_wait_ready_and_unhealthy_probe(tmp_path):
     rt, proc = runtime(tmp_path, {"web": {"run": "web", "health": "check"}})
     proc.windows["svc-web"] = (0, "", 1)
-    code, item = rt.wait(["web"], "ready", timeout=1, interval=1)
+    code, item = rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+        ["web"], "ready", timeout=1, interval=1
+    )
     assert code == 0 and item.state == "ready"
     proc.health_result = ProbeResult(1, "", "bad", False)
-    code, item = rt.wait(["web"], "unhealthy", timeout=1, interval=1)
+    code, item = rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+        ["web"], "unhealthy", timeout=1, interval=1
+    )
     assert code == 0 and item.state == "unhealthy"
     assert len(proc.health_calls) == 2
 
@@ -989,7 +1006,9 @@ def test_wait_log_timeout_and_pane_gone(tmp_path, monkeypatch):
             closed.append(True)
 
     monkeypatch.setattr(proc, "follow_pane", follow)
-    assert rt.wait_log("web", re.compile("x"), timeout=2, before=0, after=0) == (1, [])
+    assert rt.wait_log(  # timing-policy: fake runtime tests fixed timeout behavior
+        "web", re.compile("x"), timeout=2, before=0, after=0
+    ) == (1, [])
     assert closed == [True]
     proc.windows.clear()
     code, lines = rt.wait_log("web", re.compile("x"), timeout=0, before=0, after=0)
@@ -1117,7 +1136,9 @@ def test_wait_runs_health_without_status_probes(tmp_path):
     )
     proc.windows.update({"svc-web": (0, "", 1), "svc-other": (0, "", 2)})
     proc.health_result = ProbeResult(1, "", "bad", False)
-    code, item = rt.wait(["web"], "unhealthy", timeout=1, interval=1)
+    code, item = rt.wait(  # timing-policy: fake runtime tests fixed timeout behavior
+        ["web"], "unhealthy", timeout=1, interval=1
+    )
     assert code == 0 and item.state == "unhealthy"
     assert [call[0] for call in proc.health_calls] == ["check"]
     assert item.status is None

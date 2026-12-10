@@ -27,6 +27,7 @@ from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import RenderedAssistant, RenderedUser
 from jailbee.web.transcript_render import RenderCache, render_entries
+from tests.load_env import scaled
 from tests.web_fakes import FakeClock, FakeSourceFactory, pin_sequence
 
 SESSION = "33333333-3333-4333-8333-333333333333"
@@ -902,7 +903,7 @@ def test_bare_url_in_an_answer_is_a_safe_link(client: TestClient, home: Path, sc
     ) in html
 
 
-@pytest.mark.timeout(3)
+@pytest.mark.timeout(scaled(3))
 @pytest.mark.parametrize(
     "fragment", [" https://example.com", "(https://example.com ", " **see https://example.com**"]
 )

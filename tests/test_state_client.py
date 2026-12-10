@@ -49,7 +49,7 @@ class Spawner:
     def _socket_accepts_connections(self):
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
-                probe.settimeout(0.1)
+                probe.settimeout(scaled(0.1))
                 probe.connect(str(paths.socket_path()))
         except (FileNotFoundError, ConnectionRefusedError):
             return False
@@ -147,7 +147,7 @@ def test_spawner_start_waits_until_the_socket_listens(runtime_dir, monkeypatch):
     assert not startup.is_alive(), "startup outlived the test"
     assert not startup_errors, f"startup failed: {startup_errors!r}"
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
-        probe.settimeout(1)
+        probe.settimeout(scaled(1))
         probe.connect(str(path))
 
 

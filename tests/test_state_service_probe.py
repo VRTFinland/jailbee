@@ -206,7 +206,9 @@ def test_a_hanging_probe_neither_blocks_annotate_nor_other_containers() -> None:
             release.wait(scaled(5))
         return [{"name": "web", "state": "ready"}]
 
-    probe = ServiceProbe(fetch, timeout=0.05, clock=clock)
+    probe = ServiceProbe(  # timing-policy: fake clock tests the probe deadline
+        fetch, timeout=0.05, clock=clock
+    )
     try:
         for _ in range(3):
             started = time.monotonic()

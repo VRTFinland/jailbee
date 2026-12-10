@@ -81,7 +81,9 @@ def test_long_press_opens_on_touch(server: E2EServer, browser: Browser) -> None:
         )
         url = page.url
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-        page.wait_for_timeout(400)
+        page.wait_for_timeout(
+            400
+        )  # timing-policy: Observe that the synthetic click does not navigate or close.
         # The click after the release must not navigate to the container view or close the popover.
         expect(page.locator("[data-metric-popover]")).to_have_count(1)
         assert page.url == url
@@ -123,7 +125,9 @@ def test_status_long_press_shows_label_without_opening_card(
         assert tooltip.evaluate("el => el.parentElement === document.body")
         url = page.url
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-        page.wait_for_timeout(200)
+        page.wait_for_timeout(
+            200
+        )  # timing-policy: Observe that touch release does not open controls or navigate.
         assert page.url == url
         expect(page.get_by_role("menu")).to_have_count(0)
         expect(page.get_by_role("toolbar", name="Selected containers")).to_have_count(0)

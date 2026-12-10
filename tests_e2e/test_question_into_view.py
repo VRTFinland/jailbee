@@ -357,7 +357,6 @@ def test_placed_question_is_left_alone_after_the_reader_interacts(
     page.get_by_text("Earlier reasoning.").last.click()
     position = page.evaluate("window.scrollY")
     page.evaluate(GROW_COMPOSER)
-    page.wait_for_timeout(300)
     wait_for_scroll_settled(page)
     assert page.evaluate("window.scrollY") == position
 

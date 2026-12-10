@@ -27,7 +27,7 @@ def _serve(handler: Callable[[bytes], bytes | None]):
     stop = threading.Event()
 
     def loop():
-        srv.settimeout(0.2)
+        srv.settimeout(0.2)  # timing-policy: accept timeout periodically checks server shutdown
         while not stop.is_set():
             try:
                 conn, _ = srv.accept()
@@ -37,7 +37,7 @@ def _serve(handler: Callable[[bytes], bytes | None]):
 
     def _conn(conn):
         with conn:
-            conn.settimeout(3)
+            conn.settimeout(scaled(3))
             try:
                 while True:
                     head = b""

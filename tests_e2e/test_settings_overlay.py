@@ -193,7 +193,10 @@ def test_phone_drawer_respects_physical_safe_area(
             dialog.get_by_role("button", name="Maximize dialog").click()
         elif mode == "minimized":
             dialog.get_by_role("button", name="Minimize dialog").click()
-        page.wait_for_timeout(350)
+        page.wait_for_function(
+            "el => el.getAnimations().every(a => a.playState !== 'running')",
+            arg=dialog.element_handle(),
+        )
         assert dialog.evaluate("el => el.getBoundingClientRect().bottom") <= 766.5
 
 
