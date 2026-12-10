@@ -19,7 +19,7 @@ def test_ci_runs_suite_without_hog(tmp_path):
         env=env,
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=scaled(10),
     )
     assert result.returncode == 0, result.stderr
     assert marker.read_text() == "ok"
@@ -32,7 +32,7 @@ def test_invalid_cpu_count_is_refused():
         env=env,
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=scaled(10),
     )
     assert result.returncode == 2
     assert "LOADED_CPUS" in result.stderr
@@ -45,7 +45,7 @@ def test_ci_propagates_suite_failure():
         env=env,
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=scaled(10),
     )
     assert result.returncode == 17
 
@@ -81,7 +81,7 @@ def test_interrupt_stops_load_generator(tmp_path):
     marker = tmp_path / "hog"
     suite_marker = tmp_path / "suite"
     fake = tmp_path / "stress-ng"
-    fake.write_text(f'#!/bin/sh\nprintf "%s" "$$" > {marker}\nexec sleep 300\n')
+    fake.write_text(f'#!/bin/sh\nprintf "%s" "$$" > {marker}\nwhile :; do :; done\n')
     fake.chmod(0o755)
     env = {
         **os.environ,
@@ -107,7 +107,7 @@ def test_interrupt_stops_load_generator(tmp_path):
         pid = int(marker.read_text())
         suite_pid = int(suite_marker.read_text())
         runner.send_signal(signal.SIGINT)
-        assert runner.wait(timeout=10) == 130
+        assert runner.wait(timeout=scaled(10)) == 130
         assert not Path(f"/proc/{pid}").exists()
         assert not Path(f"/proc/{suite_pid}").exists()
     finally:
@@ -121,7 +121,9 @@ def test_killed_runner_stops_hog_and_suite_descendants(tmp_path):
     marker = tmp_path / "hog-pids"
     suite_marker = tmp_path / "suite"
     fake = tmp_path / "stress-ng"
-    fake.write_text(f'#!/bin/sh\nsleep 300 &\nprintf "%s %s" "$$" "$!" > {marker}\nwait\n')
+    fake.write_text(
+        f'#!/bin/sh\n(while :; do :; done) &\nprintf "%s %s" "$$" "$!" > {marker}\nwait\n'
+    )
     fake.chmod(0o755)
     env = {
         **os.environ,
@@ -147,7 +149,7 @@ def test_killed_runner_stops_hog_and_suite_descendants(tmp_path):
         assert all(p.exists() and p.stat().st_size for p in (suite_marker, marker))
         pids = [int(pid) for path in (marker, suite_marker) for pid in path.read_text().split()]
         runner.kill()
-        runner.wait(timeout=10)
+        runner.wait(timeout=scaled(10))
         deadline = time.monotonic() + scaled(5)
         while time.monotonic() < deadline:
             if all(not _running(pid) for pid in pids):

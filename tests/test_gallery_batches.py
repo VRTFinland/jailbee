@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.load_env import scaled
+
 RUNNER = Path(__file__).resolve().parents[1] / "scripts" / "gallery_batches.py"
 
 
@@ -135,14 +137,14 @@ time.sleep(300)
         text=True,
     )
     try:
-        deadline = time.monotonic() + 10
-        while not ready.exists() and time.monotonic() < deadline:
+        deadline = time.monotonic() + scaled(10)
+        while not (ready.exists() and ready.stat().st_size) and time.monotonic() < deadline:
             time.sleep(0.02)
-        assert ready.exists()
+        assert ready.exists() and ready.stat().st_size
         pid = int(ready.read_text())
         process.send_signal(signal.SIGINT)
-        process.communicate(timeout=5)
-        deadline = time.monotonic() + 5
+        process.communicate(timeout=scaled(5))
+        deadline = time.monotonic() + scaled(5)
         while time.monotonic() < deadline:
             try:
                 state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
