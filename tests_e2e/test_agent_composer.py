@@ -223,16 +223,16 @@ def test_composer_delivery_and_refusal(
     wait_until(lambda: len(server.watches.open) == 1)
     message = "  **bold**\nsecond\tline  "
     empty_composer = page.locator(".agent-composer").bounding_box()
-    # The container's actions live on its card in the breadcrumb menu (#239), not in Quick settings.
+    # Open the container card's action submenu, not Quick settings.
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "button", name="work-1", exact=True
     ).click()
     popup = page.get_by_role("dialog", name="work-1", exact=True)
     popup.locator('[data-container="work-1"]').get_by_role(
-        "button", name="Actions for work-1", exact=True
+        "button", name="work-1", exact=True
     ).click()
-    page.get_by_role("menuitem", name="Lifecycle", exact=True).click()
-    page.get_by_role("menuitem", name="Restart", exact=True).click()
+    popup.get_by_role("button", name="Lifecycle", exact=True).click()
+    popup.get_by_role("button", name="Restart", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     run = server.snapshots.only.runs[0]
     server.snapshots.only.entries[run.entry_id] = ActionEntry(

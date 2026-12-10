@@ -41,6 +41,12 @@ def log_in_with_pin(page: Page, url: str, pin: str) -> None:
     ).to_be_visible()
 
 
+def gallery_group(panel: Locator, title: str) -> Locator:
+    return panel.locator(".group").filter(
+        has=panel.page.get_by_role("heading", name=title, exact=True)
+    )
+
+
 def show_container_cards(page: Page) -> None:
     """Use cards explicitly in scenarios that exercise the card layout."""
     show_cards = page.get_by_role("button", name="Show cards", exact=True)

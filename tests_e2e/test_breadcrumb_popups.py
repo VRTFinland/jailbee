@@ -349,10 +349,12 @@ def test_phone_breadcrumb_icons_keep_container_name_and_open_menus(
         expect(trigger).to_be_focused()
     container_label = container_trigger.locator(".crumb-label")
     expect(container_label).to_be_visible()
-    assert container_label.evaluate(
-        "el => el.scrollWidth <= el.clientWidth && "
-        "el.getBoundingClientRect().height <= el.closest('button').clientHeight"
+    dimensions = container_label.evaluate(
+        "el => [el.scrollWidth, el.clientWidth, el.getBoundingClientRect().height, "
+        "el.closest('button').getBoundingClientRect().height]"
     )
+    scroll_width, label_width, label_height, button_height = dimensions
+    assert scroll_width <= label_width and label_height <= button_height, dimensions
     assert breadcrumb.evaluate("el => el.scrollWidth <= el.clientWidth")
 
 

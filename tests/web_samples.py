@@ -23,13 +23,14 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 from urllib.parse import quote
 
 from fastapi.testclient import TestClient
+from sqlmodel import SQLModel, create_engine
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
-from jailbee.db import get_engine
 from jailbee.state_service.protocol import ActionEntry
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
@@ -56,24 +57,31 @@ SAMPLE_SESSION = "33333333-3333-4333-8333-333333333333"
 def _client(homes: dict[str, list[tuple[str, Path]]] | None = None, **deps: Any) -> Iterator[Any]:
     clock = FakeClock()
     factory = FakeSourceFactory(initial=deps.pop("initial", snapshot_of()))
-    app = create_app(
-        WebDeps(
-            snapshot_source=factory,
-            engine=get_engine(),
-            pin=PinHolder(),
-            clock=clock,
-            monotonic=clock.monotonic,
-            auth_enabled=False,
-            allow_unauthenticated_remote=True,
-            agent_homes=(homes or {}).get,
-            front_page_refresh_seconds=None,
-            chat_poll_seconds=None,
-            **deps,
-        )
-    )
-    with TestClient(app) as client:
-        client.factory = factory  # type: ignore[attr-defined]  # handed to the caller
-        yield client
+    # Do not let the developer's saved dashboard settings enter the samples.
+    with TemporaryDirectory() as tmp:
+        engine = create_engine(f"sqlite:///{Path(tmp) / 'state.sqlite'}")
+        try:
+            SQLModel.metadata.create_all(engine)
+            app = create_app(
+                WebDeps(
+                    snapshot_source=factory,
+                    engine=engine,
+                    pin=PinHolder(),
+                    clock=clock,
+                    monotonic=clock.monotonic,
+                    auth_enabled=False,
+                    allow_unauthenticated_remote=True,
+                    agent_homes=(homes or {}).get,
+                    front_page_refresh_seconds=None,
+                    chat_poll_seconds=None,
+                    **deps,
+                )
+            )
+            with TestClient(app) as client:
+                client.factory = factory  # type: ignore[attr-defined]  # handed to the caller
+                yield client
+        finally:
+            engine.dispose()
 
 
 def _get(client: TestClient, path: str) -> Any:
@@ -632,11 +640,9 @@ def render(name: str, home: Path) -> str:
 
 
 def main() -> None:
-    import tempfile
-
     OUT.mkdir(parents=True, exist_ok=True)
     for name in FILES:
-        with tempfile.TemporaryDirectory() as tmp:
+        with TemporaryDirectory() as tmp:
             (OUT / name).write_text(render(name, Path(tmp)))
         print(f"wrote {OUT / name}")
 

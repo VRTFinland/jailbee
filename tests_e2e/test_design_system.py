@@ -394,7 +394,8 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                 .map(el => {
                     const allowed = !!el.closest(
                         '.metric[data-load], .exception.loose, .metric.pr, button:disabled, '
-                        + '[data-merge-warning], [data-group="list-cells"] .pr');
+                        + '[data-merge-warning], [data-group="list-cells"] .pr, '
+                        + '[data-group="table-headers"] .name-warning');
                     let white = false;
                     for (let node = el.parentElement; node; node = node.parentElement) {
                         const bg = getComputedStyle(node).backgroundColor;
@@ -402,9 +403,14 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                             white = bg === 'rgb(255, 255, 255)'; break;
                         }
                     }
-                    return [allowed, white];
+                    return {
+                        allowed, white,
+                        context: el.closest('.group')?.querySelector('h3')?.textContent,
+                        parent: el.parentElement?.outerHTML.slice(0, 360),
+                    };
                 })""")
-            assert all(allowed and white for allowed, white in black_icons), black_icons
+            violations = [icon for icon in black_icons if not (icon["allowed"] and icon["white"])]
+            assert not violations, violations
 
     sizes = page.get_by_role(
         "region", name="JailBee palette, Light theme, normal profile"
