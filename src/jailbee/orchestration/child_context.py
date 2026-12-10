@@ -90,7 +90,9 @@ class ChildContexts:
                             usage: ContextUsage = {
                                 "tokens": tokens,
                                 "window": window,
-                                "level": context_level(tokens, window),
+                                "level": context_level(
+                                    tokens, window, mark.model, snap.context_levels
+                                ),
                             }
                             self._last[child.key] = _Reading(child.started_at, at, usage, done)
                             return usage

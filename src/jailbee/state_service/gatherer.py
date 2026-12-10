@@ -36,6 +36,7 @@ from jailbee.update_check import current_notice
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from jailbee.context_levels import ContextLevelRule
     from jailbee.dashboard.prompt_cache import TtlRule
     from jailbee.dashboard.system import SystemStatus
     from jailbee.global_config import DashboardRefresh
@@ -170,6 +171,7 @@ class Gatherer:
         services: ServiceProbe | None = None,
         spool: SpoolReader | None = None,
         cache_ttl: Sequence[TtlRule] = (),
+        context_levels: Sequence[ContextLevelRule] = (),
         quota_read: Callable[[list[RepoGroup]], list[AccountQuota]] | None = None,
     ) -> None:
         self._quota_read = quota_read or (lambda groups: _collect_quota(groups, incus))
@@ -179,6 +181,7 @@ class Gatherer:
         self._quota_last: float | None = None
         self._quota_generation = 0
         self._cache_ttl = tuple(cache_ttl)
+        self._context_levels = tuple(context_levels)
         self._spool = spool if spool is not None else SpoolReader(clock=clock)
         self._notifications: list[UserNotification] = []
         self._services = services
@@ -278,6 +281,7 @@ class Gatherer:
                 resumable_repos(groups),
                 quota=self._quota_now(groups),
                 repository_activity_order=repository_activity_order(groups),
+                context_levels=self._context_levels,
             )
         if isinstance(result, Snapshot):
             try:

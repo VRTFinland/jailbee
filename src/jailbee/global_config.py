@@ -38,6 +38,7 @@ from jailbee.config.common import service_storage_pool_from_raw
 from jailbee.config.models_litellm import LiteLLMConfig
 from jailbee.config.models_orchestration import OrchestrationHostConfig
 from jailbee.config.models_remote import RemoteConfig
+from jailbee.context_levels import ContextLevelRule
 from jailbee.notification_types import DEFAULT_NOTIFICATION_TYPES, NotificationType
 from jailbee.paths import expand_path, xdg_data_home
 
@@ -333,6 +334,14 @@ class GlobalConfig(BaseModel):
             "Host-wide default set of columns `jailbee ls` shows. A repo's own `ls` "
             "block in `.jailbee/config.yaml` overrides this field-by-field — naming "
             "`fields` there replaces this list outright rather than appending to it."
+        ),
+    )
+    context_levels: list[ContextLevelRule] = Field(
+        default_factory=list,
+        description=(
+            "Context severity rules shared by the dashboards and broker. First matching "
+            "model glob wins. A '*' rule also covers unknown models. Without a match, "
+            "warn at 150k or 70%, and high at 300k or 90%."
         ),
     )
     dashboard: DashboardConfig = Field(

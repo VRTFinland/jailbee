@@ -250,7 +250,7 @@ class ConnectionFollows:
         tokens = mark.context_tokens
         if tokens is None:
             return None
-        level = context_level(tokens, mark.context_window)
+        level = context_level(tokens, mark.context_window, mark.model, snapshot.context_levels)
         if level is None:
             return None
         return CardContext(

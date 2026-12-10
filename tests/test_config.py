@@ -3266,6 +3266,22 @@ def test_load_path_global_column_block_goes_to_global_config_only(
     assert cfg.effective_ls_columns(gcfg).fields == ["name", "state"]
 
 
+def test_context_levels_are_only_accepted_in_global_config(tmp_path, monkeypatch, mocker):
+    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
+    repo_yaml = (FIXTURES / "minimal_config.yaml").read_text()
+    rules = "context_levels: [{model: '*', warn: 50k, high: 100k}]\n"
+    cfg_path, global_path = _write_layered(
+        tmp_path, monkeypatch, global_yaml=rules, repo_yaml=repo_yaml
+    )
+
+    load_config(cfg_path)
+    assert _load_global_yaml(global_path).context_levels[0].high == "100k"
+
+    cfg_path.write_text(repo_yaml + "\n" + rules)
+    with pytest.raises(ConfigError, match="context_levels"):
+        load_config(cfg_path)
+
+
 def test_load_path_repo_block_overrides_global_without_appending(
     tmp_path, monkeypatch, mocker
 ) -> None:

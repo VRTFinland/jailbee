@@ -650,9 +650,17 @@ def test_chat_disabled_follow_sends_current_state_before_next_snapshot(started, 
         assert message["chat"]["code"] == "permission_denied"
 
 
-def test_follow_sends_matching_session_context_and_updates(started):
+@pytest.mark.parametrize("configured", [False, True])
+def test_follow_sends_matching_session_context_and_updates(started, configured):
+    from dataclasses import replace
+
     from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.context_levels import ContextLevelRule
     from tests.web_fakes import container, repo_group, snapshot_of
+
+    rules = (
+        (ContextLevelRule(model="claude-opus-*", warn="125k", high="160k"),) if configured else ()
+    )
 
     client, token = started
     factory = client.app.state.web.deps.snapshot_source
@@ -666,7 +674,11 @@ def test_follow_sends_matching_session_context_and_updates(started):
             2,
             sessions=(
                 SessionMark(
-                    "busy", session_id=SESSION, context_tokens=tokens, context_window=200_000
+                    "busy",
+                    session_id=SESSION,
+                    context_tokens=tokens,
+                    context_window=200_000,
+                    model="claude-opus-5-5",
                 ),
                 SessionMark(
                     "busy",
@@ -676,9 +688,8 @@ def test_follow_sends_matching_session_context_and_updates(started):
                 ),
             ),
         )
-        factory.only.push(
-            snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))))
-        )
+        snapshot = snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))))
+        factory.only.push(replace(snapshot, context_levels=rules))
 
     with connect(client, token) as ws:
         push(124_000)
@@ -696,7 +707,7 @@ def test_follow_sends_matching_session_context_and_updates(started):
             if message["type"] == "append":
                 break
         assert message["context"]["context_tokens"] == 160_000
-        assert message["context"]["context_level"] == "warn"
+        assert message["context"]["context_level"] == ("high" if configured else "warn")
 
 
 def test_follow_older_session_never_uses_another_sessions_context(started):
