@@ -999,6 +999,35 @@ def test_new_ambiguous_session_cancels_pending_checkpoint(
     assert watch.turns == []
 
 
+def test_child_replacement_session_does_not_receive_pending_compact(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch)
+    watch.checkpoint()
+    watch.session_id = "00000002-0000-4000-8000-000000000002"
+    watch.transcript = watch.transcript.with_name(f"{watch.session_id}.jsonl")
+    watch.transcript.touch()
+    watch.state("idle")
+    watch.sample()
+    assert watch.turns == []
+
+
+def test_child_replacement_before_checkpoint_receipt_is_cancelled(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch)
+    watch.sample()
+    assert any(e["kind"] == "checkpoint-requested" for e in watch.events())
+    watch.session_id = "00000002-0000-4000-8000-000000000002"
+    watch.transcript = watch.transcript.with_name(f"{watch.session_id}.jsonl")
+    watch.transcript.touch()
+    watch.state("idle")
+    assert watch.send_checkpoint("replacement", "Old note")['state'] == "done"
+    assert any(e.get("outcome") == "cancelled" for e in watch.events())
+    watch.sample()
+    assert watch.turns == []
+
+
 def test_self_checkpoint_compacts_default_and_continues_in_own_pane(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:

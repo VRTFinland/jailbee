@@ -211,6 +211,7 @@ def remember_children(
         nodes = {child.short: child for child in ctx.children()}
         readings = {}
         sample_times = {}
+        sessions = {}
         finished = set()
         for item in children:
             child = nodes.get(item["name"])
@@ -222,6 +223,7 @@ def remember_children(
                 )
                 item["context"] = readings[child.short] = reading
                 sample_times[child.short] = memory.child_contexts.sampled_at(child)
+                sessions[child.short] = memory.child_contexts.sampled_session(child)
                 if memory.child_contexts.ambiguous(child):
                     memory.checkpoints.cancel(
                         ctx.sender.key, memory.child_contexts.identity(child), child=child.short
@@ -233,6 +235,7 @@ def remember_children(
             identities,
             readings,
             sample_times,
+            sessions,
             finished,
             clock=memory.clock,
             wall=memory.wall,

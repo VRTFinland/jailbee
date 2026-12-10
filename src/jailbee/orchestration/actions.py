@@ -1289,6 +1289,7 @@ def _restart_agent(
     set_runner: bool,
     resume: str | None,
     checkpoint: bool = False,
+    checkpoint_session: str | None = None,
 ) -> Outcome:
     from jailbee import initial_prompt
     from jailbee.agents import primary_agent
@@ -1359,6 +1360,12 @@ def _restart_agent(
         )
 
         try:
+            if checkpoint_session is not None:
+                from jailbee.agent_input import live_sessions
+
+                sessions = live_sessions(ctx.cfg, ctx.incus, child.full)
+                if len(sessions) != 1 or sessions[0].session_id != checkpoint_session:
+                    return refused("child session changed")
             live = _live_restart_context(ctx)
             if live is None:
                 return refused("restart is not in the current grant")
@@ -1428,14 +1435,20 @@ def _restart_agent(
     return Outcome("started", f"child `{child.short}` agent restarting (container kept running)")
 
 
-def handle_restart(ctx: ActionContext, m: Manifest, *, checkpoint: bool = False) -> Outcome:
+def handle_restart(
+    ctx: ActionContext, m: Manifest, *, checkpoint: bool = False,
+    checkpoint_session: str | None = None,
+) -> Outcome:
     from jailbee.orchestration.watch import mutation_locked
 
     with mutation_locked(ctx.root):
-        return _handle_restart_locked(ctx, m, checkpoint=checkpoint)
+        return _handle_restart_locked(ctx, m, checkpoint=checkpoint, checkpoint_session=checkpoint_session)
 
 
-def _handle_restart_locked(ctx: ActionContext, m: Manifest, *, checkpoint: bool = False) -> Outcome:
+def _handle_restart_locked(
+    ctx: ActionContext, m: Manifest, *, checkpoint: bool = False,
+    checkpoint_session: str | None = None,
+) -> Outcome:
     """Restart a stopped child with a fresh prompt; queue FIFO when no slot is free."""
     if not isinstance(m, RestartManifest):
         return refused("not a restart manifest")
@@ -1493,6 +1506,7 @@ def _handle_restart_locked(ctx: ActionContext, m: Manifest, *, checkpoint: bool 
             set_runner=set_runner,
             resume=resume,
             checkpoint=checkpoint,
+            checkpoint_session=checkpoint_session,
         )
     if not queued and running_children(ctx) < grant.max_running_children:
         return _boot(
