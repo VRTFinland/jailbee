@@ -1106,6 +1106,10 @@ before editing `## Unreleased`.
 
 ### Changed
 
+- Web Push ([#253](https://github.com/VRTFinland/jailbee/issues/253)): high-priority
+  closes can replace queued alerts on every device sent the original push, even
+  before it was displayed. Late cache-cooling warnings are skipped once the cache
+  has expired; other notices keep their normal push retention.
 - Terminal dashboard table shortcuts follow the container's root menu
   ([#248](https://github.com/VRTFinland/jailbee/issues/248)). `i` opens **Agent**.
   The old direct table shortcuts `s` (Start), `f` (Fork), `R` (Rename) and `c`
