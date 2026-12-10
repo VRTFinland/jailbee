@@ -58,11 +58,13 @@ watch([entries, () => settings.displayProfile], () => {
 <template>
     <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!(active || inlineQuestion || pending)" :title="title" data-command-surface fixed maximizable v-model:size="logSize" :hide-maximize="!!pending && !active" :aria-label="title" :close-label="inlineQuestion ? 'Later question' : 'Close action output'"
         @update:open="open => { if (!open) dashboard?.backgroundAction() }">
-        <BulkProgressRows v-if="active && batchEntries.length && !inlineQuestion" :entries="batchEntries" :selected="active.entry_id" @select="selectBatchEntry" />
-        <QueueEntry v-if="active" fill progress :asking="!!inlineQuestion" :entry="displayActive!" :origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
+        <QueueEntry v-if="active" :fill="!inlineQuestion" progress :asking="!!inlineQuestion" :entry="displayActive!" :origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
             :new-output="settings.displayProfile === 'eink' && rendered[active.entry_id] !== (active.output ?? '')" @refresh="rendered[active.entry_id] = active.output ?? ''">
+            <template #before-output>
+                <BulkProgressRows v-if="batchEntries.length && !inlineQuestion" :entries="batchEntries" :selected="active.entry_id" @select="selectBatchEntry" />
+            </template>
         </QueueEntry>
-        <CommandQuestion v-if="inlineQuestion" :key="`${inlineQuestion.entry_id}/${inlineQuestion.question_id}`" :prompt="inlineQuestion.prompt" :can-answer="inlineQuestion.can_answer" :reason="inlineQuestion.reason" :pending="dashboard.state.questionSending"
+        <CommandQuestion v-if="inlineQuestion" :key="`${inlineQuestion.entry_id}/${inlineQuestion.question_id}`" class="progress-question" :prompt="inlineQuestion.prompt" :can-answer="inlineQuestion.can_answer" :reason="inlineQuestion.reason" :pending="dashboard.state.questionSending"
             @answer="value => dashboard?.answerQuestion('answer', value)" @cancel="dashboard.answerQuestion('cancel')" @later="dashboard.backgroundAction()" />
         <div v-else-if="!active || (!active.finished && !active.output)" class="progress-waiting" role="status">
             <Spinner />{{ pending?.waiting ? 'Still waiting for the server…' : active ? 'Waiting for output…' : 'Waiting for command to start…' }}
@@ -72,4 +74,5 @@ watch([entries, () => settings.displayProfile], () => {
 </template>
 <style scoped>
 .progress-waiting { display: flex; align-items: center; gap: var(--md-space-8); color: var(--md-on-surface-variant); }
+.progress-question { flex: 1 1 auto; min-height: 0; overflow: auto; }
 </style>

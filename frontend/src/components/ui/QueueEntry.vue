@@ -43,6 +43,7 @@ watch(output, (component, _previous, onCleanup) => {
 <template>
     <article class="ui-queue-entry" :class="{'ui-queue-fill': fill && expanded, 'ui-queue-progress': progress}" :aria-label="command">
         <header><strong>{{ command }}</strong><StatusChip v-if="!progress" :status="status" :label="entry.state === 'awaiting' || question ? 'Waiting for answer' : entry.state" /></header>
+        <slot name="before-output" />
         <p v-if="!progress" class="ui-queue-meta">{{ entry.target }} · From {{ originLabel }}</p>
         <p v-if="entry.error || entry.refused" class="ui-queue-error">{{ entry.error || entry.refused }}</p>
         <CommandOutput v-if="text && !asking" ref="output" :progress="progress" :text="text" :diff="entry.argv[0] === 'git' && entry.argv[1] === 'diff'" :collapsed="!expanded" :aria-label="`Output for ${command}`" :tabindex="expanded ? 0 : undefined" />
