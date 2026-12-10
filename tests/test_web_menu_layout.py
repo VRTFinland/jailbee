@@ -134,17 +134,11 @@ def test_every_container_repository_and_global_item_carries_a_known_icon_key() -
         assert item.get("icon") in ICON_KEYS, (kind, item["label"], item.get("icon"))
 
 
-def test_report_style_repository_actions_are_marked_show_output() -> None:
+def test_menu_does_not_opt_actions_into_feedback() -> None:
     menus = _rich_menus()
     items = [i for leaves in menus["repositories"].values() for i in flat_items(leaves)]
-    marked = {i["label"] for i in items if i.get("show_output")}
-    assert marked == {"Doctor", "Disk usage"}
-    assert not any(
-        i.get("show_output")
-        for leaves in menus["containers"].values()
-        for i in flat_items(leaves)
-        if i.get("context") == "container"
-    )
+    assert {"Doctor", "Disk usage"} <= {item["label"] for item in items}
+    assert all("show_output" not in item and "asks_itself" not in item for item in items)
 
 
 def test_icon_keys_follow_the_action_not_the_label() -> None:

@@ -59,6 +59,7 @@ import SelectionBar from "../components/ui/SelectionBar.vue"
 import ActionMenu from "../components/ui/ActionMenu.vue"
 import CommandQuestion from "../components/ui/CommandQuestion.vue"
 import QueueEntry from "../components/ui/QueueEntry.vue"
+import ProgressGallery from "../components/ProgressGallery.vue"
 import CommandOutput from "../components/ui/CommandOutput.vue"
 import Menu from "../components/ui/Menu.vue"
 import MenuRow from "../components/ui/MenuRow.vue"
@@ -74,7 +75,6 @@ import type {QuotaRow as QuotaReading} from "../protocol"
 import FilterChips from "../components/ui/FilterChips.vue"
 import Spinner from "../components/ui/Spinner.vue"
 import BusyPill from "../components/ui/BusyPill.vue"
-import PreparingAction from "../components/ui/PreparingAction.vue"
 import Skeleton from "../components/ui/Skeleton.vue"
 import NotificationMark from "../components/ui/NotificationMark.vue"
 import NotificationTime from "../components/ui/NotificationTime.vue"
@@ -544,8 +544,6 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 
                     <div class="group" data-group="pending-actions">
                         <h3 class="group-title">Pending actions</h3>
-                        <PreparingAction label="Merge into…" />
-                        <PreparingAction label="Merge into…" waiting />
                         <div class="pending-sample"><MenuButton label="Actions, working" running /><BusyPill label="Restarting…" /></div>
                         <div class="pending-sample"><MenuButton label="Actions, Merging into dev…" running /><BusyPill label="Merging into dev…" /></div>
                     </div>
@@ -996,6 +994,15 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                     <div class="group">
                         <h3 class="group-title">Answer discard confirmation</h3>
                         <AnswerPanel :set="sampleQuestions" :available="true" />
+                    </div>
+                    <div class="group" data-group="command-progress">
+                        <h3 class="group-title">Command progress</h3>
+                        <ProgressGallery label="Pending" :entry="{entry_id: 0, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'running', finished: false}" />
+                        <ProgressGallery label="Running" :entry="{entry_id: 1, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'running', finished: false, output: 'Pushing branch...'}" />
+                        <ProgressGallery label="Succeeded" :entry="{entry_id: 2, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'done', finished: true, output: 'Published https://example.com/pull/42'}" />
+                        <ProgressGallery label="Failed" :entry="{entry_id: 3, argv: ['pr', 'push', 'sample'], display_command: 'jb pr push sample', target: 'sample', origin: 'web', state: 'failed', finished: true, error: 'Push failed'}" />
+                        <ProgressGallery label="Asking" :entry="{entry_id: 6, argv: ['git', 'retarget', 'dev-plan-3'], display_command: 'jb git retarget dev-plan-3', target: 'dev-plan-3', origin: 'web', state: 'awaiting', finished: false}" :prompt="{id: 1, kind: 'choose_one', question: 'New base branch for dev-plan-3?', options: [{id: 'dev-ork', title: 'dev-ork', label: 'dev-ork'}, {id: 'dev', title: 'dev', label: 'dev'}, {id: 'release', title: 'release/1.9', label: 'release/1.9'}], default: 'dev-ork'}" />
+                        <ProgressGallery label="Bulk" :entry="{entry_id: 4, batch_id: 10, batch_members: ['sample', 'worker', 'review'], argv: ['git', 'pull', 'sample', 'worker', 'review'], display_command: 'jb git pull <container>', target: 'sample, worker, review', origin: 'web', state: 'running', finished: false, output: 'Sending commits to host…\nPulled sample\nPulling worker…', member_progress: {sample: {state: 'done', output: 'Pulled sample'}, worker: {state: 'running', output: 'Pulling worker…'}, review: {state: 'queued', output: ''}}}" />
                     </div>
                 </section>
             </template>

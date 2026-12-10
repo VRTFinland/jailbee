@@ -6417,31 +6417,33 @@ def _pull_batch(
     """Pull ``selected`` in order; stop at the first failure, naming the rest."""
     from jailbee import git as git_helpers
     from jailbee import sync
+    from jailbee.dashboard.member_progress import member_output
     from jailbee.lifecycle import short_name
 
     for idx, full in enumerate(selected):
         short = short_name(cfg, full)
-        try:
-            _do_single_pull(
-                cfg,
-                incus,
-                short,
-                branch=branch,
-                ff=ff,
-                into=into,
-                allow_checkout=allow_checkout,
-                destroy_policy=destroy_policy,
-                branch_policy=branch_policy,
-                tags=tags,
-            )
-        except (sync.SyncError, git_helpers.GitError) as exc:
-            error(str(exc))
-            _emit_conflict_report(exc)
-            remaining = selected[idx + 1 :]
-            if remaining:
-                not_attempted = ", ".join(short_name(cfg, n) for n in remaining)
-                error(f"Stopping batch; {len(remaining)} not attempted: {not_attempted}.")
-            raise typer.Exit(1) from exc
+        with member_output(full):
+            try:
+                _do_single_pull(
+                    cfg,
+                    incus,
+                    short,
+                    branch=branch,
+                    ff=ff,
+                    into=into,
+                    allow_checkout=allow_checkout,
+                    destroy_policy=destroy_policy,
+                    branch_policy=branch_policy,
+                    tags=tags,
+                )
+            except (sync.SyncError, git_helpers.GitError) as exc:
+                error(str(exc))
+                _emit_conflict_report(exc)
+                remaining = selected[idx + 1 :]
+                if remaining:
+                    not_attempted = ", ".join(short_name(cfg, n) for n in remaining)
+                    error(f"Stopping batch; {len(remaining)} not attempted: {not_attempted}.")
+                raise typer.Exit(1) from exc
 
 
 @git_app.command("pull")
@@ -8080,30 +8082,34 @@ def push(
                     warn(f"⚠ host fetch of origin/{plan_branch} failed: {fetch_note[1]}")
             fetch_arg = False
 
+        from jailbee.dashboard.member_progress import member_output
+
         outcomes: list[_PushOutcome] = []
         for full in selected:
             short = short_name(cfg, full)
-            try:
-                summary = _do_single_push(
-                    cfg,
-                    incus,
-                    short,
-                    source=resolved_source,
-                    action=resolved_action,
-                    prefer_ref=ref_pref,
-                    fetch=fetch_arg,
-                    source_ref=pr_source_ref,
-                    no_ff=merge_no_ff,
-                    confirm=merge_confirm,
-                    tags=tag_policy,
-                )
-                outcomes.append(_PushOutcome(short=short, ok=True, summary=summary))
-            except (sync.SyncError, git_helpers.GitError) as exc:
-                # error_plain: `[<container>]` is a style tag to Rich, and
-                # dropping it takes the only thing naming which one failed.
-                error_plain(f"[{short}] ✗ {exc}")
-                _emit_conflict_report(exc)
-                outcomes.append(_PushOutcome(short=short, ok=False, summary=str(exc)))
+            with member_output(full) as member:
+                try:
+                    summary = _do_single_push(
+                        cfg,
+                        incus,
+                        short,
+                        source=resolved_source,
+                        action=resolved_action,
+                        prefer_ref=ref_pref,
+                        fetch=fetch_arg,
+                        source_ref=pr_source_ref,
+                        no_ff=merge_no_ff,
+                        confirm=merge_confirm,
+                        tags=tag_policy,
+                    )
+                    outcomes.append(_PushOutcome(short=short, ok=True, summary=summary))
+                except (sync.SyncError, git_helpers.GitError) as exc:
+                    member.fail()
+                    # error_plain: `[<container>]` is a style tag to Rich, and
+                    # dropping it takes the only thing naming which one failed.
+                    error_plain(f"[{short}] ✗ {exc}")
+                    _emit_conflict_report(exc)
+                    outcomes.append(_PushOutcome(short=short, ok=False, summary=str(exc)))
 
         _print_push_batch_summary(outcomes)
         if any(not o.ok for o in outcomes):
@@ -8405,6 +8411,7 @@ def _merge_sources_into_target(
     plain: bool,
     ff: bool | None,
     heading: bool,
+    source_full_names: list[str],
 ) -> _TargetOutcome:
     """Merge every source into one target, stopping at the first failure.
 
@@ -8430,6 +8437,7 @@ def _merge_sources_into_target(
     """
     from jailbee import git as git_helpers
     from jailbee import prompting, sync
+    from jailbee.dashboard.member_progress import member_output
     from jailbee.tui import console
 
     if heading:
@@ -8441,39 +8449,44 @@ def _merge_sources_into_target(
     failure: _MergeFailure | None = None
     remaining: list[str] = []
     for index, source in enumerate(sources):
-        try:
-            result = sync.merge_container_into_container(
-                cfg,
-                incus,
-                source,
-                target,
-                branch=branch,
-                plain=plain,
-                no_ff=None if ff is None else not ff,
-                confirm=default_confirm if prompting.is_interactive() else None,
-            )
-        except sync.MergeConflictError as exc:
-            error_plain(str(exc))
-            _emit_conflict_report(exc)
-            # A short reason, not `str(exc)`: the exception's own text was just
-            # printed in full, and the summary is a summary.
-            failure = _MergeFailure(source, "merge conflicts", conflict=True)
-            remaining = list(sources[index + 1 :])
-            break
-        except (sync.SyncError, git_helpers.GitError) as exc:
-            error_plain(str(exc))
-            extra = _ff_only_divergence_hint(str(exc), source=source, target=target, branch=branch)
-            if extra is not None:
-                warn_plain(extra)
-            # First non-blank line only: git's output can run to many lines and
-            # the whole of it is already above, unabridged.
-            lines = [ln.strip() for ln in str(exc).splitlines() if ln.strip()]
-            failure = _MergeFailure(source, lines[0] if lines else str(exc), conflict=False)
-            remaining = list(sources[index + 1 :])
-            break
-        _print_container_merge_result(source, target, result, plain=plain)
-        _print_dangling_gitlinks(result.dangling_gitlinks, source)
-        merged.append(source)
+        with member_output(source_full_names[index], deferred=heading) as member:
+            try:
+                result = sync.merge_container_into_container(
+                    cfg,
+                    incus,
+                    source,
+                    target,
+                    branch=branch,
+                    plain=plain,
+                    no_ff=None if ff is None else not ff,
+                    confirm=default_confirm if prompting.is_interactive() else None,
+                )
+            except sync.MergeConflictError as exc:
+                member.fail()
+                error_plain(str(exc))
+                _emit_conflict_report(exc)
+                # A short reason, not `str(exc)`: the exception's own text was just
+                # printed in full, and the summary is a summary.
+                failure = _MergeFailure(source, "merge conflicts", conflict=True)
+                remaining = list(sources[index + 1 :])
+                break
+            except (sync.SyncError, git_helpers.GitError) as exc:
+                member.fail()
+                error_plain(str(exc))
+                extra = _ff_only_divergence_hint(
+                    str(exc), source=source, target=target, branch=branch
+                )
+                if extra is not None:
+                    warn_plain(extra)
+                # First non-blank line only: git's output can run to many lines and
+                # the whole of it is already above, unabridged.
+                lines = [ln.strip() for ln in str(exc).splitlines() if ln.strip()]
+                failure = _MergeFailure(source, lines[0] if lines else str(exc), conflict=False)
+                remaining = list(sources[index + 1 :])
+                break
+            _print_container_merge_result(source, target, result, plain=plain)
+            _print_dangling_gitlinks(result.dangling_gitlinks, source)
+            merged.append(source)
 
     _print_merge_summary(target, merged, failure, remaining, plain=plain, branch=branch, ff=ff)
     return _TargetOutcome(target, merged, failure, remaining)
@@ -8798,9 +8811,11 @@ def git_merge(
         _, target_full = _resolve_existing(cfg, name)
         targets.append(short_name(cfg, target_full))
     resolved: list[str] = []
+    source_full_names: list[str] = []
     for name in sources:
         _, source_full = _resolve_existing(cfg, name)
         resolved.append(short_name(cfg, source_full))
+        source_full_names.append(source_full)
 
     # Compared on the resolved short names rather than on what was typed: `c1`
     # and `sampleapp-c1` are one container, and only resolution knows that.
@@ -8825,10 +8840,23 @@ def git_merge(
             plain=plain,
             ff=ff,
             heading=len(targets) > 1,
+            source_full_names=source_full_names,
         )
         for target in targets
     ]
     if len(outcomes) > 1:
+        from jailbee.dashboard.member_progress import member_result
+
+        merged = {name for outcome in outcomes for name in outcome.merged}
+        incomplete = {
+            name
+            for outcome in outcomes
+            for name in ([outcome.failure.source, *outcome.remaining] if outcome.failure else [])
+        }
+        failed = {outcome.failure.source for outcome in outcomes if outcome.failure}
+        for short, full in zip(resolved, source_full_names, strict=True):
+            if short in merged or short in failed:
+                member_result(full, failed=short in incomplete)
         _print_multi_target_summary(outcomes, plain=plain)
     if any(outcome.failure is not None for outcome in outcomes):
         raise typer.Exit(1)

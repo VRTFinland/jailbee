@@ -93,7 +93,7 @@ async function chooseRowAction(scope: {get(selector: string): {trigger(event: st
 async function openLog(wrapper: VueWrapper, command: string, title = command) {
     await openQueue(wrapper)
     await chooseRowAction(wrapper, title, 'Show log')
-    return wrapper.get('[role="dialog"][aria-label="Action output"]')
+    return wrapper.get('[role="dialog"][data-command-surface]')
 }
 
 afterEach(() => {
@@ -517,18 +517,6 @@ describe("App", () => {
         expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', entry_id: 9, question_id: 2, disposition: 'answer', value: kind === 'confirm' ? true : kind === 'choose_many' ? ['opt'] : kind === 'choose_one' ? 'opt' : 'initial'})
     })
 
-    it('labels the preparing dialog close control as Cancel and cancels the action', async () => {
-        setToken('tok')
-        const {wrapper, sockets, dashboard} = await mountAt('/')
-        const socket = sockets[0]
-        socket.handlers.onMessage({type: 'action_menus', v: 16, disabled: false})
-        dashboard.state.actionMenus = {box: [{id: 'merge', label: 'Merge into…', section: '', danger: false, asks_itself: true, target: 'box'}]}
-        dashboard.runMenuItem('merge')
-        await flushPromises()
-        const dialog = wrapper.get('[aria-label="Command question"]')
-        await dialog.get('button[aria-label="Cancel"]').trigger('click')
-        expect(dashboard.state.preparingAction).toBeNull()
-    })
 
     it('retains a secret draft when another pending question updates', async () => {
         setToken('tok')
@@ -677,11 +665,15 @@ describe("App", () => {
             await flushPromises()
         }
         await choose('Resume…')
-        expect(socket.sent.filter(m => m.type === 'run_menu_item').at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'resume'})
+        const resume = socket.sent.filter(m => m.type === 'run_menu_item').at(-1)!
+        expect(resume).toMatchObject({type: 'run_menu_item', item_id: 'resume'})
+        socket.handlers.onMessage({type: 'action_rejected', v: PROTOCOL_VERSION, request_id: resume.request_id, reason: 'No containers to resume'})
         await choose('Stop all…')
-        expect(socket.sent.filter(m => m.type === 'run_menu_item').at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'stop'})
+        const stop = socket.sent.filter(m => m.type === 'run_menu_item').at(-1)!
+        expect(stop).toMatchObject({type: 'run_menu_item', item_id: 'stop'})
+        socket.handlers.onMessage({type: 'action_rejected', v: PROTOCOL_VERSION, request_id: stop.request_id, reason: 'No running containers'})
         await choose('Notifications')
-        expect(wrapper.get(NOTIFICATIONS).text()).toContain('No notifications.')
+        expect(wrapper.get(NOTIFICATIONS).text()).toContain('No running containers')
         await closeQueue(wrapper)
         await choose('Accounts')
         const request = socket.sent.filter(m => m.type === 'get_action_view').find(m => m.view === 'accounts')!
@@ -734,19 +726,19 @@ describe("App", () => {
         expect(queue.text()).toContain('restart alpha')
         expect(queue.text()).toContain('stop beta')
         await chooseRowAction(queue, 'restart alpha', 'Show log')
-        const log = wrapper.get('[role="dialog"][aria-label="Action output"]')
-        expect(log.text()).toContain('From Terminal dashboard')
+        const log = wrapper.get('[role="dialog"][data-command-surface]')
+        expect(log.text()).toContain('$ jb restart alpha')
         push({type: 'action_output', v: 16, outputs: [{entry_id: 1, offset: 6, text: 'second\n', reset: false}]})
         await flushPromises()
-        expect(log.get('[aria-label="Output for restart alpha"]').text()).toBe('first\nsecond')
+        expect(log.get('[aria-label="Output for $ jb restart alpha"]').text()).toBe('first\nsecond')
         await log.findAll('button').find(b => b.text() === 'Continue in background')!.trigger('click')
         await flushPromises()
         const failed = await openLog(wrapper, 'stop beta')
-        expect(failed.text()).toContain('From Boox')
-        await failed.get('[aria-label="Dismiss stop beta"]').trigger('click')
-        // An unread failure is archived from its log like the menu X, not deleted.
-        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_notification', key: '["action","2"]'})
+        expect(failed.text()).toContain('$ jb stop beta')
         await failed.findAll('button').find(b => b.text() === 'Close')!.trigger('click')
+        await openQueue(wrapper)
+        await wrapper.get('[aria-label="Dismiss stop beta"]').trigger('click')
+        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_notification', key: '["action","2"]'})
         // The dismissed entry is gone at once; a newly finished one is what Dismiss all archives.
         push({type: 'action_state', v: 16, entries: [{entry_id: 3, argv: ['git', 'pull', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'done', finished: true}]})
         await flushPromises()
@@ -804,7 +796,7 @@ describe("App", () => {
         push({type: 'action_state', v: 16, entries: [entry]})
         await flushPromises()
         const queue = await openLog(wrapper, 'restart')
-        expect(queue.text()).toContain('From this browser')
+        expect(queue.text()).toContain('$ jb restart')
         push({type: 'action_output', v: 16, outputs: [{entry_id: 1, offset: 4, text: 'new\n', reset: false}]})
         await flushPromises()
         expect(queue.get('pre').text()).toBe('old')
@@ -864,7 +856,7 @@ describe("App", () => {
         await openQueue(wrapper)
         await chooseRowAction(wrapper, 'Merge now?', 'Answer')
         expect(wrapper.find(NOTIFICATIONS).exists()).toBe(false)
-        await wrapper.get('[aria-label="Command question"] form').trigger('submit')
+        await wrapper.get('[data-command-surface] form').trigger('submit')
         expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', entry_id: 9, question_id: 1, value: true})
         socket.handlers.onMessage({type: 'question_resolved', v: 16, entry_id: 9, question_id: 1, answered_by: 'terminal'})
         await flushPromises()
@@ -884,12 +876,13 @@ describe("App", () => {
         // A shared entry alone never interrupts an observer.
         push({type: 'action_state', v: 16, entries: [entry]})
         await flushPromises()
-        expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(false)
+        expect(wrapper.find('[role="dialog"][data-command-surface]').exists()).toBe(false)
         dashboard.runMenuItem('critical')
         const request = socket.sent.find(m => m.type === 'run_menu_item')!
         push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 5})
+        dashboard.openToast(5)
         await flushPromises()
-        const dialog = wrapper.get('[role="dialog"][aria-label="Action output"]')
+        const dialog = wrapper.get('[role="dialog"][data-command-surface]')
         expect(dialog.attributes('data-placement')).toBe('dialog')
         expect(dialog.get('pre').text()).toContain('Preparing')
         const question = {entry_id: 5, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm' as const, question: 'Merge now?', options: [], default: true}}
@@ -905,12 +898,14 @@ describe("App", () => {
         expect(dialog.get('pre').text()).toContain('Preparing')
         push({type: 'action_questions', v: 16, questions: [{...question, question_id: 2, prompt: {...question.prompt, id: 2}}]})
         await flushPromises()
-        await dialog.findAll('button').find(b => b.text() === 'Continue in background')!.trigger('click')
+        await dialog.findAll('button').find(b => b.text() === 'Later')!.trigger('click')
         await flushPromises()
-        expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(false)
+        expect(wrapper.find('[role="dialog"][data-command-surface]').exists()).toBe(false)
         expect(socket.sent.some(m => m.type === 'answer_question' && m.disposition === 'later')).toBe(true)
         expect(socket.sent.some(m => m.type === 'answer_question' && m.disposition === 'cancel')).toBe(false)
-        expect((await openLog(wrapper, argv.join(' '), 'Merge now?')).get('pre').text()).toContain('Preparing')
+        dashboard.openToast(5)
+        await flushPromises()
+        expect(wrapper.get('[data-command-surface] pre').text()).toContain('Preparing')
     })
 
     it.each([
@@ -929,8 +924,9 @@ describe("App", () => {
         push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 6})
         const entry = {entry_id: 6, argv, target: 'alpha', origin: 'Phone', state: 'running', finished: false, output: 'first\nsecond\nthird\nfourth\n'}
         push({type: 'action_state', v: 16, entries: [entry]})
+        dashboard.openToast(6)
         await flushPromises()
-        const dialog = wrapper.get('[aria-label="Action output"]')
+        const dialog = wrapper.get('[role="dialog"][data-command-surface]')
         expect(dialog.get('pre').text()).toContain('first')
         push({type: 'action_output', v: 16, outputs: [{entry_id: 6, offset: entry.output.length, text: 'next\n', reset: false}]})
         await flushPromises()
@@ -957,12 +953,13 @@ describe("App", () => {
         push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 6})
         const start = '\u001b[31'
         push({type: 'action_state', v: 16, entries: [{entry_id: 6, argv: ['git', 'diff', 'alpha'], target: 'alpha', origin: 'Phone', state: 'running', finished: false, output: start}]})
+        dashboard.openToast(6)
         await flushPromises()
-        expect(wrapper.get('[aria-label="Action output"] pre').text()).toBe('')
+        expect(wrapper.get('[role="dialog"][data-command-surface] pre').text()).toBe('')
         const chunk = 'm-old\u001b[0m\n\u001b[32m+<img src=x onerror=alert(1)>\u001b[0m\n@@ -1 +1 @@\n\u001b[999mplain\u001b[2J\u001b]8;;javascript:evil\u0007link\u001b]8;;\u001b\\\n\u001b[38;2;31;32;33mtruecolor stripped\u001b[0m'
         push({type: 'action_output', v: 16, outputs: [{entry_id: 6, offset: start.length, text: chunk, reset: false}]})
         await flushPromises()
-        const output = wrapper.get('[aria-label="Action output"] pre')
+        const output = wrapper.get('[role="dialog"][data-command-surface] pre')
         expect(output.text()).toBe('-old\n+<img src=x onerror=alert(1)>\n@@ -1 +1 @@\nplainlink\ntruecolor stripped')
         expect(output.get('.ui-output-red').text()).toBe('-old')
         expect(output.get('.ui-output-green').text()).toBe('+<img src=x onerror=alert(1)>')
@@ -986,18 +983,19 @@ describe("App", () => {
         push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 6})
         const entry = {entry_id: 6, argv: ['outbox', 'browse', 'alpha'], target: 'alpha', origin: 'Phone', state: 'running', finished: false, output: '{'}
         push({type: 'action_state', v: 16, entries: [entry]})
+        dashboard.openToast(6)
         await flushPromises()
-        expect(wrapper.get('[aria-label="Action output"] pre').text()).toBe('{')
+        expect(wrapper.get('[role="dialog"][data-command-surface] pre').text()).toBe('{')
         const output = JSON.stringify({schema: 1, containers: [{name: 'alpha', available: true, proposals: [{id: 'issue/001.json', state: 'pending', actions: [{title: '<script>evil</script>'}]}, {id: 'pr/002.json', state: 'invalid', error: 'Invalid proposal', actions: []}]}]})
         push({type: 'action_state', v: 16, entries: [{...entry, output, finished: true, state: 'done'}]})
         await flushPromises()
-        const raw = wrapper.get('[aria-label="Action output"] pre')
+        const raw = wrapper.get('[role="dialog"][data-command-surface] pre')
         expect(raw.text()).toBe(output)
         expect(raw.find('script').exists()).toBe(false)
         expect(wrapper.find('[aria-label="Outbox proposals"]').exists()).toBe(false)
         push({type: 'action_state', v: 16, entries: [{...entry, output: 'Permission denied', finished: true, state: 'failed'}]})
         await flushPromises()
-        expect(wrapper.get('[aria-label="Action output"] pre').text()).toBe('Permission denied')
+        expect(wrapper.get('[role="dialog"][data-command-surface] pre').text()).toBe('Permission denied')
     })
 
     it('keeps deferred critical questions in the queue and closes output without cancelling the command', async () => {
@@ -1013,18 +1011,19 @@ describe("App", () => {
         const request = socket.sent.find(m => m.type === 'run_menu_item')!
         push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 7})
         push({type: 'action_state', v: 16, entries: [{entry_id: 7, argv: ['merge', 'alpha'], target: 'alpha', origin: 'Phone', state: 'awaiting', finished: false, output: 'Waiting'}]})
+        dashboard.openToast(7)
         push({type: 'action_questions', v: 16, questions: [{entry_id: 7, question_id: 1, can_answer: true, reason: null, show_now: false, prompt: {id: 1, kind: 'confirm', question: 'Deferred?', options: []}}]})
         await flushPromises()
-        expect(wrapper.get('[aria-label="Action output"]').find('form').exists()).toBe(false)
+        expect(wrapper.get('[role="dialog"][data-command-surface]').find('form').exists()).toBe(false)
         await wrapper.get('[aria-label="Close action output"]').trigger('click')
         await flushPromises()
-        expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(false)
+        expect(wrapper.find('[role="dialog"][data-command-surface]').exists()).toBe(false)
         expect(socket.sent.some(m => m.type === 'answer_question')).toBe(false)
         expect(socket.sent.at(-1)).toMatchObject({type: 'question_attention', interacted: true})
         // Replayed metadata never reopens a backgrounded action.
         push({type: 'action_state', v: 16, entries: dashboard.state.actionEntries})
         await flushPromises()
-        expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(false)
+        expect(wrapper.find('[role="dialog"][data-command-surface]').exists()).toBe(false)
     })
 
     it('closes a dismissed expanded action and still opens subsequent command questions', async () => {
@@ -1038,11 +1037,12 @@ describe("App", () => {
         const request = socket.sent.find(m => m.type === 'run_menu_item')!
         push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 8})
         push({type: 'action_state', v: 16, entries: [{entry_id: 8, argv: ['git', 'diff', 'alpha'], target: 'alpha', origin: 'Phone', state: 'done', finished: true, output: 'diff'}]})
+        dashboard.openToast(8)
         await flushPromises()
-        expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(true)
+        expect(wrapper.find('[role="dialog"][data-command-surface]').exists()).toBe(true)
         push({type: 'action_state', v: 16, entries: []})
         await flushPromises()
-        expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(false)
+        expect(wrapper.find('[role="dialog"][data-command-surface]').exists()).toBe(false)
         expect(dashboard.state.activeAction).toBeNull()
         expect(dashboard.state.expandedActions[8]).toBeUndefined()
         push({type: 'action_questions', v: 16, questions: [{entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'text', question: 'Name?', options: []}}]})
@@ -1062,8 +1062,9 @@ describe("App", () => {
         push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 6})
         const entry = {entry_id: 6, argv: ['job', 'log', '--follow', 'alpha'], target: 'alpha', origin: 'Phone', state: 'running', finished: false, output: '\u001b[1;44;97mfirst'}
         push({type: 'action_state', v: 16, entries: [entry]})
+        dashboard.openToast(6)
         await flushPromises()
-        const output = wrapper.get('[aria-label="Action output"] pre')
+        const output = wrapper.get('[role="dialog"][data-command-surface] pre')
         expect(output.get('.ui-output-bg-blue.ui-output-bold').text()).toBe('first')
         push({type: 'action_output', v: 16, outputs: [{entry_id: 6, offset: entry.output.length, text: ' second\u001b[22;49;39m plain', reset: false}]})
         await flushPromises()

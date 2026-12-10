@@ -853,3 +853,48 @@ def test_push_off_a_tty_does_not_ask_about_the_batch(mocker, tmp_path):
 
     assert result.exit_code == 0, result.output
     ask.assert_not_called()
+
+
+def test_push_progress_continues_after_failure(mocker, tmp_path):
+    import sys
+    from contextlib import contextmanager
+    from types import ModuleType
+
+    from jailbee.sync import SyncError
+
+    events = []
+    module = ModuleType("jailbee.dashboard.member_progress")
+
+    from jailbee.dashboard.member_progress import MemberOutput
+
+    @contextmanager
+    def member_output(name):
+        events.append((name, "start"))
+        member = MemberOutput()
+        try:
+            yield member
+        except BaseException:
+            events.append((name, "failure"))
+            raise
+        else:
+            events.append((name, "failure" if member.failed else "success"))
+
+    module.member_output = member_output
+    mocker.patch.dict(sys.modules, {module.__name__: module})
+    _wire(
+        mocker,
+        tmp_path,
+        containers=[_info("myrepo-a"), _info("myrepo-b")],
+        picked=["myrepo-a", "myrepo-b"],
+    )
+    mocker.patch("jailbee.cli._do_single_push", side_effect=[SyncError("failed"), "done"])
+
+    result = CliRunner().invoke(app, ["git", "push"])
+
+    assert result.exit_code == 1
+    assert events == [
+        ("myrepo-a", "start"),
+        ("myrepo-a", "failure"),
+        ("myrepo-b", "start"),
+        ("myrepo-b", "success"),
+    ]

@@ -431,3 +431,35 @@ def test_a_refused_text_answer_is_explained_on_the_next_prompt(channel: Any) -> 
     peer = channel(lambda p: next(answers))
     ask_text("name", validate=lambda t: None if t == "good" else "not a name")
     assert [p.error for p in peer.prompts] == [None, "not a name"]
+
+
+def test_marker_without_adopted_channel_emits_no_frames(monkeypatch, capfd):
+    from jailbee.dashboard.member_progress import MARKER_ENV, member_output, member_result
+
+    prompting.drop_channel()
+    monkeypatch.delenv(pc.PROMPT_FD_ENV, raising=False)
+    monkeypatch.setenv(MARKER_ENV, "stale")
+    prompting.adopt_channel()
+    with member_output("one"):
+        print("ordinary")
+    member_result("one", failed=False)
+    assert capfd.readouterr().out == "ordinary\n"
+
+
+def test_adopted_marker_is_not_inherited_by_grandchildren(channel, monkeypatch):
+    import subprocess
+    import sys
+
+    from jailbee.dashboard.member_progress import MARKER_ENV
+
+    channel(lambda p: True)
+    monkeypatch.setenv(MARKER_ENV, "private")
+    prompting.adopt_channel()
+    assert prompting.member_output_marker() == "private"
+    output = subprocess.run(
+        [sys.executable, "-c", "import os; print(os.environ.get('_JAILBEE_MEMBER_OUTPUT'))"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert output.strip() == "None"

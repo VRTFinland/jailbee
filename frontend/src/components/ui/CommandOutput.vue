@@ -2,7 +2,16 @@
 import {computed} from 'vue'
 import {outputLines} from './commandOutput'
 defineOptions({inheritAttrs: false})
-const props = defineProps<{text: string; diff?: boolean; collapsed?: boolean}>()
+const props = defineProps<{text: string; diff?: boolean; collapsed?: boolean; progress?: boolean}>()
+function parts(text: string): {text: string; url?: string}[] {
+    if (!props.progress) return [{text}]
+    return text.split(/(https:\/\/[^\s<>"']+)/g).filter(Boolean).flatMap(part => {
+        if (!part.startsWith('https://')) return [{text: part}]
+        const url = part.replace(/[.,;!?]+$/, '')
+        if (url === part) return [{text: part, url}]
+        return [{text: url, url}, {text: part.slice(url.length)}]
+    })
+}
 const lines = computed(() => {
     const parsed = outputLines(props.text, !!props.diff)
     if (!props.collapsed) return parsed
@@ -11,9 +20,11 @@ const lines = computed(() => {
 })
 </script>
 <template>
-    <pre v-bind="$attrs" class="ui-command-output"><template v-for="(line, index) in lines" :key="index"><span :class="line.kind"><span v-for="(span, part) in line.spans" :key="part" :class="span.classes">{{ span.text }}</span></span>{{ index < lines.length - 1 ? '\n' : '' }}</template></pre>
+    <pre v-bind="$attrs" class="ui-command-output" :data-progress-output="progress || undefined"><template v-for="(line, index) in lines" :key="index"><span :class="line.kind"><span v-for="(span, part) in line.spans" :key="part" :class="span.classes"><template v-for="(piece, n) in parts(span.text)" :key="n"><a v-if="piece.url" :href="piece.url" target="_blank" rel="noopener noreferrer">{{ piece.text }}</a><template v-else>{{ piece.text }}</template></template></span></span>{{ index < lines.length - 1 ? '\n' : '' }}</template></pre>
 </template>
 <style scoped>
+.ui-command-output[data-progress-output] { background: var(--md-command-output-surface); color: var(--md-command-output-ink); }
+.ui-command-output[data-progress-output] a { color: var(--md-command-output-link); }
 .ui-command-output { font-family: var(--md-font-mono); font-size: var(--font-size-code); line-height: var(--md-type-body-small-line-height); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40dvh; overflow: auto; background: var(--md-indicator-surface); color: var(--md-on-surface); padding: var(--md-space-8); border-radius: var(--md-shape-small); }
 .ui-output-black, .ui-output-white { color: inherit; }
 .ui-output-red { color: var(--md-indicator-negative); }

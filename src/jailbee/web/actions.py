@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
+import shlex
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
@@ -31,7 +32,6 @@ from jailbee.dashboard.menus import (
     ATTACH_VERBS,
     MenuGroup,
     MenuItem,
-    bare_verb,
     container_actions_and_refusals,
     global_action_argv,
     global_actions_and_refusals,
@@ -73,6 +73,19 @@ if TYPE_CHECKING:
     from jailbee.state_service.protocol import ActionEntry
     from jailbee.web.context import WebContext
     from jailbee.web.protocol import RunMenuItem, StopAction
+
+
+def _display_command(entry: ActionEntry) -> str:
+    """Quote only the argv, replacing the bulk planner's target span."""
+    argv = entry.argv
+    if entry.batch_id is not None and entry.batch_members:
+        for verb in BULK_VERBS:
+            prefix = verb.split()
+            start = len(prefix)
+            end = start + len(entry.batch_members)
+            if argv[:start] == prefix and argv[start:end] == entry.batch_members:
+                return " ".join(["jb", *prefix, "<container>", *map(shlex.quote, argv[end:])])
+    return shlex.join(["jb", *argv])
 
 
 def host_environment() -> dict[str, str]:
@@ -288,28 +301,12 @@ class BrowserActions:
                     ),
                     "danger": verb in DANGER_VERBS,
                 }
-                from jailbee.dashboard.bulk import ASKS_ITSELF
-
-                item["asks_itself"] = (
-                    bare_verb(verb) in ASKS_ITSELF - {"destroy"}
-                    or bare_verb(verb)
-                    in {
-                        "fork",
-                        "agent-restart",
-                        "agent-restart-as",
-                        "snapshot:restore",
-                        "snapshot:delete",
-                    }
-                    or verb in {"view:restart-session", "view:restart-as"}
-                )
                 item["target"] = name
                 icon = "mount" if verb == "view:mounts" else icon_key(verb)
                 if icon is not None:
                     item["icon"] = icon
                 if kind == "container" and verb in JOB_ACTIONS:
                     item["job_action"] = JOB_ACTIONS[verb]
-                if kind == "repository" and verb in dact.SHOW_OUTPUT_VERBS:
-                    item["show_output"] = True
                 view = {
                     "global-accounts": "accounts",
                     "global-queue": "notifications",
@@ -1165,12 +1162,20 @@ class BrowserActions:
                 raise ValueError("Selection unavailable or bulk action no longer allowed")
             snapshot = self.ctx.hub.latest()
             assert snapshot is not None
-            resolved: list[tuple[list[str], str, str, str]] = []
+            resolved: list[tuple[list[str], str, str, str, list[str]]] = []
             if plan.mode == "foreground":
                 for run in foreground_runs(snapshot.groups, plan):
                     # The CLI, not a browser confirmation, owns all questions.
                     argv = [arg for arg in run.argv if arg != "--no-confirm"]
-                    resolved.append((argv, str(run.target.cwd()), run.prefix, ", ".join(run.names)))
+                    resolved.append(
+                        (
+                            argv,
+                            str(run.target.cwd()),
+                            run.prefix,
+                            ", ".join(run.names),
+                            list(run.names),
+                        )
+                    )
             else:
                 for name in plan.eligible:
                     group = next(
@@ -1186,10 +1191,14 @@ class BrowserActions:
                             + (["--background"] if plan.verb in TRACKED_VERBS else [])
                         )
                     )
-                    resolved.append((argv, group.repo_root, group.prefix, name))
+                    resolved.append((argv, group.repo_root, group.prefix, name, [name]))
             requests = []
             occupied = set(self.ctx.hub.source.action_entries()) | set(self.runs)
-            for argv, root, prefix, name in resolved:
+            batch_id = new_entry_id()
+            while batch_id in occupied:
+                batch_id = new_entry_id()
+            occupied.add(batch_id)
+            for argv, root, prefix, name, members in resolved:
                 check_dashboard_command(
                     argv,
                     self.ctx.deps.action_policy.policy,
@@ -1213,6 +1222,8 @@ class BrowserActions:
                         excluded_prefixes=sorted(self.ctx.scope.excluded),
                         environment=host_environment(),
                         owner_id=self.ctx.hub.source.dashboard_id,
+                        batch_id=batch_id,
+                        batch_members=members,
                     )
                 )
             if not requests:
@@ -1433,6 +1444,20 @@ class BrowserActions:
             {
                 "entry_id": self.wire_id(entry.entry_id),
                 "argv": entry.argv,
+                "display_command": _display_command(entry),
+                "batch_id": entry.batch_id,
+                "batch_members": entry.batch_members,
+                **(
+                    {
+                        "member_progress": {
+                            name: {"state": member.state, "output": member.output}
+                            for name, member in entry.member_progress.items()
+                        }
+                    }
+                    if entry.member_progress
+                    else {}
+                ),
+                "started_at": entry.started_at,
                 "merge_targets": entry.merge_targets,
                 "request_id": entry.request_id,
                 "target": entry.target,
@@ -1464,7 +1489,15 @@ class BrowserActions:
             # prefix (truncation or source replay) must replace, never append.
             def metadata(value: ActionState) -> list[dict[str, object]]:
                 return [
-                    {key: item for key, item in entry.items() if key != "output"}
+                    {
+                        key: (
+                            {name: {"state": member["state"]} for name, member in item.items()}
+                            if key == "member_progress"
+                            else item
+                        )
+                        for key, item in entry.items()
+                        if key != "output"
+                    }
                     for entry in value.entries
                 ]
 
@@ -1472,17 +1505,31 @@ class BrowserActions:
                 updates.append(state)
             else:
                 outputs = []
+
+                def add_delta(
+                    entry_id: int, before: str, after: str, member: str | None = None
+                ) -> None:
+                    if before == after:
+                        return
+                    append = after.startswith(before)
+                    delta = {
+                        "entry_id": entry_id,
+                        "offset": len(before.encode("utf-16-le")) // 2 if append else 0,
+                        "text": after[len(before) :] if append else after,
+                        "reset": not append,
+                    }
+                    if member is not None:
+                        delta["member"] = member
+                    outputs.append(delta)
+
                 for old, new in zip(previous.entries, entries, strict=True):
-                    before, after = old["output"], new["output"]
-                    if before != after:
-                        append = after.startswith(before)
-                        outputs.append(
-                            {
-                                "entry_id": new["entry_id"],
-                                "offset": len(before.encode("utf-16-le")) // 2 if append else 0,
-                                "text": after[len(before) :] if append else after,
-                                "reset": not append,
-                            }
+                    add_delta(new["entry_id"], old["output"], new["output"])
+                    for name, member in new.get("member_progress", {}).items():
+                        add_delta(
+                            new["entry_id"],
+                            old["member_progress"][name]["output"],
+                            member["output"],
+                            name,
                         )
                 updates.append(ActionOutput(outputs=outputs))
         return updates

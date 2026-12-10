@@ -746,7 +746,7 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
             assert "argv" not in item
             if label in {"Restore snapshot…", "Delete snapshot…"}:
                 assert item["danger"] is True
-                assert item["asks_itself"] is True
+                assert "asks_itself" not in item
             # A picker leaf sits in its submenu, where the terminal has its picker entry.
             family = {
                 "snapshot": "Snapshots",
@@ -1183,6 +1183,59 @@ def test_web_output_and_merge_actions_resolve_policy_checked_streaming_commands(
             for item in enabled_items(items)
         )
         assert len(factory.only.runs) == len(expected)
+
+
+def test_member_output_delta_and_replay():
+    from jailbee.state_service.protocol import ActionEntry, MemberProgress
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "action_state")
+        entry = ActionEntry(
+            123,
+            ["restart"],
+            "/repos/alpha",
+            "alpha-one",
+            "Terminal dashboard",
+            "none",
+            "/repos/alpha",
+            "alpha",
+            member_progress={"one": MemberProgress("running", "😀")},
+        )
+        factory.only.entries[123] = entry
+        factory.only.push(snapshot("alpha-one", seq=2))
+        assert receive(ws, "action_state")["entries"][0]["member_progress"]["one"]["output"] == "😀"
+        factory.only.entries[123] = replace(
+            entry, member_progress={"one": MemberProgress("running", "😀x")}
+        )
+        factory.only.push(snapshot("alpha-one", seq=3))
+        message = ws.receive_json()
+        while message["type"] == "front_page":
+            message = ws.receive_json()
+        assert message["type"] == "action_output"
+        assert message["outputs"] == [
+            {"entry_id": 123, "member": "one", "offset": 2, "text": "x", "reset": False}
+        ]
+        factory.only.entries[123] = replace(
+            entry, member_progress={"one": MemberProgress("running", "new")}
+        )
+        factory.only.push(snapshot("alpha-one", seq=4))
+        assert receive(ws, "action_output")["outputs"] == [
+            {"entry_id": 123, "member": "one", "offset": 0, "text": "new", "reset": True}
+        ]
+        send(ws, "get_action_state")
+        assert (
+            receive(ws, "action_state")["entries"][0]["member_progress"]["one"]["output"] == "new"
+        )
 
 
 def test_queue_output_delta_and_truncation_replace_without_duplicate_replay():
@@ -1895,6 +1948,9 @@ def test_bulk_git_runs_once_per_repository_and_routes_every_child_question_to_it
                 ["merge", "beta-one", "--confirm"],
             ]
             assert [r.cwd for r in requests] == ["/repos/alpha", "/repos/beta"]
+            assert requests[0].batch_members == ["alpha-two", "alpha-one"]
+            assert requests[1].batch_members == ["beta-one"]
+            assert requests[0].batch_id == requests[1].batch_id
             assert ack["entry_ids"] == [r.entry_id for r in requests]
             assert all(
                 r.origin == "Tablet" and r.owner_id == factory.only.dashboard_id for r in requests
@@ -1934,8 +1990,75 @@ def test_bulk_git_runs_once_per_repository_and_routes_every_child_question_to_it
             assert all("--no-confirm" not in r.argv for r in factory.only.batches[-1].requests)
 
 
+def test_web_bulk_members_match_cli_output_boundaries(mocker, monkeypatch, capfd, tmp_path):
+    import socket
+    from types import SimpleNamespace
+
+    from typer.testing import CliRunner
+
+    from jailbee import prompting
+    from jailbee.cli import app
+    from jailbee.dashboard.member_progress import MARKER_ENV, MemberStream
+    from jailbee.prompt_channel import PROMPT_FD_ENV
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one", "alpha-two"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["git pull"]}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(
+            ws,
+            "run_bulk_action",
+            request_id="pull",
+            verb="git pull",
+            targets=["alpha-two", "alpha-one"],
+        )
+        receive(ws, "action_started")
+        (request,) = factory.only.batches[0].requests
+
+    cfg = SimpleNamespace(
+        repo_root=tmp_path,
+        container_prefix="alpha",
+        pull=SimpleNamespace(
+            ff="auto",
+            destroy_container="never",
+            delete_branch="never",
+            tags="none",
+        ),
+    )
+    mocker.patch("jailbee.cli._load_or_exit", return_value=cfg)
+    incus = mocker.patch("jailbee.incus.Incus").return_value
+    incus.exists.side_effect = lambda name: name in {"alpha-one", "alpha-two"}
+    mocker.patch("jailbee.cli._do_single_pull")
+    command, ui = socket.socketpair()
+    try:
+        monkeypatch.setenv(PROMPT_FD_ENV, str(command.fileno()))
+        monkeypatch.setenv(MARKER_ENV, "test-marker")
+        prompting.adopt_channel()
+        result = CliRunner().invoke(app, request.argv)
+        assert result.exit_code == 0, repr(result.exception)
+        frames = capfd.readouterr().out
+    finally:
+        prompting.drop_channel()
+        command.close()
+        ui.close()
+    events = []
+    MemberStream("test-marker", tuple(request.batch_members), lambda _: None, events.append).feed(
+        frames, final=True
+    )
+    assert [event.name for event in events if event.state == "running"] == request.batch_members
+    assert request.batch_members == ["alpha-two", "alpha-one"]
+
+
 def test_queue_replay_and_finishing_entry_reach_both_tabs():
-    from jailbee.state_service.protocol import ActionEntry
+    from jailbee.state_service.protocol import ActionEntry, MemberProgress
 
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(
@@ -1952,7 +2075,7 @@ def test_queue_replay_and_finishing_entry_reach_both_tabs():
         assert receive(one, "action_state")["entries"] == []
         entry = ActionEntry(
             123,
-            ["restart", "alpha-one"],
+            ["git", "pull", "alpha one", "alpha two", "--into", "alpha two"],
             "/repos/alpha",
             "alpha-one",
             "Phone",
@@ -1960,16 +2083,32 @@ def test_queue_replay_and_finishing_entry_reach_both_tabs():
             "/repos/alpha",
             "alpha",
             started_at=START,
+            batch_id=777,
+            batch_members=["alpha one", "alpha two"],
+            member_progress={
+                "alpha one": MemberProgress("running", "working\n"),
+                "alpha two": MemberProgress(),
+            },
         )
         factory.only.entries[123] = entry
         factory.only.push(snapshot("alpha-one", seq=2))
         running = receive(one, "action_state")["entries"][0]
         assert running["origin"] == "Phone"
+        assert running["display_command"] == "jb git pull <container> --into 'alpha two'"
+        assert running["batch_id"] == 777
+        assert running["batch_members"] == ["alpha one", "alpha two"]
+        assert running["member_progress"] == {
+            "alpha one": {"state": "running", "output": "working\n"},
+            "alpha two": {"state": "queued", "output": ""},
+        }
+        assert running["started_at"] is not None
         assert running["timestamp"] == START.isoformat().replace("+00:00", "Z")
         with client.websocket_connect("/api/ws") as two:
             send(two, "auth", token="")
             receive(two, "hello")
-            assert receive(two, "action_state")["entries"][0]["entry_id"] == 123
+            replay = receive(two, "action_state")["entries"][0]
+            assert replay["entry_id"] == 123
+            assert replay["member_progress"] == running["member_progress"]
             finished_at = START.replace(minute=2)
             factory.only.entries[123] = replace(
                 entry, finished=True, state="done", status=0, finished_at=finished_at
@@ -2082,6 +2221,8 @@ def test_web_actions_run_with_the_web_servers_host_environment(monkeypatch):
     the SSH agent), the same as a terminal-dashboard action; without it `git
     push` finds no config or credentials. The environment is the web server
     process's own: the wire protocol has no field a browser could set it with."""
+    from jailbee.prompt_channel import Prompt
+    from jailbee.state_service.protocol import ActionEntry, ActionQuestion
     from tests.web_fakes import container, repo_group, snapshot_of
 
     monkeypatch.setenv("HOME", "/home/web-user")
@@ -2105,6 +2246,47 @@ def test_web_actions_run_with_the_web_servers_host_environment(monkeypatch):
         restart = next(item for item in items if item["label"] == "Restart")
         send(ws, "run_menu_item", request_id="one", item_id=restart["id"])
         receive(ws, "action_started")
+        source = factory.only
+        request = source.runs[0]
+        entry = ActionEntry(
+            request.entry_id,
+            ["restart", "alpha one"],
+            request.cwd,
+            request.target,
+            request.origin,
+            "web",
+            request.repo_root,
+            request.prefix,
+            state="awaiting",
+        )
+        source.entries[entry.entry_id] = entry
+        source.questions[entry.entry_id] = ActionQuestion(
+            entry.entry_id, 1, Prompt(1, "text", "Value?")
+        )
+        source.push(replace(initial, seq=2))
+        receive(ws, "action_questions")
+        send(
+            ws,
+            "answer_question",
+            entry_id=entry.entry_id,
+            question_id=1,
+            disposition="answer",
+            value="answer-not-in-command",
+        )
+        send(ws, "get_action_menus")
+        receive(ws, "action_menus")
+        assert source.answers == [(entry.entry_id, 1, "answer-not-in-command")]
+        source.entries[entry.entry_id] = replace(
+            entry, state="running", output="answer-not-in-command"
+        )
+        source.push(replace(initial, seq=3))
+        while True:
+            shown = receive(ws, "action_state")["entries"][0]
+            if shown["state"] == "running":
+                break
+        assert shown["display_command"] == "jb restart 'alpha one'"
+        assert request.environment["SSH_AUTH_SOCK"] not in shown["display_command"]
+        assert "answer-not-in-command" not in shown["display_command"]
         send(
             ws,
             "run_bulk_action",

@@ -10,6 +10,11 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Web command progress ([#251](https://github.com/VRTFinland/jailbee/issues/251)):
+  slow commands open one dialog with the equivalent `jb` command and live output.
+  Prompt-channel questions appear in place; bulk commands show one selectable row
+  per target. Quick commands only toast, and backgrounded runs can be reopened
+  from the finish toast or the notifications list without interrupting them.
 - Session restart and review ([#248](https://github.com/VRTFinland/jailbee/issues/248)):
   **Restart as…** in both dashboards and runner options on `jailbee agent restart`
   change the agent, profile or model tier in the existing pane, with a choice
@@ -137,12 +142,9 @@ before editing `## Unreleased`.
   scroll separately, including on small terminals
   ([#231](https://github.com/VRTFinland/jailbee/issues/231)). In the terminal
   dashboard, a running action shows in the queue and status line, and its question
-  opens when it arrives. The web dashboard shows Preparing with Cancel until
-  the first question; Cancel closes at once and records a neutral cancelled
-  result. The web server acknowledges each
-  action request as soon as it reads it, Preparing stays until the first question,
-  finish or refusal (a neutral "Still waiting for the server…" line after 30 s, no
-  timeout error), and action menus are built once off the socket's receive loop
+  opens when it arrives. Cancelling a command question records a neutral
+  cancelled result. The web server acknowledges each action request as soon as
+  it reads it, and action menus are built once off the socket's receive loop
   for every tab and pushed only when they change, so starting, dismissing and
   details never wait behind a menu rebuild
   ([#226](https://github.com/VRTFinland/jailbee/issues/226)). Dismissals receive

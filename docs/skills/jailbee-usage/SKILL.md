@@ -1075,7 +1075,7 @@ session reported by the successful command only if the user has not left the sou
 view; the result remains in the action queue either way. Restart replaces the
 process in the same tmux pane, preserving an attached terminal's view. The web
 keeps the accepted restart across a brief disconnect (up to one minute), and a
-repeat click reopens its pending question or Preparing state. Cancel releases the
+repeat click reopens its pending question or progress dialog. Cancel releases the
 browser wait silently; unavailable actions toast their reason. If the original launch cannot
 be recovered safely (including a missing `claude-jb` profile), restart refuses without
 closing it. Resume is unchanged.

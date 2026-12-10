@@ -108,6 +108,9 @@ def load(engine: Engine) -> list[ActionEntry]:
                 entry = replace(
                     entry, state="interrupted", finished=True, finished_at=datetime.now(UTC)
                 )
+                from jailbee.state_service.action_progress import finish_members
+
+                entry = finish_members(entry)
                 row.state = entry.state
                 row.payload = _encode(entry)
                 session.add(row)

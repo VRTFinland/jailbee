@@ -51,9 +51,9 @@ def test_output_dialog_keeps_its_size_follows_output_and_closes_when_finished(
 
     show()
     # The dialog is named by its command heading, not its fallback aria-label.
-    dialog = page.get_by_role("dialog", name="git diff alpha-one", exact=True)
+    dialog = page.get_by_role("dialog", name="Show diff (git diff) one", exact=True)
     expect(dialog).to_be_visible()
-    output = dialog.get_by_label("Output for git diff one", exact=True)
+    output = dialog.get_by_label("Output for $ jb git diff alpha-one", exact=True)
     expect(output).to_contain_text("line 0")
     running = dialog.get_by_role("button", name="Continue in background", exact=True)
     expect(running).to_be_visible()

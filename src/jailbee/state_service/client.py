@@ -723,7 +723,7 @@ class StateClient:
             self._notify()
             return False
         if isinstance(message, (ActionEntry, ActionOutput, ActionFinish, ActionRejected)):
-            from jailbee.dashboard.runner import OUTPUT_DROPPED_MARKER, OUTPUT_KEEP_CHARS
+            from jailbee.state_service.action_progress import apply_output, finish_members
 
             with self._lock:
                 entries = (
@@ -741,33 +741,32 @@ class StateClient:
                 elif not isinstance(message, ActionRejected) and message.entry_id in entries:
                     entry = entries[message.entry_id]
                     if isinstance(message, ActionOutput):
-                        output = entry.output + message.chunk
-                        if len(output) > OUTPUT_KEEP_CHARS:
-                            output = OUTPUT_DROPPED_MARKER + output[-OUTPUT_KEEP_CHARS:]
-                        entries[message.entry_id] = replace(entry, output=output)
+                        entries[message.entry_id] = apply_output(entry, message)
                     else:
-                        entries[message.entry_id] = replace(
-                            entry,
-                            finished=True,
-                            finished_at=message.finished_at,
-                            status=message.status,
-                            refused=message.refused,
-                            error=message.error,
-                            cancelled=message.cancelled,
-                            declined=message.declined,
-                            state=(
-                                "cancelled"
-                                if message.cancelled
-                                else "done"
-                                if message.status == 0
-                                and not (
-                                    message.error
-                                    or message.refused
-                                    or message.cancelled
-                                    or message.declined
-                                )
-                                else "failed"
-                            ),
+                        entries[message.entry_id] = finish_members(
+                            replace(
+                                entry,
+                                finished=True,
+                                finished_at=message.finished_at,
+                                status=message.status,
+                                refused=message.refused,
+                                error=message.error,
+                                cancelled=message.cancelled,
+                                declined=message.declined,
+                                state=(
+                                    "cancelled"
+                                    if message.cancelled
+                                    else "done"
+                                    if message.status == 0
+                                    and not (
+                                        message.error
+                                        or message.refused
+                                        or message.cancelled
+                                        or message.declined
+                                    )
+                                    else "failed"
+                                ),
+                            )
                         )
             self._notify()
             return False

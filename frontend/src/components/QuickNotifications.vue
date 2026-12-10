@@ -59,8 +59,7 @@ function run(row: NotificationRow, action: string) {
     else if (action === 'open' && row.notice) { leave(); void router.push(notificationTarget(row.notice, dashboard.state.view)) }
     else if (action === 'log' && row.entry) {
         leave()
-        dashboard.state.expandedActions[row.entry.entry_id] = true
-        dashboard.state.activeAction = row.entry.entry_id
+        dashboard.openToast(row.entry.entry_id)
     }
 }
 function dismiss(row: NotificationRow) {

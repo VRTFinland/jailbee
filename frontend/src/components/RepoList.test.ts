@@ -236,7 +236,7 @@ describe("RepoList", () => {
 
     it('puts create and pending action details on the state spinner instead of the name', () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        dashboard.state.pendingActions.push({requestId: 'restart', target: 'alpha-2', label: 'Restarting container', asks: false, cancelRequested: false})
+        dashboard.state.pendingActions.push({requestId: 'restart', target: 'alpha-2', label: 'Restarting container'})
         const [first, second] = view.repos[0].containers
         const creating = {...first, create_phase: 'cloning repository'}
         const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view, repos: [{prefix: 'alpha', containers: [creating, second]}]}},

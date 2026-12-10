@@ -1,18 +1,9 @@
 <script setup lang="ts">
-import {computed, onMounted, onBeforeUnmount, ref, watch} from 'vue'
+import {onMounted, onBeforeUnmount, watch} from 'vue'
 import {useDashboard} from '../dashboard'
-import Dialog from './ui/Dialog.vue'
 import ActionLogDialog from './ActionLogDialog.vue'
 import ActionAnnouncer from './ActionAnnouncer.vue'
-import CommandQuestion from './ui/CommandQuestion.vue'
-import PreparingAction from './ui/PreparingAction.vue'
 const dashboard = useDashboard()
-const questionKey = computed(() => {
-    const question = dashboard?.state.activeQuestion
-    return question && `${question.entry_id}/${question.question_id}`
-})
-const size = ref<'normal' | 'maximized' | 'minimized'>('normal')
-watch(questionKey, () => { size.value = 'normal' })
 let observer: MutationObserver | undefined
 let lastAttention = ''
 function attention(event?: Event) {
@@ -52,14 +43,6 @@ watch(() => dashboard?.state.activeQuestion, () => {
     <template v-if="dashboard && !dashboard.state.actionsDisabled">
         <ActionLogDialog />
         <ActionAnnouncer />
-        <Dialog :open="!!dashboard.state.preparingAction || (!!dashboard.state.activeQuestion && dashboard.state.activeQuestion.entry_id !== dashboard.state.activeAction)" title="Command question" aria-label="Command question" data-command-surface :close-label="dashboard.state.preparingAction ? 'Cancel' : 'Later question'"
-            maximizable :hide-maximize="!!dashboard.state.preparingAction" v-model:size="size"
-            @update:open="open => { if (!open) { if (dashboard?.state.preparingAction) dashboard.cancelPreparing(); else dashboard?.answerQuestion('later') } }">
-            <PreparingAction v-if="dashboard.state.preparingAction" :label="dashboard.state.preparingAction.label" :waiting="!!dashboard.state.preparingAction.waiting" @cancel="dashboard.cancelPreparing()" />
-            <CommandQuestion v-else-if="dashboard.state.activeQuestion" :key="questionKey ?? undefined"
-                :prompt="dashboard.state.activeQuestion.prompt" :can-answer="dashboard.state.activeQuestion.can_answer" :reason="dashboard.state.activeQuestion.reason"
-                :pending="dashboard.state.questionSending" @answer="value => dashboard?.answerQuestion('answer', value)" @cancel="dashboard.answerQuestion('cancel')" @later="dashboard.answerQuestion('later')" />
-        </Dialog>
     </template>
 </template>
 

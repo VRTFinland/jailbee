@@ -70,17 +70,17 @@ export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was se
 
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
-export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'; notice?: UserNotification}
+export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'; notice?: UserNotification; showOutput?: boolean}
 
 /**
  * A run request the browser sent: `sent` until the server's first reply (`action_accepted`, or
- * `action_started` from a request kind that sends no acceptance), then `accepted`. It closes on
- * the run's first question, its finish or a refusal, never on a timer (#226). With no reply after
- * `STILL_WAITING_MS`, `waiting` shows a neutral line in the Preparing dialog; Cancel works throughout.
+ * `action_started` from a request kind that sends no acceptance), then `accepted`.
+ * It hands the dialog off to the shared entry when that entry arrives. With no
+ * reply after `STILL_WAITING_MS`, the dialog shows a neutral waiting message.
  */
-export interface PendingAction {requestId: string; label: string; target: string; asks: boolean; entryId?: number; cancelRequested: boolean; cancelSent?: boolean; accepted?: boolean; waiting?: boolean}
+export interface PendingAction {requestId: string; label: string; target: string; entryId?: number; accepted?: boolean; waiting?: boolean}
 
-/** How long a run request may go unacknowledged before the Preparing dialog says it is still waiting. */
+/** How long a run request may go unacknowledged before the progress dialog says it is still waiting. */
 export const STILL_WAITING_MS = 30_000
 
 export interface DashboardState {
@@ -104,7 +104,7 @@ export interface DashboardState {
     menuSections: MenuSection[]
     actionEntries: ActionEntry[]
     pendingActions: PendingAction[]
-    preparingAction: PendingAction | null
+    pendingProgress: PendingAction | null
     toasts: ActionToast[]
     commandQuestions: PendingCommandQuestion[]
     activeQuestion: PendingCommandQuestion | null
@@ -180,15 +180,6 @@ function draftSessionId(key: DraftSessionKey): string {
     return JSON.stringify([key.prefix, key.agent, key.session_id])
 }
 
-function opensOutput(argv: string[]): boolean {
-    return argv[0] === 'merge' || argv[0] === 'mem'
-        || ['snapshot', 'service'].includes(argv[0]) && argv[1] === 'ls'
-        || argv[0] === 'autostart' && argv[1] === 'status'
-        || argv[0] === 'orchestrate' && argv[1] === 'show'
-        || argv[0] === 'git' && (['pull', 'diff'].includes(argv[1]) || argv[1] === 'push' && argv.includes('--merge'))
-        || ['pr', 'job', 'service', 'outbox'].includes(argv[0]) && ({pr: 'push', job: 'log', service: 'logs', outbox: 'browse'}[argv[0]] === argv[1])
-}
-
 /** A dashboard with nothing from the server in it. */
 function emptyState(): DashboardState {
     return {
@@ -210,7 +201,7 @@ function emptyState(): DashboardState {
         menuSections: [],
         actionEntries: [],
         pendingActions: [],
-        preparingAction: null,
+        pendingProgress: null,
         toasts: [],
         commandQuestions: [],
         activeQuestion: null,
@@ -270,7 +261,7 @@ export function busyContainer(state: DashboardState, target: string): string | n
     if (!target) return null
     const merge = mergeContainerLabel(state, target)
     if (merge) return merge
-    const pending = state.pendingActions?.find(action => action.target === target && !action.asks && !action.cancelRequested)
+    const pending = state.pendingActions?.find(action => action.target === target)
     if (pending) return pending.label
     const entry = state.actionEntries?.find(action => action.target === target && !action.finished && action.state === 'running')
     return entry ? entry.argv.join(' ') : null
@@ -319,13 +310,15 @@ export class Dashboard {
     private actionSerial = 0
     private readonly actionRequests = new Set<string>()
     private readonly runReplies = new Map<string, (reply: RunReply) => void>()
-    private readonly restartRequests = new Map<string, {accepted: boolean; cancelled?: boolean; cancelSent?: boolean; entryId?: number; timer?: ReturnType<typeof setTimeout>}>()
+    private readonly restartRequests = new Map<string, {accepted: boolean; entryId?: number; timer?: ReturnType<typeof setTimeout>}>()
     private readonly restartRuns = new Map<string, {container: string; sessionId?: string; requestId?: string; entryId?: number}>()
     private readonly actionRuns = new Set<number>()
+    private readonly backgrounded = new Set<number>()
+    private readonly backgroundRequests = new Set<string>()
     private readonly actionOpened = new Set<number>()
-    /** Requests of menu items the server marks `show_output`, and the entries they started. */
-    private readonly outputRequests = new Set<string>()
-    private readonly outputEntries = new Set<number>()
+    private progressTimer: ReturnType<typeof setTimeout> | undefined
+    private readonly progressStarted = new Map<string, number>()
+    private readonly progressTimes = new Map<number, number>()
     private readonly cancellingQuestions = new Set<string>()
     private readonly pendingTimers = new Map<string, ReturnType<typeof setTimeout>>()
     private readonly toastRequests = new Map<string, string>()
@@ -398,12 +391,11 @@ export class Dashboard {
                         for (const receive of entry.listeners) receive(null, entry.error)
                     }
                 }
-                if (!connected) for (const restart of this.restartRequests.values()) restart.cancelSent = false
                 if (!connected) {
-                    // An accepted restart recovers after reconnect and a requested cancel is resent (#228);
+                    // An accepted restart recovers after reconnect (#228);
                     // any other run sent or accepted but not yet started may or may not run: the
                     // server's queue says which (a run that started has an entry of its own) (#226).
-                    const survives = (pending: {requestId: string; cancelRequested?: boolean}) => !!this.restartRequests.get(pending.requestId)?.accepted || !!pending.cancelRequested
+                    const survives = (pending: {requestId: string}) => !!this.restartRequests.get(pending.requestId)?.accepted
                     const unstarted = this.state.pendingActions.filter(pending => !survives(pending) && pending.entryId === undefined && this.actionRequests.has(pending.requestId) && !this.runReplies.has(pending.requestId))
                     if (unstarted.length) {
                         const labels = unstarted.map(pending => `“${pending.label}”`).join(', ')
@@ -411,8 +403,7 @@ export class Dashboard {
                     }
                     for (const pending of [...this.state.pendingActions]) {
                         const restart = this.restartRequests.get(pending.requestId)
-                        if (!restart?.accepted && !pending.cancelRequested) this.finishPending(pending.requestId)
-                        else if (pending.cancelRequested) pending.cancelSent = false
+                        if (!restart?.accepted) this.finishPending(pending.requestId)
                     }
                 }
                 // An answer in flight may not have arrived; the replayed questions say what is still open.
@@ -460,10 +451,17 @@ export class Dashboard {
         this.state.notifications = []
         for (const timer of this.pendingTimers.values()) clearTimeout(timer)
         this.pendingTimers.clear()
+        clearTimeout(this.progressTimer)
+        this.progressTimer = undefined
         this.state.pendingActions = []
-        this.state.preparingAction = null
+        this.state.pendingProgress = null
         this.toastRequests.clear()
         this.toastEntries.clear()
+        this.backgrounded.clear()
+        this.backgroundRequests.clear()
+        this.actionOpened.clear()
+        this.progressStarted.clear()
+        this.progressTimes.clear()
         this.toastStates.clear()
         this.noticeToastSeen.clear()
         this.state.toasts = []
@@ -629,7 +627,7 @@ export class Dashboard {
         return this.requestRun("agent-session", "check the sessions list and try again.", request_id => ({
             type: "open_agent_session", v: PROTOCOL_VERSION, request_id, container,
             ...(agent ? {agent} : {}), ...(sessionId ? {session_id: sessionId} : {}),
-        }))
+        }), undefined, {label: sessionId ? 'Resume session' : 'Open session', target: container})
     }
 
     /**
@@ -641,7 +639,7 @@ export class Dashboard {
     editOrchestration(name: string, edit: GrantEdit, onSlow?: () => void): Promise<RunReply> {
         return this.requestRun("orchestration", "try again.", request_id => ({
             type: "edit_orchestration", v: PROTOCOL_VERSION, request_id, name, edit,
-        }), onSlow)
+        }), onSlow, {label: "Edit orchestration", target: name})
     }
 
     /**
@@ -654,7 +652,7 @@ export class Dashboard {
             const run = this.restartRuns.get(this.restartKey(container, sessionId))
             if (run) run.requestId = request_id
             return {type: "restart_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId, choose}
-        }, undefined, {label: "Restart session", target: container, asks: true}, true)
+        }, undefined, {label: "Restart session", target: container}, true)
     }
 
     private restartKey(container: string, sessionId?: string): string {
@@ -671,7 +669,7 @@ export class Dashboard {
             const question = this.state.commandQuestions.find(q => q.entry_id === entryId)
             const pending = this.state.pendingActions.find(p => run?.requestId !== undefined && p.requestId === run.requestId || entryId !== undefined && p.entryId === entryId)
             if (question) this.openQuestion(question)
-            else if (pending) this.state.preparingAction = pending
+            else if (pending) this.state.pendingProgress = pending
             else if (entryId !== undefined) this.openToast(entryId)
             else this.reportActionNotice('A session action is already running.')
             return false
@@ -685,7 +683,7 @@ export class Dashboard {
     closeAgentSession(container: string, sessionId: string): Promise<RunReply> {
         return this.requestRun("agent-session", "check the session and try again.", request_id => ({
             type: "close_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId,
-        }))
+        }), undefined, {label: "Close session", target: container})
     }
 
     /**
@@ -694,9 +692,12 @@ export class Dashboard {
      * the caller is told instead and the request stays registered until a reply or a disconnect settles it.
      * Acknowledged requests use the shared pending state instead of the six-second timer.
      */
-    private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage, onSlow?: () => void, pending?: {label: string; target: string; asks: boolean}, acknowledged = false): Promise<RunReply> {
+    private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage, onSlow?: () => void, pending?: {label: string; target: string}, acknowledged = false): Promise<RunReply> {
         const request_id = `${prefix}-${crypto.randomUUID()}`
-        if (pending) this.startPending(request_id, pending.label, pending.target, pending.asks)
+        if (pending) {
+            this.startPending(request_id, pending.label, pending.target)
+            this.toastRequests.set(request_id, pending.label)
+        }
         return new Promise(resolve => {
             const timeout = acknowledged ? undefined : setTimeout(() => {
                 if (onSlow) onSlow()
@@ -727,7 +728,7 @@ export class Dashboard {
                 if (run) run.requestId = request_id
             }
             return {type: 'run_menu_item', v: PROTOCOL_VERSION, request_id, item_id}
-        }, () => {}, item ? {label: item.label, target: item.target ?? '', asks: !!item.asks_itself || (item.view === 'restart-session' || item.view === 'restart-as')} : undefined, (item?.view === 'restart-session' || item?.view === 'restart-as'))
+        }, () => {}, item ? {label: item.label, target: item.target ?? ''} : undefined, (item?.view === 'restart-session' || item?.view === 'restart-as'))
     }
 
     runMenuItem(item_id: string): void {
@@ -744,25 +745,21 @@ export class Dashboard {
         this.actionRequests.add(request_id)
         const menus = [...Object.values(this.state.actionMenus), ...Object.values(this.state.repositoryMenus), this.state.globalActions]
         const item = menus.flatMap(flatMenuItems).find(item => item.id === item_id)
-        if (item) this.startPending(request_id, item.label, item.target ?? '', !!item.asks_itself)
-        if (this.showsOutput(item_id)) this.outputRequests.add(request_id)
-        else {
-            const menus = [...Object.values(this.state.actionMenus), ...Object.values(this.state.repositoryMenus), this.state.globalActions]
-            const item = menus.flatMap(flatMenuItems).find(item => item.id === item_id)
-            if (item) this.toastRequests.set(request_id, item.label)
-        }
+        if (item) this.startPending(request_id, item.label, item.target ?? '')
+        if (item) this.toastRequests.set(request_id, item.label)
         if (!this.sendUserRequest({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})) {
             this.actionRequests.delete(request_id)
-            this.outputRequests.delete(request_id)
+            this.progressStarted.delete(request_id)
             this.toastRequests.delete(request_id)
             this.finishPending(request_id)
         }
     }
 
-    private startPending(requestId: string, label: string, target: string, asks: boolean): void {
-        const pending: PendingAction = {requestId, label, target, asks, cancelRequested: false}
+    private startPending(requestId: string, label: string, target: string): void {
+        const pending: PendingAction = {requestId, label, target}
         this.state.pendingActions.push(pending)
-        if (asks) this.state.preparingAction = pending
+        this.progressStarted.set(requestId, Date.now())
+        this.scheduleProgress()
         // Not an error: the server answers every run request; this only says it has not yet.
         this.pendingTimers.set(requestId, setTimeout(() => {
             this.pendingTimers.delete(requestId)
@@ -779,71 +776,26 @@ export class Dashboard {
         if (!pending) return
         pending.accepted = true
         pending.waiting = false
-        if (!pending.cancelRequested) {
-            const timer = this.pendingTimers.get(requestId)
-            if (timer) clearTimeout(timer)
-            this.pendingTimers.delete(requestId)
-        }
+        clearTimeout(this.pendingTimers.get(requestId))
+        this.pendingTimers.delete(requestId)
     }
 
     private finishPending(requestId: string): void {
+        const pending = this.state.pendingProgress
+        if (pending?.requestId === requestId && pending.entryId !== undefined && this.state.actionEntries.some(e => e.entry_id === pending.entryId)) {
+            this.showProgress(pending.entryId)
+        }
         const timer = this.pendingTimers.get(requestId)
         if (timer) clearTimeout(timer)
         this.pendingTimers.delete(requestId)
         this.state.pendingActions = this.state.pendingActions.filter(p => p.requestId !== requestId)
-        if (this.state.preparingAction?.requestId === requestId) this.state.preparingAction = null
-    }
-
-    cancelPreparing(): void {
-        const pending = this.state.preparingAction
-        if (!pending) return
-        pending.cancelRequested = true
-        const timer = this.pendingTimers.get(pending.requestId)
-        if (timer) clearTimeout(timer)
-        this.pendingTimers.delete(pending.requestId)
-        this.state.preparingAction = null
-        let restart = this.restartRequests.get(pending.requestId)
-        if (!restart && pending.entryId !== undefined) {
-            const run = [...this.restartRuns.values()].find(r => r.requestId === pending.requestId)
-            if (run) {
-                restart = {accepted: true, entryId: pending.entryId}
-                this.restartRequests.set(pending.requestId, restart)
-            }
-        }
-        if (restart || pending.entryId !== undefined) {
-            if (restart) restart.cancelled = true
-            clearTimeout(restart?.timer)
-            // Cancel releases the caller immediately, but the server may create its entry after a reconnect.
-            const timer = setTimeout(() => {
-                this.forgetRestartRequest(pending.requestId)
-                this.actionRequests.delete(pending.requestId)
-                this.finishPending(pending.requestId)
-            }, 60_000)
-            if (restart) restart.timer = timer
-            else this.pendingTimers.set(pending.requestId, timer)
-        }
-        this.runReplies.get(pending.requestId)?.({reason: '', cancelled: true})
-        if (pending.entryId !== undefined && this.state.actionEntries.some(e => e.entry_id === pending.entryId && !e.finished)) {
-            this.cancelPendingEntry(pending.entryId)
-            pending.cancelSent = true
-            if (restart) restart.cancelSent = true
-        }
+        if (this.state.pendingProgress?.requestId === requestId) this.state.pendingProgress = null
+        this.scheduleProgress()
     }
 
     private forgetRestartRequest(requestId: string): void {
         clearTimeout(this.restartRequests.get(requestId)?.timer)
         this.restartRequests.delete(requestId)
-    }
-
-    private cancelPendingEntry(entryId: number): void {
-        const request_id = `cancel-${++this.actionSerial}`
-        this.actionRequests.add(request_id)
-        this.sendUserRequest({type: 'stop_action', v: PROTOCOL_VERSION, request_id, entry_id: entryId, cancelled: true})
-    }
-
-    private showsOutput(item_id: string): boolean {
-        const menus = [...Object.values(this.state.actionMenus), ...Object.values(this.state.repositoryMenus), this.state.globalActions]
-        return menus.some(entries => flatMenuItems(entries).some(item => item.id === item_id && item.show_output === true))
     }
 
     getBulkActions(targets: string[]): void {
@@ -863,9 +815,17 @@ export class Dashboard {
     }
 
     private sendBulkAction(verb: string, targets: string[]): void {
-        const request_id = `bulk-${++this.actionSerial}`
+        const request_id = `bulk-${crypto.randomUUID()}`
+        const label = this.state.bulkActions.find(action => action.verb === verb)?.label ?? verb
         this.actionRequests.add(request_id)
-        this.sendUserRequest({type: 'run_bulk_action', v: PROTOCOL_VERSION, request_id, verb, targets})
+        this.startPending(request_id, label, `${targets.length} containers`)
+        this.toastRequests.set(request_id, label)
+        if (!this.sendUserRequest({type: 'run_bulk_action', v: PROTOCOL_VERSION, request_id, verb, targets})) {
+            this.actionRequests.delete(request_id)
+            this.toastRequests.delete(request_id)
+            this.progressStarted.delete(request_id)
+            this.finishPending(request_id)
+        }
     }
 
     finishDestroyConfirmation(confirmed: boolean): void {
@@ -877,9 +837,20 @@ export class Dashboard {
     }
 
     backgroundAction(): void {
-        if (this.state.activeQuestion?.entry_id === this.state.activeAction) this.answerQuestion('later')
+        const active = this.state.actionEntries.find(entry => entry.entry_id === this.state.activeAction)
+        if (active) for (const entry of this.state.actionEntries) {
+            if (!entry.finished && (entry === active || (active.batch_id != null && entry.batch_id === active.batch_id))) {
+                this.backgrounded.add(entry.entry_id)
+                this.actionOpened.add(entry.entry_id)
+            }
+        }
+        if (this.state.activeQuestion) this.answerQuestion('later')
         this.state.activeAction = null
+        const pending = this.state.pendingProgress
+        if (pending) this.backgroundRequests.add(pending.requestId)
+        this.state.pendingProgress = null
         this.questionAttention({interacted: true, suspended: document.hidden, on_top: true, overlay: 'none'})
+        this.scheduleProgress()
     }
 
     private notificationSettingsEpoch = 0
@@ -1088,6 +1059,8 @@ export class Dashboard {
 
     openQuestion(question: PendingCommandQuestion): void {
         this.state.activeQuestion = question
+        this.state.pendingProgress = null
+        this.showProgress(question.entry_id)
         this.state.questionSending = false
     }
 
@@ -1099,10 +1072,12 @@ export class Dashboard {
             // Later only closes the dialog here; the question stays open on the server either way.
             this.socket?.send(message)
             this.state.activeQuestion = null
+            this.state.activeAction = null
         } else if (disposition === 'cancel') {
             this.cancellingQuestions.add(`${question.entry_id}:${question.question_id}`)
             this.sendUserRequest(message)
             this.state.activeQuestion = null
+            this.state.activeAction = null
         } else if (this.sendUserRequest(message)) {
             this.state.questionSending = true
         }
@@ -1368,27 +1343,27 @@ export class Dashboard {
         this.state.toasts = this.state.toasts.filter(toast => toast.entryId !== entryId)
     }
 
+    actionLabel(entryId: number): string | undefined { return this.toastEntries.get(entryId) }
+
     openToast(entryId: number): void {
-        this.state.expandedActions[entryId] = true
-        this.state.activeAction = entryId
+        this.showProgress(entryId)
         this.state.notificationMenuOpen = false
         this.dismissToast(entryId)
     }
 
     private updateToasts(): void {
         for (const entry of this.state.actionEntries) {
-            const label = this.toastEntries.get(entry.entry_id)
-            if (!label || !entry.finished) continue
-            if (opensOutput(entry.argv) || this.outputEntries.has(entry.entry_id)) {
-                this.dismissToast(entry.entry_id)
-                continue
-            }
-            if (entry.state === 'cancelled') { this.dismissToast(entry.entry_id); continue }
-            const kind = entry.state === 'done' && !entry.status && !entry.error && !entry.refused ? 'done' : 'failed'
+            const batch = entry.batch_id == null ? [entry] : this.state.actionEntries.filter(member => member.batch_id === entry.batch_id)
+            if (batch[0] !== entry || batch.some(member => !member.finished)) continue
+            const showOutput = batch.some(member => this.backgrounded.has(member.entry_id))
+            const label = this.toastEntries.get(entry.entry_id) ?? (showOutput ? entry.argv.join(' ') : undefined)
+            if (!label) continue
+            if (batch.every(member => member.state === 'cancelled')) { this.dismissToast(entry.entry_id); continue }
+            const kind = batch.every(member => member.state === 'done' && !member.status && !member.error && !member.refused) ? 'done' : 'failed'
             let toast = this.state.toasts.find(item => item.entryId === entry.entry_id)
             const previousKind = this.toastStates.get(entry.entry_id)
             this.toastStates.set(entry.entry_id, kind)
-            if (!(this.state.notificationSettings ?? defaultNotificationSettings()).toast_types.includes(kind === 'done' ? 'action_succeeded' : 'action_failed') || this.suppressActionToast(entry)) {
+            if ((!showOutput && !(this.state.notificationSettings ?? defaultNotificationSettings()).toast_types.includes(kind === 'done' ? 'action_succeeded' : 'action_failed')) || batch.some(member => showOutput ? this.state.activeAction === member.entry_id : this.suppressActionToast(member))) {
                 // Consume this state even while suppressed: closing the drawer is not news.
                 if (toast) this.dismissToast(entry.entry_id)
                 continue
@@ -1399,7 +1374,7 @@ export class Dashboard {
                     const oldest = this.state.toasts.find(item => item.kind === 'done') ?? this.state.toasts[0]!
                     this.dismissToast(oldest.entryId)
                 }
-                toast = {entryId: entry.entry_id, label, kind}
+                toast = {entryId: entry.entry_id, label, kind, ...(showOutput ? {showOutput} : {})}
                 this.state.toasts.push(toast)
             } else toast.kind = kind
         }
@@ -1407,14 +1382,33 @@ export class Dashboard {
 
     private reportActionFinishes(): void {
         this.updateToasts()
+        this.scheduleProgress()
+    }
+
+    private scheduleProgress(): void {
+        clearTimeout(this.progressTimer)
+        this.progressTimer = undefined
+        if (!this.active || this.held || this.state.activeAction !== null || this.state.activeQuestion || this.state.pendingProgress) return
+        const entry = this.state.actionEntries.find(item => this.actionRuns.has(item.entry_id) && !item.finished && !this.actionOpened.has(item.entry_id))
+        const pending = this.state.pendingActions.find(item => !this.backgroundRequests.has(item.requestId) && !this.state.actionEntries.some(entry => entry.entry_id === item.entryId))
+        if (!entry && !pending) return
+        const start = entry ? this.progressTimes.get(entry.entry_id) : this.progressStarted.get(pending!.requestId)
+        this.progressTimer = setTimeout(() => {
+            this.progressTimer = undefined
+            if (this.state.activeAction !== null || this.state.activeQuestion || this.state.pendingProgress) return
+            if (entry) this.showProgress(entry.entry_id)
+            else if (pending) this.state.pendingProgress = pending
+            this.state.notificationMenuOpen = false
+        }, Math.max(0, 1000 - (Date.now() - (start ?? Date.now()))))
+    }
+
+    private showProgress(id: number): void {
+        const chosen = this.state.actionEntries.find(entry => entry.entry_id === id)
         for (const entry of this.state.actionEntries) {
-            if (this.actionRuns.has(entry.entry_id) && (opensOutput(entry.argv) || this.outputEntries.has(entry.entry_id)) && !this.actionOpened.has(entry.entry_id) && !this.state.pendingActions.some(pending => pending.asks && pending.entryId === entry.entry_id) && this.state.activeQuestion?.entry_id !== entry.entry_id) {
-                this.actionOpened.add(entry.entry_id)
-                this.state.expandedActions[entry.entry_id] = true
-                this.state.activeAction = entry.entry_id
-                this.state.notificationMenuOpen = false
-            }
+            if (entry.entry_id === id || (chosen?.batch_id != null && chosen.batch_id === entry.batch_id)) this.actionOpened.add(entry.entry_id)
         }
+        this.state.activeAction = id
+        this.state.expandedActions[id] = true
     }
 
     /** What a fresh connection asks for: after `hello`, and after an unlock on the same one. */
@@ -1467,19 +1461,12 @@ export class Dashboard {
             case 'action_questions': {
                 this.state.commandQuestions = message.questions
                 this.state.commandQuestionsSynced = true
-                for (const pending of [...this.state.pendingActions]) {
-                    const question = message.questions.find(q => q.entry_id === pending.entryId)
-                    if (question && !pending.cancelRequested) {
-                        this.state.activeQuestion = question
-                        this.finishPending(pending.requestId)
-                    }
-                }
                 const active = this.state.activeQuestion
                 if (active) {
                     this.state.activeQuestion = message.questions.find(q => q.entry_id === active.entry_id && q.question_id === active.question_id) ?? null
                     if (!this.state.activeQuestion) this.state.questionSending = false
                 }
-                const question = message.questions.find(q => q.show_now && !this.cancellingQuestions.has(`${q.entry_id}:${q.question_id}`) && !this.state.pendingActions.some(p => p.cancelRequested && (p.entryId === q.entry_id || p.entryId === undefined)))
+                const question = message.questions.find(q => q.show_now && !this.cancellingQuestions.has(`${q.entry_id}:${q.question_id}`))
                 if (question && !this.state.activeQuestion) this.openQuestion(question)
                 this.updateToasts()
                 break
@@ -1530,30 +1517,27 @@ export class Dashboard {
                 const pending = this.state.pendingActions.find(p => p.requestId === message.request_id)
                 if (pending) {
                     pending.entryId = message.entry_id
-                    if (pending.cancelRequested && this.state.actionEntries.some(e => e.entry_id === message.entry_id && !e.finished)) {
-                        this.cancelPendingEntry(message.entry_id)
-                        pending.cancelSent = true
-                        if (restart) restart.cancelSent = true
-                    }
-                    else if (pending.asks && !pending.cancelRequested) {
-                        const question = this.state.commandQuestions.find(q => q.entry_id === message.entry_id)
-                        if (question) { this.state.activeQuestion = question; this.finishPending(message.request_id) }
-                        else if (this.state.actionEntries.some(e => e.entry_id === message.entry_id && e.finished)) this.finishPending(message.request_id)
-                    }
-                    if (!pending.asks && this.state.actionEntries.some(e => e.entry_id === message.entry_id)) this.finishPending(message.request_id)
+                    if (this.state.actionEntries.some(e => e.entry_id === message.entry_id)) this.finishPending(message.request_id)
                 }
                 if (message.request_id.startsWith('outbox-')) {
                     this.actionRuns.add(message.entry_id)
                     this.updateToasts()
                 }
                 if (this.actionRequests.has(message.request_id)) {
-                    const showOutput = this.outputRequests.delete(message.request_id)
                     const toastLabel = this.toastRequests.get(message.request_id)
+                    const started = this.progressStarted.get(message.request_id) ?? Date.now()
+                    this.progressStarted.delete(message.request_id)
                     this.toastRequests.delete(message.request_id)
                     for (const id of message.entry_ids ?? [message.entry_id]) {
                         this.actionRuns.add(id)
                         if (toastLabel) this.toastEntries.set(id, toastLabel)
-                        if (showOutput) this.outputEntries.add(id)
+                        this.progressTimes.set(id, started)
+                    }
+                    if (this.backgroundRequests.delete(message.request_id)) {
+                        for (const id of message.entry_ids ?? [message.entry_id]) {
+                            this.actionOpened.add(id)
+                            this.backgrounded.add(id)
+                        }
                     }
                     this.reportActionFinishes()
                 }
@@ -1612,13 +1596,12 @@ export class Dashboard {
                 break
             }
             case "action_rejected": {
-                const cancelled = this.restartRequests.get(message.request_id)?.cancelled
                 this.forgetRestartRequest(message.request_id)
                 this.finishPending(message.request_id)
-                if (cancelled) { this.actionRequests.delete(message.request_id); break }
                 // A run request's refusal is shown by the page that sent it.
                 const runReply = this.runReplies.get(message.request_id)
-                this.outputRequests.delete(message.request_id)
+                this.progressStarted.delete(message.request_id)
+                this.backgroundRequests.delete(message.request_id)
                 this.toastRequests.delete(message.request_id)
                 if (runReply) runReply({reason: message.reason})
                 else if (this.actionRequests.has(message.request_id)) {
@@ -1633,17 +1616,26 @@ export class Dashboard {
                 for (const delta of message.outputs) {
                     const entry = this.state.actionEntries.find(e => e.entry_id === delta.entry_id)
                     if (!entry) continue
-                    const output = entry.output ?? ''
-                    if (delta.reset) entry.output = delta.text
-                    else if (delta.offset === output.length) entry.output = output + delta.text
-                    else if (delta.offset + delta.text.length > output.length) this.socket?.send({type: 'get_action_state', v: PROTOCOL_VERSION})
+                    const member = delta.member === undefined ? undefined : entry.member_progress?.[delta.member]
+                    if (delta.member !== undefined && !member) {
+                        this.socket?.send({type: 'get_action_state', v: PROTOCOL_VERSION})
+                        continue
+                    }
+                    const output = member ? member.output : entry.output ?? ''
+                    if (delta.reset || delta.offset === output.length) {
+                        const next = delta.reset ? delta.text : output + delta.text
+                        if (member) member.output = next
+                        else entry.output = next
+                    } else if (!Number.isInteger(delta.offset) || delta.offset < 0 || output.slice(delta.offset, delta.offset + delta.text.length) !== delta.text) {
+                        this.socket?.send({type: 'get_action_state', v: PROTOCOL_VERSION})
+                    }
                 }
                 break
             case "action_state":
                 this.state.actionEntries = message.entries
                 this.pruneSettled()
                 for (const [id, restart] of [...this.restartRequests]) {
-                    if (!restart.accepted && !restart.cancelled) continue
+                    if (!restart.accepted) continue
                     const entry = restart.entryId !== undefined
                         ? message.entries.find(e => e.entry_id === restart.entryId)
                         : message.entries.find(e => e.request_id === id)
@@ -1651,25 +1643,13 @@ export class Dashboard {
                     restart.entryId = entry.entry_id
                     const pending = this.state.pendingActions.find(p => p.requestId === id)
                     if (pending) pending.entryId = entry.entry_id
-                    if (restart.cancelled) {
-                        if (entry.finished) this.forgetRestartRequest(id)
-                        else if (!this.held && !restart.cancelSent) {
-                            this.cancelPendingEntry(entry.entry_id)
-                            restart.cancelSent = true
-                            if (pending) pending.cancelSent = true
-                        }
-                    }
                     this.runReplies.get(id)?.({entryId: entry.entry_id})
                 }
                 for (const pending of [...this.state.pendingActions]) {
                     const entry = message.entries.find(e => e.entry_id === pending.entryId)
-                    if (entry?.finished || (entry && !pending.asks)) this.finishPending(pending.requestId)
-                    else if (entry && pending.cancelRequested && !pending.cancelSent) {
-                        this.cancelPendingEntry(entry.entry_id)
-                        pending.cancelSent = true
-                    }
+                    if (entry) this.finishPending(pending.requestId)
                 }
-                if (!message.entries.some(entry => entry.entry_id === this.state.activeAction)) this.state.activeAction = null
+                if (!message.entries.some(entry => entry.entry_id === this.state.activeAction) && this.state.activeQuestion?.entry_id !== this.state.activeAction) this.state.activeAction = null
                 for (const id of Object.keys(this.state.expandedActions)) {
                     if (!message.entries.some(entry => entry.entry_id === Number(id))) delete this.state.expandedActions[Number(id)]
                 }
@@ -1716,7 +1696,6 @@ export class Dashboard {
                 break
             case "locked":
                 this.held = true
-                for (const restart of this.restartRequests.values()) restart.cancelSent = false
                 this.clear()
                 this.lockChange(true)
                 break

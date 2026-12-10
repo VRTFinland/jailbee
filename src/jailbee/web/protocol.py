@@ -124,7 +124,9 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    keys/labels; a question carrying a publish confirmation omits its text.
 # 70 (#250) carries canonical session names and New session options.
 # 71 (#253) adds UserNotification.stale_after for prompt-cache cooling.
-PROTOCOL_VERSION = 71
+# 72 (#251) adds display commands, per-member bulk progress and streamed
+#    per-member output deltas, and drops menu feedback flags.
+PROTOCOL_VERSION = 72
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""

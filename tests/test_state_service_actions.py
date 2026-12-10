@@ -1425,7 +1425,18 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path, monkey
     try:
         client.wait_first_snapshot(scaled(3))
         requests = [
-            RunAction(i, [name], str(tmp_path), "x", "one", "none", str(tmp_path), "repo")
+            RunAction(
+                i,
+                [name],
+                str(tmp_path),
+                "x",
+                "one",
+                "none",
+                str(tmp_path),
+                "repo",
+                batch_id=99,
+                batch_members=[name],
+            )
             for i, name in [(101, "first"), (102, "second")]
         ]
         client.run_action_batch(RunActionBatch(requests))
@@ -1438,6 +1449,8 @@ def test_sequential_batch_timestamps_follow_launch(runtime_dir, tmp_path, monkey
         )
         assert client.action_entries()[101].started_at is not None
         assert client.action_entries()[102].started_at is None
+        assert client.action_entries()[101].batch_id == 99
+        assert client.action_entries()[102].batch_members == ["second"]
         assert not second.is_set()
         future = Clock.current + server.notifications.archive_expiry + timedelta(seconds=1)
         gatherer.gathered_at = future
@@ -1716,6 +1729,66 @@ def test_action_streams_output_and_result(runtime_dir, tmp_path):
         assert entry.finished_at is not None
         assert entry.started_at <= entry.finished_at
     finally:
+        client.close()
+
+
+def test_member_output_and_state_are_replayed_without_shared_output(
+    runtime_dir, tmp_path, monkeypatch
+):
+    import sys
+
+    from jailbee.dashboard import runner
+    from jailbee.state_service import paths
+    from jailbee.state_service.protocol import RunActionBatch
+    from tests.test_state_server import Running
+
+    code = """
+from jailbee.dashboard.member_progress import member_output
+print('plan')
+with member_output('first'):
+    print('first output')
+with member_output('second') as member:
+    print('second output')
+    member.fail()
+print('summary')
+raise SystemExit(1)
+"""
+    monkeypatch.setattr(runner, "cli_argv", lambda _: [sys.executable, "-c", code])
+    paths.ensure_runtime_dir()
+    Running(FakeGatherer(), paths.socket_path())
+    request = RunAction(
+        123,
+        ["git", "pull", "first", "second", "third"],
+        str(tmp_path),
+        "first, second, third",
+        "dashboard",
+        "none",
+        str(tmp_path),
+        "repo",
+        batch_id=9,
+        batch_members=["first", "second", "third"],
+    )
+    client = StateClient(None, dashboard_id="dashboard", version="v1", spawn=lambda: None)
+    observer = StateClient(None, dashboard_id="observer", version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        assert client.wait_first_snapshot(3)
+        client.run_action_batch(RunActionBatch([request]))
+        _until(lambda: bool((entry := client.action_entries().get(123)) and entry.finished))
+        entry = client.action_entries()[123]
+        assert entry.output == "plan\nfirst output\nsecond output\nsummary\n"
+        assert {name: (p.state, p.output) for name, p in entry.member_progress.items()} == {
+            "first": ("done", "first output\n"),
+            "second": ("failed", "second output\n"),
+            "third": ("queued", ""),
+        }
+        observer.start()
+        _until(
+            lambda: (replay := observer.action_entries().get(123)) is not None and replay.finished
+        )
+        assert observer.action_entries()[123].member_progress == entry.member_progress
+    finally:
+        observer.close()
         client.close()
 
 

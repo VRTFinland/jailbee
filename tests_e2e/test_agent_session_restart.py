@@ -103,8 +103,8 @@ def test_restart_replaces_the_session_and_reader_follows(
         page.get_by_role("dialog", name="Original session", exact=True).get_by_role(
             "button", name="Restart as…" if choose else "Restart session", exact=True
         ).click()
-    preparing = page.get_by_role("dialog", name="Command question", exact=True)
-    expect(preparing).to_contain_text("Preparing")
+    preparing = page.locator("[role=dialog][data-command-surface]")
+    expect(preparing).to_contain_text("Waiting for command to start")
     wait_until(lambda: bool(server.snapshots.only.runs), timeout=scaled(12))
     source = server.snapshots.only
     [run] = source.runs
@@ -127,7 +127,7 @@ def test_restart_replaces_the_session_and_reader_follows(
         state="awaiting",
     )
     source.entries[run.entry_id] = entry
-    question = page.get_by_role("dialog", name="Command question", exact=True)
+    question = page.locator("[role=dialog][data-command-surface]")
     step = 1
     if choose:
         for title, options, default, answer in (

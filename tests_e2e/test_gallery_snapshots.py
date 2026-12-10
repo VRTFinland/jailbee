@@ -571,6 +571,43 @@ def test_gallery_snapshot(
             page.keyboard.press("Escape")
             expect(repo_popup).not_to_be_visible()
 
+    progress_variants: tuple[str, ...] = (
+        "pending",
+        "running",
+        "succeeded",
+        "failed",
+        "asking",
+        "bulk",
+    )
+    if selected is not None and "command-progress" not in selected:
+        progress_variants = tuple(
+            variant for variant in progress_variants if f"command-progress-{variant}" in selected
+        )
+    if progress_variants:
+        page.set_viewport_size({"width": width, "height": 844})
+        progress = panel.locator('[data-group="command-progress"]')
+        for variant in progress_variants:
+            progress.get_by_role("button", name=variant.capitalize(), exact=True).click()
+            dialog = page.get_by_role("dialog")
+            button = {"succeeded": "Close", "failed": "Close", "asking": "Cancel"}.get(
+                variant, "Continue in background"
+            )
+            expect(dialog.get_by_role("button", name=button, exact=True)).to_be_visible()
+            slug = f"open-command-progress-{variant}"
+            reference = references / f"{stem}-{slug}.png"
+            expected.add(reference)
+            try:
+                assert_image_matches(
+                    capture_overlay(page, dialog),
+                    reference=reference,
+                    output=Path(output_path) / slug,
+                    update=update,
+                )
+            except AssertionError as error:
+                failures.append(str(error))
+            page.keyboard.press("Escape")
+            expect(dialog).not_to_be_visible()
+
     if selected is None or "command-question" in selected:
         panel.get_by_role("button", name="Open command question", exact=True).click()
         question = page.get_by_role("dialog", name="Command question", exact=True)

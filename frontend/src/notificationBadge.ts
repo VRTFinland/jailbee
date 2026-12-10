@@ -30,5 +30,10 @@ export function createNotificationBadge() {
         objectUrl ??= URL.createObjectURL(new Blob([svg], {type: 'image/svg+xml'}))
         icon.href = objectUrl
     }
-    return {update, dispose() { update(0); if (!existing) icon.remove() }}
+    return {update, dispose() {
+        update(0)
+        if (objectUrl !== null) URL.revokeObjectURL(objectUrl)
+        objectUrl = null
+        if (!existing) icon.remove()
+    }}
 }

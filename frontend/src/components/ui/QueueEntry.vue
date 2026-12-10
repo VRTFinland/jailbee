@@ -5,11 +5,11 @@ import Button from './Button.vue'
 import CommandOutput from './CommandOutput.vue'
 import StatusChip, {type StatusName} from './StatusChip.vue'
 import {isPinnedToBottom} from './pinToBottom'
-const props = defineProps<{entry: ActionEntry; originLabel: string; question?: string; newOutput?: boolean; fill?: boolean}>()
+const props = defineProps<{entry: ActionEntry; originLabel: string; question?: string; newOutput?: boolean; fill?: boolean; progress?: boolean; asking?: boolean}>()
 const emit = defineEmits<{dismiss: []; answer: []; refresh: []}>()
 const expanded = defineModel<boolean>('expanded', {default: false})
 const output = ref<InstanceType<typeof CommandOutput>>()
-const command = computed(() => props.entry.argv.join(' '))
+const command = computed(() => props.progress ? `$ ${props.entry.display_command ?? ['jb', ...props.entry.argv].join(' ')}` : props.entry.argv.join(' '))
 const text = computed(() => props.entry.output ?? '')
 const status = computed<StatusName | 'unknown'>(() => ({running: 'running', awaiting: 'waiting', done: 'idle', failed: 'failed', interrupted: 'error', cancelled: 'unknown'} as const)[props.entry.state] ?? 'unknown')
 // Output follows its newest line while the reader is at the bottom; scrolling up pauses
@@ -41,17 +41,18 @@ watch(output, (component, _previous, onCleanup) => {
 }, {flush: 'post'})
 </script>
 <template>
-    <article class="ui-queue-entry" :class="{'ui-queue-fill': fill && expanded}" :aria-label="command">
-        <header><strong>{{ command }}</strong><StatusChip :status="status" :label="entry.state === 'awaiting' || question ? 'Waiting for answer' : entry.state" /></header>
-        <p class="ui-queue-meta">{{ entry.target }} · From {{ originLabel }}</p>
+    <article class="ui-queue-entry" :class="{'ui-queue-fill': fill && expanded, 'ui-queue-progress': progress}" :aria-label="command">
+        <header><strong>{{ command }}</strong><StatusChip v-if="!progress" :status="status" :label="entry.state === 'awaiting' || question ? 'Waiting for answer' : entry.state" /></header>
+        <slot name="before-output" />
+        <p v-if="!progress" class="ui-queue-meta">{{ entry.target }} · From {{ originLabel }}</p>
         <p v-if="entry.error || entry.refused" class="ui-queue-error">{{ entry.error || entry.refused }}</p>
-        <CommandOutput v-if="text" ref="output" :text="text" :diff="entry.argv[0] === 'git' && entry.argv[1] === 'diff'" :collapsed="!expanded" :aria-label="`Output for ${command}`" :tabindex="expanded ? 0 : undefined" />
+        <CommandOutput v-if="text && !asking" ref="output" :progress="progress" :text="text" :diff="entry.argv[0] === 'git' && entry.argv[1] === 'diff'" :collapsed="!expanded" :aria-label="`Output for ${command}`" :tabindex="expanded ? 0 : undefined" />
         <slot />
         <div class="ui-queue-controls">
             <Button v-if="question" variant="tonal" :aria-label="`Answer pending question: ${question}`" @click="emit('answer')">Answer</Button>
-            <Button v-if="text" variant="text" :aria-label="`${expanded ? 'Collapse' : 'Show'} output for ${command}`" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? 'Collapse output' : 'Show output' }}</Button>
-            <Button v-if="newOutput" variant="tonal" @click="emit('refresh')">New output - update</Button>
-            <Button v-if="entry.finished" variant="text" :aria-label="`Dismiss ${command}`" @click="emit('dismiss')">Dismiss</Button>
+            <Button v-if="text && !progress" variant="text" :aria-label="`${expanded ? 'Collapse' : 'Show'} output for ${command}`" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? 'Collapse output' : 'Show output' }}</Button>
+            <Button v-if="newOutput && !asking" variant="tonal" @click="emit('refresh')">New output - update</Button>
+            <Button v-if="entry.finished && !progress" variant="text" :aria-label="`Dismiss ${command}`" @click="emit('dismiss')">Dismiss</Button>
         </div>
     </article>
 </template>
@@ -63,6 +64,7 @@ strong { font-family: var(--md-font-mono); font-size: var(--md-type-body-medium-
 .ui-queue-error { color: var(--md-error); overflow-wrap: anywhere; }
 .ui-queue-controls { display: flex; flex-wrap: wrap; gap: var(--md-space-4); }
 /* In a fixed-height dialog the output takes whatever height the rest of the entry leaves. */
+.ui-queue-progress { padding: 0; border: 0; background: transparent; }
 .ui-queue-fill { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: auto; }
 .ui-queue-fill > * { flex: none; }
 .ui-queue-fill > :deep(.ui-command-output) { flex: 1 1 auto; min-height: 6rem; max-height: none; margin: var(--md-space-8) 0; }

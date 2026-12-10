@@ -155,6 +155,9 @@
     --md-scrollbar-track: #f3f2ef;
     color-scheme: light;
     --md-indicator-surface: transparent;
+    --md-command-output-surface: #211d18;
+    --md-command-output-ink: #f0e9df;
+    --md-command-output-link: #ffd287;
     --md-indicator-load-ok: var(--md-primary);
     --md-indicator-load-mid: #a44400;
     --md-indicator-load-hi: #c8102e;
@@ -229,6 +232,9 @@
     --md-scrollbar-thumb-hover: #a9abb3;
     --md-scrollbar-track: #1b1e24;
     --md-indicator-surface: transparent;
+    --md-command-output-surface: #211d18;
+    --md-command-output-ink: #f0e9df;
+    --md-command-output-link: #ffd287;
     --md-indicator-load-ok: var(--md-primary);
     --md-indicator-load-mid: #ed8230;
     --md-indicator-load-hi: #ff5d5d;
@@ -298,6 +304,9 @@
     --md-scrollbar-thumb-hover: #000000;
     --md-scrollbar-track: #ffffff;
     --md-indicator-surface: #ffffff;
+    --md-command-output-surface: #ffffff;
+    --md-command-output-ink: #000000;
+    --md-command-output-link: #000000;
     --md-indicator-load-ok: #000000;
     --md-indicator-load-mid: #000000;
     --md-indicator-load-hi: #000000;
@@ -428,6 +437,9 @@
     --md-scrollbar-thumb-hover: #000000;
     --md-scrollbar-track: #ffffff;
     --md-indicator-surface: #ffffff;
+    --md-command-output-surface: #ffffff;
+    --md-command-output-ink: #000000;
+    --md-command-output-link: #000000;
     --md-indicator-load-ok: #000000;
     --md-indicator-load-mid: #000000;
     --md-indicator-load-hi: #000000;
