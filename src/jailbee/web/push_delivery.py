@@ -212,7 +212,9 @@ class PushDelivery:
         opaque = opaque_tag(await asyncio.to_thread(self._secret), notice.key)
         for target in targets:
             if target != skip and await asyncio.to_thread(store.was_shown, target, notice.key):
-                await self._send(target, {"kind": "close", "tag": notice.key, "also": [opaque]}, notice.key)
+                await self._send(
+                    target, {"kind": "close", "tag": notice.key, "also": [opaque]}, notice.key
+                )
         await asyncio.to_thread(store.forget, notice.key)
 
     @staticmethod
@@ -329,7 +331,9 @@ class PushDelivery:
             ):
                 return False
             try:
-                await asyncio.to_thread(self.send, target.subscription, payload, self.ctx.push_keys, headers)
+                await asyncio.to_thread(
+                    self.send, target.subscription, payload, self.ctx.push_keys, headers
+                )
                 return True
             except PushDeliveryError as exc:
                 if exc.status in GONE:

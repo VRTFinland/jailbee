@@ -285,7 +285,9 @@ def test_shared_question_resolution_closes_all_notified_devices(
 
     sent: list[tuple[str, dict[str, Any]]] = []
     app, factory = _replayed_app(
-        tmp_path, [], push_send=lambda sub, payload, keys, headers: sent.append((sub.endpoint, payload))
+        tmp_path,
+        [],
+        push_send=lambda sub, payload, keys, headers: sent.append((sub.endpoint, payload)),
     )
     tokens = [app.state.web.sessions.create(name) for name in ("phone", "tablet")]
     endpoints = [f"https://fcm.googleapis.com/fcm/send/{name}" for name in ("phone", "tablet")]

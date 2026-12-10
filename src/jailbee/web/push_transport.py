@@ -31,7 +31,9 @@ class NoRedirectSession(requests.Session):
 
 
 def send_push(
-    subscription: PushSubscription, payload: dict[str, Any], keys: VapidKeys,
+    subscription: PushSubscription,
+    payload: dict[str, Any],
+    keys: VapidKeys,
     headers: dict[str, str] | None = None,
 ) -> None:
     keys.public_key()

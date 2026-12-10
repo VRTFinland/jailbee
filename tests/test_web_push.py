@@ -292,7 +292,9 @@ def test_transport_encrypts_and_never_follows_redirects(
     value = PushSubscription.model_validate(subscription())
     with pytest.raises(PushDeliveryError) as error:
         send_push(
-            value, {"title": "private message"}, VapidKeys(tmp_path / "key"),
+            value,
+            {"title": "private message"},
+            VapidKeys(tmp_path / "key"),
             {"Topic": "opaque-topic", "Urgency": "high"},
         )
     assert error.value.status == 307
@@ -553,7 +555,5 @@ def test_close_waits_for_inflight_send_without_display_confirmation(tmp_path: Pa
 
     asyncio.run(race())
     for endpoint in {endpoint for endpoint, _ in messages}:
-        assert [kind for name, kind in messages if name == endpoint] == [
-            "notification", "close"
-        ]
+        assert [kind for name, kind in messages if name == endpoint] == ["notification", "close"]
     assert len(messages) == 8
