@@ -177,7 +177,7 @@ it.each(['awaiting', 'registration'])('keeps following the first restart when th
     wrapper.unmount(); dashboard.stop()
 })
 
-it('waits for successful restart and opens only the exact reported id, not another new session', async () => {
+it.each([false, true])('opens only the exact session reported by a successful restart (late output: %s)', async (late) => {
     vi.useFakeTimers()
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.connected = true
@@ -194,12 +194,14 @@ it('waits for successful restart and opens only the exact reported id, not anoth
     await vi.advanceTimersByTimeAsync(1500)
     expect(router.currentRoute.value.params.sessionId).toBe('old')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({repo: 'alpha', sessions: [{agent: 'claude', session_id: 'unrelated', live: true}]}), {status: 200})))
+    if (late) dashboard.state.actionEntries[0]!.output = ''
     dashboard.state.actionEntries[0]!.finished = true
     dashboard.state.actionEntries[0]!.status = 0
     await vi.advanceTimersByTimeAsync(1500)
     expect(router.currentRoute.value.params.sessionId).toBe('old')
     // The popup may disappear while its shared action completes.
     wrapper.unmount()
+    if (late) dashboard.state.actionEntries[0]!.output = output
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({repo: 'alpha', sessions: [{agent: 'claude', session_id: sessionId, live: true}]}), {status: 200})))
     await vi.advanceTimersByTimeAsync(1500)
     await flushPromises()

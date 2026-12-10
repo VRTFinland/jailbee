@@ -129,6 +129,7 @@ export function useAgentSessionStart(container: () => string) {
             // Do not mistake a different newly opened session for this restart.
             let missingSince: number | null = null
             let disconnectedSince: number | null = null
+            let resultDeadline: number | null = null
             while (current === generation) {
                 await new Promise(resolve => setTimeout(resolve, SESSION_POLL_MS))
                 if (current !== generation) return
@@ -186,6 +187,10 @@ export function useAgentSessionStart(container: () => string) {
                         return
                     } catch { /* Ordinary command output is not a result record. */ }
                 }
+                // Finish can arrive before the last pipe output. Allow two polls
+                // for the result record before falling back to manual navigation.
+                resultDeadline ??= Date.now() + 2 * SESSION_POLL_MS
+                if (Date.now() < resultDeadline) continue
                 inform("Restart finished; open the container's sessions to continue.")
                 return
             }
