@@ -607,6 +607,7 @@ def test_outbox_sent_only_exposes_https_links(url):
         assert sent["sent"]["uncertain"] is False
         if url.startswith("https://"):
             assert sent["url"] == url
+            assert sent["link_label"] == "Comment on issue #5 ↗"
         else:
             assert "url" not in sent
 

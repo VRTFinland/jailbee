@@ -152,13 +152,14 @@ def test_publish_in_the_box_refreshes_the_sent_list(mocker, tmp_path):
 
     session.outbox_intent("publish", ("alpha-x", "pr/a.json", None, None))
     approve_outbox_plan(session, jobs)
-    _rec("just-sent", content="published a moment ago")  # what the publish recorded
+    _rec("a.json", outbox="review", content="published a moment ago")  # what the publish recorded
     quiet.return_value = tsession.da.CliResult(True, "done", _listing(_container()))
     pending.call_args.args[1](ActionOutcome([RunResult(status=0)], "Published 1 action\n"))
     jobs.poll()  # the post-publication listing arrives asynchronously
 
     state = _state(session)
     assert state.tab == "sent"
+    assert state.published_keys == frozenset({dob.sent_key(state.sent[0])})
     assert any("published a moment ago" in t for t in _texts(state))
 
 

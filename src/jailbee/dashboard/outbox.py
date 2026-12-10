@@ -216,6 +216,7 @@ class OutboxState:
     tab: Literal["outbox", "sent"] = "outbox"
     sent: tuple[SentItem, ...] = ()
     sent_cursor: RowKey | None = None
+    published_keys: frozenset[RowKey] = frozenset()
     sent_repo: bool = False
     tab_touched: bool = False  # the user chose a tab: never switch it for them
 

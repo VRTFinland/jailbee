@@ -393,6 +393,9 @@ def test_gallery_snapshot(
             panel.get_by_role("button", name=f"Open Outbox {state}", exact=True).click()
             overlay = page.get_by_role("dialog")
             expect(overlay).to_be_visible()
+            if state == "sent":
+                expect(overlay.get_by_role("link", name="Review on PR #42 ↗")).to_be_visible()
+                expect(overlay.locator('[data-published="true"]')).to_have_count(1)
             reference = references / f"{stem}-open-outbox-{state}.png"
             expected.add(reference)
             try:

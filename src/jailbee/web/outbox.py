@@ -314,6 +314,8 @@ def _locked_view(
             controller.intent(cast(Intent, message.intent), message.key, message.value)
     state = controller.state
     cursor = dob.active_cursor(state)
+    if state.tab == "sent" and not any(dob.sent_key(item) == cursor for item in state.sent):
+        cursor = dob.sent_key(state.sent[0]) if state.sent else None
     rows = []
     group = runner.group()
     headers = iter(c for c in state.containers if c.error or len(state.containers) > 1)
@@ -427,6 +429,17 @@ def _locked_view(
                 }
                 if record.url and record.url.startswith("https://"):
                     item["url"] = record.url
+                    number = f" #{record.target}" if record.target is not None else ""
+                    if record.outbox == "source":
+                        label = f"PR{number}"
+                    elif record.outbox == "issue" and record.kind == "create":
+                        label = f"Issue{number}"
+                    elif record.outbox == "review":
+                        kind = "Review" if record.kind == "review" else "Comment"
+                        label = f"{kind} on PR{number}"
+                    else:
+                        label = f"Comment on issue{number}"
+                    item["link_label"] = f"{label} ↗"
         rows.append(item)
     started, runner.started = runner.started, []
     child_only_marks = bool(state.marks) and not any(k[2] is None for k in state.marks)
@@ -440,6 +453,7 @@ def _locked_view(
         "container_count": len(state.containers),
         "pending_count": sum(len(c.proposals) for c in state.containers),
         "sent_count": len(state.sent),
+        "published_keys": list(state.published_keys),
         "marked_count": len({(k[0], k[1]) for k in state.marks}),
         "publish_count": sum(
             1

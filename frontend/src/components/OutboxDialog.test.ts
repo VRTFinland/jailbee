@@ -29,6 +29,26 @@ async function openOutbox(child?: 'action' | 'comment') {
     return {views, keys}
 }
 
+it('resets the preview and highlights a published Sent row on a server tab change', async () => {
+    const {views} = await openOutbox()
+    document.body.querySelector<HTMLButtonElement>('.outbox-row-main')!.click()
+    await nextTick()
+    expect(document.body.querySelector('.outbox-content')?.getAttribute('data-preview')).toBe('true')
+    const key: OutboxKey = ['', 'sent', 7, null]
+    views.mockImplementation((_view, _name, receive) => {
+        const row = {key, role: 'sent', depth: 0, text: '', kind: '', title: '', target: '', state: '', markable: false, marked: false, expanded: false, has_children: false, url: 'https://github.com/o/r/pull/42', link_label: 'PR #42 ↗', sent: {timestamp: '2026-12-10T12:00:00Z', publisher: 'user', kind: 'source/pr', target: 'o/r#42', summary: 'Created', withdrawn: null, uncertain: false}}
+        const editor: OutboxView = {repo: 'box', container_count: 1, pending_count: 0, sent_count: 1, published_keys: [key], marked_count: 0, publish_count: 0, busy: null, question: null, rows: [row], cursor: key, preview: [], structured_preview: null, raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true}, tab: 'sent', title: 'Outbox'}
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: editor as never})
+        return () => {}
+    })
+    document.body.querySelector<HTMLButtonElement>('[aria-label="Refresh Outbox"]')!.click()
+    await nextTick()
+    await nextTick()
+    expect(document.body.querySelector('.outbox-content')?.getAttribute('data-preview')).toBe('false')
+    expect(document.body.querySelector('[data-published="true"] a')?.textContent).toBe('PR #42 ↗')
+    expect(document.activeElement?.getAttribute('role')).toBe('tree')
+})
+
 it('keeps background refresh silent and shows progress for manual Refresh', async () => {
     vi.useFakeTimers()
     const {views} = await openOutbox()
