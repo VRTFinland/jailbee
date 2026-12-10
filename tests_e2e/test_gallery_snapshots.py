@@ -311,8 +311,10 @@ def test_gallery_snapshot(
     )
     if selected is None or "title-bar" in selected:
         title_bar = panel.locator('[data-group="title-bar"]')
-        expect(title_bar.locator(".title-bar")).to_be_visible()
-        expect(title_bar.get_by_role("button", name="Container actions")).to_be_disabled()
+        expect(title_bar.locator(".title-bar")).to_have_count(2)
+        expect(
+            title_bar.get_by_role("button", name="Container actions", exact=True)
+        ).to_be_disabled()
     if selected is None or "notification-rows" in selected:
         notification_rows = panel.locator('[data-group="notification-rows"]')
         expect(notification_rows.get_by_text("Build finished", exact=True)).to_be_visible()
@@ -410,9 +412,14 @@ def test_gallery_snapshot(
                 failures.append(str(error))
             overlay.get_by_role("button", name="Close Outbox", exact=True).click()
             expect(overlay).not_to_be_visible()
-    for group_name, trigger_name, slug in (
-        ("title-bar", "Container actions for waiting", "open-title-bar-container-actions"),
-        ("table-headers", "MEM column menu", "open-table-hidden-columns"),
+    for group_name, trigger_name, menu_name, slug in (
+        (
+            "title-bar",
+            "Container actions for waiting",
+            "Actions for waiting",
+            "open-title-bar-container-actions",
+        ),
+        ("table-headers", "MEM column menu", "MEM column menu", "open-table-hidden-columns"),
     ):
         if selected is not None and group_name not in selected:
             continue
@@ -420,9 +427,6 @@ def test_gallery_snapshot(
         trigger = group.get_by_role("button", name=trigger_name, exact=True)
         trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
         trigger.click()
-        menu_name = trigger_name.removeprefix("Container actions for ")
-        if group_name == "title-bar":
-            menu_name = f"Actions for {menu_name}"
         menu = page.get_by_role("menu", name=menu_name, exact=True)
         if group_name == "table-headers":
             menu.get_by_role("menuitem", name="Add column right", exact=True).click()
