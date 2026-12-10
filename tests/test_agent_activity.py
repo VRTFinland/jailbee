@@ -125,7 +125,7 @@ def test_title_read_failure_does_not_hide_activity(
     assert result.last_tool == "Bash  ls"
 
 
-def test_known_title_is_not_read_again_when_transcript_grows(
+def test_known_title_is_refreshed_when_transcript_grows(
     adapter: _Adapter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from types import SimpleNamespace
@@ -149,7 +149,21 @@ def test_known_title_is_not_read_again_when_transcript_grows(
     second = lookup("c", _session(), 1)
     assert first is not None and first.session_title == "Review deployment"
     assert second is not None and second.session_title == "Review deployment"
-    assert calls == [transcript]
+    assert calls == [transcript, transcript]
+
+
+def test_custom_title_appended_after_fallback(adapter: _Adapter, tmp_path: Path) -> None:
+    import json
+
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text(json.dumps({"type": "user", "uuid": "u1", "message": {"role": "user", "content": "Initial prompt"}}) + "\n")
+    lookup = aa.ActivityReader().lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    first = lookup("c", _session(), 1)
+    with transcript.open("a") as stream:
+        stream.write(json.dumps({"type": "custom-title", "customTitle": "Renamed session", "sessionId": "sid-1"}) + "\n")
+    second = lookup("c", _session(), 1)
+    assert first is not None and first.session_title == "Initial prompt"
+    assert second is not None and second.session_title == "Renamed session"
 
 
 def test_known_title_survives_transcript_stat_failure(
