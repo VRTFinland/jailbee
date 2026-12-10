@@ -2547,26 +2547,31 @@ without `-y`.
 
 The web dashboard's container **Outbox (N pending)** and repository **Outbox
 (N)** menus open a maximizable tree/preview dialog, not command output. Mark
-proposals to publish, or proposal/action/comment rows to delete after reviewing
-the dependent scope. Without marks, the cursor row is used. Manifest shows the
-raw staged text. The web tree uses kind chips, monospace targets, a state column
-and checkbox marks; arrows navigate, Right/Left expand or collapse, Space marks
-and Enter opens the Markdown preview. Pending/Sent tabs and the publication
-footer show counts. Space and Enter act on the focused row, and on a caret
-both toggle expansion; the tree announces cursor and expansion changes.
+whole proposals to enable **Publish N**, or proposal/action/comment rows to
+delete after reviewing the dependent scope. Without marks, Delete uses the
+cursor row. Manifest shows the raw staged text. The web tree uses kind chips,
+monospace targets, a state column and checkbox marks; arrows navigate, Right/Left
+expand or collapse, Space marks and Enter opens the Markdown preview.
+Pending/Sent tabs show counts. Space and Enter act on the focused row, and on a
+caret both toggle expansion; the tree announces cursor and expansion changes.
 Marks on actions or comments alone show why publication needs a whole proposal.
 On phones Back preserves the cursor, and Manifest/Preview switches between raw
-and rendered text. **Publish this** publishes the whole previewed proposal,
+and rendered text. **Publish this** selects the whole previewed proposal,
 ignoring other marks; it reads **Publish proposal…** when previewing an action
 or comment, whose Delete still removes only that row and its dependent scope.
-Sent shows time,
-publisher, target and HTTPS links, with † for destroyed/recreated containers
-and ? for uncertain records. E-ink outlines chips and the current row.
-Publication runs in
-the shared action queue with revision pinning and foreign-target consent; its
-question opens over the originating Outbox and includes the plan. Closing the
-dialog leaves publication and its retained results running. Web **Mounts** is a
-switch-based overview with policy reasons; the terminal submenu is unchanged.
+When each marked proposal contains a draftable review comment or reply, the
+Publish menu also offers **Publish as draft review**. GitHub keeps a draft
+review private until you submit it there. The footer checks the plan and asks
+for confirmation in place; Cancel leaves the marks intact.
+
+Publication runs in the shared action queue with revision pinning and
+foreign-target consent. Closing the dialog leaves confirmed publication and
+its retained results running. When publication empties the outbox, the dialog
+opens Sent and highlights the new records until you switch tabs or close it.
+Sent shows time, publisher, target and labelled HTTPS links, with † for
+destroyed/recreated containers and ? for uncertain records. E-ink outlines
+chips and the current row. Web **Mounts** is a switch-based overview with
+policy reasons; the terminal submenu is unchanged.
 
 `jailbee outbox` covers both outboxes of a container — PR review manifests
 and issue manifests — in one place. A proposal is named `pr/<manifest>.json`

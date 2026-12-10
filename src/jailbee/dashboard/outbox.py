@@ -163,6 +163,17 @@ class Question:
 
 
 @dataclass(frozen=True)
+class PublishConfirmation:
+    phase: Literal["planning", "confirm"]
+    count: int
+    breakdown: tuple[tuple[str, int], ...] = ()
+    draft: bool = False
+    draft_fallback: bool = False
+    answer: str = "publish"
+    held_back: int = 0
+
+
+@dataclass(frozen=True)
 class Abilities:
     delete: bool
     publish: bool
@@ -195,6 +206,7 @@ class OutboxState:
     preview: Literal["auto", "on", "off", "full"] = "auto"
     raw: bool = False
     question: Question | None = None
+    publish_confirmation: PublishConfirmation | None = None
     busy: str | None = None
     status: tuple[str, ...] = ()
     abilities: Abilities = Abilities(False, False, False, False, False, False)
@@ -205,6 +217,7 @@ class OutboxState:
     tab: Literal["outbox", "sent"] = "outbox"
     sent: tuple[SentItem, ...] = ()
     sent_cursor: RowKey | None = None
+    published_keys: frozenset[RowKey] = frozenset()
     sent_repo: bool = False
     tab_touched: bool = False  # the user chose a tab: never switch it for them
 

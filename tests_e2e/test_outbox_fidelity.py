@@ -199,7 +199,7 @@ def test_outbox_keyboard_triage_and_counted_publication(
     preview = dialog.get_by_label("Outbox preview")
     expect(preview.locator("strong").filter(has_text="Second review")).to_be_visible()
     expect(preview).to_contain_text("src/app.py:42")
-    dialog.get_by_role("button", name="Publish 1…", exact=True).click()
+    dialog.get_by_role("button", name="Publish 1", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[-1]
     assert "pr/second.json" in request.argv

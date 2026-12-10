@@ -162,11 +162,11 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
                 key=key,
                 value=answer,
             )
-            result = receive(ws, "action_view")
-            assert result["error"] is None
-            return result["editor"]
+            return receive(ws, "action_view")
 
         initial = intent("refresh")
+        assert initial["error"] is None
+        initial = initial["editor"]
         assert (
             initial["repo"],
             initial["container_count"],
@@ -174,7 +174,7 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
             initial["sent_count"],
             initial["marked_count"],
             initial["publish_count"],
-        ) == ("alpha", 1, 1, 0, 0, 1)
+        ) == ("alpha", 1, 1, 0, 0, 0)
         row = initial["rows"][0]
         assert (row["kind"], row["target"], row["state"]) == ("pr", "o/r#42", "pending")
         assert row["title"] == "Review title"
@@ -187,12 +187,21 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         assert "Exact published text" in "\n".join(initial["preview"])
         assert 'data-mermaid=""' in preview["blocks"][0]["html"]
         assert "bodies" not in preview and "comments" not in preview
-        assert intent("toggle", key)["rows"][1]["role"] == "action"
-        question = intent("delete", key)["question"]
+        assert intent("toggle", key)["editor"]["rows"][1]["role"] == "action"
+        question_reply = intent("delete", key)
+        assert question_reply["error"] is None
+        question = question_reply["editor"]["question"]
         assert "pr/a.json (whole)" in question["lines"]
         intent("cancel")
-        # An unmarked proposal uses the same plan/approve/apply path.
-        intent("publish", key)
+        # The web publish intent without marks refuses before starting a plan.
+        rejected = intent("publish", key)
+        assert "Mark proposals to publish" in rejected["error"]
+        assert not factory.only.runs
+        marked = intent("mark", key)["editor"]
+        assert marked["rows"][0]["marked"] is True
+        assert (marked["marked_count"], marked["publish_count"]) == (1, 1)
+        # The marked proposal uses the same plan/approve/apply path.
+        intent("publish")
         plan = factory.only.runs[-1]
         assert plan.argv == [
             "outbox",
@@ -220,9 +229,11 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
             state="done",
             output=_plan(),
         )
-        state = intent("state")
-        assert state["question"]["title"] == "Publish pr/a.json?"
-        intent("answer", answer="draft")
+        state = intent("state")["editor"]
+        assert state["question"] is None
+        assert state["publish_confirmation"]["phase"] == "confirm"
+        assert state["publish_confirmation"]["count"] == 1
+        intent("answer", answer="publish")
         run = factory.only.runs[-1]
         assert run.argv == [
             "outbox",
@@ -232,7 +243,6 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
             "--revision",
             "r1",
             "-y",
-            "--draft",
         ]
         assert run.approved_outbox
         factory.only.entries[run.entry_id] = ActionEntry(
@@ -249,11 +259,8 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
             state="failed",
             output="Proposal changed",
         )
-        state = intent("state")
+        state = intent("state")["editor"]
         assert "Proposal changed" in "\n".join(state["status"])
-        marked = intent("mark", key)
-        assert marked["rows"][0]["marked"] is True
-        assert (marked["marked_count"], marked["publish_count"]) == (1, 1)
         # A second dialog has independent presentation state.
         send(
             ws,
@@ -404,6 +411,7 @@ def test_outbox_marked_publication_asks_once_and_pins_each_apply():
             intent("mark", row["key"])
         state = intent("publish")
         assert state["question"] is None
+        assert state["publish_confirmation"]["phase"] == "planning"
         first = source.runs[-1]
         assert "--dry-run" in first.argv and "-y" not in first.argv
         finish(first, 0, _plan(notes=["First plan detail"]))
@@ -413,8 +421,10 @@ def test_outbox_marked_publication_asks_once_and_pins_each_apply():
         finish(
             second, 0, _plan(proposal="issue/b.json", revision="r2", notes=["Second plan detail"])
         )
-        question = intent("state")["question"]
-        assert question["title"] == "Publish 2 proposals?"
+        state = intent("state")
+        assert state["question"] is None
+        question = state["publish_confirmation"]
+        assert (question["phase"], question["count"]) == ("confirm", 2)
         assert (
             "First plan detail" in question["lines"] and "Second plan detail" in question["lines"]
         )
@@ -580,9 +590,25 @@ def test_outbox_refuses_a_key_removed_since_the_shown_listing():
 
 
 @pytest.mark.parametrize(
-    "url", ["https://github.com/o/r/issues/5", "http://unsafe", "javascript:alert(1)"]
+    ("outbox", "kind", "url", "label"),
+    [
+        ("source", "pr", "https://github.com/o/r/pull/5", "PR #5 ↗"),
+        ("review", "review", "https://github.com/o/r/pull/5", "Review on PR #5 ↗"),
+        ("review", "reply", "https://github.com/o/r/pull/5", "Reply on PR #5 ↗"),
+        ("review", "comment_edit", "https://github.com/o/r/pull/5", "PR #5 comment edit ↗"),
+        ("review", "description", "https://github.com/o/r/pull/5", "PR #5 description ↗"),
+        ("review", "state", "https://github.com/o/r/pull/5", "PR #5 state ↗"),
+        ("review", "unknown", "https://github.com/o/r/pull/5", "PR #5 ↗"),
+        ("issue", "comment", "https://github.com/o/r/issues/5", "Comment on issue #5 ↗"),
+        ("issue", "create", "https://github.com/o/r/issues/5", "Issue #5 ↗"),
+        ("issue", "labels", "https://github.com/o/r/issues/5", "Issue #5 ↗"),
+        ("issue", "project_set", "https://github.com/o/r/issues/5", "Issue #5 ↗"),
+        ("issue", "unknown", "https://github.com/o/r/issues/5", "Issue #5 ↗"),
+        ("issue", "comment", "http://unsafe", None),
+        ("issue", "comment", "javascript:alert(1)", None),
+    ],
 )
-def test_outbox_sent_only_exposes_https_links(url):
+def test_outbox_sent_only_exposes_https_links(outbox, kind, url, label):
     from dataclasses import asdict
 
     from tests.test_dashboard_outbox_sent import _item
@@ -594,7 +620,7 @@ def test_outbox_sent_only_exposes_https_links(url):
     ):
         send(ws, "auth", token="")
         receive(ws, "hello")
-        row = asdict(_item(url=url).row)
+        row = asdict(_item(outbox=outbox, kind=kind, url=url).row)
         row["sent_at"] = row["sent_at"].isoformat()
         factory.only.view_rows["outbox"] = [
             {"listing": {"schema": 1, "containers": []}, "sent": [{"row": row, "gone": None}]}
@@ -605,10 +631,38 @@ def test_outbox_sent_only_exposes_https_links(url):
         assert sent["sent"]["timestamp"] == row["sent_at"]
         assert sent["sent"]["withdrawn"] is None
         assert sent["sent"]["uncertain"] is False
-        if url.startswith("https://"):
+        if label is not None:
             assert sent["url"] == url
+            assert sent["link_label"] == label
         else:
             assert "url" not in sent
+
+
+def test_sent_refresh_moves_cursor_to_first_remaining_record():
+    from jailbee.outbox.sent_view import row_json
+    from tests.test_dashboard_outbox_sent import _item
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        payload = {
+            "listing": {"schema": 1, "containers": []},
+            "sent": [
+                {"row": row_json(_item(id=2).row), "gone": None},
+                {"row": row_json(_item(id=1).row), "gone": None},
+            ],
+        }
+        factory.only.view_rows["outbox"] = [payload]
+        view = _intent(ws)["editor"]
+        assert view["tab"] == "sent"
+        assert view["cursor"] == view["rows"][0]["key"]
+        payload["sent"].pop(0)
+        refreshed = _intent(ws)["editor"]
+        assert refreshed["cursor"] == refreshed["rows"][0]["key"] == ["", "sent", 1, None]
 
 
 def test_sent_withdrawn_uncertain_record_and_unsafe_url():

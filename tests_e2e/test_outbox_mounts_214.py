@@ -2,19 +2,24 @@
 
 import json
 from collections.abc import Callable
+from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteMountRoot, RemoteWebConfig
+from jailbee.outbox.sent import SentRow
 from jailbee.state_service.protocol import ActionEntry
 from tests.web_fakes import snapshot, wait_until
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 
 
-def test_outbox_preview_publish_question_over_dialog_and_retained_result(
-    make_server: Callable[..., E2EServer], page: Page
+@pytest.mark.parametrize("mode", ["marked", "preview", "draft"])
+def test_outbox_publish_confirms_in_footer_and_renders_sent(
+    make_server: Callable[..., E2EServer], page: Page, mode: str
 ) -> None:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     initial = snapshot("alpha-one")
@@ -42,6 +47,7 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
                                 "revision": "r1",
                                 "raw_text": "{}",
                                 "deletable": True,
+                                "draftable": True,
                                 "actions": [
                                     {
                                         "index": 0,
@@ -68,11 +74,28 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
     page.get_by_role("menuitem", name="Outbox (1 pending) · o", exact=True).click()
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
     expect(dialog.get_by_label("Outbox preview")).to_contain_text("Exact review text")
-    dialog.get_by_role("checkbox", name="Mark", exact=False).check()
-    dialog.get_by_role("button", name="Publish 1…", exact=True).click()
+    draft = mode == "draft"
+    if mode != "preview":
+        dialog.get_by_role("checkbox", name="Mark", exact=False).check()
+    if draft:
+        menu = dialog.get_by_role("button", name="More publish options")
+        menu.focus()
+        page.keyboard.press("Enter")
+        choice = page.get_by_role("menuitem", name="Publish as draft review", exact=False)
+        expect(choice).to_contain_text("Only you see it until you submit it on GitHub")
+        page.keyboard.press("End")
+        expect(choice).to_be_focused()
+        page.keyboard.press("Enter")
+    elif mode == "marked":
+        dialog.get_by_role("button", name="Publish 1", exact=True).click()
+    else:
+        expect(dialog.get_by_role("button", name="Publish", exact=True)).to_be_disabled()
+        dialog.get_by_label("Outbox preview").get_by_role("button", name="Publish this").click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[-1]
     assert "--dry-run" in request.argv and "-y" not in request.argv
+    expect(dialog.get_by_text("Checking 1 proposal with GitHub…")).to_be_visible()
+    expect(dialog.get_by_role("button", name="Publish", exact=True)).to_be_disabled()
     source = server.snapshots.only
     source.entries[request.entry_id] = ActionEntry(
         request.entry_id,
@@ -101,24 +124,50 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
                         "index": 0,
                         "kind": "review",
                         "target": "example/repo#42",
-                        "will": "publish Review sync",
-                        "will_draft": "save as a draft review",
+                        "will": "publish",
+                        "will_draft": "draft",
                     }
                 ],
             }
         ),
     )
     server.push(initial)
-    question = page.get_by_role("dialog", name="Publish 1 proposal?", exact=True)
-    expect(question).to_be_visible()
-    expect(question).to_contain_text("example/repo#42")
-    question.get_by_role("button", name="Publish", exact=True).click()
+    title = "Publish 1 review as a draft?" if draft else "Publish 1 proposal to GitHub?"
+    expect(dialog.get_by_text(title, exact=True)).to_be_visible()
+    expect(dialog.get_by_text("— 1 review")).to_be_visible()
+    expect(page.get_by_role("dialog")).to_have_count(1)
+    dialog.get_by_role("button", name="Publish", exact=True).click()
     wait_until(lambda: len(source.runs) == 2)
     apply = source.runs[-1]
-    assert apply.argv[-3:] == ["--revision", "r1", "-y"]
+    assert apply.argv[4:] == ["--revision", "r1", "-y"] + (["--draft"] if draft else [])
     assert apply.approved_outbox
     expect(page.get_by_role("dialog", name="Command question", exact=True)).to_have_count(0)
     assert not source.answers
+    record = asdict(
+        SentRow(
+            id=1,
+            sent_at=datetime(2026, 12, 10, tzinfo=UTC),
+            container_prefix="alpha",
+            container="one",
+            instance="alpha-one",
+            uuid="uuid-alpha-one",
+            publisher="user",
+            state="applied",
+            outbox="review",
+            manifest="review.json",
+            index=0,
+            kind="review",
+            repo="example/repo",
+            target=42,
+            url="https://github.com/example/repo/pull/42#pullrequestreview-123",
+            title=None,
+            content="Exact review text",
+        )
+    )
+    record["sent_at"] = record["sent_at"].isoformat()
+    source.view_rows["outbox"] = [
+        {"listing": {"schema": 1, "containers": []}, "sent": [{"row": record, "gone": None}]}
+    ]
     source.entries[apply.entry_id] = ActionEntry(
         apply.entry_id,
         apply.argv,
@@ -137,6 +186,12 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
     expect(dialog).to_contain_text(
         "Published https://github.com/example/repo/pull/42", timeout=10000
     )
+    row = dialog.locator('[data-published="true"]')
+    expect(dialog.get_by_role("tab", name="Sent (1)")).to_have_attribute("aria-selected", "true")
+    expect(row.get_by_role("link", name="Review on PR #42 ↗")).to_have_attribute(
+        "href", record["url"]
+    )
+    expect(dialog.get_by_role("tree")).to_be_focused()
     dialog.get_by_role("button", name="Close Outbox", exact=True).click()
     page.get_by_role("button", name="Actions for repository alpha", exact=True).click()
     page.get_by_role("menuitem", name="Outbox (1)", exact=True).click()

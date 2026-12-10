@@ -39,8 +39,12 @@ function key(entry: MenuEntry, index: number) {
             <Icon v-if="entry.icon" :name="entry.icon" size="small" /><span class="ui-menu-label">{{ entry.label }}</span><span class="ui-menu-key"><kbd v-if="entry.hotkey" aria-hidden="true">{{ entry.hotkey }}</kbd></span><span class="ui-menu-chevron"><Icon name="forward" size="small" /></span>
         </DropdownMenuItem>
         <DropdownMenuItem v-else as-child class="ui-option ui-state-layer ui-focus-ring" :aria-disabled="entry.disabled || undefined" :data-disabled="entry.disabled || undefined" :title="entry.hint" @keydown="entry.disabled && ['Enter', ' '].includes($event.key) && showUnavailable(entry.hint)" @pointerup="entry.disabled && $event.pointerType === 'touch' && showUnavailable(entry.hint)" :data-hotkey="entry.hotkey" :data-variant="entry.variant" @select="entry.disabled ? $event.preventDefault() : emit('select', entry.value)">
-            <div :aria-describedby="entry.disabled && entry.hint ? `${id}-item-${index}` : undefined" :aria-disabled="entry.disabled || undefined" :data-disabled="entry.disabled ? '' : undefined"><Icon v-if="entry.icon" :name="entry.icon" size="small" /><span class="ui-menu-label">{{ entry.label }}</span><span class="ui-menu-key"><kbd v-if="entry.hotkey" aria-hidden="true">{{ entry.hotkey }}</kbd></span><span class="ui-menu-chevron" /><span v-if="entry.disabled && entry.hint" :id="`${id}-item-${index}`" hidden>{{ entry.hint }}</span></div>
+            <div :aria-label="entry.description ? entry.label : undefined" :aria-describedby="entry.description ? `${id}-description-${index}` : entry.disabled && entry.hint ? `${id}-item-${index}` : undefined" :aria-disabled="entry.disabled || undefined" :data-disabled="entry.disabled ? '' : undefined"><Icon v-if="entry.icon" :name="entry.icon" size="small" /><span class="ui-menu-label">{{ entry.label }}<small v-if="entry.description" :id="`${id}-description-${index}`" class="ui-menu-description">{{ entry.description }}</small></span><span class="ui-menu-key"><kbd v-if="entry.hotkey" aria-hidden="true">{{ entry.hotkey }}</kbd></span><span class="ui-menu-chevron" /><span v-if="entry.disabled && entry.hint" :id="`${id}-item-${index}`" hidden>{{ entry.hint }}</span></div>
         </DropdownMenuItem>
     </template>
 </template>
 
+
+<style scoped>
+.ui-menu-description { display: block; color: var(--md-on-surface-variant); font-size: var(--md-type-body-small-size); white-space: normal; }
+</style>

@@ -94,6 +94,9 @@ class _Plan:
     lines: tuple[str, ...]
     foreign: bool
     draftable: bool
+    kinds: tuple[str, ...]
+    draft_kinds: tuple[str, ...]
+    held_back: int
 
 
 class OutboxRunner(Protocol):
@@ -340,7 +343,25 @@ def _plan_lines(result: JobResult, pid: str, revision: str) -> _Plan | tuple[str
         marker in line.casefold() for line in warnings for marker in _FOREIGN_MARKERS
     ):
         lines.append(_FOREIGN_FALLBACK)
-    return _Plan(tuple(lines), plan["foreign"] is True, plan.get("draftable") is True)
+    labels = {"review": "review", "reply": "reply", "create": "new issue", "comment": "comment"}
+    kinds = tuple(
+        labels.get(_safe(action.get("kind")), "update")
+        for action in plan["actions"]
+        if action.get("will") == "publish"
+    )
+    draft_kinds = tuple(
+        labels.get(_safe(action.get("kind")), "update")
+        for action in plan["actions"]
+        if action.get("will_draft") in ("draft", "publish")
+    )
+    return _Plan(
+        tuple(lines),
+        plan["foreign"] is True,
+        plan.get("draftable") is True,
+        kinds,
+        draft_kinds,
+        sum(action.get("will_draft") == "held_back" for action in plan["actions"]),
+    )
 
 
 def _well_formed(plan: dict[str, object], revision: str) -> bool:
@@ -382,9 +403,11 @@ class OutboxController:
         sent_loader: Callable[[], tuple[dob.SentItem, ...]] | None = None,
         sent_only: bool = False,
         run_publish: Callable[[Sequence[str], Callable[[JobResult], None]], None] | None = None,
+        inline_publish: bool = False,
     ) -> None:
         self.runner = runner
         self.run_publish = run_publish
+        self.inline_publish = inline_publish
         self.container = container
         self.standalone = standalone
         self.on_change = on_change
@@ -529,6 +552,7 @@ class OutboxController:
         return replace(
             sent_state,
             tab=tab,
+            published_keys=frozenset(),
             containers=containers,
             expanded=frozenset(k for k in self.state.expanded if k in keys),
             marks=frozenset(marks),
@@ -559,7 +583,18 @@ class OutboxController:
             return replace(self.state, status=(*status, fetched)), False
         return self._listed(fetched, cursor=cursor, status=status), True
 
-    def _after_mutation(self, status: tuple[str, ...], *, prioritize: bool = False) -> None:
+    def _sent_keys(self) -> frozenset[dob.RowKey]:
+        return frozenset(dob.sent_key(item) for item in self.state.sent)
+
+    def _after_mutation(
+        self,
+        status: tuple[str, ...],
+        *,
+        prioritize: bool = False,
+        published: frozenset[tuple[str, str, str]] = frozenset(),
+        sent_before: frozenset[dob.RowKey] | None = None,
+    ) -> None:
+        before = self._sent_keys() if sent_before is None else sent_before
         self.mutation_running = True
         self.state = replace(self.state, busy=self.state.busy or "refreshing the outbox…")
 
@@ -570,7 +605,24 @@ class OutboxController:
                 lines = (fetched, *status) if prioritize and status else (*status, fetched)
                 self._set(replace(self.state, status=lines))
             else:
-                self._set(self._listed(fetched, cursor=None, status=status))
+                state = self._listed(fetched, cursor=None, status=status)
+                if published:
+                    keys = frozenset(
+                        dob.sent_key(item)
+                        for item in state.sent
+                        if dob.sent_key(item) not in before
+                        and item.row.state == "applied"
+                        and item.gone is None
+                        and (item.row.instance, item.row.outbox, item.row.manifest) in published
+                    )
+                    state = replace(state, published_keys=keys)
+                    if (
+                        self.inline_publish
+                        and keys
+                        and not any(c.proposals for c in state.containers)
+                    ):
+                        state = replace(state, tab="sent")
+                self._set(state)
             self.runner.changed()
 
         self._quiet_later(self._ls_argv(), done)
@@ -631,7 +683,7 @@ class OutboxController:
         The flows' own re-lists between steps do not come through here.
         """
         if self.state.question is not None or self._batch_token is not None:
-            self.state = replace(self.state, question=None)
+            self.state = replace(self.state, question=None, publish_confirmation=None)
             self._pending_delete = None
             self._pending_publish = None
             self._pending_creations = ()
@@ -719,6 +771,8 @@ class OutboxController:
             self._set(self.state)
 
     def intent(self, name: Intent, key: dob.RowKey | None, value: str | None = None) -> None:
+        if self.state.publish_confirmation is not None and name not in ("answer", "cancel"):
+            return
         if self.state.tab == "sent":
             self._sent_intent(name, key, value)
             return
@@ -756,6 +810,9 @@ class OutboxController:
             or (name == "scope" and self.state.busy != _LOADING)
         ):
             self._status(f"busy: {self.state.busy}")
+            return
+        if name == "publish" and self.inline_publish and value == "draft":
+            self._publish_marked(draft=True)
             return
         handler = {
             "expand": self._expand,
@@ -1200,6 +1257,9 @@ class OutboxController:
             self._status("Nothing to publish here.")
             return
         container, proposal = found
+        if self.inline_publish:
+            self._publish_targets([(container, proposal)])
+            return
         pid = _safe(proposal.id)
         if proposal.creatable:
             self._create_pr(container.name, proposal, key)
@@ -1295,7 +1355,11 @@ class OutboxController:
             if self._publish_token is token:
                 self._publish_token = None
             self.state = replace(self.state, busy=None)
-            self._after_mutation(_publication_result(result))
+            family, _, manifest = pid.partition("/")
+            outbox = {"pr": "review", "issue": "issue", "source": "source"}.get(family, family)
+            self._after_mutation(
+                _publication_result(result), published=frozenset({(name, outbox, manifest)})
+            )
 
         self._start(
             current_busy,
@@ -1308,7 +1372,7 @@ class OutboxController:
 
     # -- publish the marked proposals ---------------------------------------
 
-    def _publish_marked(self) -> None:
+    def _publish_marked(self, *, draft: bool = False) -> None:
         """Plan every marked proposal one at a time, then ask once about them all."""
         targets = [
             (container, proposal)
@@ -1319,7 +1383,17 @@ class OutboxController:
         if not targets:
             self._status(_MARK_PROPOSAL)
             return
+        self._publish_targets(targets, draft=draft)
+
+    def _publish_targets(
+        self, targets: list[tuple[dob.ContainerListing, dob.ProposalItem]], *, draft: bool = False
+    ) -> None:
         abilities = self.state.abilities
+        if draft and (
+            not abilities.publish or any(p.creatable or not p.draftable for _, p in targets)
+        ):
+            self._status("The selected proposals cannot be published as drafts.")
+            return
         if not (abilities.publish or abilities.publish_hand_off or abilities.create_pr):
             self._status("publishing is not available here")
             return
@@ -1345,7 +1419,7 @@ class OutboxController:
             self._status(*(line.removeprefix("⚠ ") for line in skipped))
             return
         if abilities.publish or not chosen:
-            self._plan_batch(tuple(chosen), skipped, tuple(creations))
+            self._plan_batch(tuple(chosen), skipped, tuple(creations), draft=draft)
         else:
             self._hand_off_batch(tuple(chosen), skipped, tuple(creations))
 
@@ -1521,9 +1595,18 @@ class OutboxController:
         targets: tuple[_BatchTarget, ...],
         excluded: list[str],
         creations: tuple[_Creation, ...] = (),
+        *,
+        draft: bool = False,
     ) -> None:
+        if self.inline_publish:
+            self.state = replace(
+                self.state,
+                publish_confirmation=dob.PublishConfirmation(
+                    "planning", len(targets) + len(creations), draft=draft
+                ),
+            )
         if not targets:
-            self._ask_batch([], excluded, creations)
+            self._ask_batch([], excluded, creations, draft=draft)
             return
         token = object()
         self._batch_token = token
@@ -1547,7 +1630,7 @@ class OutboxController:
                     plan(i + 1)
                 else:
                     self._batch_token = None
-                    self._ask_batch(planned, excluded, creations)
+                    self._ask_batch(planned, excluded, creations, draft=draft)
 
             error = self._start(
                 f"planning {i + 1}/{total}…",
@@ -1563,7 +1646,7 @@ class OutboxController:
                     plan(i + 1)
                 else:
                     self._batch_token = None
-                    self._ask_batch(planned, excluded, creations)
+                    self._ask_batch(planned, excluded, creations, draft=draft)
 
         plan(0)
 
@@ -1572,8 +1655,11 @@ class OutboxController:
         planned: list[tuple[_BatchTarget, _Plan]],
         excluded: list[str],
         creations: tuple[_Creation, ...] = (),
+        *,
+        draft: bool = False,
     ) -> None:
         if not planned and not creations:
+            self.state = replace(self.state, publish_confirmation=None)
             self._status(*(line.removeprefix("⚠ ") for line in excluded))
             return
         many = len(self.state.containers) > 1
@@ -1586,8 +1672,11 @@ class OutboxController:
             lines.append(f"{_safe(name)}: {pid}" if many else pid)
             lines.extend(_creation_lines(name, proposal, dashboard=self.run_publish is not None))
         lines.extend(excluded)
-        choices: list[tuple[str, str]] = [("Publish", "publish")]
-        if planned and all(plan.draftable for _, plan in planned):
+        draft_allowed = bool(planned) and not creations and all(p.draftable for _, p in planned)
+        draft_now = draft and draft_allowed
+        answer = "draft" if draft_now else "publish"
+        choices: list[tuple[str, str]] = [("Publish", answer)]
+        if not self.inline_publish and planned and all(plan.draftable for _, plan in planned):
             label, value = _DRAFT_CHOICE
             # A draft review is a manifest's: the PR creations publish as they always do.
             choices.append((f"{label} (PR creations as usual)" if creations else label, value))
@@ -1595,9 +1684,32 @@ class OutboxController:
         self._pending_publish = tuple(target for target, _ in planned)
         self._pending_creations = creations
         count = len(planned) + len(creations)
+        confirmation = None
+        if self.inline_publish:
+            kinds = [
+                kind
+                for _, plan in planned
+                for kind in (plan.draft_kinds if draft_now else plan.kinds)
+            ]
+            kinds.extend("new PR" for _ in creations)
+            breakdown = tuple(
+                (kind, kinds.count(kind))
+                for kind in ("review", "new issue", "new PR", "comment", "reply", "update")
+                if kind in kinds
+            )
+            confirmation = dob.PublishConfirmation(
+                "confirm",
+                count,
+                breakdown,
+                draft_now,
+                draft and not draft_now,
+                answer,
+                held_back=sum(plan.held_back for _, plan in planned) if draft_now else 0,
+            )
         self._set(
             replace(
                 self.state,
+                publish_confirmation=confirmation,
                 question=dob.Question(
                     "publish-batch",
                     f"Publish {count} proposal{'s' if count > 1 else ''}?",
@@ -1610,12 +1722,15 @@ class OutboxController:
         )
 
     def _run_publish_batch(self, value: str) -> None:
+        self.state = replace(self.state, publish_confirmation=None)
         targets, self._pending_publish = self._pending_publish or (), None
         creations, self._pending_creations = self._pending_creations, ()
         if not targets and not creations:
             self._set(replace(self.state, question=None, status=("Nothing published.",)))
             return
         results: list[str] = []
+        sent_before = self._sent_keys()
+        started: set[tuple[str, str, str]] = set()
         self.mutation_running = True
 
         def finish() -> None:
@@ -1624,7 +1739,12 @@ class OutboxController:
 
             def created_done(created: tuple[_Creation, ...], lines: tuple[str, ...]) -> None:
                 self.state = replace(self.state, marks=marks - self._creation_keys(created))
-                self._after_mutation((*results, *lines))
+                published = frozenset(started) | frozenset(
+                    (name, "source", proposal.id.partition("/")[2]) for name, proposal in created
+                )
+                self._after_mutation(
+                    (*results, *lines), published=published, sent_before=sent_before
+                )
 
             self._run_creations(creations, created_done)
 
@@ -1660,6 +1780,8 @@ class OutboxController:
 
             def done(result: JobResult) -> None:
                 self.state = replace(self.state, busy=None)
+                family, _, manifest = pid.partition("/")
+                started.add((name, "review" if family == "pr" else family, manifest))
                 summary = _publication_result(result)
                 results.extend(f"{_safe(pid)}: {line}" for line in summary)
                 advance()
@@ -1689,7 +1811,12 @@ class OutboxController:
 
         def done(handed: bool, ok: bool, lines: tuple[str, ...]) -> None:
             if handed:
-                self._after_mutation(lines, prioritize=True)
+                published = (
+                    frozenset({(name, "source", listed.id.partition("/")[2])})
+                    if ok
+                    else frozenset()
+                )
+                self._after_mutation(lines, prioritize=True, published=published)
             else:
                 self._set(replace(self.state, busy=None, status=lines))
 
@@ -1864,4 +1991,11 @@ class OutboxController:
             "delete": "Nothing deleted.",
             "clear": "Nothing cleared.",
         }.get(question.purpose if question else "")
-        self._set(replace(self.state, question=None, status=(message,) if message else ()))
+        self._set(
+            replace(
+                self.state,
+                question=None,
+                publish_confirmation=None,
+                status=(message,) if message else (),
+            )
+        )

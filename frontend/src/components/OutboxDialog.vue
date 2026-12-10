@@ -10,6 +10,9 @@ import OutboxKindChip from './ui/OutboxKindChip.vue'
 import StatusChip from './ui/StatusChip.vue'
 import TabStrip from './ui/TabStrip.vue'
 import Skeleton from './ui/Skeleton.vue'
+import Spinner from './ui/Spinner.vue'
+import Menu from './ui/Menu.vue'
+import type {MenuItem} from './ui/menuTree'
 const props = defineProps<{name: string; sample?: OutboxView; samplePreview?: boolean}>()
 const open = defineModel<boolean>('open', {default: false})
 const dashboard = useDashboard()
@@ -19,13 +22,53 @@ const preview = ref(false)
 const size = ref<'normal' | 'maximized' | 'minimized'>('normal')
 const tree = ref<HTMLElement>()
 const navigationCursor = ref<OutboxKey | null>(null)
+const highlighted = ref<OutboxKey[]>([])
 const treeId = useId()
+const footer = ref<HTMLElement>()
+const confirmation = computed(() => view.value?.publish_confirmation)
+const publishModes: MenuItem[] = [
+    {value: 'publish', label: 'Publish', icon: 'upload'},
+    {value: 'draft', label: 'Publish as draft review', icon: 'edit', description: 'Only you see it until you submit it on GitHub'},
+]
+const draftableSelection = computed(() => {
+    const marked = view.value?.rows.filter(row => row.role === 'proposal' && row.marked) ?? []
+    return !!view.value?.abilities.publish && marked.length > 0 && marked.length === view.value.publish_count && marked.every(row => row.draftable)
+})
+const proposalCount = computed(() => {
+    const count = confirmation.value?.count ?? 0
+    return `${count} ${count === 1 ? 'proposal' : 'proposals'}`
+})
+const draftTitle = computed(() => {
+    const plan = confirmation.value
+    if (plan?.count === 1 && plan.breakdown.some(([kind, count]) => kind === 'review' && count === 1)) return 'Publish 1 review as a draft?'
+    return `Publish ${proposalCount.value} in draft review mode?`
+})
+const breakdown = computed(() => confirmation.value?.breakdown.map(([kind, count]) => {
+    const label = count === 1 ? kind : kind === 'reply' ? 'replies' : `${kind}s`
+    return `${count} ${label}`
+}).join(', '))
+watch(() => !!confirmation.value, async (visible, wasVisible) => {
+    await nextTick()
+    if (!open.value) return
+    if (visible) footer.value?.querySelector<HTMLButtonElement>('[data-publish-cancel]')?.focus()
+    else if (wasVisible && document.activeElement === document.body) tree.value?.focus()
+})
 const activeKey = computed(() => navigationCursor.value ?? view.value?.cursor)
 const activeRowId = computed(() => {
     const index = view.value?.rows.findIndex(row => sameKey(row.key, activeKey.value)) ?? -1
     return index >= 0 ? `${treeId}-row-${index}` : undefined
 })
 const current = computed(() => view.value?.rows.find(row => sameKey(row.key, view.value?.cursor)))
+const canPublishPreview = computed(() => !!view.value?.cursor && ['proposal', 'action', 'comment'].includes(current.value?.role ?? '') && !!(view.value.abilities.publish || view.value.abilities.create_pr))
+const previewPublishLabel = computed(() => current.value?.role === 'proposal' ? 'Publish this' : 'Publish proposal…')
+const orderedQuestionChoices = computed(() => {
+    const choices = view.value?.question?.choices ?? []
+    const cancel = choices.filter(([, value]) => value === 'cancel' || value === 'no')
+    const actions = choices.filter(([, value]) => value !== 'cancel' && value !== 'no')
+    const primary = actions.find(([, value]) => value === 'yes' || value === 'publish') ?? actions.at(-1)
+    return [...cancel, ...actions.filter(choice => choice !== primary), ...(primary ? [primary] : [])]
+        .map(choice => [...choice, choice === primary] as const)
+})
 const tabs = computed(() => [
     {value: 'outbox', label: 'Pending', count: view.value?.pending_count ?? 0},
     {value: 'sent', label: 'Sent', count: view.value?.sent_count ?? 0},
@@ -67,7 +110,14 @@ function intent(intent = 'state', key: OutboxKey | null = null, value?: string, 
             backgroundError = pendingBackground && !!reply.error
         }
         if (!reply.error) {
+            const previousTab = view.value?.tab
             view.value = reply.editor as unknown as OutboxView
+            if (previousTab && previousTab !== view.value.tab) {
+                preview.value = false
+                highlighted.value = intent !== 'tab' && previousTab === 'outbox' && view.value.tab === 'sent' ? (view.value.published_keys ?? []) : []
+                navigationCursor.value = view.value.cursor
+                void nextTick(() => tree.value?.focus())
+            }
             if (!queued.length) navigationCursor.value = view.value.cursor
         } else if (!queued.length) navigationCursor.value = view.value?.cursor ?? null
         const next = queued.shift()
@@ -77,7 +127,7 @@ function intent(intent = 'state', key: OutboxKey | null = null, value?: string, 
 function dispatchQueued(next: {intent: string; key: OutboxKey | null; value?: string}) { intent(next.intent, next.key, next.value) }
 function show(key: OutboxKey) { preview.value = true; intent('preview', key, 'on') }
 async function back() { preview.value = false; await nextTick(); tree.value?.focus() }
-function changeTab(tab: string) { if (view.value?.tab !== tab) { preview.value = false; intent('tab') } }
+function changeTab(tab: string) { if (view.value?.tab !== tab) { preview.value = false; highlighted.value = []; intent('tab') } }
 function treeKey(event: KeyboardEvent) {
     if (!view.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     const target = event.target as HTMLElement
@@ -109,7 +159,7 @@ function treeKey(event: KeyboardEvent) {
     if (event.key.startsWith('Arrow')) tree.value?.focus()
 }
 function closeSession() {
-    cancel(); pending = false; pendingBackground = false; backgroundError = false; refreshing.value = false; queued.length = 0; navigationCursor.value = null
+    cancel(); pending = false; pendingBackground = false; backgroundError = false; refreshing.value = false; queued.length = 0; navigationCursor.value = null; highlighted.value = []
     if (id && !props.sample) dashboard?.actionView('outbox', props.name, () => {}, {dialog_id: id, intent: 'close'})
     id = ''
 }
@@ -125,6 +175,7 @@ watch(open, value => {
     if (value) {
         error.value = null
         id = crypto.randomUUID(); view.value = props.sample ?? null; preview.value = props.samplePreview ?? false
+        highlighted.value = props.sample?.published_keys ?? []
         if (props.sample) return
         intent('refresh')
         let ticks = 0
@@ -147,18 +198,18 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
         <template v-else>
             <TabStrip class="outbox-tabs" :class="{'outbox-preview-tabs': preview}" :model-value="view.tab" label="Outbox tabs" :tabs="tabs" @update:model-value="changeTab" />
             <p v-if="preview" class="outbox-phone-preview-label">Preview</p>
-            <p v-if="view.busy" role="status">{{ view.busy }}</p>
+            <p v-if="view.busy && !confirmation" role="status">{{ view.busy }}</p>
             <div class="outbox-content" :data-preview="preview">
                 <section ref="tree" class="outbox-tree ui-focus-ring" role="tree" aria-label="Outbox tree" :aria-activedescendant="activeRowId" tabindex="0" @keydown="treeKey">
                     <p v-if="!view.rows.length" class="outbox-empty">{{ view.tab === 'sent' ? 'No sent records yet.' : 'Nothing pending in this Outbox.' }}</p>
                     <ul role="none">
-                        <li v-for="(row, index) in view.rows" :id="`${treeId}-row-${index}`" :key="row.key ? JSON.stringify(row.key) : `${row.role}-${index}`" class="outbox-row" :role="row.key ? 'treeitem' : 'none'" :aria-level="row.key ? row.depth + 1 : undefined" :aria-selected="row.key ? sameKey(row.key, activeKey) : undefined" :aria-expanded="row.has_children ? row.expanded : undefined" :data-role="row.role" :data-depth="row.depth" :data-current="sameKey(row.key, activeKey)">
+                        <li v-for="(row, index) in view.rows" :id="`${treeId}-row-${index}`" :key="row.key ? JSON.stringify(row.key) : `${row.role}-${index}`" class="outbox-row" :role="row.key ? 'treeitem' : 'none'" :aria-level="row.key ? row.depth + 1 : undefined" :aria-selected="row.key ? sameKey(row.key, activeKey) : undefined" :aria-expanded="row.has_children ? row.expanded : undefined" :data-role="row.role" :data-depth="row.depth" :data-current="sameKey(row.key, activeKey)" :data-published="highlighted.some(key => sameKey(key, row.key))">
                             <template v-if="row.sent">
                                 <button v-if="row.key" class="outbox-row-main outbox-sent ui-focus-ring" @click="show(row.key)">
                                     <span class="outbox-line"><span v-if="row.sent.withdrawn" :title="row.sent.withdrawn" aria-label="Container destroyed or recreated">† </span><span v-if="row.sent.uncertain" aria-label="Uncertain">? </span><time :datetime="row.sent.timestamp">{{ row.sent.timestamp.slice(5, 16).replace('T', ' ') }}</time> · {{ row.sent.publisher }} · {{ row.sent.kind }} · <span class="outbox-target">{{ row.sent.target }}</span></span>
                                     <span class="outbox-line outbox-secondary">{{ row.sent.summary }}</span>
                                 </button>
-                                <a v-if="row.url" class="outbox-published ui-focus-ring" :href="row.url" target="_blank" rel="noopener noreferrer" aria-label="Open published URL">↗</a>
+                                <a v-if="row.url" class="outbox-published ui-focus-ring" :href="row.url" target="_blank" rel="noopener noreferrer" >{{ row.link_label || 'Open published link ↗' }}</a>
                             </template>
                             <template v-else-if="row.role === 'header'"><span class="outbox-group">{{ row.title }}</span><StatusChip v-if="row.state" status="unknown" plain>{{ row.state }}</StatusChip></template>
                             <template v-else>
@@ -174,6 +225,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                     </ul>
                 </section>
                 <section class="outbox-preview" aria-label="Outbox preview">
+                    <Button v-if="canPublishPreview && !confirmation" class="outbox-desktop-publish" variant="tonal" :disabled="!!view.busy" @click="intent('publish-this', view.cursor)">{{ previewPublishLabel }}</Button>
                     <template v-if="view.structured_preview && !view.raw">
                         <h3>{{ view.structured_preview.title }}</h3>
                         <p class="outbox-meta">{{ view.structured_preview.kind.toUpperCase() }} · <span class="outbox-target">{{ view.structured_preview.target }}</span> · {{ view.structured_preview.state }}</p>
@@ -192,19 +244,43 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
             <p v-for="line in view.status" :key="line" role="status">{{ line }}</p>
         </template>
         <template #actions>
-            <div v-if="view?.tab === 'outbox'" class="outbox-footer" :data-preview="preview">
+            <div v-if="view?.tab === 'outbox'" ref="footer" class="outbox-footer" :data-preview="preview">
+                <template v-if="confirmation">
+                    <div class="outbox-confirmation" role="status" aria-atomic="true">
+                        <Spinner v-if="confirmation.phase === 'planning'" />
+                        <span v-if="confirmation.phase === 'planning'">Checking {{ proposalCount }} with GitHub…</span>
+                        <span v-else><strong v-if="confirmation.draft">{{ draftTitle }}</strong>
+                            <strong v-else>Publish {{ proposalCount }} to GitHub?</strong><template v-if="breakdown"> — {{ breakdown }}</template>
+                            <template v-if="confirmation.held_back"> · {{ confirmation.held_back }} {{ confirmation.held_back === 1 ? 'action stays' : 'actions stay' }} in the outbox.</template>
+                            <template v-if="confirmation.draft_fallback"> · Draft review unavailable; this will publish normally.</template></span>
+                    </div>
+                    <Button data-publish-cancel variant="text" @click="intent('cancel')">Cancel</Button>
+                    <Button variant="primary" :disabled="confirmation.phase !== 'confirm'" @click="intent('answer', null, confirmation.answer ?? 'publish')">Publish</Button>
+                    <details v-if="confirmation.lines.length" class="outbox-plan" :open="confirmation.lines.some(line => line.startsWith('⚠'))">
+                        <summary>Publication plan</summary>
+                        <div class="outbox-question"><p v-for="(line, index) in confirmation.lines" :key="index">{{ line }}</p></div>
+                    </details>
+                </template>
+                <template v-else>
                 <Button v-if="view.abilities.delete" class="outbox-list-delete" variant="danger" :disabled="!!view.busy" @click="intent('delete')">Delete</Button>
                 <Button v-if="view.abilities.delete && preview" class="outbox-phone-delete" variant="danger" :disabled="!!view.busy || !view.cursor" @click="intent('delete-this', view.cursor)">Delete</Button>
                 <Button class="outbox-manifest" variant="text" @click="intent('raw')">{{ view.raw ? 'Preview' : 'Manifest' }}</Button>
-                <span class="outbox-marked">{{ view.marked_count }} marked</span>
-                <Button v-if="view.abilities.publish || view.abilities.create_pr" class="outbox-list-publish" variant="primary" :disabled="!!view.busy || !view.publish_count" @click="intent('publish')">Publish {{ view.publish_count }}…</Button>
-                <Button v-if="preview && (view.abilities.publish || view.abilities.create_pr)" class="outbox-phone-publish" variant="primary" :disabled="!!view.busy || !view.cursor" @click="intent('publish-this', view.cursor)">{{ current?.role === 'action' || current?.role === 'comment' ? 'Publish proposal…' : 'Publish this' }}</Button>
+                <span v-if="view.publish_count || !view.abilities.publish && !view.abilities.create_pr" class="outbox-marked">{{ view.marked_count }} marked</span>
+                <span v-if="(view.abilities.publish || view.abilities.create_pr) && !view.publish_count" class="outbox-publish-hint">Mark proposals to publish</span>
+                <div v-if="view.abilities.publish || view.abilities.create_pr" class="outbox-list-publish">
+                    <Button variant="primary" :split="draftableSelection ? 'start' : undefined" :disabled="!!view.busy || !view.publish_count" @click="intent('publish')">{{ view.publish_count ? `Publish ${view.publish_count}` : 'Publish' }}</Button>
+                    <Menu v-if="draftableSelection" label="Publish options" :items="publishModes" @select="mode => intent('publish', null, mode)">
+                        <template #trigger><Button variant="primary" split="end" narrow :disabled="!!view.busy" aria-label="More publish options" icon="expand" /></template>
+                    </Menu>
+                </div>
+                <Button v-if="preview && canPublishPreview" class="outbox-phone-publish" variant="primary" :disabled="!!view.busy || !view.cursor" @click="intent('publish-this', view.cursor)">{{ previewPublishLabel }}</Button>
+                </template>
             </div>
         </template>
     </Dialog>
     <Dialog :open="!!view?.question && open" :title="view?.question?.title ?? 'Outbox question'" @update:open="!$event && intent('cancel')">
         <div class="outbox-question"><p v-for="(line, index) in view?.question?.lines" :key="index">{{ line }}</p></div>
-        <template #actions><Button v-for="[label, value] in view?.question?.choices" :key="value" :variant="value === 'cancel' || value === 'no' ? 'text' : 'primary'" @click="intent('answer', null, value)">{{ label }}</Button></template>
+        <template #actions><Button v-for="[label, value, primary] in orderedQuestionChoices" :key="value" :variant="primary ? 'primary' : 'text'" @click="intent('answer', null, value)">{{ label }}</Button></template>
     </Dialog>
 </template>
 <style scoped>
@@ -227,6 +303,9 @@ ul { list-style: none; padding: 0; margin: 0; }
 .outbox-check input { accent-color: var(--md-primary); cursor: pointer; }
 .outbox-row-main { min-width: 0; min-height: var(--md-target-min); text-align: left; padding: 0; }
 .outbox-sent { grid-column: 1 / 4; }
+.outbox-row[data-published="true"] { border-left: var(--md-space-4) solid var(--md-primary); }
+.outbox-row[data-published="true"] .outbox-published { border: 1px solid var(--md-primary); border-radius: var(--md-shape-small); }
+.outbox-published { color: var(--md-primary); padding: 0 var(--md-space-8); text-decoration: none; }
 .outbox-line { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .outbox-target, time { font-family: var(--md-font-mono); }
 .outbox-secondary, .outbox-meta { color: var(--md-on-surface-variant); font-size: var(--md-type-body-small-size); }
@@ -239,6 +318,12 @@ ul { list-style: none; padding: 0; margin: 0; }
 .outbox-markdown :deep(pre) { overflow: auto; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font-mono); font-size: var(--font-size-code, var(--md-type-body-medium-size)); }
 .outbox-footer { display: flex; align-items: center; flex-wrap: wrap; gap: var(--md-space-8); width: 100%; }
+.outbox-confirmation { display: flex; align-items: center; gap: var(--md-space-8); flex: 1 1 auto; }
+.outbox-plan { flex-basis: 100%; }
+.outbox-plan .outbox-question { max-height: min(var(--md-layout-answer-max), 20dvh); }
+.outbox-list-publish { display: inline-flex; }
+.outbox-desktop-publish { float: inline-end; margin-inline-start: var(--md-space-8); }
+.outbox-publish-hint { color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
 .outbox-marked { margin-left: auto; color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
 .outbox-back, .outbox-phone-delete, .outbox-phone-publish, .outbox-phone-title, .outbox-phone-preview-label, .outbox-phone-chevron, .outbox-phone-state { display: none; }
 .outbox-question { max-height: var(--md-layout-answer-max); overflow: auto; }
@@ -246,12 +331,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
 [data-theme="eink"] .outbox-row[data-current="true"], [data-profile="eink"] .outbox-row[data-current="true"] { background: var(--md-surface); outline: 2px solid var(--md-on-surface); outline-offset: -2px; }
 [data-theme="eink"] .outbox-check input, [data-profile="eink"] .outbox-check input { accent-color: var(--md-on-surface); }
 @media (max-width: 699px) {
+    .outbox-confirmation { flex-basis: 100%; }
+    .outbox-confirmation + button { margin-left: auto; }
     .outbox-content { grid-template-columns: minmax(0, 1fr); }
     .outbox-tree { border-right: 0; }
     .outbox-back, .outbox-phone-title, .outbox-phone-preview-label { display: block; }
     .outbox-phone-title { font-size: var(--md-type-title-small-size); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .outbox-phone-state { display: inline; }
-    .outbox-marked, .outbox-manifest { display: none; }
+    .outbox-marked, .outbox-manifest, .outbox-desktop-publish { display: none; }
     .outbox-list-publish { margin-left: auto; }
     .outbox-back { display: inline-flex; }
     .outbox-phone-chevron { display: block; grid-column: 4; grid-row: 1; }
@@ -260,7 +347,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
     .outbox-footer[data-preview="true"] .outbox-list-delete { display: none; }
     .outbox-footer[data-preview="true"] .outbox-phone-publish { display: inline-flex; margin-left: auto; }
     .outbox-footer[data-preview="true"] .outbox-manifest { display: inline-flex; }
-    .outbox-footer[data-preview="true"] .outbox-list-publish, .outbox-footer[data-preview="true"] .outbox-marked { display: none; }
+    .outbox-footer[data-preview="true"] .outbox-list-publish, .outbox-footer[data-preview="true"] .outbox-marked, .outbox-footer[data-preview="true"] .outbox-publish-hint { display: none; }
     .outbox-preview-tabs, .outbox-title:has(+ .outbox-phone-title) { display: none; }
     .outbox-content:not([data-preview="true"]) .outbox-preview, .outbox-content[data-preview="true"] .outbox-tree { display: none; }
 }

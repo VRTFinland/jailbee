@@ -18,6 +18,7 @@ from jailbee.remote_ssh.router import RouteError
 from jailbee.web.protocol import VIEW_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
+    from jailbee.outbox.sent import SentRow
     from jailbee.web.actions import BrowserActions
     from jailbee.web.protocol import GetActionView
 
@@ -259,6 +260,7 @@ def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, An
             standalone=False,
             on_change=lambda state: None,
             sent_loader=lambda: runner.sent,
+            inline_publish=True,
             run_publish=lambda argv, done: runner.start(
                 "publish", "Publishing", argv, done, approved_outbox=True
             ),
@@ -269,6 +271,25 @@ def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, An
     # Completion callbacks reload the same single-threaded controller.
     with runner.lock:
         return _locked_view(runner, controller, message, initial=existing is None)
+
+
+def _sent_link_label(record: SentRow) -> str:
+    number = f" #{record.target}" if record.target is not None else ""
+    if record.outbox == "review":
+        target = f"PR{number}"
+        return {
+            "review": f"Review on {target}",
+            "reply": f"Reply on {target}",
+            "comment": f"Comment on {target}",
+            "comment_edit": f"{target} comment edit",
+            "description": f"{target} description",
+            "state": f"{target} state",
+        }.get(record.kind, target)
+    if record.outbox == "source":
+        return f"PR{number}"
+    if record.kind == "comment":
+        return f"Comment on issue{number}"
+    return f"Issue{number}"
 
 
 def _locked_view(
@@ -289,6 +310,8 @@ def _locked_view(
             if not controller.state.busy and controller.state.question is None:
                 controller.load()
         elif message.intent != "state":
+            if message.intent == "publish" and not controller.state.marks:
+                raise ValueError("Mark proposals to publish")
             if message.intent not in {
                 "expand",
                 "collapse",
@@ -375,6 +398,7 @@ def _locked_view(
                         if proposal.state == "partial"
                         else safe_text(proposal.state)
                     ),
+                    draftable=proposal.draftable,
                     action_count=len(proposal.actions),
                     comment_count=sum(len(a.comments) for a in proposal.actions),
                 )
@@ -425,6 +449,7 @@ def _locked_view(
                 }
                 if record.url and record.url.startswith("https://"):
                     item["url"] = record.url
+                    item["link_label"] = f"{_sent_link_label(record)} ↗"
         rows.append(item)
     started, runner.started = runner.started, []
     child_only_marks = bool(state.marks) and not any(k[2] is None for k in state.marks)
@@ -438,15 +463,14 @@ def _locked_view(
         "container_count": len(state.containers),
         "pending_count": sum(len(c.proposals) for c in state.containers),
         "sent_count": len(state.sent),
+        "published_keys": list(state.published_keys),
         "marked_count": len({(k[0], k[1]) for k in state.marks}),
         "publish_count": sum(
             1
             for c in state.containers
             for p in c.proposals
             if (c.name, p.id, None, None) in state.marks
-        )
-        if state.marks
-        else int(dob.find_proposal(state, cursor) is not None),
+        ),
         "rows": rows,
         "cursor": cursor,
         "preview": [safe_text(line.plain) for line in dob.preview_lines(state, cursor, 2000)],
@@ -456,5 +480,15 @@ def _locked_view(
         "busy": state.busy,
         "status": status,
         "abilities": asdict(state.abilities),
-        "question": asdict(state.question) if state.question else None,
+        "question": asdict(state.question)
+        if state.question and not state.publish_confirmation
+        else None,
+        "publish_confirmation": (
+            {
+                **asdict(state.publish_confirmation),
+                "lines": state.question.lines if state.question else (),
+            }
+            if state.publish_confirmation
+            else None
+        ),
     }

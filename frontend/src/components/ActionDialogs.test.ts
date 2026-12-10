@@ -8,6 +8,24 @@ import MountsDialog from './MountsDialog.vue'
 const wrappers: ReturnType<typeof mount>[] = []
 afterEach(() => { wrappers.splice(0).forEach(w => w.unmount()); vi.useRealTimers(); document.body.innerHTML = '' })
 
+it('orders Outbox question choices with Cancel first and one primary last', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {
+            busy: null, question: {title: 'Confirm', lines: [], choices: [['Publish', 'publish'], ['Publish as draft', 'draft'], ['Cancel', 'cancel']], default: 'publish'},
+            rows: [], preview: [], status: [], abilities: {}, tab: 'outbox',
+        } as never})
+        return () => {}
+    })
+    const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    wrappers.push(wrapper)
+    await wrapper.setProps({open: true})
+    const buttons = [...document.body.querySelectorAll<HTMLButtonElement>('.ui-dialog-actions button')].filter(button => ['Cancel', 'Publish', 'Publish as draft'].includes(button.textContent ?? ''))
+    expect(buttons.map(button => button.textContent)).toEqual(['Cancel', 'Publish as draft', 'Publish'])
+    expect(buttons.filter(button => button.getAttribute('data-variant') === 'primary')).toHaveLength(1)
+    expect(buttons.at(-1)?.getAttribute('data-variant')).toBe('primary')
+})
+
 it('does not reload an idle Outbox every two seconds', async () => {
     vi.useFakeTimers()
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
@@ -50,7 +68,7 @@ it('renders a sent record preview and its publication marks', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const key = ['', 'sent', 1, null]
     vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
-        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [{key, role: 'sent', depth: 0, url: 'https://example.com', sent: {timestamp: '2026-01-01', publisher: 'user', kind: 'issue/create', target: 'o/r#3', summary: 'Sent summary', withdrawn: 'container destroyed', uncertain: true}}], cursor: key, preview: ['Published issue/create', 'Sent summary', 'https://example.com'], structured_preview: null, status: [], abilities: {}, tab: 'sent'} as never})
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [{key, role: 'sent', depth: 0, url: 'https://example.com', link_label: 'Issue #3 ↗', sent: {timestamp: '2026-01-01', publisher: 'user', kind: 'issue/create', target: 'o/r#3', summary: 'Sent summary', withdrawn: 'container destroyed', uncertain: true}}], cursor: key, preview: ['Published issue/create', 'Sent summary', 'https://example.com'], structured_preview: null, status: [], abilities: {}, tab: 'sent'} as never})
         return () => {}
     })
     const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
@@ -61,7 +79,7 @@ it('renders a sent record preview and its publication marks', async () => {
     expect(document.body.textContent).toContain('Sent summary')
     expect(document.body.querySelector('[aria-label="Uncertain"]')?.textContent?.trim()).toBe('?')
     expect(document.body.querySelector('[aria-label="Container destroyed or recreated"]')?.textContent?.trim()).toBe('†')
-    expect(document.body.querySelector('a[aria-label="Open published URL"]')?.getAttribute('href')).toBe('https://example.com')
+    expect(document.body.querySelector('a[href="https://example.com"]')?.textContent).toBe('Issue #3 ↗')
 })
 
 it('renders structured Markdown and review comments for a pending proposal', async () => {

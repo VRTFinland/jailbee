@@ -1407,6 +1407,15 @@ shows a notice over remote SSH) and as a repo-header `Sent…` timeline, where
 `†` marks destroyed or earlier incarnations of a container. Over
 remote SSH, `sent ls`/`show` are limited to the repositories the SSH session may see, and `sent clear` deletes local records only for those repositories.
 
+In the web dashboard, mark whole proposals to enable **Publish N**, or choose
+**Publish this** in a proposal's preview to select just that proposal. If every
+marked proposal contains a draftable review comment or reply, the Publish menu
+also offers **Publish as draft review**. The footer checks the plan and asks for
+confirmation in place; Cancel keeps your selection. When publishing empties
+the outbox, the dialog switches to Sent and highlights the new records until
+you leave that tab or close the dialog. Sent links identify the GitHub item
+instead of showing only an external-link icon.
+
 A PR manifest normally names a PR the container owns: the one it was created
 from (`jb new --pr`), opened (`jb pr push`), bound (`jb pr bind <container> N`) or stacked
 (`--stacked`). It may also name **any other PR of the same repository** — a

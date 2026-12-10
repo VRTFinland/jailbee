@@ -19,7 +19,12 @@ async function openOutbox(child?: 'action' | 'comment') {
     let cursor = keys[0]
     const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive, options) => {
         if (options?.intent === 'preview' && options.key) cursor = options.key
-        const editor: OutboxView = {repo: 'box', container_count: 1, pending_count: 2, sent_count: 0, marked_count: 0, publish_count: 1, busy: null, question: null, rows, cursor, preview: [], structured_preview: null, raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true}, tab: 'outbox', title: 'Outbox'}
+        if (options?.intent === 'mark' && options.key) {
+            const row = rows.find(item => JSON.stringify(item.key) === JSON.stringify(options.key))
+            if (row) row.marked = !row.marked
+        }
+        const markedCount = rows.filter(row => row.marked && row.role === 'proposal').length
+        const editor: OutboxView = {repo: 'box', container_count: 1, pending_count: 2, sent_count: 0, marked_count: markedCount, publish_count: markedCount, busy: null, question: null, rows, cursor, preview: [], structured_preview: null, raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true}, tab: 'outbox', title: 'Outbox'}
         receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: editor as never})
         return () => {}
     })
@@ -28,6 +33,58 @@ async function openOutbox(child?: 'action' | 'comment') {
     await wrapper.setProps({open: true})
     return {views, keys}
 }
+
+it('resets the preview and highlights a published Sent row on a server tab change', async () => {
+    const {views} = await openOutbox()
+    const pending = views.getMockImplementation()!
+    document.body.querySelector<HTMLButtonElement>('.outbox-row-main')!.click()
+    await nextTick()
+    expect(document.body.querySelector('.outbox-content')?.getAttribute('data-preview')).toBe('true')
+    const key: OutboxKey = ['', 'sent', 7, null]
+    views.mockImplementation((_view, _name, receive) => {
+        const row = {key, role: 'sent', depth: 0, text: '', kind: '', title: '', target: '', state: '', markable: false, marked: false, expanded: false, has_children: false, url: 'https://github.com/o/r/pull/42', link_label: 'PR #42 ↗', sent: {timestamp: '2026-12-10T12:00:00Z', publisher: 'user', kind: 'source/pr', target: 'o/r#42', summary: 'Created', withdrawn: null, uncertain: false}}
+        const editor: OutboxView = {repo: 'box', container_count: 1, pending_count: 0, sent_count: 1, published_keys: [key], marked_count: 0, publish_count: 0, busy: null, question: null, rows: [row], cursor: key, preview: [], structured_preview: null, raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true}, tab: 'sent', title: 'Outbox'}
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: editor as never})
+        return () => {}
+    })
+    document.body.querySelector<HTMLButtonElement>('[aria-label="Refresh Outbox"]')!.click()
+    await nextTick()
+    await nextTick()
+    expect(document.body.querySelector('.outbox-content')?.getAttribute('data-preview')).toBe('false')
+    expect(document.body.querySelector('[data-published="true"] a')?.textContent).toBe('PR #42 ↗')
+    expect(document.activeElement?.getAttribute('role')).toBe('tree')
+    const sent = views.getMockImplementation()!
+    const clickTab = (name: string) => [...document.body.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent?.includes(name))!.click()
+    views.mockImplementation(pending)
+    clickTab('Pending')
+    await nextTick()
+    views.mockImplementation(sent)
+    clickTab('Sent')
+    await nextTick()
+    expect(document.body.querySelector('[data-published="true"]')).toBeNull()
+    expect(document.body.querySelector('a[href="https://github.com/o/r/pull/42"]')?.textContent).toBe('PR #42 ↗')
+})
+
+it('requires explicit marks for footer publishing while keeping preview publishing available', async () => {
+    const {keys} = await openOutbox()
+    const publish = document.body.querySelector<HTMLButtonElement>('.outbox-list-publish button')!
+    expect(publish.disabled).toBe(true)
+    expect(publish.textContent).toBe('Publish')
+    expect(document.body.textContent).toContain('Mark proposals to publish')
+
+    const checkbox = document.body.querySelector<HTMLInputElement>('.outbox-check input')!
+    checkbox.click()
+    await nextTick()
+    expect(publish.disabled).toBe(false)
+    expect(publish.textContent).toBe('Publish 1')
+
+    document.body.querySelectorAll<HTMLButtonElement>('.outbox-row-main')[1]!.click()
+    await nextTick()
+    const previewPublish = document.body.querySelector<HTMLButtonElement>('.outbox-phone-publish')!
+    expect(previewPublish.disabled).toBe(false)
+    expect(previewPublish.textContent).toBe('Publish this')
+    expect(keys).toHaveLength(2)
+})
 
 it('keeps background refresh silent and shows progress for manual Refresh', async () => {
     vi.useFakeTimers()
@@ -168,4 +225,86 @@ it('announces cursor movement and expansion through the tree accessibility surfa
     expect(tree.getAttribute('aria-activedescendant')).toBe(rows[1]!.id)
     expect(rows[1]!.getAttribute('aria-selected')).toBe('true')
     expect(rows[0]!.getAttribute('aria-selected')).toBe('false')
+})
+
+
+it.each([false, true])('checks and confirms publication in the footer (draft: %s)', async draft => {
+    vi.useFakeTimers()
+    const {views, keys} = await openOutbox()
+    let phase: 'planning' | 'confirm' = 'planning'
+    views.mockImplementation((_view, _name, receive) => {
+        const editor = {repo: 'box', container_count: 1, pending_count: 2, sent_count: 0,
+            marked_count: 2, publish_count: 2, busy: phase === 'planning' ? 'planning…' : null,
+            question: null, rows: [], cursor: keys[0], preview: [], structured_preview: null,
+            raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true},
+            tab: 'outbox', title: 'Outbox', publish_confirmation: {phase, count: 2,
+                breakdown: draft ? [['reply', 2]] : [['review', 1], ['new issue', 1]],
+                draft, draft_fallback: !draft && phase === 'confirm', answer: draft ? 'draft' : 'publish',
+                held_back: draft && phase === 'confirm' ? 2 : 0, lines: ['⚠ Check the foreign target']}}
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: editor as never})
+        return () => {}
+    })
+    const refresh = document.body.querySelector<HTMLButtonElement>('[aria-label="Refresh Outbox"]')!
+    const footer = () => document.body.querySelector('.outbox-footer')!
+    refresh.click()
+    await nextTick()
+    expect(footer().querySelector('[role="status"]')?.textContent).toContain('Checking 2 proposals with GitHub…')
+    expect([...footer().querySelectorAll('button')].map(button => [button.textContent, button.disabled])).toEqual([['Cancel', false], ['Publish', true]])
+    await nextTick()
+    expect(document.activeElement).toBe(footer().querySelector('[data-publish-cancel]'))
+    phase = 'confirm'
+    await vi.advanceTimersByTimeAsync(2000)
+    await nextTick()
+    if (draft) {
+        expect(footer().textContent).toContain('Publish 2 proposals in draft review mode?')
+        expect(footer().textContent).toContain('2 replies')
+        expect(footer().textContent).toContain('2 actions stay in the outbox.')
+    } else {
+        expect(footer().textContent).toContain('Publish 2 proposals to GitHub?')
+        expect(footer().textContent).toContain('1 review, 1 new issue')
+        expect(footer().textContent).toContain('Draft review unavailable; this will publish normally.')
+    }
+    expect(footer().textContent).toContain('Check the foreign target')
+    expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    const buttons = [...footer().querySelectorAll<HTMLButtonElement>('button')].slice(-2)
+    expect(buttons.map(button => button.textContent)).toEqual(['Cancel', 'Publish'])
+    expect(buttons[1]!.disabled).toBe(false)
+    buttons[1]!.click()
+    expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'answer', value: draft ? 'draft' : 'publish'})
+})
+
+
+it('offers a split menu only when every marked proposal can be drafted', async () => {
+    const {views, keys} = await openOutbox()
+    let mixed = false
+    let publish = true
+    let count = 2
+    views.mockImplementation((_view, _name, receive) => {
+        const rows = keys.map((key, index) => ({key, role: 'proposal', marked: true,
+            draftable: !index || !mixed, title: 'Review', depth: 0}))
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null,
+            editor: {repo: 'box', container_count: 1, pending_count: 2, sent_count: 0, marked_count: 2,
+                publish_count: count, rows, cursor: keys[0], preview: [], status: [],
+                abilities: {publish, create_pr: true, delete: true}, tab: 'outbox'} as never})
+        return () => {}
+    })
+    const refresh = document.body.querySelector<HTMLButtonElement>('[aria-label="Refresh Outbox"]')!
+    const menu = () => document.body.querySelector('[aria-label="More publish options"]')
+    refresh.click()
+    await nextTick()
+    expect(menu()).not.toBeNull()
+    mixed = true
+    refresh.click()
+    await nextTick()
+    expect(menu()).toBeNull()
+    mixed = false
+    publish = false
+    refresh.click()
+    await nextTick()
+    expect(menu()).toBeNull()
+    publish = true
+    count = 3
+    refresh.click()
+    await nextTick()
+    expect(menu()).toBeNull()
 })
