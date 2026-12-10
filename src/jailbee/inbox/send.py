@@ -162,8 +162,10 @@ def validate(r: SendRequest) -> SendRequest:
         parse_timeout(r.timeout)
     if r.checkpoint:
         require(t in {"spawn", "restart"}, "--checkpoint only applies to spawn and restart")
-        require(r.checkpoint in {"fresh", "compact", "none", "off"},
-                "--checkpoint must be fresh, compact, none or off")
+        require(
+            r.checkpoint in {"fresh", "compact", "none", "off"},
+            "--checkpoint must be fresh, compact, none or off",
+        )
     if r.on_done:
         require(t in {"spawn", "restart"}, "--on-done only applies to spawn and restart")
         require(r.on_done in {"destroy", "keep"}, "--on-done must be destroy or keep")

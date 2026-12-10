@@ -601,10 +601,20 @@ def test_checkpoint_requires_text_and_sends_a_message(
 def test_checkpoint_compact_broker_refusal_is_shown(
     broker: FakeBroker, sockdir: Path, tmp_path: Path, kind: str
 ) -> None:
-    broker.on("send", {"version": 1, "type": "status", "ref": "x", "state": "refused",
-                       "detail": "checkpoint compact is not supported by agent"})
+    broker.on(
+        "send",
+        {
+            "version": 1,
+            "type": "status",
+            "ref": "x",
+            "state": "refused",
+            "detail": "checkpoint compact is not supported by agent",
+        },
+    )
     target = ("--branch", "feature") if kind == "spawn" else ("--child", "kid")
-    result = run(sockdir, "send", kind, *target, "--text", "Start", "--checkpoint", "compact", tmp=tmp_path)
+    result = run(
+        sockdir, "send", kind, *target, "--text", "Start", "--checkpoint", "compact", tmp=tmp_path
+    )
     assert result.returncode != 0
     assert "compact" in result.stderr
     assert broker.requests[-1].args["manifest"]["checkpoint"] == "compact"

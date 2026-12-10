@@ -408,7 +408,9 @@ def spawn(
     egress: Egress = None,
     note: Annotated[str, typer.Option("--note", callback=_nonempty, help="Host-side note.")] = "",
     on_done: OnDone = "",
-    checkpoint: Annotated[str, typer.Option("--checkpoint", callback=_nonempty, help="fresh, compact, none or off.")] = "",
+    checkpoint: Annotated[
+        str, typer.Option("--checkpoint", callback=_nonempty, help="fresh, compact, none or off.")
+    ] = "",
     autostart_profile: Autostart = "",
     services: Services = None,
     agent: Agent = "",
@@ -504,7 +506,9 @@ def restart(
     file: File = None,
     child: Child = "",
     on_done: OnDone = "",
-    checkpoint: Annotated[str, typer.Option("--checkpoint", callback=_nonempty, help="fresh, compact, none or off.")] = "",
+    checkpoint: Annotated[
+        str, typer.Option("--checkpoint", callback=_nonempty, help="fresh, compact, none or off.")
+    ] = "",
     autostart_profile: Autostart = "",
     services: Services = None,
     agent_only: Annotated[

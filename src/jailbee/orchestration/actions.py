@@ -344,7 +344,9 @@ def _profile_problem(cfg: Config, name: str | None) -> str | None:
     return None
 
 
-def _checkpoint_problem(ctx: ActionContext, action: str | None, runner: Runner | None) -> str | None:
+def _checkpoint_problem(
+    ctx: ActionContext, action: str | None, runner: Runner | None
+) -> str | None:
     from jailbee.agents import primary_agent
     from jailbee.orchestration.checkpoint import compact_command
 
