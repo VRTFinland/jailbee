@@ -170,7 +170,7 @@ def test_repo_live_sessions_include_a_process_whose_transcript_is_not_written_ye
         active = rows[0]
         assert active["live"] is True
         assert active["container"] == "alpha-1"
-        assert active["title"] == ""
+        assert active["title"] == "Claude session" and active["title_is_fallback"]
 
 
 def test_a_containers_history_is_its_recorded_sessions_that_are_not_live(
@@ -272,7 +272,8 @@ def test_a_recorded_session_without_a_transcript_is_still_listed(home: Path) -> 
     for client in open_client(home, seen("alpha-1", "u-1", "gone-from-disk")):
         rows = client.get("/api/containers/alpha-1/sessions/history").json()["sessions"]
         gone = next(r for r in rows if r["session_id"] == "gone-from-disk")
-        assert gone["title"] == "" and gone["last_activity"] is None and gone["models"] == []
+        assert gone["title"] == "Claude session"
+        assert gone["last_activity"] is None and gone["models"] == []
 
 
 @pytest.mark.parametrize("part", ["sessions", "sessions/history"])

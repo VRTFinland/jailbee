@@ -63,6 +63,8 @@ def test_a_live_session_without_a_transcript_opens_as_an_empty_view(client: Test
     view = res.json()
     assert view["session_id"] == NEW
     assert view["agent"] == "claude"
+    assert view["title"] == "Claude session"
+    assert view["title_is_fallback"] is True
     assert view["entries"] == []
     assert view["offset"] == 0
     assert view["prompts"] == []
@@ -100,7 +102,8 @@ def test_the_summary_of_a_live_session_without_a_transcript_names_its_container(
     assert res.json() == {
         "session_id": NEW,
         "agent": "claude",
-        "title": "",
+        "title": "Claude session",
+        "title_is_fallback": True,
         "last_activity": None,
         "models": [],
         "container": "alpha-1",

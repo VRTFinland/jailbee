@@ -217,7 +217,7 @@
    ],
    "session_id": "00000001-0000-4000-8000-000000000001",
    "title": "CORPUS-TOOLS: Read calc.py, fix the bug in add() with the Edit tool, then run `python3 test_calc.py` with the Bash tool…",
-   "title_is_fallback": false
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000001-0000-4000-8000-000000000001?meta=collapsed": {
    "agent": "claude",
@@ -1164,7 +1164,7 @@
    ],
    "session_id": "00000002-0000-4000-8000-000000000002",
    "title": "CORPUS-MARKDOWN: Without using any tools, write a short Markdown note about calc.py with a level-2 heading, a bulleted …",
-   "title_is_fallback": false
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000002-0000-4000-8000-000000000002?meta=collapsed": {
    "agent": "claude",
@@ -1587,7 +1587,7 @@
    ],
    "session_id": "00000003-0000-4000-8000-000000000003",
    "title": "CORPUS-SUBAGENT: Use the Agent tool with subagent_type general-purpose and model haiku to read README.md and report the…",
-   "title_is_fallback": false
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000003-0000-4000-8000-000000000003?meta=collapsed": {
    "agent": "claude",
@@ -1910,7 +1910,7 @@
    ],
    "session_id": "00000004-0000-4000-8000-000000000004",
    "title": "CORPUS-THINKING: Think it through step by step first, then answer in one line: is 221 a prime number?",
-   "title_is_fallback": false
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000004-0000-4000-8000-000000000004?meta=collapsed": {
    "agent": "claude",
@@ -2103,7 +2103,7 @@
    ],
    "session_id": "00000005-0000-4000-8000-000000000005",
    "title": "CORPUS-INTERRUPT: Run exactly this with the Bash tool in the foreground and wait for it: python3 -c 'import time; time.…",
-   "title_is_fallback": false
+   "title_is_fallback": true
   },
   "/api/repos/toy/sessions/claude/00000005-0000-4000-8000-000000000005?meta=collapsed": {
    "agent": "claude",
