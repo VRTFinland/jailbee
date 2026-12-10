@@ -47,12 +47,18 @@ def test_repo_checkpoint_loads_yaml(repo_and_global, action, self_action, timeou
         f"    self_action: {self_action}\n    timeout: {timeout}\n"
     )
     policy = load_config(repo_path).orchestration_view().repo.checkpoint
-    assert policy.model_dump() == {"action": action, "self_action": self_action, "timeout": str(timeout)}
+    assert policy.model_dump() == {
+        "action": action,
+        "self_action": self_action,
+        "timeout": str(timeout),
+    }
 
 
 def test_repo_checkpoint_defaults_to_child_fresh_self_compact_and_thirty_minutes():
     assert RepoOrchestration().checkpoint.model_dump() == {
-        "action": "fresh", "self_action": "compact", "timeout": "30m",
+        "action": "fresh",
+        "self_action": "compact",
+        "timeout": "30m",
     }
 
 

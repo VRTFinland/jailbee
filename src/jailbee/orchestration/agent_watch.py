@@ -478,7 +478,9 @@ def probe_live_session(
         return None
     session = matches[0]
     return _probe(
-        incus, name, ["--live-session", session.agent, str(session.pid), str(session.proc_start)],
+        incus,
+        name,
+        ["--live-session", session.agent, str(session.pid), str(session.proc_start)],
         uid=cfg.container_user.uid,
     )
 

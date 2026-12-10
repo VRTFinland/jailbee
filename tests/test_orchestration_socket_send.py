@@ -279,7 +279,11 @@ class ContextWatch:
         ]
 
     def alerts(self) -> list[dict[str, object]]:
-        return [row.item for row in self.rig.store.history(self.target_uuid) if row.from_name == "broker"]
+        return [
+            row.item
+            for row in self.rig.store.history(self.target_uuid)
+            if row.from_name == "broker"
+        ]
 
 
 def _checkpoint_policy(rig: Rig, **values: object) -> None:
@@ -651,8 +655,12 @@ def test_self_and_child_checkpoint_actions_are_independent(
         else {("checkpoint-requested", "kid")}
     )
     status = socket_ops.handle_send(
-        rig.memory.contexts["orch-uuid"], rig.memory, rig.store,
-        manifest=_message("self-note", kind="checkpoint"), body=None, wait=True,
+        rig.memory.contexts["orch-uuid"],
+        rig.memory,
+        rig.store,
+        manifest=_message("self-note", kind="checkpoint"),
+        body=None,
+        wait=True,
         is_connected=lambda: True,
     )
     assert status["state"] == "done" and "self-checkpoint" in str(status["detail"])
@@ -666,7 +674,12 @@ class CompactWatch(ContextWatch):
     session_id = "00000001-0000-4000-8000-000000000001"
 
     def __init__(
-        self, rig: Rig, monkeypatch: pytest.MonkeyPatch, *, agent: str = "claude", self_target: bool = False,
+        self,
+        rig: Rig,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        agent: str = "claude",
+        self_target: bool = False,
     ):
         from jailbee.accounts.adapters.base import get_adapter
         from jailbee.claude_statusline import window_path
@@ -877,24 +890,45 @@ def test_self_checkpoint_fresh_replays_runner_in_same_pane(
     watch = CompactWatch(rig, monkeypatch, self_target=True)
     _checkpoint_policy(rig, action="off", self_action="fresh")
     rig.incus.config_get.side_effect = rig.incus.config_get_checked.side_effect
-    rig.incus.exec_capped.return_value = json.dumps({
-        "version": 1,
-        "source": "capture",
-        "sessions": [{
-            "agent": "claude", "session_id": watch.session_id, "cwd": "/work/test",
-            "launcher": ["claude-jb", "-P", "active", "--model", "jb.capable",
-                         "--resume", watch.session_id, "old prompt"],
-        }],
-    })
+    rig.incus.exec_capped.return_value = json.dumps(
+        {
+            "version": 1,
+            "source": "capture",
+            "sessions": [
+                {
+                    "agent": "claude",
+                    "session_id": watch.session_id,
+                    "cwd": "/work/test",
+                    "launcher": [
+                        "claude-jb",
+                        "-P",
+                        "active",
+                        "--model",
+                        "jb.capable",
+                        "--resume",
+                        watch.session_id,
+                        "old prompt",
+                    ],
+                }
+            ],
+        }
+    )
     watch.checkpoint("Continue from the saved plan.\nKeep 'this' text.")
     watch.sample()
-    assert not any("tmux respawn-pane" in call.args[1][-1] for call in rig.incus.exec.call_args_list)
+    assert not any(
+        "tmux respawn-pane" in call.args[1][-1] for call in rig.incus.exec.call_args_list
+    )
     watch.state("idle")
     watch.sample()
     events = watch.events()
-    assert any(e["kind"] == "checkpoint-applied" and e["outcome"] == "started" for e in events), events
-    ((target, command),) = [call.args for call in rig.incus.exec.call_args_list
-                            if "tmux respawn-pane" in call.args[1][-1]]
+    assert any(e["kind"] == "checkpoint-applied" and e["outcome"] == "started" for e in events), (
+        events
+    )
+    ((target, command),) = [
+        call.args
+        for call in rig.incus.exec.call_args_list
+        if "tmux respawn-pane" in call.args[1][-1]
+    ]
     assert target == "proj-orch"
     shell = command[-1]
     assert "-t %1 -c /work/test" in shell
@@ -904,11 +938,12 @@ def test_self_checkpoint_fresh_replays_runner_in_same_pane(
     argv = shlex.split(run)
     assert argv[0] == "claude-jb"
     profile = argv.index("-P")
-    assert argv[profile:profile + 4] == ["-P", "active", "--model", "jb.capable"]
+    assert argv[profile : profile + 4] == ["-P", "active", "--model", "jb.capable"]
     assert "--resume" not in argv and watch.session_id not in argv
     assert argv[-1] == (
         "Continuing on branch feature/test after a context checkpoint. "
-        "Your checkpoint note: «Continue from the saved plan.\nKeep 'this' text.». Resume from there."
+        "Your checkpoint note: «Continue from the saved plan.\n"
+        "Keep 'this' text.». Resume from there."
     )
     assert watch.turns == []
     assert not any(c.args[1] == labels.SPAWNED_BY for c in rig.incus.config_set.call_args_list)
@@ -918,7 +953,9 @@ def test_self_checkpoint_fresh_replays_runner_in_same_pane(
 
 @pytest.mark.parametrize("submitted", [False, True])
 def test_self_checkpoint_checks_live_grant_before_each_pane_input(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, submitted: bool,
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    submitted: bool,
 ) -> None:
     from jailbee.orchestration import labels
 
@@ -939,7 +976,9 @@ def test_self_checkpoint_checks_live_grant_before_each_pane_input(
     assert watch.turns == (["/compact"] if submitted else [])
     (event,) = watch.events()
     assert (event["kind"], event["action"], event["outcome"]) == (
-        "checkpoint-applied", "none", "degraded",
+        "checkpoint-applied",
+        "none",
+        "degraded",
     )
     rig.incus.config_get_checked.side_effect = lookup
     watch.sample()

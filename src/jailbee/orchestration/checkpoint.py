@@ -117,8 +117,16 @@ class ChildCheckpoints:
                     cycle.pending = None
                 continue
             if _observe_run(
-                ctx, child, owner, run, readings[name], sample_times[name], action,
-                mono=mono, clock=clock, wall=wall,
+                ctx,
+                child,
+                owner,
+                run,
+                readings[name],
+                sample_times[name],
+                action,
+                mono=mono,
+                clock=clock,
+                wall=wall,
             ):
                 restarted.append(child.key)
         return restarted
@@ -149,12 +157,28 @@ class ChildCheckpoints:
         owner = self._self.setdefault(node.key, _Owner())
         owner.prune({run})
         return _observe_run(
-            ctx, node, owner, run, reading, sampled_at, action,
-            mono=clock(), clock=clock, wall=wall, self_target=True, session_id=session_id,
+            ctx,
+            node,
+            owner,
+            run,
+            reading,
+            sampled_at,
+            action,
+            mono=clock(),
+            clock=clock,
+            wall=wall,
+            self_target=True,
+            session_id=session_id,
         )
 
     def received(
-        self, ctx: ActionContext, child: Node, run: ChildRun, text: str, *, mono: float,
+        self,
+        ctx: ActionContext,
+        child: Node,
+        run: ChildRun,
+        text: str,
+        *,
+        mono: float,
         self_target: bool = False,
     ) -> bool:
         if self_target and ctx.cfg.orchestration_view().repo.checkpoint.self_action == "off":
@@ -203,11 +227,17 @@ def _observe_run(
     if cycle is not None:
         if cycle.pending is not None:
             # Ignore crossings during an in-flight action, including stale samples.
-            return _advance_action(ctx, node, owner, run, cycle, clock, wall, self_target=self_target)
+            return _advance_action(
+                ctx, node, owner, run, cycle, clock, wall, self_target=self_target
+            )
         if cycle.deadline is not None and mono >= cycle.deadline:
             cycle.deadline = None
             owner.notify(run, "checkpoint-overdue", node.short, action=cycle.action)
-        if reading["level"] in ("ok", "warn") and sampled_at is not None and sampled_at > cycle.rearm_after:
+        if (
+            reading["level"] in ("ok", "warn")
+            and sampled_at is not None
+            and sampled_at > cycle.rearm_after
+        ):
             cycle.armed = True
     if reading["level"] != "high" or (cycle is not None and not cycle.armed):
         return False
@@ -257,8 +287,14 @@ def _continuation(child: Node, note: str) -> str:
 
 
 def _fresh(
-    ctx: ActionContext, child: Node, owner: _Owner, run: ChildRun, text: str, *,
-    self_session: str | None = None, self_target: bool = False,
+    ctx: ActionContext,
+    child: Node,
+    owner: _Owner,
+    run: ChildRun,
+    text: str,
+    *,
+    self_session: str | None = None,
+    self_target: bool = False,
 ) -> bool | None:
     try:
         if self_target:
@@ -323,13 +359,21 @@ def _fresh_self(
         return None
 
     outcome = agent_input.restart_session(
-        ctx.cfg, ctx.incus.with_exec_timeout(15), node.full, session_id,
-        prompt=_continuation(node, text), before_restart=before_restart,
+        ctx.cfg,
+        ctx.incus.with_exec_timeout(15),
+        node.full,
+        session_id,
+        prompt=_continuation(node, text),
+        before_restart=before_restart,
         expected_process=(evidence.session.pid, evidence.session.proc_start),
     )
     if outcome.code == "degraded":
         return "none", "degraded", outcome.message
-    return "fresh", {"restarted": "started", "waiting": "waiting"}.get(outcome.code, "refused"), outcome.message
+    return (
+        "fresh",
+        {"restarted": "started", "waiting": "waiting"}.get(outcome.code, "refused"),
+        outcome.message,
+    )
 
 
 def _is_live_child(ctx: ActionContext, child: Node) -> bool:
@@ -355,14 +399,24 @@ def _advance_action(
     if self_target and cycle.action == "fresh":
         if clock() >= pending.deadline:
             cycle.pending = None
-            owner.notify(run, "checkpoint-failed", child.short, action="fresh", detail="timed out waiting for the agent to become idle")
+            owner.notify(
+                run,
+                "checkpoint-failed",
+                child.short,
+                action="fresh",
+                detail="timed out waiting for the agent to become idle",
+            )
             return False
-        result = _fresh(ctx, child, owner, run, pending.note, self_session=cycle.session_id, self_target=True)
+        result = _fresh(
+            ctx, child, owner, run, pending.note, self_session=cycle.session_id, self_target=True
+        )
         if result is not None:
             cycle.pending = None
         return bool(result)
     try:
-        outcome = _compact_step(ctx, child, pending, clock, wall, self_target=self_target, session_id=cycle.session_id)
+        outcome = _compact_step(
+            ctx, child, pending, clock, wall, self_target=self_target, session_id=cycle.session_id
+        )
     except Exception:
         outcome = agent_input.Outcome("failed", "checkpoint input could not be submitted")
     if outcome.code == "waiting":

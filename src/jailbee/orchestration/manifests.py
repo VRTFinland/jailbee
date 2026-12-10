@@ -131,8 +131,12 @@ def handle_manifest(
             and ctx.sender.key not in memory.shared_uuids
         ):
             memory.checkpoints.received(
-                ctx, ctx.sender, memory.child_contexts.identity(ctx.sender), manifest.body,
-                mono=memory.clock(), self_target=True,
+                ctx,
+                ctx.sender,
+                memory.child_contexts.identity(ctx.sender),
+                manifest.body,
+                mono=memory.clock(),
+                self_target=True,
             )
         reply(ref, outcome)
     is_publish = (
@@ -232,9 +236,14 @@ def remember_children(
         own = ctx.sender
         contexts = memory.child_contexts
         if memory.checkpoints.observe_self(
-            ctx, contexts.identity(own), contexts.read(own, now=ctx.now.timestamp(), done=False),
-            contexts.sampled_at(own), contexts.sampled_session(own),
-            clock=memory.clock, wall=memory.wall, shared_uuids=memory.shared_uuids,
+            ctx,
+            contexts.identity(own),
+            contexts.read(own, now=ctx.now.timestamp(), done=False),
+            contexts.sampled_at(own),
+            contexts.sampled_session(own),
+            clock=memory.clock,
+            wall=memory.wall,
+            shared_uuids=memory.shared_uuids,
         ):
             contexts.restarted(own.key, memory.wall())
         seen = memory.high_context_seen.get(ctx.sender.key)
