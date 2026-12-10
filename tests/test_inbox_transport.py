@@ -185,7 +185,7 @@ def test_call_next_deadline_returns_timeout(path):
         result = call_next(
             lambda: Client(path, connect_timeout=scaled(1)),
             {},
-            timeout=scaled(3.0),
+            timeout=3.0,  # timing-policy: Exact retry budget on the injected logical clock.
             clock=lambda: now[0],
             sleep=sleep,
         )
