@@ -509,6 +509,7 @@ opens the container menu with a compact status card on top. In a breadcrumb
 popup, select a container card to open its action submenu; **Open** at the top
 navigates to the container view. On a phone, use **Back** to return to the cards.
 The current container is marked, and links inside the card still open directly.
+Use the submenu’s **Open** link to open the container in another tab.
 
 A container action the remote policy refuses (for example **Network: loose**
 while `remote.web.network` is off) is not hidden: it stays in its place, drawn

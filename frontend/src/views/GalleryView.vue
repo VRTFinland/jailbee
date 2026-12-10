@@ -689,8 +689,8 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                     <div class="group" data-group="title-bar">
                         <h3 class="group-title">Title bar</h3>
                         <GalleryDashboard :view="GALLERY_VIEW" :menus="GALLERY_MENUS" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
-                            <TitleBar title="Session" context="session" />
-                            <TitleBar title="Review the signup form" context="session" container="sample-reader" />
+                            <div class="title-bar-sample"><TitleBar title="Session" context="session" /></div>
+                            <div class="title-bar-sample"><TitleBar title="Review the signup form" context="session" container="sample-reader" /></div>
                         </GalleryDashboard>
                     </div>
                     <div class="group">
@@ -1010,6 +1010,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 .gallery-strips { display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }
 .diagram-sample { height: calc(var(--md-space-32) * 3); overflow: hidden; }
 .notification-rows-sample { margin: 0; padding: 0; list-style: none; }
+.title-bar-sample { position: relative; overflow: clip; contain: paint; }
 .breadcrumb-samples { display: flex; flex-wrap: wrap; gap: var(--md-space-8); }
 .gallery {
     padding: var(--md-space-16);

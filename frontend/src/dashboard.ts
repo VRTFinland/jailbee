@@ -1204,6 +1204,17 @@ export class Dashboard {
         this.saveViewColumns(columns)
     }
 
+    moveViewColumn(source: string, target: string, side: 'before' | 'after'): void {
+        const settings = this.pendingViewSettings.value ?? this.state.viewSettings
+        if (!settings || source === 'name' || source === target || !settings.columns.includes(source)) return
+        const columns = settings.columns.filter(column => column !== source)
+        const index = columns.indexOf(target)
+        const insertAt = index + Number(side === 'after')
+        if (index < 0 || insertAt < 1) return
+        columns.splice(insertAt, 0, source)
+        if (columns.some((column, i) => column !== settings.columns[i])) this.saveViewColumns(columns)
+    }
+
     /** Sort by a header, reversing repeated clicks even before the server replies. */
     sortViewBy(name: string): void {
         const field = this.state.viewSettings?.fields.find(field => field.name === name)

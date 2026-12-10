@@ -432,11 +432,14 @@ def test_gallery_snapshot(
             menu.get_by_role("menuitem", name="Add column right", exact=True).click()
             expect(menu.get_by_role("menuitem", name="MOUNT", exact=True)).to_be_visible()
         expect(menu).to_be_visible()
+        sample = (
+            menu.locator("[data-submenu-level]").last if group_name == "table-headers" else menu
+        )
         reference = references / f"{stem}-{slug}.png"
         expected.add(reference)
         try:
             assert_image_matches(
-                capture_overlay(page, menu),
+                capture_overlay(page, sample),
                 reference=reference,
                 output=Path(output_path) / slug,
                 update=update,

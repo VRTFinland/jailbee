@@ -55,8 +55,8 @@ function dockedClick(event: MouseEvent, section?: string) {
 const {actionOpen, actionPoint, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit('select', gesture), true)
 function rowClick(event: MouseEvent) {
     const target = event.target as Element
-    if (target.closest('.actions-cell, .editor-cell')) return
-    if (selectClick(event)) return
+    if (target.closest('.actions-cell') || selectClick(event)) return
+    if (target.closest('.editor-cell')) return
     if (target.closest('a, button, input')) return
     emit('cursor')
 }
@@ -64,7 +64,7 @@ function rowClick(event: MouseEvent) {
 
 <template>
     <tr class="container-row" :class="{selected, cursor}" :data-container="row.name" :data-context="context || undefined"
-        @click.capture="rowClick" @dblclick="!($event.target as Element).closest('.actions-cell, a:not([data-row-link]), button') && emit('open')" @pointerdown.capture="!($event.target as Element).closest('.editor-cell') && beginPress($event)" @pointermove="movePress" @pointerup="cancelPress"
+        @click.capture="rowClick" @dblclick="!($event.target as Element).closest('.actions-cell, a:not([data-row-link]), button') && emit('open')" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress"
         @pointercancel="cancelPress" @pointerleave="cancelPress" @contextmenu="contextMenu">
         <td v-for="(column, index) in columns" :key="column.name" :class="{'identity-cell': column.name === 'name', 'dragging-column': draggedColumn === column.name, 'editor-cell': editor(column.name)}">
             <div v-if="column.name === 'name'" class="name-cell" :style="{'--depth': row.depth}">

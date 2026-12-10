@@ -628,7 +628,7 @@ def test_header_sort_reverses_and_survives_reload(server: E2EServer, logged_in: 
     expect(table.locator("tbody tr[data-container]").first).to_contain_text("zulu")
 
 
-def test_mounts_and_network_cells_open_editors_in_docked_table(
+def test_keyboard_opens_mounts_and_network_editors_without_opening_cursor_row(
     make_server: Callable[..., E2EServer], page: Page, tmp_path: Path
 ) -> None:
     server = make_server(
@@ -651,11 +651,13 @@ def test_mounts_and_network_cells_open_editors_in_docked_table(
         {"kind": "data", "description": "Work data", "path": "/data"},
     ]
     expect(row.get_by_role("button", name="Network for one", exact=True)).to_be_visible()
-    row.get_by_role("button", name="Mounts for one", exact=True).click()
+    page.keyboard.press("j")
+    expect(row).to_have_class(re.compile(r"\bcursor\b"))
+    row.get_by_role("button", name="Mounts for one", exact=True).press("Enter")
     mounts = page.get_by_role("dialog", name="Mounts — one")
     expect(mounts.get_by_role("switch", name="Mount data")).not_to_be_checked()
     mounts.get_by_role("button", name="Close Mounts").click()
-    row.get_by_role("button", name="Network for one", exact=True).click()
+    row.get_by_role("button", name="Network for one", exact=True).press("Space")
     menu = page.get_by_role("menu", name="Network for one")
     expect(menu.get_by_role("menuitem", name=re.compile(r"^Network: loose"))).to_be_visible()
     menu.get_by_role("menuitem", name=re.compile(r"^Egress…")).click()

@@ -100,14 +100,7 @@ function dropColumn(name: string, event: DragEvent) {
     endDrag()
     if (!source || point?.name !== name || !canDrag(source)) return
     event.preventDefault()
-    const current = props.columns.map(column => column.name)
-    if (!current.includes(source)) return
-    const next = current.filter(column => column !== source)
-    const index = next.indexOf(name)
-    const insertAt = index + Number(point.side === 'after')
-    if (index < 0 || insertAt < 1) return
-    next.splice(insertAt, 0, source)
-    if (next.some((column, i) => column !== current[i])) dashboard?.saveViewColumns(next)
+    dashboard?.moveViewColumn(source, name, point.side)
 }
 function columnItems(name: string): MenuEntry[] {
     const items: MenuEntry[] = []

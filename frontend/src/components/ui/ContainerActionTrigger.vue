@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import Icon from "./Icon.vue"
-defineProps<{label: string; disabled?: boolean}>()
+import Spinner from './Spinner.vue'
+defineProps<{label: string; disabled?: boolean; running?: boolean}>()
 </script>
 
 <template>
-    <button type="button" class="container-trigger ui-state-layer ui-focus-ring" :aria-label="label" :title="label" :disabled="disabled">
-        <Icon name="deployed-code" size="small" />
+    <button type="button" class="container-trigger ui-state-layer ui-focus-ring" :aria-label="running ? `${label}, working` : label" :title="running ? `${label}, working` : label" :disabled="disabled">
+        <Spinner v-if="running" />
+        <Icon v-else name="deployed-code" size="small" />
         <span class="chevron"><Icon name="expand" size="small" /></span>
     </button>
 </template>

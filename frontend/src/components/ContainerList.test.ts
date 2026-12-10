@@ -22,7 +22,7 @@ const row: ContainerRow = {name: 'work-one', short_name: 'one', agent: null, sta
 
 function table(finePointer = true, repos: RepoRow[] = [], docked = false) {
     vi.stubGlobal('matchMedia', () => ({matches: finePointer, addEventListener() {}, removeEventListener() {}}))
-    const send = vi.fn()
+    const send = vi.fn<(message: import('../protocol').ClientMessage) => boolean>(() => true)
     const router = createRouter({history: createMemoryHistory(), routes: [
         {path: '/', name: 'front', component: {template: '<div />'}},
         {path: '/containers/:name', name: 'container', component: {template: '<div />'}},
@@ -74,11 +74,31 @@ it('reorders headers through shared view settings without moving the pinned name
     await cpu.trigger('dragstart')
     await state.trigger('dragover')
     await state.trigger('drop')
-    await cpu.trigger('dragstart')
+    expect(send.mock.calls.filter(([message]) => message.type === 'set_view_settings')).toHaveLength(1)
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_view_settings', columns: ['name', 'cpu', 'state']}))
+})
+
+it('preserves pending additions when dropping a header after the pinned name', async () => {
+    const {wrapper, send} = table()
+    const user = userEvent.setup()
+    await user.click(getByRole(wrapper.element, 'button', {name: 'NAME column menu'}))
+    await user.click(getByRole(document.body, 'menuitem', {name: 'Add column right'}))
+    await user.click(getByRole(document.body, 'menuitem', {name: 'MOUNTS'}))
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_view_settings', columns: ['name', 'mounts', 'state', 'cpu']}))
+    const name = wrapper.get('th[aria-label="NAME"]')
+    await wrapper.get('th[aria-label="CPU"]').trigger('dragstart')
     await name.trigger('dragover', {clientX: 1})
     await name.trigger('drop')
-    expect(send.mock.calls.filter(([message]) => message.type === 'set_view_settings')).toHaveLength(2)
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'set_view_settings', columns: ['name', 'cpu', 'state']}))
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_view_settings', columns: ['name', 'cpu', 'mounts', 'state']}))
+})
+
+it('offers the chooser but not draggable headers on touch', async () => {
+    const {wrapper} = table(false)
+    expect(wrapper.get('th[aria-label="CPU"]').attributes('draggable')).toBe('false')
+    const user = userEvent.setup()
+    await user.click(getByRole(wrapper.element, 'button', {name: 'CPU column menu'}))
+    await user.click(getByRole(document.body, 'menuitem', {name: 'Columns…'}))
+    expect(await findByRole(document.body, 'dialog', {name: 'Columns'})).toBeTruthy()
 })
 
 it('inserts a hidden column after its header and opens Columns from the same menu', async () => {
@@ -121,4 +141,22 @@ it.each([false, true])('opens blank cell editors without leaving the row (docked
     await user.click(getByRole(wrapper.element, 'link', {name: 'one'}))
     if (docked) expect(wrapper.emitted('showDetails')).toEqual([['work-one', undefined]])
     else await vi.waitFor(() => expect(router.currentRoute.value.params.name).toBe('work-one'))
+})
+
+it('keeps editor cells plain in selection mode without opening a dialog', async () => {
+    const {wrapper} = table(true, [{prefix: 'work', containers: [row]}])
+    await wrapper.setProps({selectionEnabled: true, selecting: true})
+    expect(queryByRole(wrapper.element, 'button', {name: 'Mounts for work-one'})).toBeNull()
+    expect(queryByRole(wrapper.element, 'button', {name: 'Network for work-one'})).toBeNull()
+    await wrapper.get('tr[data-container="work-one"] td:nth-child(2)').trigger('click')
+    expect(wrapper.emitted('select')).toEqual([['work-one', {shiftKey: false, ctrlKey: false}]])
+})
+
+it.each(['Mounts', 'Network'])('preserves modifier selection on the %s cell', async label => {
+    const {wrapper} = table(true, [{prefix: 'work', containers: [row]}])
+    await wrapper.setProps({selectionEnabled: true})
+    await wrapper.get(`button[aria-label="${label} for work-one"]`).trigger('click', {ctrlKey: true})
+    expect(wrapper.emitted('select')).toEqual([['work-one', {shiftKey: false, ctrlKey: true}]])
+    expect(queryByRole(document.body, 'dialog')).toBeNull()
+    expect(queryByRole(document.body, 'menu')).toBeNull()
 })
