@@ -907,10 +907,19 @@ def test_gather_resolves_host_and_scoped_litellm_aliases(mocker, tmp_path):
     from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
 
     info = _ci("x")
-    info.agent_status = (AgentSummary("claude", "idle", None, None, 2, sessions=(
-        SessionMark("idle", model="jb.codex.capable"),
-        SessionMark("idle", model="jb-alpha.codex.capable"),
-    )),)
+    info.agent_status = (
+        AgentSummary(
+            "claude",
+            "idle",
+            None,
+            None,
+            2,
+            sessions=(
+                SessionMark("idle", model="jb.codex.capable"),
+                SessionMark("idle", model="jb-alpha.codex.capable"),
+            ),
+        ),
+    )
     from jailbee.litellm_render import cache_aliases
 
     cfg = LiteLLMConfig()
@@ -921,8 +930,9 @@ def test_gather_resolves_host_and_scoped_litellm_aliases(mocker, tmp_path):
     mocker.patch("jailbee.state_service.gatherer.sample_activity")
     group = RepoGroup("alpha", str(tmp_path), None, [info])
     group.cache_aliases = aliases
-    g = Gatherer(mocker.Mock(), CAD, gather=lambda *a, **k: [group],
-                 clock=_Clock(), sleep=lambda _s: None)
+    g = Gatherer(
+        mocker.Mock(), CAD, gather=lambda *a, **k: [group], clock=_Clock(), sleep=lambda _s: None
+    )
     snap = g.tick(active=True, refresh=False, roots=[])
     assert isinstance(snap, Snapshot)
     assert [m.cache_ttl_seconds for m in info.agent_status[0].sessions] == [1800, 1800]
