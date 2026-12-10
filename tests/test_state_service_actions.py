@@ -1729,6 +1729,66 @@ def test_action_streams_output_and_result(runtime_dir, tmp_path):
         client.close()
 
 
+def test_member_output_and_state_are_replayed_without_shared_output(
+    runtime_dir, tmp_path, monkeypatch
+):
+    import sys
+
+    from jailbee.dashboard import runner
+    from jailbee.state_service import paths
+    from jailbee.state_service.protocol import RunActionBatch
+    from tests.test_state_server import Running
+
+    code = """
+from jailbee.dashboard.member_progress import member_output
+print('plan')
+with member_output('first'):
+    print('first output')
+with member_output('second') as member:
+    print('second output')
+    member.fail()
+print('summary')
+raise SystemExit(1)
+"""
+    monkeypatch.setattr(runner, "cli_argv", lambda _: [sys.executable, "-c", code])
+    paths.ensure_runtime_dir()
+    Running(FakeGatherer(), paths.socket_path())
+    request = RunAction(
+        123,
+        ["git", "pull", "first", "second", "third"],
+        str(tmp_path),
+        "first, second, third",
+        "dashboard",
+        "none",
+        str(tmp_path),
+        "repo",
+        batch_id=9,
+        batch_members=["first", "second", "third"],
+    )
+    client = StateClient(None, dashboard_id="dashboard", version="v1", spawn=lambda: None)
+    observer = StateClient(None, dashboard_id="observer", version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        assert client.wait_first_snapshot(3)
+        client.run_action_batch(RunActionBatch([request]))
+        _until(lambda: bool((entry := client.action_entries().get(123)) and entry.finished))
+        entry = client.action_entries()[123]
+        assert entry.output == "plan\nfirst output\nsecond output\nsummary\n"
+        assert {name: (p.state, p.output) for name, p in entry.member_progress.items()} == {
+            "first": ("done", "first output\n"),
+            "second": ("failed", "second output\n"),
+            "third": ("queued", ""),
+        }
+        observer.start()
+        _until(
+            lambda: (replay := observer.action_entries().get(123)) is not None and replay.finished
+        )
+        assert observer.action_entries()[123].member_progress == entry.member_progress
+    finally:
+        observer.close()
+        client.close()
+
+
 def test_action_events_are_broadcast_to_same_scope_clients(runtime_dir, tmp_path):
     class Child:
         stdout = None

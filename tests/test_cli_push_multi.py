@@ -865,16 +865,19 @@ def test_push_progress_continues_after_failure(mocker, tmp_path):
     events = []
     module = ModuleType("jailbee.dashboard.member_progress")
 
+    from jailbee.dashboard.member_progress import MemberOutput
+
     @contextmanager
     def member_output(name):
         events.append((name, "start"))
+        member = MemberOutput()
         try:
-            yield
+            yield member
         except BaseException:
             events.append((name, "failure"))
             raise
         else:
-            events.append((name, "success"))
+            events.append((name, "failure" if member.failed else "success"))
 
     module.member_output = member_output
     mocker.patch.dict(sys.modules, {module.__name__: module})

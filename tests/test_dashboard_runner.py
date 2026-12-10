@@ -345,6 +345,50 @@ def test_real_child_asks_through_the_channel(
     assert "answer True" in "".join(out)
 
 
+def test_bulk_child_progress_keeps_output_boundaries_in_pipe_order(tmp_path, monkeypatch):
+    code = """
+import os
+import subprocess
+import sys
+from jailbee.dashboard.member_progress import member_output
+print('plan')
+with member_output('alpha-one'):
+    print('one before')
+    sys.stdout.flush()
+    subprocess.run([sys.executable, '-c', 'import os; os.write(2, b"one child")'], check=True)
+with member_output('alpha-two') as member:
+    os.write(1, 'two café\\n'.encode())
+    member.fail()
+print('summary')
+"""
+    monkeypatch.setattr(runner, "cli_argv", lambda argv: [sys.executable, "-c", code])
+    output = []
+    events = []
+    result = runner.run_action(
+        ["git", "pull", "alpha-one", "alpha-two"],
+        transport="none",
+        policy=None,
+        cwd=tmp_path,
+        on_prompt=lambda prompt: None,
+        on_output=output.append,
+        on_member=events.append,
+        members=("alpha-one", "alpha-two"),
+    )
+    assert result.status == 0
+    assert "".join(output) == "plan\none before\none childtwo café\nsummary\n"
+    assert [(event.name, event.state) for event in events if event.state] == [
+        ("alpha-one", "running"),
+        ("alpha-one", "done"),
+        ("alpha-two", "running"),
+        ("alpha-two", "failed"),
+    ]
+    assert (
+        "".join(event.output for event in events if event.name == "alpha-one")
+        == "one before\none child"
+    )
+    assert "".join(event.output for event in events if event.name == "alpha-two") == "two café\n"
+
+
 @pytest.mark.parametrize("answer", [False, True])
 @pytest.mark.parametrize("stopped_container", [False, True])
 def test_local_repo_removal_confirms_over_the_runner_channel(

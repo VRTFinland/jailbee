@@ -1388,17 +1388,24 @@ def test_merge_progress_repeats_sources_for_each_target(merge_repo, mocker):
     events = []
     module = ModuleType("jailbee.dashboard.member_progress")
 
+    from jailbee.dashboard.member_progress import MemberOutput
+
     @contextmanager
-    def member_output(name):
+    def member_output(name, *, deferred=False):
+        assert deferred
         events.append((name, "start"))
+        member = MemberOutput()
         try:
-            yield
+            yield member
         except BaseException:
             events.append((name, "failure"))
             raise
         else:
-            events.append((name, "success"))
+            events.append((name, "failure" if member.failed else "success"))
 
+    module.member_result = lambda name, *, failed: events.append(
+        (name, "failed" if failed else "done")
+    )
     module.member_output = member_output
     mocker.patch.dict(sys.modules, {module.__name__: module})
 
@@ -1418,4 +1425,6 @@ def test_merge_progress_repeats_sources_for_each_target(merge_repo, mocker):
         ("sampleapp-c1", "success"),
         ("sampleapp-c2", "start"),
         ("sampleapp-c2", "success"),
+        ("sampleapp-c1", "failed"),
+        ("sampleapp-c2", "failed"),
     ]

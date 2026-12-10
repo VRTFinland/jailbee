@@ -53,6 +53,7 @@ from jailbee.state_service.protocol import (
     DraftUpdate,
     Drain,
     Hello,
+    MemberProgress,
     Notifications,
     ProtocolError,
     Refresh,
@@ -71,6 +72,7 @@ from jailbee.state_service.protocol import (
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
 
+    from jailbee.dashboard.member_progress import MemberEvent
     from jailbee.dashboard.model import RepoGroup
     from jailbee.dashboard.runner import ActionCancellation, Spawner
     from jailbee.incus import Incus
@@ -993,6 +995,9 @@ class StateServer:
             request_id=request.request_id,
             batch_id=request.batch_id,
             batch_members=request.batch_members,
+            member_progress=dict.fromkeys(request.batch_members, MemberProgress())
+            if request.batch_id is not None and len(request.batch_members) > 1
+            else {},
             approved_outbox=client.transport == "web" and request.approved_outbox,
             cwd_root=(root if client.transport != "none" else request.cwd_root or root),
             excluded_prefixes=(
@@ -1048,7 +1053,16 @@ class StateServer:
 
         def send_output(chunk: str) -> None:
             with contextlib.suppress(RuntimeError):
-                loop.call_soon_threadsafe(self._action_output, request.entry_id, chunk)
+                loop.call_soon_threadsafe(
+                    self._action_output, ActionOutput(request.entry_id, chunk)
+                )
+
+        def send_member(event: MemberEvent) -> None:
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(
+                    self._action_output,
+                    ActionOutput(request.entry_id, event.output, event.name, event.state),
+                )
 
         disconnected = threading.Event()
         cancellation = ActionCancellation()
@@ -1087,6 +1101,8 @@ class StateServer:
                     cancellation=cancellation,
                     environment=environment,
                     approved_outbox=request.approved_outbox,
+                    on_member=send_member if entry.member_progress else None,
+                    members=tuple(entry.member_progress),
                 )
                 finish = ActionFinish(
                     request.entry_id,
@@ -1541,16 +1557,17 @@ class StateServer:
             self._cancelled_actions.add(entry_id)
         cancellation.cancel()
 
-    def _action_output(self, entry_id: int, chunk: str) -> None:
-        from jailbee.dashboard.runner import OUTPUT_DROPPED_MARKER, OUTPUT_KEEP_CHARS
+    def _action_output(self, message: ActionOutput) -> None:
+        from jailbee.state_service.action_progress import apply_output
 
-        entry = self._actions[entry_id]
-        output = entry.output + chunk
-        if len(output) > OUTPUT_KEEP_CHARS:
-            output = OUTPUT_DROPPED_MARKER + output[-OUTPUT_KEEP_CHARS:]
-        entry = replace(entry, output=output)
-        self._actions[entry_id] = entry
-        self._broadcast_action(ActionOutput(entry_id, chunk))
+        previous = self._actions.get(message.entry_id)
+        if previous is None or previous.finished:
+            return
+        entry = apply_output(previous, message)
+        if entry is previous:
+            return
+        self._actions[entry.entry_id] = entry
+        self._broadcast_action(message)
         self._action_changed(entry)
 
     def _action_finish(self, finish: ActionFinish, interrupted: bool = False) -> None:
@@ -1579,6 +1596,9 @@ class StateServer:
             cancelled=finish.cancelled,
             declined=finish.declined,
         )
+        from jailbee.state_service.action_progress import finish_members
+
+        entry = finish_members(entry)
         self._actions[finish.entry_id] = entry
         self._broadcast_action(
             entry if interrupted else replace(finish, finished_at=entry.finished_at)

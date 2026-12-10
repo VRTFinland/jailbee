@@ -272,8 +272,9 @@ class Channel:
 class CommandEnd:
     """The command's end: put a question, wait for its answer."""
 
-    def __init__(self, sock: socket.socket) -> None:
+    def __init__(self, sock: socket.socket, *, member_output_marker: str = "") -> None:
         self._ch = Channel(sock, "command")
+        self.member_output_marker = member_output_marker
         self._next_id = 0
 
     def close(self) -> None:

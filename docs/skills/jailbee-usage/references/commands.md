@@ -1900,7 +1900,8 @@ shows the equivalent `jb` command and live output; a question uses the same
 dialog. Quick commands without questions only toast. **Continue in background**
 closes the dialog without stopping the command. **Show output** on the finish
 toast or the notification list reopens its output. Bulk commands share one
-dialog with selectable output per target. Web action menus are pushed when
+dialog with selectable output per target. **All output** retains setup and
+summary text for multi-container Git commands. Web action menus are pushed when
 they change, never re-requested. Cancel on a question records **Cancelled**,
 not a failed action; Stop in the notification list records **interrupted**. **Clear archive** clears finished informational
 history; **Dismiss all (N)** batches eligible archive entries, dismissable failed

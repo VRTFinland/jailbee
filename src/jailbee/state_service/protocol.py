@@ -123,7 +123,8 @@ from jailbee.update_check import UpdateNotice
 # 87 adds the Outbox approval marker to RunAction.
 # 88 retains the approval on ActionEntry for cancellation policy checks.
 # 89 carries bulk action identity and members across the action wire.
-PROTOCOL = 89
+# 90 streams and replays per-container output and state in bulk CLI invocations.
+PROTOCOL = 90
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -427,6 +428,12 @@ class RunActionBatch:
 
 
 @dataclass(frozen=True)
+class MemberProgress:
+    state: Literal["queued", "running", "done", "failed"] = "queued"
+    output: str = ""
+
+
+@dataclass(frozen=True)
 class ActionEntry:
     entry_id: int
     argv: list[str]
@@ -454,6 +461,7 @@ class ActionEntry:
     approved_outbox: bool = False
     batch_id: int | None = None
     batch_members: list[str] = field(default_factory=list)
+    member_progress: dict[str, MemberProgress] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -493,6 +501,8 @@ class ActionQuestionResolved:
 class ActionOutput:
     entry_id: int
     chunk: str
+    member: str | None = None
+    member_state: Literal["running", "done", "failed"] | None = None
 
 
 @dataclass(frozen=True)

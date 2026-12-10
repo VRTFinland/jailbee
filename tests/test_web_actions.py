@@ -1938,7 +1938,7 @@ def test_bulk_git_runs_once_per_repository_and_routes_every_child_question_to_it
 
 
 def test_queue_replay_and_finishing_entry_reach_both_tabs():
-    from jailbee.state_service.protocol import ActionEntry
+    from jailbee.state_service.protocol import ActionEntry, MemberProgress
 
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(
@@ -1964,7 +1964,8 @@ def test_queue_replay_and_finishing_entry_reach_both_tabs():
             "alpha",
             started_at=START,
             batch_id=777,
-            batch_members=["alpha one"],
+            batch_members=["alpha one", "alpha two"],
+            member_progress={"alpha one": MemberProgress("running", "working\n"), "alpha two": MemberProgress()},
         )
         factory.only.entries[123] = entry
         factory.only.push(snapshot("alpha-one", seq=2))
@@ -1972,13 +1973,19 @@ def test_queue_replay_and_finishing_entry_reach_both_tabs():
         assert running["origin"] == "Phone"
         assert running["display_command"] == "jb restart <container> '--option=hello world'"
         assert running["batch_id"] == 777
-        assert running["batch_members"] == ["alpha one"]
+        assert running["batch_members"] == ["alpha one", "alpha two"]
+        assert running["member_progress"] == {
+            "alpha one": {"state": "running", "output": "working\n"},
+            "alpha two": {"state": "queued", "output": ""},
+        }
         assert running["started_at"] is not None
         assert running["timestamp"] == START.isoformat().replace("+00:00", "Z")
         with client.websocket_connect("/api/ws") as two:
             send(two, "auth", token="")
             receive(two, "hello")
-            assert receive(two, "action_state")["entries"][0]["entry_id"] == 123
+            replay = receive(two, "action_state")["entries"][0]
+            assert replay["entry_id"] == 123
+            assert replay["member_progress"] == running["member_progress"]
             finished_at = START.replace(minute=2)
             factory.only.entries[123] = replace(
                 entry, finished=True, state="done", status=0, finished_at=finished_at

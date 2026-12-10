@@ -17,6 +17,7 @@ import codecs
 import json
 import logging
 import os
+import secrets
 import selectors
 import signal
 import socket
@@ -32,6 +33,7 @@ from typing import IO, Any, Protocol
 from jailbee.config.models_remote import RemotePolicy
 from jailbee.dashboard import actions as dact
 from jailbee.dashboard.commands import Transport, check_dashboard_command, requests_help
+from jailbee.dashboard.member_progress import MARKER_ENV, MemberEvent, MemberStream
 from jailbee.dashboard.menus import APPS_RUN_PREFIX, ATTACH_VERBS
 from jailbee.prompt_channel import PROMPT_FD_ENV, Prompt, UiEnd
 from jailbee.remote_ssh import router
@@ -416,6 +418,8 @@ def run_action(
     on_disconnect: Callable[[], None] | None = None,
     cancellation: ActionCancellation | None = None,
     approved_outbox: bool = False,
+    on_member: Callable[[MemberEvent], None] | None = None,
+    members: tuple[str, ...] = (),
 ) -> RunResult:
     """Run ``jailbee <argv>`` and return how it ended; blocks until it exits.
 
@@ -475,6 +479,13 @@ def run_action(
         record("refused")
         return RunResult(refused=f"remote policy snapshot unavailable: {exc}")
 
+    env.pop(MARKER_ENV, None)
+    member_stream = None
+    if on_member is not None and members:
+        marker = secrets.token_hex(16)
+        env[MARKER_ENV] = marker
+        member_stream = MemberStream(marker, members, on_output, on_member)
+
     ui_sock, child_sock = socket.socketpair()
     try:
         child = spawn(full, cwd=cwd, env=env, prompt_sock=child_sock)
@@ -486,7 +497,7 @@ def run_action(
 
     if cancellation is not None:
         cancellation.attach(child, ui_sock)
-    reader = threading.Thread(target=_pump, args=(child, on_output), daemon=True)
+    reader = threading.Thread(target=_pump, args=(child, on_output, member_stream), daemon=True)
     reader.start()
     ui = UiEnd(ui_sock)
     cancelled = False
@@ -562,10 +573,13 @@ def run_action(
     return RunResult(status=status, cancelled=cancelled, declined=declined)
 
 
-def _pump(child: ChildProcess, on_output: OutputSink) -> None:
+def _pump(
+    child: ChildProcess, on_output: OutputSink, member_stream: MemberStream | None = None
+) -> None:
     stream = child.stdout
     if stream is None:
         return
+    emit = member_stream.feed if member_stream else on_output
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
     while True:
         chunk = os.read(stream.fileno(), 4096)
@@ -573,8 +587,10 @@ def _pump(child: ChildProcess, on_output: OutputSink) -> None:
             break
         text = decoder.decode(chunk)
         if text:
-            on_output(text)
+            emit(text)
     tail = decoder.decode(b"", final=True)
-    if tail:
-        on_output(tail)
+    if member_stream:
+        member_stream.feed(tail, final=True)
+    elif tail:
+        emit(tail)
     stream.close()

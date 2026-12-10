@@ -119,7 +119,7 @@ from jailbee.state_service.protocol import UserNotification
 # 67 (#246) adds per-column display modes and resource field metadata; the web
 # front page keeps every enabled column, even when its values are empty.
 # 68 (#248) adds runner selection to the live session restart request.
-# 69 adds display commands and bulk metadata, and drops menu feedback flags.
+# 69 adds display commands and per-member bulk progress, and drops menu feedback flags.
 PROTOCOL_VERSION = 69
 
 CLOSE_UNAUTHORIZED = 4001

@@ -417,6 +417,9 @@ def adopt_channel() -> None:
     number, 0-2, closed, not a socket) is dropped as if absent. The CLI entry
     calls this before it spawns anything.
     """
+    from jailbee.dashboard.member_progress import MARKER_ENV
+
+    marker = os.environ.pop(MARKER_ENV, "")
     raw = os.environ.pop(pc.PROMPT_FD_ENV, None)
     if not raw:
         return
@@ -429,7 +432,7 @@ def adopt_channel() -> None:
     except (ValueError, OSError):
         return
     drop_channel()
-    _CHANNELS.append(pc.CommandEnd(sock))
+    _CHANNELS.append(pc.CommandEnd(sock, member_output_marker=marker))
 
 
 def _channel_end() -> pc.CommandEnd | None:
@@ -441,6 +444,12 @@ def _channel_end() -> pc.CommandEnd | None:
     if os.environ.get(pc.PROMPT_FD_ENV):
         adopt_channel()
     return _CHANNELS[0] if _CHANNELS else None
+
+
+def member_output_marker() -> str:
+    """The adopted action runner's private stdout member marker, if requested."""
+    channel = _channel_end()
+    return channel.member_output_marker if channel else ""
 
 
 def _wire_context(context: PromptContext | None) -> pc.WireContext | None:

@@ -1439,6 +1439,16 @@ class BrowserActions:
                 ),
                 "batch_id": entry.batch_id,
                 "batch_members": entry.batch_members,
+                **(
+                    {
+                        "member_progress": {
+                            name: {"state": member.state, "output": member.output}
+                            for name, member in entry.member_progress.items()
+                        }
+                    }
+                    if entry.member_progress
+                    else {}
+                ),
                 "started_at": entry.started_at,
                 "merge_targets": entry.merge_targets,
                 "request_id": entry.request_id,

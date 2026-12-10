@@ -713,6 +713,9 @@ absence removes it from the selection. Git actions run sequentially once per
 repository; parallel lifecycle actions launch once per container without waiting for another container's question.
 A bulk command has one progress dialog, a command line with `<container>` as the
 target, and one row per target. Select a row to read that target's output.
+For Git commands that run once per repository, **All output** shows the
+invocation's shared setup and summary; the individual rows show only their
+own output. A target the command never reached is marked **Not run**.
 Escape first closes an open More menu or dialog; otherwise Escape or the close
 button clears selection.
 
