@@ -426,6 +426,8 @@ def _fresh_self(
     evidence = idle()
     if isinstance(evidence, str) or evidence.session.waiting_for:
         return "fresh", "waiting", "waiting for the orchestrator to become idle"
+    if evidence.session.agent != "claude":
+        return "none", "degraded", f"{evidence.session.agent} cannot restart; using none"
 
     def before_restart() -> agent_input.Outcome | None:
         if idle() != evidence:
