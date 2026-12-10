@@ -26,11 +26,10 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from jailbee.web.container_sessions import NewSessionOptions
-
 from jailbee.dashboard.format import MountLevel
 from jailbee.state_service.drafts import MAX_KEY_CHARS
 from jailbee.state_service.protocol import UserNotification
+from jailbee.web.container_sessions import NewSessionOptions
 
 # 12 adds per-surface card defaults, seen fields, and session context usage.
 # 13 adds per-interval fresh token deltas.

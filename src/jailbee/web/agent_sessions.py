@@ -50,7 +50,9 @@ def open_argv(container: str, agent: str | None, session_id: str | None) -> list
     return argv
 
 
-def _target(ctx: WebContext, name: str, snapshot: Snapshot | None = None) -> tuple[RepoGroup, ContainerInfo] | None:
+def _target(
+    ctx: WebContext, name: str, snapshot: Snapshot | None = None
+) -> tuple[RepoGroup, ContainerInfo] | None:
     """The running container in a repository the web may act on; None otherwise."""
     if snapshot is None:
         snapshot = ctx.hub.latest()
