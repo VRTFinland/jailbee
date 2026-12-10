@@ -62,6 +62,7 @@ export function container(name: string, repo = "alpha", overrides: ContainerOver
         short_name: short,
         orchestrator: false,
         phase: null,
+        new_session: null,
         state,
         actions_key: JSON.stringify([true, state, null, "strict", "clone", null, null, null, null, null]),
         ...row,
@@ -176,7 +177,8 @@ export function transcriptView(entries: RenderedEntry[], overrides: Partial<Tran
         prompts,
         session_id: "33333333-3333-4333-8333-333333333333",
         start: 0,
-        title: prompts[0]?.text ?? "",
+        title: prompts[0]?.text ?? "Claude session",
+        title_is_fallback: true,
         ...overrides,
     }
 }
