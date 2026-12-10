@@ -22,7 +22,7 @@ const hidden = ref(false)
 function target(path: string) {
     return {name: "container-files", params: {name: name.value, path: path.split("/").filter(Boolean)}}
 }
-const {siblings, index, truncated, status, step, onKeydown, refresh: refreshSiblings} = useFileStepping(
+const {headerPath, siblings, index, truncated, status, step, onKeydown, refresh: refreshSiblings} = useFileStepping(
     path, name, hidden, entry,
     next => { const {line: _line, ...query} = route.query; void router.replace({...target(next), query, hash: route.hash}) },
     () => !route.query.file,
@@ -62,7 +62,7 @@ function navigate(next: string) {
     <div>
         <TitleBar :title="path.split('/').filter(Boolean).at(-1) || '/'" :crumbs="crumbs" />
         <main class="page">
-            <FilePathHeader :path="entry?.path ?? path" :href="ancestorHref" @navigate="router.push(target($event))" />
+            <FilePathHeader :path="headerPath" :href="ancestorHref" @navigate="router.push(target($event))" />
             <div v-if="entry?.kind !== 'directory'" ref="steppingControls" class="file-stepping" tabindex="-1">
                 <IconButton icon="back" label="Previous file" :disabled="index <= 0" @click="step(-1)" />
                 <span role="status" aria-live="polite"><template v-if="index >= 0">{{ index + 1 }} / {{ siblings.length }}<template v-if="truncated"> (partial)</template></template><template v-else>{{ status }}</template></span>

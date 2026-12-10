@@ -36,7 +36,11 @@ describe("FileDrawer navigation", () => {
     it("steps through sibling files without folders or carrying the line", async () => {
         vi.stubGlobal("fetch", vi.fn(async (url: string) => {
             const path = new URL(url, location.origin).searchParams.get("path")
-            const data = path === "/repo" ? {path, kind: "directory", entries: [{name: "sub", type: "directory"}, {name: "one.md", type: "file"}, {name: "two.md", type: "file"}], total: 3} : {path, kind: "text", size: 12, lines: []}
+            const data = path === "/repo" ? {path, kind: "directory", entries: [
+                {name: "sub", type: "directory"}, {name: "one.md", type: "file"},
+                {name: "blocked.md", type: "file", symlink_target: "/unavailable/target.md", navigable: false},
+                {name: "pipe", type: "other"}, {name: "two.md", type: "file"},
+            ], total: 5} : {path, kind: "text", size: 12, lines: []}
             return new Response(JSON.stringify(data), {headers: {"Content-Type": "application/json"}})
         }))
         const {router} = await render()
@@ -89,6 +93,49 @@ describe("FileDrawer navigation", () => {
         expect((getByRole(document.body, "button", {name: "Next file"}) as HTMLButtonElement).disabled).toBe(false)
     })
 
+    it("waits for the routed entry before requesting one sibling listing", async () => {
+        let settleEntry!: (response: Response) => void
+        const requested: string[] = []
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+            const path = new URL(url, location.origin).searchParams.get("path")!
+            requested.push(path)
+            if (requested.length <= 2) return new Promise<Response>(resolve => { settleEntry = resolve })
+            return Response.json({path, kind: "directory", entries: [{name: "one.md", type: "file"}]})
+        }))
+        const {router} = await render("/session?file=/repo/docs")
+        expect(requested).toEqual(["/repo/docs"])
+        settleEntry(Response.json({path: "/repo/docs", kind: "directory", entries: [{name: "one.md", type: "file"}]}))
+        await settle()
+        expect(requested).toEqual(["/repo/docs"])
+        await router.push({query: {file: "/repo/docs/one.md"}})
+        await settle()
+        expect(requested).toEqual(["/repo/docs", "/repo/docs/one.md"])
+        settleEntry(Response.json({path: "/repo/docs/one.md", kind: "text", lines: []}))
+        await settle()
+        expect(requested).toEqual(["/repo/docs", "/repo/docs/one.md", "/repo/docs"])
+        expect(document.body.textContent).toContain("1 / 1")
+    })
+
+    it("updates the position and missing-file status when changing routes in the same folder", async () => {
+        const fetch = vi.fn(async (url: string) => {
+            const path = new URL(url, location.origin).searchParams.get("path")
+            return Response.json(path === "/repo" ? {path, kind: "directory", entries: [
+                {name: "one.md", type: "file"}, {name: "two.md", type: "file"},
+            ], truncated: true} : {path, kind: "text", lines: []})
+        })
+        vi.stubGlobal("fetch", fetch)
+        const {router} = await render()
+        const status = () => document.body.querySelector('[aria-live="polite"]')?.textContent
+        expect(status()).toBe("1 / 2 (partial)")
+        await router.push({query: {file: "/repo/unlisted.md"}})
+        await settle()
+        expect(status()).toBe("File not in folder listing.")
+        await router.push({query: {file: "/repo/two.md"}})
+        await settle()
+        expect(status()).toBe("2 / 2 (partial)")
+        expect(fetch.mock.calls.filter(([url]) => new URL(url, location.origin).searchParams.get("path") === "/repo")).toHaveLength(1)
+    })
+
     it("explains when sibling navigation fails", async () => {
         vi.stubGlobal("fetch", vi.fn(async (url: string) => {
             const path = new URL(url, location.origin).searchParams.get("path")
@@ -97,6 +144,25 @@ describe("FileDrawer navigation", () => {
         await render()
         expect(document.body.textContent).toContain("File navigation unavailable")
         expect((getByRole(document.body, "button", {name: "Next file"}) as HTMLButtonElement).disabled).toBe(true)
+    })
+
+    it("links to the directory that listed a symlink, not the target's directory", async () => {
+        const fetch = vi.fn(async (url: string) => {
+            const path = new URL(url, location.origin).searchParams.get("path")
+            if (path === "/repo/docs") return Response.json({path, kind: "directory", entries: [
+                {name: "alias.md", type: "file", symlink_target: "/srv/target.md", navigable: true},
+                {name: "next.md", type: "file", navigable: true},
+            ]})
+            if (path === "/repo/docs/alias.md") return Response.json({path: "/srv/target.md", kind: "text", lines: ["Target contents"]})
+            return Response.json({path, kind: "text", lines: []})
+        })
+        vi.stubGlobal("fetch", fetch)
+        const {router} = await render("/session?file=/repo/docs/alias.md")
+        expect(document.body.textContent).toContain("Target contents")
+        expect(document.body.textContent).toContain("1 / 2")
+        const header = getByRole(document.body, "navigation", {name: "File breadcrumb"})
+        expect(getByRole(header, "link").getAttribute("href")).toBe(router.resolve({query: {file: "/repo/docs"}}).href)
+        expect(header.textContent).toContain("alias.md")
     })
 
     it("steps from a home-relative deep link through the resolved folder", async () => {

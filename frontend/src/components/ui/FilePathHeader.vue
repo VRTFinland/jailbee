@@ -20,7 +20,7 @@ function follow(event: MouseEvent, path: string) {
 </script>
 
 <template>
-    <nav aria-label="File breadcrumb" class="file-breadcrumb">
+    <nav aria-label="File breadcrumb" class="file-breadcrumb" data-file-path-header>
         <Menu v-if="ancestors.length" label="Ancestor directories" :items="ancestors" @select="emit('navigate', $event)">
             <template #trigger><Button variant="text" narrow aria-label="Ancestor directories" title="Ancestor directories">…</Button></template>
         </Menu>

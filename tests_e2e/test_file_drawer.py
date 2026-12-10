@@ -250,6 +250,39 @@ def test_arrow_steps_replace_history_but_leave_selected_text_alone(
     expect(first).not_to_be_visible()
 
 
+def test_direct_file_step_keeps_focus_and_reuses_the_listing(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    session_url = open_files(page, make_server, tmp_path, monkeypatch)
+    files_url = session_url.split("#")[0] + f"#/containers/alpha-c/files{ROOT}/docs/"
+    listing_requests: list[str] = []
+    page.on(
+        "request",
+        lambda request: listing_requests.append(request.url)
+        if f"path={ROOT.replace('/', '%2F')}%2Fdocs&" in request.url
+        else None,
+    )
+    page.goto(files_url + "one.md")
+    next_file = page.get_by_role("button", name="Next file", exact=True)
+    expect(next_file).to_be_enabled()
+    next_file.focus()
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(files_url + "two.md")
+    expect(page.get_by_text("2 / 3", exact=True)).to_be_visible()
+    expect(next_file).to_be_focused()
+    assert len(listing_requests) == 1
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(files_url + "zzz.md")
+    expect(next_file).to_be_disabled()
+    page.keyboard.press("ArrowLeft")
+    expect(page).to_have_url(files_url + "two.md")
+    expect(page.get_by_text("2 / 3", exact=True)).to_be_visible()
+    assert len(listing_requests) == 1
+
+
 def test_swipe_steps_between_images_in_the_phone_drawer(
     page: Page,
     make_server: Callable[..., E2EServer],

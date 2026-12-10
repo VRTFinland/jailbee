@@ -108,6 +108,30 @@ def test_wide_phone_and_resize_restore_the_subagent_path(breadcrumb_page: Page) 
     page.keyboard.press("Escape")
 
 
+@pytest.mark.parametrize("width", [375, 430])
+def test_very_long_container_name_leaves_room_for_the_subagent_title(
+    breadcrumb_page: Page, width: int
+) -> None:
+    page = breadcrumb_page
+    container = "work-" + "w" * 58
+    page.route(
+        "**/summary",
+        lambda route: route.fulfill(json={"title": SESSION_TITLE, "container": container}),
+    )
+    page.set_viewport_size({"width": width, "height": 844})
+    page.reload()
+    breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
+    link = breadcrumb.get_by_role("link", name=container, exact=True)
+    expect(link).to_have_attribute("title", container)
+    label = link.locator(".crumb-label")
+    expect(label).to_be_visible()
+    assert label.evaluate("el => el.clientHeight === 2 * parseFloat(getComputedStyle(el).lineHeight)")
+    title = breadcrumb.get_by_role("heading", name=SUBAGENT_TITLE, exact=True)
+    expect(title).to_have_attribute("aria-label", SUBAGENT_TITLE)
+    assert title.evaluate("el => el.clientWidth >= 48")
+    assert breadcrumb.evaluate("el => el.scrollWidth <= el.clientWidth")
+
+
 # An orthogonal subset of {width} x {font size} x {subagent}: every level and every
 # pair of levels still occurs. The only breakpoint is TitleBar's one container query.
 # At extreme widths, keep at least 16 CSS px for a text-only level so the fixed
