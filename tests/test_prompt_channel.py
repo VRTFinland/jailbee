@@ -458,6 +458,8 @@ def test_adopted_marker_is_not_inherited_by_grandchildren(channel, monkeypatch):
     assert prompting.member_output_marker() == "private"
     output = subprocess.run(
         [sys.executable, "-c", "import os; print(os.environ.get('_JAILBEE_MEMBER_OUTPUT'))"],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     assert output.strip() == "None"
