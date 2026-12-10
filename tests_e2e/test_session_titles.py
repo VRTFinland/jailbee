@@ -20,9 +20,15 @@ def test_command_only_session_has_the_same_fallback_in_history_and_conversation(
     home = tmp_path / "claude"
     project = home / "projects" / "-work-repo"
     project.mkdir(parents=True)
-    record = {"type": "user", "uuid": "clear", "message": {"content": "<command-name>/clear</command-name>"}}
+    record = {
+        "type": "user",
+        "uuid": "clear",
+        "message": {"content": "<command-name>/clear</command-name>"},
+    }
     (project / f"{SESSION}.jsonl").write_text(json.dumps(record) + "\n")
-    server = make_server(agent_homes=lambda prefix: [("claude", home)] if prefix == "work" else None)
+    server = make_server(
+        agent_homes=lambda prefix: [("claude", home)] if prefix == "work" else None
+    )
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/repos/work/sessions")
     page.get_by_role("link", name="Claude session", exact=False).click()
