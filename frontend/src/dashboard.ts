@@ -782,7 +782,7 @@ export class Dashboard {
 
     private finishPending(requestId: string): void {
         const pending = this.state.pendingProgress
-        if (pending?.requestId === requestId && pending.entryId !== undefined && this.state.actionEntries.some(e => e.entry_id === pending.entryId && !e.finished)) {
+        if (pending?.requestId === requestId && pending.entryId !== undefined && this.state.actionEntries.some(e => e.entry_id === pending.entryId)) {
             this.showProgress(pending.entryId)
         }
         const timer = this.pendingTimers.get(requestId)

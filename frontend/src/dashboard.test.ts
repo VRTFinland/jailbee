@@ -675,6 +675,28 @@ describe("Dashboard", () => {
         vi.useRealTimers()
     })
 
+    it('keeps already visible pending progress open when the first entry arrives finished', () => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        try {
+            dashboard.start()
+            const socket = sockets[0]!
+            socket.hello()
+            dashboard.state.actionMenus = {box: [{id: 'refresh', label: 'Refresh', section: '', danger: false, target: 'box'}]}
+            dashboard.runMenuItem('refresh')
+            const request = socket.sent.find(msg => msg.type === 'run_menu_item')!
+            vi.advanceTimersByTime(1000)
+            expect(dashboard.state.pendingProgress?.requestId).toBe(request.request_id)
+            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 7})
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 7, argv: ['fetch', 'box'], target: 'box', origin: 'web', state: 'failed', finished: true, output: 'Fetch failed'}]})
+            expect(dashboard.state.pendingProgress).toBeNull()
+            expect(dashboard.state.activeAction).toBe(7)
+        } finally {
+            dashboard.stop()
+            vi.useRealTimers()
+        }
+    })
+
     it('reopens retained output from a background completion toast', () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()

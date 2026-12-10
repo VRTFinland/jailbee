@@ -626,6 +626,8 @@ def test_phone_restarts_from_card_and_observes_completion(
     trigger = page.locator("button.quick-trigger")
     expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 running")
     expect(trigger.locator(".menu-button-ring")).to_be_visible()
+    progress = page.get_by_role("dialog", name="Restart one", exact=True)
+    progress.get_by_role("button", name="Continue in background", exact=True).click()
     server.snapshots.only.entries[entry.entry_id] = replace(
         entry, finished=True, status=0, state="done"
     )
@@ -637,8 +639,9 @@ def test_phone_restarts_from_card_and_observes_completion(
     ).to_have_count(0)
     expect(trigger.locator(".menu-button-dot")).to_have_count(0)
     expect(toast).to_contain_text("Done")
-    toast.get_by_role("button", name="Open", exact=True).click()
-    expect(page.get_by_role("dialog", name="Restart one", exact=True)).to_be_visible()
+    toast.get_by_role("button", name="Show output", exact=True).click()
+    expect(progress).to_contain_text("$ jb restart alpha-one")
+    expect(progress.get_by_role("button", name="Close", exact=True)).to_be_visible()
 
 
 def test_action_log_maximize_is_remembered(
