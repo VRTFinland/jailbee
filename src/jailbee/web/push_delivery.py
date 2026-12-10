@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import hashlib
 import hmac
@@ -215,7 +216,9 @@ class PushDelivery:
         opaque = opaque_tag(await asyncio.to_thread(self._secret), notice.key)
         for target in targets:
             if target != skip and await asyncio.to_thread(store.was_shown, target, notice.key):
-                await self._send(target, {"kind": "close", "tag": notice.key, "also": [opaque]})
+                await self._send(
+                    target, {"kind": "close", "tag": notice.key, "also": [opaque]}, notice.key
+                )
         await asyncio.to_thread(store.forget, notice.key)
 
     @staticmethod
@@ -315,13 +318,18 @@ class PushDelivery:
             if locked and notice.type == "cache_cooling" and notice.stale_after is not None:
                 payload["stale_after"] = notice.stale_after.isoformat()
             payload["dismiss"] = self._dismiss_proof(secret, target, payload["tag"], episode)
-            if await self._send(target, payload):
-                await asyncio.to_thread(store.mark_shown, target, notice.key)
+            # A timeout can follow provider acceptance, so record before sending.
+            await asyncio.to_thread(store.mark_shown, target, notice.key)
+            await self._send(target, payload, notice.key)
 
-    async def _send(self, target: PushTarget, payload: dict[str, Any]) -> bool:
+    async def _send(self, target: PushTarget, payload: dict[str, Any], key: str) -> bool:
         """One device, at most one retry. A failed device must not prevent
         delivery to the others; a gone one is removed and never retried."""
         store = self.ctx.push_subscriptions
+        secret = await asyncio.to_thread(self._secret)
+        digest = hmac.new(secret, key.encode(), hashlib.sha256).digest()
+        topic = base64.urlsafe_b64encode(digest).decode()[:32]
+        headers = {"Topic": topic, "Urgency": "high"}
         for attempt in range(2):
             # Re-check before every attempt: logout, expiry or re-enrollment
             # during a retry delay must stop delivery to the old device.
@@ -330,7 +338,9 @@ class PushDelivery:
             ):
                 return False
             try:
-                await asyncio.to_thread(self.send, target.subscription, payload, self.ctx.push_keys)
+                await asyncio.to_thread(
+                    self.send, target.subscription, payload, self.ctx.push_keys, headers
+                )
                 return True
             except PushDeliveryError as exc:
                 if exc.status in GONE:

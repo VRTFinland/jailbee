@@ -12,7 +12,7 @@ from pywebpush import WebPushException, webpush  # type: ignore[import-untyped] 
 from jailbee.web.push_keys import VapidKeys
 from jailbee.web.push_subscriptions import PushSubscription, validate_endpoint
 
-PushSend = Callable[[PushSubscription, dict[str, Any], VapidKeys], None]
+PushSend = Callable[[PushSubscription, dict[str, Any], VapidKeys, dict[str, str]], None]
 
 
 class PushDeliveryError(Exception):
@@ -30,7 +30,12 @@ class NoRedirectSession(requests.Session):
         return super().request(method, url, *args, **kwargs)
 
 
-def send_push(subscription: PushSubscription, payload: dict[str, Any], keys: VapidKeys) -> None:
+def send_push(
+    subscription: PushSubscription,
+    payload: dict[str, Any],
+    keys: VapidKeys,
+    headers: dict[str, str] | None = None,
+) -> None:
     keys.public_key()
     try:
         with NoRedirectSession() as session:
@@ -43,6 +48,7 @@ def send_push(subscription: PushSubscription, payload: dict[str, Any], keys: Vap
                 content_encoding="aes128gcm",
                 timeout=10,
                 ttl=300,
+                headers=headers,
                 requests_session=session,
             )
         if not isinstance(response, requests.Response) or not 200 <= response.status_code < 300:
