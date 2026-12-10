@@ -422,7 +422,9 @@ while busy only until the configured bound. `checkpoint-failed` reports a
 timed-out compact; `checkpoint-fallback` reports the effective action. An
 unsupported self-session restart degrades to `none` with an explicit reason.
 A policy change cancels pending work and emits a cancellation event. Ambiguous
-sessions are left untouched. If context is still high after compact,
+sessions are left untouched. With multiple live agent sessions in a container,
+`inbox children` reports unknown context, no high-context or checkpoint alert is
+emitted, and pending checkpoint work is cancelled. If context is still high after compact,
 `checkpoint-ineffective` reports that the broker will not start another cycle
 until context drops. An oversized continuation fails explicitly. `none` leaves
 the follow-up to you. `off` emits `high-context` to your follower instead of

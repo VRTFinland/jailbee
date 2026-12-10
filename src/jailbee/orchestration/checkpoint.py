@@ -325,9 +325,7 @@ def _observe_run(
                     outcome="cancelled",
                     detail="session changed",
                 )
-            cycle.deadline = None
-            cycle.pending = None
-            cycle.armed = False
+            owner.cycles.pop(run)
             return False
         if action != (cycle.fallback_from or cycle.action):
             if cycle.deadline is not None or cycle.pending is not None:
@@ -476,7 +474,7 @@ def apply_fresh(
             return "fresh", "refused", "child session could not be identified unambiguously"
     except (IncusError, ContainerNotRunningError):
         return "fresh", "refused", "child session could not be identified unambiguously"
-    outcome = actions.handle_restart(live, manifest, checkpoint=True, checkpoint_session=session_id)
+    outcome = actions.checkpoint_restart(live, manifest, session_id)
     return "fresh", outcome.state, outcome.detail
 
 

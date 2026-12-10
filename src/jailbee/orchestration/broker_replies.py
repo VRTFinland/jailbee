@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 
 
 def status(ref: str, outcome: Outcome) -> InboxStatus:
-    if outcome.state == "waiting":
+    if getattr(outcome, "state") == "waiting":
         raise ValueError("internal checkpoint waiting state cannot be sent")
     return InboxStatus(
         version=1,

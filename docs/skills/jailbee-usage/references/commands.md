@@ -2813,6 +2813,9 @@ Use `checkpoint` or `msg:checkpoint` in inbox wake filters. With repo action
 command, then continues the same session once compaction and idle are verified.
 Both turns require a current `restart` grant. The follower reports timeout,
 unsupported-agent fallback to `fresh`, or a compact that left context high.
+When a container has multiple live agent sessions, `inbox children` reports
+unknown context, no high-context or checkpoint alert is emitted, and pending
+checkpoint work is cancelled rather than choosing a session.
 
 | Command | Notes |
 |---|---|

@@ -103,9 +103,15 @@ class Node:
 
 @dataclass(frozen=True)
 class Outcome:
-    state: Literal["queued", "started", "done", "refused", "failed", "waiting"]
+    state: Literal["queued", "started", "done", "refused", "failed"]
     detail: str
     results: list[dict[str, object]] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class CheckpointWaiting:
+    detail: str
+    state: Literal["waiting"] = field(default="waiting", init=False)
 
 
 def refused(detail: str) -> Outcome:
@@ -1290,7 +1296,7 @@ def _restart_agent(
     resume: str | None,
     checkpoint: bool = False,
     checkpoint_session: str | None = None,
-) -> Outcome:
+) -> Outcome | CheckpointWaiting:
     from jailbee import initial_prompt
     from jailbee.agents import primary_agent
     from jailbee.orchestration import agent_session, agent_watch
@@ -1300,7 +1306,7 @@ def _restart_agent(
         return refused(f"child `{child.short}` must be running for agent_only")
     if child.full in creating_children(ctx) or live_job_kind(child.full) is not None:
         detail = f"child `{child.short}` is working (startup is still running)"
-        return Outcome("waiting", detail) if checkpoint else refused(detail)
+        return CheckpointWaiting(detail=detail) if checkpoint else refused(detail)
     status = agent_watch.probe(
         ctx.incus, child.full, uid=ctx.cfg.container_user.uid, background=True
     )
@@ -1333,7 +1339,7 @@ def _restart_agent(
                 f"child `{child.short}` is working ({evidence}); "
                 "wait for accepted done, idle agent or agent exit"
             )
-            return Outcome("waiting", detail) if checkpoint else refused(detail)
+            return CheckpointWaiting(detail=detail) if checkpoint else refused(detail)
         idle_evidence = evidence
     if (
         checkpoint
@@ -1442,19 +1448,23 @@ def _restart_agent(
     return Outcome("started", f"child `{child.short}` agent restarting (container kept running)")
 
 
-def handle_restart(
-    ctx: ActionContext,
-    m: Manifest,
-    *,
-    checkpoint: bool = False,
-    checkpoint_session: str | None = None,
-) -> Outcome:
+def handle_restart(ctx: ActionContext, m: Manifest) -> Outcome:
     from jailbee.orchestration.watch import mutation_locked
 
     with mutation_locked(ctx.root):
-        return _handle_restart_locked(
-            ctx, m, checkpoint=checkpoint, checkpoint_session=checkpoint_session
-        )
+        result = _handle_restart_locked(ctx, m)
+    if isinstance(result, CheckpointWaiting):
+        raise ValueError("checkpoint waiting cannot escape a regular restart")
+    return result
+
+
+def checkpoint_restart(
+    ctx: ActionContext, m: Manifest, session_id: str | None
+) -> Outcome | CheckpointWaiting:
+    from jailbee.orchestration.watch import mutation_locked
+
+    with mutation_locked(ctx.root):
+        return _handle_restart_locked(ctx, m, checkpoint=True, checkpoint_session=session_id)
 
 
 def _handle_restart_locked(
@@ -1463,7 +1473,7 @@ def _handle_restart_locked(
     *,
     checkpoint: bool = False,
     checkpoint_session: str | None = None,
-) -> Outcome:
+) -> Outcome | CheckpointWaiting:
     """Restart a stopped child with a fresh prompt; queue FIFO when no slot is free."""
     if not isinstance(m, RestartManifest):
         return refused("not a restart manifest")

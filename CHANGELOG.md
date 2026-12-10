@@ -18,8 +18,9 @@ before editing `## Unreleased`.
   action; late replies do not trigger automatic action, and action changes
   cancel pending work with an event. Busy fallback retries are bounded, ambiguous
   sessions are left untouched, and unsupported self-restarts and oversized
-  continuations fail explicitly. Orchestration skills describe fresh-session
-  rework and how to keep child sessions lean.
+  continuations fail explicitly. A replacement session can alert after its
+  context drops and rises again. Orchestration skills describe checkpointing
+  and how to keep child sessions lean.
 - Web command progress ([#251](https://github.com/VRTFinland/jailbee/issues/251)):
   slow commands open one dialog with the equivalent `jb` command and live output.
   Prompt-channel questions appear in place; bulk commands show one selectable row

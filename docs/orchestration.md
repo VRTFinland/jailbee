@@ -804,8 +804,10 @@ until the configured bound. A solicited checkpoint received after expiry emits
 `checkpoint-late` and triggers no automatic action. The follower reports
 timeouts, fallback and compaction that leaves context high; in the latter case
 the agent continues once but the broker does not retry until it measures a drop.
-Action changes cancel pending work with an event. Ambiguous sessions are left
-untouched; unsupported self-session restart degrades to `none` with an explicit
+Action changes cancel pending work with an event. When a container has multiple
+live agent sessions, its context is unknown in `inbox children`; no high-context
+or checkpoint alert is emitted, and pending checkpoint work is cancelled rather
+than choosing a session. Unsupported self-session restart degrades to `none` with an explicit
 reason. Oversized continuation text fails explicitly. With an effective child
 action of `off`, only the orchestrator receives a `high-context` event. The
 broker remembers the crossing across follower reconnects until it restarts.

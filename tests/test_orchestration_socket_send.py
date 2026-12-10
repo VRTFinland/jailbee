@@ -226,6 +226,8 @@ def test_high_context_uses_own_child_when_short_names_overlap(
     from jailbee.state_service.protocol import Snapshot
 
     _checkpoint_policy(rig, action="off")
+    other_cfg = rig.configs.return_value["proj"].model_copy(update={"container_prefix": "other"})
+    rig.configs.return_value = {**rig.configs.return_value, "other": other_cfg}
     other = _child("other-kid", of="other-orch")
     other["config"][labels.CHECKPOINT] = "compact"
     child = _child()
@@ -341,6 +343,18 @@ class ContextWatch:
             for row in self.rig.store.history(self.target_uuid)
             if row.from_name == "broker"
         ]
+
+
+@pytest.mark.parametrize("action", ["none", "compact"])
+def test_new_session_rearms_checkpoint(rig: Rig, action: str) -> None:
+    _checkpoint_policy(rig, action=action)
+    watch = ContextWatch(rig)
+    watch.follow()
+    watch.observe(180_000)
+    assert len(watch.alerts()) == 1
+    watch.observe(10_000, session_id="00000002-0000-4000-8000-000000000002")
+    watch.observe(180_000, session_id="00000002-0000-4000-8000-000000000002")
+    assert len(watch.alerts()) == 2
 
 
 def _checkpoint_policy(rig: Rig, **values: object) -> None:
@@ -582,8 +596,8 @@ def test_checkpoint_fresh_restarts_agent_with_verbatim_note(
     calls: list[object] = []
     monkeypatch.setattr(
         actions,
-        "handle_restart",
-        lambda ctx, manifest, **kwargs: calls.append(manifest) or Outcome("started", "restarted"),
+        "checkpoint_restart",
+        lambda ctx, manifest, session_id: calls.append(manifest) or Outcome("started", "restarted"),
     )
     watch.follow()
     watch.observe(180_000)
@@ -629,8 +643,8 @@ def test_checkpoint_uses_live_grant_and_reports_refusal(
     calls: list[object] = []
     monkeypatch.setattr(
         actions,
-        "handle_restart",
-        lambda ctx, manifest, **kwargs: calls.append(manifest) or Outcome("refused", "agent busy"),
+        "checkpoint_restart",
+        lambda ctx, manifest, session_id: calls.append(manifest) or Outcome("refused", "agent busy"),
     )
     watch.follow()
     watch.observe(180_000)
@@ -1026,6 +1040,23 @@ def test_child_replacement_session_does_not_receive_pending_compact(
     watch.state("idle")
     watch.sample()
     assert watch.turns == []
+
+
+def test_completed_checkpoint_rearms_for_replacement_session(rig: Rig) -> None:
+    from jailbee.orchestration import actions
+
+    rig.dispatch.side_effect = actions.dispatch
+    _checkpoint_policy(rig, action="none")
+    watch = ContextWatch(rig)
+    watch.follow()
+    watch.observe(180_000)
+    watch.events()
+    assert watch.send_checkpoint("completed", "Continue.")["state"] == "done"
+    watch.events()
+    watch.observe(None)
+    watch.observe(10_000, session_id="00000002-0000-4000-8000-000000000002")
+    watch.observe(180_000, session_id="00000002-0000-4000-8000-000000000002")
+    assert len(watch.alerts()) == 2
 
 
 def test_child_replacement_before_checkpoint_receipt_is_cancelled(
