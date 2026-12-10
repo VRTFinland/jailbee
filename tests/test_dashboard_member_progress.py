@@ -43,3 +43,24 @@ def test_member_stream_waits_for_invocation_result_after_multiple_output_spans()
     ]
     assert "".join(event.output for event in events) == "first targetsecond target"
     assert "".join(output) == "first targetsummarysecond target"
+
+
+def test_private_unknown_frames_are_suppressed_even_when_split():
+    output = []
+    events = []
+    stream = MemberStream("private", ("one",), output.append, events.append)
+    wire = "before\x00jb-member:private:future:other\x00after\x00jb-member:foreign:start:one\x00end"
+    for char in wire:
+        stream.feed(char)
+    stream.feed("", final=True)
+    assert "".join(output) == "beforeafter\x00jb-member:foreign:start:one\x00end"
+    assert events == []
+
+
+def test_incomplete_and_oversized_private_frames_do_not_leak():
+    output = []
+    stream = MemberStream("private", ("one",), output.append, lambda _: None)
+    stream.feed("before\x00jb-member:private:" + "x" * 100000)
+    assert len(stream._pending) < 4096
+    stream.feed("more\x00after\x00jb-member:private:unfinished", final=True)
+    assert "".join(output) == "beforeafter"

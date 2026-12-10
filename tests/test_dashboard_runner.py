@@ -716,3 +716,12 @@ def test_a_hosted_run_ends_when_its_command_exits_despite_a_daemon_it_left(tmp_p
     finally:
         if pid_file.exists():
             os.kill(int(pid_file.read_text()), signal.SIGKILL)
+
+
+def test_non_bulk_runner_removes_stale_member_marker(tmp_path: Path) -> None:
+    from jailbee.dashboard.member_progress import MARKER_ENV
+
+    spawn = Spawns()
+    result, _ = _run(["ls"], spawn, tmp_path, transport="none", environment={MARKER_ENV: "stale"})
+    assert result.status == 0
+    assert MARKER_ENV not in spawn.calls[0]["env"]

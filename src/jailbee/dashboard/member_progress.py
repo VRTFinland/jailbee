@@ -75,7 +75,7 @@ def member_result(name: str, *, failed: bool) -> None:
 
 
 class MemberStream:
-    """Strip recognized frames, forwarding every other byte as ordinary output."""
+    """Strip private frames, forwarding all other bytes as ordinary output."""
 
     def __init__(
         self,
@@ -90,6 +90,9 @@ class MemberStream:
             for name in members
             for kind in ("start", "pause", "done", "failed", "result-done", "result-failed")
         }
+        self._prefix = prefix
+        self._limit = max(map(len, self._frames), default=len(prefix))
+        self._discarding = False
         self._output = output
         self._member = member
         self._active: str | None = None
@@ -126,19 +129,33 @@ class MemberStream:
         text = self._pending + chunk
         self._pending = ""
         while text:
+            if self._discarding:
+                _, end, text = text.partition("\x00")
+                if not end:
+                    break
+                self._discarding = False
+                continue
             before, start, after = text.partition("\x00")
             self._emit(before)
             if not start:
                 break
             candidate = start + after
-            end = candidate.find("\x00", 1)
-            event = self._frames.get(candidate[: end + 1]) if end > 0 else None
-            if event is not None:
-                self._event(*event)
-                text = candidate[end + 1 :]
-            elif (
-                not final and end < 0 and any(frame.startswith(candidate) for frame in self._frames)
-            ):
+            if candidate.startswith(self._prefix):
+                end = candidate.find("\x00", len(self._prefix))
+                if end >= 0:
+                    event = self._frames.get(candidate[: end + 1])
+                    if event is not None:
+                        self._event(*event)
+                    text = candidate[end + 1 :]
+                elif final:
+                    break
+                elif len(candidate) > self._limit:
+                    self._discarding = True
+                    break
+                else:
+                    self._pending = candidate
+                    break
+            elif not final and self._prefix.startswith(candidate):
                 self._pending = candidate
                 break
             else:
