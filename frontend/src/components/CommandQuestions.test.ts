@@ -58,6 +58,30 @@ describe("Command questions overlay report", () => {
         expect(attention.mock.calls.at(-1)![0]).toMatchObject({overlay})
     })
 
+    it('does not report the same open menu again when input mutates its contents', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const attention = vi.spyOn(dashboard, 'questionAttention')
+        mounted.push(mount(CommandQuestions, {attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}}))
+        const menu = document.createElement('div')
+        menu.setAttribute('role', 'menu')
+        document.body.append(menu)
+        try {
+            await flushPromises()
+            expect(attention.mock.lastCall?.[0]).toMatchObject({overlay: 'other', interacted: false})
+            attention.mockClear()
+            menu.dispatchEvent(new Event('pointerdown', {bubbles: true}))
+            menu.append(document.createElement('button'))
+            await flushPromises()
+            expect(attention.mock.calls.map(([state]) => [state.overlay, state.interacted])).toEqual([['other', true]])
+
+            menu.remove()
+            await flushPromises()
+            expect(attention.mock.lastCall?.[0]).toMatchObject({overlay: 'none', interacted: false})
+        } finally {
+            menu.remove()
+        }
+    })
+
     it("shows a notification row's log in the log dialog once the list closes", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.actionsDisabled = false
