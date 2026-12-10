@@ -55,7 +55,10 @@ minutes after the others had finished.
 widens deadlines, not polling intervals or assertion tolerances. Override it
 with `JAILBEE_TEST_TIME_SCALE=1` through `8`. Override the automatic worker
 count with `JAILBEE_TEST_WORKERS=N`; `E2E_ARGS='-n 2'` still takes precedence
-for e2e. Plain pytest stays serial and plain `npm test` does not auto-scale.
+for e2e. Automatic pools use the smaller of the CPU quota/affinity and
+memory headroom after reclaimable file cache is excluded. CPU pressure
+changes deadlines, not worker counts. Plain pytest stays serial and plain
+`npm test` does not auto-scale.
 
 ```bash
 make test-loaded                         # default: Python suite

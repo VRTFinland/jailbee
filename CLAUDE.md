@@ -167,8 +167,9 @@ E2E_ARGS='-k ...'` (the `snapshots` marker keeps that module out of
 of merged work, at the orchestrator's gate, not per change. The full tier
 (`make web-e2e-full`) runs in CI, and before a release only if
 `git diff <last tag> -- frontend src/jailbee/web` is non-empty (see
-[`docs/releasing.md`](docs/releasing.md#cutting-a-release)). Add
-`E2E_ARGS='-n 4'` for parallel workers.
+[`docs/releasing.md`](docs/releasing.md#cutting-a-release)). Outside CI,
+`make check` and `make web-e2e` size their worker pools automatically.
+Override the pool with `JAILBEE_TEST_WORKERS` or, for e2e, `E2E_ARGS='-n N'`.
 
 Browser app UI work follows the design guide [`frontend/DESIGN.md`](frontend/DESIGN.md).
 

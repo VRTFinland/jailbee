@@ -78,7 +78,7 @@ test-load = settings=$$(python3 -m tests.load_env --kind $(1)); export $$setting
 web-test:
 	@set -e; \
 		args=(); \
-		if [[ $${CI:-} != true || -v JAILBEE_TEST_WORKERS ]]; then \
+		if [[ $${CI:-} != true || -n "$${JAILBEE_TEST_WORKERS+x}" ]]; then \
 			$(call test-load,vitest); args=(--maxWorkers "$$JAILBEE_TEST_WORKERS"); \
 		else \
 			export JAILBEE_TEST_TIME_SCALE="$${JAILBEE_TEST_TIME_SCALE-1}"; \
@@ -108,7 +108,7 @@ web-e2e:
 	$(MAKE) web
 	MYPYPATH=src uv run --group e2e mypy tests_e2e
 	@set -e; args=(); \
-		if [[ $${CI:-} != true || -v JAILBEE_TEST_WORKERS ]]; then \
+		if [[ $${CI:-} != true || -n "$${JAILBEE_TEST_WORKERS+x}" ]]; then \
 			$(call test-load,e2e); args=(-n "$$JAILBEE_TEST_WORKERS"); \
 		else \
 			export JAILBEE_TEST_TIME_SCALE="$${JAILBEE_TEST_TIME_SCALE-1}"; \
