@@ -12,7 +12,7 @@ import MENU_ICONS from "./menu-icons.json"
 
 export type {MenuSection}
 
-export interface MenuItem {kind?: "item"; value: string; label: string; shortTitle?: string; hotkey?: string; disabled?: boolean; /** Why it is disabled, shown as a tooltip. */ hint?: string; variant?: "danger"; icon?: IconName}
+export interface MenuItem {kind?: "item"; value: string; label: string; description?: string; shortTitle?: string; hotkey?: string; disabled?: boolean; /** Why it is disabled, shown as a tooltip. */ hint?: string; variant?: "danger"; icon?: IconName}
 export interface MenuSubmenu {kind: "submenu"; label: string; hotkey?: string; icon?: IconName; items: MenuEntry[]; childContainers?: string[]}
 /** Rows drawn together; dividers separate a group from its neighbours. */
 export interface MenuGroup {kind: "group"; heading?: string; quick?: boolean; selected?: string; items: MenuEntry[]}

@@ -167,6 +167,9 @@ class PublishConfirmation:
     phase: Literal["planning", "confirm"]
     count: int
     breakdown: tuple[tuple[str, int], ...] = ()
+    draft: bool = False
+    draft_fallback: bool = False
+    answer: str = "publish"
 
 
 @dataclass(frozen=True)

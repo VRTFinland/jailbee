@@ -204,3 +204,27 @@ it('checks and confirms publication in the footer without opening another dialog
     buttons[1]!.click()
     expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'answer', value: 'publish'})
 })
+
+
+it('offers a split menu only when every marked proposal can be drafted', async () => {
+    const {views, keys} = await openOutbox()
+    let mixed = false
+    views.mockImplementation((_view, _name, receive) => {
+        const rows = keys.map((key, index) => ({key, role: 'proposal', marked: true,
+            draftable: !index || !mixed, title: 'Review', depth: 0}))
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null,
+            editor: {repo: 'box', container_count: 1, pending_count: 2, sent_count: 0, marked_count: 2,
+                publish_count: 2, rows, cursor: keys[0], preview: [], status: [],
+                abilities: {publish: true, create_pr: false, delete: true}, tab: 'outbox'} as never})
+        return () => {}
+    })
+    const refresh = document.body.querySelector<HTMLButtonElement>('[aria-label="Refresh Outbox"]')!
+    const menu = () => document.body.querySelector('[aria-label="More publish options"]')
+    refresh.click()
+    await nextTick()
+    expect(menu()).not.toBeNull()
+    mixed = true
+    refresh.click()
+    await nextTick()
+    expect(menu()).toBeNull()
+})

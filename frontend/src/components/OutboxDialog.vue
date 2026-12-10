@@ -11,6 +11,8 @@ import StatusChip from './ui/StatusChip.vue'
 import TabStrip from './ui/TabStrip.vue'
 import Skeleton from './ui/Skeleton.vue'
 import Spinner from './ui/Spinner.vue'
+import Menu from './ui/Menu.vue'
+import type {MenuItem} from './ui/menuTree'
 const props = defineProps<{name: string; sample?: OutboxView; samplePreview?: boolean}>()
 const open = defineModel<boolean>('open', {default: false})
 const dashboard = useDashboard()
@@ -23,6 +25,14 @@ const navigationCursor = ref<OutboxKey | null>(null)
 const treeId = useId()
 const footer = ref<HTMLElement>()
 const confirmation = computed(() => view.value?.publish_confirmation)
+const publishModes: MenuItem[] = [
+    {value: 'publish', label: 'Publish', icon: 'upload'},
+    {value: 'draft', label: 'Publish as draft review', icon: 'edit', description: 'Only you see it until you submit it on GitHub'},
+]
+const draftableSelection = computed(() => {
+    const marked = view.value?.rows.filter(row => row.role === 'proposal' && row.marked) ?? []
+    return !!view.value?.abilities.publish && marked.length > 0 && marked.length === view.value.publish_count && marked.every(row => row.draftable)
+})
 const proposalCount = computed(() => {
     const count = confirmation.value?.count ?? 0
     return `${count} ${count === 1 ? 'proposal' : 'proposals'}`
@@ -211,10 +221,12 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                     <div class="outbox-confirmation" role="status" aria-atomic="true">
                         <Spinner v-if="confirmation.phase === 'planning'" />
                         <span v-if="confirmation.phase === 'planning'">Checking {{ proposalCount }} with GitHub…</span>
-                        <span v-else><strong>Publish {{ proposalCount }} to GitHub?</strong><template v-if="breakdown"> — {{ breakdown }}</template></span>
+                        <span v-else><strong v-if="confirmation.draft">Publish {{ confirmation.count }} {{ confirmation.count === 1 ? 'review as a draft' : 'reviews as drafts' }}?</strong>
+                            <strong v-else>Publish {{ proposalCount }} to GitHub?</strong><template v-if="breakdown"> — {{ breakdown }}</template>
+                            <template v-if="confirmation.draft_fallback"> · Draft review unavailable; this will publish normally.</template></span>
                     </div>
                     <Button data-publish-cancel variant="text" @click="intent('cancel')">Cancel</Button>
-                    <Button variant="primary" :disabled="confirmation.phase !== 'confirm'" @click="intent('answer', null, 'publish')">Publish</Button>
+                    <Button variant="primary" :disabled="confirmation.phase !== 'confirm'" @click="intent('answer', null, confirmation.answer ?? 'publish')">Publish</Button>
                     <details v-if="confirmation.lines.length" class="outbox-plan" :open="confirmation.lines.some(line => line.startsWith('⚠'))">
                         <summary>Publication plan</summary>
                         <div class="outbox-question"><p v-for="(line, index) in confirmation.lines" :key="index">{{ line }}</p></div>
@@ -225,7 +237,12 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                 <Button v-if="view.abilities.delete && preview" class="outbox-phone-delete" variant="danger" :disabled="!!view.busy || !view.cursor" @click="intent('delete-this', view.cursor)">Delete</Button>
                 <Button class="outbox-manifest" variant="text" @click="intent('raw')">{{ view.raw ? 'Preview' : 'Manifest' }}</Button>
                 <span class="outbox-marked">{{ view.marked_count }} marked</span>
-                <Button v-if="view.abilities.publish || view.abilities.create_pr" class="outbox-list-publish" variant="primary" :disabled="!!view.busy || !view.publish_count" @click="intent('publish')">Publish {{ view.publish_count }}…</Button>
+                <div v-if="view.abilities.publish || view.abilities.create_pr" class="outbox-list-publish">
+                    <Button variant="primary" :split="draftableSelection ? 'start' : undefined" :disabled="!!view.busy || !view.publish_count" @click="intent('publish')">{{ view.publish_count ? `Publish ${view.publish_count}` : 'Publish' }}</Button>
+                    <Menu v-if="draftableSelection" label="Publish options" :items="publishModes" @select="mode => intent('publish', null, mode)">
+                        <template #trigger><Button variant="primary" split="end" narrow :disabled="!!view.busy" aria-label="More publish options" icon="expand" /></template>
+                    </Menu>
+                </div>
                 <Button v-if="preview && (view.abilities.publish || view.abilities.create_pr)" class="outbox-phone-publish" variant="primary" :disabled="!!view.busy || !view.cursor" @click="intent('publish-this', view.cursor)">{{ current?.role === 'action' || current?.role === 'comment' ? 'Publish proposal…' : 'Publish this' }}</Button>
                 </template>
             </div>
@@ -271,6 +288,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
 .outbox-confirmation { display: flex; align-items: center; gap: var(--md-space-8); flex: 1 1 auto; }
 .outbox-plan { flex-basis: 100%; }
 .outbox-plan .outbox-question { max-height: min(var(--md-layout-answer-max), 20dvh); }
+.outbox-list-publish { display: inline-flex; }
 .outbox-marked { margin-left: auto; color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
 .outbox-back, .outbox-phone-delete, .outbox-phone-publish, .outbox-phone-title, .outbox-phone-preview-label, .outbox-phone-chevron, .outbox-phone-state { display: none; }
 .outbox-question { max-height: var(--md-layout-answer-max); overflow: auto; }

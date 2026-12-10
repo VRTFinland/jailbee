@@ -376,6 +376,7 @@ def _locked_view(
                         if proposal.state == "partial"
                         else safe_text(proposal.state)
                     ),
+                    draftable=proposal.draftable,
                     action_count=len(proposal.actions),
                     comment_count=sum(len(a.comments) for a in proposal.actions),
                 )

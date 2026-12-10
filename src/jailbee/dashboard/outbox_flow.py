@@ -95,6 +95,7 @@ class _Plan:
     foreign: bool
     draftable: bool
     kinds: tuple[str, ...]
+    draft_kinds: tuple[str, ...]
 
 
 class OutboxRunner(Protocol):
@@ -347,7 +348,12 @@ def _plan_lines(result: JobResult, pid: str, revision: str) -> _Plan | tuple[str
         for action in plan["actions"]
         if action.get("will") == "publish"
     )
-    return _Plan(tuple(lines), plan["foreign"] is True, plan.get("draftable") is True, kinds)
+    draft_kinds = tuple(
+        labels.get(_safe(action.get("kind")), "update")
+        for action in plan["actions"]
+        if action.get("will_draft") in ("draft", "publish")
+    )
+    return _Plan(tuple(lines), plan["foreign"] is True, plan.get("draftable") is True, kinds, draft_kinds)
 
 
 def _well_formed(plan: dict[str, object], revision: str) -> bool:
@@ -767,6 +773,9 @@ class OutboxController:
             or (name == "scope" and self.state.busy != _LOADING)
         ):
             self._status(f"busy: {self.state.busy}")
+            return
+        if name == "publish" and self.inline_publish and value == "draft":
+            self._publish_marked(draft=True)
             return
         handler = {
             "expand": self._expand,
@@ -1322,7 +1331,7 @@ class OutboxController:
 
     # -- publish the marked proposals ---------------------------------------
 
-    def _publish_marked(self) -> None:
+    def _publish_marked(self, *, draft: bool = False) -> None:
         """Plan every marked proposal one at a time, then ask once about them all."""
         targets = [
             (container, proposal)
@@ -1333,10 +1342,17 @@ class OutboxController:
         if not targets:
             self._status(_MARK_PROPOSAL)
             return
-        self._publish_targets(targets)
+        self._publish_targets(targets, draft=draft)
 
-    def _publish_targets(self, targets: list[tuple[dob.ContainerListing, dob.ProposalItem]]) -> None:
+    def _publish_targets(
+        self, targets: list[tuple[dob.ContainerListing, dob.ProposalItem]], *, draft: bool = False
+    ) -> None:
         abilities = self.state.abilities
+        if draft and (
+            not abilities.publish or any(p.creatable or not p.draftable for _, p in targets)
+        ):
+            self._status("The selected proposals cannot be published as drafts.")
+            return
         if not (abilities.publish or abilities.publish_hand_off or abilities.create_pr):
             self._status("publishing is not available here")
             return
@@ -1362,7 +1378,7 @@ class OutboxController:
             self._status(*(line.removeprefix("⚠ ") for line in skipped))
             return
         if abilities.publish or not chosen:
-            self._plan_batch(tuple(chosen), skipped, tuple(creations))
+            self._plan_batch(tuple(chosen), skipped, tuple(creations), draft=draft)
         else:
             self._hand_off_batch(tuple(chosen), skipped, tuple(creations))
 
@@ -1538,14 +1554,16 @@ class OutboxController:
         targets: tuple[_BatchTarget, ...],
         excluded: list[str],
         creations: tuple[_Creation, ...] = (),
+        *,
+        draft: bool = False,
     ) -> None:
         if self.inline_publish:
             self.state = replace(
                 self.state,
-                publish_confirmation=dob.PublishConfirmation("planning", len(targets) + len(creations)),
+                publish_confirmation=dob.PublishConfirmation("planning", len(targets) + len(creations), draft=draft),
             )
         if not targets:
-            self._ask_batch([], excluded, creations)
+            self._ask_batch([], excluded, creations, draft=draft)
             return
         token = object()
         self._batch_token = token
@@ -1569,7 +1587,7 @@ class OutboxController:
                     plan(i + 1)
                 else:
                     self._batch_token = None
-                    self._ask_batch(planned, excluded, creations)
+                    self._ask_batch(planned, excluded, creations, draft=draft)
 
             error = self._start(
                 f"planning {i + 1}/{total}…",
@@ -1585,7 +1603,7 @@ class OutboxController:
                     plan(i + 1)
                 else:
                     self._batch_token = None
-                    self._ask_batch(planned, excluded, creations)
+                    self._ask_batch(planned, excluded, creations, draft=draft)
 
         plan(0)
 
@@ -1594,6 +1612,8 @@ class OutboxController:
         planned: list[tuple[_BatchTarget, _Plan]],
         excluded: list[str],
         creations: tuple[_Creation, ...] = (),
+        *,
+        draft: bool = False,
     ) -> None:
         if not planned and not creations:
             self.state = replace(self.state, publish_confirmation=None)
@@ -1609,7 +1629,10 @@ class OutboxController:
             lines.append(f"{_safe(name)}: {pid}" if many else pid)
             lines.extend(_creation_lines(name, proposal, dashboard=self.run_publish is not None))
         lines.extend(excluded)
-        choices: list[tuple[str, str]] = [("Publish", "publish")]
+        draft_allowed = bool(planned) and not creations and all(p.draftable for _, p in planned)
+        draft_now = draft and draft_allowed
+        answer = "draft" if draft_now else "publish"
+        choices: list[tuple[str, str]] = [("Publish", answer)]
         if not self.inline_publish and planned and all(plan.draftable for _, plan in planned):
             label, value = _DRAFT_CHOICE
             # A draft review is a manifest's: the PR creations publish as they always do.
@@ -1620,14 +1643,14 @@ class OutboxController:
         count = len(planned) + len(creations)
         confirmation = None
         if self.inline_publish:
-            kinds = [kind for _, plan in planned for kind in plan.kinds]
+            kinds = [kind for _, plan in planned for kind in (plan.draft_kinds if draft_now else plan.kinds)]
             kinds.extend("new PR" for _ in creations)
             breakdown = tuple(
                 (kind, kinds.count(kind))
                 for kind in ("review", "new issue", "new PR", "comment", "reply", "update")
                 if kind in kinds
             )
-            confirmation = dob.PublishConfirmation("confirm", count, breakdown)
+            confirmation = dob.PublishConfirmation("confirm", count, breakdown, draft_now, draft and not draft_now, answer)
         self._set(
             replace(
                 self.state,

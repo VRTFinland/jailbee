@@ -247,6 +247,46 @@ def test_inline_publish_checks_counts_keeps_marks_on_cancel_and_applies_on_confi
     assert runner.argvs("apply")[-1] == ["outbox", "apply", C, "pr/a.json", "--revision", "r1", "-y"]
 
 
+def test_inline_draft_confirmation_uses_the_plan_not_the_listing():
+    review = _proposal(draftable=True, actions=[_action(kind="review", comments=[_comment(0)])])
+    for plan_draftable in (True, False):
+        runner = FakeRunner(_listing(review))
+        ctl = OutboxController(
+            runner, title="Outbox", container=C, standalone=False,
+            on_change=lambda _: None, inline_publish=True,
+        )
+        ctl.load()
+        ctl.intent("mark", _key())
+        ctl.intent("publish", None, "draft")
+        runner.finish(JobResult(0, "", _plan(draftable=plan_draftable)))
+        confirm = ctl.state.publish_confirmation
+        assert confirm is not None
+        assert confirm.draft is plan_draftable
+        assert confirm.draft_fallback is not plan_draftable
+        if plan_draftable:
+            assert confirm.breakdown == (("review", 1),)
+        ctl.intent("answer", None, confirm.answer)
+        apply = runner.argvs("apply")[-1]
+        assert "-y" in apply and ("--draft" in apply) is plan_draftable
+
+
+def test_inline_draft_rejects_mixed_marks_before_checking_with_github():
+    runner = FakeRunner(_listing(
+        _proposal(draftable=True), _proposal("issue/b.json"),
+    ))
+    ctl = OutboxController(
+        runner, title="Outbox", container=C, standalone=False,
+        on_change=lambda _: None, inline_publish=True,
+    )
+    ctl.load()
+    ctl.intent("mark", _key())
+    ctl.intent("mark", _key("issue/b.json"))
+    ctl.intent("publish", None, "draft")
+    assert ctl.state.publish_confirmation is None
+    assert not runner.argvs("apply")
+    assert "cannot be published as drafts" in " ".join(ctl.state.status)
+
+
 # --- load ------------------------------------------------------------------
 
 

@@ -13,6 +13,7 @@ withDefaults(defineProps<{
     truncate?: boolean
     /** Narrow page counters retain a full hit target without wide pill insets. */
     narrow?: boolean
+    split?: "start" | "end"
     disabled?: boolean
     /** A leading icon, decorative: the content names the button. */
     icon?: IconName
@@ -21,7 +22,7 @@ defineEmits<{click: [event: MouseEvent]}>()
 </script>
 
 <template>
-    <button :type="type" class="button ui-state-layer ui-focus-ring" :data-variant="variant" :data-compact="compact || undefined" :data-truncate="truncate || undefined" :data-narrow="narrow || undefined" :disabled="disabled"
+    <button :type="type" class="button ui-state-layer ui-focus-ring" :data-variant="variant" :data-compact="compact || undefined" :data-truncate="truncate || undefined" :data-narrow="narrow || undefined" :data-split="split" :disabled="disabled"
         @click="$emit('click', $event)">
         <Icon v-if="icon" :name="icon" size="small" />
         <span class="button-label"><slot /></span>
@@ -49,6 +50,8 @@ defineEmits<{click: [event: MouseEvent]}>()
     overflow: hidden;
     box-shadow: none;
 }
+.button[data-split="start"] { border-start-end-radius: 0; border-end-end-radius: 0; }
+.button[data-split="end"] { border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start-color: var(--md-on-primary); }
 .button[data-variant="primary"] {
     background: var(--md-primary);
     color: var(--md-on-primary);
