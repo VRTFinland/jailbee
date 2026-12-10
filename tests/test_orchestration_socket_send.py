@@ -1149,6 +1149,92 @@ def test_review_alert_names_effective_action(
     assert f"follow-up action: {expected}." in str(watch.alerts()[0]["body"])
 
 
+@pytest.mark.parametrize("phase", ["awaiting", "pending"])
+def test_review_policy_change_reports_cancelled(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, phase: str
+) -> None:
+    from jailbee.orchestration import labels
+
+    watch = CompactWatch(rig, monkeypatch)
+    watch.sample()
+    watch.events()
+    if phase == "pending":
+        assert watch.send_checkpoint("change-policy", "Continue.")["state"] == "done"
+        watch.events()
+    watch.child["config"][labels.CHECKPOINT] = "none"
+    watch.sample()
+    events = watch.events()
+    assert any(e.get("outcome") == "cancelled" and "action changed" in str(e.get("detail"))
+               for e in events), events
+    assert watch.turns == []
+
+
+def test_review_received_after_policy_change_does_not_restart(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.orchestration import labels
+
+    watch = CompactWatch(rig, monkeypatch)
+    watch.child["config"][labels.CHECKPOINT] = "none"
+    watch.sample()
+    watch.events()
+    watch.child["config"][labels.CHECKPOINT] = "fresh"
+    rig.memory.contexts["kid-uuid"].sender.config[labels.CHECKPOINT] = "fresh"
+    assert watch.send_checkpoint("changed-at-receipt", "Continue.")["state"] == "done"
+    events = watch.events()
+    assert any(e.get("outcome") == "cancelled" for e in events), events
+    watch.sample()
+    assert watch.turns == []
+
+
+@pytest.mark.parametrize("change", ["finished", "destroy", "action"])
+def test_review_compact_rechecks_state_under_lock(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    from jailbee import agent_input
+    from jailbee.orchestration import labels
+
+    watch = CompactWatch(rig, monkeypatch)
+    watch.checkpoint()
+    watch.state("idle")
+    send = agent_input.send
+    original = rig.incus.config_get_checked.side_effect
+
+    def mutate(*args, **kwargs):
+        key, value = {
+            "finished": (labels.STATE, "done"),
+            "destroy": (labels.PENDING_DESTROY, "yes"),
+            "action": (labels.CHECKPOINT, "none"),
+        }[change]
+        rig.incus.config_get_checked.side_effect = lambda name, field: (
+            value if name == "proj-kid" and field == key else original(name, field)
+        )
+        return send(*args, **kwargs)
+
+    monkeypatch.setattr(agent_input, "send", mutate)
+    watch.sample()
+    events = watch.events()
+    assert watch.turns == []
+    assert any(e.get("kind") == "checkpoint-failed" for e in events), events
+
+
+def test_review_fresh_rejects_oversized_continuation(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.orchestration.protocol import MAX_PROMPT_BYTES
+
+    watch = CompactWatch(rig, monkeypatch)
+    _checkpoint_policy(rig, action="fresh")
+    watch.sample()
+    watch.events()
+    assert watch.send_checkpoint("large-note", "x" * MAX_PROMPT_BYTES)["state"] == "done"
+    watch.events()
+    watch.sample()
+    events = watch.events()
+    assert any(e.get("outcome") == "refused" and "size limit" in str(e.get("detail"))
+               for e in events), events
+
+
 def test_review_fallback_retries_busy_child(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
     from jailbee import initial_prompt
     from jailbee.orchestration import actions, agent_session
