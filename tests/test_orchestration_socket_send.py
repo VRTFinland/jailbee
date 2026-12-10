@@ -231,16 +231,28 @@ def test_high_context_uses_own_child_when_short_names_overlap(
     child["config"]["volatile.uuid"] = "kid-uuid"
     rig.incus.list_containers.return_value = [other, _orch(), child]
     row = ContainerInfo("proj-kid", "Running", None, None, None, uuid="kid-uuid")
-    row.agent_status = (AgentSummary("claude", "busy", None, None, 1, sessions=(
-        SessionMark("busy", context_tokens=180_000, context_window=200_000),
-    )),)
+    row.agent_status = (
+        AgentSummary(
+            "claude",
+            "busy",
+            None,
+            None,
+            1,
+            sessions=(SessionMark("busy", context_tokens=180_000, context_window=200_000),),
+        ),
+    )
     groups = [RepoGroup("proj", str(rig.root), None, [row])]
     rig.memory.child_contexts.snapshot = lambda: Snapshot(1, NOW, True, groups)
     rig.tick(now=NOW)
     ctx = next(c for c in rig.memory.contexts.values() if c.sender.full == "proj-orch")
     rig.memory.waiters.add(socket_ops.Waiter(ctx.sender.key, 1, None, 0, 0, None, follow=True))
-    events = [event for _, event in rig.memory.waiters.evaluate(rig.memory, rig.store, now=time.time(), mono=0)]
-    assert any(event.get("kind") == "high-context" and event.get("child") == "kid" for event in events)
+    events = [
+        event
+        for _, event in rig.memory.waiters.evaluate(rig.memory, rig.store, now=time.time(), mono=0)
+    ]
+    assert any(
+        event.get("kind") == "high-context" and event.get("child") == "kid" for event in events
+    )
 
 
 class ContextWatch:
@@ -932,10 +944,26 @@ def test_ambiguous_sessions_do_not_trigger_checkpoint(
     from jailbee.state_service.protocol import Snapshot
 
     watch = CompactWatch(rig, monkeypatch, self_target=self_target)
-    watch.row.agent_status = (AgentSummary("claude", "busy", None, None, 2, sessions=(
-        SessionMark("busy", session_id=watch.session_id, context_tokens=10_000, context_window=200_000),
-        SessionMark("busy", session_id="other", context_tokens=180_000, context_window=200_000),
-    )),)
+    watch.row.agent_status = (
+        AgentSummary(
+            "claude",
+            "busy",
+            None,
+            None,
+            2,
+            sessions=(
+                SessionMark(
+                    "busy",
+                    session_id=watch.session_id,
+                    context_tokens=10_000,
+                    context_window=200_000,
+                ),
+                SessionMark(
+                    "busy", session_id="other", context_tokens=180_000, context_window=200_000
+                ),
+            ),
+        ),
+    )
     rig.memory.child_contexts.snapshot = lambda: Snapshot(1, watch.now, True, watch.groups)
     rig.tick(now=watch.now)
     assert watch.events() == []
@@ -953,7 +981,9 @@ def test_new_ambiguous_session_cancels_pending_checkpoint(
     watch.checkpoint()
     watch.state("idle")
     marks = (
-        SessionMark("idle", session_id=watch.session_id, context_tokens=180_000, context_window=200_000),
+        SessionMark(
+            "idle", session_id=watch.session_id, context_tokens=180_000, context_window=200_000
+        ),
         SessionMark("busy", session_id="other", context_tokens=10_000, context_window=200_000),
     )
     watch.row.agent_status = (AgentSummary("claude", "busy", None, None, 2, sessions=marks),)
@@ -1077,7 +1107,8 @@ def test_self_checkpoint_refuses_when_live_ownership_changes(
     watch.state("idle")
     lookup = rig.incus.config_get_checked.side_effect
     rig.incus.config_get_checked.side_effect = lambda name, key: (
-        "other-orchestrator" if (name, key) == ("proj-orch", labels.SPAWNED_BY)
+        "other-orchestrator"
+        if (name, key) == ("proj-orch", labels.SPAWNED_BY)
         else lookup(name, key)
     )
     watch.sample()
