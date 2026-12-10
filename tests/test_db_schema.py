@@ -1609,13 +1609,17 @@ def test_session_info_fallback_column_defaults_for_older_writers(version: int | 
 
     _ensure_schema(engine)
     with engine.begin() as conn:
-        cols = {row[1]: row for row in conn.exec_driver_sql("PRAGMA table_info(session_info_cache)")}
+        cols = {
+            row[1]: row for row in conn.exec_driver_sql("PRAGMA table_info(session_info_cache)")
+        }
         assert "title_is_fallback" in cols
         assert cols["title_is_fallback"][2:5] == ("BOOLEAN", 1, "0")
         conn.exec_driver_sql(insert, ("/after.jsonl",))
-        rows = list(conn.exec_driver_sql(
-            "SELECT path, title, title_is_fallback FROM session_info_cache ORDER BY path"
-        ))
+        rows = list(
+            conn.exec_driver_sql(
+                "SELECT path, title, title_is_fallback FROM session_info_cache ORDER BY path"
+            )
+        )
         assert rows == [("/after.jsonl", "Old title", 0)] + (
             [("/before.jsonl", "Old title", 0)] if version is not None else []
         )

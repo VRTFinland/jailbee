@@ -41,7 +41,10 @@ class ActivityReader:
     """Finds and reads live sessions' transcripts. Not thread-safe: one tick at a time."""
 
     def __init__(
-        self, *, clock: Callable[[], float] = time.time, monotonic: Callable[[], float] = time.monotonic
+        self,
+        *,
+        clock: Callable[[], float] = time.time,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self._clock = clock
         self._monotonic = monotonic
@@ -152,9 +155,7 @@ class ActivityReader:
                 stat = paths.transcript.stat()
                 stamp = (paths.transcript, stat.st_size, stat.st_mtime_ns)
                 now = self._monotonic()
-                if title_entry is None or (
-                    title_entry[:3] != stamp and now >= title_entry[5]
-                ):
+                if title_entry is None or (title_entry[:3] != stamp and now >= title_entry[5]):
                     info = get_source(session.agent).session_info(key[1], paths.transcript)
                     title_entry = (
                         *stamp,

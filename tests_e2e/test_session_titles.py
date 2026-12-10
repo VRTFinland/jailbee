@@ -32,7 +32,12 @@ def test_command_only_session_has_the_same_fallback_in_the_list_reader_and_bread
         agent_homes=lambda prefix: [("claude", home)] if prefix == "work" else None
     )
     live = AgentSummary(
-        "claude", "idle", START, None, 1, session_ids=(SESSION,),
+        "claude",
+        "idle",
+        START,
+        None,
+        1,
+        session_ids=(SESSION,),
         sessions=(SessionMark("idle", START, SESSION, latest_task="Recent task, not the title"),),
     )
     server.push(snapshot_of(repo_group("work", container("work-main", agent_status=(live,)))))

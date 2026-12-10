@@ -77,7 +77,9 @@ def test_a_stored_row_answers_with_its_cwd_while_the_file_is_unchanged(
 def test_a_stored_agent_title_stays_explicit(tmp_path: Path, db_engine: Engine) -> None:
     path = _session(tmp_path, "-home-dev-p", SID_A, "first prompt")
     with path.open("a") as stream:
-        stream.write(json.dumps({"type": "ai-title", "aiTitle": "Agent title", "sessionId": SID_A}) + "\n")
+        stream.write(
+            json.dumps({"type": "ai-title", "aiTitle": "Agent title", "sessionId": SID_A}) + "\n"
+        )
     (first,) = _list(tmp_path, db_engine)
     (stored,) = _list(tmp_path, db_engine)
     assert (first.title, first.title_is_fallback) == ("Agent title", False)
