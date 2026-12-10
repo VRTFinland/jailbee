@@ -1772,7 +1772,7 @@ raise SystemExit(1)
     observer = StateClient(None, dashboard_id="observer", version="v1", spawn=lambda: None)
     client.start()
     try:
-        assert client.wait_first_snapshot(3)
+        assert client.wait_first_snapshot(scaled(3))
         client.run_action_batch(RunActionBatch([request]))
         _until(lambda: bool((entry := client.action_entries().get(123)) and entry.finished))
         entry = client.action_entries()[123]

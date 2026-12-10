@@ -92,7 +92,7 @@ it("reserves container actions while loading and opens the resolved container me
     mounted.push(wrapper)
     expect((getByRole(wrapper.element, 'button', {name: 'Container actions'}) as HTMLButtonElement).disabled).toBe(true)
     await wrapper.setProps({container: 'work-one'})
-    dashboard.state.pendingActions.push({requestId: 'start-1', target: 'work-one', label: 'Starting container', asks: false, cancelRequested: false})
+    dashboard.state.pendingActions.push({requestId: 'start-1', target: 'work-one', label: 'Starting container'})
     await nextTick()
     const trigger = getByRole(wrapper.element, 'button', {name: /Container actions for .+, working/})
     expect(trigger.querySelector('.spinner')).not.toBeNull()
