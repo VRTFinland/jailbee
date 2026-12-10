@@ -195,11 +195,13 @@ h1[data-level]:not(:has(.crumb-trigger)) { display: flex; align-items: center; }
 h1 { font-size: var(--md-type-body-medium-size); line-height: var(--md-type-body-medium-line-height); font-weight: var(--md-type-emphasis-weight); margin: 0; min-width: 3ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Use the space left by the title bar's actions, including on wider phones. */
 @container (max-width: 26rem) {
-    .separator { padding-inline: 0; }
+    .separator { padding-inline: 0; flex: 0 1 var(--md-space-8); min-width: 0; overflow: hidden; }
+    .separator :deep(svg) { max-width: 100%; }
     .logo-wrap + .separator { display: none; }
     [data-level="repository"] .crumb-label, [data-level="session"] .crumb-label { display: none; }
     /* Container crumbs keep the shared flex basis so text crumbs (such as
        the subagent title) also get room. Only the container label wraps. */
+    .breadcrumbs :is([data-level="container"].crumb-placeholder, a[data-level="container"], [data-level="container"] .crumb-trigger) { gap: 0; }
     .breadcrumbs [data-level="container"] .crumb-label {
         display: -webkit-box;
         -webkit-box-orient: vertical;
@@ -209,6 +211,8 @@ h1 { font-size: var(--md-type-body-medium-size); line-height: var(--md-type-body
         line-height: min(var(--md-type-label-medium-line-height), calc(var(--title-row-height) / 2));
     }
     .breadcrumbs a:not(.logo), .crumb-dialog, h1 { min-width: 1rem; }
+    /* Spend spare width on the text title, without making it a fixed target. */
+    h1:not([data-level]) { flex-basis: var(--md-space-24); }
     .breadcrumbs :is(a, .crumb-dialog, h1):is([data-level="repository"], [data-level="session"]) {
         min-width: var(--md-target-min);
         justify-content: center;

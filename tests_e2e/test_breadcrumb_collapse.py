@@ -130,7 +130,8 @@ def test_very_long_container_name_leaves_room_for_the_subagent_title(
     )
     title = breadcrumb.get_by_role("heading", name=SUBAGENT_TITLE, exact=True)
     expect(title).to_have_attribute("aria-label", SUBAGENT_TITLE)
-    assert title.evaluate("el => el.clientWidth >= 48")
+    title_width = title.evaluate("el => el.clientWidth")
+    assert title_width >= 48, title_width
     assert breadcrumb.evaluate("el => el.scrollWidth <= el.clientWidth")
 
 
