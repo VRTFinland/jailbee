@@ -524,7 +524,7 @@ def test_checkpoint_fresh_restarts_agent_with_verbatim_note(
     monkeypatch.setattr(
         actions,
         "handle_restart",
-        lambda ctx, manifest: calls.append(manifest) or Outcome("started", "restarted"),
+        lambda ctx, manifest, **kwargs: calls.append(manifest) or Outcome("started", "restarted"),
     )
     watch.follow()
     watch.observe(180_000)
@@ -539,6 +539,8 @@ def test_checkpoint_fresh_restarts_agent_with_verbatim_note(
         wait=True,
         is_connected=lambda: True,
     )
+    assert calls == []  # The acknowledgement must reach the still-running child first.
+    watch.observe(180_000)
     assert len(calls) == 1
     manifest = calls[0]
     assert isinstance(manifest, actions.RestartManifest)
@@ -568,7 +570,7 @@ def test_checkpoint_uses_live_grant_and_reports_refusal(
     monkeypatch.setattr(
         actions,
         "handle_restart",
-        lambda ctx, manifest: calls.append(manifest) or Outcome("refused", "agent busy"),
+        lambda ctx, manifest, **kwargs: calls.append(manifest) or Outcome("refused", "agent busy"),
     )
     watch.follow()
     watch.observe(180_000)
@@ -590,6 +592,7 @@ def test_checkpoint_uses_live_grant_and_reports_refusal(
         is_connected=lambda: True,
     )
     assert calls == []
+    watch.observe(180_000)
     assert any(
         e.get("kind") == "checkpoint-applied"
         and e.get("action") == "none"
@@ -610,6 +613,7 @@ def test_checkpoint_uses_live_grant_and_reports_refusal(
         wait=True,
         is_connected=lambda: True,
     )
+    watch.observe(180_000)
     assert len(calls) == 1
     assert any(
         e.get("kind") == "checkpoint-applied"
@@ -1168,6 +1172,90 @@ def test_checkpoint_compact_does_not_continue_on_unrelated_evidence(
         watch.state("idle", start=456)
     watch.sample()
     assert watch.turns == ["/compact"]
+
+
+@pytest.mark.parametrize("action", ["none", "off", "fresh"])
+def test_pending_compaction_is_cancelled_when_policy_changes(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, action: str
+) -> None:
+    from jailbee.orchestration import labels
+
+    watch = CompactWatch(rig, monkeypatch)
+    watch.checkpoint()
+    watch.child["config"][labels.CHECKPOINT] = action
+    watch.state("idle")
+    watch.sample()
+    assert watch.turns == []
+
+
+def test_fresh_checkpoint_cannot_restart_after_done(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.orchestration import actions, labels
+    from jailbee.orchestration.grant import Grant
+
+    _checkpoint_policy(rig, action="fresh")
+    rig.dispatch.side_effect = actions.dispatch
+    watch = ContextWatch(rig)
+    watch.orch["config"][labels.GRANT] = Grant.model_validate(
+        {"max_running_children": 2, "operations": ["message", "spawn", "restart"]}
+    ).to_label()
+    launches: list[object] = []
+    monkeypatch.setattr(actions, "handle_restart", lambda *a, **k: launches.append(a))
+    watch.observe(180_000)
+    assert watch.send_checkpoint("cp", "progress")["state"] == "done"
+    ctx = rig.memory.contexts["kid-uuid"]
+    rig.dispatch.side_effect = None
+    rig.dispatch.return_value = Outcome("done", "accepted")
+    result = socket_ops.handle_send(ctx, rig.memory, rig.store, manifest=_message("done", kind="done"),
+                                    body=None, wait=True, is_connected=lambda: True)
+    assert result["state"] in ("done", "queued"), result
+    watch.observe(180_000)
+    assert launches == []
+
+
+@pytest.mark.parametrize("change", ["grant", "destroy"])
+def test_fresh_checkpoint_rechecks_safety_at_launch(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    from jailbee import initial_prompt
+    from jailbee.orchestration import actions, agent_session, agent_watch, labels
+    from jailbee.orchestration.grant import Grant
+
+    _checkpoint_policy(rig, action="fresh")
+    rig.dispatch.side_effect = actions.dispatch
+    watch = ContextWatch(rig)
+    watch.orch["config"][labels.GRANT] = Grant.model_validate(
+        {"max_running_children": 2, "operations": ["message", "spawn", "restart"]}
+    ).to_label()
+    monkeypatch.setattr(initial_prompt, "prompt_problem", lambda *a: None)
+    monkeypatch.setattr(actions, "live_job_kind", lambda name: None)
+    launches: list[object] = []
+    monkeypatch.setattr(agent_session, "relaunch", lambda *a, **k: launches.append(a))
+
+    probes: list[bool] = []
+
+    def probe(*args: object, **kwargs: object) -> agent_watch.AgentStatus:
+        probes.append(True)
+        if change == "grant":
+            watch.orch["config"][labels.GRANT] = _orch()["config"][labels.GRANT]
+        else:
+            watch.child["config"][labels.PENDING_DESTROY] = "1"
+        return agent_watch.AgentStatus(False, "claude", rc=0)
+
+    monkeypatch.setattr(agent_watch, "probe", probe)
+    watch.observe(180_000)
+    assert watch.send_checkpoint("cp", "progress")["state"] == "done"
+    watch.observe(180_000)
+    assert probes
+    assert launches == []
+    watch.follow()
+    events = watch.events()
+    assert any(
+        e.get("kind") == "checkpoint-applied"
+        and ("grant" if change == "grant" else "pending destroy") in str(e.get("detail"))
+        for e in events
+    ), events
 
 
 @pytest.mark.parametrize("running, done", [(False, False), (True, True)])

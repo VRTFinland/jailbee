@@ -203,13 +203,20 @@ class ChildCheckpoints:
             owner.notify(run, "checkpoint-overdue", child.short, action=cycle.action)
             return False
         cycle.deadline = None
-        if cycle.action == "compact" or (self_target and cycle.action == "fresh"):
+        if action != cycle.action:
+            return False
+        if cycle.action in ("compact", "fresh"):
             timeout = ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
             cycle.armed = False
             cycle.pending = _PendingAction(text, mono + timeout)
-        if cycle.action == "fresh" and not self_target:
-            return bool(_fresh(ctx, child, owner, run, text))
         return False
+
+    def cancel(self, owner_key: str, run: ChildRun) -> None:
+        owner = self._owners.get(owner_key)
+        if owner is not None and (cycle := owner.cycles.get(run)) is not None:
+            cycle.deadline = None
+            cycle.pending = None
+            cycle.armed = False
 
     def take_events(self, owner_key: str) -> list[dict[str, object]]:
         events: list[dict[str, object]] = []
@@ -237,6 +244,9 @@ def _observe_run(
 ) -> bool:
     cycle = owner.cycles.get(run)
     if cycle is not None:
+        if action != cycle.action:
+            cycle.deadline = None
+            cycle.pending = None
         if cycle.pending is not None:
             # Ignore crossings during an in-flight action, including stale samples.
             return _advance_action(
@@ -340,7 +350,9 @@ def apply_fresh(ctx: ActionContext, child: Node, text: str) -> tuple[str, str, s
     )
     if not _is_live_child(live, child):
         return "fresh", "refused", "child identity or ownership changed"
-    outcome = actions.handle_restart(live, manifest)
+    outcome = actions.handle_restart(live, manifest, checkpoint=True)
+    if outcome.state == "refused" and "is working (" in outcome.detail:
+        return "fresh", "waiting", outcome.detail
     return "fresh", outcome.state, outcome.detail
 
 
@@ -366,8 +378,11 @@ def _fresh_self(
     def before_restart() -> agent_input.Outcome | None:
         if idle() != evidence:
             return agent_input.Outcome("waiting", "agent idle evidence changed before relaunch")
-        if _live_restart_context(ctx, self_target=True) is None:
+        live = _live_restart_context(ctx, self_target=True)
+        if live is None:
             return agent_input.Outcome("degraded", _DEGRADED)
+        if _self_action(live) not in ("fresh", "compact"):
+            return agent_input.Outcome("failed", "checkpoint action is disabled")
         return None
 
     outcome = agent_input.restart_session(
@@ -408,7 +423,7 @@ def _advance_action(
 ) -> bool:
     pending = cycle.pending
     assert pending is not None
-    if self_target and cycle.action == "fresh":
+    if cycle.action == "fresh":
         if clock() >= pending.deadline:
             cycle.pending = None
             owner.notify(
@@ -420,7 +435,7 @@ def _advance_action(
             )
             return False
         result = _fresh(
-            ctx, child, owner, run, pending.note, self_session=cycle.session_id, self_target=True
+            ctx, child, owner, run, pending.note, self_session=cycle.session_id, self_target=self_target
         )
         if result is not None:
             cycle.pending = None
@@ -547,9 +562,9 @@ def _compact_step(
                 return agent_input.Outcome("failed", "child identity or ownership changed")
             live_state = {
                 key: ctx.incus.config_get_checked(child.full, key) or ""
-                for key in (labels.STATE, labels.DONE_SHA, labels.LAST_IMPORT)
+                for key in (labels.STATE, labels.DONE_SHA, labels.LAST_IMPORT, labels.PENDING_DESTROY)
             }
-            if labels.is_finished(live_state):
+            if labels.is_finished(live_state) or live_state[labels.PENDING_DESTROY]:
                 return agent_input.Outcome("failed", "child is already finished")
         current = agent_watch.restart_idle_evidence(ctx.cfg, child.full, probe(), now=now())
         if (
@@ -559,8 +574,16 @@ def _compact_step(
             != (*process, session_id)
         ):
             return waiting
-        if _live_restart_context(ctx, self_target=self_target) is None:
+        live = _live_restart_context(ctx, self_target=self_target)
+        if live is None:
             return agent_input.Outcome("degraded", _DEGRADED)
+        if self_target:
+            current_action = _self_action(live)
+        else:
+            override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
+            current_action = child_action(live, {labels.CHECKPOINT: override})
+        if current_action != "compact":
+            return agent_input.Outcome("failed", "checkpoint action changed")
         if clock() >= pending.deadline:
             return expired
         sent_at = now()
