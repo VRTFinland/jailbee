@@ -261,9 +261,9 @@ describe('breadcrumb sibling switcher', () => {
         await user.click(getByRole(dialog, 'button', {name: repo.prefix}))
         const sibling = repo.containers[1]!
         const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
-        await user.click(getByRole(card, 'button', {name: `Actions for ${sibling.name}`}))
+        await user.click(getByRole(card, 'button', {name: sibling.cells[0]}))
         expect(dialog.isConnected).toBe(true)
-        await user.click(getByRole(document.body, 'menuitem', {name: 'Sibling action'}))
+        await user.click(getByRole(dialog, 'button', {name: 'Sibling action'}))
         expect(run).toHaveBeenCalledWith('sibling-action')
         expect(dialog.isConnected).toBe(false)
     })
@@ -307,9 +307,9 @@ describe('breadcrumb sibling switcher', () => {
         }
         // The card's own ⋮ menu holds the container's actions.
         expect(dialog.querySelectorAll('.menu-row')).toHaveLength(0)
-        expect(dialog.querySelectorAll('[data-hotkey], [data-submenu]')).toHaveLength(0)
-        expect(current.querySelector(`a[href="/containers/${row.name}"]`)).not.toBeNull()
-        expect(getByRole(current as HTMLElement, 'button', {name: `Actions for ${row.name}`})).toBeTruthy()
+        expect(dialog.querySelectorAll('[data-hotkey]')).toHaveLength(0)
+        expect(current.querySelector('[aria-current="true"]')).not.toBeNull()
+        expect(getByRole(current as HTMLElement, 'button', {name: row.cells[0]})).toBeTruthy()
         expect(Array.from(dialog.querySelectorAll('[data-container]')).map(card => card.getAttribute('data-container')))
             .toEqual([row.name, ...repo.containers.slice(1).map(container => container.name)])
     })
@@ -347,14 +347,41 @@ describe('breadcrumb sibling switcher', () => {
         expect(dialog.textContent).not.toContain('Other containers')
         expect(getByRole(dialog, 'link', {name: 'Open container view'})).toBeTruthy()
     })
+    it('marks the current card and opens a sibling flyout with keyboard focus restored', async () => {
+        vi.stubGlobal('matchMedia', (media: string) => ({media, matches: media.includes('pointer: fine') && media.includes('min-width'), addEventListener() {}, removeEventListener() {}}))
+        const {dialog, user} = await popup('container')
+        const current = dialog.querySelector(`[data-container="${row.name}"]`) as HTMLElement
+        expect(getByRole(current, 'button', {name: row.cells[0]}).getAttribute('aria-current')).toBe('true')
+        expect(current.textContent).toContain('this container')
+        const sibling = repo.containers[1]!
+        const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
+        const trigger = getByRole(card, 'button', {name: sibling.cells[0]})
+        expect(card.querySelector('[aria-label^="Actions for"]')).toBeNull()
+        trigger.focus()
+        await user.keyboard('{ArrowRight}')
+        const flyout = getByRole(dialog, 'group', {name: sibling.short_name})
+        expect(document.activeElement).toBe(getByRole(flyout, 'link', {name: `Open ${sibling.short_name}`}))
+        expect(trigger.getAttribute('aria-expanded')).toBe('true')
+        await user.keyboard('{Escape}')
+        expect(document.activeElement).toBe(trigger)
+    })
+    it('opens a sibling card as a submenu with its navigation and actions', async () => {
+        const {dialog, user, run} = await popup('container')
+        const sibling = repo.containers[1]!
+        const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
+        await user.click(getByRole(card, 'button', {name: sibling.cells[0]}))
+        expect(getByRole(dialog, 'link', {name: `Open ${sibling.short_name}`})).toBeTruthy()
+        await user.click(getByRole(dialog, 'button', {name: 'Sibling action'}))
+        expect(run).toHaveBeenCalledWith('sibling-action')
+    })
     it('opens a sibling card menu without closing the popup and executes its action', async () => {
         const {dialog, user, run} = await popup('container')
         const sibling = repo.containers[1]!
         const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
-        expect(card.querySelector(`a[href="/containers/${sibling.name}"]`)).not.toBeNull()
-        await user.click(getByRole(card, 'button', {name: `Actions for ${sibling.name}`}))
+        expect(getByRole(card, 'button', {name: sibling.cells[0]})).toBeTruthy()
+        await user.click(getByRole(card, 'button', {name: sibling.cells[0]}))
         expect(dialog.isConnected).toBe(true)
-        await user.click(getByRole(document.body, 'menuitem', {name: 'Sibling action'}))
+        await user.click(getByRole(dialog, 'button', {name: 'Sibling action'}))
         expect(run).toHaveBeenCalledWith('sibling-action')
         expect(dialog.isConnected).toBe(false)
     })
@@ -364,8 +391,8 @@ describe('breadcrumb sibling switcher', () => {
         const views = vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
         dashboard.state.actionMenus[sibling.name] = [{id: kind, label: kind, view: kind, section: '', danger: false}]
         const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
-        await user.click(getByRole(card, 'button', {name: `Actions for ${sibling.name}`}))
-        await user.click(getByRole(document.body, 'menuitem', {name: kind}))
+        await user.click(getByRole(card, 'button', {name: sibling.cells[0]}))
+        await user.click(getByRole(dialog, 'button', {name: kind}))
         await flushPromises()
         expect(dialog.isConnected).toBe(false)
         expect(getByRole(document.body, 'dialog', {name: new RegExp(kind === 'mounts' ? '^Mounts' : '^Outbox')})).toBeTruthy()

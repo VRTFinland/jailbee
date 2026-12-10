@@ -435,6 +435,21 @@ def test_gallery_snapshot(
                 )
             except AssertionError as error:
                 failures.append(str(error))
+            card = overlay.locator("[data-container]").first
+            card.get_by_role("button").first.click()
+            submenu = overlay.locator("[data-submenu-level]").last
+            expect(submenu.get_by_role("link", name=re.compile(r"^Open "))).to_be_visible()
+            slug = f"open-breadcrumb-{name.lower()}-card-menu"
+            reference = references / f"{stem}-{slug}.png"
+            expected.add(reference)
+            try:
+                assert_image_matches(
+                    capture_overlay(page, submenu), reference=reference,
+                    output=Path(output_path) / slug, update=update,
+                )
+            except AssertionError as error:
+                failures.append(str(error))
+            page.keyboard.press("Escape")
             page.keyboard.press("Escape")
             expect(overlay).not_to_be_visible()
 
