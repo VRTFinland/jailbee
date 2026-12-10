@@ -38,7 +38,10 @@ const proposalCount = computed(() => {
     const count = confirmation.value?.count ?? 0
     return `${count} ${count === 1 ? 'proposal' : 'proposals'}`
 })
-const breakdown = computed(() => confirmation.value?.breakdown.map(([kind, count]) => `${count} ${kind}${count === 1 ? '' : 's'}`).join(', '))
+const breakdown = computed(() => confirmation.value?.breakdown.map(([kind, count]) => {
+    const label = count === 1 ? kind : kind === 'reply' ? 'replies' : `${kind}s`
+    return `${count} ${label}`
+}).join(', '))
 watch(() => !!confirmation.value, async (visible, wasVisible) => {
     await nextTick()
     if (!open.value) return
