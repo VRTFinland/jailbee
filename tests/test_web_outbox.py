@@ -162,11 +162,11 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
                 key=key,
                 value=answer,
             )
-            result = receive(ws, "action_view")
-            assert result["error"] is None
-            return result["editor"]
+            return receive(ws, "action_view")
 
         initial = intent("refresh")
+        assert initial["error"] is None
+        initial = initial["editor"]
         assert (
             initial["repo"],
             initial["container_count"],
@@ -174,7 +174,7 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
             initial["sent_count"],
             initial["marked_count"],
             initial["publish_count"],
-        ) == ("alpha", 1, 1, 0, 0, 1)
+        ) == ("alpha", 1, 1, 0, 0, 0)
         row = initial["rows"][0]
         assert (row["kind"], row["target"], row["state"]) == ("pr", "o/r#42", "pending")
         assert row["title"] == "Review title"
@@ -187,12 +187,21 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         assert "Exact published text" in "\n".join(initial["preview"])
         assert 'data-mermaid=""' in preview["blocks"][0]["html"]
         assert "bodies" not in preview and "comments" not in preview
-        assert intent("toggle", key)["rows"][1]["role"] == "action"
-        question = intent("delete", key)["question"]
+        assert intent("toggle", key)["editor"]["rows"][1]["role"] == "action"
+        question_reply = intent("delete", key)
+        assert question_reply["error"] is None
+        question = question_reply["editor"]["question"]
         assert "pr/a.json (whole)" in question["lines"]
         intent("cancel")
-        # An unmarked proposal uses the same plan/approve/apply path.
-        intent("publish", key)
+        # The web publish intent without marks refuses before starting a plan.
+        rejected = intent("publish", key)
+        assert "Mark proposals to publish" in rejected["error"]
+        assert not factory.only.runs
+        marked = intent("mark", key)["editor"]
+        assert marked["rows"][0]["marked"] is True
+        assert (marked["marked_count"], marked["publish_count"]) == (1, 1)
+        # The marked proposal uses the same plan/approve/apply path.
+        intent("publish")
         plan = factory.only.runs[-1]
         assert plan.argv == [
             "outbox",
@@ -220,8 +229,8 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
             state="done",
             output=_plan(),
         )
-        state = intent("state")
-        assert state["question"]["title"] == "Publish pr/a.json?"
+        state = intent("state")["editor"]
+        assert state["question"]["title"] == "Publish 1 proposal?"
         intent("answer", answer="draft")
         run = factory.only.runs[-1]
         assert run.argv == [
@@ -249,11 +258,8 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
             state="failed",
             output="Proposal changed",
         )
-        state = intent("state")
+        state = intent("state")["editor"]
         assert "Proposal changed" in "\n".join(state["status"])
-        marked = intent("mark", key)
-        assert marked["rows"][0]["marked"] is True
-        assert (marked["marked_count"], marked["publish_count"]) == (1, 1)
         # A second dialog has independent presentation state.
         send(
             ws,

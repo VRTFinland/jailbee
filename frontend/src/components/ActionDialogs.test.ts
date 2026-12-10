@@ -8,6 +8,24 @@ import MountsDialog from './MountsDialog.vue'
 const wrappers: ReturnType<typeof mount>[] = []
 afterEach(() => { wrappers.splice(0).forEach(w => w.unmount()); vi.useRealTimers(); document.body.innerHTML = '' })
 
+it('orders Outbox question choices with Cancel first and one primary last', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {
+            busy: null, question: {title: 'Confirm', lines: [], choices: [['Publish', 'publish'], ['Publish as draft', 'draft'], ['Cancel', 'cancel']], default: 'publish'},
+            rows: [], preview: [], status: [], abilities: {}, tab: 'outbox',
+        } as never})
+        return () => {}
+    })
+    const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    wrappers.push(wrapper)
+    await wrapper.setProps({open: true})
+    const buttons = [...document.body.querySelectorAll<HTMLButtonElement>('.ui-dialog-actions button')].filter(button => ['Cancel', 'Publish', 'Publish as draft'].includes(button.textContent ?? ''))
+    expect(buttons.map(button => button.textContent)).toEqual(['Cancel', 'Publish', 'Publish as draft'])
+    expect(buttons.filter(button => button.getAttribute('data-variant') === 'primary')).toHaveLength(1)
+    expect(buttons.at(-1)?.getAttribute('data-variant')).toBe('primary')
+})
+
 it('does not reload an idle Outbox every two seconds', async () => {
     vi.useFakeTimers()
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))

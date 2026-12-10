@@ -69,7 +69,7 @@ def test_outbox_preview_publish_question_over_dialog_and_retained_result(
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
     expect(dialog.get_by_label("Outbox preview")).to_contain_text("Exact review text")
     dialog.get_by_role("checkbox", name="Mark", exact=False).check()
-    dialog.get_by_role("button", name="Publish 1…", exact=True).click()
+    dialog.get_by_role("button", name="Publish 1", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[-1]
     assert "--dry-run" in request.argv and "-y" not in request.argv
