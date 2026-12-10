@@ -122,6 +122,11 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     runner = page.get_by_role("button", name="Account quota", exact=True)
     expect(runner).to_be_visible()
     page.evaluate("document.documentElement.style.zoom = '1.5'")
+    # The collapsed composer floats above this side of the strip. Open it to
+    # measure the quota target where no separate control overlaps its extension.
+    if width == 390:
+        page.get_by_role("button", name="Message agent", exact=True).click()
+    expect(page.get_by_role("button", name="Hide composer", exact=True)).to_be_visible()
     assert runner.evaluate("""el => {
         const box = el.getBoundingClientRect();
         const size = parseFloat(getComputedStyle(el).getPropertyValue('--md-target-min'))
