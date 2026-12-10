@@ -928,11 +928,17 @@ def test_gather_resolves_host_and_scoped_litellm_aliases(mocker, tmp_path, make_
     proxy = LiteLLMConfig(enabled=True)
     mocker.patch.object(type(cfg), "litellm_view", return_value=LiteLLMRepoView(proxy, "alpha"))
     mocker.patch.object(model, "load_repo_config", return_value=cfg)
-    mocker.patch.object(model, "global_config_or_defaults", return_value=GlobalConfig(litellm=proxy))
     mocker.patch.object(
-        model, "list_containers", side_effect=lambda *a, all_repos, **kw: [] if all_repos else [info]
+        model, "global_config_or_defaults", return_value=GlobalConfig(litellm=proxy)
     )
-    g = _gatherer(mocker, lambda incus, roots, **kw: model.gather_rows(incus, roots, **kw), _Clock())
+    mocker.patch.object(
+        model,
+        "list_containers",
+        side_effect=lambda *a, all_repos, **kw: [] if all_repos else [info],
+    )
+    g = _gatherer(
+        mocker, lambda incus, roots, **kw: model.gather_rows(incus, roots, **kw), _Clock()
+    )
     snap = g.tick(active=True, refresh=False, roots=[root])
     assert isinstance(snap, Snapshot)
     assert [m.cache_ttl_seconds for m in info.agent_status[0].sessions] == [1800, 1800]
