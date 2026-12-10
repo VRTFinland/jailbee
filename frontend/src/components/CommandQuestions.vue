@@ -16,8 +16,9 @@ function attention(event?: Event) {
         on_top: true, top_surface: top?.closest<HTMLElement>('[data-action-surface]')?.dataset.actionSurface ?? (top ? 'other' : 'dashboard'),
         overlay: top ? 'other' as const : dashboard?.notificationListOpen ? 'queue' as const : 'none' as const}
     const interacted = !!event && event.type !== 'visibilitychange'
-    // Input is an event, not a surface change. Do not report the same menu
-    // again on a DOM mutation after its selection has already started a run.
+    // Always report input; deduplicate only surface state. The server assumes
+    // selection closes the overlay, so a surface that stays open is reported
+    // again only on the next input or state change.
     const key = JSON.stringify(state)
     if (interacted || key !== lastAttention) dashboard?.questionAttention({...state, interacted})
     lastAttention = key

@@ -256,7 +256,8 @@ def test_cancel_question_closes_immediately_and_shows_cancelled(
                 and not held
             ):
                 held.append((upstream, message))
-                # This correlated reply proves the server consumed earlier attention frames.
+                # The socket receive loop applies earlier attention frames before
+                # dispatching this details request; its reply is kept off the page.
                 upstream.send(
                     json.dumps(
                         {
