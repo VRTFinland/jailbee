@@ -272,6 +272,8 @@ def test_agent_only_relaunch_at_capacity_without_boot_or_queue(
 
     old = Runner(agent="claude", model="sonnet")
     selected = Runner(agent="claude", model="opus")
+    default = Runner(agent="claude", model="haiku")
+    expected = {"keep": old, "change": selected, "default": default}[mode]
     rig = Rig(
         tmp_path,
         running=True,
@@ -280,23 +282,23 @@ def test_agent_only_relaunch_at_capacity_without_boot_or_queue(
     )
     monkeypatch.setattr(agent_session, "relaunch", session)
     monkeypatch.setattr(actions, "runner_problems", MagicMock(return_value=[]))
-    monkeypatch.setattr(actions.ActionContext, "default_runner", lambda self: (selected, "repo"))
+    monkeypatch.setattr(actions.ActionContext, "default_runner", lambda self: (default, "repo"))
     opts = {} if mode == "keep" else {"runner": selected.model_dump() if mode == "change" else None}
     out = actions.handle_restart(rig.ctx(), restart(on_done="keep", **opts))
     assert out.state == "started"
     seams["boot"].assert_not_called()
     seams["stop"].assert_not_called()
-    session.assert_called_once_with(
+    session.assert_called_once()
+    args, kwargs = session.call_args
+    assert args == (
         rig.cfg,
         rig.incus,
         rig.child.full,
         actions.child_preamble("orch") + "\n\nnew task",
-        runner=old if mode == "keep" else selected,
-        old_agent="claude",
-        resume=None,
-        idle_evidence=None,
-        checkpoint_session=None,
     )
+    assert kwargs.pop("idle_evidence", None) is None
+    assert kwargs.pop("checkpoint_session", None) is None
+    assert kwargs == {"runner": expected, "old_agent": "claude", "resume": None}
     (entry,) = load_watch(tmp_path)[rig.sender.full]
     assert entry.ref == "r-new" and entry.supervise and entry.agent_only and not entry.confirmed
     assert load_queue(tmp_path) == {} and load_reservations(tmp_path) == {}
@@ -305,8 +307,11 @@ def test_agent_only_relaunch_at_capacity_without_boot_or_queue(
     rig.incus.config_set.assert_any_call(rig.child.full, labels.ON_DONE, "keep")
     if mode == "keep":
         assert not any(c.args[1] == labels.RUNNER for c in rig.incus.config_set.call_args_list)
+        assert not any(
+            c.args[1] == labels.RUNNER for c in rig.incus.config_unset_checked.call_args_list
+        )
     else:
-        rig.incus.config_set.assert_any_call(rig.child.full, labels.RUNNER, selected.to_label())
+        rig.incus.config_set.assert_any_call(rig.child.full, labels.RUNNER, expected.to_label())
 
 
 def test_agent_only_restart_relaunch_prompt_has_no_restart_notice(
