@@ -389,9 +389,12 @@ visible ancestor or open **Ancestor directories** (the … button) for earlier
 folders. The current folder or file name is plain text. Long names truncate with a tooltip without widening the drawer or repeating the file name. A stopped container cannot be browsed and is not started automatically.
 
 While a file is open, **Previous file** and **Next file** step through the
-folder's visible files in listing order, without wrapping. The counter shows
-the position within the returned listing. Left and Right do the same except
-while editing or selecting text; on a phone, swipe across an image to step.
+folder's visible, openable files in listing order, without wrapping. Unreadable
+files are marked **(cannot open)** and skipped. A symlinked file keeps its listed
+folder in the path header and when stepping. The counter shows the position
+among the returned, openable files. Left and Right also work when focus is on
+the file path header, but not in an open menu, another dialog, a text input, or
+while text is selected. On a phone, swipe across an image to step.
 
 A Markdown path link can be relative to the session working directory, absolute,
 or start with `~/` for the container user's home. Links inside an opened Markdown

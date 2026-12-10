@@ -31,7 +31,7 @@ const dialogSize = computed({
     },
 })
 const reader = ref<InstanceType<typeof ContainerFileReader> | null>(null)
-const metadata = ref<FileEntry | null>(null)
+const metadata = ref<FileEntry | null>()
 const drawerHidden = ref<boolean | null>(null)
 const hidden = computed(() => drawerHidden.value ?? props.hidden ?? false)
 watch(path, value => { if (!value) drawerHidden.value = null })

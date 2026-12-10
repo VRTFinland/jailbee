@@ -165,6 +165,49 @@ describe("FileDrawer navigation", () => {
         expect(header.textContent).toContain("alias.md")
     })
 
+    it("steps between files directly in the container user's home", async () => {
+        const fetch = vi.fn(async (url: string) => {
+            const path = new URL(url, location.origin).searchParams.get("path")
+            if (path === "~/") return Response.json({path: "/home/dev", kind: "directory", entries: [
+                {name: "first.txt", type: "file"}, {name: "second.txt", type: "file"},
+            ]})
+            if (path === "~") return new Response("invalid path", {status: 422})
+            return Response.json({path: path?.replace("~", "/home/dev"), kind: "text", lines: []})
+        })
+        vi.stubGlobal("fetch", fetch)
+        const {router} = await render("/session?file=~/first.txt")
+        expect(fetch.mock.calls.map(([url]) => new URL(url, location.origin).searchParams.get("path"))).toEqual(["~/first.txt", "~/"])
+        expect(document.body.textContent).toContain("1 / 2")
+        getByRole(document.body, "button", {name: "Next file"}).click()
+        await settle()
+        expect(router.currentRoute.value.query.file).toBe("~/second.txt")
+    })
+
+    it("steps away from a deep link whose first read fails", async () => {
+        let rejectEntry!: (response: Response) => void
+        const requested: string[] = []
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+            const path = new URL(url, location.origin).searchParams.get("path")!
+            requested.push(path)
+            if (path === "/repo/one.md") return new Promise<Response>(resolve => { rejectEntry = resolve })
+            if (path === "/repo") return Response.json({path, kind: "directory", entries: [
+                {name: "one.md", type: "file"}, {name: "two.md", type: "file"},
+            ]})
+            return Response.json({path, kind: "text", lines: ["Second file"]})
+        }))
+        const {router} = await render()
+        expect(requested).toEqual(["/repo/one.md"])
+        rejectEntry(Response.json({detail: {code: "read_error"}}, {status: 502}))
+        await settle()
+        expect(getByRole(document.body, "alert").textContent).toBe("Unable to read this file.")
+        expect(requested).toEqual(["/repo/one.md", "/repo"])
+        expect(document.body.textContent).toContain("1 / 2")
+        getByRole(document.body, "button", {name: "Next file"}).click()
+        await settle()
+        expect(router.currentRoute.value.query.file).toBe("/repo/two.md")
+        expect(document.body.textContent).toContain("Second file")
+    })
+
     it("steps from a home-relative symlink in its listed folder, not the target's folder", async () => {
         const fetch = vi.fn(async (url: string) => {
             const path = new URL(url, location.origin).searchParams.get("path")

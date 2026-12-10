@@ -6,7 +6,7 @@ type Listing =
     | {state: "loading" | "error"}
     | {state: "ready"; files: string[]; truncated: boolean}
 
-export function useFileStepping(path: Ref<string>, container: Ref<string>, hidden: Ref<boolean>, metadata: Ref<FileEntry | null>, navigate: (path: string) => void, enabled: () => boolean) {
+export function useFileStepping(path: Ref<string>, container: Ref<string>, hidden: Ref<boolean>, metadata: Ref<FileEntry | null | undefined>, navigate: (path: string) => void, enabled: () => boolean) {
     const revision = ref(0)
     // Keep a file's requested name and parent; the resolved path can point
     // across directories through a symlink. Directory views show the resolved path.
@@ -37,10 +37,10 @@ export function useFileStepping(path: Ref<string>, container: Ref<string>, hidde
         if (listing.value?.key === nextKey) return
         controller?.abort()
         listing.value = null
-        // The reader clears metadata as the route changes. Reuse an existing
-        // same-folder listing, but don't start a new one until the entry is known.
+        // Reuse a same-folder listing, but wait for the routed entry to
+        // succeed or fail before starting a new one.
         const directory = folder.value
-        if (!nextKey || !entry || !directory) return
+        if (!nextKey || entry === undefined || !directory) return
         const request = controller = new AbortController()
         listing.value = {key: nextKey, result: {state: "loading"}}
         try {

@@ -16,7 +16,7 @@ const route = useRoute()
 const router = useRouter()
 const name = computed(() => String(route.params.name))
 const path = computed(() => "/" + (Array.isArray(route.params.path) ? route.params.path : []).join("/"))
-const entry = ref<FileEntry | null>(null)
+const entry = ref<FileEntry | null>()
 const reader = ref<InstanceType<typeof ContainerFileReader> | null>(null)
 const hidden = ref(false)
 function target(path: string) {
