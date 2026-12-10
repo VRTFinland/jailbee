@@ -1194,6 +1194,16 @@ export class Dashboard {
         if (settings && name !== 'name') this.saveViewColumns(settings.columns.filter(column => column !== name))
     }
 
+    insertViewColumn(after: string, name: string): void {
+        const settings = this.pendingViewSettings.value ?? this.state.viewSettings
+        if (!settings || settings.columns.includes(name) || !this.state.viewSettings?.fields.some(field => field.name === name)) return
+        const index = settings.columns.indexOf(after)
+        if (index < 0) return
+        const columns = [...settings.columns]
+        columns.splice(index + 1, 0, name)
+        this.saveViewColumns(columns)
+    }
+
     /** Sort by a header, reversing repeated clicks even before the server replies. */
     sortViewBy(name: string): void {
         const field = this.state.viewSettings?.fields.find(field => field.name === name)

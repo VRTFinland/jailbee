@@ -551,9 +551,31 @@ def test_header_menu_visible_on_touch(server: E2EServer, logged_in: Page) -> Non
     menu.tap()
     page.get_by_role("menuitem", name="Columns…").tap()
     expect(page.get_by_role("dialog", name="Columns")).to_be_visible()
-    chooser = page.locator('button[aria-label="Choose columns"]')
-    box = chooser.bounding_box()
+    expect(page.get_by_role("button", name="Choose columns")).to_have_count(0)
+    dialog = page.get_by_role("dialog", name="Columns")
+    box = dialog.bounding_box()
     assert box is not None and 0 <= box["x"] < 390
+    dialog.get_by_role("button", name="Close dialog").tap()
+    expect(menu).to_be_focused()
+
+
+def test_header_adds_hidden_column_to_the_right_and_persists(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1440, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-one", "work"))))
+    trigger = page.get_by_role("button", name="NAME column menu")
+    trigger.hover()
+    geometry = trigger.bounding_box()
+    assert geometry is not None and (geometry["width"], geometry["height"]) == (18, 18)
+    trigger.click()
+    page.get_by_role("menuitem", name="Add column right", exact=True).click()
+    page.get_by_role("menuitem", name="MOUNT", exact=True).click()
+    headings = page.get_by_role("table", name="Containers").get_by_role("columnheader")
+    expect(headings.nth(1)).to_have_attribute("aria-label", "MOUNT")
+    page.reload()
+    expect(headings.nth(1)).to_have_attribute("aria-label", "MOUNT")
 
 
 def test_header_resource_display_survives_reload(server: E2EServer, logged_in: Page) -> None:

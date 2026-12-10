@@ -23,7 +23,7 @@ function dotRoute(session: ContainerCardData['sessions'][number]) {
     return props.prefix && session.session_id ? {name: 'session', params: {prefix: props.prefix, agent: session.agent, sessionId: session.session_id}} : null
 }
 
-const props = defineProps<{column: string; text: string; row: ContainerRow; sectionLinks?: boolean; prefix?: string; shortcuts?: boolean; busyLabel?: string | null; displayMode?: DisplayMode}>()
+const props = defineProps<{column: string; text: string; row: ContainerRow; sectionLinks?: boolean; exceptionDisplayOnly?: boolean; prefix?: string; shortcuts?: boolean; busyLabel?: string | null; displayMode?: DisplayMode}>()
 const emit = defineEmits<{section: [section: string, event: MouseEvent]; shortcut: [kind: 'outbox' | 'orchestration']}>()
 const sectionColumns: Record<string, string> = {
     sync: 'git', wt: 'git', conflict: 'git', ahead_count: 'git', behind_count: 'git', host_ahead: 'git', host_behind: 'git',
@@ -75,7 +75,7 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
     </RouterLink>
     <span v-else-if="exceptionKind && card?.exceptions" class="section-cell">
         <ExceptionLinks :exceptions="card.exceptions" :name="row.name" :kind="exceptionKind"
-            :section="section" :fallback="text" @navigate="section && emit('section', section, $event)" />
+            :section="section" :fallback="text" :display-only="exceptionDisplayOnly" @navigate="section && emit('section', section, $event)" />
     </span>
     <MetricPopover v-else-if="card && metric" :metric="metric" :history="card.history ?? []" :percent="card.cpu.percent" :limit-cores="card.cpu.limit_cores" :used-bytes="card.memory.used_bytes" :limit-bytes="card.memory.limit_bytes">
         <span class="resource" :data-load="load" :role="displayMode === 'bar' && fill !== null ? 'img' : undefined"

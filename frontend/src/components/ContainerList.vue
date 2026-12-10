@@ -7,12 +7,19 @@ import {useDashboard} from '../dashboard'
 import OutboxDialog from './OutboxDialog.vue'
 import OrchestrationDialog from './OrchestrationDialog.vue'
 import type {RowSelectionGesture} from '../composables/useContainerRowGestures'
+import {useContextActions} from '../composables/contextActions'
+import ContextActionViews from './ContextActionViews.vue'
 import {useMediaQuery} from '../composables/usePhoneWidth'
 import Menu from './ui/Menu.vue'
 import IconButton from './ui/IconButton.vue'
 import type {MenuEntry} from './ui/menuTree'
 
 const dashboard = useDashboard()
+const actions = useContextActions()
+function openMounts(name: string) {
+    actions.mounts.value = name
+    actions.mountsOpen.value = true
+}
 const shortcut = ref<{name: string; kind: 'outbox' | 'orchestration'}>()
 
 const props = defineProps<{
@@ -42,6 +49,7 @@ watch(() => props.columns, async (columns, previous) => {
 defineExpose({viewport})
 const chooserOpen = ref(false)
 const chooserAnchor = ref<HTMLElement>()
+const addColumnPrefix = 'add-column:'
 const modes = {number: 'Number', bar: 'Bar', both: 'Both'} satisfies Record<DisplayMode, string>
 const displayModes = computed(() => dashboard?.state.viewSettings?.display_modes)
 const finePointer = useMediaQuery('(hover: hover) and (pointer: fine)')
@@ -104,16 +112,22 @@ function columnItems(name: string): MenuEntry[] {
         kind: 'group', heading: 'Display', selected: dashboard.effectiveDisplayModes?.[name] ?? 'both',
         items: Object.entries(modes).map(([value, label]) => ({value, label})),
     })
+    const shown = new Set(props.columns.map(column => column.name))
+    const hidden = dashboard?.state.viewSettings?.fields.filter(field => field.name !== 'name' && !shown.has(field.name)) ?? []
+    if (hidden.length) items.push({kind: 'submenu', label: 'Add column right', icon: 'add', items: [{
+        kind: 'group', heading: 'Hidden columns', items: hidden.map(field => ({value: addColumnPrefix + field.name, label: field.label})),
+    }]})
     if (name !== 'name') items.push({value: 'hide', label: 'Hide column', icon: 'visibility'})
     items.push({value: 'columns', label: 'Columns…', icon: 'settings'})
     return items
 }
 function columnAction(name: string, action: string) {
     if (action === 'asc' || action === 'desc') dashboard?.sortViewDirection(name, action === 'desc')
+    else if (action.startsWith(addColumnPrefix)) dashboard?.insertViewColumn(name, action.slice(addColumnPrefix.length))
     else if (action === 'hide' && name !== 'name') dashboard?.hideViewColumn(name)
     else if (Object.hasOwn(modes, action)) dashboard?.saveColumnDisplay(name, action as DisplayMode)
     else if (action === 'columns') {
-        chooserAnchor.value?.scrollIntoView?.({block: 'nearest', inline: 'nearest'})
+        chooserAnchor.value = headers.get(name)?.querySelector<HTMLElement>('[aria-haspopup="menu"]') ?? undefined
         chooserOpen.value = true
     }
 }
@@ -141,12 +155,14 @@ onBeforeUnmount(() => observer?.disconnect())
                     <th v-for="column in columns" :key="column.name" :ref="el => rememberHeader(column.name, el)" scope="col" :aria-label="column.header" :class="{'identity-cell': column.name === 'name', 'dragging-column': draggedColumn === column.name}" :aria-sort="sortField === column.name ? (sortDesc ? 'descending' : 'ascending') : undefined"
                         :draggable="canDrag(column.name)" :data-drop="dropPoint?.name === column.name ? dropPoint.side : undefined"
                         @dragstart="startDrag(column.name, $event)" @dragend="endDrag" @dragover="hoverColumn(column.name, $event)" @dragleave="leaveColumn(column.name, $event)" @drop="dropColumn(column.name, $event)">
+                        <div class="column-heading">
                         <button v-if="sortable.has(column.name)" class="ui-focus-ring" type="button" @click="emit('sort', column.name)">{{ column.header }}<span v-if="sortField === column.name" aria-hidden="true" class="sort-mark">{{ sortDesc ? '▼' : '▲' }}</span></button>
                         <template v-else>{{ column.header }}</template>
                         <span v-if="dashboard?.state.viewSettings" class="column-menu"><Menu :label="`${column.header} column menu`" :items="columnItems(column.name)" @select="columnAction(column.name, $event)"><template #trigger><IconButton icon="menu" :label="`${column.header} column menu`" inline-header /></template></Menu></span>
+                        </div>
                     </th>
                     <td class="table-spacer" aria-hidden="true" />
-                    <th scope="col" aria-label="Actions" class="actions-heading"><span ref="chooserAnchor"><ColumnChooser v-if="dashboard?.state.viewSettings" v-model:open="chooserOpen" :settings="dashboard.state.viewSettings" :pending="dashboard.state.viewSettingsPending" :error="dashboard.state.viewSettingsError" @change="dashboard.saveViewColumns($event)" /></span></th>
+                    <th scope="col" aria-label="Actions" class="actions-heading" />
                 </tr>
             </thead>
             <tbody v-for="repo in repos" :key="repo.prefix" :data-repo="repo.prefix">
@@ -154,10 +170,13 @@ onBeforeUnmount(() => observer?.disconnect())
                 <ContainerListRow v-for="row in folded.has(repo.prefix) ? [] : repo.containers" :key="row.name"
                     :row="row" :prefix="repo.prefix" :columns="columns" :display-modes="displayModes" :dragged-column="draggedColumn" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
                     :selecting="selecting" :selected="selected.includes(row.name)" :cursor="cursor === row.name" @select="emit('select', row.name, $event)"
-                    :docked="docked" @show-details="emit('showDetails', row.name, $event)" @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" @shortcut="shortcut = {name: row.name, kind: $event}" />
+                    :docked="docked" @show-details="emit('showDetails', row.name, $event)" @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" @shortcut="shortcut = {name: row.name, kind: $event}" @mounts="openMounts(row.name)" @network="actions.select($event, row.name)" />
             </tbody>
         </table>
     </div>
+    <ColumnChooser v-if="dashboard?.state.viewSettings" v-model:open="chooserOpen" :anchor="chooserAnchor" :settings="dashboard.state.viewSettings"
+        :pending="dashboard.state.viewSettingsPending" :error="dashboard.state.viewSettingsError" @change="dashboard.saveViewColumns($event)" />
+    <ContextActionViews v-if="dashboard" :actions="actions" />
     <OutboxDialog v-if="shortcut?.kind === 'outbox'" :name="shortcut.name" open @update:open="!$event && (shortcut = undefined)" />
     <OrchestrationDialog v-if="shortcut?.kind === 'orchestration'" :name="shortcut.name" open @update:open="!$event && (shortcut = undefined)" />
 </template>
@@ -166,7 +185,7 @@ onBeforeUnmount(() => observer?.disconnect())
 .table-scroll { isolation: isolate; overflow: auto; overscroll-behavior: contain; scroll-padding-top: var(--table-heading-height, var(--md-space-32)); scroll-padding-inline-start: var(--pinned-width, 0); flex: 1 1 auto; min-height: 0; }
 table { min-width: var(--list-table-min, var(--md-layout-list-table-min)); width: 100%; border-collapse: separate; border-spacing: 0; }
 thead th:first-child, .repo-row th { padding-inline-start: var(--list-gutter, var(--md-space-16)); }
-.actions-heading { text-align: center; padding-inline-start: 0; padding-inline-end: var(--list-gutter, var(--md-space-16)); }
+.actions-heading { text-align: center; width: var(--md-target-min); padding-inline-start: 0; padding-inline-end: var(--list-gutter, var(--md-space-16)); }
 .identity-cell { position: sticky; inset-inline-start: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); }
 .table-spacer { width: 100%; border-bottom: 1px solid var(--md-hairline); }
 thead .table-spacer { position: sticky; top: 0; z-index: var(--md-layer-sticky); background: var(--md-surface); }
@@ -183,7 +202,8 @@ th[data-drop='after']::after { inset-inline-end: 0; }
     .column-menu { opacity: 0; }
     th:hover .column-menu, th:focus-within .column-menu { opacity: 1; }
 }
-thead th > button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.column-heading { display: flex; align-items: center; gap: var(--md-space-4); }
+.column-heading > button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .repo-row th { background: var(--md-surface-container-low); border-color: var(--md-outline); }
 .repo-heading-sticky { position: sticky; inset-inline-start: var(--list-gutter, var(--md-space-16)); width: fit-content; max-width: 100%; }
 </style>

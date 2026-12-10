@@ -73,6 +73,7 @@
     --md-context-opacity: 0.5;
     --md-column-drag-opacity: 0.5;
     --md-column-drop-width: 3px;
+    --md-target-inline-header: 1.125rem;
     --md-selected-code-tint: 12%;
     --md-selected-code-outline: 1px;
 
