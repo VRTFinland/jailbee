@@ -8,13 +8,14 @@ type Listing =
 
 export function useFileStepping(path: Ref<string>, container: Ref<string>, hidden: Ref<boolean>, metadata: Ref<FileEntry | null>, navigate: (path: string) => void, enabled: () => boolean) {
     const revision = ref(0)
-    // A symlink opened from a listing keeps its listed name and parent. A
-    // home-relative deep link needs the reader's resolved absolute path.
-    const headerPath = computed(() => metadata.value?.kind === "directory" || !path.value.startsWith("/")
-        ? metadata.value?.path ?? path.value : path.value)
+    // Keep a file's requested name and parent; the resolved path can point
+    // across directories through a symlink. Directory views show the resolved path.
+    const headerPath = computed(() => metadata.value?.kind === "directory" ? metadata.value.path : path.value)
     const folder = computed(() => {
-        if (!headerPath.value.startsWith("/") || metadata.value?.kind === "directory") return null
-        return headerPath.value.slice(0, headerPath.value.lastIndexOf("/")) || "/"
+        if (metadata.value?.kind === "directory") return null
+        if (!path.value.startsWith("/") && !path.value.startsWith("~/")) return null
+        const parent = path.value.slice(0, path.value.lastIndexOf("/"))
+        return parent === "~" ? "~/" : parent || "/"
     })
     const key = computed(() => folder.value && container.value
         ? JSON.stringify([container.value, folder.value, hidden.value, revision.value]) : null)
@@ -48,7 +49,7 @@ export function useFileStepping(path: Ref<string>, container: Ref<string>, hidde
             if (request.signal.aborted) return
             if (result.kind !== "directory") throw new Error("Not a directory")
             const files = result.entries.filter(item => item.type === "file" && item.navigable !== false)
-                .map(item => `${directory === "/" ? "" : directory}/${item.name}`)
+                .map(item => `${directory.endsWith("/") ? directory : directory + "/"}${item.name}`)
             listing.value = {key: nextKey, result: {state: "ready", files, truncated: result.truncated}}
         } catch {
             if (!request.signal.aborted) listing.value = {key: nextKey, result: {state: "error"}}

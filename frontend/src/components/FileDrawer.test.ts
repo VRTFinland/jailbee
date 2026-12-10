@@ -165,17 +165,25 @@ describe("FileDrawer navigation", () => {
         expect(header.textContent).toContain("alias.md")
     })
 
-    it("steps from a home-relative deep link through the resolved folder", async () => {
-        vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    it("steps from a home-relative symlink in its listed folder, not the target's folder", async () => {
+        const fetch = vi.fn(async (url: string) => {
             const path = new URL(url, location.origin).searchParams.get("path")
-            return Response.json(path === "/home/dev/docs" ? {path, kind: "directory", entries: [
-                {name: "first.txt", type: "file"}, {name: "second.txt", type: "file"},
-            ]} : {path: "/home/dev/docs/first.txt", kind: "text", lines: []})
-        }))
+            return Response.json(path === "~/docs" ? {path: "/home/dev/docs", kind: "directory", entries: [
+                {name: "first.txt", type: "file", symlink_target: "/srv/target.txt", navigable: true},
+                {name: "second.txt", type: "file"},
+            ]} : {path: path === "~/docs/first.txt" ? "/srv/target.txt" : "/home/dev/docs/second.txt", kind: "text", lines: []})
+        })
+        vi.stubGlobal("fetch", fetch)
         const {router} = await render("/session?file=~/docs/first.txt")
+        const header = getByRole(document.body, "navigation", {name: "File breadcrumb"})
+        expect(getByRole(header, "link", {name: "docs"}).getAttribute("href")).toBe(router.resolve({query: {file: "~/docs"}}).href)
         getByRole(document.body, "button", {name: "Next file"}).click()
         await settle()
-        expect(router.currentRoute.value.query.file).toBe("/home/dev/docs/second.txt")
+        expect(router.currentRoute.value.query.file).toBe("~/docs/second.txt")
+        expect(document.body.textContent).toContain("2 / 2")
+        expect(fetch.mock.calls.map(([url]) => new URL(url, location.origin).searchParams.get("path"))).toEqual([
+            "~/docs/first.txt", "~/docs", "~/docs/second.txt",
+        ])
     })
 
     it("steps through hidden files only after enabling them in its folder listing", async () => {
