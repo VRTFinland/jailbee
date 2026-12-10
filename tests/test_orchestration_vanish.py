@@ -53,6 +53,8 @@ MEMORY_LIFETIMES = {
     ),
     "seq": (GLOBAL, "host spool ordering"),
     "status": (INSTANCE, "StatusCache.prune in tick, including idle rounds"),
+    "child_contexts": (INSTANCE, "ChildContexts.prune in tick, including idle rounds"),
+    "high_context_seen": (INSTANCE, "tick inventory; child identities pruned on publication"),
     "children": (INSTANCE, "tick inventory and valid orchestrator contexts"),
     "contexts": (INSTANCE, "tick inventory"),
     "grants_seen": (INSTANCE, "tick inventory"),
@@ -493,6 +495,9 @@ def test_vanished_container_has_no_unclassified_surviving_state(tmp_path, monkey
     memory.env_ensured.add(UUID)
     memory.env_roles[UUID] = "child"
     memory.grants_seen[UUID] = None
+    memory.high_context_seen[UUID] = {(UUID, None, None)}
+    memory.child_contexts.restarted(UUID, NOW.timestamp())
+    assert memory.child_contexts.identity(node) == (UUID, None, NOW.timestamp())
     memory.listed_roles[UUID] = "child"
     memory.project_configs[UUID] = env.rig.cfg
     memory.children[FULL] = broker_state.ChildrenView(1.0, [{"name": "child"}])
@@ -517,12 +522,13 @@ def test_vanished_container_has_no_unclassified_surviving_state(tmp_path, monkey
         "children",
         "contexts",
         "grants_seen",
+        "high_context_seen",
         "attached",
         "shared_uuids",
         "reusable_socket_dirs",
         "failures",
     }
-    assert populated_memory | {"status"} == {
+    assert populated_memory | {"status", "child_contexts"} == {
         name for name, (kind, _) in MEMORY_LIFETIMES.items() if kind == INSTANCE
     }
     assert all(getattr(memory, name) for name in populated_memory)
@@ -653,6 +659,7 @@ def test_vanished_container_has_no_unclassified_surviving_state(tmp_path, monkey
         assert not getattr(memory, name), name
     for name in STATUS_LIFETIMES:
         assert not getattr(memory.status, name), name
+    assert memory.child_contexts.identity(node) == (UUID, None, None)
     assert not memory.warned
     assert not memory.queries.snapshot()
     assert not env.listener.open
