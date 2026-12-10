@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal, TypedDict
 
 from jailbee.agent_status import context_level, fullest_context
@@ -17,6 +17,10 @@ if TYPE_CHECKING:
 MAX_SAMPLE_AGE = 90.0
 
 
+# Instance key, container boot time, and explicit agent restart boundary.
+type ChildRun = tuple[str, float | None, float | None]
+
+
 class ContextUsage(TypedDict):
     tokens: int | None
     window: int | None
@@ -26,7 +30,9 @@ class ContextUsage(TypedDict):
 @dataclass(frozen=True)
 class _Reading:
     boot: float | None
+    at: float
     usage: ContextUsage
+    finished: bool = False
 
 
 class ChildContexts:
@@ -37,10 +43,13 @@ class ChildContexts:
         self._last: dict[str, _Reading] = {}
         self._restarted: dict[str, float] = {}
 
-    def restarted(self, child: Node, at: float) -> None:
+    def identity(self, child: Node) -> ChildRun:
+        return child.key, child.started_at, self._restarted.get(child.key)
+
+    def restarted(self, key: str, at: float) -> None:
         """An agent-only restart changes the session without changing the boot time."""
-        self._last.pop(child.key, None)
-        self._restarted[child.key] = at
+        self._last.pop(key, None)
+        self._restarted[key] = at
 
     def prune(self, children: Collection[str]) -> None:
         for cache in (self._last, self._restarted):
@@ -74,9 +83,15 @@ class ChildContexts:
                                 "window": window,
                                 "level": context_level(tokens, window),
                             }
-                            self._last[child.key] = _Reading(child.started_at, usage)
+                            self._last[child.key] = _Reading(child.started_at, at, usage, done)
                             return usage
         previous = self._last.get(child.key)
-        return (
-            previous.usage if done and previous and previous.boot == child.started_at else unknown
-        )
+        if (
+            done
+            and previous is not None
+            and previous.boot == child.started_at
+            and (previous.finished or now - previous.at <= MAX_SAMPLE_AGE)
+        ):
+            self._last[child.key] = replace(previous, finished=True)
+            return previous.usage
+        return unknown

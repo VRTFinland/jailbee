@@ -162,7 +162,7 @@ def _refresh_children_snapshot(
         if isinstance(manifest, RestartManifest):
             child = ctx.child(manifest.child)
             if isinstance(child, Node):
-                memory.child_contexts.restarted(child, ctx.now.timestamp())
+                memory.child_contexts.restarted(child.key, time.time())
         ctx.nodes = broker_state.nodes(
             ctx.incus.list_containers(), broker_state.repo_configs(memory)
         )
@@ -183,7 +183,22 @@ def remember_children(
                 item["context"] = memory.child_contexts.read(
                     child, now=ctx.now.timestamp(), done=item["done"]
                 )
-        memory.children[ctx.sender.full] = broker_state.ChildrenView(time.time(), children)
+        identities = {name: memory.child_contexts.identity(node) for name, node in nodes.items()}
+        seen = memory.high_context_seen.get(ctx.sender.key)
+        if seen is not None:
+            # Rearm on measured drops even when the follower is reconnecting.
+            seen.intersection_update(identities.values())
+            for item in children:
+                reading = item.get("context")
+                identity = identities.get(item["name"])
+                if identity is not None and (
+                    not item["running"]
+                    or (isinstance(reading, dict) and reading.get("level") in ("ok", "warn"))
+                ):
+                    seen.discard(identity)
+        memory.children[ctx.sender.full] = broker_state.ChildrenView(
+            time.time(), children, identities
+        )
 
 
 def serve(ctx: ActionContext, journal: Journal, memory: broker_state.BrokerMemory) -> None:

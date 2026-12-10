@@ -108,6 +108,29 @@ def test_children_reports_context_from_shared_state(rig: Rig) -> None:
     sample = Snapshot(2, NOW - timedelta(minutes=4), True, groups)
     assert collect() == unknown
 
+    sample = Snapshot(3, NOW - timedelta(seconds=2), True, groups)
+    assert collect() == high
+    orch = next(ctx for ctx in memory.contexts.values() if ctx.sender.full == "proj-orch")
+    rig.dispatch.return_value = Outcome("started", "agent restarting")
+    reply = socket_ops.handle_send(
+        orch,
+        memory,
+        rig.store,
+        manifest={
+            "version": 1,
+            "id": "restart-1",
+            "type": "restart",
+            "child": "kid",
+            "agent_only": True,
+            "prompt": "Continue from the ticket.",
+        },
+        body=None,
+        wait=False,
+        is_connected=lambda: True,
+    )
+    assert reply["state"] == "started"
+    assert collect() == unknown  # the old snapshot predates the agent-only restart
+
 
 def test_tick_fills_contexts_and_children(rig: Rig) -> None:
     rig.incus.list_containers.return_value = [_orch(), _child()]
