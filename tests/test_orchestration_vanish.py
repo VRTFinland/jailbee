@@ -70,6 +70,7 @@ MEMORY_LIFETIMES = {
     ),
     "waiters": (PERSISTENT, "executor consumes DisconnectEvent or evaluate answers the waiter"),
     "clock": (GLOBAL, "injected monotonic clock behind the keepalive pulse; no state"),
+    "wall": (GLOBAL, "injected wall clock for checkpoint timestamps; no instance state"),
     "last_purge": (GLOBAL, "hourly retention clock"),
     "absent_uuids": (
         PERSISTENT,
