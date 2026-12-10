@@ -1,0 +1,106 @@
+"""Child context from the host state service; the broker never gathers it."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Literal, TypedDict
+
+from jailbee.agent_status import context_level, fullest_context
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Collection
+
+    from jailbee.orchestration.actions import Node
+    from jailbee.state_service.protocol import Snapshot
+
+
+MAX_SAMPLE_AGE = 90.0
+
+
+# Instance key, container boot time, and explicit agent restart boundary.
+type ChildRun = tuple[str, float | None, float | None]
+
+
+class ContextUsage(TypedDict):
+    tokens: int | None
+    window: int | None
+    level: Literal["ok", "warn", "high"] | None
+
+
+@dataclass(frozen=True)
+class _Reading:
+    boot: float | None
+    at: float
+    usage: ContextUsage
+    finished: bool = False
+
+
+class ChildContexts:
+    """Keep the last measured context for a kept child at its done boundary."""
+
+    def __init__(self) -> None:
+        self.snapshot: Callable[[], Snapshot | None] = lambda: None
+        self._last: dict[str, _Reading] = {}
+        self._restarted: dict[str, float] = {}
+        self._resumed: dict[str, float] = {}
+
+    def identity(self, child: Node) -> ChildRun:
+        return child.key, child.started_at, self._restarted.get(child.key)
+
+    def restarted(self, key: str, at: float, *, resumed: bool = False) -> None:
+        """Reject pre-restart samples without rearming alerts on agent-only resume."""
+        self._last.pop(key, None)
+        if resumed:
+            self._resumed[key] = at
+        else:
+            self._restarted[key] = at
+            self._resumed.pop(key, None)
+
+    def prune(self, children: Collection[str]) -> None:
+        for cache in (self._last, self._restarted, self._resumed):
+            for key in list(cache):
+                if key not in children:
+                    del cache[key]
+
+    def read(self, child: Node, *, now: float, done: bool) -> ContextUsage:
+        unknown: ContextUsage = {"tokens": None, "window": None, "level": None}
+        if not child.running:
+            self._last.pop(child.key, None)
+            return unknown
+        snap = self.snapshot()
+        if snap is not None:
+            at = snap.gathered_at.timestamp()
+            since = max(
+                child.started_at or 0,
+                self._restarted.get(child.key, 0),
+                self._resumed.get(child.key, 0),
+            )
+            if now - at <= MAX_SAMPLE_AGE and at >= since:
+                for group in snap.groups:
+                    for row in group.containers:
+                        if (
+                            row.name != child.full
+                            or row.uuid != child.key
+                            or row.state != "Running"
+                        ):
+                            continue
+                        mark = fullest_context(row.agent_status)
+                        if mark is not None:
+                            tokens, window = mark.context_tokens, mark.context_window
+                            usage: ContextUsage = {
+                                "tokens": tokens,
+                                "window": window,
+                                "level": context_level(tokens, window),
+                            }
+                            self._last[child.key] = _Reading(child.started_at, at, usage, done)
+                            return usage
+        previous = self._last.get(child.key)
+        if (
+            done
+            and previous is not None
+            and previous.boot == child.started_at
+            and (previous.finished or now - previous.at <= MAX_SAMPLE_AGE)
+        ):
+            self._last[child.key] = replace(previous, finished=True)
+            return previous.usage
+        return unknown

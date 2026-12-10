@@ -16,7 +16,7 @@ from jailbee.orchestration import (
 )
 from jailbee.orchestration.actions import Outcome
 from jailbee.orchestration.store import BrokerStore
-from tests.test_orchestration_broker import Rig, _child, _orch
+from tests.test_orchestration_broker import NOW, Rig, _child, _orch
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -63,6 +63,138 @@ class Env:
 @pytest.fixture
 def env(rig: Rig) -> Env:
     return Env(rig)
+
+
+@pytest.mark.parametrize("resume", [False, True])
+def test_children_reports_context_from_shared_state(
+    rig: Rig, resume: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import timedelta
+
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.dashboard.model import RepoGroup
+    from jailbee.lifecycle import ContainerInfo
+    from jailbee.orchestration import manifests
+    from jailbee.state_service.protocol import Snapshot
+
+    monkeypatch.setattr(manifests, "time", type("Clock", (), {"time": NOW.timestamp}))
+    child = _child()
+    child["config"]["volatile.uuid"] = "kid-uuid"
+    child["last_used_at"] = (NOW - timedelta(minutes=3)).isoformat()
+    rig.incus.list_containers.return_value = [_orch(), child]
+    row = ContainerInfo("proj-kid", "Running", None, None, None, uuid="kid-uuid")
+    mark = SessionMark("busy", None, None, context_tokens=180_000, context_window=200_000)
+    observed = (AgentSummary("claude", "busy", None, None, 1, sessions=(mark,)),)
+    row.agent_status = observed
+    groups = [RepoGroup("proj", str(rig.root), None, [row])]
+    sample = Snapshot(1, NOW - timedelta(seconds=2), True, groups)
+    memory = broker_state.BrokerMemory()
+    memory.child_contexts.snapshot = lambda: sample
+
+    def collect():
+        rig.tick(memory)
+        orch = next(key for key, ctx in memory.contexts.items() if ctx.sender.full == "proj-orch")
+        return socket_ops.handle_children(memory, rig.store, orch)["children"][0].get("context")
+
+    high = {"tokens": 180_000, "window": 200_000, "level": "high"}
+    unknown = {"tokens": None, "window": None, "level": None}
+    assert collect() == high
+
+    row.agent_status = ()
+    child["config"]["user.jailbee.orchestration.state"] = "done"
+    assert collect() == high  # the previous sample survives the agent's exit after done
+
+    row.uuid = "different-instance"
+    child["config"].pop("user.jailbee.orchestration.state")
+    assert collect() == unknown
+
+    row.uuid = "kid-uuid"
+    row.agent_status = observed
+    sample = Snapshot(2, NOW - timedelta(minutes=4), True, groups)
+    assert collect() == unknown
+
+    sample = Snapshot(3, NOW - timedelta(seconds=2), True, groups)
+    assert collect() == high
+    orch = next(ctx for ctx in memory.contexts.values() if ctx.sender.full == "proj-orch")
+    memory.waiters.add(socket_ops.Waiter(orch.sender.key, 1, None, 0, 0, None, follow=True))
+
+    def alerts():
+        return [
+            event
+            for _, event in memory.waiters.evaluate(memory, rig.store, now=time.time(), mono=0)
+            if isinstance(event, dict) and event.get("kind") == "high-context"
+        ]
+
+    assert len(alerts()) == 1
+    rig.dispatch.return_value = Outcome("started", "agent restarting")
+    reply = socket_ops.handle_send(
+        orch,
+        memory,
+        rig.store,
+        manifest={
+            "version": 1,
+            "id": "restart-1",
+            "type": "restart",
+            "child": "kid",
+            "agent_only": True,
+            "prompt": "Continue from the ticket.",
+            **({"resume": "last"} if resume else {}),
+        },
+        body=None,
+        wait=False,
+        is_connected=lambda: True,
+    )
+    assert reply["state"] == "started"
+    assert collect() == unknown  # the old snapshot predates the agent-only restart
+    sample = Snapshot(4, NOW, True, groups)
+    assert collect() == high
+    assert len(alerts()) == (0 if resume else 1)
+
+
+def test_child_context_rearms_while_follower_is_disconnected(rig: Rig) -> None:
+    from datetime import timedelta
+
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.dashboard.model import RepoGroup
+    from jailbee.lifecycle import ContainerInfo
+    from jailbee.state_service.protocol import Snapshot
+
+    child = _child()
+    child["config"]["volatile.uuid"] = "kid-uuid"
+    rig.incus.list_containers.return_value = [_orch(), child]
+    row = ContainerInfo("proj-kid", "Running", None, None, None, uuid="kid-uuid")
+    groups = [RepoGroup("proj", str(rig.root), None, [row])]
+    memory = broker_state.BrokerMemory()
+    memory.child_contexts.snapshot = lambda: Snapshot(1, NOW - timedelta(seconds=2), True, groups)
+
+    def observe(tokens: int) -> None:
+        mark = SessionMark("busy", None, None, context_tokens=tokens, context_window=200_000)
+        row.agent_status = (AgentSummary("claude", "busy", None, None, 1, sessions=(mark,)),)
+        rig.tick(memory)
+
+    def follow(conn_id: int) -> None:
+        memory.waiters.add(socket_ops.Waiter("proj-orch", conn_id, None, 0, 0, None, follow=True))
+
+    def events():
+        return [
+            event
+            for _, event in memory.waiters.evaluate(memory, rig.store, now=time.time(), mono=0)
+        ]
+
+    high = {
+        "kind": "high-context",
+        "child": "kid",
+        "context": {"tokens": 180_000, "window": 200_000, "level": "high"},
+    }
+    observe(180_000)
+    follow(1)
+    assert events() == [high]
+    memory.waiters.drop("proj-orch", 1)
+    observe(10_000)
+    observe(180_000)
+    follow(2)
+    assert events() == [high]
+    assert events() == []
 
 
 def test_tick_fills_contexts_and_children(rig: Rig) -> None:

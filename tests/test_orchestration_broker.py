@@ -1123,6 +1123,44 @@ def test_run_broker_backoff(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert pauses == [60.0, 5.0]
 
 
+def test_run_broker_subscribes_only_while_running_children_exist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.state_service import client
+
+    monkeypatch.setattr(broker, "state_root", lambda: tmp_path)
+    observed = MagicMock()
+    second = MagicMock()
+    factory = MagicMock(side_effect=[observed, second])
+    monkeypatch.setattr(client, "StateClient", factory)
+    observations = iter([True, False, True])
+
+    def tick(*args, memory, **kwargs):
+        running = next(observations)
+        memory.children["proj-orch"] = broker_state.ChildrenView(0, [{"running": running}])
+        return running
+
+    pauses = 0
+
+    def pause(seconds, stop):
+        nonlocal pauses
+        pauses += 1
+        if pauses == 1:
+            observed.start.assert_called_once()
+            observed.close.assert_not_called()
+        elif pauses == 2:
+            observed.close.assert_called_once()
+        else:
+            second.start.assert_called_once()
+            _sigterm()
+
+    monkeypatch.setattr(broker, "tick", tick)
+    monkeypatch.setattr(broker, "_pause", pause)
+    assert broker.run_broker(MagicMock()) == 0
+    assert factory.call_args_list == [mock_call(None, allow_replacement=False)] * 2
+    second.close.assert_called_once()
+
+
 def test_run_broker_exits_for_a_restart_when_another_version_is_installed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

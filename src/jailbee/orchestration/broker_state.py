@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 from jailbee.config import load_repo_config
 from jailbee.orchestration import labels, wire
 from jailbee.orchestration.actions import Node
+from jailbee.orchestration.child_context import ChildContexts, ChildRun
 from jailbee.orchestration.child_status import StatusCache
 
 if TYPE_CHECKING:
@@ -37,6 +38,7 @@ class ChildrenView:
 
     observed_at: float
     children: list[dict[str, object]]
+    identities: dict[str, ChildRun] = field(default_factory=dict)
 
 
 @dataclass
@@ -58,6 +60,7 @@ class BrokerMemory:
     seq: Iterator[int] = field(default_factory=itertools.count)
     # Probe cadence and CPU readings behind the published child status (#64).
     status: StatusCache = field(default_factory=StatusCache)
+    child_contexts: ChildContexts = field(default_factory=ChildContexts)
     # Orchestrator full name -> its children as last published by sync_children.
     children: dict[str, ChildrenView] = field(default_factory=dict)
     # Container key (volatile.uuid) -> the context built for it in the last round.
@@ -65,6 +68,8 @@ class BrokerMemory:
     # volatile.uuid -> the effective grant last seen by an inbox follower (None =
     # none); lets a reconnecting follower announce a change from its gap.
     grants_seen: dict[str, dict[str, object] | None] = field(default_factory=dict)
+    # Identities already announced high, per orchestrator, across follower reconnects.
+    high_context_seen: dict[str, set[ChildRun]] = field(default_factory=dict)
     # Socket transport (None in tests that do not exercise it).
     listener: Listener | None = None
     store: BrokerStore | None = None
@@ -120,12 +125,15 @@ class BrokerMemory:
                 self.children.pop(ctx.sender.full, None)
         for uuid in self.grants_seen.keys() - keys:
             del self.grants_seen[uuid]
+        for uuid in self.high_context_seen.keys() - keys:
+            del self.high_context_seen[uuid]
         for cache in (self.env_roles, self.contexts):
             for key in cache.keys() - keys:
                 del cache[key]
         for full in self.children.keys() - names:
             del self.children[full]
         self.status.prune(names, names)
+        self.child_contexts.prune(keys)
         # Socket lifecycle retains reassert entries until listener cleanup succeeds.
         # Repo warnings and security tombstones describe host resources, not instances.
         instance_warnings = {

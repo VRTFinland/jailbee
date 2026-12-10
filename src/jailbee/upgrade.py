@@ -661,15 +661,16 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
         actions=frozenset({"apply"}),
         reason=(
             "`jailbee apply` syncs orchestration skills describing configurable "
-            "low-noise inbox followers"
+            "low-noise inbox followers, child context alerts and fresh-session rework"
         ),
     ),
     UpgradeNote(
         version=(1, 8, 10),
         actions=frozenset({"apply"}),
         reason=(
-            "`jailbee apply` stages the short agent-instructions preamble and syncs "
-            "the container skill carrying service, network, GitHub and live host/model guidance"
+            "`jailbee apply` stages the short agent-instructions preamble, which points "
+            "to the container skill on demand, and syncs that skill's service, network, "
+            "GitHub and live host/model guidance"
         ),
     ),
     UpgradeNote(

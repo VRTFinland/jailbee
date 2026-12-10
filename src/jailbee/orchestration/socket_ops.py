@@ -544,6 +544,7 @@ class Waiters:
     ) -> list[tuple[Waiter, dict[str, object] | wire.WireError]]:
         """Answer every waiter that is ready; the answered ones are removed."""
         answered: list[tuple[Waiter, dict[str, object] | wire.WireError]] = []
+        context_events: dict[str, list[dict[str, object]]] = {}
         for key, waiter in list(self._by_uuid.items()):
             outcome: dict[str, object] | wire.WireError | None
             try:
@@ -584,6 +585,11 @@ class Waiters:
                         if change is not None:
                             answered.append((waiter, change))
                         if ctx.role() == "orchestrator":
+                            if waiter.uuid not in context_events:
+                                context_events[waiter.uuid] = _context_events(memory, ctx)
+                            answered.extend(
+                                (waiter, event) for event in context_events[waiter.uuid]
+                            )
                             answered.extend(
                                 (waiter, event)
                                 for event in _follow_events(waiter, memory, store, now)
@@ -701,6 +707,31 @@ def _sender_state(
                 return "done"
             return "running" if child.get("running") else "stopped"
     return None
+
+
+def _context_events(
+    memory: broker_state.BrokerMemory, ctx: ActionContext
+) -> list[dict[str, object]]:
+    view = memory.children.get(ctx.sender.full)
+    if view is None:
+        return []
+    seen = memory.high_context_seen.setdefault(ctx.sender.key, set())
+    seen.intersection_update(view.identities.values())
+    events: list[dict[str, object]] = []
+    for child in view.children:
+        name = child.get("name")
+        identity = view.identities.get(name) if isinstance(name, str) else None
+        if identity is None:
+            continue
+        context = child.get("context")
+        level = context.get("level") if isinstance(context, dict) else None
+        if level in ("ok", "warn") or not child.get("running"):
+            seen.discard(identity)
+        elif isinstance(context, dict) and level == "high" and not child.get("done"):
+            if identity not in seen:
+                events.append({"kind": "high-context", "child": name, "context": context})
+                seen.add(identity)
+    return events
 
 
 def _follow_events(

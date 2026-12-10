@@ -301,8 +301,11 @@ def child_preamble(orchestrator_short: str, *, restarted: bool = False) -> str:
         "re-arm it after handling messages. "
         "Message the orchestrator only when it must act or decide "
         "(question, blocked, a scope change, done); send no progress notes. "
-        "Within your container you are the controller: run long builds and tests "
-        "yourself. Tell every subagent you dispatch to return its result to you; "
+        "Within your container you are the controller: run full suites, e2e and gallery "
+        "yourself, one at a time, with Bash `run_in_background` and a log under `/tmp`. "
+        "End your turn and read only the summary or failing test IDs after the completion "
+        "notification. Delegate fix loops to subagents with targeted foreground reruns. "
+        "Tell every subagent you dispatch to return its result to you; "
         "only you use `jailbee inbox`."
     )
 

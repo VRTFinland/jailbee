@@ -189,6 +189,15 @@ def test_follow_prints_safe_message_without_ack(
             {"kind": "digest"},
             "JailBee inbox: child status digest — check it with jailbee inbox children",
         ),
+        (
+            {
+                "kind": "high-context",
+                "child": "kid\x1b",
+                "context": {"tokens": 90_000, "window": 100_000, "level": "high"},
+            },
+            "JailBee inbox: child kid? has high context (90,000/100,000 tokens) "
+            "— check it with jailbee inbox children",
+        ),
     ],
 )
 def test_follow_prints_event(

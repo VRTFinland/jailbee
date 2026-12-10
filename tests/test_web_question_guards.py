@@ -133,7 +133,8 @@ def test_changed_snapshot_or_revoked_policy_reject_issued_action(bulk, change):
             while receive(ws, "front_page")["view"]["seq"] != 2:
                 pass
         else:
-            deps.action_policy.commands.allow.clear()
+            # Revoke restart without exposing an invalid policy to the view worker.
+            deps.action_policy.commands.allow[:] = ["stop"]
         if bulk:
             send(ws, "run_bulk_action", request_id="denied", verb="restart", targets=["alpha-one"])
         else:

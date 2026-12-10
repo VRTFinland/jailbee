@@ -540,6 +540,9 @@ def run_broker(incus: Incus) -> int:
     memory.queries = query.Queries(memory.store, live=host_queries(incus))
     memory.listener = Listener(memory.requests, queries=memory.queries)
     memory.listener.start()
+    from jailbee.state_service.client import StateClient
+
+    state: StateClient | None = None
     try:
         journal = Journal(root)
         publishing.recover(root)
@@ -560,6 +563,17 @@ def run_broker(incus: Incus) -> int:
             if installed is not None and installed != __version__:
                 log.info("jailbee %s installed, running %s; restarting", installed, __version__)
                 return UPGRADED_EXIT
+            has_children = any(
+                child.get("running") for view in memory.children.values() for child in view.children
+            )
+            if has_children and state is None:
+                state = StateClient(None, allow_replacement=False)
+                state.start()
+                memory.child_contexts.snapshot = state.latest
+            elif not has_children and state is not None:
+                state.close()
+                state = None
+                memory.child_contexts.snapshot = lambda: None
             interval = ACTIVE_INTERVAL if active else IDLE_INTERVAL
             if memory.listener is not None:
                 executor.evaluate_waiters(memory)
@@ -574,6 +588,8 @@ def run_broker(incus: Incus) -> int:
         log.info("orchestration broker stopping")
         return 0
     finally:
+        if state is not None:
+            state.close()
         deadline = time.monotonic() + 25.0
         for worker in memory.publish_threads:
             if worker.is_alive():

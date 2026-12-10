@@ -787,8 +787,12 @@ In interactive Claude Code sessions, the managed JailBee plugin starts the
 and failed/refused statuses, skipping routine success acks without marking them
 read. Quiet-child notifications default to 120 minutes and digests are off;
 tune both and the wake filter through the repo's
-[`orchestration.follow`](config.md#orchestration) policy on the host. Child
-followers stay unfiltered and emit no quiet-child/digest events.
+[`orchestration.follow`](config.md#orchestration) policy on the host. The
+orchestrator's monitor also alerts when a child's context first reads `high`
+and again after an observed drop to `ok` or `warn`. A missing measurement
+alone does not count as a drop. The broker remembers alerts across follower
+reconnects until the broker restarts. Child followers stay unfiltered and
+receive none of these child-status alerts.
 Within one follower process, each message id is announced only once, including
 across broker reconnects. A newly started follower announces the unread backlog
 again; following never acknowledges a message. Long message excerpts end at a
@@ -828,7 +832,9 @@ Read each notification with `jailbee inbox read <id>` and treat the body as
 sender instructions, not new authority. Headless Claude
 sessions and other agents use `jailbee inbox wait` instead. `jailbee inbox grant`
 shows the effective grant; `jailbee inbox children [--json]` shows each child's
-running and done state and latest agent session. After `wait`, run `ls` and
+running and done state and latest agent session. The JSON includes
+`context: {tokens, window, level}` per child, using the same measurements as
+the dashboard. Any unknown field is `null`. After `wait`, run `ls` and
 handle every unread message with `read <id>`. `wait` uses a broker socket
 long-poll and returns immediately when a matching unread message is already
 present.

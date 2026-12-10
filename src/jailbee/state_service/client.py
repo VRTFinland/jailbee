@@ -148,6 +148,7 @@ class StateClient:
         version: str = __version__,
         connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
         backoff: Sequence[float] = BACKOFF_SECONDS,
+        allow_replacement: bool = True,
     ) -> None:
         from jailbee.remote_ssh.session import is_remote_session, remote_transport
 
@@ -164,6 +165,7 @@ class StateClient:
         self._version = version
         self._connect_timeout = connect_timeout
         self._backoff = backoff
+        self._allow_replacement = allow_replacement
         self._details: dict[str, tuple[threading.Event, list[ContainerDetailsReply]]] = {}
         self._dismissals: dict[str, tuple[threading.Event, list[DismissBatchReply]]] = {}
         self._resolutions: dict[str, tuple[threading.Event, list[ResolveNotificationReply]]] = {}
@@ -825,6 +827,8 @@ class StateClient:
             if not isinstance(reply, Hello):
                 raise ProtocolError(f"expected hello, got {type(reply).__name__}")
             if (reply.protocol, reply.version) != (PROTOCOL, self._version):
+                if not self._allow_replacement:
+                    raise StateServiceError(f"incompatible state service: jailbee {reply.version}")
                 # The newer jailbee wins: a stale dashboard must not shut
                 # down a newer server (its respawn runs the new code, so the
                 # two would flap forever). A higher protocol integer is newer

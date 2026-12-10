@@ -34,7 +34,9 @@ Ask the user to run `/mattpocock-skills:to-spec`. It writes `.local/superpowers/
 
 Ask the user to run `/mattpocock-skills:to-tickets`. The tickets go to `.local/tickets/<spec-issue>-<slug>/NN-*.md`, following `.local/tickets/README.md`. Commit inside `.local/tickets/`.
 
-**Done when** every ticket has its blocking edges and is committed.
+**Done when** every ticket has its blocking edges and is committed. A planning-only
+container stops here; do not offer children. Merge fix branches into the planning
+branch and report their hashes; implementation is handed off separately.
 
 ## 5. Brief and spawn
 
@@ -50,7 +52,12 @@ Design (decided): <the grilling decisions that bound the work, especially securi
 
 The harness allows a child's Skill call for a user-only skill only when the command starts a line of the user message. Mid-sentence or in backticks, the child's Skill tool refuses it and the child stops to ask. The broker's preamble goes before the brief; that is fine.
 
-Spawn a fork child, `--file <brief> --wait --until done`, runner `--agent claude-jb --profile codex --model opus`, branch `feat/issue-N-<slug>`, `--on-done keep`. Arm the inbox waiter.
+Use one implement-spec child for the entire ticket chain, with no size cap.
+Query `jailbee agent models` and `jailbee inbox runners` and follow the same
+effective model policy and explicit session guidance as `issue-to-child`.
+Spawn a fork child with `--file <brief> --wait --until done`, branch
+`feat/issue-N-<slug>`, and the runner selected from current model policy. Use
+the default destroy policy unless the user asks to keep it. Arm the inbox waiter.
 
 **Done when** the spawn reads `is ready; agent is alive` and the waiter is armed.
 
@@ -65,28 +72,37 @@ A restart refused "is running" right after the stop reported done: retry it once
 
 The codex runner sometimes emits an empty tool call. It retries by itself; ignore it.
 
-## 6. Merge and review
+## 6. Review and merge
 
-On `done`, merge the `imported_ref` and destroy the child. Send an independent review subagent (opus) the diff range and the spec path, without your conclusions. Ask for verified findings with failure scenarios, and for each weak test: "would this test fail if the code were wrong?"
+On an interim-looking `done`, check `jailbee inbox status --child C` before merging. On `done`, send an independent Opus review subagent the imported ref's diff and the
+spec path, without your conclusions. Ask for verified failure scenarios and
+whether tests fail under mutations of the behaviour, especially security and safety checks. Resolve accepted findings
+in a fresh-session child from the imported ref, review its corrected import,
+then merge; avoid redundant equivalent code-review. Clean up any child kept on purpose.
 
 **Done when** every finding is accepted, rejected with a reason, or turned into a follow-up issue, and the user has decided any finding that changes the design.
 
 ## 7. Rework
 
-Write the accepted findings as one more ticket (`NN-review-rework.md`) in the same directory and commit it. Spawn a fork child from the merged HEAD whose brief line 1 is:
+Write accepted findings as one more ticket (`NN-review-rework.md`) in the same directory and commit it. Spawn a fresh-session child from the imported ref (or merged HEAD if already merged), whose brief line 1 is:
 
 ```text
 /mattpocock-skills:implement .local/tickets/<dir>/NN-review-rework.md
 ```
 
-Merge its `done` the same way.
+Review its corrected import before merging, as in step 6.
 
 **Done when** the rework is merged.
 
 ## 8. Gate the merged tree
 
+Run the gate yourself, sequentially: background each long suite with a `/tmp`
+log and yield to completion notifications. Read only summary, `-rfE` and
+failure IDs. Send failures to a gate child for fixes, review and merge its
+import, then rerun the gate. Do not edit code directly except merge conflicts.
+
 ```bash
-uv run pytest -n auto -q
+uv run pytest -q
 uv run mypy src/
 uv run ruff check src/ tests/
 uv run ruff format --check src/ tests/
@@ -96,13 +112,13 @@ make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py E2E_ARGS='-n 4' 
 
 **Done when** all of them are clean.
 
-## 9. Close and stage the PR
+## 9. Close issues
 
 1. Stage a comment and close for the spec issue and the original issue as one batch, and publish it (see `issue-to-child` step 8). Name any check that needs the host, such as a live GitHub call, in the comment.
 2. Publish follow-up issues the review or grilling produced.
-3. Stage a PR source manifest with the `pr` skill's body template.
+3. Stage a PR manifest only if the user asks.
 
-**Done when** both issues are closed and the PR manifest is staged.
+**Done when** both issues are closed and any requested PR manifest is staged.
 
 ## 10. Wrap up
 

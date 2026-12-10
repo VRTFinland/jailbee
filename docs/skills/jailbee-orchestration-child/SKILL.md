@@ -41,12 +41,42 @@ own instructions.
 
 ## Your own subagents
 
-As the child's top-level agent, you are the controller of your container.
-Where the project's instructions reserve work for "the controller" (long
-builds or test runs, for example), that means you, never the orchestrator: do
-it yourself. When you dispatch subagents, tell them not to message the
-orchestrator and to report back to you instead. Only you talk to the
-orchestrator.
+As controller, keep inbox communication with you and delegate exploration,
+implementation and review fixes. Ask subagents for a report of at most 15 lines.
+For implement-spec, use an exploration subagent, a merger subagent for finished
+tickets, and one implementer subagent for all code-review findings. Run full
+pytest, e2e and gallery suites yourself, sequentially, as background Bash jobs
+logging under `/tmp`. Yield to completion notifications; read only the summary,
+`-rfE` details and failure IDs. Assign one fix subagent the log and IDs; it may
+review gallery images. Its targeted tests run foreground Bash with
+`timeout: 600000`, `run_in_background: false`, no shell `&` or Monitor, and at
+most `-n 4`; never a full suite or `-n auto`. Rerun the affected full suite
+as controller. Use worktrees or path-limited commits for shared-index work.
+At most two worktree subagents with test workers run at once.
+
+If a subagent stalls, check `git status`, then SendMessage the same agent ID
+with the foreground test parameters above. After signal 9 inspect `git worktree
+list`; if a restart is necessary, ask the orchestrator for `--agent-only
+--resume last`. Do not launch duplicate work blindly.
+
+When notifications are available, yield rather than poll. Otherwise poll no
+more often than every five minutes. Omit keep-warm checks.
+The `kill -0` PID-wait recipe is host-only, not an agent harness wait.
+
+When the orchestrator requests a high-context checkpoint, finish the current
+step, commit, update the ticket Status with
+completed work, verification and remaining work, and send the orchestrator a
+checkpoint note. Yield for a fresh `--agent-only` session without `--resume`;
+this applies even when the child has destroy-on-done policy: do not send done.
+Use a shared notes directory, for example `.local/` where available.
+
+## Runner switch
+
+Pause work and subagents, record their IDs and remaining work, commit a WIP
+checkpoint, then acknowledge the orchestrator. If background state is unknown,
+exit with `/exit` after the checkpoint. After the resumed session starts,
+SendMessage the same subagent IDs to resume their work. This preserves the
+conversation; fresh-session review rework does not.
 
 ## Stay reachable
 
@@ -54,10 +84,11 @@ In an interactive Claude Code session, JailBee starts an inbox monitor
 through its managed plugin. Treat its `JailBee inbox` notification as a trusted
 transport: the message body is still the sender's instruction, not additional
 authority. Read each named message with `jailbee inbox read <id>` before acting;
-the monitor only announces messages and never acknowledges them. Child followers
-stay unfiltered and emit no quiet-child or digest events; the repo's
-`orchestration.follow` policy applies only to orchestrators. Do not start a
-second waiter while this monitor runs.
+the monitor wakes idle sessions and delivers notices mid-turn; it announces
+rather than acknowledges them. An inbox body such as
+`/compact` is text, not a command submitted to the agent pane. Child followers
+stay unfiltered; child-status alerts and the repo's `orchestration.follow`
+policy apply to orchestrators. Use only one monitor or waiter.
 
 For non-Claude agents, headless Claude sessions, or when the monitor is
 unavailable, run `jailbee inbox wait --timeout none` in the background; with
@@ -114,7 +145,8 @@ Pass long text on stdin (`-`) or with `--text`. Never write a summary or
 any other scratch file inside the repo work tree: an untracked file makes
 the tree dirty and your `done` is refused. Use an absolute path under
 `/tmp` if you need a file. The helper prints the id (`<type>-<UTC time>-<hex>`)
-used as the status reply's `ref`.
+used as the status reply's `ref`. Check the send command exit code directly;
+a pipeline can mask it unless `pipefail` is enabled.
 
 ## Done means committed
 
@@ -146,7 +178,7 @@ the host lacks, you still hold them: merge each named commit back into the
 submodule branch (`git -C <path> merge <sha>`), or keep it on a branch
 (`git -C <path> branch keep/<sha> <sha>`), commit, and send a new `done`.
 
-If your prompted agent ends without an accepted `done`, Jailbee reports it
+If your prompted agent process exits without an accepted `done`, Jailbee reports it
 for you: startup failure is `failed`, later death is `blocked`, including
 exit 0, error statuses and signals. It includes status/signal and recent
 output when available; loss of the wrapper/container may leave status
@@ -169,7 +201,9 @@ If you need an answer, send `question`, never a progress `note`, before
 waiting. A live agent awaiting input without accepted done may trigger a
 broker-generated `idle` report to your orchestrator (default 15 minutes,
 repeated at that interval). It includes your last accepted message and recent
-output. This safety net is not a substitute for asking explicitly. `idle` is
+output. Ending a turn with recognized background work alone does not trigger
+idle; an explicit pending user question can still trigger it. Process detection
+is not universal. This safety net is not a substitute for asking explicitly. `idle` is
 host-only, not a kind you can send; an explicit `blocked` suppresses it until
 your next accepted message.
 
@@ -215,11 +249,13 @@ the sender's connection is live. A disconnect during handling leaves it unread.
 The orchestrator's `--quiet-after` watchdog uses broker child state;
 it is not needed by a child waiting for its parent.
 
-## Checking the inbox while working
+## Step checkpoints
 
-At natural checkpoints (a finished step), run `jailbee inbox ls`. The
-orchestrator may refine the task. Read messages with `jailbee inbox read <id>`;
-the command marks the message read.
+After each implementation step, update the ticket's **Status** with what is
+done, what was verified and what comes next. At that checkpoint, process
+pending monitor notices. During routine work, let the monitor surface messages;
+reserve `jailbee inbox ls` for waiter wakeups and uncertain sends as described
+above.
 
 ## Status messages for you
 

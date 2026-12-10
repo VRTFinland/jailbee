@@ -28,8 +28,8 @@ PREAMBLE = "\n".join(
         "# JailBee container environment",
         "You are in an isolated, host-managed JailBee container.",
         "Read /etc/jailbee/container.json for identity, mode, and repo_dir.",
-        "Load the jailbee-container skill for services, logs, network, outbox, host status, "
-        "and models.",
+        "When you need services, logs, network, outbox, host status, or models, "
+        "load the jailbee-container skill.",
         "If JAILBEE_ROLE=child, your first prompt identifies you as a child, or you were "
         "adopted, use jailbee-orchestration-child.",
         "",

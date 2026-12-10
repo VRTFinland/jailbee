@@ -22,6 +22,7 @@ from jailbee.orchestration.actions import (
     GRANT_REVOKED,
     NOT_ALLOWED,
     ActionContext,
+    Node,
     Outcome,
     dispatch,
     drain_queue,
@@ -158,6 +159,14 @@ def _refresh_children_snapshot(
     ):
         return
     try:
+        if isinstance(manifest, RestartManifest):
+            child = ctx.child(manifest.child)
+            if isinstance(child, Node):
+                memory.child_contexts.restarted(
+                    child.key,
+                    time.time(),
+                    resumed=manifest.agent_only and manifest.resume is not None,
+                )
         ctx.nodes = broker_state.nodes(
             ctx.incus.list_containers(), broker_state.repo_configs(memory)
         )
@@ -171,7 +180,29 @@ def remember_children(
     ctx: ActionContext, memory: broker_state.BrokerMemory, children: object
 ) -> None:
     if isinstance(children, list):
-        memory.children[ctx.sender.full] = broker_state.ChildrenView(time.time(), children)
+        nodes = {child.short: child for child in ctx.children()}
+        for item in children:
+            child = nodes.get(item["name"])
+            if child is not None:
+                item["context"] = memory.child_contexts.read(
+                    child, now=ctx.now.timestamp(), done=item["done"]
+                )
+        identities = {name: memory.child_contexts.identity(node) for name, node in nodes.items()}
+        seen = memory.high_context_seen.get(ctx.sender.key)
+        if seen is not None:
+            # Rearm on measured drops even when the follower is reconnecting.
+            seen.intersection_update(identities.values())
+            for item in children:
+                reading = item.get("context")
+                identity = identities.get(item["name"])
+                if identity is not None and (
+                    not item["running"]
+                    or (isinstance(reading, dict) and reading.get("level") in ("ok", "warn"))
+                ):
+                    seen.discard(identity)
+        memory.children[ctx.sender.full] = broker_state.ChildrenView(
+            time.time(), children, identities
+        )
 
 
 def serve(ctx: ActionContext, journal: Journal, memory: broker_state.BrokerMemory) -> None:

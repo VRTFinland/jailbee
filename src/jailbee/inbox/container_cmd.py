@@ -320,7 +320,7 @@ def runners(
 @inbox_app.command(
     help=(
         "List each child's name, running (container state), latest agent session "
-        "and done (accepted done) from the broker."
+        "and done (accepted done) from the broker. JSON also includes context usage."
     )
 )
 def children(

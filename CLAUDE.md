@@ -70,15 +70,18 @@ isolated per-branch development environments using Incus system containers. See
   inspect the SSH user unit), `web/service.py` (`systemctl`, to
   install/enable/disable/inspect the web dashboard user unit), `orchestration/service.py` (`systemctl`, to
   install/enable/inspect the broker user unit; the broker itself starts
-  creation workers only through `create_flow`, i.e. its `launch_background`,
-  and calls no `subprocess` of its own). `remote_ssh/console.py` and `remote_ssh/pty.py`
+  creation workers through `create_flow.launch_background` and subscribes to
+  the shared state service through `StateClient`; it calls no `subprocess`
+  directly). `remote_ssh/console.py` and `remote_ssh/pty.py`
   are a second, narrower exception to "subprocess only in `incus.py`": they
   start Jailbee itself, not `incus` — `console.py` via `subprocess.run` on a
   re-exec (`python -m jailbee ...`), `pty.py` via `pty.fork()`/`os.execvpe`
   for the PTY case and `asyncio.create_subprocess_exec` for the non-PTY case.
   `state_service/client.py` is a third: `spawn_server` starts
   `python -m jailbee _state-service` detached (`subprocess.Popen`), the shared
-  dashboard state service. `create_flow.py` is a fourth: `launch_background`
+  dashboard state service. The broker's active subscription keeps the dashboard
+  gather running while children run, even with no dashboard connected.
+  `create_flow.py` is a fourth: `launch_background`
   starts the detached `python -m jailbee _new-worker` (`subprocess.Popen`)
   for a background `jailbee new`.
   `claude_statusline.py` is a fifth (container-only, `jailbee hook statusline`): it replaces
@@ -171,7 +174,8 @@ of merged work, at the orchestrator's gate, not per change. The full tier
 `make check` and `make web-e2e` size their worker pools automatically.
 Override the pool with `JAILBEE_TEST_WORKERS` or, for e2e, `E2E_ARGS='-n N'`.
 
-Browser app UI work follows the design guide [`frontend/DESIGN.md`](frontend/DESIGN.md).
+Browser app UI work follows [`frontend/DESIGN.md`](frontend/DESIGN.md). List its
+headings first and read the sections for the components being changed.
 
 ### Lint and type-check
 ```bash
@@ -335,7 +339,8 @@ simply never arrives.
 - **Every new test must fail when the behaviour it covers is broken.** A test
   that still passes with its implementation removed or inverted is not done.
   For guards, authorization, scope and other safety checks, demonstrate this
-  by mutation (break the check, see the test fail, restore from a copy).
+  by mutation (break the check, see the test fail, restore from a backup copy;
+  never use `git checkout` to restore uncommitted edits).
 - **A test must fail by assertion, not by hanging.** A mutant caught only
   through a timeout needs an explicit assertion on the refusal or error.
 - **Fixtures reflect real formats.** Parsers of agent transcripts, tool output
@@ -380,8 +385,10 @@ End-to-end smoke-test recipes (require a real Incus daemon) live in
   `git -C <repo-root> diff` invocation.
 - **Read files with the `Read` tool, not `sed`/`cat`/`head`/`tail`/`awk`.**
   `grep` via Bash is fine for pattern searches, but read actual content
-  through `Read` (with `offset`/`limit` for large files). User flagged
-  this explicitly after a `sed -n '195,235p'` invocation.
+  through `Read` (with `offset`/`limit` for large files). Bound searches by
+  path and output, read only needed ranges, and reuse them until changed.
+- **Use `Edit` for targeted file changes** with the smallest unique match;
+  avoid heredoc patch scripts that repeat large blocks in the transcript.
 - **Prose artifacts (GitHub issues, PR descriptions, longer comments)
   are written in concise technical English in Claude's own voice, not
   by mimicking the user's casual Finnish issue titles.** Lead with the

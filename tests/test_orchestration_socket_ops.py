@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -53,7 +54,7 @@ class Env:
     def evaluate(self, ws: Waiters, now: float = 1000.0, mono: float = 0.0):  # type: ignore[no-untyped-def]
         view = self.memory.children.get("proj-orch")
         if view is not None:  # the broker republishes the list every round
-            self.memory.children["proj-orch"] = broker_state.ChildrenView(now, view.children)
+            self.memory.children["proj-orch"] = replace(view, observed_at=now)
         return ws.evaluate(self.memory, self.store, now=now, mono=mono)
 
 
@@ -84,6 +85,48 @@ def test_follower_quiet_and_digest_are_per_subscription_and_rearm(env: Env) -> N
         (2, "quiet-child"),
         (2, "digest"),
     ]
+
+
+def test_follower_reports_each_crossing_into_high_context(env: Env) -> None:
+    ws = Waiters()
+    ws.add(env.waiter(follow=True))
+    ws.add(env.waiter(uuid=env.kid, conn_id=2, follow=True))
+    child = env.memory.children["proj-orch"].children[0]
+
+    child["context"] = {"tokens": 70_000, "window": 100_000, "level": "warn"}
+    assert env.evaluate(ws, now=1000) == []
+
+    high = {"tokens": 90_000, "window": 100_000, "level": "high"}
+    child["context"] = high
+    expected = {"kind": "high-context", "child": "kid", "context": high}
+    assert [(w.conn_id, event) for w, event in env.evaluate(ws, now=1001)] == [(1, expected)]
+    assert env.evaluate(ws, now=1002) == []
+
+    child["context"] = {"tokens": None, "window": None, "level": None}
+    assert env.evaluate(ws, now=1003) == []
+    child["context"] = high
+    assert env.evaluate(ws, now=1004) == []
+
+    ws.drop(env.orch, 1)
+    ws.add(env.waiter(follow=True))
+    assert env.evaluate(ws, now=1004) == []  # reconnect is not another crossing
+
+    child["context"] = {"tokens": 10_000, "window": 100_000, "level": "ok"}
+    assert env.evaluate(ws, now=1005) == []
+    child["context"] = high
+    assert [(w.conn_id, event) for w, event in env.evaluate(ws, now=1006)] == [(1, expected)]
+
+    view = env.memory.children["proj-orch"]
+    env.memory.children["proj-orch"] = replace(
+        view, identities={"kid": ("new-instance", None, None)}
+    )
+    assert [(w.conn_id, event) for w, event in env.evaluate(ws, now=1007)] == [(1, expected)]
+
+    child["done"] = True
+    env.memory.children["proj-orch"] = replace(
+        view, identities={"kid": ("finished-instance", None, None)}
+    )
+    assert env.evaluate(ws, now=1008) == []
 
 
 def test_child_follower_never_gets_orchestrator_events(env: Env) -> None:

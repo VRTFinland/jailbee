@@ -425,7 +425,7 @@ def test_orchestration_skill_keeps_the_orchestrator_role() -> None:
         "merge or stage its work",
         "this container's own live environment",
         "the user asks you to",
-        "the child runs them itself",
+        "For long work, yield for completion notices",
         "When a skill or plan tells you to dispatch subagents",
     ):
         assert needle in section, needle
@@ -578,7 +578,7 @@ def test_child_skill_keeps_subagents_off_the_inbox() -> None:
     assert "the inbox belongs to the top-level agent" in text
     assert "even when `JAILBEE_ROLE=child` is set" in text
     assert text.count("If an agent dispatched you") == 1
-    assert "you are the controller" in text
+    assert "keep inbox communication with you" in text
     assert "top-level agent" in text.split("description:", 1)[1].split("---", 1)[0]
 
 
