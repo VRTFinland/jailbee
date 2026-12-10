@@ -7,13 +7,27 @@ import pytest
 from tests import load_env
 
 
-def test_pressure_scale_and_scaled_budget(tmp_path: Path) -> None:
-    (tmp_path / "cpu.pressure").write_text("some avg10=9.00 avg60=50.00 avg300=0.00 total=1\n")
+@pytest.mark.parametrize("avg,scale", [(1.47, 1.0588), (50.0, 3.0)])
+def test_pressure_scales_time_without_shrinking_the_pool(tmp_path: Path, avg, scale) -> None:
+    (tmp_path / "cpu.pressure").write_text(f"some avg10=9.00 avg60={avg} avg300=0.00 total=1\n")
     settings = load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={}, cpus=8)
-    assert settings.scale == 3
+    assert settings.scale == pytest.approx(scale)
     assert settings.scale_source == "psi"
-    assert settings.workers == 2
-    assert settings.worker_source == "pressure"
+    assert (settings.workers, settings.worker_source) == (8, "cpu")
+
+
+def test_idle_pytest_keeps_eight_workers_with_reclaimable_cache(tmp_path: Path) -> None:
+    gib = 1024**3
+    (tmp_path / "memory.max").write_text(str(12 * gib))
+    (tmp_path / "memory.current").write_text(str(5 * gib))
+    # File cache includes tmpfs, which must not be mistaken for reclaimable cache.
+    (tmp_path / "memory.stat").write_text(
+        f"file {5 * gib}\nshmem {gib // 2}\ninactive_file {4 * gib}\n"
+    )
+    settings = load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={}, cpus=8)
+    assert settings.workers == 8
+    (tmp_path / "memory.stat").write_text(f"file {5 * gib}\nshmem {5 * gib}\ninactive_file 0\n")
+    assert load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={}, cpus=8).workers == 5
 
 
 def test_fallback_quota_and_memory(tmp_path: Path) -> None:
@@ -23,13 +37,13 @@ def test_fallback_quota_and_memory(tmp_path: Path) -> None:
     (tmp_path / "memory.current").write_text(str(5 * 1024**3))
     settings = load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={}, cpus=16)
     assert (settings.scale, settings.scale_source) == (3, "loadavg")
-    assert (settings.workers, settings.worker_source) == (1, "pressure")
+    assert (settings.workers, settings.worker_source) == (2, "memory")
     (tmp_path / "loadavg").write_text("0 0 0 1/1 1\n")
     settings = load_env.resolve(kind="e2e", cgroup=tmp_path, proc=tmp_path, environ={}, cpus=16)
     assert (settings.workers, settings.worker_source) == (1, "memory")
     (tmp_path / "cpu.max").write_text("max 100000\n")
     (tmp_path / "memory.max").write_text("max\n")
-    assert load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={}, cpus=16).workers == 8
+    assert load_env.resolve(cgroup=tmp_path, proc=tmp_path, environ={}, cpus=16).workers == 16
 
 
 def test_e2e_pool_reserves_memory_for_the_browser_process_tree(tmp_path: Path) -> None:

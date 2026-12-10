@@ -14,7 +14,7 @@ SCALE = "JAILBEE_TEST_TIME_SCALE"
 WORKERS = "JAILBEE_TEST_WORKERS"
 # Round up measured peaks: 1.21 GiB pytest RSS, 1.60 GiB Vitest RSS,
 # and 2.71 GiB e2e process-tree PSS (including Playwright and Chrome).
-_BUDGETS = {"pytest": 1.5, "vitest": 2.0, "e2e": 3.0}
+_BUDGETS = {"pytest": 1.3, "vitest": 2.0, "e2e": 3.0}
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,34 @@ def _read(path: Path) -> str:
         return path.read_text().strip()
     except OSError:
         return ""
+
+
+def _reclaimable_cache(cgroup: Path) -> int:
+    # Clean file-backed LRU pages can be reclaimed; tmpfs is on the anonymous LRU.
+    counters = {}
+    for line in _read(cgroup / "memory.stat").splitlines():
+        key, _, value = line.partition(" ")
+        try:
+            counters[key] = max(0, int(value))
+        except ValueError:
+            continue
+    return max(
+        0,
+        counters.get("inactive_file", 0)
+        + counters.get("active_file", 0)
+        - counters.get("file_dirty", 0)
+        - counters.get("file_writeback", 0),
+    )
+
+
+def _parse_scale(raw: str) -> float:
+    try:
+        scale = float(raw)
+        if math.isfinite(scale) and 1 <= scale <= 8:
+            return scale
+    except ValueError:
+        pass
+    raise ValueError(f"{SCALE} must be a number from 1 to 8")
 
 
 def resolve(
@@ -58,13 +86,7 @@ def resolve(
             pass
 
     if SCALE in env:
-        try:
-            scale = float(env[SCALE])
-            if not math.isfinite(scale) or not 1 <= scale <= 8:
-                raise ValueError
-        except ValueError:
-            raise ValueError(f"{SCALE} must be a number from 1 to 8") from None
-        scale_source = "env"
+        scale, scale_source = _parse_scale(env[SCALE]), "env"
     elif env.get("CI") == "true":
         scale, scale_source = 1.0, "ci"
     else:
@@ -96,26 +118,21 @@ def resolve(
             raise ValueError(f"{WORKERS} must be a positive integer") from None
         return Settings(scale, scale_source, count, "env")
 
-    limits = {"cpu": cpus, "pressure": max(1, int(cpus / scale))}
+    limits = {"cpu": cpus}
     try:
         maximum = int(_read(cgroup / "memory.max"))
         current = int(_read(cgroup / "memory.current"))
-        limits["memory"] = max(1, int((maximum - current) / (_BUDGETS[kind] * 1024**3)))
+        working_set = max(0, current - _reclaimable_cache(cgroup))
+        limits["memory"] = max(1, int((maximum - working_set) / (_BUDGETS[kind] * 1024**3)))
     except ValueError:
         pass
     source = min(limits, key=limits.__getitem__)
-    return Settings(scale, scale_source, max(1, min(8, limits[source])), source)
+    return Settings(scale, scale_source, limits[source], source)
 
 
 def time_scale() -> float:
     if SCALE in os.environ:
-        try:
-            value = float(os.environ[SCALE])
-            if math.isfinite(value) and 1 <= value <= 8:
-                return value
-        except ValueError:
-            pass
-        raise ValueError(f"{SCALE} must be a number from 1 to 8")
+        return _parse_scale(os.environ[SCALE])
     return resolve().scale
 
 
