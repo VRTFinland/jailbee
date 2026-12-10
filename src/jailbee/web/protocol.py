@@ -698,6 +698,7 @@ class CardSession(BaseModel):
     state_age_seconds: float | None = None
     session_id: str | None = None
     latest_task: str | None = None
+    title: str | None = None
     context_tokens: int | None = None
     context_window: int | None = None
     context_level: Literal["ok", "warn", "high"] | None = None

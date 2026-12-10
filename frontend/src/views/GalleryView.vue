@@ -239,8 +239,8 @@ const LIST_CELLS = [
 ]
 
 const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}, cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [
-    {agent: "claude", state: "busy", activity_age_seconds: 180, session_id: "current", latest_task: "UI grilling"},
-    {agent: "claude", state: "idle", activity_age_seconds: 7200, session_id: "earlier", latest_task: "Spec batch A"},
+    {agent: "claude", state: "busy", activity_age_seconds: 180, session_id: "current", title: "UI grilling"},
+    {agent: "claude", state: "idle", activity_age_seconds: 7200, session_id: "earlier", title: "Spec batch A"},
 ]}}
 provide(SESSION_MENU_IO, {
     start() {},

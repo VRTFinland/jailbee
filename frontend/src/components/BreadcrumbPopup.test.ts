@@ -434,7 +434,7 @@ describe('breadcrumb sibling switcher', () => {
         const {wrapper, dialog} = await popup('session')
         const title = 'A very long session title that must wrap across several lines without making the popup grow forever'
         const liveRow = structuredClone(row)
-        liveRow.card!.sessions[0]!.latest_task = title
+        liveRow.card!.sessions[0]!.title = title
         liveRow.card!.sessions[0]!.session_id = 'live'
         await wrapper.setProps({row: liveRow, session: {agent: 'claude', id: 'historical', title}})
         const titles = dialog.querySelectorAll('.ui-session-title')

@@ -24,7 +24,7 @@ describe("recent sessions", () => {
     })
     it("selects only live identifiable sessions from dashboard state", () => {
         const view = {repos: [{prefix: "repo", containers: [{name: "box", card: {sessions: [
-            {agent: "claude", state: "waiting", session_id: "a", latest_task: "Question", activity_age_seconds: 2},
+            {agent: "claude", state: "waiting", session_id: "a", title: "Question", activity_age_seconds: 2},
             {agent: "claude", state: "busy", session_id: "b", activity_age_seconds: 1},
             {agent: "claude", state: "idle", session_id: "c", activity_age_seconds: null},
             {agent: "claude", state: "ended", session_id: "d", activity_age_seconds: 0},

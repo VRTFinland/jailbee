@@ -2290,7 +2290,8 @@
           "recent_idle": false,
           "session_id": null,
           "state": "busy",
-          "state_age_seconds": 60.0
+          "state_age_seconds": 60.0,
+          "title": "Claude session"
          }
         ],
         "warnings": []
@@ -2393,7 +2394,8 @@
           "recent_idle": false,
           "session_id": null,
           "state": "idle",
-          "state_age_seconds": 5400.0
+          "state_age_seconds": 5400.0,
+          "title": "Claude session"
          },
          {
           "activity_age_seconds": 120.0,
@@ -2408,7 +2410,8 @@
           "recent_idle": false,
           "session_id": null,
           "state": "busy",
-          "state_age_seconds": 120.0
+          "state_age_seconds": 120.0,
+          "title": "Claude session"
          },
          {
           "activity_age_seconds": 240.0,
@@ -2423,7 +2426,8 @@
           "recent_idle": true,
           "session_id": null,
           "state": "idle",
-          "state_age_seconds": 240.0
+          "state_age_seconds": 240.0,
+          "title": "Claude session"
          },
          {
           "activity_age_seconds": 360.0,
@@ -2438,7 +2442,8 @@
           "recent_idle": false,
           "session_id": null,
           "state": "waiting",
-          "state_age_seconds": 360.0
+          "state_age_seconds": 360.0,
+          "title": "Claude session"
          },
          {
           "activity_age_seconds": 300.0,
@@ -2453,7 +2458,8 @@
           "recent_idle": false,
           "session_id": null,
           "state": "shell",
-          "state_age_seconds": 300.0
+          "state_age_seconds": 300.0,
+          "title": "Claude session"
          },
          {
           "activity_age_seconds": 180.0,
@@ -2468,7 +2474,8 @@
           "recent_idle": false,
           "session_id": null,
           "state": "error:quota",
-          "state_age_seconds": 180.0
+          "state_age_seconds": 180.0,
+          "title": "Claude session"
          }
         ],
         "warnings": []
@@ -2695,7 +2702,8 @@
           "recent_idle": false,
           "session_id": "cooling",
           "state": "waiting",
-          "state_age_seconds": 240.0
+          "state_age_seconds": 240.0,
+          "title": "Claude session"
          },
          {
           "activity_age_seconds": 2400.0,
@@ -2710,7 +2718,8 @@
           "recent_idle": false,
           "session_id": "cold",
           "state": "idle",
-          "state_age_seconds": 2400.0
+          "state_age_seconds": 2400.0,
+          "title": "Claude session"
          },
          {
           "activity_age_seconds": 60.0,
@@ -2725,7 +2734,8 @@
           "recent_idle": false,
           "session_id": "warm",
           "state": "busy",
-          "state_age_seconds": 60.0
+          "state_age_seconds": 60.0,
+          "title": "Claude session"
          }
         ],
         "warnings": []

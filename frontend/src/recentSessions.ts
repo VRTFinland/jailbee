@@ -20,7 +20,7 @@ export function recordSession(key: SessionKey, at = Date.now()): void {
 export function liveSessions(view: FrontPageView | null): LiveSession[] {
     return (view?.repos ?? []).flatMap(repo => repo.containers.flatMap(container => (container.card?.sessions ?? []).flatMap(session => {
         if (!session.session_id || !["waiting", "busy", "idle"].includes(session.state)) return []
-        return [{prefix: repo.prefix, agent: session.agent, id: session.session_id, container: container.name, state: session.state as LiveSession["state"], age: session.activity_age_seconds, title: session.latest_task || session.agent}]
+        return [{prefix: repo.prefix, agent: session.agent, id: session.session_id, container: container.name, state: session.state as LiveSession["state"], age: session.activity_age_seconds, title: session.title ?? session.agent}]
     })))
 }
 export function recentSessions(live: LiveSession[], current: SessionKey | null): LiveSession[] {

@@ -153,7 +153,7 @@ function select(id: string) {
                         <MenuRow v-for="s in sessions" :key="`${s.agent}/${s.session_id}`"
                             :to="{name: 'session', params: {prefix: repo?.prefix, agent: s.agent, sessionId: s.session_id}}"
                             :current="session?.agent === s.agent && session?.id === s.session_id" @click="close">
-                            <SessionTitle :title="s.latest_task || s.agent" />
+                            <SessionTitle :title="s.title ?? s.agent" />
                             <SessionPill :state="s.state" :age="s.activity_age_seconds" :agent="s.agent" :recent-idle="s.recent_idle" />
                         </MenuRow>
                         <MenuRow v-if="session && !sessions.some(s => s.agent === session?.agent && s.session_id === session?.id)"
