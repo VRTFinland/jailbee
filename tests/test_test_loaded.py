@@ -79,6 +79,7 @@ def test_load_generator_is_reaped_on_suite_exit(tmp_path, monkeypatch, suite_sta
 
 def test_interrupt_stops_load_generator(tmp_path):
     marker = tmp_path / "hog"
+    suite_marker = tmp_path / "suite"
     fake = tmp_path / "stress-ng"
     fake.write_text(f'#!/bin/sh\nprintf "%s" "$$" > {marker}\nexec sleep 300\n')
     fake.chmod(0o755)
@@ -88,7 +89,7 @@ def test_interrupt_stops_load_generator(tmp_path):
         "LOADED_CPUS": "1",
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
         # The suite must not finish between the hog's readiness and SIGINT.
-        "LOADED_SUITE": "exec sleep 300",
+        "LOADED_SUITE": f'printf "%s" "$$" > {suite_marker}; exec sleep 300',
     }
     runner = subprocess.Popen(
         [sys.executable, "-m", "scripts.test_loaded"],
@@ -98,17 +99,83 @@ def test_interrupt_stops_load_generator(tmp_path):
     )
     try:
         deadline = time.monotonic() + scaled(10)
-        while not (marker.exists() and marker.stat().st_size) and time.monotonic() < deadline:
+        while time.monotonic() < deadline:
+            if all(p.exists() and p.stat().st_size for p in (suite_marker, marker)):
+                break
             time.sleep(0.01)
-        assert marker.exists() and marker.stat().st_size, "load generator did not start"
+        assert all(p.exists() and p.stat().st_size for p in (suite_marker, marker))
         pid = int(marker.read_text())
+        suite_pid = int(suite_marker.read_text())
         runner.send_signal(signal.SIGINT)
         assert runner.wait(timeout=10) == 130
         assert not Path(f"/proc/{pid}").exists()
+        assert not Path(f"/proc/{suite_pid}").exists()
     finally:
         if runner.poll() is None:
             runner.kill()
             runner.wait()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="requires Linux process state")
+def test_killed_runner_stops_hog_descendants(tmp_path):
+    marker = tmp_path / "hog-pids"
+    suite_marker = tmp_path / "suite"
+    fake = tmp_path / "stress-ng"
+    fake.write_text(f'#!/bin/sh\nsleep 300 &\nprintf "%s %s" "$$" "$!" > {marker}\nwait\n')
+    fake.chmod(0o755)
+    env = {
+        **os.environ,
+        "CI": "",
+        "LOADED_CPUS": "1",
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "LOADED_SUITE": f'printf "%s" "$$" > {suite_marker}; exec sleep 300',
+    }
+    runner = subprocess.Popen(
+        [sys.executable, "-m", "scripts.test_loaded"],
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    pids = []
+    try:
+        deadline = time.monotonic() + scaled(15)
+        while time.monotonic() < deadline:
+            if all(p.exists() and p.stat().st_size for p in (suite_marker, marker)):
+                break
+            time.sleep(0.01)
+        assert all(p.exists() and p.stat().st_size for p in (suite_marker, marker))
+        pids = [int(pid) for pid in marker.read_text().split()]
+        runner.kill()
+        runner.wait(timeout=10)
+        deadline = time.monotonic() + scaled(5)
+        while time.monotonic() < deadline:
+            if all(not _running(pid) for pid in pids):
+                break
+            time.sleep(0.02)
+        assert all(not _running(pid) for pid in pids), "hog survived runner death"
+    finally:
+        if runner.poll() is None:
+            runner.kill()
+            runner.wait()
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        if suite_marker.exists():
+            try:
+                os.kill(int(suite_marker.read_text()), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+def _running(pid):
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except FileNotFoundError:
+        return False
+    return state != "Z"
 
 
 def test_load_generator_exit_invalidates_a_successful_suite(monkeypatch, mocker, capsys):

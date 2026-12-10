@@ -121,13 +121,11 @@ else:
 def test_interrupt_kills_process_group(tmp_path: Path) -> None:
     fake = tmp_path / "pytest"
     ready = tmp_path / "ready"
-    marker = tmp_path / "survived"
     fake.write_text(f"""#!/usr/bin/env python3
 import pathlib, subprocess, sys, time
-code = "import time,pathlib; time.sleep(2); pathlib.Path({str(marker)!r}).touch()"
-subprocess.Popen([sys.executable, '-c', code])
-pathlib.Path({str(ready)!r}).touch()
-time.sleep(30)
+child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'])
+pathlib.Path({str(ready)!r}).write_text(str(child.pid))
+time.sleep(300)
 """)
     fake.chmod(0o755)
     process = subprocess.Popen(
@@ -141,10 +139,20 @@ time.sleep(30)
         while not ready.exists() and time.monotonic() < deadline:
             time.sleep(0.02)
         assert ready.exists()
+        pid = int(ready.read_text())
         process.send_signal(signal.SIGINT)
         process.communicate(timeout=5)
-        time.sleep(2.2)
-        assert not marker.exists()
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+            except FileNotFoundError:
+                break
+            if state == "Z":
+                break
+            time.sleep(0.02)
+        else:
+            pytest.fail("gallery descendant survived interrupt")
         assert process.returncode != 0
     finally:
         if process.poll() is None:

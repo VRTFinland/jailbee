@@ -12,6 +12,20 @@ from pathlib import Path
 
 from tests.load_env import SCALE, resolve
 
+# The watchdog owns the hog's process group and kills it if the runner dies.
+# A pipe, unlike a parent-death signal, also covers grandchildren of stress-ng.
+_WATCHDOG = """
+import os, select, signal, subprocess, sys
+child = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL)
+signal.signal(signal.SIGTERM, lambda *_: None)
+while child.poll() is None:
+    if select.select([sys.stdin.buffer], [], [], 0.1)[0]:
+        if not os.read(0, 1):
+            os.killpg(os.getpgrp(), signal.SIGKILL)
+            break
+os.killpg(os.getpgrp(), signal.SIGKILL)
+"""
+
 
 def pressure_total() -> int | None:
     try:
@@ -88,7 +102,13 @@ def main() -> int:
         # A child can start before Popen returns. Record it before honoring
         # an interrupt so it cannot escape the cleanup list.
         for command in commands:
-            hogs.append(subprocess.Popen(command, start_new_session=True))
+            hogs.append(
+                subprocess.Popen(
+                    [sys.executable, "-c", _WATCHDOG, *command],
+                    stdin=subprocess.PIPE,
+                    start_new_session=True,
+                )
+            )
             check_interrupt()
         starting = False
         check_interrupt()
