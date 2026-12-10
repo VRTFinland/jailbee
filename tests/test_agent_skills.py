@@ -425,7 +425,7 @@ def test_orchestration_skill_keeps_the_orchestrator_role() -> None:
         "merge or stage its work",
         "this container's own live environment",
         "the user asks you to",
-        "the child runs them itself",
+        "For long work, yield for completion notices",
         "When a skill or plan tells you to dispatch subagents",
     ):
         assert needle in section, needle
