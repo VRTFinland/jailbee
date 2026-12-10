@@ -64,10 +64,12 @@ The `kill -0` PID-wait recipe is host-only, not an agent harness wait.
 
 ## High-context checkpoint
 
-A high-context inbox alert from `broker` names the configured follow-up action.
-At the next clean boundary, commit your work and send enough text for a new
-session to resume: what is complete, what is verified and what to do next.
-Include a progress pointer if the next session can access it.
+A high-context inbox alert from `broker` names the effective follow-up action,
+after grant and capability limits. At the next clean boundary, commit your work
+and send enough text for a new session to resume: what is complete, what is
+verified and what to do next. Include a progress pointer if the next session
+can access it. A late reply to an expired request is acknowledged with
+`checkpoint-late`; it does not trigger an automatic action.
 
 ```bash
 jailbee inbox send message --kind checkpoint --wait --text 'Resume from ...'

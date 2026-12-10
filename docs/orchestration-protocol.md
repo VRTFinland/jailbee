@@ -97,8 +97,11 @@ client exits 4 (`jb apply` / restart the broker to align versions).
 
 For child context, `follow` emits `checkpoint-requested` with `child`, `action`
 and `context`, then `checkpoint-overdue` with `child` and `action` if the deadline
-passes without a checkpoint. With `orchestration.checkpoint.action: off` it emits
-`high-context` instead. The checkpoint reply is an ordinary `message` event.
+passes without a checkpoint. `action` is the effective action after grant and
+capability limits. With `orchestration.checkpoint.action: off` it emits
+`high-context` instead. The checkpoint reply is an ordinary `message` event; a
+solicited reply received after expiry also emits `checkpoint-late` and triggers
+no automatic action.
 
 The broker serves `list`, `read` and `ack` outside the executor, including
 while a long-running handler is executing. Each container may have at most two

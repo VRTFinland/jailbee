@@ -14,8 +14,12 @@ before editing `## Unreleased`.
   `jailbee inbox children --json` reports context usage, and the orchestrator's
   inbox monitor alerts when a child reaches high context. The web
   **Orchestration…** dialog shows and edits each orchestrator's checkpoint
-  actions for children and for its own session. Orchestration skills describe
-  fresh-session rework and how to keep child sessions lean.
+  actions for children and for its own session. Alerts name the effective
+  action; late replies do not trigger automatic action, and action changes
+  cancel pending work with an event. Busy fallback retries are bounded, ambiguous
+  sessions are left untouched, and unsupported self-restarts and oversized
+  continuations fail explicitly. Orchestration skills describe fresh-session
+  rework and how to keep child sessions lean.
 - Web command progress ([#251](https://github.com/VRTFinland/jailbee/issues/251)):
   slow commands open one dialog with the equivalent `jb` command and live output.
   Prompt-channel questions appear in place; bulk commands show one selectable row

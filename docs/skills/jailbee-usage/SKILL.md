@@ -1514,9 +1514,14 @@ import, stop and destroy children, within the grant and the repo's caps.
   alerts and their timeout with the repo's `orchestration.checkpoint` block.
   `inbox send spawn` and `restart` accept `--checkpoint fresh|compact|none|off`
   as a per-child override; restart without it keeps the existing override.
-  Explicit `compact` is refused for agents without compact support.
-  An orchestrator uses the same command without `--to` for its own checkpoint;
-  its separate `self_action` defaults to `compact`.
+  Alerts name the effective action after grant and capability limits. Unsupported
+  compact falls back to fresh and retries while busy only until the configured
+  bound. A late reply emits `checkpoint-late` without automatic action. An
+  orchestrator uses the same command without `--to` for its own checkpoint; its
+  separate `self_action` defaults to `compact`. Unsupported self-session restart
+  degrades to `none` with an explicit reason; ambiguous sessions stay untouched.
+  Action changes cancel pending work with an event, and oversized continuations
+  fail explicitly.
 - What an agent does with a grant is covered by two separate skills: an
   orchestrator agent uses `jailbee-orchestration`, a child agent uses
   `jailbee-orchestration-child`. Guide:
