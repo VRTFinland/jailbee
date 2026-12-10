@@ -223,9 +223,7 @@ def send(
     return Outcome("delivery_error", "Agent pane changed during delivery")
 
 
-def _paste(
-    incus: Incus, container: str, pane: str, text: str, *, timeout: int | None
-) -> Outcome:
+def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int | None) -> Outcome:
     buffer = "jailbee-" + uuid.uuid4().hex
     try:
         incus.exec_with_input(

@@ -235,8 +235,13 @@ def _is_live_child(ctx: ActionContext, child: Node) -> bool:
 
 
 def _advance_compact(
-    ctx: ActionContext, child: Node, owner: _Owner, run: ChildRun,
-    cycle: _Cycle, clock: Callable[[], float], wall: Callable[[], float],
+    ctx: ActionContext,
+    child: Node,
+    owner: _Owner,
+    run: ChildRun,
+    cycle: _Cycle,
+    clock: Callable[[], float],
+    wall: Callable[[], float],
 ) -> bool:
     pending = cycle.compact
     assert pending is not None
@@ -253,7 +258,11 @@ def _advance_compact(
         return _fresh(ctx, child, owner, run, pending.note)
     if outcome.code == "degraded":
         owner.notify(
-            run, "checkpoint-applied", name, action="none", outcome="degraded",
+            run,
+            "checkpoint-applied",
+            name,
+            action="none",
+            outcome="degraded",
             detail=outcome.message,
         )
     elif outcome.code in ("delivered", "ineffective"):
@@ -268,15 +277,19 @@ def _advance_compact(
 
 
 def _compact_step(
-    ctx: ActionContext, child: Node, pending: _Compact,
-    clock: Callable[[], float], wall: Callable[[], float],
+    ctx: ActionContext,
+    child: Node,
+    pending: _Compact,
+    clock: Callable[[], float],
+    wall: Callable[[], float],
 ) -> agent_input.Outcome:
     from jailbee.accounts.adapters.base import get_adapter
 
     waiting = agent_input.Outcome("waiting", "waiting for idle agent or compaction")
     expired = agent_input.Outcome(
         "failed",
-        "timed out waiting for the agent to become idle" if pending.submitted is None
+        "timed out waiting for the agent to become idle"
+        if pending.submitted is None
         else "timed out waiting for compaction to finish and the agent to become idle",
     )
     if clock() >= pending.deadline:
@@ -286,7 +299,9 @@ def _compact_step(
         return datetime.fromtimestamp(wall(), UTC)
 
     def probe() -> agent_watch.AgentStatus | None:
-        return agent_watch.probe(ctx.incus, child.full, uid=ctx.cfg.container_user.uid, background=True)
+        return agent_watch.probe(
+            ctx.incus, child.full, uid=ctx.cfg.container_user.uid, background=True
+        )
 
     status = probe()
     if status is None:
@@ -322,7 +337,10 @@ def _compact_step(
         ):
             return waiting
         level = context_level(
-            completion.post_tokens, completion.window, evidence.activity.model, ctx.gcfg.context_levels
+            completion.post_tokens,
+            completion.window,
+            evidence.activity.model,
+            ctx.gcfg.context_levels,
         )
     elif command is None:
         return waiting
@@ -340,9 +358,12 @@ def _compact_step(
         if labels.is_finished(live_state):
             return agent_input.Outcome("failed", "child is already finished")
         current = agent_watch.restart_idle_evidence(ctx.cfg, child.full, probe(), now=now())
-        if isinstance(current, str) or current.session.waiting_for or (
-            current.session.pid, current.session.proc_start, current.session.session_id
-        ) != (*process, session_id):
+        if (
+            isinstance(current, str)
+            or current.session.waiting_for
+            or (current.session.pid, current.session.proc_start, current.session.session_id)
+            != (*process, session_id)
+        ):
             return waiting
         if _live_restart_context(ctx) is None:
             return agent_input.Outcome("degraded", _DEGRADED)
@@ -354,8 +375,13 @@ def _compact_step(
     text = _continuation(child, pending.note) if submitted is not None else command
     assert text is not None
     outcome = agent_input.send(
-        ctx.cfg, ctx.incus.with_exec_timeout(15), child.full, session_id, text,
-        before_submit=before_submit, expected_process=process,
+        ctx.cfg,
+        ctx.incus.with_exec_timeout(15),
+        child.full,
+        session_id,
+        text,
+        before_submit=before_submit,
+        expected_process=process,
     )
     if outcome.code == "pane_busy":
         return waiting
@@ -364,7 +390,9 @@ def _compact_step(
     if submitted is None:
         pending.submitted = _Submitted(process, session_id, sent_at)
         return waiting
-    return agent_input.Outcome("ineffective", "context is still high") if level == "high" else outcome
+    return (
+        agent_input.Outcome("ineffective", "context is still high") if level == "high" else outcome
+    )
 
 
 def _alert(ctx: ActionContext, child: Node, uuid: str, reading: ContextUsage, action: str) -> None:

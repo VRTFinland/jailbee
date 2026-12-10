@@ -596,13 +596,24 @@ class CompactWatch(ContextWatch):
     def state(self, name: str, *, start: int = 123) -> None:
         self.start = start
         self.phase = name
-        self.record.write_text(json.dumps({
-            "pid": 42, "procStart": start, "status": name, "sessionId": self.session_id,
-            "statusUpdatedAt": int(self.now.timestamp() * 1000),
-        }))
+        self.record.write_text(
+            json.dumps(
+                {
+                    "pid": 42,
+                    "procStart": start,
+                    "status": name,
+                    "sessionId": self.session_id,
+                    "statusUpdatedAt": int(self.now.timestamp() * 1000),
+                }
+            )
+        )
 
     def complete(
-        self, *, post_tokens: int = 4_292, after: int = 1, trigger: str = "manual",
+        self,
+        *,
+        post_tokens: int = 4_292,
+        after: int = 1,
+        trigger: str = "manual",
         refresh_idle: bool = True,
     ) -> None:
         self.mono += 2
@@ -611,13 +622,24 @@ class CompactWatch(ContextWatch):
         stamp = self.now - timedelta(seconds=2 - after)
         with self.transcript.open("a") as transcript:
             for record in (
-                {"type": "system", "subtype": "compact_boundary", "isSidechain": False,
-                 "uuid": f"boundary-{self.mono}", "sessionId": self.session_id,
-                 "timestamp": stamp.isoformat(), "compactMetadata": {
-                     "trigger": trigger, "preTokens": 180_000, "postTokens": post_tokens,
-                 }},
-                {"type": "user", "isCompactSummary": True, "message": {
-                    "role": "user", "content": "Synthetic conversation summary"}},
+                {
+                    "type": "system",
+                    "subtype": "compact_boundary",
+                    "isSidechain": False,
+                    "uuid": f"boundary-{self.mono}",
+                    "sessionId": self.session_id,
+                    "timestamp": stamp.isoformat(),
+                    "compactMetadata": {
+                        "trigger": trigger,
+                        "preTokens": 180_000,
+                        "postTokens": post_tokens,
+                    },
+                },
+                {
+                    "type": "user",
+                    "isCompactSummary": True,
+                    "message": {"role": "user", "content": "Synthetic conversation summary"},
+                },
                 {"type": "future-metadata"},
             ):
                 transcript.write(json.dumps(record) + "\n")
@@ -627,10 +649,17 @@ class CompactWatch(ContextWatch):
             return ""
         if cmd[-1] == "--background":
             self.calls.append(f"probe:{self.phase}")
-            return json.dumps({
-                "alive": True, "agent": self.agent, "pid": 42, "proc_start": self.start,
-                "recorded": True, "processes_clear": True, "process_snapshot": "[]",
-            })
+            return json.dumps(
+                {
+                    "alive": True,
+                    "agent": self.agent,
+                    "pid": 42,
+                    "proc_start": self.start,
+                    "recorded": True,
+                    "processes_clear": True,
+                    "process_snapshot": "[]",
+                }
+            )
         if cmd[0] == "python3" and cmd[-1].startswith("import os"):
             return f"42 10 {self.start} S 42 42 34816\n10 1 22 S 10 42 34816\n"
         if "tmux list-panes" in cmd[-1]:
@@ -685,7 +714,9 @@ def test_checkpoint_compact_waits_for_each_idle_and_a_new_completion(
     assert watch.calls[0] == "probe:busy"
     assert watch.calls[first - 1] == watch.calls[second - 1] == "probe:idle"
     assert "probe:busy" in watch.calls[first + 1 : second]
-    assert any(e["kind"] == "checkpoint-applied" and e["action"] == "compact" for e in watch.events())
+    assert any(
+        e["kind"] == "checkpoint-applied" and e["action"] == "compact" for e in watch.events()
+    )
     watch.sample()
     assert len(watch.turns) == 2
 
@@ -720,7 +751,9 @@ def test_checkpoint_compact_times_out_without_forcing_input(
 
 @pytest.mark.parametrize("submitted", [False, True])
 def test_checkpoint_compact_checks_live_grant_for_each_pane_input(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, submitted: bool,
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    submitted: bool,
 ) -> None:
     from jailbee.orchestration import labels
 
@@ -741,7 +774,9 @@ def test_checkpoint_compact_checks_live_grant_for_each_pane_input(
     assert watch.turns == (["/compact"] if submitted else [])
     (event,) = watch.events()
     assert (event["kind"], event["action"], event["outcome"]) == (
-        "checkpoint-applied", "none", "degraded",
+        "checkpoint-applied",
+        "none",
+        "degraded",
     )
     assert "restart" in str(event["detail"])
     rig.incus.config_get_checked.side_effect = live_grant
@@ -751,7 +786,8 @@ def test_checkpoint_compact_checks_live_grant_for_each_pane_input(
 
 
 def test_checkpoint_compact_falls_back_to_guarded_fresh_for_unsupported_agent(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch,
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from jailbee import initial_prompt
     from jailbee.orchestration import actions, agent_session
@@ -773,13 +809,14 @@ def test_checkpoint_compact_falls_back_to_guarded_fresh_for_unsupported_agent(
     events = watch.events()
     assert any(e["kind"] == "checkpoint-fallback" and e["action"] == "fresh" for e in events)
     assert any(e["kind"] == "checkpoint-applied" and e["outcome"] == "started" for e in events)
-    (args, kwargs), = launches
+    ((args, kwargs),) = launches
     assert "Your checkpoint note: «Continue with the remaining tests.»" in args[3]
     assert kwargs["resume"] is None
 
 
 def test_checkpoint_ineffective_compact_continues_once_but_does_not_loop(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch,
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     watch = CompactWatch(rig, monkeypatch)
     watch.checkpoint()
@@ -811,13 +848,17 @@ def test_checkpoint_ineffective_compact_continues_once_but_does_not_loop(
 
 @pytest.mark.parametrize("change", ["process", "auto", "stale-idle"])
 def test_checkpoint_compact_does_not_continue_on_unrelated_evidence(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, change: str,
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    change: str,
 ) -> None:
     watch = CompactWatch(rig, monkeypatch)
     watch.checkpoint()
     watch.state("idle")
     watch.sample()
-    watch.complete(trigger="auto" if change == "auto" else "manual", refresh_idle=change != "stale-idle")
+    watch.complete(
+        trigger="auto" if change == "auto" else "manual", refresh_idle=change != "stale-idle"
+    )
     if change == "process":
         watch.state("idle", start=456)
     watch.sample()
