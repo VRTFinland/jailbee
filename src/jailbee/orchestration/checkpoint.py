@@ -63,6 +63,11 @@ class _Owner:
         self.events[run, kind] = {"kind": kind, "child": child, **fields}
 
 
+def child_action(config: Mapping[str, str], default: str) -> str:
+    value = config.get(labels.CHECKPOINT)
+    return value if value in {"fresh", "compact", "none", "off"} else default
+
+
 class ChildCheckpoints:
     """One request per run and high crossing, without depending on a follower."""
 
@@ -93,14 +98,15 @@ class ChildCheckpoints:
     ) -> list[str]:
         restarted: list[str] = []
         policy = ctx.cfg.orchestration_view().repo.checkpoint
-        if policy.action == "off":
-            self._owners.pop(ctx.sender.key, None)
-            return restarted
         owner = self._owners.setdefault(ctx.sender.key, _Owner())
         owner.prune(set(identities.values()))
         mono = clock()
         for name, run in identities.items():
             child = nodes[name]
+            action = child_action(child.config, policy.action)
+            if action == "off":
+                owner.cycles.pop(run, None)
+                continue
             uuid = child.config.get("volatile.uuid")
             if not child.running or not uuid or uuid in shared_uuids:
                 owner.cycles.pop(run, None)
@@ -111,7 +117,7 @@ class ChildCheckpoints:
                     cycle.pending = None
                 continue
             if _observe_run(
-                ctx, child, owner, run, readings[name], sample_times[name], policy.action,
+                ctx, child, owner, run, readings[name], sample_times[name], action,
                 mono=mono, clock=clock, wall=wall,
             ):
                 restarted.append(child.key)

@@ -1512,6 +1512,9 @@ import, stop and destroy children, within the grant and the repo's caps.
   message --kind checkpoint --wait --text 'Resume from ...'`. Text is required;
   the orchestrator receives an ordinary message, not `done`. Configure child
   alerts and their timeout with the repo's `orchestration.checkpoint` block.
+  `inbox send spawn` and `restart` accept `--checkpoint fresh|compact|none|off`
+  as a per-child override; restart without it keeps the existing override.
+  Explicit `compact` is refused for agents without compact support.
   An orchestrator uses the same command without `--to` for its own checkpoint;
   its separate `self_action` defaults to `compact`.
 - What an agent does with a grant is covered by two separate skills: an

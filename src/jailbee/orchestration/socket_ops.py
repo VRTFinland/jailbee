@@ -586,10 +586,9 @@ class Waiters:
                             answered.append((waiter, change))
                         if ctx.role() == "orchestrator":
                             if waiter.uuid not in context_events:
-                                events = memory.checkpoints.take_events(waiter.uuid)
-                                if ctx.cfg.orchestration_view().repo.checkpoint.action == "off":
-                                    events.extend(_context_events(memory, ctx))
-                                context_events[waiter.uuid] = events
+                                context_events[waiter.uuid] = _context_events(
+                                    memory, ctx
+                                ) + memory.checkpoints.take_events(waiter.uuid)
                             answered.extend(
                                 (waiter, event) for event in context_events[waiter.uuid]
                             )
@@ -725,6 +724,13 @@ def _context_events(
         name = child.get("name")
         identity = view.identities.get(name) if isinstance(name, str) else None
         if identity is None:
+            continue
+        from jailbee.orchestration.checkpoint import child_action
+
+        node = next((node for node in ctx.nodes.values() if node.short == name), None)
+        default = ctx.cfg.orchestration_view().repo.checkpoint.action
+        if node is None or child_action(node.config, default) != "off":
+            seen.discard(identity)
             continue
         context = child.get("context")
         level = context.get("level") if isinstance(context, dict) else None

@@ -292,6 +292,72 @@ def _checkpoint_policy(rig: Rig, **values: object) -> None:
     rig.configs.return_value = {"proj": cfg}
 
 
+@pytest.mark.parametrize("kind", ["spawn", "restart"])
+def test_explicit_compact_is_refused_for_unsupported_agent(rig: Rig, kind: str) -> None:
+    from jailbee.orchestration import actions, labels
+    from jailbee.orchestration.grant import Grant
+
+    rig.dispatch.side_effect = actions.dispatch
+    watch = ContextWatch(rig)
+    watch.orch["config"][labels.GRANT] = Grant.model_validate(
+        {"max_running_children": 2, "operations": ["message", "spawn", "restart"]}
+    ).to_label()
+    watch.observe(140_000)
+    ctx = rig.memory.contexts["orch-uuid"]
+    manifest = {
+        "version": 1,
+        "id": "compact-" + kind,
+        "type": kind,
+        "checkpoint": "compact",
+        "prompt": "continue",
+    }
+    if kind == "spawn":
+        manifest.update(kind="new", branch="feature", rights={"version": 1})
+    else:
+        watch.child["status"] = "Stopped"
+        watch.observe(140_000)
+        ctx = rig.memory.contexts["orch-uuid"]
+        manifest["child"] = "kid"
+    result = socket_ops.handle_send(
+        ctx,
+        rig.memory,
+        rig.store,
+        manifest=manifest,
+        body=None,
+        wait=True,
+        is_connected=lambda: True,
+    )
+    assert result["state"] == "refused"
+    assert "compact" in str(result["detail"])
+    assert "support" in str(result["detail"])
+
+
+def test_child_checkpoint_label_overrides_repo_default(rig: Rig) -> None:
+    _checkpoint_policy(rig, action="fresh")
+    watch = ContextWatch(rig)
+    watch.child["config"]["user.jailbee.orchestration.checkpoint"] = "none"
+    watch.follow()
+    watch.observe(180_000)
+    assert "none" in str(watch.alerts()[0]["body"])
+    assert watch.events()[0]["action"] == "none"
+
+
+@pytest.mark.parametrize(
+    ("default", "override", "expected"),
+    [("fresh", "off", "high-context"), ("off", "none", "checkpoint-requested")],
+)
+def test_child_checkpoint_off_override_controls_event(
+    rig: Rig, default: str, override: str, expected: str
+) -> None:
+    _checkpoint_policy(rig, action=default)
+    watch = ContextWatch(rig)
+    watch.child["config"]["user.jailbee.orchestration.checkpoint"] = override
+    watch.follow()
+    watch.observe(180_000)
+    assert [event["kind"] for event in watch.events()] == [expected]
+    assert len(watch.alerts()) == (0 if override == "off" else 1)
+
+
 @pytest.mark.parametrize("action", ["none", "compact", "fresh", "off"])
 def test_child_context_alert_is_independent_of_follower_and_rearms(rig: Rig, action: str) -> None:
     _checkpoint_policy(rig, action=action)

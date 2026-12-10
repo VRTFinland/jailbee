@@ -65,6 +65,14 @@ def _m(branch: str = "fix/1", **rights: object) -> SpawnManifest:
     )
 
 
+def test_spawn_records_checkpoint_override(tmp_path: Path) -> None:
+    ctx = _ctx(tmp_path)
+    plan = plan_spawn(ctx, _m().model_copy(update={"checkpoint": "none"}), queued_names=())
+    assert isinstance(plan, actions.SpawnPlan)
+    options = actions.child_options(ctx.cfg, plan, orchestrator_full=ctx.sender.full, fork=None)
+    assert options.checkpoint == "none"
+
+
 def test_spawn_records_on_done_destroy_by_default(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

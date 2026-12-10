@@ -397,6 +397,11 @@ Do not combine with `--agent-only`.
 
 ## Child context checkpoints
 
+Use `send spawn --checkpoint fresh|compact|none|off` to override the repository
+checkpoint action for one child. `send restart --checkpoint ACTION` replaces
+that override; omitting it preserves the existing one. An explicit `compact` is
+refused if the selected agent cannot compact.
+
 At high context, the broker alerts the child and emits `checkpoint-requested`
 to your inbox follower. The child sends a `checkpoint` message with text to
 resume from and ends its turn. Read it like any other child message; it is not
