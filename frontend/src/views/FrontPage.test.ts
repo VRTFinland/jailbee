@@ -24,6 +24,13 @@ function viewWith(name: string, seq: number): FrontPageView {
     }
 }
 
+async function openColumns(wrapper: ReturnType<typeof mount>) {
+    await wrapper.get('button[aria-label="NAME column menu"]').trigger('keydown', {key: 'Enter'})
+    const item = getByRole(document.body, 'menuitem', {name: 'Columns…'})
+    item.click()
+    await nextTick()
+}
+
 function setup(refreshMs = 60_000, openSettings = vi.fn()) {
     let handlers: SocketHandlers | null = null
     const send = vi.fn((_message: any) => true)
@@ -269,7 +276,7 @@ describe("FrontPage", () => {
             {name: 'state', label: 'STATE', sortable: false, sort_desc_first: false},
         ]})
         await nextTick()
-        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        await openColumns(wrapper)
         const dialog = wrapper.get('[role="dialog"]').element as HTMLElement
         const name = getByRole(dialog, 'checkbox', {name: 'NAME'}) as HTMLInputElement
         expect(name.checked).toBe(true)
@@ -337,7 +344,7 @@ describe("FrontPage", () => {
             {name: 'state', label: 'STATE', sortable: false, sort_desc_first: false},
         ]})
         await nextTick()
-        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        await openColumns(wrapper)
         const dialog = wrapper.get('[role="dialog"]').element as HTMLElement
         for (const label of ['CPU', 'STATE']) {
             const input = getByRole(dialog, 'checkbox', {name: label}) as HTMLInputElement
@@ -356,7 +363,7 @@ describe("FrontPage", () => {
             {name: 'cpu', label: 'CPU', sortable: true, sort_desc_first: true},
         ]})
         await nextTick()
-        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        await openColumns(wrapper)
         const dialog = wrapper.get('[role="dialog"]').element as HTMLElement
         const input = getByRole(dialog, 'checkbox', {name: 'CPU'}) as HTMLInputElement
         input.checked = true
@@ -379,7 +386,7 @@ describe("FrontPage", () => {
             {name: 'state', label: 'STATE', sortable: true, sort_desc_first: false},
         ]})
         await nextTick()
-        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        await openColumns(wrapper)
         await wrapper.get('button[aria-label="Move STATE up"]').trigger('click')
         expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'set_view_settings', v: PROTOCOL_VERSION, columns: ['name', 'state', 'cpu'], sort_field: null, sort_desc: false}))
         wrapper.unmount()
@@ -393,7 +400,7 @@ describe("FrontPage", () => {
             {name: 'state', label: 'STATE', sortable: true, sort_desc_first: false},
         ]})
         await nextTick()
-        await wrapper.get('button[aria-label="Choose columns"]').trigger('click')
+        await openColumns(wrapper)
         const rows = wrapper.findAll('.column-row')
         expect(rows.map(row => row.get('label').text().trim())).toEqual(['NAME', 'CPU', 'STATE'])
         expect(rows[0].attributes('draggable')).toBe('false')

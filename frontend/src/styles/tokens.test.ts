@@ -342,7 +342,7 @@ describe("design tokens", () => {
 
     it("has one hit-target token per use, none duplicating another", () => {
         const targets = [...declared("light").keys()].filter((n) => n.startsWith("--md-target-")).sort()
-        expect(targets).toEqual(["--md-target-min", "--md-target-row"])
+        expect(targets).toEqual(["--md-target-inline-header", "--md-target-min", "--md-target-row"])
     })
 
     // Spacing tokens are named by their size in px at the default 16px root,

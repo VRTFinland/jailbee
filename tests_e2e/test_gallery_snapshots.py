@@ -424,9 +424,9 @@ def test_gallery_snapshot(
         if selected is not None and group_name not in selected:
             continue
         group = panel.locator(f'[data-group="{group_name}"]')
-        trigger = group.get_by_role("button", name=trigger_name, exact=True)
-        trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
-        trigger.click()
+        sample_trigger = group.get_by_role("button", name=trigger_name, exact=True)
+        sample_trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+        sample_trigger.click()
         menu = page.get_by_role("menu", name=menu_name, exact=True)
         if group_name == "table-headers":
             menu.get_by_role("menuitem", name="Add column right", exact=True).click()
