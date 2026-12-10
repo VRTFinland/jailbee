@@ -32,11 +32,16 @@ def render_event(event: dict[str, Any], *, now: float | None = None) -> str | No
     if kind in ("high-context", "checkpoint-requested", "checkpoint-overdue"):
         child = clean_c0c1(str(event.get("child", "")))
         if kind == "checkpoint-overdue":
-            return f"JailBee inbox: checkpoint overdue from child {child} — no automatic action was taken"
+            return (
+                f"JailBee inbox: checkpoint overdue from child {child} "
+                "— no automatic action was taken"
+            )
         raw = event.get("context")
         reading = raw if isinstance(raw, dict) else {}
         tokens, window = reading.get("tokens"), reading.get("window")
-        usage = f"{tokens:,}/{window:,} tokens" if type(tokens) is int and type(window) is int else ""
+        usage = (
+            f"{tokens:,}/{window:,} tokens" if type(tokens) is int and type(window) is int else ""
+        )
         if kind == "checkpoint-requested":
             action = clean_c0c1(str(event.get("action", "")))
             details = f"{usage}; action: {action}" if usage else f"action: {action}"

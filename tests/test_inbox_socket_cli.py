@@ -205,7 +205,8 @@ def test_follow_prints_safe_message_without_ack(
                 "action": "none",
                 "context": {"tokens": 90_000, "window": 100_000, "level": "high"},
             },
-            "JailBee inbox: checkpoint requested from child kid? (90,000/100,000 tokens; action: none)",
+            "JailBee inbox: checkpoint requested from child kid? "
+            "(90,000/100,000 tokens; action: none)",
         ),
         (
             {"kind": "checkpoint-overdue", "child": "kid\x1b", "action": "none"},

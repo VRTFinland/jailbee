@@ -358,7 +358,9 @@ def message(
     to: Annotated[str, typer.Option("--to", callback=_nonempty, help="Recipient container.")] = "",
     kind: Annotated[
         str,
-        typer.Option("--kind", callback=_nonempty, help="note, question, done, blocked or checkpoint."),
+        typer.Option(
+            "--kind", callback=_nonempty, help="note, question, done, blocked or checkpoint."
+        ),
     ] = "",
     reply_to: Annotated[
         str, typer.Option("--reply-to", callback=_nonempty, help="Message id being answered.")

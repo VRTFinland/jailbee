@@ -110,7 +110,9 @@ def handle_manifest(
             parent = ctx.nodes.get(ctx.sender.config[labels.SPAWNED_BY])
             if parent is not None:
                 if manifest.kind == "checkpoint":
-                    memory.checkpoints.received(parent.key, memory.child_contexts.identity(ctx.sender))
+                    memory.checkpoints.received(
+                        parent.key, memory.child_contexts.identity(ctx.sender)
+                    )
                 parent_ctx = memory.contexts.get(parent.key)
                 if parent_ctx is not None:
                     query.publish_context(memory, parent_ctx)
@@ -196,8 +198,13 @@ def remember_children(
                 item["context"] = readings[child.short] = reading
         identities = {name: memory.child_contexts.identity(nodes[name]) for name in readings}
         memory.checkpoints.observe(
-            ctx, nodes, identities, readings, finished,
-            mono=memory.clock(), shared_uuids=memory.shared_uuids,
+            ctx,
+            nodes,
+            identities,
+            readings,
+            finished,
+            mono=memory.clock(),
+            shared_uuids=memory.shared_uuids,
         )
         seen = memory.high_context_seen.get(ctx.sender.key)
         if seen is not None:

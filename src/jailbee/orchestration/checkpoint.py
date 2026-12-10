@@ -122,7 +122,7 @@ def _alert(ctx: ActionContext, child: Node, uuid: str, reading: ContextUsage, ac
     body = (
         f"Your context level is high ({usage}). Configured follow-up action: {action}.\n\n"
         "At your next clean boundary, commit your work and send a checkpoint with enough "
-        "text to resume: `jailbee inbox send message --kind checkpoint --wait --text \"...\"`. "
+        'text to resume: `jailbee inbox send message --kind checkpoint --wait --text "..."`. '
         "End your turn after sending it. A checkpoint is not a done report."
     )
     outbox.deliver(
@@ -130,7 +130,14 @@ def _alert(ctx: ActionContext, child: Node, uuid: str, reading: ContextUsage, ac
         ctx.root,
         child.full,
         InboxMessage.model_validate(
-            {"version": 1, "id": new_host_id(), "type": "message", "from": "broker", "kind": "note", "body": body}
+            {
+                "version": 1,
+                "id": new_host_id(),
+                "type": "message",
+                "from": "broker",
+                "kind": "note",
+                "body": body,
+            }
         ),
         running=child.running,
         uid=ctx.cfg.container_user.uid,

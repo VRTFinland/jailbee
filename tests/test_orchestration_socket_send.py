@@ -358,7 +358,9 @@ def test_child_checkpoint_reaches_history_and_cancels_timeout_without_done(rig: 
     assert watch.events() == []
     assert len(watch.alerts()) == 1
     assert "proj-kid" in {row["name"] for row in rig.incus.list_containers.return_value}
-    assert not any(c.args[:2] == ("proj-kid", labels.STATE) for c in rig.incus.config_set.call_args_list)
+    assert not any(
+        c.args[:2] == ("proj-kid", labels.STATE) for c in rig.incus.config_set.call_args_list
+    )
     rig.incus.delete.assert_not_called()
 
 
