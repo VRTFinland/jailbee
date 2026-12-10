@@ -127,6 +127,8 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     if width == 390:
         page.get_by_role("button", name="Message agent", exact=True).click()
     expect(page.get_by_role("button", name="Hide composer", exact=True)).to_be_visible()
+    # The pointer can land on Send as the phone composer expands.
+    page.mouse.move(0, 0)
     assert runner.evaluate("""el => {
         const box = el.getBoundingClientRect();
         const size = parseFloat(getComputedStyle(el).getPropertyValue('--md-target-min'))
