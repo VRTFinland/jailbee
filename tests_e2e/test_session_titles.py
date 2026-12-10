@@ -8,13 +8,15 @@ from pathlib import Path
 
 from playwright.sync_api import Page, expect
 
+from jailbee.agent_status import AgentSummary, SessionMark
+from tests.web_fakes import START, container, repo_group, snapshot_of
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 
 SESSION = "11111111-1111-4111-8111-111111111111"
 
 
-def test_command_only_session_has_the_same_fallback_in_history_and_conversation(
+def test_command_only_session_has_the_same_fallback_in_the_list_reader_and_breadcrumb(
     make_server: Callable[..., E2EServer], page: Page, tmp_path: Path
 ) -> None:
     home = tmp_path / "claude"
@@ -29,11 +31,20 @@ def test_command_only_session_has_the_same_fallback_in_history_and_conversation(
     server = make_server(
         agent_homes=lambda prefix: [("claude", home)] if prefix == "work" else None
     )
+    live = AgentSummary(
+        "claude", "idle", START, None, 1, session_ids=(SESSION,),
+        sessions=(SessionMark("idle", START, SESSION, latest_task="Recent task, not the title"),),
+    )
+    server.push(snapshot_of(repo_group("work", container("work-main", agent_status=(live,)))))
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/repos/work/sessions")
-    page.get_by_role("button", name="Show all sessions").click()
     page.get_by_role("link", name="Claude session", exact=False).click()
     expect(page.get_by_role("heading", name="Claude session", exact=True)).to_be_visible()
+    breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
+    breadcrumb.get_by_role("button", name="Claude session", exact=True).click()
+    popup = page.get_by_role("dialog", name="Claude session", exact=True)
+    expect(popup.get_by_role("link", name="Claude session")).to_be_visible()
+    expect(popup.get_by_text("Recent task, not the title")).to_have_count(0)
 
 
 def test_session_titles_by_the_typed_prompt_and_transcript_marks_clear_as_meta(

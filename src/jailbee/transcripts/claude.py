@@ -74,10 +74,10 @@ SYNTHETIC_MODEL = "<synthetic>"
 """What Claude writes as the model of a message no model wrote (an API error)."""
 
 TITLE_CHARS = 120
-"""A session title is the first typed prompt (or command) on one line, cut to this."""
+"""Display titles fit on one line and are cut to this length."""
 
 TITLE_CANDIDATES = 32
-"""Once a command fallback exists, inspect at most this many user candidates."""
+"""Stop looking for a typed prompt once a command was seen and this budget is spent."""
 
 HEAD_BYTES = 4 * 1024 * 1024
 """The title search never reads past this many bytes from the start."""
@@ -691,8 +691,9 @@ class _InfoScan:
 
     def __init__(self) -> None:
         self.title = ""
-        self.agent_title = ""
-        self.first_command = ""
+        self.ai_title = ""
+        self.custom_title = ""
+        self.saw_command = False
         self.candidates = 0
         self.started: datetime | None = None
         self.models: dict[str, None] = {}
@@ -701,11 +702,8 @@ class _InfoScan:
 
     @property
     def title_settled(self) -> bool:
-        """The title is found, or a command stands in for it and the candidate
-        budget is spent."""
-        return bool(self.title) or (
-            bool(self.first_command) and self.candidates >= TITLE_CANDIDATES
-        )
+        """The first prompt was found, or a command was seen and the budget spent."""
+        return bool(self.title) or (self.saw_command and self.candidates >= TITLE_CANDIDATES)
 
     def head_line(self, line: bytes) -> None:
         if self.started is None:
@@ -722,8 +720,8 @@ class _InfoScan:
         for user in users:
             if user.meta:
                 continue
-            if not self.first_command:
-                self.first_command = command_name(user.text)
+            if not self.saw_command:
+                self.saw_command = bool(command_name(user.text))
             typed = prompt_text(user.text)
             if typed:
                 self.title = one_line(typed[: TITLE_CHARS * 8], TITLE_CHARS)
@@ -743,7 +741,11 @@ class _InfoScan:
         )
         value = record.get(key) if key else None
         if isinstance(value, str) and value.strip():
-            self.agent_title = one_line(value, TITLE_CHARS)
+            title = one_line(value, TITLE_CHARS)
+            if kind == "custom-title":
+                self.custom_title = title
+            else:
+                self.ai_title = title
 
     def place_line(self, line: bytes) -> None:
         """Where the session started: the first record with a ``cwd``, and its
@@ -800,8 +802,9 @@ def session_info(session_id: str, path: Path) -> SessionInfo | None:
 
     Sessions run to tens of megabytes and a listing reads every one, so only
     the ends are read. The head is read line by line until the title is
-    settled: the first typed prompt, or the first command once
-    TITLE_CANDIDATES user lines held none, and never past HEAD_BYTES; its
+    settled: the first typed prompt, or the candidate budget is spent after
+    seeing a command, and never past HEAD_BYTES. A custom title found in either
+    window takes precedence over an AI title. The transcript's
     first timestamp is when the session started, and its first record with a
     ``cwd`` says where and on which ``gitBranch``. The last TAIL_BYTES (more,
     up to TAIL_MAX_BYTES, while they hold no timestamp) give the last
@@ -863,11 +866,12 @@ def session_info(session_id: str, path: Path) -> SessionInfo | None:
         None,
     )
     label = f"{profile.capitalize()} session" if profile else "Claude session"
+    explicit = scan.custom_title or scan.ai_title
     return SessionInfo(
         session_id=session_id,
         path=path,
-        title=scan.agent_title or scan.title or label,
-        title_is_fallback=not bool(scan.agent_title),
+        title=explicit or scan.title or label,
+        title_is_fallback=not bool(explicit),
         started=scan.started,
         last_activity=last_activity or last_line_time,
         models=tuple(scan.models),

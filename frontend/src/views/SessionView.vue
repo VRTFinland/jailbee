@@ -231,10 +231,12 @@ function openContainerFile(event: MouseEvent) {
 const crumbs = computed(() => [
     {label: "JailBee", to: {name: "front"}},
     {label: prefix.value, to: {name: "repo", params: {prefix: prefix.value}}},
-    {label: sessionContainer.value ?? (summaryLoaded.value ? "Container unknown" : "Loading…"), to: sessionContainer.value ? {name: "container", params: {name: sessionContainer.value}} : null},
+    ...(sessionContainer.value ? [{label: sessionContainer.value, to: {name: "container", params: {name: sessionContainer.value}}}]
+        : summaryLoaded.value ? [] : [{label: "Loading…", to: null}]),
     ...(agentId.value === null ? [] : [{label: parentTitle.value, to: {name: "session", params: sessionRef.value}}]),
 ])
-const title = computed(() => transcript.value?.title ?? "Loading…")
+const title = computed(() => transcript.value?.title ?? (error.value
+    ? (agentId.value === null ? "Session" : "Subagent") : "Loading…"))
 
 /** Tool results and subagent refs, by the call they belong to. */
 const byCall = computed(() => {

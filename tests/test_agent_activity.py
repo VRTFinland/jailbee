@@ -134,7 +134,7 @@ def test_title_read_failure_does_not_hide_activity(
     assert result.last_tool == "Bash  ls"
 
 
-def test_known_title_is_refreshed_when_transcript_grows(
+def test_growing_transcript_title_reads_are_rate_limited(
     adapter: _Adapter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from types import SimpleNamespace
@@ -151,13 +151,20 @@ def test_known_title_is_refreshed_when_transcript_grows(
             return SimpleNamespace(title="Review deployment", title_is_fallback=False)
 
     monkeypatch.setattr(transcripts, "get_source", lambda agent: Source())
-    lookup = aa.ActivityReader().lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    now = [0.0]
+    reader = aa.ActivityReader(monotonic=lambda: now[0])
+    lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {})
     first = lookup("c", _session(), 1)
-    with transcript.open("a") as stream:
-        stream.write("{}\n")
-    second = lookup("c", _session(), 1)
     assert first is not None and first.session_title == "Review deployment"
-    assert second is not None and second.session_title == "Review deployment"
+    for seconds in (1, 10, 29):
+        now[0] = seconds
+        with transcript.open("a") as stream:
+            stream.write("{}\n")
+        updated = lookup("c", _session(), 1)
+        assert updated is not None and updated.session_title == "Review deployment"
+    assert calls == [transcript]
+    now[0] = 30
+    lookup("c", _session(), 1)
     assert calls == [transcript, transcript]
 
 
@@ -171,7 +178,9 @@ def test_custom_title_appended_after_fallback(adapter: _Adapter, tmp_path: Path)
         )
         + "\n"
     )
-    lookup = aa.ActivityReader().lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    now = [0.0]
+    reader = aa.ActivityReader(monotonic=lambda: now[0])
+    lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {})
     first = lookup("c", _session(), 1)
     with transcript.open("a") as stream:
         stream.write(
@@ -180,6 +189,7 @@ def test_custom_title_appended_after_fallback(adapter: _Adapter, tmp_path: Path)
             )
             + "\n"
         )
+    now[0] = 30
     second = lookup("c", _session(), 1)
     assert first is not None and first.session_title == "Initial prompt"
     assert second is not None and second.session_title == "Renamed session"

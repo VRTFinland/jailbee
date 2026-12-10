@@ -403,6 +403,34 @@ def test_title_record_overrides_first_prompt(home: Path, source: ClaudeSource) -
     assert info.title_is_fallback is False
 
 
+@pytest.mark.parametrize("tail", [False, True], ids=["head", "tail"])
+def test_custom_title_wins_over_later_ai_titles(
+    home: Path, source: ClaudeSource, tail: bool
+) -> None:
+    path = _transcript(home)
+    records = [
+        {"type": "custom-title", "customTitle": "Initial rename", "sessionId": SID},
+        {"type": "ai-title", "aiTitle": "Initial AI title", "sessionId": SID},
+        _user_text("rename", "<command-name>/rename</command-name>"),
+        {"type": "unknown", "content": "ignored"},
+        {"type": "custom-title", "customTitle": "Chosen title", "sessionId": SID},
+        {"type": "ai-title", "aiTitle": "Later AI title", "sessionId": SID},
+    ]
+    # Put all four title records in the opening, or beyond a long transcript's head.
+    filler = {"type": "unknown", "content": "x" * (4 * 1024 * 1024 + 128)}
+    prompt = _user_text("user", "First typed prompt")
+    if tail:
+        _write(path, prompt, filler, *records)
+    else:
+        _write(path, *records, prompt, filler, _user_text("later", "Follow-up"))
+    with path.open("a") as stream:
+        stream.write('{"type":"custom-title","customTitle":"Incomplete')
+
+    info = source.session_info(SID, path)
+    assert info is not None
+    assert (info.title, info.title_is_fallback) == ("Chosen title", False)
+
+
 def test_a_command_only_session_uses_the_agent_label(home: Path, source: ClaudeSource) -> None:
     _write(
         _transcript(home),

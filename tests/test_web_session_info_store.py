@@ -74,6 +74,16 @@ def test_a_stored_row_answers_with_its_cwd_while_the_file_is_unchanged(
     assert (info.title, info.cwd, info.title_is_fallback) == ("first", "/home/dev/p", True)
 
 
+def test_a_stored_agent_title_stays_explicit(tmp_path: Path, db_engine: Engine) -> None:
+    path = _session(tmp_path, "-home-dev-p", SID_A, "first prompt")
+    with path.open("a") as stream:
+        stream.write(json.dumps({"type": "ai-title", "aiTitle": "Agent title", "sessionId": SID_A}) + "\n")
+    (first,) = _list(tmp_path, db_engine)
+    (stored,) = _list(tmp_path, db_engine)
+    assert (first.title, first.title_is_fallback) == ("Agent title", False)
+    assert (stored.title, stored.title_is_fallback) == ("Agent title", False)
+
+
 def test_pruning_forgets_the_rows_of_deleted_transcripts(tmp_path: Path, db_engine: Engine) -> None:
     kept = _session(tmp_path, "-home-dev-p", SID_A, "kept")
     gone = _session(tmp_path, "-home-dev-p", SID_B, "gone")

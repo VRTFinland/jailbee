@@ -763,7 +763,7 @@ describe("SessionView", () => {
         expect(wrapper.get('nav button[aria-label="JailBee"]').attributes('aria-haspopup')).toBe('dialog')
         expect(links.map(link => link.text())).toEqual(["alpha", ...(container ? [container] : [])])
         if (container) expect(links.at(-1)!.attributes('href')).toBe('/containers/alpha-1')
-        else expect(wrapper.get('.crumb-placeholder').text()).toBe('Container unknown')
+        else expect(wrapper.find('.crumb-placeholder').exists()).toBe(false)
     })
 
 
@@ -1110,6 +1110,8 @@ describe("SessionView", () => {
     it("says the session was not found on a 404", async () => {
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(404, {detail: "x"})))
         expect(wrapper.text()).toContain("Session not found")
+        expect(wrapper.get("h1").text()).toBe("Session")
+        expect(wrapper.text()).not.toContain("Loading…")
         expect(wrapper.get(".notice").classes()).toContain("ui-notice")
     })
 

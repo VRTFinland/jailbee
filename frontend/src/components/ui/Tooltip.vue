@@ -6,7 +6,10 @@ import {viewportBounds, viewportListeners} from './viewportPlacement'
 const props = defineProps<{open: boolean; trigger?: HTMLElement; id: string; pointerX?: number}>()
 const emit = defineEmits<{dismiss: []}>()
 function escape(event: KeyboardEvent) {
-    if (event.key === 'Escape' && props.open) emit('dismiss')
+    if (event.key !== 'Escape' || !props.open) return
+    event.preventDefault()
+    event.stopPropagation()
+    emit('dismiss')
 }
 const tip = ref<HTMLElement>()
 const placement = ref<Record<string, string>>({})
@@ -34,8 +37,8 @@ async function position() {
 }
 watch(() => props.open, (open, _, cleanup) => {
     if (!open) return
-    document.addEventListener('keydown', escape)
-    cleanup(() => document.removeEventListener('keydown', escape))
+    document.addEventListener('keydown', escape, true)
+    cleanup(() => document.removeEventListener('keydown', escape, true))
 }, {immediate: true})
 watch(() => [props.open, props.trigger, props.pointerX], () => {
     viewportListeners(position, props.open)

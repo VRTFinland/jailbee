@@ -167,12 +167,14 @@ describe('ContextBar (bottom-panel strip)', () => {
     })
     it('names a cold cache and its consequence, and a warm one plainly', async () => {
         const cold = mount(ContextBar, {global: inline, props: {context, cache: 'cold', cacheAge: 3900}})
-        await cold.get('[role="progressbar"]').trigger('focus')
-        expect(cold.get('[role="tooltip"]').text()).toContain('Cache cold · idle 1h 5m')
         const warm = mount(ContextBar, {global: inline, props: {context, cache: 'warm', cacheAge: 30}})
-        await warm.get('[role="progressbar"]').trigger('click')
-        expect(warm.get('[role="tooltip"]').text()).toContain('Cache warm')
-        expect(warm.get('[role="tooltip"]').text()).not.toContain('idle')
+        try {
+            await cold.get('[role="progressbar"]').trigger('focus')
+            expect(cold.get('[role="tooltip"]').text()).toContain('Cache cold · idle 1h 5m')
+            await warm.get('[role="progressbar"]').trigger('click')
+            expect(warm.get('[role="tooltip"]').text()).toContain('Cache warm')
+            expect(warm.get('[role="tooltip"]').text()).not.toContain('idle')
+        } finally { cold.unmount(); warm.unmount() }
     })
     it('still shows the context when the cache state is unknown', () => {
         const wrapper = mount(ContextBar, {global: inline, props: {context}})
@@ -329,9 +331,15 @@ it('places the context tooltip at the pointer or focused figure and keeps it ins
         top = 10
         await figure.trigger('mouseenter', {clientX: 280})
         await vi.waitFor(() => expect(position()).toEqual(['202px', '26px']))
-        document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+        const composerEscape = vi.fn()
+        document.body.addEventListener('keydown', composerEscape, {once: true})
+        const escape = () => document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))
+        expect(escape()).toBe(false)
+        expect(composerEscape).not.toHaveBeenCalled()
         await nextTick()
         expect(document.querySelector('[role="tooltip"]')).toBeNull()
+        expect(escape()).toBe(true)
+        expect(composerEscape).toHaveBeenCalledOnce()
     } finally { wrapper.unmount(); bounds.mockRestore(); vi.unstubAllGlobals() }
 })
 

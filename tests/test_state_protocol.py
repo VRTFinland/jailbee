@@ -232,6 +232,7 @@ def _full_snapshot() -> Snapshot:
             agent_label="grok/sonnet",
             sent_count=4,
             unavailable_repo_root="/unavailable",
+            cache_aliases={"jb.codex.capable": "chatgpt/gpt-6.2-sol"},
             push_action_default="merge",
             push_source_default="branch",
             column_notice="note",
@@ -277,6 +278,15 @@ def test_every_message_round_trips(message):
     line = encode(message)
     assert line.endswith(b"\n") and line.count(b"\n") == 1
     assert decode(line) == message
+
+
+def test_cache_aliases_survive_group_copy_but_never_cross_the_wire():
+    snapshot = _full_snapshot()
+    group = dataclasses.replace(snapshot.groups[0], containers=[])
+    assert group.cache_aliases == {"jb.codex.capable": "chatgpt/gpt-6.2-sol"}
+    wire = encode(snapshot)
+    assert b"cache_aliases" not in wire
+    assert decode(wire).groups[0].cache_aliases == {}
 
 
 def test_snapshot_round_trips_the_update_notice():

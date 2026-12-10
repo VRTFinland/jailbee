@@ -11,7 +11,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple
+
+from pydantic import Field
+from pydantic.json_schema import SkipJsonSchema
 
 from jailbee import agent_status, git, notices
 from jailbee.autostart_profiles import profile_names
@@ -193,14 +196,6 @@ class RepoGroup:
     profiles the repo can grant (host and host-local; the repo layer adds
     none); orphan groups keep ``()``."""
 
-    @property
-    def cache_aliases(self) -> dict[str, str]:
-        return cast("dict[str, str]", self.__dict__.get("_cache_aliases", {}))
-
-    @cache_aliases.setter
-    def cache_aliases(self, value: dict[str, str]) -> None:
-        self.__dict__["_cache_aliases"] = value
-
     prefix: str
     repo_root: str | None
     config_path: Path | None
@@ -236,6 +231,10 @@ class RepoGroup:
     # Registered root whose config failed to load. Keep repo_root None so
     # ordinary repository actions stay disabled; local Resume can report it.
     unavailable_repo_root: str | None = None
+    # Used only before the gatherer publishes the resolved TTLs.
+    cache_aliases: SkipJsonSchema[Annotated[dict[str, str], Field(exclude=True)]] = field(
+        default_factory=dict, repr=False, compare=False
+    )
 
 
 def _github_slug_of(cfg: Config) -> str | None:
@@ -525,6 +524,7 @@ def _gather_rows(
     parent_heads: Mapping[str, ParentHead] | None = None,
 ) -> list[RepoGroup]:
     from jailbee.apps import resolve_apps
+    from jailbee.litellm_render import cache_aliases
     from jailbee.remote_ssh.mount_policy import grantable_kinds
 
     groups: list[RepoGroup] = []
@@ -635,15 +635,12 @@ def _gather_rows(
                 default_runner=runner.describe() if runner else None,
                 default_runner_source=orch_view.default_runner_source,
                 agent_label=_agent_label(cfg, runner),
+                cache_aliases=cache_aliases(gcfg.litellm, litellm_view),
                 runner_profiles=tuple(sorted(litellm_config.effective_profiles()))
                 if litellm_config.enabled
                 else (),
             )
         )
-        # Gather-only metadata, deliberately excluded from the snapshot wire schema.
-        from jailbee.litellm_render import cache_aliases
-
-        groups[-1].cache_aliases = cache_aliases(gcfg.litellm, litellm_view)
 
     unavailable: dict[str, str] = {}
     if failed_roots:

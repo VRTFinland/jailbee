@@ -1226,8 +1226,8 @@ use equal-size tiles under an orchestrator header, without terminal tree glyphs.
 The reader's context strip shows agent activity, cooling or cold cache idle minutes,
 weekly quota and five-hour quota when tighter or at least 70%. The quota figures
 open the account breakdown; the runner label shows agent, profile and model.
-Session names use the agent's title, the first typed prompt or the agent/profile
-label. **Loading…** means the transcript has not arrived. Start another session
+Session names prefer a custom title, an AI title, the first typed prompt or the
+agent/profile label. **Loading…** means the reader is fetching the transcript. Start another session
 from the session breadcrumb when allowed; its choices are ready on first open.
 Standalone command questions can maximize on desktop and open full-screen on phones.
 The reader's bottom panel always reserves its context strip: unknown usage shows

@@ -46,6 +46,7 @@ from jailbee.lifecycle import (
     is_recent_idle,
     sync_target_text,
 )
+from jailbee.transcripts.base import session_display_title
 from jailbee.web.protocol import (
     AccountQuotaView,
     CardContext,
@@ -295,8 +296,7 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                         else None,
                         session_id=source.session_id,
                         latest_task=source.latest_task,
-                        title=source.title
-                        or f"{(source.profile or summary.agent).capitalize()} session",
+                        title=session_display_title(summary.agent, source.profile, source.title),
                         context_tokens=source.context_tokens,
                         context_window=source.context_window,
                         context_level=context_level(source.context_tokens, source.context_window),

@@ -31,12 +31,11 @@ mount-mode container has no branch label and lists only recorded sessions, and
 a session started after the branch was renamed inside its container names the
 new branch and stays unattributed unless it was recorded.
 
-Session titles use the first typed prompt, skipping agent wrapper records,
-local command output, caveats and injected context. A session with only slash
-commands uses its first command (for example, `/model`) instead of raw markup.
-Once a command fallback is available, title lookup stops after 32 candidate user
-records rather than parsing a command-only transcript to the end, and it never
-reads past a transcript's first 4 MiB. Task
+The title prefers a custom name set with `/rename`, then the agent's AI title,
+then the first typed prompt. A command-only session without an explicit title
+uses the agent or profile label. Prompt lookup skips wrapper records, local
+command output, caveats and injected context, and is bounded to 32 candidate
+user records after encountering a command and the first 4 MiB of the transcript. Task
 notifications, `!`-mode input/output and prompt hooks are agent metadata too.
 A leading wrapper followed by typed text is split in the transcript: the wrapper
 is shown as metadata, and only the typed text is shown as the prompt. Unknown
@@ -59,10 +58,10 @@ upgraded server rereads only transcripts that changed. A listing loads only
 the stored rows of the project directories it lists. The server also reads
 every visible repository's sessions in the background when it starts, after
 dropping the stored rows of deleted transcripts; no request waits for it.
-Both dashboards use the agent's title, otherwise the start of the first typed
-prompt, otherwise a name such as **Claude session** or **Codex session**. The
-web reader shows **Loading…** before the transcript arrives and reserves a
-breadcrumb slot until it knows the container.
+The fallback agent or profile label, such as **Claude session** or **Codex
+session**, is shared by both dashboards. The web reader shows **Loading…**
+while fetching the transcript and reserves a breadcrumb slot while resolving
+the container.
 
 Compact Markdown list indentation, including three spaces under ordered items, renders as nested items; fenced code stays verbatim.
 Transcript HTTP(S) Markdown links and bare `http://` / `https://` URLs open in a new tab.
