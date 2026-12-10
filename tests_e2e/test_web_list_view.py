@@ -2,12 +2,15 @@
 
 import re
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
+from jailbee.config.models_remote import RemoteCommandPolicy, RemoteMountRoot, RemoteWebConfig
 from jailbee.git_status import GitStatus
 from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 
 
@@ -571,11 +574,11 @@ def test_header_adds_hidden_column_to_the_right_and_persists(
     assert geometry is not None and (geometry["width"], geometry["height"]) == (18, 18)
     trigger.click()
     page.get_by_role("menuitem", name="Add column right", exact=True).click()
-    page.get_by_role("menuitem", name="MOUNT", exact=True).click()
+    page.get_by_role("menuitem", name="UNTIL", exact=True).click()
     headings = page.get_by_role("table", name="Containers").get_by_role("columnheader")
-    expect(headings.nth(1)).to_have_attribute("aria-label", "MOUNT")
+    expect(headings.nth(1)).to_have_attribute("aria-label", "UNTIL")
     page.reload()
-    expect(headings.nth(1)).to_have_attribute("aria-label", "MOUNT")
+    expect(headings.nth(1)).to_have_attribute("aria-label", "UNTIL")
 
 
 def test_header_resource_display_survives_reload(server: E2EServer, logged_in: Page) -> None:
@@ -621,3 +624,36 @@ def test_header_sort_reverses_and_survives_reload(server: E2EServer, logged_in: 
         "aria-sort", "descending"
     )
     expect(table.locator("tbody tr[data-container]").first).to_contain_text("zulu")
+
+
+
+def test_mounts_and_network_cells_open_editors_in_docked_table(
+    make_server: Callable[..., E2EServer], page: Page, tmp_path: Path
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(
+        commands=RemoteCommandPolicy(mode="full"), network=True,
+        mount_roots=[RemoteMountRoot(path=tmp_path)],
+    ))
+    repo = repo_group("work", container("work-one", "work"))
+    repo.optional_mounts = ("data",)
+    repo.web_mountable = ("data",)
+    server.snapshots.only.view_rows["mounts"] = [
+        {"kind": "data", "description": "Work data", "path": "/data"},
+    ]
+    server.push(snapshot_of(repo))
+    page.set_viewport_size({"width": 1440, "height": 844})
+    log_in_with_pin(page, server.url, server.pin.current)
+    row = page.locator('tr[data-container="work-one"]')
+    expect(row).to_be_visible()
+    expect(row.get_by_role("button", name="Mounts for one", exact=True)).to_be_visible()
+    expect(row.get_by_role("button", name="Network for one", exact=True)).to_be_visible()
+    row.get_by_role("button", name="Mounts for one", exact=True).click()
+    mounts = page.get_by_role("dialog", name="Mounts — one")
+    expect(mounts.get_by_role("switch", name="Mount data")).not_to_be_checked()
+    mounts.get_by_role("button", name="Close Mounts").click()
+    row.get_by_role("button", name="Network for one", exact=True).click()
+    menu = page.get_by_role("menu", name="Network for one")
+    expect(menu.get_by_role("menuitem", name=re.compile(r"^Network: loose"))).to_be_visible()
+    menu.get_by_role("menuitem", name=re.compile(r"^Egress…")).click()
+    expect(page.get_by_role("dialog", name="Egress for one")).to_be_visible()
+    assert "/containers/" not in page.url

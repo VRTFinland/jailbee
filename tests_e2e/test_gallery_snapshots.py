@@ -410,6 +410,35 @@ def test_gallery_snapshot(
                 failures.append(str(error))
             overlay.get_by_role("button", name="Close Outbox", exact=True).click()
             expect(overlay).not_to_be_visible()
+    for group_name, trigger_name, slug in (
+        ("title-bar", "Actions for waiting", "open-title-bar-container-actions"),
+        ("table-headers", "MEM column menu", "open-table-hidden-columns"),
+    ):
+        if selected is not None and group_name not in selected:
+            continue
+        group = panel.locator(f'[data-group="{group_name}"]')
+        trigger = group.get_by_role("button", name=trigger_name, exact=True)
+        trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+        trigger.click()
+        menu = page.get_by_role("menu", name=trigger_name, exact=True)
+        if group_name == "table-headers":
+            menu.get_by_role("menuitem", name="Add column right", exact=True).click()
+            expect(menu.get_by_role("menuitem", name="MOUNT", exact=True)).to_be_visible()
+        expect(menu).to_be_visible()
+        reference = references / f"{stem}-{slug}.png"
+        expected.add(reference)
+        try:
+            assert_image_matches(
+                capture_overlay(page, menu), reference=reference,
+                output=Path(output_path) / slug, update=update,
+            )
+        except AssertionError as error:
+            failures.append(str(error))
+        if group_name == "table-headers":
+            page.keyboard.press("Escape")
+        page.keyboard.press("Escape")
+        expect(menu).not_to_be_visible()
+
     if selected is None or "breadcrumb-popups" in selected:
         page.set_viewport_size({"width": width, "height": 844})
         breadcrumb_group = groups.nth(titles.index("Breadcrumb popups"))

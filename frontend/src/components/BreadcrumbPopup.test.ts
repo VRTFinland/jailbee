@@ -374,6 +374,21 @@ describe('breadcrumb sibling switcher', () => {
         await user.click(getByRole(dialog, 'button', {name: 'Sibling action'}))
         expect(run).toHaveBeenCalledWith('sibling-action')
     })
+    it('keeps an orchestrator card neutral and follows its PR link without entering actions', async () => {
+        const {wrapper, dialog, user, router} = await popup('container')
+        const sibling = repo.containers[1]!, slug = 'example/widgets'
+        const orchestrator = {...sibling, orchestrator: true, card: {...row.card!, pr: {number: 42, state: 'open' as const, slug}}}
+        await wrapper.setProps({repo: {...repo, containers: [row, orchestrator]}})
+        const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
+        expect(card.classList.contains('orchestrator')).toBe(false)
+        expect(getByRole(card, 'img', {name: 'Orchestrator'})).toBeTruthy()
+        const link = getByRole(card, 'link', {name: /42/})
+        expect(link.getAttribute('href')).toBe('https://github.com/example/widgets/pull/42')
+        link.addEventListener('click', event => event.preventDefault(), {once: true})
+        await user.click(link)
+        expect(dialog.isConnected).toBe(false)
+        expect(router.currentRoute.value.name).toBe('front')
+    })
     it('opens a sibling card menu without closing the popup and executes its action', async () => {
         const {dialog, user, run} = await popup('container')
         const sibling = repo.containers[1]!

@@ -1239,7 +1239,7 @@ the front page it also lists all Repositories in the menu order (Settings → Me
 order: Recently used by default, recorded per host user across devices; Agent
 activity; Name). The repository
 breadcrumb lists Open repository view, an **Actions** submenu with the repository
-actions, then all repositories (current marked). The container breadcrumb shows
+actions, then all repositories (current marked). The container button in the title bar opens the shared actions with a compact summary. In breadcrumb popups, a container card opens its action submenu; the first row opens the container view. The container breadcrumb shows
 its compact card (actions in its ⋮ menu), any Orchestrator or Child containers
 section, then Other containers without repeats. On phones the repo and session
 triggers are icon-only; the container keeps its short name. Repository rows open

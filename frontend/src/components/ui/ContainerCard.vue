@@ -142,7 +142,7 @@ function bytes(value: number | null): string {
 
 <template>
     <ListRow ref="rowEl" :selected="selected || current" :action="breadcrumb" :submenu="breadcrumb ? row.name : undefined" :expanded="expanded" @activate="emit('open', $event)" @click.capture="rowClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="breadcrumb ? undefined : containerRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
-        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator && !compact, compact}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
+        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator && !breadcrumb, compact}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerleave="cancelPress">
         <template v-if="selecting || selected" #leading><span class="selection-mark" :data-selection-mark="selected ? 'checked' : 'empty'" aria-hidden="true">{{ selected ? '✓' : '' }}</span></template>

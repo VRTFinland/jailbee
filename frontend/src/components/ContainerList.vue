@@ -72,17 +72,22 @@ function endDrag() {
     dropPoint.value = undefined
 }
 function hoverColumn(name: string, event: DragEvent) {
-    if (!draggedColumn.value || name === draggedColumn.value || !canDrag(name)) {
+    if (!draggedColumn.value || name === draggedColumn.value) {
+        dropPoint.value = undefined
+        return
+    }
+    const header = event.currentTarget as HTMLElement
+    const {left, width} = header.getBoundingClientRect()
+    const trailingHalf = event.clientX > left + width / 2
+    const rtl = getComputedStyle(header).direction === 'rtl'
+    const side = trailingHalf !== rtl ? 'after' : 'before'
+    if (name === 'name' && side === 'before') {
         dropPoint.value = undefined
         return
     }
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-    const header = event.currentTarget as HTMLElement
-    const {left, width} = header.getBoundingClientRect()
-    const trailingHalf = event.clientX > left + width / 2
-    const rtl = getComputedStyle(header).direction === 'rtl'
-    dropPoint.value = {name, side: trailingHalf !== rtl ? 'after' : 'before'}
+    dropPoint.value = {name, side}
 }
 function leaveColumn(name: string, event: DragEvent) {
     if (dropPoint.value?.name === name && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
@@ -93,14 +98,15 @@ function dropColumn(name: string, event: DragEvent) {
     const source = draggedColumn.value
     const point = dropPoint.value
     endDrag()
-    if (!source || point?.name !== name || !canDrag(source) || !canDrag(name)) return
+    if (!source || point?.name !== name || !canDrag(source)) return
     event.preventDefault()
     const current = props.columns.map(column => column.name)
     if (!current.includes(source)) return
     const next = current.filter(column => column !== source)
     const index = next.indexOf(name)
-    if (index < 1) return
-    next.splice(index + Number(point.side === 'after'), 0, source)
+    const insertAt = index + Number(point.side === 'after')
+    if (index < 0 || insertAt < 1) return
+    next.splice(insertAt, 0, source)
     if (next.some((column, i) => column !== current[i])) dashboard?.saveViewColumns(next)
 }
 function columnItems(name: string): MenuEntry[] {
@@ -156,9 +162,9 @@ onBeforeUnmount(() => observer?.disconnect())
                         :draggable="canDrag(column.name)" :data-drop="dropPoint?.name === column.name ? dropPoint.side : undefined"
                         @dragstart="startDrag(column.name, $event)" @dragend="endDrag" @dragover="hoverColumn(column.name, $event)" @dragleave="leaveColumn(column.name, $event)" @drop="dropColumn(column.name, $event)">
                         <div class="column-heading">
-                        <button v-if="sortable.has(column.name)" class="ui-focus-ring" type="button" @click="emit('sort', column.name)">{{ column.header }}<span v-if="sortField === column.name" aria-hidden="true" class="sort-mark">{{ sortDesc ? '▼' : '▲' }}</span></button>
-                        <template v-else>{{ column.header }}</template>
-                        <span v-if="dashboard?.state.viewSettings" class="column-menu"><Menu :label="`${column.header} column menu`" :items="columnItems(column.name)" @select="columnAction(column.name, $event)"><template #trigger><IconButton icon="menu" :label="`${column.header} column menu`" inline-header /></template></Menu></span>
+                            <button v-if="sortable.has(column.name)" class="ui-focus-ring" type="button" @click="emit('sort', column.name)">{{ column.header }}<span v-if="sortField === column.name" aria-hidden="true" class="sort-mark">{{ sortDesc ? '▼' : '▲' }}</span></button>
+                            <template v-else>{{ column.header }}</template>
+                            <span v-if="dashboard?.state.viewSettings" class="column-menu"><Menu :label="`${column.header} column menu`" :items="columnItems(column.name)" @select="columnAction(column.name, $event)"><template #trigger><IconButton icon="menu" :label="`${column.header} column menu`" inline-header /></template></Menu></span>
                         </div>
                     </th>
                     <td class="table-spacer" aria-hidden="true" />

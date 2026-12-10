@@ -74,6 +74,10 @@ it('reorders headers through shared view settings without moving the pinned name
     await cpu.trigger('dragstart')
     await state.trigger('dragover')
     await state.trigger('drop')
+    await cpu.trigger('dragstart')
+    await name.trigger('dragover', {clientX: 1})
+    await name.trigger('drop')
+    expect(send.mock.calls.filter(([message]) => message.type === 'set_view_settings')).toHaveLength(2)
     expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'set_view_settings', columns: ['name', 'cpu', 'state']}))
 })
 

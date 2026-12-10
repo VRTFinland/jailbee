@@ -1106,6 +1106,10 @@ before editing `## Unreleased`.
 
 ### Changed
 
+- Web dashboard: open container actions from the title bar or breadcrumb cards,
+  drag table headers or insert a hidden column beside a header, and edit mounts
+  and network directly from table cells. ([#252](https://github.com/VRTFinland/jailbee/issues/252))
+
 - Terminal dashboard table shortcuts follow the container's root menu
   ([#248](https://github.com/VRTFinland/jailbee/issues/248)). `i` opens **Agent**.
   The old direct table shortcuts `s` (Start), `f` (Fork), `R` (Rename) and `c`

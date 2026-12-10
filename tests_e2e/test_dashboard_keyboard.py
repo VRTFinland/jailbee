@@ -115,16 +115,17 @@ def test_context_chord_opens_container_view_inline_actions(
     page.keyboard.press("Escape")
     page.get_by_role("heading", name="one").get_by_role("button", name="one").click()
     popup = page.get_by_role("dialog", name="one", exact=True)
-    # The container menu has no action rows: the actions live behind the card's ⋮ menu.
+    # The card opens the action submenu; the root has only navigation and cards.
     expect(popup.get_by_role("link", name="Open container view", exact=True)).to_be_visible()
     expect(popup.get_by_role("button", name="Lifecycle", exact=True)).to_have_count(0)
     expect(popup.get_by_role("button", name="Repository", exact=True)).to_have_count(0)
     expect(popup.get_by_role("button", name="Global", exact=True)).to_have_count(0)
-    popup.get_by_role("button", name="Actions for one", exact=True).click()
-    menu = page.get_by_role("menu", name="Actions for one", exact=True)
-    expect(menu.get_by_role("menuitem", name="Lifecycle", exact=True)).to_be_visible()
+    card = popup.locator('[data-container="alpha-one"]').get_by_role("button", name="one", exact=True)
+    card.press("ArrowRight")
+    expect(popup.get_by_role("link", name="Open one", exact=True)).to_be_focused()
+    expect(popup.get_by_role("button", name="Lifecycle", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
-    expect(menu).to_have_count(0)
+    expect(card).to_be_focused()
     page.keyboard.press("Escape")
     expect(popup).not_to_be_visible()
 
@@ -281,6 +282,7 @@ def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2
     page.get_by_role("heading", name="one").get_by_role("button", name="one").click()
     container_popup = page.get_by_role("dialog", name="one", exact=True)
     expect(container_popup).to_be_visible()
-    # The container menu holds no action rows of its own, but its card's ⋮ menu does.
-    container_popup.get_by_role("button", name="Actions for one", exact=True).click()
-    assert_aligned('[role="menu"] .ui-menu-key kbd')
+    container_popup.locator('[data-container="alpha-one"]').get_by_role(
+        "button", name="one", exact=True
+    ).click()
+    assert_aligned('[role="dialog"][aria-label="one"] .ui-menu-key kbd')

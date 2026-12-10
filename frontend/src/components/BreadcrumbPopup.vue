@@ -149,8 +149,15 @@ function select(id: string) {
                         </template>
                     </template>
                 </template>
+                <template v-else-if="entry?.childContainers">
+                    <template v-for="name in entry.childContainers" :key="name">
+                        <template v-for="childRepo in repos.filter(repo => repo.containers.some(container => container.name === name))" :key="childRepo.prefix">
+                            <ContainerCard v-for="child in childRepo.containers.filter(container => container.name === name)" :key="child.name" :row="child" :prefix="childRepo.prefix" compact breadcrumb :expanded="path[depth]?.value.containerName === child.name" :current="row?.name === child.name" @open="event => enterContainer(child, event)" @navigate="close" />
+                        </template>
+                    </template>
+                </template>
                 <template v-else-if="entry?.containerName">
-                    <MenuRow :to="{name: 'container', params: {name: entry.containerName}}" @click="close">Open {{ entry.label }}</MenuRow>
+                    <MenuRow :to="{name: 'container', params: {name: entry.containerName}}" icon="deployed-code" @click="close"><strong>Open {{ entry.label }}</strong></MenuRow>
                     <MenuRowList :rows="menuRows(actionMenuEntries(presentContextActions(containerActions(dashboard?.state.actionMenus[entry.containerName] ?? [], true)), dashboard?.state.menuSections ?? []))" :expanded="path[depth]?.label" @select="id => selectContainer(entry, id)" @open="(child, origin) => enter({...child, containerName: undefined}, child.label, origin)" />
                 </template>
                 <MenuRowList v-else-if="entry" :rows="menuRows(entry.items)" :expanded="path[depth]?.label" @select="select" @open="(entry, origin) => enter(entry, entry.label, origin)" />

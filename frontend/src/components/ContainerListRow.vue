@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed} from 'vue'
 import Menu from './ui/Menu.vue'
+import {looseLabel, mountLabel} from './ui/exceptions'
 import {actionMenuEntries, flatMenuItems} from './ui/menuTree'
 import {containerName} from '../containerNames'
 import {busyContainer, useDashboard} from '../dashboard'
@@ -35,6 +36,13 @@ function editor(column: string) {
 function networkLabel(column: string) {
     return `${column === 'loose_until' ? 'Loose network' : 'Network'} for ${label.value}`
 }
+function editorDescription(column: string, text: string) {
+    const exceptions = props.row.card?.exceptions
+    if (!exceptions) return text?.trim() || undefined
+    if (column === 'mounts') return exceptions.mounts.map(mountLabel).join('; ') || 'No mounts'
+    const network = exceptions.loose ? `Network loose, ${looseLabel(exceptions)}` : 'Network strict'
+    return exceptions.egress.length ? `${network}; ${exceptions.egress.length} extra egress entries` : network
+}
 const emit = defineEmits<{select: [gesture: RowSelectionGesture]; cursor: []; open: []; showDetails: [section?: string]; shortcut: [kind: 'outbox' | 'orchestration']; mounts: []; network: [item: ActionMenuItem]}>()
 function dockedClick(event: MouseEvent, section?: string) {
     if (props.docked && !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -65,12 +73,12 @@ function rowClick(event: MouseEvent) {
                 <router-link v-slot="{href, navigate}" custom :to="{name: 'container', params: {name: row.name}}"><a class="ui-focus-ring" data-row-link :title="row.name" :href="href" @click="dockedClick($event) || navigate($event)">{{ row.cells[index] }}</a></router-link>
                 <span v-if="warnings" class="name-warning" role="img" :aria-label="warnings" :title="warnings"><Icon name="warning" size="small" /></span>
             </div>
-            <button v-else-if="editor(column.name) === 'mounts'" type="button" class="cell-editor ui-focus-ring" :aria-label="`Mounts for ${label}`" @click.stop="emit('mounts')">
+            <button v-else-if="editor(column.name) === 'mounts'" type="button" class="cell-editor ui-focus-ring" :aria-label="`Mounts for ${label}`" :aria-description="editorDescription(column.name, row.cells[index])" @click.stop="emit('mounts')">
                 <ListCell :column="column.name" :text="row.cells[index]" :row="row" exception-display-only />
             </button>
             <Menu v-else-if="editor(column.name) === 'network'" :label="networkLabel(column.name)" :items="networkItems" viewport-anchor @select="selectNetwork">
                 <template #trigger>
-                    <button type="button" class="cell-editor ui-focus-ring" :aria-label="networkLabel(column.name)">
+                    <button type="button" class="cell-editor ui-focus-ring" :aria-label="networkLabel(column.name)" :aria-description="editorDescription(column.name, row.cells[index])">
                         <ListCell :column="column.name" :text="row.cells[index]" :row="row" exception-display-only />
                     </button>
                 </template>

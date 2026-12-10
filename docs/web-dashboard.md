@@ -331,19 +331,21 @@ Each AI dot opens a session: filled means working, a halo means waiting, a ring
 means idle, and a blue corner marks a cold prompt cache. The tooltip shows the
 session details. Click the outbox or child count to open its dialog. A merge
 conflict icon leads to Git, with the full description in its tooltip. Other
-Git, network, mounts and inbox cells also jump to their matching section in the
-docked pane or full container page. A warning icon beside a name lists the
-container's warnings on hover.
+Git and inbox cells jump to their matching section in the docked pane or full
+container page. Select a Mounts cell to open its editor or a network cell to
+open the Network menu, even when the cell is empty. A warning icon beside a
+name lists the container's warnings on hover.
 
 In list view, `j`/`k` or Up and Down
 move the cursor and update the pane, Enter opens the container, Space toggles
 its bulk selection, and `/` focuses the container filter. These shortcuts do not
 intercept browser modifier shortcuts or keys entered in fields.
 
-Use **Choose columns** at the right of the list header to show or hide columns
-and drag them into order. Name is always first and cannot be hidden. Hover or
-focus a column header to reveal its three-dot menu; on touch it is always shown.
-Use **Hide column** to remove that column or **Columns…** to open the full chooser.
+Drag headers to reorder columns with a mouse. Name stays first and cannot be
+hidden. Hover or focus a header to reveal its three-dot menu; on touch it is
+always visible. **Add column right** inserts a hidden column next to that header,
+**Hide column** removes it, and **Columns…** opens the full chooser (including
+reordering on touch).
 For CPU, memory and context columns, **Display** picks **Number**, **Bar** or
 **Both** (default), independently for each column. A reading without a known
 total keeps its number even in bar mode. The web column selection and display
@@ -501,6 +503,12 @@ execution. Agent chat follows the command switch unless `agent_chat` is
 explicitly set. While commands are disabled, action controls are hidden and Settings
 explains the switch; the container menu then offers only **Files** and **Sessions**. Repository exclusions and the `network`, `mounts` and
 `orchestration` unlocks still apply. There is no free-form web command line.
+
+In a container-scoped view, the outlined container button beside Quick settings
+opens the container menu with a compact status card on top. In a breadcrumb
+popup, select a container card to open its action submenu; **Open** at the top
+navigates to the container view. On a phone, use **Back** to return to the cards.
+The current container is marked, and links inside the card still open directly.
 
 A container action the remote policy refuses (for example **Network: loose**
 while `remote.web.network` is off) is not hidden: it stays in its place, drawn

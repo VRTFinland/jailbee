@@ -340,8 +340,8 @@ describe("TitleBar breadcrumbs", () => {
         await flushPromises()
         expect(document.activeElement).toBe(getByRole(popup, 'link', {name: 'Open repository view'}))
         await user.keyboard('{ArrowDown}')
-        const firstCardLink = popup.querySelector<HTMLElement>('[data-container] a[href]')!
-        expect(document.activeElement).toBe(firstCardLink)
+        const firstCard = popup.querySelector<HTMLElement>('[data-container] button[aria-expanded]')!
+        expect(document.activeElement).toBe(firstCard)
         await user.keyboard('{ArrowUp}{Enter}')
         await flushPromises()
         expect(router.currentRoute.value.path).toBe('/repos/beta')
