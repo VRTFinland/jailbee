@@ -6,6 +6,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import Page, expect
@@ -1298,3 +1299,129 @@ def test_stop_a_running_entry_from_its_row_menu(
     assert source.cancelled == [1]
     # The row stays until the server finishes the entry.
     expect(queue.get_by_text("restart one", exact=True)).to_be_visible()
+
+
+def test_retarget_question_replaces_progress_in_same_dialog(
+    make_server: Callable[..., E2EServer],
+    page: Page,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """The real CLI asks over the runner channel after the progress dialog opens."""
+    import asyncio
+    import sys
+    import tempfile
+    from typing import Any, cast
+
+    from jailbee.dashboard.runner import popen_spawn
+    from jailbee.state_service import paths
+    from jailbee.state_service.client import StateClient
+    from jailbee.state_service.gatherer import Gatherer as RealGatherer
+    from jailbee.state_service.server import StateServer
+
+    gate = tmp_path / "release-candidates"
+    wrapper = tmp_path / "retarget.py"
+    wrapper.write_text(
+        """import sys
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from jailbee import cli, cli_context, entry, git, sync
+
+gate = Path(sys.argv.pop(1))
+cli_context.detect = lambda: 'host'
+cli._load_or_exit = lambda config: SimpleNamespace(repo_root=gate.parent, container_prefix='alpha')
+cli._resolve_existing = lambda cfg, name: (None, 'alpha-one')
+cli._container_base_branch = lambda incus, full: 'dev'
+def candidates(root):
+    deadline = time.monotonic() + 30
+    while not gate.exists():
+        if time.monotonic() > deadline:
+            raise RuntimeError('candidate gate timed out')
+        time.sleep(0.02)
+    return ['dev', 'release']
+git.list_base_candidates = candidates
+sync.retarget_container = lambda cfg, incus, name, base: SimpleNamespace(
+    old_base='dev', new_base=base
+)
+entry.main()
+"""
+    )
+    policy = RemoteWebConfig(commands=RemoteCommandPolicy(mode="full"))
+
+    class Gatherer:
+        seq = 0
+
+        def quota_requested(self) -> None:
+            pass
+
+        def take_notifications(self) -> list[Any]:
+            return []
+
+        def tick(self, *, active: bool, refresh: bool, roots: Any, fast: bool = False) -> Any:
+            if not (active or refresh):
+                return None
+            self.seq += 1
+            group = repo_group("alpha", container("alpha-one"))
+            group.repo_root = str(tmp_path)
+            group.config_path = None
+            return snapshot_of(group, seq=self.seq)
+
+    def spawn(argv: Any, *, cwd: Any, env: Any, prompt_sock: Any) -> Any:
+        return popen_spawn(
+            [sys.executable, str(wrapper), str(gate), *argv[3:]],
+            cwd=cwd,
+            env=env,
+            prompt_sock=prompt_sock,
+        )
+
+    runtime = tempfile.TemporaryDirectory(prefix="jb-e2e-", dir="/tmp")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", runtime.name)
+    paths.ensure_runtime_dir()
+    state = StateServer(cast(RealGatherer, Gatherer()), action_spawn=spawn)
+    monkeypatch.setattr(state, "_check_policy", lambda *args, **kwargs: policy)
+    monkeypatch.setattr(state, "_remote_repo", lambda client, root, cwd: (str(tmp_path), "alpha"))
+    thread = threading.Thread(
+        target=lambda: asyncio.run(state.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    try:
+        wait_until(paths.socket_path().exists)
+
+        def source(on_update: Any, *, excluded_prefixes: tuple[str, ...] = ()) -> StateClient:
+            return StateClient(
+                None,
+                on_update=on_update,
+                dashboard_id="real-runner-web",
+                transport="web",
+                excluded_prefixes=excluded_prefixes,
+                spawn=lambda: None,
+                backoff=(0.05,),
+            )
+
+        server = make_server(snapshot_source=source, action_policy=policy)
+        log_in_with_pin(page, server.url, server.pin.current)
+        show_container_cards(page)
+        page.get_by_role("button", name="Actions for one", exact=True).click()
+        page.get_by_role("menuitem", name="Git & PR", exact=True).click()
+        page.get_by_role("menuitem", name="Change base branch (git retarget)", exact=True).click()
+
+        dialog = page.get_by_role("dialog").filter(has_text="jb git retarget alpha-one")
+        expect(dialog).to_be_visible()
+        expect(dialog.get_by_role("button", name="Continue in background")).to_be_visible()
+        expect(dialog.get_by_role("button", name="Cancel", exact=True)).to_have_count(0)
+        dialog.evaluate("el => el.dataset.runnerTestIdentity = 'original'")
+        gate.touch()
+        expect(dialog).to_contain_text("base branch (current: dev)")
+        assert dialog.evaluate("el => el.dataset.runnerTestIdentity") == "original"
+        expect(dialog.get_by_role("button", name="Cancel", exact=True)).to_be_visible()
+        dialog.get_by_role("combobox", name="base branch (current: dev)").fill("release")
+        dialog.get_by_role("button", name="OK", exact=True).click()
+        expect(dialog).to_contain_text("base branch: 'dev'")
+        expect(dialog).to_contain_text("release")
+    finally:
+        gate.touch()
+        state._stopping = True
+        thread.join(timeout=10)
+        assert not thread.is_alive()
+        runtime.cleanup()
