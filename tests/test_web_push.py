@@ -550,6 +550,12 @@ def test_notification_and_close_share_private_topic_and_high_urgency(tmp_path: P
         assert pair[1][2]["Topic"] == topic
         assert all(m[2]["Urgency"] == "high" for m in pair)
 
+    original_topic = messages[0][2]["Topic"]
+    messages.clear()
+    asyncio.run(ctx.push_delivery.deliver(replace(notice, key="another-notice")))
+    assert len(messages) == 4
+    assert all(m[2]["Topic"] != original_topic for m in messages)
+
 
 def test_close_reaches_device_after_unacknowledged_send(tmp_path: Path) -> None:
     import asyncio
