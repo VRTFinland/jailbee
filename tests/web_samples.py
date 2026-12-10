@@ -598,11 +598,23 @@ def push_samples() -> dict[str, Any]:
 
     created = START + timedelta(microseconds=123456)
     cooling = UserNotification(
-        "cache_cooling:s", "cache_cooling", "alpha-one", "s", "Cooling", None, created,
+        "cache_cooling:s",
+        "cache_cooling",
+        "alpha-one",
+        "s",
+        "Cooling",
+        None,
+        created,
         stale_after=created + timedelta(minutes=5),
     )
     question = UserNotification(
-        "questions:s", "questions", "alpha-one", "s", "Needs input", None, created,
+        "questions:s",
+        "questions",
+        "alpha-one",
+        "s",
+        "Needs input",
+        None,
+        created,
     )
     return {"cooling": notification_payload(cooling), "question": notification_payload(question)}
 
