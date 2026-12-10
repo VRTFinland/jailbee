@@ -56,7 +56,7 @@ describe("Menu", () => {
 
     it('shows an action description without preventing keyboard selection', async () => {
         const wrapper = await open([{value: 'draft', label: 'Save draft', description: 'Visible only to you'}])
-        const item = row('Save draft Visible only to you')
+        const item = getByRole(document.body, 'menuitem', {name: 'Save draft', description: 'Visible only to you'})
         expect(item.textContent).toContain('Visible only to you')
         item.focus()
         await userEvent.setup().keyboard('{Enter}')

@@ -68,7 +68,7 @@ it('renders a sent record preview and its publication marks', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const key = ['', 'sent', 1, null]
     vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
-        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [{key, role: 'sent', depth: 0, url: 'https://example.com', sent: {timestamp: '2026-01-01', publisher: 'user', kind: 'issue/create', target: 'o/r#3', summary: 'Sent summary', withdrawn: 'container destroyed', uncertain: true}}], cursor: key, preview: ['Published issue/create', 'Sent summary', 'https://example.com'], structured_preview: null, status: [], abilities: {}, tab: 'sent'} as never})
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [{key, role: 'sent', depth: 0, url: 'https://example.com', link_label: 'Issue #3 ↗', sent: {timestamp: '2026-01-01', publisher: 'user', kind: 'issue/create', target: 'o/r#3', summary: 'Sent summary', withdrawn: 'container destroyed', uncertain: true}}], cursor: key, preview: ['Published issue/create', 'Sent summary', 'https://example.com'], structured_preview: null, status: [], abilities: {}, tab: 'sent'} as never})
         return () => {}
     })
     const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
@@ -79,7 +79,7 @@ it('renders a sent record preview and its publication marks', async () => {
     expect(document.body.textContent).toContain('Sent summary')
     expect(document.body.querySelector('[aria-label="Uncertain"]')?.textContent?.trim()).toBe('?')
     expect(document.body.querySelector('[aria-label="Container destroyed or recreated"]')?.textContent?.trim()).toBe('†')
-    expect(document.body.querySelector('a[aria-label="Open published URL"]')?.getAttribute('href')).toBe('https://example.com')
+    expect(document.body.querySelector('a[href="https://example.com"]')?.textContent).toBe('Issue #3 ↗')
 })
 
 it('renders structured Markdown and review comments for a pending proposal', async () => {
