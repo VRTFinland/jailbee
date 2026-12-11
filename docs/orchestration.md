@@ -563,9 +563,16 @@ modes can turn even `: NAME=value` into a persistent environment assignment.
 `export`/`declare`/`typeset` accept only bare variable names and `-r`/`-x`/`-p`
 flags (or combinations); assignments and function/nameref flags refuse.
 Even bare names refuse for `PATH`, `LD_*`, `PYTHON*`, `BASH_ENV`, `ENV`, `IFS`,
-`CDPATH`, `SHELLOPTS`, `BASHOPTS`, `PS4` and `PROMPT_COMMAND`.
+`CDPATH`, `SHELLOPTS`, `BASHOPTS`, `PS4` and `PROMPT_COMMAND`, and `unset`
+refuses the same names.
 `readonly` and `local` are not allowed setup commands.
-Brace groups of those commands are allowed; nonbuiltin calls, other sources,
+Brace groups of those commands are allowed, and so is Claude Code's
+`LD_LIBRARY_PATH` sanitizer group (`{ 'eval' '<sanitizer>' 2>/dev/null || :; }`,
+Claude Code 2.1.345 and later), but only as its exact text. A refusal names the
+first busy process or an unrecognised shell wrapper (`busy: non-waiter process
+\`COMM\` (pid N)`, `busy: unrecognised shell wrapper \`COMM\` (pid N)`); `process
+state unknown` is left for a process tree that changed while it was probed.
+Nonbuiltin calls, other sources,
 `eval`/`exec`/`trap`, subshells, substitutions, pipes and backgrounding refuse.
 Exactly one top-level plain waiter or single-quoted waiter `eval` is required.
 The waiter may redirect only to/from `/dev/null` or merge stderr into stdout.
@@ -800,7 +807,18 @@ capability limits. With `compact`, the broker submits the agent's compact
 command only when idle, then continues the same session after it verifies
 completion and idle again. It checks the effective `restart` grant before each
 turn. A fallback to `fresh` for an unsupported agent retries while busy only
-until the configured bound. A solicited checkpoint received after expiry emits
+until the configured bound. If a `fresh` restart or a not yet submitted
+compact command times out waiting for idle (a child's background command still
+running, for example), `checkpoint-failed` carries the last reason, and the broker tells the child, with the bare reason, that its checkpoint was not
+applied so it continues in the same session. After the first timed-out `fresh`
+restart of a request, while context stays high, that note also reopens the reply window: the child may
+send one new checkpoint once its background work is done (the note names the
+time it is accepted until), the broker sends no new high-context request, and
+the orchestrator gets a new `checkpoint-requested`. If that window expires, or
+the second restart also times out, the cycle stays disarmed until context drops
+and rises again. If context already dropped (an automatic compaction, for
+example), the note is final and the drop re-arms the cycle as usual, so each high crossing wakes the child at most three times
+(request, reopened window, final note). A solicited checkpoint received after expiry emits
 `checkpoint-late` and triggers no automatic action. The follower reports
 timeouts, fallback and compaction that leaves context high; in the latter case
 the agent continues once but the broker does not retry until it measures a drop.

@@ -3243,7 +3243,7 @@ may set idle-report thresholds and follower notifications freely.
 | `follow.digest` | `off` | Periodic child-status digest: positive seconds or `<n>s\|m\|h`, or `off`. |
 | `checkpoint.action` | `fresh` | `fresh` restarts the child's agent. `compact` compacts and continues the same idle session, or falls back to `fresh` for an unsupported agent. Both require the current `restart` grant. `none` leaves follow-up to the orchestrator. `off` sends only the orchestrator's `high-context` event. |
 | `checkpoint.self_action` | `compact` | What the broker does when the orchestrator itself reaches high context: `fresh`, `compact`, `none`, or `off`. Independent of the child action. |
-| `checkpoint.timeout` | `30m` | Positive seconds or `<n>s\|m\|h`. Bounds the wait for the child's checkpoint and, separately, for idle and completion during compaction. Expiry never forces an action. |
+| `checkpoint.timeout` | `30m` | Positive seconds or `<n>s\|m\|h`. Bounds the wait for the child's checkpoint and, separately, for idle before a fresh restart and for idle and completion during compaction. Expiry never forces an action; the child is told when its checkpoint was not applied. A fresh restart that times out on a busy agent reopens the reply window once for one more checkpoint, without a new request, only while context stays high. |
 | `allowed` | `true` | `false`: containers of this repo cannot be granted and existing grants have no effect |
 | `max_running_children` | none | Lowers the grant's limit |
 | `mounts` | none | Mounts children may be given; others are dropped |

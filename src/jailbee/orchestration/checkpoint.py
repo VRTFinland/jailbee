@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping
 
     from jailbee.config import Config
-    from jailbee.orchestration.actions import ActionContext, Node
+    from jailbee.orchestration.actions import ActionContext, CheckpointWaiting, Node
     from jailbee.orchestration.child_context import ChildRun, ContextUsage
 
 
@@ -32,6 +32,10 @@ class _PendingAction:
     note: str
     deadline: float
     submitted: _Submitted | None = None
+    # Why the last attempt had to wait, reported if the action times out: the
+    # orchestrator's detail and the bare reason told to the agent itself.
+    waiting: str | None = None
+    waiting_reason: str | None = None
 
 
 @dataclass
@@ -45,6 +49,8 @@ class _Cycle:
     session_id: str | None = None
     fallback_from: str | None = None
     overdue: bool = False
+    # A timed-out fresh restart reopens the reply window once per request.
+    reopened: bool = False
 
 
 @dataclass
@@ -62,6 +68,9 @@ class _Owner:
                 del self.events[key]
 
     def notify(self, run: ChildRun, kind: str, child: str, **fields: object) -> None:
+        # A newer event replaces an unread one of its kind and moves to the end, so it
+        # is read after any event notified in between (e.g. a reopen after its failure).
+        self.events.pop((run, kind), None)
         self.events[run, kind] = {"kind": kind, "child": child, **fields}
 
 
@@ -250,7 +259,7 @@ class ChildCheckpoints:
             owner.notify(run, "checkpoint-late", child.short, action=cycle.action)
             return False
         cycle.deadline = None
-        if action != cycle.action:
+        if action != (cycle.fallback_from or cycle.action):
             owner.notify(
                 run,
                 "checkpoint-applied",
@@ -343,18 +352,22 @@ def _observe_run(
         if cycle.pending is not None:
             # Ignore crossings during an in-flight action, including stale samples.
             return _advance_action(
-                ctx, node, owner, run, cycle, clock, wall, self_target=self_target
+                ctx,
+                node,
+                owner,
+                run,
+                cycle,
+                clock,
+                wall,
+                reading,
+                sampled_at,
+                self_target=self_target,
             )
         if cycle.deadline is not None and mono >= cycle.deadline:
             cycle.deadline = None
             cycle.overdue = True
             owner.notify(run, "checkpoint-overdue", node.short, action=cycle.action)
-        if (
-            reading["level"] in ("ok", "warn")
-            and sampled_at is not None
-            and sampled_at > cycle.rearm_after
-        ):
-            cycle.armed = True
+        _rearm_on_drop(cycle, reading, sampled_at)
     if reading["level"] != "high" or (cycle is not None and not cycle.armed):
         return False
     uuid = node.config["volatile.uuid"]
@@ -386,7 +399,18 @@ def _observe_run(
     return False
 
 
+def _rearm_on_drop(cycle: _Cycle, reading: ContextUsage, sampled_at: float | None) -> None:
+    """A fresh sample below high lets the next high crossing request a checkpoint."""
+    if (
+        reading["level"] in ("ok", "warn")
+        and sampled_at is not None
+        and sampled_at > cycle.rearm_after
+    ):
+        cycle.armed = True
+
+
 _DEGRADED = "restart is not in the current grant"
+_IDLE_TIMEOUT = "timed out waiting for the agent to become idle"
 
 
 def compact_command(cfg: Config, agent: str) -> str | None:
@@ -428,16 +452,22 @@ def _fresh(
     *,
     self_session: str | None = None,
     self_target: bool = False,
-) -> bool | None:
+) -> bool | CheckpointWaiting:
+    """True once restarted, False once settled otherwise, else why it must wait."""
+    from jailbee.orchestration.actions import CheckpointWaiting
+
     try:
         if self_target:
-            action, outcome, detail = _fresh_self(ctx, child, self_session, text)
+            result = _fresh_self(ctx, child, self_session, text)
         else:
-            action, outcome, detail = apply_fresh(ctx, child, text, session_id=self_session)
+            result = apply_fresh(ctx, child, text, session_id=self_session)
     except Exception:
-        action, outcome, detail = "fresh", "failed", "checkpoint restart could not be applied"
+        result = ("fresh", "failed", "checkpoint restart could not be applied")
+    if isinstance(result, CheckpointWaiting):
+        return result
+    action, outcome, detail = result
     if outcome == "waiting":
-        return None
+        return CheckpointWaiting(detail)
     owner.notify(
         run, "checkpoint-applied", child.short, action=action, outcome=outcome, detail=detail
     )
@@ -446,7 +476,7 @@ def _fresh(
 
 def apply_fresh(
     ctx: ActionContext, child: Node, text: str, *, session_id: str | None = None
-) -> tuple[str, str, str]:
+) -> tuple[str, str, str] | CheckpointWaiting:
     from jailbee.orchestration import actions
     from jailbee.orchestration.protocol import RestartManifest
 
@@ -475,12 +505,16 @@ def apply_fresh(
     except (IncusError, ContainerNotRunningError):
         return "fresh", "refused", "child session could not be identified unambiguously"
     outcome = actions.checkpoint_restart(live, manifest, session_id)
+    if isinstance(outcome, actions.CheckpointWaiting):
+        return outcome
     return "fresh", outcome.state, outcome.detail
 
 
 def _fresh_self(
     ctx: ActionContext, node: Node, session_id: str | None, text: str
-) -> tuple[str, str, str]:
+) -> tuple[str, str, str] | CheckpointWaiting:
+    from jailbee.orchestration.actions import CheckpointWaiting
+
     if node != ctx.sender or ctx.role() != "orchestrator":
         return "fresh", "refused", "not the orchestrator's own session"
     if _live_restart_context(ctx, self_target=True) is None:
@@ -494,7 +528,11 @@ def _fresh_self(
         return agent_watch.restart_idle_evidence(ctx.cfg, node.full, status, now=ctx.now)
 
     evidence = idle()
-    if isinstance(evidence, str) or evidence.session.waiting_for:
+    if isinstance(evidence, str):
+        return CheckpointWaiting(
+            f"waiting for the orchestrator to become idle ({evidence})", evidence
+        )
+    if evidence.session.waiting_for:
         return "fresh", "waiting", "waiting for the orchestrator to become idle"
     if evidence.session.agent != "claude":
         return "none", "degraded", f"{evidence.session.agent} cannot restart; using none"
@@ -542,6 +580,8 @@ def _advance_action(
     cycle: _Cycle,
     clock: Callable[[], float],
     wall: Callable[[], float],
+    reading: ContextUsage,
+    sampled_at: float | None,
     *,
     self_target: bool = False,
 ) -> bool:
@@ -550,12 +590,33 @@ def _advance_action(
     if cycle.action == "fresh":
         if clock() >= pending.deadline:
             cycle.pending = None
+            detail = _IDLE_TIMEOUT
+            if pending.waiting:
+                detail += f": {pending.waiting}"
+            reason = _IDLE_TIMEOUT
+            if pending.waiting_reason or pending.waiting:
+                reason += f" ({pending.waiting_reason or pending.waiting})"
+            owner.notify(run, "checkpoint-failed", child.short, action="fresh", detail=detail)
+            if cycle.reopened or reading["level"] != "high":
+                # Bound: one reopened window per request, then the cycle stays disarmed.
+                # A drop since the request needs no new checkpoint: it re-arms as usual.
+                _not_applied(ctx, child, reason, until=None, self_target=self_target)
+                _rearm_on_drop(cycle, reading, sampled_at)
+                return False
+            # No new high-context request: the agent already checkpointed and is told when
+            # to send another. Leave the cycle disarmed so it cannot loop on busy work.
+            timeout = ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
+            cycle.reopened = True
+            cycle.armed = False
+            cycle.overdue = False
+            cycle.deadline = clock() + timeout
+            _not_applied(ctx, child, reason, until=wall() + timeout, self_target=self_target)
             owner.notify(
                 run,
-                "checkpoint-failed",
+                "checkpoint-requested",
                 child.short,
-                action="fresh",
-                detail="timed out waiting for the agent to become idle",
+                action=cycle.fallback_from or cycle.action,
+                context=reading,
             )
             return False
         result = _fresh(
@@ -567,9 +628,11 @@ def _advance_action(
             self_session=cycle.session_id,
             self_target=self_target,
         )
-        if result is not None:
-            cycle.pending = None
-        return bool(result)
+        if not isinstance(result, bool):
+            pending.waiting, pending.waiting_reason = result.detail, result.reason
+            return False
+        cycle.pending = None
+        return result
     try:
         outcome = _compact_step(
             ctx, child, pending, clock, wall, self_target=self_target, session_id=cycle.session_id
@@ -588,7 +651,9 @@ def _advance_action(
         cycle.fallback_from = cycle.action
         cycle.action = "fresh"
         cycle.pending = pending
-        return _advance_action(ctx, child, owner, run, cycle, clock, wall, self_target=self_target)
+        return _advance_action(
+            ctx, child, owner, run, cycle, clock, wall, reading, sampled_at, self_target=self_target
+        )
     if outcome.code == "degraded":
         owner.notify(
             run,
@@ -606,6 +671,8 @@ def _advance_action(
             owner.notify(run, "checkpoint-ineffective", name, action="compact")
     else:
         owner.notify(run, "checkpoint-failed", name, action="compact", detail=outcome.message)
+        if pending.submitted is None and clock() >= pending.deadline:
+            _not_applied(ctx, child, outcome.message, until=None, self_target=self_target)
     return False
 
 
@@ -624,7 +691,7 @@ def _compact_step(
     waiting = agent_input.Outcome("waiting", "waiting for idle agent or compaction")
     expired = agent_input.Outcome(
         "failed",
-        "timed out waiting for the agent to become idle"
+        _IDLE_TIMEOUT
         if pending.submitted is None
         else "timed out waiting for compaction to finish and the agent to become idle",
     )
@@ -775,6 +842,43 @@ def _alert(ctx: ActionContext, child: Node, uuid: str, reading: ContextUsage, ac
         'text to resume: `jailbee inbox send message --kind checkpoint --wait --text "..."`. '
         "End your turn after sending it. A checkpoint is not a done report."
     )
+    _deliver_note(ctx, child, uuid, body)
+
+
+def _not_applied(
+    ctx: ActionContext,
+    child: Node,
+    reason: str,
+    *,
+    until: float | None,
+    self_target: bool = False,
+) -> None:
+    """Tell an agent that already sent its checkpoint that no action is coming.
+
+    With ``until`` a new checkpoint is accepted until that wall time; without it
+    none is, and no new request comes until the context level drops and rises again.
+    """
+    body = f"Your checkpoint was not applied ({reason}). Continue the work in this session."
+    if until is not None:
+        stamp = datetime.fromtimestamp(until, UTC).strftime("%Y-%m-%d %H:%M UTC")
+        body += (
+            " Once your background commands have finished, send a new checkpoint "
+            f"(accepted until {stamp}); no new checkpoint request will come for it."
+        )
+    else:
+        body += (
+            " No restart or compaction is coming, and no new checkpoint request comes "
+            "until your context level drops and becomes high again."
+        )
+    if not self_target:
+        body += (
+            " If you would rather be restarted now, commit, then exit with `/exit`; "
+            "your orchestrator can restart you."
+        )
+    _deliver_note(ctx, child, child.config["volatile.uuid"], body)
+
+
+def _deliver_note(ctx: ActionContext, child: Node, uuid: str, body: str) -> None:
     outbox.deliver(
         ctx.incus,
         ctx.root,

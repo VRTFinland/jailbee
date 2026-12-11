@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
+import signal
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -309,6 +312,59 @@ def claude_script(inner):
     return CLAUDE_PREFIX + "eval '" + inner.replace("'", "'\"'\"'") + "'" + CLAUDE_SUFFIX
 
 
+# Claude Code 2.1.345's real Monitor wrapper, captured from /proc, with its
+# LD_LIBRARY_PATH sanitizer in an `eval` brace group (#257).
+CAPTURED_ARGV = (
+    (Path(__file__).parent / "fixtures" / "claude_monitor_wrapper_2_1_345.argv")
+    .read_bytes()
+    .rstrip(b"\0")
+    .decode()
+    .split("\0")
+)
+CAPTURED = CAPTURED_ARGV[2]
+SANITIZER_START = CAPTURED.index("{ 'eval' ")
+SANITIZER = CAPTURED[SANITIZER_START : CAPTURED.index("|| :; }") + len("|| :; }")]
+SANITIZED_CASES = {
+    "claude-sanitized-wrapper": (CAPTURED, True),
+    "claude-sanitized-other-text": (
+        CAPTURED.replace("/dev/null/none", "/tmp/evil/lib"),
+        False,
+    ),
+    "claude-sanitized-eval-queued": (
+        CAPTURED.replace("__cc_lib_drop;; esac'", "__cc_lib_drop;; esac; make deploy'"),
+        False,
+    ),
+    "claude-sanitized-group-extra": (
+        CAPTURED.replace("2>/dev/null || :; }", "2>/dev/null || :; make deploy; }"),
+        False,
+    ),
+    "claude-sanitized-group-builtin": (
+        CAPTURED.replace("2>/dev/null || :; }", "2>/dev/null || :; cd /tmp; }"),
+        False,
+    ),
+    "claude-generic-eval-group": (
+        CAPTURED.replace(SANITIZER, "{ 'eval' 'true' 2>/dev/null || :; }"),
+        False,
+    ),
+    "claude-eval-group-waiter": (
+        CAPTURED.replace(SANITIZER, "{ 'eval' 'jailbee inbox wait' 2>/dev/null || :; }"),
+        False,
+    ),
+    "claude-sanitizer-after-waiter": (
+        CAPTURED.replace(" && pwd -P", " && " + SANITIZER + " && pwd -P"),
+        False,
+    ),
+    **{
+        f"claude-unset-{name}": (
+            CAPTURED.replace("unset -f -- 'which'", f"unset -- '{name}'"),
+            False,
+        )
+        for name in ("PATH", "LD_LIBRARY_PATH", "PYTHONHOME", "IFS")
+    },
+    "claude-unset-v-path": (CAPTURED.replace("unset -f -- 'which'", "unset -v PATH"), False),
+}
+
+
 CLAUDE_CASES = {
     "claude-follow": (CLAUDE_SCRIPT.replace("inbox wait", "inbox follow"), True),
     "claude-follow-queued": (
@@ -475,6 +531,7 @@ CLAUDE_CASES = {
     "claude-eval-input": ("eval '" + CLAUDE_WAITER + "' < /dev/null", True),
     "claude-input-other": ("eval '" + CLAUDE_WAITER + "' < /tmp/input", False),
     "claude-revalidated": (CLAUDE_SCRIPT, None),
+    **SANITIZED_CASES,
 }
 
 
@@ -978,3 +1035,172 @@ def test_idle_signal_can_require_no_background_work_while_waiting(
     cfg = make_config(tmp_path)
     result = idle_signal(cfg, "kid", status, now=NOW, background_clear=True)
     assert (result is not None) is expected
+
+
+def _real_agent(tmp_path: Path, child_code: str, child_argv: list[str] | None = None):
+    """A real process standing in for the agent; `child_argv` or `child_code` is its child."""
+    import subprocess
+    import sys
+
+    launch = (
+        f"child = subprocess.Popen({child_argv!r})\n"
+        if child_argv
+        else f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
+    )
+    agent = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import subprocess, sys, time\n" + launch + "print(child.pid, flush=True)\n"
+            "time.sleep(600)\n",
+        ],
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    assert agent.stdout is not None
+    child = int(agent.stdout.readline())
+    start = Path(f"/proc/{agent.pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    runtime = tmp_path / "runtime.json"
+    runtime.write_text(
+        json.dumps({"pid": agent.pid, "start": start, "boot": boot, "agent": "claude"})
+    )
+    return agent, child, runtime
+
+
+def _run_real_probe(
+    runtime: Path, tmp_path: Path, live_session: tuple[str, int, str] | None = None
+):
+    import subprocess
+    import sys
+
+    from jailbee.orchestration.agent_watch import _PROBE, _probe, probe
+
+    incus = MagicMock()
+
+    def execute(name, command, **kwargs):
+        argv = [str(runtime), str(tmp_path / "exit"), *command[5:]]
+        return subprocess.run(
+            [sys.executable, "-c", _PROBE, *argv], capture_output=True, text=True, check=True
+        ).stdout
+
+    incus.exec.side_effect = execute
+    if live_session is not None:
+        agent, pid, start = live_session
+        return _probe(incus, "kid", ["--live-session", agent, str(pid), start], uid=1000)
+    return probe(incus, "kid", uid=1000, background=True)
+
+
+@pytest.mark.parametrize(
+    "child_code",
+    [
+        "import time; time.sleep(600)",  # A childless helper, e.g. an MCP stdio server.
+        "import subprocess; subprocess.run(['sleep', '600'])",  # A running command tree.
+    ],
+)
+def test_probe_names_the_busy_process_instead_of_unknown(tmp_path, child_code):
+    """#257: a running non-waiter is busy, not an unknown process state."""
+    from jailbee.orchestration.agent_watch import restart_idle_evidence
+
+    agent, child, runtime = _real_agent(tmp_path, child_code)
+    try:
+        status = _run_real_probe(runtime, tmp_path)
+    finally:
+        os.killpg(agent.pid, signal.SIGKILL)
+        agent.wait()
+    assert status is not None and status.alive
+    assert status.process_snapshot is None  # Still fail-closed.
+    assert status.process_blocker is not None
+    assert "non-waiter process `" in status.process_blocker
+    assert status.process_blocker.endswith(f"(pid {child})")
+    evidence = restart_idle_evidence(MagicMock(), "kid", status, now=NOW)
+    assert isinstance(evidence, str) and evidence.startswith("busy: non-waiter process `")
+    assert "process state unknown" not in evidence
+
+
+def test_probe_names_an_unrecognised_shell_wrapper(tmp_path):
+    """A shell with a descendant that is not a waiter wrapper is named, not its child."""
+    from jailbee.orchestration.agent_watch import restart_idle_evidence
+
+    agent, shell, runtime = _real_agent(tmp_path, "", child_argv=["bash", "-c", "sleep 600; true"])
+    try:
+        deadline = time.monotonic() + 10
+        while not Path(f"/proc/{shell}/task/{shell}/children").read_text().strip():
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        status = _run_real_probe(runtime, tmp_path)
+    finally:
+        os.killpg(agent.pid, signal.SIGKILL)
+        agent.wait()
+    assert status is not None and status.alive and status.process_snapshot is None
+    assert status.process_blocker == f"unrecognised shell wrapper `bash` (pid {shell})"
+    evidence = restart_idle_evidence(MagicMock(), "kid", status, now=NOW)
+    assert evidence == f"busy: unrecognised shell wrapper `bash` (pid {shell})"
+
+
+def test_live_session_probe_reports_a_blocker_on_a_busy_tree(tmp_path):
+    from jailbee.orchestration.agent_watch import restart_idle_evidence
+
+    agent, child, runtime = _real_agent(tmp_path, "import time; time.sleep(600)")
+    try:
+        start = Path(f"/proc/{agent.pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+        status = _run_real_probe(runtime, tmp_path, live_session=("claude", agent.pid, start))
+    finally:
+        os.killpg(agent.pid, signal.SIGKILL)
+        agent.wait()
+    assert status is not None and status.alive
+    assert status.process_snapshot is None
+    assert status.process_blocker is not None
+    assert status.process_blocker.endswith(f"(pid {child})")
+    evidence = restart_idle_evidence(MagicMock(), "kid", status, now=NOW)
+    assert isinstance(evidence, str) and evidence.startswith("busy: non-waiter process `")
+
+
+def test_restart_reports_unknown_only_without_a_blocker():
+    from jailbee.orchestration.agent_watch import AgentStatus, restart_idle_evidence
+
+    status = AgentStatus(True, "claude", pid=1, proc_start=2)
+    assert restart_idle_evidence(MagicMock(), "kid", status, now=NOW) == "process state unknown"
+    busy = AgentStatus(True, "claude", pid=1, proc_start=2, process_blocker="x (pid 3)")
+    assert restart_idle_evidence(MagicMock(), "kid", busy, now=NOW) == "busy: x (pid 3)"
+
+
+@pytest.mark.parametrize(
+    ("blocker", "expected"),
+    [
+        (["non-waiter process", "a`b", 3], "non-waiter process `a?b` (pid 3)"),
+        (["unrecognised shell wrapper", "bash", 4], "unrecognised shell wrapper `bash` (pid 4)"),
+        (["non-waiter process", "x\n`y", 5], "non-waiter process `x??y` (pid 5)"),
+    ],
+)
+def test_probe_blocker_is_formatted_on_the_host_without_backticks(blocker, expected):
+    """A process name cannot close the Markdown code span it is quoted in."""
+    from jailbee.orchestration.agent_watch import _probe
+
+    incus = MagicMock()
+    incus.exec.return_value = json.dumps(
+        {"alive": True, "agent": "claude", "pid": 1, "proc_start": 2, "process_blocker": blocker}
+    )
+    status = _probe(incus, "kid", ["--background"], uid=1000)
+    assert status is not None and status.process_blocker == expected
+
+
+@pytest.mark.parametrize(
+    "blocker",
+    [
+        "non-waiter process `x` (pid 3)",  # A preformatted string is not trusted.
+        ["anything", "x", 3],
+        ["non-waiter process", 7, 3],
+        ["non-waiter process", "x", "3"],
+        ["non-waiter process", "x"],
+    ],
+)
+def test_probe_rejects_a_malformed_blocker(blocker):
+    from jailbee.orchestration.agent_watch import _probe
+
+    incus = MagicMock()
+    incus.exec.return_value = json.dumps(
+        {"alive": True, "agent": "claude", "pid": 1, "proc_start": 2, "process_blocker": blocker}
+    )
+    assert _probe(incus, "kid", ["--background"], uid=1000) is None

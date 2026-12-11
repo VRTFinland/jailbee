@@ -428,6 +428,20 @@ def test_agent_only_requires_ended_session_or_accepted_done(
     assert session.called == allowed
 
 
+def test_checkpoint_waiting_detail_has_no_orchestrator_advice(tmp_path, seams, session):
+    """Only a refusal advises the orchestrator; the child's notice gets the bare reason."""
+    rig = Rig(tmp_path, running=True)
+    refusal = actions.handle_restart(rig.ctx(), restart())
+    assert refusal.state == "refused"
+    assert "wait for accepted done, idle agent or agent exit" in refusal.detail
+    waiting = actions._handle_restart_locked(rig.ctx(), restart(), checkpoint=True)
+    assert isinstance(waiting, actions.CheckpointWaiting)
+    assert waiting.detail == refusal.detail.split("; wait for")[0]
+    assert "is working (" in waiting.detail and "wait for" not in waiting.detail
+    assert waiting.reason is not None and waiting.detail.endswith(f"({waiting.reason})")
+    assert "child `" not in waiting.reason
+
+
 @pytest.mark.parametrize("job_kind", ["boot", "create", "autostart"])
 def test_agent_only_refuses_active_worker(tmp_path, seams, session, monkeypatch, job_kind):
     rig = Rig(tmp_path, running=True, config={labels.STATE: labels.STATE_DONE})
