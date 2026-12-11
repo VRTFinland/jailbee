@@ -722,7 +722,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <p>Unknown context window</p>
                         <div class="gallery-strips">
                             <ContextBar :context="null" profile="codex" model="opus" />
-                            <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" agent-state="busy" :agent-age="120" profile="codex" model="opus" />
+                            <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" agent-state="busy" :agent-age="120" profile="codex" model="opus" :subagents="[{agent_id: 'live', agent_type: 'Explore', description: 'Inspect the code', started_at: '2026-12-11T12:00:00Z', status: 'running'}, {agent_id: 'done', agent_type: 'Plan', description: 'Outline the work', started_at: '2026-12-11T12:00:00Z', ended_at: '2026-12-11T12:01:00Z', status: 'finished'}]" :subagent-route="{prefix: 'work', agent: 'claude', sessionId: 'sample'}" />
                             <ContextBar :context="{context_tokens: 152000, context_window: 200000, context_level: 'warn'}" cache="cooling" :cache-age="750" agent-state="waiting" :agent-age="180" profile="default" model="opus-5.5" :quota="STRIP_QUOTA" />
                             <ContextBar :context="{context_tokens: 75000, context_window: 1000000, context_level: 'ok'}" cache="cold" :cache-age="750" agent-state="idle" profile="default" model="opus-5.5" :quota="STRIP_QUOTA" />
                             <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" agent-state="error:rate limit" />

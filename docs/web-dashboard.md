@@ -1743,6 +1743,10 @@ separate Jump dialog. Reading positions are not remembered. The title bar is alw
 visible; the **Show title bar** preference has been removed. There is no separate
 floating jump control. The context and prompt-cache strip sits on the top edge of
 the bottom panel, also while the composer is collapsed and in subagent views.
+When identified Claude subagents are active, the activity indicator counts them;
+open it to see their type, task and elapsed time, followed by faded subagents
+finished this turn. Each row opens its live transcript. Escape or an outside
+click closes the list.
 
 ## Install as an app
 

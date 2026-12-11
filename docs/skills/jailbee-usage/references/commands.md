@@ -694,6 +694,8 @@ Repository visibility applies, and the audit log records the message and device 
 `remote.ssh.agent_chat` separately gates the host command over SSH and is on by default because SSH commands default to full. The answer panel and composer share a viewport-wide footer aligned to the transcript column; programmatic text focus runs only for a fine primary pointer. Quick settings toggles dark and light in one tap (hidden under e-ink, which is chosen in Settings) and steps interface scale. Scale is a browser preference, independent of theme and not a YAML configuration field. The conversation context bar reflects the open session and updates live; details can maximize into a route that browser Back restores. A leading
 `/` or `!` enters Claude command or shell mode; controls except newline/tab are
 stripped before paste and auditing; text blank after stripping is refused.
+The activity indicator counts running Claude subagents; open it for their live
+transcript links and faded rows for subagents finished this turn.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has
 a bounded wait and resets on reconnect/reload, without cancelling in-flight sends.
 

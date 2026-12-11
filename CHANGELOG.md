@@ -10,6 +10,7 @@ before editing `## Unreleased`.
 
 ### Added
 
+- The web session activity indicator counts running subagents and opens a live list of running and recently finished subagents, with links to their transcripts.
 - Child context visibility ([#255](https://github.com/VRTFinland/jailbee/issues/255)):
   `jailbee inbox children --json` reports context usage, and the orchestrator's
   inbox monitor alerts when a child reaches high context. The web

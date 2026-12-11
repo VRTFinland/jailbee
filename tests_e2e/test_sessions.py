@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 from collections.abc import Callable
@@ -209,6 +210,34 @@ def test_container_lists_its_sessions_and_the_repository_view_none(session_page:
     expect(page.get_by_text("I'll read the file.", exact=True)).to_be_visible()
     expect(page.get_by_text("Done.", exact=True)).to_be_visible()
     assert_no_horizontal_scroll(page)
+
+
+def test_activity_popover_follows_running_subagent(
+    session_page: Page, server: E2EServer, agent_home: Path
+) -> None:
+    path = session_path(agent_home)
+    with path.open("a") as stream:
+        stream.write((agent_home / "follow-subagents" / "current-turn.jsonl").read_text())
+    directory = path.with_suffix("") / "subagents"
+    (directory / f"agent-{SUBAGENT_ID}.meta.json").write_text(
+        json.dumps({"agentType": "Explore", "toolUseId": "toolu_reviewer", "isBuiltIn": True})
+    )
+    open_container_view(session_page)
+    open_session(session_page)
+    button = session_page.get_by_role("button", name=re.compile("running subagent"))
+    expect(button).to_be_visible()
+    button_box = button.bounding_box()
+    assert button_box is not None
+    button.click()
+    link = session_page.get_by_role("link", name=re.compile("Review the fixtures"))
+    expect(link).to_be_visible()
+    link_box = link.bounding_box()
+    assert link_box is not None and link_box["y"] < button_box["y"]
+    assert_no_horizontal_scroll(session_page)
+    link.click()
+    expect(session_page.get_by_text("Review it.", exact=True)).to_be_visible()
+    append_entry(server, directory / f"agent-{SUBAGENT_ID}.jsonl", "Popover live reply.")
+    expect(session_page.get_by_text("Popover live reply.", exact=True)).to_be_visible()
 
 
 def test_markdown_code_folded_tools_and_subagent_transcript(
