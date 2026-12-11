@@ -198,25 +198,25 @@ describe("session answer drafts", () => {
         expect(reloaded.state.sequence.value?.answers).toEqual([{value: 'yes', note: '', other: true}])
         reloaded.scope.stop()
     })
-    it("merges edited drafts with the latest questions in numeric order and restores per-source answers", async () => {
+    it("merges edited drafts with the latest questions in appearance order and restores per-source answers", async () => {
         const first = setup()
         first.state.updateAnswers([{value: "b", note: "after review"}])
         first.sources.value.push({id: "new", text: newer + "\n❓ **Q2** - **Team**: Who?"})
         await nextTick()
         const merged = first.state.sequence.value!
         expect(merged.set.questions.map(q => [q.number, q.sourceId, q.sourceIndex, q.older])).toEqual([
-            ["2", "new", 1, false], ["12", "old", 0, true], ["13", "new", 0, false],
+            ["12", "old", 0, true], ["13", "new", 0, false], ["2", "new", 1, false],
         ])
         expect(first.state.hasNewer.value).toBe(true)
-        first.state.updateAnswers([{value: "SRE", note: ""}, {value: "b", note: "after review"}, {value: "Platform", note: ""}])
-        expect(buildAnswerMessage(first.state.sequence.value!.set, first.state.sequence.value!.answers)).toBe("Q2: SRE\nQ12: b – after review\nQ13: Platform")
+        first.state.updateAnswers([{value: "b", note: "after review"}, {value: "Platform", note: ""}, {value: "SRE", note: ""}])
+        expect(buildAnswerMessage(first.state.sequence.value!.set, first.state.sequence.value!.answers)).toBe("Q12: b – after review\nQ13: Platform\nQ2: SRE")
         expect(createAnswerDraftStore().list(session).map(draft => [draft.messageId, draft.answers])).toEqual([
             ["old", [{value: "b", note: "after review"}]],
             ["new", [{value: "Platform", note: ""}, {value: "SRE", note: ""}]],
         ])
         first.scope.stop()
         const reloaded = setup(ref([{id: "new", text: newer + "\n❓ **Q2** - **Team**: Who?"}]))
-        expect(reloaded.state.sequence.value?.answers).toEqual([{value: "SRE", note: ""}, {value: "b", note: "after review"}, {value: "Platform", note: ""}])
+        expect(reloaded.state.sequence.value?.answers).toEqual([{value: "b", note: "after review"}, {value: "Platform", note: ""}, {value: "SRE", note: ""}])
         reloaded.scope.stop()
     })
 

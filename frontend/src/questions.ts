@@ -1,4 +1,4 @@
-/** Question label: `2` or a clarifying sub-number `2.1`. Ordering is by appearance, see compareNumbers. */
+/** Question label: `2` or a clarifying sub-number `2.1`. */
 export interface Question {
   number: string
   title: string

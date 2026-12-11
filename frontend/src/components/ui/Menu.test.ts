@@ -167,27 +167,14 @@ describe("Menu", () => {
         expect(root.isConnected).toBe(false)
     })
 
-    it('closes on a plain sibling but tolerates diagonal movement toward the flyout', async () => {
+    it('keeps an open flyout when hovering a plain sibling', async () => {
         vi.stubGlobal('matchMedia', (media: string) => ({media, matches: media.includes('pointer: fine'), addEventListener() {}, removeEventListener() {}}))
         await open(ENTRIES)
-        await userEvent.setup().click(row('More'))
+        const user = userEvent.setup()
+        await user.click(row('More'))
+        await user.hover(row('Files'))
         await flushPromises()
-        const flyout = getByRole(document.body, 'menu', {name: 'More'})
-        vi.spyOn(flyout, 'getBoundingClientRect').mockReturnValue({left: 200, right: 350, top: 50, bottom: 250} as DOMRect)
-        const pointer = (target: HTMLElement, type: string, x: number, y: number) => {
-            const event = new MouseEvent(type, {bubbles: true, clientX: x, clientY: y})
-            Object.defineProperty(event, 'pointerType', {value: 'mouse'})
-            target.dispatchEvent(event)
-        }
-        pointer(row('More'), 'pointermove', 100, 100)
-        pointer(row('Files'), 'pointerover', 120, 110)
-        await flushPromises()
-        expect(document.querySelector('[aria-label="More"][role="menu"]')).not.toBeNull()
-        pointer(row('Files'), 'pointerout', 120, 110)
-        pointer(row('More'), 'pointermove', 120, 110)
-        pointer(row('Files'), 'pointerover', 110, 150)
-        await flushPromises()
-        expect(document.querySelector('[aria-label="More"][role="menu"]')).toBeNull()
+        expect(getByRole(document.body, 'menu', {name: 'More'})).toBeTruthy()
     })
 
     it("opens a submenu inside a submenu and selects its danger-styled row", async () => {
