@@ -107,7 +107,7 @@ const tokenSession = computed(() => {
     const sessions = props.row.card?.sessions.filter(s => s.agent === 'claude') ?? []
     return sessions.length === 1 ? sessions[0] : undefined
 })
-function sessionRoute(session: typeof contextSession.value) {
+function sessionRoute(session: typeof contextSession.value | undefined) {
     return props.prefix && session?.session_id ? {name: 'session', params: {prefix: props.prefix, agent: session.agent, sessionId: session.session_id}} : null
 }
 const tip = ref('')
