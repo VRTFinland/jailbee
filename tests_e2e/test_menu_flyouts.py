@@ -36,7 +36,7 @@ def test_desktop_flyout_aligns_with_its_row_without_overlapping_parent(
     row = root.get_by_role("menuitem", name="More", exact=True)
     row.hover()
     child = page.get_by_role("menu", name="More", exact=True)
-    page.wait_for_timeout(350)
+    page.wait_for_timeout(350)  # timing-policy: Observe that hover alone does not open the submenu.
     expect(child).to_have_count(0)
     row.click()
     expect(child).to_be_visible()

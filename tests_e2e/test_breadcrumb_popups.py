@@ -223,7 +223,9 @@ def test_hovering_repository_card_keeps_repository_submenu_open(
     group.locator('[data-container="work-main"]').get_by_role(
         "button", name="main", exact=True
     ).hover()
-    page.wait_for_timeout(350)
+    page.wait_for_timeout(
+        350
+    )  # timing-policy: Observe that hovering a card keeps its submenu open.
     expect(group).to_be_visible()
     expect(popup.get_by_role("group", name="main", exact=True)).to_have_count(0)
 
