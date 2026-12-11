@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
 import type {HistorySample} from "../../protocol"
 import ResourceSparkline from "./ResourceSparkline.vue"
 
@@ -75,12 +75,22 @@ function outside(event: PointerEvent) { if (!trigger.value?.contains(event.targe
 function watchOutside() { document.addEventListener("pointerdown", outside, true) }
 function unwatchOutside() { document.removeEventListener("pointerdown", outside, true) }
 watch(open, value => value ? watchOutside() : unwatchOutside())
-onBeforeUnmount(() => { clearTimeout(timer); unwatchOutside(); stopSwallowing() })
+onMounted(() => {
+    trigger.value?.parentElement?.addEventListener('focus', focused)
+    trigger.value?.parentElement?.addEventListener('blur', hide)
+    trigger.value?.parentElement?.addEventListener('keydown', keydown)
+})
+onBeforeUnmount(() => {
+    trigger.value?.parentElement?.removeEventListener('focus', focused)
+    trigger.value?.parentElement?.removeEventListener('blur', hide)
+    trigger.value?.parentElement?.removeEventListener('keydown', keydown)
+    clearTimeout(timer); unwatchOutside(); stopSwallowing()
+})
 </script>
 <template>
-    <span ref="trigger" class="metric-trigger ui-focus-ring" data-metric-trigger tabindex="0" :aria-describedby="open ? id : undefined"
+    <span ref="trigger" class="metric-trigger" data-metric-trigger
         @pointerenter="enter" @pointerleave="leave" @pointerdown="down" @pointerup="up" @pointercancel="up" @contextmenu="pressing && $event.preventDefault()"
-        @focus="focused" @blur="hide" @keydown="keydown"><slot /></span>
+        ><slot /></span>
     <Teleport to="body">
         <div v-if="open" :id="id" ref="popover" class="metric-popover" :data-metric-popover="metric" role="tooltip" :style="{top: `${position.top}px`, left: `${position.left}px`}"
             @pointerenter="keep" @pointerleave="leave"><ResourceSparkline :label="spec.label" :unit="spec.unit" :value="spec.value" :limit="spec.limit" :samples="spec.samples" /></div>

@@ -59,6 +59,18 @@ it.each(['context', 'tokens'])('opens the attributed session from %s', async met
     expect(card.emitted('open')).toBeUndefined()
 })
 
+it.each(['cpu', 'memory'])('uses one focus target for %s history and navigation', async metric => {
+    const card = mount(ContainerCard, {attachTo: document.body, props: {row}, global: {plugins: [stubRouter()]}})
+    const action = card.get(`[data-resource-action="${metric}"]`)
+    expect(action.attributes('tabindex')).toBe('0')
+    expect(action.findAll('[tabindex="0"]')).toHaveLength(0)
+    expect(action.attributes('aria-label')).toContain('Open resource history')
+    await action.trigger('focus')
+    await flushPromises()
+    expect(document.querySelector(`[data-metric-popover="${metric}"]`)).not.toBeNull()
+    card.unmount()
+})
+
 it('keeps the mounts editor open when its exception disappears in a live update', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
@@ -417,7 +429,7 @@ it("compact card is one container link without independent controls", () => {
 describe("ContainerCard", () => {
     it.each([undefined, []])('shows current values without sparkline controls for missing history', history => {
         const card = render({...row, card: {...row.card!, cpu: {...row.card!.cpu, percent: 42}, history}})
-        expect(card.get('[aria-label="CPU 42%: normal load"]').text()).toContain('42%')
+        expect(card.get('[aria-label^="CPU 42%: normal load"]').text()).toContain('42%')
         expect(card.find('[aria-label^="CPU history"]').exists()).toBe(false)
         card.unmount()
     })
@@ -435,8 +447,8 @@ describe("ContainerCard", () => {
     })
     it("provides words for load states independently of their colour", () => {
         const card = render({...row, card: {...row.card!, cpu: {...row.card!.cpu, percent: 380, load_level: "hi"}, memory: {...row.card!.memory, used_bytes: 1024, load_level: "mid"}}})
-        expect(card.get('[aria-label="CPU 380%: high load"]').text()).toContain('high load')
-        expect(card.get('[aria-label="Memory 1 KiB: moderate load"]').text()).toContain('moderate load')
+        expect(card.get('[aria-label^="CPU 380%: high load"]').text()).toContain('high load')
+        expect(card.get('[aria-label^="Memory 1 KiB: moderate load"]').text()).toContain('moderate load')
     })
     it("shows labelled optional facts and hides absent ones", () => {
         const empty = render(row)
@@ -454,8 +466,8 @@ describe("ContainerCard", () => {
     })
     it("reports unavailable metrics and git counts without inventing zeroes", () => {
         const card = render(row)
-        expect(card.get('[aria-label="CPU unknown: load unavailable"]').text()).toContain("?")
-        expect(card.get('[aria-label="Memory ?: load unavailable"]').text()).toContain("?")
+        expect(card.get('[aria-label^="CPU unknown: load unavailable"]').text()).toContain("?")
+        expect(card.get('[aria-label^="Memory ?: load unavailable"]').text()).toContain("?")
         expect(card.get('[aria-label="Git: ahead unavailable, behind unavailable"]').text()).toContain("↑? ↓?")
     })
 })
@@ -844,7 +856,7 @@ describe("Container card metric popovers", () => {
         const wrapper = render(withHistory)
         const triggers = wrapper.findAll("[data-metric-trigger]")
         expect(triggers).toHaveLength(2)
-        await triggers[1].trigger("focus")
+        await wrapper.get('[data-resource-action="memory"]').trigger("focus")
         const pop = document.querySelector("[data-metric-popover]")!
         expect(pop.getAttribute("data-metric-popover")).toBe("memory")
         expect(pop.textContent).toContain("MEM")
