@@ -1118,11 +1118,10 @@ sheet or the message field: **Write message** switches to text and the **Back to
 questions (N)** question icon with its count badge switches back. Note/discard controls
 group on the left, navigation on the right; last Next becomes Send and requires
 two activations to send completed answers. There is no separate summary.
-New questions merge with edited drafts into one number-ordered sequence; the title
-marks older sources with readable message labels, never raw message ids. Equal
-question numbers are ordered earlier-source first, including after reload, and
-qualified with message labels in the outgoing text. A merge preserves the section's
-open state, current question and input focus. Message-side Send includes only handled
+New questions merge with edited drafts into one sequence in transcript order; a
+pending follow-up appears directly after its pending parent. The title marks older
+sources with readable message labels, never raw message ids. A merge preserves the
+section's open state, current question and input focus. Message-side Send includes only handled
 questions (a choice, an edited answer/note or explicit confirmation), unless removed
 through the answer chip. The chip counts included answers and questions left open;
 incoming questions never remove handled answers from the message. Untouched
