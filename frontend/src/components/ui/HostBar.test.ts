@@ -1,13 +1,40 @@
-import {mount} from '@vue/test-utils'
+import {flushPromises, mount} from '@vue/test-utils'
 import {describe, expect, it} from 'vitest'
 import samples from '../../test-data/protocol-samples.json'
-import type {HostStatus} from '../../protocol'
+import type {ContainerRow, HostStatus} from '../../protocol'
+import {createMemoryHistory, createRouter} from 'vue-router'
 import HostBar from './HostBar.vue'
 import {ICON_PATHS, type IconName} from './material-symbols/paths'
 
 const host = samples.front_pages.host_bar.host as HostStatus
 
 describe('HostBar', () => {
+    it('ranks live running containers by CPU and navigates to a row', async () => {
+        const row = (name: string, percent: number, state = 'Running'): ContainerRow => ({name, short_name: name, state, agent: null, phase: null, cells: [name], depth: 0, orchestrator: false, child_count: 0, child: null, card: {sessions: [], cpu: {percent, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}}})
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}, {path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})
+        await router.push('/')
+        const rows = [row('z', 40), row('b', 60), row('a', 60), row('d', 30), row('e', 20), row('f', 10), row('stopped', 99, 'Stopped')]
+        const wrapper = mount(HostBar, {props: {host, containers: rows}, global: {plugins: [router]}, attachTo: document.body})
+        await wrapper.get('[data-kind="load"]').trigger('mouseenter')
+        expect(wrapper.text()).toContain('Load over CPU cores 5.00 / 8 · ok')
+        expect(wrapper.findAll('[data-row-density]').map(item => item.attributes('data-container'))).toEqual(['a', 'b', 'z', 'd', 'e'])
+        expect(wrapper.get('[data-row-density]').text()).toContain('60%')
+        const load = wrapper.get('[data-kind="load"]')
+        ;(load.element as HTMLElement).focus()
+        const link = wrapper.get('[data-row-density] a')
+        ;(link.element as HTMLElement).focus()
+        await wrapper.vm.$nextTick()
+        expect(wrapper.find('[data-row-density]').exists()).toBe(true)
+        await link.trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.params.name).toBe('a')
+        await wrapper.setProps({containers: [row('new', 90)]})
+        await wrapper.get('[data-kind="load"]').trigger('mouseenter')
+        expect(wrapper.findAll('[data-row-density]').map(item => item.attributes('data-container'))).toEqual(['new'])
+        await wrapper.setProps({containers: [row('stopped', 90, 'Stopped')]})
+        expect(wrapper.findAll('[data-row-density]')).toHaveLength(0)
+        wrapper.unmount()
+    })
     it('renders a segment per figure with the server-classified level', () => {
         const wrapper = mount(HostBar, {props: {host}})
         const segments = wrapper.findAll('.host-segment')
@@ -35,7 +62,7 @@ describe('HostBar', () => {
         const texts: string[] = []
         for (const seg of segments) {
             await seg.trigger('mouseenter')
-            texts.push(wrapper.get('[role="tooltip"]').text())
+            texts.push(wrapper.get(seg.attributes('data-kind') === 'load' ? '.host-summary' : '[role="tooltip"]').text())
             await seg.trigger('mouseleave')
         }
         expect(texts).toEqual([
