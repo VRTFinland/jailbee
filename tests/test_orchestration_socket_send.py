@@ -1271,6 +1271,9 @@ def test_checkpoint_compact_times_out_without_forcing_input(
     (event,) = watch.events()
     assert (event["kind"], event["action"]) == ("checkpoint-failed", "compact")
     assert "timed out" in str(event["detail"])
+    notices = [a for a in watch.alerts() if "not applied" in str(a["body"])]
+    # Only a never-submitted /compact leaves the child waiting for nothing.
+    assert len(notices) == (0 if submitted else 1)
     watch.sample()
     assert watch.events() == []
     assert watch.turns == expect
@@ -1971,3 +1974,52 @@ def test_waiting_retry_acks_stored_status_despite_later_pending_item(env: Env) -
     assert env.store.unacked(ctx.sender.key) == []
     assert [outbox.load_pending(p).item["id"] for p in directory.iterdir()] == ["later"]
     env.rig.dispatch.assert_called_once()
+
+
+def test_fresh_checkpoint_timeout_reports_reason_tells_child_and_rearms(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#257: a fresh restart that never sees an idle agent must not strand the child."""
+    from jailbee.orchestration import actions, labels
+    from jailbee.orchestration.grant import Grant
+
+    _checkpoint_policy(rig, action="fresh", timeout="45s")
+    monkeypatch.setattr("jailbee.agent_input.live_sessions", lambda *args: [recorded_session()])
+    rig.dispatch.side_effect = actions.dispatch
+    watch = ContextWatch(rig)
+    watch.orch["config"][labels.GRANT] = Grant.model_validate(
+        {"max_running_children": 2, "operations": ["message", "spawn", "restart"]}
+    ).to_label()
+    reason = "child `kid` is working (busy: non-waiter process `gradle` (pid 77))"
+    attempts: list[object] = []
+    monkeypatch.setattr(
+        actions,
+        "checkpoint_restart",
+        lambda ctx, manifest, session_id: attempts.append(manifest)
+        or actions.CheckpointWaiting(detail=reason),
+    )
+    watch.follow()
+    watch.observe(180_000)
+    assert [e["kind"] for e in watch.events()] == ["checkpoint-requested"]
+    assert watch.send_checkpoint("cp-1", "Resume from the gradle results.")["state"] == "done"
+    watch.events()
+    watch.observe(180_000)
+    assert attempts and watch.events() == []
+    assert len(watch.alerts()) == 1
+
+    watch.mono += 45
+    watch.observe(180_000)
+    (failed,) = watch.events()
+    assert (failed["kind"], failed["action"]) == ("checkpoint-failed", "fresh")
+    assert "timed out" in str(failed["detail"])
+    assert reason in str(failed["detail"])
+    notice = watch.alerts()[-1]
+    assert len(watch.alerts()) == 2
+    assert notice["kind"] == "note"
+    text = str(notice["body"])
+    assert "not applied" in text and "this session" in text and reason in text
+
+    # Context is still high: the cycle is re-armed and asks again.
+    watch.observe(180_000)
+    assert [e["kind"] for e in watch.events()] == ["checkpoint-requested"]
+    assert len(watch.alerts()) == 3

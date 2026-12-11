@@ -32,6 +32,8 @@ class _PendingAction:
     note: str
     deadline: float
     submitted: _Submitted | None = None
+    # Why the last attempt had to wait, reported if the action times out.
+    waiting: str | None = None
 
 
 @dataclass
@@ -387,6 +389,7 @@ def _observe_run(
 
 
 _DEGRADED = "restart is not in the current grant"
+_IDLE_TIMEOUT = "timed out waiting for the agent to become idle"
 
 
 def compact_command(cfg: Config, agent: str) -> str | None:
@@ -428,7 +431,8 @@ def _fresh(
     *,
     self_session: str | None = None,
     self_target: bool = False,
-) -> bool | None:
+) -> bool | str:
+    """True once restarted, False once settled otherwise, else why it must wait."""
     try:
         if self_target:
             action, outcome, detail = _fresh_self(ctx, child, self_session, text)
@@ -437,7 +441,7 @@ def _fresh(
     except Exception:
         action, outcome, detail = "fresh", "failed", "checkpoint restart could not be applied"
     if outcome == "waiting":
-        return None
+        return detail
     owner.notify(
         run, "checkpoint-applied", child.short, action=action, outcome=outcome, detail=detail
     )
@@ -550,13 +554,13 @@ def _advance_action(
     if cycle.action == "fresh":
         if clock() >= pending.deadline:
             cycle.pending = None
-            owner.notify(
-                run,
-                "checkpoint-failed",
-                child.short,
-                action="fresh",
-                detail="timed out waiting for the agent to become idle",
-            )
+            # The child already sent its checkpoint; let it ask again while context stays high.
+            cycle.armed = True
+            detail = _IDLE_TIMEOUT
+            if pending.waiting:
+                detail += f": {pending.waiting}"
+            owner.notify(run, "checkpoint-failed", child.short, action="fresh", detail=detail)
+            _not_applied(ctx, child, detail, rearmed=True)
             return False
         result = _fresh(
             ctx,
@@ -567,9 +571,11 @@ def _advance_action(
             self_session=cycle.session_id,
             self_target=self_target,
         )
-        if result is not None:
-            cycle.pending = None
-        return bool(result)
+        if isinstance(result, str):
+            pending.waiting = result
+            return False
+        cycle.pending = None
+        return result
     try:
         outcome = _compact_step(
             ctx, child, pending, clock, wall, self_target=self_target, session_id=cycle.session_id
@@ -606,6 +612,8 @@ def _advance_action(
             owner.notify(run, "checkpoint-ineffective", name, action="compact")
     else:
         owner.notify(run, "checkpoint-failed", name, action="compact", detail=outcome.message)
+        if pending.submitted is None and clock() >= pending.deadline:
+            _not_applied(ctx, child, outcome.message, rearmed=False)
     return False
 
 
@@ -624,7 +632,7 @@ def _compact_step(
     waiting = agent_input.Outcome("waiting", "waiting for idle agent or compaction")
     expired = agent_input.Outcome(
         "failed",
-        "timed out waiting for the agent to become idle"
+        _IDLE_TIMEOUT
         if pending.submitted is None
         else "timed out waiting for compaction to finish and the agent to become idle",
     )
@@ -775,6 +783,22 @@ def _alert(ctx: ActionContext, child: Node, uuid: str, reading: ContextUsage, ac
         'text to resume: `jailbee inbox send message --kind checkpoint --wait --text "..."`. '
         "End your turn after sending it. A checkpoint is not a done report."
     )
+    _deliver_note(ctx, child, uuid, body)
+
+
+def _not_applied(ctx: ActionContext, child: Node, detail: str, *, rearmed: bool) -> None:
+    """Tell an agent that already sent its checkpoint that no action is coming."""
+    body = (
+        f"Your checkpoint was not applied ({detail}). No restart or compaction is coming: "
+        "continue the work in this session. Before sending another checkpoint, let any "
+        "background command finish so the agent can become idle."
+    )
+    if rearmed:
+        body += " The broker asks again while your context level stays high."
+    _deliver_note(ctx, child, child.config["volatile.uuid"], body)
+
+
+def _deliver_note(ctx: ActionContext, child: Node, uuid: str, body: str) -> None:
     outbox.deliver(
         ctx.incus,
         ctx.root,
