@@ -7,6 +7,10 @@ import type {IconName} from './material-symbols/paths'
 
 const props = withDefaults(defineProps<{host: HostStatus; containers?: ContainerRow[]}>(), {containers: () => []})
 const topCpu = computed(() => props.containers.filter(row => row.state === 'Running').slice().sort((a, b) => (b.card?.cpu.percent ?? -1) - (a.card?.cpu.percent ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
+const topMemory = computed(() => props.containers.filter(row => row.state === 'Running' && row.card?.memory.used_bytes != null).slice().sort((a, b) => (b.card?.memory.used_bytes ?? -1) - (a.card?.memory.used_bytes ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
+const hasRankedPopover = computed(() => openSegment.value?.kind === 'load' || openSegment.value?.kind === 'mem' || openSegment.value?.kind === 'swap')
+const rankedRows = computed(() => openSegment.value?.kind === 'load' ? topCpu.value : topMemory.value)
+const rankedMetric = computed(() => openSegment.value?.kind === 'load' ? 'cpu' : 'memory')
 
 const ICONS: Record<HostSegment['kind'], IconName> = {mem: 'memory', swap: 'swap-horiz', load: 'speed', pool: 'layers', root: 'hard-drive'}
 const NAMES: Record<HostSegment['kind'], string> = {mem: 'Memory', swap: 'Swap', load: 'Load over CPU cores', pool: 'Pool', root: 'Disk'}
@@ -100,11 +104,11 @@ function onClick(seg: HostSegment) {
     else show(seg)
 }
 function onBlur(seg: HostSegment, event: FocusEvent) {
-    if (seg.kind === 'load' && wrap.value?.contains(event.relatedTarget as Node | null)) return
+    if (hasRankedPopover.value && wrap.value?.contains(event.relatedTarget as Node | null)) return
     if (openKey.value === key(seg)) hide()
 }
 function onMouseleave(seg: HostSegment, event: MouseEvent) {
-    if (seg.kind === 'load' && tooltip.value?.contains(event.relatedTarget as Node | null)) return
+    if ((seg.kind === 'load' || seg.kind === 'mem' || seg.kind === 'swap') && tooltip.value?.contains(event.relatedTarget as Node | null)) return
     if (openKey.value === key(seg) && document.activeElement !== segmentElement(key(seg))) hide()
 }
 // One tab stop for the row; arrows, Home and End move between segments.
@@ -124,6 +128,9 @@ function onEscape(event: KeyboardEvent) {
 // A tap elsewhere closes a tapped tooltip (touch moves no focus on a plain tap).
 function onDocumentPointerdown(event: PointerEvent) {
     if (openKey.value !== null && !wrap.value?.contains(event.target as Node)) hide()
+}
+function onPopoverMouseleave() {
+    if (!wrap.value?.contains(document.activeElement)) hide()
 }
 function onResize() { void place() }
 onMounted(() => {
@@ -151,9 +158,9 @@ onBeforeUnmount(() => {
                 <span class="host-short" aria-hidden="true">{{ seg.short }}</span>
             </li>
         </ul>
-        <div v-if="openSegment?.kind === 'load'" ref="tooltip" class="host-popover" :style="{left: `${left}px`}" @mouseleave="!wrap?.contains(document.activeElement) && hide()" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
-            <div class="host-summary">{{ tip(openSegment) }}</div>
-            <ContainerCard v-for="row in topCpu" :key="row.name" :row="row" density="row" metric="cpu" @navigate="hide" />
+        <div v-if="hasRankedPopover" ref="tooltip" class="host-popover" :style="{left: `${left}px`}" @mouseleave="onPopoverMouseleave" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
+            <div class="host-summary">{{ tip(openSegment!) }}</div>
+            <ContainerCard v-for="row in rankedRows" :key="row.name" :row="row" density="row" :metric="rankedMetric" @navigate="hide" />
         </div>
         <div v-else-if="openSegment" ref="tooltip" class="host-tooltip" role="tooltip" aria-hidden="true" :style="{left: `${left}px`}">{{ tip(openSegment) }}</div>
     </div>
