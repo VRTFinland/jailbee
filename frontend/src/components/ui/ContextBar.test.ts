@@ -160,15 +160,22 @@ describe('ContextBar subagent popover', () => {
             await nextTick()
             expect(document.querySelector('.subagent-row')?.textContent).toContain('Finished task')
             ;(document.querySelector('.subagent-row') as HTMLElement).click()
-            await nextTick()
-            expect(document.querySelector('.subagent-row')).toBeNull()
+            await vi.waitFor(() => expect(document.querySelector('.subagent-row')).toBeNull())
         } finally { wrapper.unmount() }
     })
-    it('opens the running subagent list from the activity button', async () => {
-        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, agentState: 'busy', subagents: [{agent_id: 'a', agent_type: 'Explore', description: 'Find files', started_at: '2026-12-11T12:00:00Z', status: 'running'}]}})
+    it('resets the popover when a live update clears the list', async () => {
+        const subagents = [{agent_id: 'a', agent_type: 'Explore', description: 'Find files', started_at: '2026-12-11T12:00:00Z', status: 'running' as const}]
+        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, agentState: 'busy', subagents}})
         try {
             await wrapper.get('button[aria-label*="working"]').trigger('click')
-            await nextTick()
+            expect(document.body.textContent).toContain('Find files')
+            await wrapper.setProps({subagents: []})
+            expect(document.querySelector('[role="menu"]')).toBeNull()
+            await wrapper.setProps({subagents})
+            const trigger = wrapper.get('button[aria-label*="working"]')
+            expect(trigger.attributes('aria-expanded')).toBe('false')
+            expect(document.querySelector('[role="menu"]')).toBeNull()
+            await trigger.trigger('click')
             expect(document.body.textContent).toContain('Find files')
         } finally { wrapper.unmount() }
     })

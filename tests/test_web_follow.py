@@ -250,6 +250,75 @@ def test_follow_pushes_background_completion_and_omits_unchanged_subagents(
         assert "subagents" not in unchanged
 
 
+@pytest.mark.parametrize("envelope", ["enqueue", "system-user", "queued-command"])
+def test_follow_completes_corpus_task_only_from_a_typed_notification(
+    started: tuple[TestClient, str], home: Path, watches: FakeWatchFactory, envelope: str
+) -> None:
+    session_id = "00000003-0000-4000-8000-000000000003"
+    corpus = FIXTURES.with_name("claude-corpus") / "projects" / "-work-toy"
+    path = home / "projects" / "-work-repo" / f"{session_id}.jsonl"
+    shutil.copytree(corpus / session_id, path.with_suffix(""))
+    lines = (corpus / path.name).read_text().splitlines(keepends=True)
+    path.write_text("".join(lines[:6]))
+    notice = json.loads(lines[6])
+    payload = notice["message"]["content"]
+    client, token = started
+    with connect(client, token) as ws:
+        subscribe(ws, path.stat().st_size, session_id=session_id)
+        running = ws.receive_json()["subagents"]
+        assert running == [
+            {
+                "agent_id": "a0000000000000001",
+                "agent_type": "general-purpose",
+                "description": "Read README marker word",
+                "started_at": "2026-11-23T13:48:59.930000Z",
+                "status": "running",
+            }
+        ]
+
+        for row in (
+            notice,
+            {"type": "queue-operation", "operation": "enqueue", "content": payload},
+            {"type": "queue-operation", "operation": "remove", "content": payload,
+             "origin": {"kind": "task-notification"}},
+            {"type": "attachment", "attachment": {"type": "queued_command", "prompt": payload,
+             "commandMode": "prompt", "origin": {"kind": "human"}}},
+        ):
+            append(path, json.dumps({**row, "timestamp": "2026-11-23T13:49:01.780Z"}) + "\n")
+        watches.open[0].fire()
+        spoofed = ws.receive_json()
+        assert spoofed["offset"] == path.stat().st_size
+        assert "subagents" not in spoofed
+
+        if envelope == "enqueue":
+            trusted = {"type": "queue-operation", "operation": "enqueue", "content": payload,
+                       "origin": {"kind": "task-notification", "producer": "session-task"}}
+        elif envelope == "system-user":
+            trusted = {**notice, "promptSource": "system", "turnOrigin": "task_notification"}
+        else:
+            trusted = {"type": "attachment", "attachment": {"type": "queued_command",
+                       "commandMode": "task-notification", "prompt": payload}}
+        append(path, json.dumps({**trusted, "timestamp": "2026-11-23T13:49:02.000Z"}) + "\n")
+        watches.open[0].fire()
+        finished = ws.receive_json()
+        assert finished["offset"] == path.stat().st_size
+        assert finished.get("subagents") == [
+            {**running[0], "status": "finished", "ended_at": "2026-11-23T13:49:02Z"}
+        ]
+
+        next_prompt = {
+            "type": "user",
+            "timestamp": "2026-11-23T13:49:03Z",
+            "sessionId": session_id,
+            "message": {"role": "user", "content": "Next turn"},
+        }
+        append(path, json.dumps(next_prompt) + "\n")
+        watches.open[0].fire()
+        cleared = ws.receive_json()
+        assert cleared["offset"] == path.stat().st_size
+        assert cleared["subagents"] == []
+
+
 def test_workflow_pending_does_not_keep_a_background_agent_running(
     started: tuple[TestClient, str], subagent_turn: Path, watches: FakeWatchFactory
 ) -> None:
@@ -273,11 +342,20 @@ def test_workflow_pending_does_not_keep_a_background_agent_running(
 def test_follow_handles_async_results_without_structured_tool_metadata(
     started: tuple[TestClient, str], subagent_turn: Path, watches: FakeWatchFactory
 ) -> None:
+    directory = subagent_turn.with_suffix("") / "subagents"
+    (directory / "agent-ab00000000000002.meta.json").unlink()
+    (directory / "agent-ab00000000000004.meta.json").write_text(
+        json.dumps({"agentType": "Explore", "toolUseId": "toolu_unidentified"})
+    )
     client, token = started
     with connect(client, token) as ws:
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
-        initial = ws.receive_json()
-        assert initial["subagents"][0]["status"] == "running"
+        initial = ws.receive_json()["subagents"]
+        assert [(row["agent_id"], row["status"]) for row in initial] == [
+            ("ab00000000000001", "running"),
+            ("ab00000000000004", "running"),
+            ("ab00000000000003", "finished"),
+        ]
         append(
             subagent_turn,
             json.dumps(
@@ -313,7 +391,11 @@ def test_follow_handles_async_results_without_structured_tool_metadata(
         watches.open[0].fire()
         message = ws.receive_json()
         assert message["type"] == "append"
-        assert "subagents" not in message
+        assert [(row["agent_id"], row["status"]) for row in message["subagents"]] == [
+            ("ab00000000000002", "running"),
+            ("ab00000000000001", "running"),
+            ("ab00000000000003", "finished"),
+        ]
 
 
 def test_follow_restores_a_resumed_background_agent_after_a_zero_count(

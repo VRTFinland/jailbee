@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
-from jailbee.agent_status import AgentSummary
+from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.state_service.protocol import ActionEntry
 from tests.web_fakes import container, repo_group, snapshot_of
@@ -212,32 +212,79 @@ def test_container_lists_its_sessions_and_the_repository_view_none(session_page:
     assert_no_horizontal_scroll(page)
 
 
+@pytest.mark.browser_context_args(has_touch=True)
 def test_activity_popover_follows_running_subagent(
     session_page: Page, server: E2EServer, agent_home: Path
 ) -> None:
+    page = session_page
+    phone = page.viewport_size == {"width": 390, "height": 844}
+    if phone:
+        page.set_viewport_size({"width": 320, "height": 700})
+    live = AgentSummary(
+        "claude", "waiting", None, None, 1,
+        session_ids=(SESSION_ID,), sessions=(SessionMark("waiting", session_id=SESSION_ID),),
+    )
+    server.push(snapshot_of(repo_group("work", container("work-main", "work", agent_status=(live,)))))
     path = session_path(agent_home)
+    long_word = "x" * 180
     with path.open("a") as stream:
-        stream.write((agent_home / "follow-subagents" / "current-turn.jsonl").read_text())
+        turn = (agent_home / "follow-subagents" / "current-turn.jsonl").read_text()
+        stream.write(turn.replace("Review the fixtures", f"Review the fixtures {long_word}"))
     directory = path.with_suffix("") / "subagents"
     (directory / f"agent-{SUBAGENT_ID}.meta.json").write_text(
         json.dumps({"agentType": "Explore", "toolUseId": "toolu_reviewer", "isBuiltIn": True})
     )
-    open_container_view(session_page)
-    open_session(session_page)
-    button = session_page.get_by_role("button", name=re.compile("running subagent"))
+    finished = directory / "agent-ab00000000000003"
+    finished.with_suffix(".jsonl").touch()
+    finished.with_suffix(".meta.json").write_text(json.dumps({"toolUseId": "toolu_finished"}))
+    open_container_view(page)
+    open_session(page)
+    button = page.get_by_role("button", name=re.compile("waiting for you.*running subagent"))
     expect(button).to_be_visible()
+    menu = page.get_by_role("menu", name="Subagents")
+    row = menu.get_by_role("menuitem", name=re.compile("Review the fixtures"))
+    done = menu.get_by_role("menuitem", name=re.compile("Check old tests"))
     button_box = button.bounding_box()
     assert button_box is not None
-    button.click()
-    link = session_page.get_by_role("link", name=re.compile("Review the fixtures"))
-    expect(link).to_be_visible()
-    link_box = link.bounding_box()
-    assert link_box is not None and link_box["y"] < button_box["y"]
-    assert_no_horizontal_scroll(session_page)
-    link.click()
-    expect(session_page.get_by_text("Review it.", exact=True)).to_be_visible()
+    if phone:
+        button.tap()
+    else:
+        button.focus()
+        button.press("Enter")
+    expect(menu).to_be_visible()
+    if not phone:
+        expect(row).to_be_focused()
+        page.keyboard.press("ArrowDown")
+        expect(done).to_be_focused()
+        page.keyboard.press("Home")
+        expect(row).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(menu).to_have_count(0)
+        expect(button).to_be_focused()
+        expect(button).to_have_css("outline-width", "2px")
+        page.keyboard.press("Space")
+        expect(row).to_be_focused()
+
+    menu_box = menu.bounding_box()
+    assert menu_box is not None and menu_box["y"] + menu_box["height"] <= button_box["y"]
+    assert menu_box["x"] >= 0 and menu_box["x"] + menu_box["width"] <= page.evaluate("innerWidth")
+    description = menu.get_by_text(long_word, exact=False)
+    assert description.evaluate("node => node.scrollWidth <= node.clientWidth")
+    assert_no_horizontal_scroll(page)
+    outside = page.touchscreen.tap if phone else page.mouse.click
+    outside(10, 10)
+    expect(menu).to_have_count(0)
+
+    if phone:
+        button.tap()
+        row.tap()
+    else:
+        button.press("Enter")
+        expect(row).to_be_focused()
+        page.keyboard.press("Enter")
+    expect(page.get_by_text("Review it.", exact=True)).to_be_visible()
     append_entry(server, directory / f"agent-{SUBAGENT_ID}.jsonl", "Popover live reply.")
-    expect(session_page.get_by_text("Popover live reply.", exact=True)).to_be_visible()
+    expect(page.get_by_text("Popover live reply.", exact=True)).to_be_visible()
 
 
 def test_markdown_code_folded_tools_and_subagent_transcript(

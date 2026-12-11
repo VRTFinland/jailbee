@@ -1748,6 +1748,14 @@ open it to see their type, task and elapsed time, followed by faded subagents
 finished this turn. Each row opens its live transcript. Escape or an outside
 click closes the list.
 
+This list is not the terminal's estimate of recently written subagent files.
+It requires an Agent/Task call linked to a readable child transcript and uses
+recorded launch, result and task-notification events. A recognized turn-end
+count of zero rules out earlier pending background agents but does not tell
+when they finished; a positive count cannot say *which* agents are pending.
+If a transcript omits notification provenance (for example, in a sanitized
+export), prompt text alone cannot mark an agent finished.
+
 ## Install as an app
 
 The dashboard serves a web app manifest, so a browser can install it

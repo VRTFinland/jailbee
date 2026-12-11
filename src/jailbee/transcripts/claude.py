@@ -978,14 +978,33 @@ _TASK_COMPLETION = re.compile(
 
 
 def _task_completion(record: dict[str, object]) -> str | None:
-    envelope = record.get("attachment") if record.get("type") == "attachment" else record
-    if not isinstance(envelope, dict) or _origin_kind(envelope) != "task-notification":
-        return None
-    if envelope is record:
+    # The payload is also valid prompt text. A bare user record or an untyped
+    # enqueue (also used for human prompts) cannot establish who produced it.
+    kind = record.get("type")
+    if kind == "user" and (
+        _origin_kind(record) == "task-notification"
+        or (
+            record.get("promptSource") == "system"
+            and record.get("turnOrigin") == "task_notification"
+        )
+    ):
         message = record.get("message")
         prompt = message.get("content") if isinstance(message, dict) else None
-    elif envelope.get("type") == "queued_command":
-        prompt = envelope.get("prompt")
+    elif kind == "attachment":
+        attachment = record.get("attachment")
+        if (
+            not isinstance(attachment, dict)
+            or attachment.get("type") != "queued_command"
+            or _origin_kind(attachment) != "task-notification"
+        ):
+            return None
+        prompt = attachment.get("prompt")
+    elif (
+        kind == "queue-operation"
+        and record.get("operation") == "enqueue"
+        and _origin_kind(record) == "task-notification"
+    ):
+        prompt = record.get("content")
     else:
         return None
     match = _TASK_COMPLETION.match(_result_text(prompt))
@@ -1009,14 +1028,16 @@ class _SubagentTurn:
             counts = turn_end_pending_counts(record)
             if counts is not None and not counts.get("pendingBackgroundAgentCount"):
                 self.last_zero_pending = _timestamp(record) or self.last_zero_pending
-        if kind not in ("assistant", "user", "attachment"):
-            return
-        if kind in ("user", "attachment") and (agent_id := _task_completion(record)):
+        if kind in ("user", "attachment", "queue-operation") and (
+            agent_id := _task_completion(record)
+        ):
             if (when := _timestamp(record)) is not None:
                 resumed = self.resumptions.get(agent_id)
                 previous = self.completions.get(agent_id)
                 if previous is None or (resumed is not None and previous < resumed <= when):
                     self.completions[agent_id] = when
+            return
+        if kind not in ("assistant", "user", "attachment"):
             return
         if kind == "assistant":
             message = record.get("message")
@@ -1092,6 +1113,8 @@ def _string(value: object) -> str:
 
 
 def _subagent_rows(turn: _SubagentTurn, directory: Path) -> tuple[SubagentActivity, ...]:
+    if not turn.calls:
+        return ()
     metadata = dict(_agent_metadata(directory))
     by_call: dict[object, list[str]] = {}
     for agent_id, meta in metadata.items():

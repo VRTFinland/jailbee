@@ -965,7 +965,14 @@ describe("Dashboard", () => {
         const chat = {available: false, code: "no_pane", message: "No pane"}
         const context = {context_tokens: 124000, context_window: 200000, context_level: "ok" as const}
         sockets[0].deliver({type: "append", v: PROTOCOL_VERSION, key, entries: [entry], offset: 200, chat, agent_state: "busy", context})
-        expect(onAppend).toHaveBeenCalledWith([entry], chat, "busy", context)
+        const subagents = [{agent_id: "a1", agent_type: "Explore", description: "Find files", started_at: "2026-12-11T12:00:00Z", status: "running" as const}]
+        sockets[0].deliver({type: "append", v: PROTOCOL_VERSION, key, entries: [], offset: 200, subagents})
+        sockets[0].deliver({type: "append", v: PROTOCOL_VERSION, key, entries: [], offset: 200, subagents: []})
+        expect(onAppend.mock.calls).toEqual([
+            [[entry], chat, "busy", context, undefined],
+            [[], undefined, undefined, undefined, subagents],
+            [[], undefined, undefined, undefined, []],
+        ])
     })
 
     it("resubscribes from the latest offset after a reconnect", () => {
