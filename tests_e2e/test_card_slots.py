@@ -97,9 +97,15 @@ def test_slots_share_columns_across_cards(
 def test_card_part_hover_shows_action_and_dims_body(server: E2EServer, logged_in: Page) -> None:
     from datetime import UTC, datetime, timedelta
 
-    mounted = container("work-mounted", "work", network="loose", configured_mounts=("docs",),
-                        optional_mounts=("docs",), mount_until={"docs": datetime.now(UTC) + timedelta(minutes=42)},
-                        egress_extra=("pypi.org",))
+    mounted = container(
+        "work-mounted",
+        "work",
+        network="loose",
+        configured_mounts=("docs",),
+        optional_mounts=("docs",),
+        mount_until={"docs": datetime.now(UTC) + timedelta(minutes=42)},
+        egress_extra=("pypi.org",),
+    )
     server.push(snapshot_of(repo_group("work", mounted)))
     logged_in.goto(server.url)
     show_container_cards(logged_in)
