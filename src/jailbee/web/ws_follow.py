@@ -201,7 +201,9 @@ class ConnectionFollows:
                             ended_at=row.ended_at,
                         )
                         for row in subagents
-                    ] if subagents is not None else None,
+                    ]
+                    if subagents is not None
+                    else None,
                 )
             )
 

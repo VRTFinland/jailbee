@@ -1118,8 +1118,10 @@ def _subagent_rows(turn: _SubagentTurn, directory: Path) -> tuple[SubagentActivi
             if ended is None:
                 continue
         if (
-            (call.background or resumed is not None) and ended is None
-            and turn.last_zero_pending is not None and started <= turn.last_zero_pending
+            (call.background or resumed is not None)
+            and ended is None
+            and turn.last_zero_pending is not None
+            and started <= turn.last_zero_pending
         ):
             continue  # zero proves it is no longer pending, not when or how it ended
         if ended is not None and turn.latest_user is not None and ended <= turn.latest_user:
@@ -1174,8 +1176,10 @@ class ClaudeSource:
                     previous, previous_end, state = cached
                     if (info.st_dev, info.st_ino) == (previous.st_dev, previous.st_ino) and (
                         info.st_size > previous.st_size
-                        or (info.st_size == previous.st_size
-                            and info.st_mtime_ns == previous.st_mtime_ns)
+                        or (
+                            info.st_size == previous.st_size
+                            and info.st_mtime_ns == previous.st_mtime_ns
+                        )
                     ):
                         offset, turn = previous_end, state
                 for end, line in _lines(fd, offset, info.st_size, complete_only=True):

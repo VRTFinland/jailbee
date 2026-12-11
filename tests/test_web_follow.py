@@ -343,29 +343,47 @@ def test_follow_restores_a_resumed_background_agent_after_a_zero_count(
             {
                 "type": "assistant",
                 "timestamp": "2026-11-01T10:06:10Z",
-                "message": {"role": "assistant", "content": [
-                    {"type": "tool_use", "id": "toolu_resume", "name": "SendMessage",
-                     "input": {"to": "ab00000000000001", "message": "Continue work"}}
-                ]},
+                "message": {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": "toolu_resume",
+                            "name": "SendMessage",
+                            "input": {"to": "ab00000000000001", "message": "Continue work"},
+                        }
+                    ],
+                },
             },
             {
                 "type": "user",
                 "timestamp": "2026-11-01T10:06:11Z",
                 "toolUseResult": {"success": True, "resumedAgentId": "ab00000000000001"},
-                "message": {"role": "user", "content": [
-                    {"type": "tool_result", "tool_use_id": "toolu_resume", "content": "Resumed."}
-                ]},
+                "message": {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "toolu_resume",
+                            "content": "Resumed.",
+                        }
+                    ],
+                },
             },
             {
-                "type": "system", "subtype": "turn_duration", "version": "2.1.346",
-                "timestamp": "2026-11-01T10:06:12Z", "pendingBackgroundAgentCount": 1,
+                "type": "system",
+                "subtype": "turn_duration",
+                "version": "2.1.346",
+                "timestamp": "2026-11-01T10:06:12Z",
+                "pendingBackgroundAgentCount": 1,
             },
         )
         append(subagent_turn, "".join(json.dumps(row) + "\n" for row in rows))
         watches.open[0].fire()
         resumed = ws.receive_json()
         assert resumed["subagents"] == [
-            initial["subagents"][0], {**original, "started_at": "2026-11-01T10:06:11Z"}
+            initial["subagents"][0],
+            {**original, "started_at": "2026-11-01T10:06:11Z"},
         ]
 
 

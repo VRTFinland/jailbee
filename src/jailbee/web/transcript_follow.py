@@ -125,7 +125,9 @@ class Follower:
                     refreshed = source.subagent_activity(self.path)
                     after = self.path.stat()
                     if (before.st_ino, before.st_size, before.st_mtime_ns) == (
-                        after.st_ino, after.st_size, after.st_mtime_ns
+                        after.st_ino,
+                        after.st_size,
+                        after.st_mtime_ns,
                     ):
                         return [], self.offset, refreshed
             except OSError:
