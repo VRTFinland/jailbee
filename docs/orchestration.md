@@ -569,7 +569,8 @@ refuses the same names.
 Brace groups of those commands are allowed, and so is Claude Code's
 `LD_LIBRARY_PATH` sanitizer group (`{ 'eval' '<sanitizer>' 2>/dev/null || :; }`,
 Claude Code 2.1.345 and later), but only as its exact text. A refusal names the
-first busy process (`busy: non-waiter process \`COMM\` (pid N)`); `process
+first busy process or an unrecognised shell wrapper (`busy: non-waiter process
+\`COMM\` (pid N)`, `busy: unrecognised shell wrapper \`COMM\` (pid N)`); `process
 state unknown` is left for a process tree that changed while it was probed.
 Nonbuiltin calls, other sources,
 `eval`/`exec`/`trap`, subshells, substitutions, pipes and backgrounding refuse.

@@ -1195,6 +1195,25 @@ def test_self_checkpoint_fresh_replays_runner_in_same_pane(
     assert len(watch.alerts()) == 1
 
 
+def test_self_checkpoint_fresh_timeout_reports_reason_without_child_advice(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=True)
+    _checkpoint_policy(rig, action="off", self_action="fresh", timeout="45s")
+    rig.incus.config_get.side_effect = rig.incus.config_get_checked.side_effect
+    watch.checkpoint("Continue.")
+    watch.sample()
+    watch.events()
+    watch.mono += 45
+    watch.sample()
+    (failed,) = [e for e in watch.events() if e["kind"] == "checkpoint-failed"]
+    assert "timed out" in str(failed["detail"])
+    assert "waiting for the orchestrator to become idle (" in str(failed["detail"])
+    notice = watch.alerts()[-1]
+    assert notice["kind"] == "note" and "not applied" in str(notice["body"])
+    assert "/exit" not in str(notice["body"])
+
+
 def test_self_checkpoint_refuses_when_live_ownership_changes(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1995,8 +2014,9 @@ def test_fresh_checkpoint_timeout_reports_reason_tells_child_and_rearms(
     monkeypatch.setattr(
         actions,
         "checkpoint_restart",
-        lambda ctx, manifest, session_id: attempts.append(manifest)
-        or actions.CheckpointWaiting(detail=reason),
+        lambda ctx, manifest, session_id: (
+            attempts.append(manifest) or actions.CheckpointWaiting(detail=reason)
+        ),
     )
     watch.follow()
     watch.observe(180_000)
@@ -2018,6 +2038,8 @@ def test_fresh_checkpoint_timeout_reports_reason_tells_child_and_rearms(
     assert notice["kind"] == "note"
     text = str(notice["body"])
     assert "not applied" in text and "this session" in text and reason in text
+    assert "wait for accepted done" not in text
+    assert "exit with `/exit`" in text
 
     # Context is still high: the cycle is re-armed and asks again.
     watch.observe(180_000)

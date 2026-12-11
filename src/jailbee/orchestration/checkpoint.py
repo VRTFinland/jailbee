@@ -498,7 +498,9 @@ def _fresh_self(
         return agent_watch.restart_idle_evidence(ctx.cfg, node.full, status, now=ctx.now)
 
     evidence = idle()
-    if isinstance(evidence, str) or evidence.session.waiting_for:
+    if isinstance(evidence, str):
+        return "fresh", "waiting", f"waiting for the orchestrator to become idle ({evidence})"
+    if evidence.session.waiting_for:
         return "fresh", "waiting", "waiting for the orchestrator to become idle"
     if evidence.session.agent != "claude":
         return "none", "degraded", f"{evidence.session.agent} cannot restart; using none"
@@ -560,7 +562,7 @@ def _advance_action(
             if pending.waiting:
                 detail += f": {pending.waiting}"
             owner.notify(run, "checkpoint-failed", child.short, action="fresh", detail=detail)
-            _not_applied(ctx, child, detail, rearmed=True)
+            _not_applied(ctx, child, detail, rearmed=True, self_target=self_target)
             return False
         result = _fresh(
             ctx,
@@ -613,7 +615,7 @@ def _advance_action(
     else:
         owner.notify(run, "checkpoint-failed", name, action="compact", detail=outcome.message)
         if pending.submitted is None and clock() >= pending.deadline:
-            _not_applied(ctx, child, outcome.message, rearmed=False)
+            _not_applied(ctx, child, outcome.message, rearmed=False, self_target=self_target)
     return False
 
 
@@ -786,7 +788,9 @@ def _alert(ctx: ActionContext, child: Node, uuid: str, reading: ContextUsage, ac
     _deliver_note(ctx, child, uuid, body)
 
 
-def _not_applied(ctx: ActionContext, child: Node, detail: str, *, rearmed: bool) -> None:
+def _not_applied(
+    ctx: ActionContext, child: Node, detail: str, *, rearmed: bool, self_target: bool = False
+) -> None:
     """Tell an agent that already sent its checkpoint that no action is coming."""
     body = (
         f"Your checkpoint was not applied ({detail}). No restart or compaction is coming: "
@@ -795,6 +799,11 @@ def _not_applied(ctx: ActionContext, child: Node, detail: str, *, rearmed: bool)
     )
     if rearmed:
         body += " The broker asks again while your context level stays high."
+    if not self_target:
+        body += (
+            " If you would rather be restarted now, commit, then exit with `/exit`; "
+            "your orchestrator can restart you."
+        )
     _deliver_note(ctx, child, child.config["volatile.uuid"], body)
 
 

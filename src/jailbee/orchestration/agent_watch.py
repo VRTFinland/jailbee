@@ -195,7 +195,9 @@ def restart_idle_evidence(
     if status is None or not status.alive:
         return "unknown agent state"
     if not status.process_snapshot:
-        return f"busy: {status.process_blocker}" if status.process_blocker else "process state unknown"
+        return (
+            f"busy: {status.process_blocker}" if status.process_blocker else "process state unknown"
+        )
     try:
         matched = _matched_session(cfg, name, status)
         if matched is None:
@@ -393,7 +395,8 @@ def background(pid, start):
                 return False, False, *busy(procs, child)
             raw = pathlib.Path('/proc', str(child), 'cmdline').read_bytes()
             if not waiter_shell(raw.rstrip(b'\0').decode('utf-8').split('\0'), home()):
-                return False, False, *busy(procs, min(descendants))
+                return False, False, None, (
+                    f"unrecognised shell wrapper `{procs[child][2]}` (pid {child})")
             commands[child] = raw
             leaves.extend(descendants)
         else:

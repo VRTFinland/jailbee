@@ -86,7 +86,8 @@ accepted checkpoint (a task notification, an inbox message), the action has
 not happened yet. A broker note saying the checkpoint was not applied means
 none is coming: continue the work in this session. While context stays high
 the broker asks again; send a new checkpoint once your background work is
-done.
+done. To be restarted right away instead, commit and exit with `/exit`; your
+orchestrator can restart you.
 
 ## Runner switch
 

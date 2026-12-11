@@ -457,7 +457,9 @@ restarts the idle agent in its own pane with the current runner and checkpoint
 text, without resuming. An unsupported self-session restart degrades to `none`
 with an explicit reason. Ambiguous sessions are left untouched. `none` alerts
 without acting; `off` disables your own alert. The live `restart` grant, idle
-checks, and checkpoint timeout still apply.
+checks, and checkpoint timeout still apply. If your own checkpoint action times
+out, the broker sends you a note that the checkpoint was not applied; continue
+in this session.
 
 ## Refreshing a child's services
 
@@ -862,8 +864,8 @@ since shell keyword/POSIX modes can turn them into environment assignments.
 (or combinations), never assignments or function/nameref flags. Even bare names
 refuse for `PATH`, `LD_*`, `PYTHON*`, `BASH_ENV`, `ENV`, `IFS`, `CDPATH`,
 `SHELLOPTS`, `BASHOPTS`, `PS4` and `PROMPT_COMMAND`, also for `unset`;
-`readonly`/`local` refuse. A refusal names the busy process (`busy: non-waiter
-process \`COMM\` (pid N)`); `process state unknown` means the process tree
+`readonly`/`local` refuse. A refusal names the busy process or an unrecognised shell wrapper (`busy: non-waiter
+process \`COMM\` (pid N)`, `busy: unrecognised shell wrapper \`COMM\` (pid N)`); `process state unknown` means the process tree
 changed while it was probed.
 Exactly one top-level plain waiter or quoted waiter
 `eval` is required, with only `/dev/null` redirections or stderr merged into

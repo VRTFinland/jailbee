@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -530,7 +531,7 @@ CLAUDE_CASES = {
     "claude-eval-input": ("eval '" + CLAUDE_WAITER + "' < /dev/null", True),
     "claude-input-other": ("eval '" + CLAUDE_WAITER + "' < /tmp/input", False),
     "claude-revalidated": (CLAUDE_SCRIPT, None),
-    **{label: (script, expected) for label, (script, expected) in SANITIZED_CASES.items()},
+    **SANITIZED_CASES,
 }
 
 
@@ -1036,18 +1037,21 @@ def test_idle_signal_can_require_no_background_work_while_waiting(
     assert (result is not None) is expected
 
 
-def _real_agent(tmp_path: Path, child_code: str):
-    """A real process standing in for the agent, with `child_code` run as its child."""
+def _real_agent(tmp_path: Path, child_code: str, child_argv: list[str] | None = None):
+    """A real process standing in for the agent; `child_argv` or `child_code` is its child."""
     import subprocess
     import sys
 
+    launch = (
+        f"child = subprocess.Popen({child_argv!r})\n"
+        if child_argv
+        else f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
+    )
     agent = subprocess.Popen(
         [
             sys.executable,
             "-c",
-            "import subprocess, sys, time\n"
-            f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
-            "print(child.pid, flush=True)\n"
+            "import subprocess, sys, time\n" + launch + "print(child.pid, flush=True)\n"
             "time.sleep(600)\n",
         ],
         stdout=subprocess.PIPE,
@@ -1065,11 +1069,13 @@ def _real_agent(tmp_path: Path, child_code: str):
     return agent, child, runtime
 
 
-def _run_real_probe(runtime: Path, tmp_path: Path):
+def _run_real_probe(
+    runtime: Path, tmp_path: Path, live_session: tuple[str, int, str] | None = None
+):
     import subprocess
     import sys
 
-    from jailbee.orchestration.agent_watch import _PROBE, probe
+    from jailbee.orchestration.agent_watch import _PROBE, _probe, probe
 
     incus = MagicMock()
 
@@ -1080,6 +1086,9 @@ def _run_real_probe(runtime: Path, tmp_path: Path):
         ).stdout
 
     incus.exec.side_effect = execute
+    if live_session is not None:
+        agent, pid, start = live_session
+        return _probe(incus, "kid", ["--live-session", agent, str(pid), start], uid=1000)
     return probe(incus, "kid", uid=1000, background=True)
 
 
@@ -1108,6 +1117,44 @@ def test_probe_names_the_busy_process_instead_of_unknown(tmp_path, child_code):
     evidence = restart_idle_evidence(MagicMock(), "kid", status, now=NOW)
     assert isinstance(evidence, str) and evidence.startswith("busy: non-waiter process `")
     assert "process state unknown" not in evidence
+
+
+def test_probe_names_an_unrecognised_shell_wrapper(tmp_path):
+    """A shell with a descendant that is not a waiter wrapper is named, not its child."""
+    from jailbee.orchestration.agent_watch import restart_idle_evidence
+
+    agent, shell, runtime = _real_agent(tmp_path, "", child_argv=["bash", "-c", "sleep 600; true"])
+    try:
+        deadline = time.monotonic() + 10
+        while not Path(f"/proc/{shell}/task/{shell}/children").read_text().strip():
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        status = _run_real_probe(runtime, tmp_path)
+    finally:
+        os.killpg(agent.pid, signal.SIGKILL)
+        agent.wait()
+    assert status is not None and status.alive and status.process_snapshot is None
+    assert status.process_blocker == f"unrecognised shell wrapper `bash` (pid {shell})"
+    evidence = restart_idle_evidence(MagicMock(), "kid", status, now=NOW)
+    assert evidence == f"busy: unrecognised shell wrapper `bash` (pid {shell})"
+
+
+def test_live_session_probe_reports_a_blocker_on_a_busy_tree(tmp_path):
+    from jailbee.orchestration.agent_watch import restart_idle_evidence
+
+    agent, child, runtime = _real_agent(tmp_path, "import time; time.sleep(600)")
+    try:
+        start = Path(f"/proc/{agent.pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+        status = _run_real_probe(runtime, tmp_path, live_session=("claude", agent.pid, start))
+    finally:
+        os.killpg(agent.pid, signal.SIGKILL)
+        agent.wait()
+    assert status is not None and status.alive
+    assert status.process_snapshot is None
+    assert status.process_blocker is not None
+    assert status.process_blocker.endswith(f"(pid {child})")
+    evidence = restart_idle_evidence(MagicMock(), "kid", status, now=NOW)
+    assert isinstance(evidence, str) and evidence.startswith("busy: non-waiter process `")
 
 
 def test_restart_reports_unknown_only_without_a_blocker():
