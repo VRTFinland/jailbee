@@ -422,7 +422,7 @@ while busy only until the configured bound. `checkpoint-failed` reports a
 timed-out compact or fresh restart with the last reason the agent was not
 idle; the broker then tells the child that no action is coming so it continues
 in its session. After the first timed-out fresh restart of a request, the note reopens the
-reply window once and you get a new `checkpoint-requested`; a second timeout or
+reply window once, only while context stays high, and you get a new `checkpoint-requested`; a second timeout or
 an expired window leaves the cycle disarmed until context drops. `checkpoint-fallback` reports the effective action. An
 unsupported self-session restart degrades to `none` with an explicit reason.
 A policy change cancels pending work and emits a cancellation event. Ambiguous

@@ -811,12 +811,13 @@ until the configured bound. If a `fresh` restart or a not yet submitted
 compact command times out waiting for idle (a child's background command still
 running, for example), `checkpoint-failed` carries the last reason, and the broker tells the child, with the bare reason, that its checkpoint was not
 applied so it continues in the same session. After the first timed-out `fresh`
-restart of a request, that note also reopens the reply window: the child may
+restart of a request, while context stays high, that note also reopens the reply window: the child may
 send one new checkpoint once its background work is done (the note names the
 time it is accepted until), the broker sends no new high-context request, and
 the orchestrator gets a new `checkpoint-requested`. If that window expires, or
 the second restart also times out, the cycle stays disarmed until context drops
-and rises again, so each high crossing wakes the child at most three times
+and rises again. If context already dropped (an automatic compaction, for
+example), the note is final and the drop re-arms the cycle as usual, so each high crossing wakes the child at most three times
 (request, reopened window, final note). A solicited checkpoint received after expiry emits
 `checkpoint-late` and triggers no automatic action. The follower reports
 timeouts, fallback and compaction that leaves context high; in the latter case

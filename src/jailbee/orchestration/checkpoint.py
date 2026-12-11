@@ -68,6 +68,9 @@ class _Owner:
                 del self.events[key]
 
     def notify(self, run: ChildRun, kind: str, child: str, **fields: object) -> None:
+        # A newer event replaces an unread one of its kind and moves to the end, so it
+        # is read after any event notified in between (e.g. a reopen after its failure).
+        self.events.pop((run, kind), None)
         self.events[run, kind] = {"kind": kind, "child": child, **fields}
 
 
@@ -349,18 +352,22 @@ def _observe_run(
         if cycle.pending is not None:
             # Ignore crossings during an in-flight action, including stale samples.
             return _advance_action(
-                ctx, node, owner, run, cycle, clock, wall, reading, self_target=self_target
+                ctx,
+                node,
+                owner,
+                run,
+                cycle,
+                clock,
+                wall,
+                reading,
+                sampled_at,
+                self_target=self_target,
             )
         if cycle.deadline is not None and mono >= cycle.deadline:
             cycle.deadline = None
             cycle.overdue = True
             owner.notify(run, "checkpoint-overdue", node.short, action=cycle.action)
-        if (
-            reading["level"] in ("ok", "warn")
-            and sampled_at is not None
-            and sampled_at > cycle.rearm_after
-        ):
-            cycle.armed = True
+        _rearm_on_drop(cycle, reading, sampled_at)
     if reading["level"] != "high" or (cycle is not None and not cycle.armed):
         return False
     uuid = node.config["volatile.uuid"]
@@ -390,6 +397,16 @@ def _observe_run(
         owner.cycles[run] = _Cycle(mono + timeout, action, session_id=session_id)
     owner.notify(run, "checkpoint-requested", node.short, action=action, context=reading)
     return False
+
+
+def _rearm_on_drop(cycle: _Cycle, reading: ContextUsage, sampled_at: float | None) -> None:
+    """A fresh sample below high lets the next high crossing request a checkpoint."""
+    if (
+        reading["level"] in ("ok", "warn")
+        and sampled_at is not None
+        and sampled_at > cycle.rearm_after
+    ):
+        cycle.armed = True
 
 
 _DEGRADED = "restart is not in the current grant"
@@ -564,6 +581,7 @@ def _advance_action(
     clock: Callable[[], float],
     wall: Callable[[], float],
     reading: ContextUsage,
+    sampled_at: float | None,
     *,
     self_target: bool = False,
 ) -> bool:
@@ -579,9 +597,11 @@ def _advance_action(
             if pending.waiting_reason or pending.waiting:
                 reason += f" ({pending.waiting_reason or pending.waiting})"
             owner.notify(run, "checkpoint-failed", child.short, action="fresh", detail=detail)
-            if cycle.reopened:
+            if cycle.reopened or reading["level"] != "high":
                 # Bound: one reopened window per request, then the cycle stays disarmed.
+                # A drop since the request needs no new checkpoint: it re-arms as usual.
                 _not_applied(ctx, child, reason, until=None, self_target=self_target)
+                _rearm_on_drop(cycle, reading, sampled_at)
                 return False
             # No new high-context request: the agent already checkpointed and is told when
             # to send another. Leave the cycle disarmed so it cannot loop on busy work.
@@ -632,7 +652,7 @@ def _advance_action(
         cycle.action = "fresh"
         cycle.pending = pending
         return _advance_action(
-            ctx, child, owner, run, cycle, clock, wall, reading, self_target=self_target
+            ctx, child, owner, run, cycle, clock, wall, reading, sampled_at, self_target=self_target
         )
     if outcome.code == "degraded":
         owner.notify(

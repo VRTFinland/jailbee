@@ -1214,6 +1214,41 @@ def test_self_checkpoint_fresh_timeout_reports_reason_without_child_advice(
     assert "/exit" not in str(notice["body"])
 
 
+def test_self_checkpoint_fresh_timeout_reopens_the_window_once(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#257: the orchestrator's own busy restart gets one reopened window, then a final note."""
+    watch = CompactWatch(rig, monkeypatch, self_target=True)
+    _checkpoint_policy(rig, action="off", self_action="fresh", timeout="45s")
+    rig.incus.config_get.side_effect = rig.incus.config_get_checked.side_effect
+    watch.checkpoint("Continue.")
+    watch.sample()
+    watch.events()
+    watch.mono += 45
+    watch.sample()
+    events = {e["kind"]: e for e in watch.events()}
+    assert events["checkpoint-requested"]["action"] == "fresh"
+    assert len(watch.alerts()) == 2
+    reopened = str(watch.alerts()[-1]["body"])
+    assert "not applied" in reopened and "accepted until" in reopened
+    assert "/exit" not in reopened
+
+    assert watch.send_checkpoint("compact-2", "Continue again.")["state"] == "done"
+    watch.events()
+    watch.mono += 45
+    watch.sample()
+    # The orchestrator follows itself, so its own notes also arrive as messages.
+    assert [e["kind"] for e in watch.events() if e["kind"] != "message"] == ["checkpoint-failed"]
+    assert len(watch.alerts()) == 3
+    final = str(watch.alerts()[-1]["body"])
+    assert "accepted until" not in final and "/exit" not in final
+    assert "no new checkpoint request comes until your context level drops" in final
+    watch.mono += 45
+    watch.sample()
+    assert not any(e["kind"] != "message" for e in watch.events())
+    assert len(watch.alerts()) == 3
+
+
 def test_self_checkpoint_refuses_when_live_ownership_changes(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -2131,3 +2166,40 @@ def test_fresh_checkpoint_never_idle_sends_a_bounded_number_of_messages(
     watch.mono += 1
     watch.observe(180_000)
     assert len(watch.alerts()) == 4
+
+
+def test_fresh_checkpoint_timeout_after_a_context_drop_does_not_reopen(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Context dropped (e.g. auto-compaction) while waiting: final note, normal re-arm."""
+    watch, attempts = _fresh_busy_watch(rig, monkeypatch)
+    watch.observe(180_000)
+    assert watch.send_checkpoint("cp-1", "Resume.")["state"] == "done"
+    watch.events()
+    watch.mono += 45
+    watch.observe(10_000)
+    assert [e["kind"] for e in watch.events()] == ["checkpoint-failed"]
+    assert len(watch.alerts()) == 2
+    final = str(watch.alerts()[-1]["body"])
+    assert "accepted until" not in final
+    assert "no new checkpoint request comes until your context level drops" in final
+
+    # The drop itself re-armed the cycle: the next high crossing is a new request.
+    watch.mono += 1
+    watch.observe(180_000)
+    assert [e["kind"] for e in watch.events()] == ["checkpoint-requested"]
+    assert len(watch.alerts()) == 3
+
+
+def test_fresh_checkpoint_reopened_request_follows_an_unread_original(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A follower that missed the original request reads the reopen after the failure."""
+    watch, attempts = _fresh_busy_watch(rig, monkeypatch)
+    watch.observe(180_000)
+    assert watch.send_checkpoint("cp-1", "Resume.")["state"] == "done"
+    watch.mono += 45
+    watch.observe(180_000)
+    kinds = [e["kind"] for e in watch.events()]
+    relevant = [k for k in kinds if k in ("checkpoint-requested", "checkpoint-failed")]
+    assert relevant == ["checkpoint-failed", "checkpoint-requested"]
