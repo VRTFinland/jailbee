@@ -8,7 +8,7 @@ import ResourceSparkline from "./ResourceSparkline.vue"
  * (hover, keyboard focus, long-press). The history is the card's own, the
  * same samples the container view charts; nothing is fetched.
  */
-const props = defineProps<{metric: "cpu" | "memory"; history: HistorySample[]; percent?: number | null; usedBytes?: number | null; limitBytes?: number | null; limitCores?: number | null}>()
+const props = defineProps<{metric: "cpu" | "memory"; history: HistorySample[]; percent?: number | null; usedBytes?: number | null; limitBytes?: number | null; limitCores?: number | null; parentTrigger?: boolean}>()
 const HOVER_DELAY = 250
 const PRESS_DELAY = 500
 const open = ref(false)
@@ -76,6 +76,7 @@ function watchOutside() { document.addEventListener("pointerdown", outside, true
 function unwatchOutside() { document.removeEventListener("pointerdown", outside, true) }
 watch(open, value => value ? watchOutside() : unwatchOutside())
 onMounted(() => {
+    if (!props.parentTrigger) return
     trigger.value?.parentElement?.addEventListener('focus', focused)
     trigger.value?.parentElement?.addEventListener('blur', hide)
     trigger.value?.parentElement?.addEventListener('keydown', keydown)
@@ -88,8 +89,8 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-    <span ref="trigger" class="metric-trigger" data-metric-trigger
-        @pointerenter="enter" @pointerleave="leave" @pointerdown="down" @pointerup="up" @pointercancel="up" @contextmenu="pressing && $event.preventDefault()"
+    <span ref="trigger" class="metric-trigger" data-metric-trigger :tabindex="parentTrigger ? undefined : 0" :aria-describedby="!parentTrigger && open ? id : undefined"
+        @focus="!parentTrigger && focused()" @blur="!parentTrigger && hide()" @keydown="!parentTrigger && keydown($event)" @pointerenter="enter" @pointerleave="leave" @pointerdown="down" @pointerup="up" @pointercancel="up" @contextmenu="pressing && $event.preventDefault()"
         ><slot /></span>
     <Teleport to="body">
         <div v-if="open" :id="id" ref="popover" class="metric-popover" :data-metric-popover="metric" role="tooltip" :style="{top: `${position.top}px`, left: `${position.left}px`}"

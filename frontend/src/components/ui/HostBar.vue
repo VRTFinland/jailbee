@@ -11,6 +11,7 @@ const topMemory = computed(() => props.containers.filter(row => row.state === 'R
 const hasRankedPopover = computed(() => openSegment.value?.kind === 'load' || openSegment.value?.kind === 'mem' || openSegment.value?.kind === 'swap')
 const rankedRows = computed(() => openSegment.value?.kind === 'load' ? topCpu.value : topMemory.value)
 const rankedMetric = computed(() => openSegment.value?.kind === 'load' ? 'cpu' : 'memory')
+const rankedScale = computed(() => Math.max(rankedMetric.value === 'cpu' ? 100 : 1, ...rankedRows.value.map(row => rankedMetric.value === 'cpu' ? row.card?.cpu.percent ?? 0 : row.card?.memory.used_bytes ?? 0)))
 
 const ICONS: Record<HostSegment['kind'], IconName> = {mem: 'memory', swap: 'swap-horiz', load: 'speed', pool: 'layers', root: 'hard-drive'}
 const NAMES: Record<HostSegment['kind'], string> = {mem: 'Memory', swap: 'Swap', load: 'Load over CPU cores', pool: 'Pool', root: 'Disk'}
@@ -167,7 +168,7 @@ onBeforeUnmount(() => {
         </ul>
         <div v-if="hasRankedPopover" ref="tooltip" class="host-popover" :style="{left: `${left}px`}" @mouseenter="cancelClose" @mouseleave="onPopoverMouseleave" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
             <div class="host-summary">{{ tip(openSegment!) }}</div>
-            <ContainerCard v-for="row in rankedRows" :key="row.name" :row="row" density="row" :metric="rankedMetric" @navigate="hide" />
+            <ContainerCard v-for="row in rankedRows" :key="row.name" :row="row" density="row" :metric="rankedMetric" :metric-scale="rankedScale" @navigate="hide" />
         </div>
         <div v-else-if="openSegment" ref="tooltip" class="host-tooltip" role="tooltip" aria-hidden="true" :style="{left: `${left}px`}">{{ tip(openSegment) }}</div>
     </div>

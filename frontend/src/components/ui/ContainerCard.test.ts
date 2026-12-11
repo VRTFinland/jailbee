@@ -71,6 +71,20 @@ it.each(['cpu', 'memory'])('uses one focus target for %s history and navigation'
     card.unmount()
 })
 
+it.each(['context', 'tokens'])('describes the %s session action with its tooltip', async metric => {
+    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'chosen', context_tokens: 100, context_window: 200}
+    const value = {...row, card: {...row.card!, sessions: [session], context: {context_tokens: 100, context_window: 200, context_level: 'ok' as const}, fresh_tokens: 500}}
+    const card = mount(ContainerCard, {attachTo: document.body, props: {row: value, prefix: 'repo'}, global: {plugins: [stubRouter()]}})
+    const action = card.get(`[data-session-action="${metric}"]`)
+    await action.trigger('focus')
+    const id = action.attributes('aria-describedby')
+    expect(id).toBeTruthy()
+    expect(document.getElementById(id!)?.textContent).toContain('Open session')
+    await action.trigger('blur')
+    expect(action.attributes('aria-describedby')).toBeUndefined()
+    card.unmount()
+})
+
 it('does not offer disabled mount and egress actions', () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.actionMenus = {alpha: [

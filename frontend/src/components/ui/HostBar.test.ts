@@ -49,6 +49,18 @@ describe('HostBar', () => {
         expect(wrapper.findAll('[data-row-density]')).toHaveLength(0)
         wrapper.unmount()
     })
+    it('uses a shared magnitude scale for ranked CPU and unlimited memory', async () => {
+        const row = (name: string, cpu: number, used: number): ContainerRow => ({name, short_name: name, state: 'Running', agent: null, phase: null, cells: [name], depth: 0, orchestrator: false, child_count: 0, child: null, card: {sessions: [], cpu: {percent: cpu, limit_cores: 4, load_level: 'mid'}, memory: {used_bytes: used, limit_bytes: null, load_level: 'hi'}, git: {ahead: null, behind: null}}})
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})
+        const wrapper = mount(HostBar, {props: {host, containers: [row('large', 200, 1000), row('small', 50, 250)]}, global: {plugins: [router]}})
+        await wrapper.get('[data-kind="mem"]').trigger('mouseenter')
+        expect(wrapper.get('[data-container="large"] .ui-load-fill').attributes('style')).toContain('100%')
+        expect(wrapper.get('[data-container="small"] .ui-load-fill').attributes('style')).toContain('25%')
+        expect(wrapper.get('[data-container="large"] .density-bar').attributes('data-level')).toBe('crit')
+        await wrapper.get('[data-kind="load"]').trigger('mouseenter')
+        expect(wrapper.get('[data-container="small"] .ui-load-fill').attributes('style')).toContain('25%')
+        wrapper.unmount()
+    })
     it('ranks running containers by memory used bytes for memory and swap', async () => {
         const row = (name: string, used: number, limit: number, state = 'Running'): ContainerRow => ({name, short_name: name, state, agent: null, phase: null, cells: [name], depth: 0, orchestrator: false, child_count: 0, child: null, card: {sessions: [], cpu: {percent: 1000 - used, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: used, limit_bytes: limit, load_level: 'ok'}, git: {ahead: null, behind: null}}})
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}, {path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})

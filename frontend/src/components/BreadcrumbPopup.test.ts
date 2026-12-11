@@ -378,13 +378,16 @@ describe('breadcrumb sibling switcher', () => {
         await user.click(getByRole(dialog, 'button', {name: 'Sibling action'}))
         expect(run).toHaveBeenCalledWith('sibling-action')
     })
-    it('opens the card submenu when the CPU reading is clicked', async () => {
+    it('navigates to resource history and closes the breadcrumb on CPU click', async () => {
         const {dialog, user, router} = await popup('container')
         const card = dialog.querySelector(`[data-container="${row.name}"]`)!
         const figure = card.querySelector<HTMLElement>('[aria-label^="CPU "]')!
         await user.click(figure)
-        expect(getByRole(dialog, 'link', {name: `Open ${row.short_name}`})).toBeTruthy()
-        expect(router.currentRoute.value.name).toBe('front')
+        await flushPromises()
+        expect(dialog.isConnected).toBe(false)
+        expect(router.currentRoute.value.name).toBe('container')
+        expect(router.currentRoute.value.params.name).toBe(row.name)
+        expect(router.currentRoute.value.query.section).toBe('activity')
     })
     it('keeps an orchestrator card neutral and follows its PR link without entering actions', async () => {
         const {wrapper, dialog, user, router} = await popup('container')
