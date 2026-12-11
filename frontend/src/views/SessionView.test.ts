@@ -152,6 +152,26 @@ afterEach(() => {
 })
 
 describe("SessionView", () => {
+    it("shows local times at turn starts and dates at day boundaries", async () => {
+        const view: TranscriptView = {...transcript, entries: [
+            {kind: 'user', id: 'u', timestamp: '2026-12-10T12:05:00', html: '<p>Hello</p>', meta: false, label: null, expandable: false},
+            {kind: 'assistant', id: 'a', timestamp: '2026-12-10T12:06:00', html: '<p>First</p>', model: 'm'},
+            {kind: 'tool_call', id: 'c', timestamp: '2026-12-10T12:07:00', call_id: 'c', name: 'Bash', summary: 'Bash', model: 'm'},
+            {kind: 'assistant', id: 'b', timestamp: '2026-12-10T12:08:00', html: '<p>Continued</p>', model: 'm'},
+            {kind: 'user', id: 'next', timestamp: '2026-12-11T09:05:00', html: '<p>Next</p>', meta: false, label: null, expandable: false},
+            {kind: 'assistant', id: 'missing', timestamp: null, html: '<p>Missing</p>', model: 'm'},
+        ]}
+        const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
+        expect(wrapper.get('#entry-u time').text()).toBe('12:05')
+        expect(wrapper.get('#entry-a time').text()).toBe('12:06')
+        expect(wrapper.get('#entry-a time').attributes('title')).toBeTruthy()
+        expect(wrapper.get('#entry-c').attributes('title')).toBeTruthy()
+        expect(wrapper.get('#entry-c').find('time').exists()).toBe(false)
+        expect(wrapper.get('#entry-b').find('time').exists()).toBe(false)
+        expect(wrapper.get('#entry-next time').text()).toBe('09:05')
+        expect(wrapper.get('#entry-missing').find('time').exists()).toBe(false)
+        expect(wrapper.findAll('.date-divider')).toHaveLength(1)
+    })
     it('shows all quota accounts without a current account when the session container is unknown', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const row = {agent: 'claude', account: 'first', display_label: 'first', group: null, repos: ['alpha'], containers: ['box'], observed_at: new Date().toISOString(), windows: []}

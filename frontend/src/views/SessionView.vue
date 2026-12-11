@@ -273,6 +273,32 @@ function visibleEntries(entries: RenderedEntry[], calls: Set<string>): RenderedE
 
 /** The entries shown in the flow: results and subagents fold into their call. */
 const shown = computed(() => visibleEntries(transcript.value?.entries ?? [], byCall.value.calls))
+
+function formatTimestamp(value: string | null) {
+    if (!value) return null
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return null
+    return {
+        day: `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`,
+        date: date.toLocaleDateString(undefined, {weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'}),
+        time: date.toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit', hour12: false}),
+        full: date.toLocaleString(undefined, {dateStyle: 'full', timeStyle: 'medium'}),
+    }
+}
+
+const timeline = computed(() => {
+    let previousDay: string | undefined
+    let assistantStarted = false
+    return shown.value.map(entry => {
+        const stamp = formatTimestamp(entry.timestamp)
+        const divider = stamp && previousDay && stamp.day !== previousDay ? stamp.date : null
+        if (stamp) previousDay = stamp.day
+        if (entry.kind === 'user' && !entry.meta) assistantStarted = false
+        const turnStart = entry.kind === 'assistant' && !assistantStarted
+        if (entry.kind === 'assistant') assistantStarted = true
+        return {entry, stamp, divider, turnStart}
+    })
+})
 function textOf(html: string): string {
     const node = document.createElement("template")
     node.innerHTML = html
@@ -1051,7 +1077,8 @@ watch(
                     </Button>
                 </div>
                 <article ref="transcriptEl" class="transcript" @click="openContainerFile($event); chooseTranscriptOption($event)">
-                    <template v-for="e in shown" :key="e.id">
+                    <template v-for="{entry: e, stamp, divider, turnStart} in timeline" :key="e.id">
+                        <div v-if="divider" class="date-divider">{{ divider }}</div>
                         <CompactionDivider v-if="e.kind === 'compaction'" :id="entryDomId(e.id)" :trigger="e.trigger" :pre-tokens="e.pre_tokens" :post-tokens="e.post_tokens" />
                         <TranscriptEntry v-else-if="e.kind === 'queued'" :id="entryDomId(e.id)" kind="queued">
                             <AnswerCard v-if="e.answers?.length" :answers="e.answers" />
@@ -1064,6 +1091,7 @@ watch(
                             kind="user"
                             :meta="e.meta"
                         >
+                            <time v-if="stamp && !e.meta" class="entry-time" :datetime="e.timestamp ?? undefined" :title="stamp.full">{{ stamp.time }}</time>
                             <details
                                 v-if="e.meta && e.expandable"
                                 class="meta-record"
@@ -1099,7 +1127,7 @@ watch(
                             :id="entryDomId(e.id)"
                             kind="assistant"
                         >
-                            <div v-if="e.model" class="model">{{ e.model }}</div>
+                            <div v-if="e.model || (turnStart && stamp)" class="model">{{ e.model }} <time v-if="turnStart && stamp" class="entry-time" :datetime="e.timestamp ?? undefined" :title="stamp.full">{{ stamp.time }}</time></div>
                             <TranscriptMarkdown :html="e.html" :text="e.text" :container="sessionContainer || ''" />
                         </TranscriptEntry>
                         <TranscriptEntry
@@ -1124,6 +1152,7 @@ watch(
                             v-else-if="e.kind === 'tool_call'"
                             :id="entryDomId(e.id)"
                             :call="e"
+                            :title="stamp?.full"
                             :result="byCall.results.get(e.call_id) ?? null"
                             :subagents="byCall.subagents.get(e.call_id) ?? []"
                             :session-ref="sessionRef"
@@ -1197,6 +1226,21 @@ watch(
 .agent-strip { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--md-layer-panel); background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }
 .muted {
     color: var(--md-on-surface-variant);
+}
+.entry-time, .date-divider {
+    color: var(--md-on-surface-variant);
+    font-size: var(--md-type-label-small-size);
+}
+.date-divider {
+    display: flex;
+    align-items: center;
+    gap: var(--md-space-8);
+    margin: var(--md-space-24) 0;
+}
+.date-divider::before, .date-divider::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid var(--md-outline-variant);
 }
 .transcript > .entry {
     margin: var(--md-space-24) 0;
