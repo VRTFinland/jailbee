@@ -32,7 +32,9 @@ from jailbee.accounts.adapters.claude_activity import (
     SESSION_ID,
     locate,
     one_line,
+    read_tail,
     tool_summary,
+    turn_end_pending_counts,
 )
 from jailbee.transcripts.base import (
     AssistantText,
@@ -43,6 +45,7 @@ from jailbee.transcripts.base import (
     ReadResult,
     SessionFiles,
     SessionInfo,
+    SubagentActivity,
     SubagentRef,
     Thinking,
     ToolCall,
@@ -182,10 +185,7 @@ def _subagents_dir(config_home: Path, session_id: str) -> Path | None:
     paths = locate(config_home, session_id)
     if paths is None:
         return None
-    directory = paths.subagents
-    if directory.parent.is_symlink() or directory.is_symlink():
-        return None
-    return directory
+    return _agent_transcript_directory(paths.transcript)
 
 
 def _model_name(value: object) -> str | None:
@@ -771,7 +771,9 @@ class _InfoScan:
             return
 
 
-def _lines(fd: int, start: int, end: int) -> Iterator[tuple[int, bytes]]:
+def _lines(
+    fd: int, start: int, end: int, *, complete_only: bool = False
+) -> Iterator[tuple[int, bytes]]:
     """``(offset after the line, line)`` for each line in ``[start, end)``.
 
     A line still open at ``end`` is yielded only when ``end`` is the end of the
@@ -793,7 +795,7 @@ def _lines(fd: int, start: int, end: int) -> Iterator[tuple[int, bytes]]:
             yield consumed, buffer[cut:newline]
             cut = newline + 1
         buffer = buffer[cut:]
-    if buffer and at >= size:
+    if buffer and at >= size and not complete_only:
         yield at, buffer
 
 
@@ -955,6 +957,192 @@ def _wanted(info: SessionInfo, exact: bool, cwds: Collection[str] | None) -> boo
     return _below(info.cwd, cwds) if info.cwd is not None else exact
 
 
+@dataclass
+class _AgentCall:
+    tool: ToolCall
+    result: ToolResult | None = None
+    reference: SubagentRef | None = None
+    launched_id: str | None = None
+    background: bool = False
+
+
+_ASYNC_AGENT = re.compile(
+    r"^\s*Async agent launched\b[^\n]*\n\s*agentId: ([0-9A-Za-z]{1,64})(?=\s|$)"
+)
+_TASK_COMPLETION = re.compile(
+    r"\s*<task-notification>\s*<task-id>([0-9A-Za-z]{1,64})</task-id>\s*"
+    r"(?:<tool-use-id>[^<]+</tool-use-id>\s*)?"
+    r"(?:<output-file>[^<]+</output-file>\s*)?"
+    r"<status>(?:completed|failed|stopped|killed)</status>"
+)
+
+
+def _task_completion(record: dict[str, object]) -> str | None:
+    envelope = record.get("attachment") if record.get("type") == "attachment" else record
+    if not isinstance(envelope, dict) or _origin_kind(envelope) != "task-notification":
+        return None
+    if envelope is record:
+        message = record.get("message")
+        prompt = message.get("content") if isinstance(message, dict) else None
+    elif envelope.get("type") == "queued_command":
+        prompt = envelope.get("prompt")
+    else:
+        return None
+    match = _TASK_COMPLETION.match(_result_text(prompt))
+    return match[1] if match else None
+
+
+@dataclass
+class _SubagentTurn:
+    calls: dict[str, _AgentCall] = field(default_factory=dict)
+    messages: set[str] = field(default_factory=set)
+    resumptions: dict[str, datetime] = field(default_factory=dict)
+    completions: dict[str, datetime] = field(default_factory=dict)
+    latest_user: datetime | None = None
+    last_zero_pending: datetime | None = None
+
+    def ingest(self, record: dict[str, object], offset: int) -> None:
+        if record.get("isSidechain") is True:
+            return
+        kind = record.get("type")
+        if kind == "system":
+            counts = turn_end_pending_counts(record)
+            if counts is not None and not counts.get("pendingBackgroundAgentCount"):
+                self.last_zero_pending = _timestamp(record) or self.last_zero_pending
+        if kind not in ("assistant", "user", "attachment"):
+            return
+        if kind in ("user", "attachment") and (agent_id := _task_completion(record)):
+            if (when := _timestamp(record)) is not None:
+                resumed = self.resumptions.get(agent_id)
+                previous = self.completions.get(agent_id)
+                if previous is None or (resumed is not None and previous < resumed <= when):
+                    self.completions[agent_id] = when
+            return
+        if kind == "assistant":
+            message = record.get("message")
+            content = message.get("content") if isinstance(message, dict) else None
+            if not isinstance(content, list) or not any(
+                isinstance(block, dict)
+                and block.get("type") == "tool_use"
+                and block.get("name") in ("Agent", "Task", "SendMessage")
+                for block in content
+            ):
+                return
+        for entry in _entries(record, f"@{offset}", offset if kind == "user" else -1):
+            if isinstance(entry, ToolCall) and entry.name in ("Agent", "Task"):
+                self.calls.setdefault(entry.call_id, _AgentCall(entry))
+            elif isinstance(entry, ToolCall) and entry.name == "SendMessage":
+                self.messages.add(entry.call_id)
+            elif isinstance(entry, UserMessage) and (
+                not entry.meta
+                and entry.timestamp is not None
+                and _origin_kind(record) in (None, "human")
+                and (entry.image is not None or not is_meta_wrapper(entry.text))
+            ):
+                self.latest_user = entry.timestamp
+            elif isinstance(entry, ToolResult) and (call := self.calls.get(entry.call_id)):
+                call.result = entry
+                outcome = record.get("toolUseResult")
+                # Batched launches can omit toolUseResult altogether.
+                launch = _ASYNC_AGENT.match(entry.text) if not entry.is_error else None
+                call.launched_id = launch[1] if launch is not None else None
+                call.background = not entry.is_error and (
+                    launch is not None
+                    or (isinstance(outcome, dict) and outcome.get("status") == "async_launched")
+                )
+            elif isinstance(entry, ToolResult) and entry.call_id in self.messages:
+                outcome = record.get("toolUseResult")
+                if (
+                    not entry.is_error
+                    and entry.timestamp is not None
+                    and isinstance(outcome, dict)
+                    and outcome.get("success") is True
+                    and isinstance(resumed_id := outcome.get("resumedAgentId"), str)
+                    and AGENT_ID.fullmatch(resumed_id)
+                ):
+                    self.resumptions[resumed_id] = entry.timestamp
+            elif isinstance(entry, SubagentRef) and (call := self.calls.get(entry.call_id)):
+                call.reference = entry
+
+
+def _agent_transcript_directory(path: Path) -> Path | None:
+    directory = path.with_suffix("") / "subagents"
+    return None if directory.parent.is_symlink() or directory.is_symlink() else directory
+
+
+def _agent_metadata(directory: Path) -> Iterator[tuple[str, dict[str, object]]]:
+    """Use only IDs with a real transcript, never a tool call ID or an mtime guess."""
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return
+    for name in names:
+        agent_id = name.removeprefix("agent-").removesuffix(".jsonl")
+        if (
+            f"agent-{agent_id}.jsonl" == name
+            and AGENT_ID.fullmatch(agent_id)
+            and _is_regular(directory / name)
+        ):
+            raw = read_tail(directory / f"agent-{agent_id}.meta.json", limit=64 * 1024)
+            yield agent_id, (_record(raw) if raw else None) or {}
+
+
+def _string(value: object) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _subagent_rows(turn: _SubagentTurn, directory: Path) -> tuple[SubagentActivity, ...]:
+    metadata = dict(_agent_metadata(directory))
+    by_call: dict[object, list[str]] = {}
+    for agent_id, meta in metadata.items():
+        if isinstance(tool_use_id := meta.get("toolUseId"), str):
+            by_call.setdefault(tool_use_id, []).append(agent_id)
+    rows = []
+    for call_id, call in turn.calls.items():
+        started = call.tool.timestamp
+        if started is None or (call.result is not None and call.result.is_error):
+            continue
+        reference = call.reference
+        explicit_id = reference.agent_id if reference else call.launched_id
+        candidates = [explicit_id] if explicit_id else by_call.get(call_id, [])
+        if len(candidates) != 1 or (agent_id := candidates[0]) not in metadata:
+            continue
+        ended = turn.completions.get(agent_id)
+        resumed = turn.resumptions.get(agent_id)
+        if resumed is not None and resumed > started:
+            started = resumed
+            if ended is not None and ended < started:
+                ended = None
+        elif call.result is not None and not call.background:
+            ended = call.result.timestamp or ended
+            if ended is None:
+                continue
+        if (
+            (call.background or resumed is not None) and ended is None
+            and turn.last_zero_pending is not None and started <= turn.last_zero_pending
+        ):
+            continue  # zero proves it is no longer pending, not when or how it ended
+        if ended is not None and turn.latest_user is not None and ended <= turn.latest_user:
+            continue
+        meta = metadata[agent_id]
+        rows.append(
+            SubagentActivity(
+                agent_id=agent_id,
+                agent_type=_string(call.tool.input.get("subagent_type"))
+                or _string(meta.get("agentType"))
+                or (reference.agent_type if reference else None)
+                or "general-purpose",
+                description=_string(call.tool.input.get("description"))
+                or _string(meta.get("description"))
+                or (reference.description if reference else None)
+                or "",
+                started_at=started,
+                ended_at=ended,
+            )
+        )
+    return tuple(sorted(rows, key=lambda row: row.ended_at is not None))
+
+
 class ClaudeSource:
     """`TranscriptSource` for Claude Code."""
 
@@ -963,6 +1151,47 @@ class ClaudeSource:
     def __init__(self) -> None:
         self._queue_cache: _QueueCache = OrderedDict()
         self._queue_lock = threading.Lock()
+        self._subagent_scans: OrderedDict[Path, tuple[os.stat_result, int, _SubagentTurn]] = (
+            OrderedDict()
+        )
+        self._subagent_lock = threading.Lock()
+
+    def subagent_activity(self, path: Path) -> tuple[SubagentActivity, ...]:
+        directory = _agent_transcript_directory(path)
+        if directory is None or not directory.is_dir():
+            return ()
+        with self._subagent_lock:
+            try:
+                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
+            except OSError:
+                return ()
+            try:
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode):
+                    return ()
+                offset, turn = 0, _SubagentTurn()
+                if cached := self._subagent_scans.get(path):
+                    previous, previous_end, state = cached
+                    if (info.st_dev, info.st_ino) == (previous.st_dev, previous.st_ino) and (
+                        info.st_size > previous.st_size
+                        or (info.st_size == previous.st_size
+                            and info.st_mtime_ns == previous.st_mtime_ns)
+                    ):
+                        offset, turn = previous_end, state
+                for end, line in _lines(fd, offset, info.st_size, complete_only=True):
+                    if (record := _record(line)) is not None:
+                        turn.ingest(record, offset)
+                    offset = end
+                self._subagent_scans[path] = (info, offset, turn)
+                self._subagent_scans.move_to_end(path)
+                while len(self._subagent_scans) > 16:
+                    self._subagent_scans.popitem(last=False)
+            except OSError:
+                self._subagent_scans.pop(path, None)
+                return ()
+            finally:
+                os.close(fd)
+            return _subagent_rows(turn, directory)
 
     def locate(self, config_home: Path, session_id: str) -> SessionFiles | None:
         paths = locate(config_home, session_id)

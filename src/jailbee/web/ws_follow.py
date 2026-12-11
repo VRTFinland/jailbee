@@ -20,6 +20,7 @@ from jailbee.web.protocol import (
     CardContext,
     ChatAvailability,
     FollowKey,
+    FollowSubagent,
     MetaMode,
     RenderedEntry,
     Subscribe,
@@ -31,6 +32,7 @@ from jailbee.web.session_file_links import session_link_base
 from jailbee.web.transcript_render import render_entries
 
 if TYPE_CHECKING:
+    from jailbee.transcripts.base import SubagentActivity
     from jailbee.web.context import WebContext
     from jailbee.web.protocol import _Message
     from jailbee.web.transcript_follow import Follower
@@ -153,7 +155,11 @@ class ConnectionFollows:
             return
         source, path = found
 
-        async def deliver(entries: list[RenderedEntry], next_offset: int) -> None:
+        async def deliver(
+            entries: list[RenderedEntry],
+            next_offset: int,
+            subagents: tuple[SubagentActivity, ...] | None,
+        ) -> None:
             if not await self._authorized():
                 return  # revoked: the socket is closed, nothing more is sent
             status = (
@@ -185,6 +191,17 @@ class ConnectionFollows:
                     chat=status,
                     agent_state=self._state(key),
                     context=self._context(key),
+                    subagents=[
+                        FollowSubagent(
+                            agent_id=row.agent_id,
+                            agent_type=row.agent_type,
+                            description=row.description,
+                            started_at=row.started_at,
+                            status="running" if row.ended_at is None else "finished",
+                            ended_at=row.ended_at,
+                        )
+                        for row in subagents
+                    ] if subagents is not None else None,
                 )
             )
 
@@ -210,6 +227,7 @@ class ConnectionFollows:
     async def refresh_states(self) -> None:
         """Publish live state from snapshot wake-ups, independently of chat rights."""
         for key, follower in list(self._followers.items()):
+            follower.refresh_subagents()
             current = self._state(key)
             context = self._context(key)
             if key.subagent_id is not None or (

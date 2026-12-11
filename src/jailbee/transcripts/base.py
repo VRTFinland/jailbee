@@ -140,6 +140,24 @@ class SubagentRef:
 
 
 @dataclass(frozen=True, kw_only=True)
+class SubagentActivity:
+    """A linkable subagent running now or finished in the current turn."""
+
+    agent_id: str
+    agent_type: str
+    description: str
+    started_at: datetime
+    ended_at: datetime | None = None
+
+
+@runtime_checkable
+class SubagentActivitySource(Protocol):
+    """An optional transcript source capability, for main transcripts only."""
+
+    def subagent_activity(self, path: Path) -> tuple[SubagentActivity, ...]: ...
+
+
+@dataclass(frozen=True, kw_only=True)
 class Compaction:
     """A context boundary, not the synthetic prompt that follows it."""
 

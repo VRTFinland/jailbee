@@ -744,13 +744,24 @@ def turn_end_background(raw: bytes) -> bool | None:
             continue
         if kind != "system/turn_duration":
             return None
-        if not _counts_background(record.get("version")):
-            return None
-        counts = [v for k, v in record.items() if PENDING_COUNT.fullmatch(k)]
-        if any(type(count) is not int or count < 0 for count in counts):
-            return None
-        return not any(counts)
+        counts = turn_end_pending_counts(record)
+        return not any(counts.values()) if counts is not None else None
     return None
+
+
+def turn_end_pending_counts(record: dict[str, object]) -> dict[str, int] | None:
+    """The known pending counts of a turn end; a supported writer omits zeroes."""
+    if _record_kind(record) != "system/turn_duration" or not _counts_background(
+        record.get("version")
+    ):
+        return None
+    counts: dict[str, int] = {}
+    for key, value in record.items():
+        if PENDING_COUNT.fullmatch(key):
+            if type(value) is not int or value < 0:
+                return None
+            counts[key] = value
+    return counts
 
 
 def _background_clear(directory: Path, turn_end: bool | None) -> bool | None:

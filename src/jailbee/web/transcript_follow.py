@@ -22,16 +22,20 @@ from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from jailbee.transcripts.base import SubagentActivitySource
+
 if TYPE_CHECKING:
-    from jailbee.transcripts.base import Entry, TranscriptSource
+    from jailbee.transcripts.base import Entry, SubagentActivity, TranscriptSource
     from jailbee.web.file_watch import FileWatch, WatchFactory
     from jailbee.web.protocol import FollowKey, MetaMode, RenderedEntry
 
 log = logging.getLogger(__name__)
 
 Render = Callable[[Sequence["Entry"], "MetaMode"], list["RenderedEntry"]]
-Deliver = Callable[[list["RenderedEntry"], int], Awaitable[None]]
-"""Sends one append: the rendered entries and the offset after them."""
+Deliver = Callable[
+    [list["RenderedEntry"], int, "tuple[SubagentActivity, ...] | None"], Awaitable[None]
+]
+"""Sends one append: rendered entries, their offset, and any changed subagent list."""
 
 
 class Follower:
@@ -52,14 +56,30 @@ class Follower:
         self.path = path
         self.offset = offset
         self._source = source
+        self._subagent_source = (
+            source
+            if key.subagent_id is None and isinstance(source, SubagentActivitySource)
+            else None
+        )
         self._deliver = deliver
         self._render = render
         self._task: asyncio.Task[None] | None = None
         self._again = False
+        self._read_entries = False
         self._initial = True
+        self._subagents: tuple[SubagentActivity, ...] | None = None
+
+    def refresh_subagents(self) -> None:
+        # The child can appear before the main transcript changes again.
+        if self._subagent_source is not None:
+            self._wake(read_entries=False)
 
     def wake(self) -> None:
         """Read what is new; coalesces wake-ups that arrive during a read."""
+        self._wake(read_entries=True)
+
+    def _wake(self, *, read_entries: bool) -> None:
+        self._read_entries |= read_entries
         if self._task is not None and not self._task.done():
             self._again = True
             return
@@ -75,22 +95,46 @@ class Follower:
         try:
             while True:
                 self._again = False
-                entries, offset = await asyncio.to_thread(self._read)
+                read_entries, self._read_entries = self._read_entries, False
+                entries, offset, subagents = await asyncio.to_thread(self._read, read_entries)
+                changed = subagents != self._subagents
                 advanced, self.offset = offset != self.offset, offset
                 # A batch the Agent context setting renders to nothing still
                 # moves the browser's offset (an empty append), or a reconnect
                 # would read it again.
-                if entries or advanced or self._initial:
-                    await self._deliver(entries, offset)
+                if entries or advanced or changed or self._initial:
+                    await self._deliver(entries, offset, subagents if changed else None)
+                    self._subagents = subagents
                     self._initial = False
                 if not self._again:
                     return
         except Exception:
             log.exception("following %s failed", self.path)
 
-    def _read(self) -> tuple[list[RenderedEntry], int]:
+    def _read(
+        self, read_entries: bool
+    ) -> tuple[list[RenderedEntry], int, tuple[SubagentActivity, ...] | None]:
+        source = self._subagent_source
+        if not read_entries:
+            assert source is not None
+            # Leave main-transcript changes to the file watch so the list and
+            # the entries that explain it arrive together.
+            try:
+                before = self.path.stat()
+                if before.st_size == self.offset:
+                    refreshed = source.subagent_activity(self.path)
+                    after = self.path.stat()
+                    if (before.st_ino, before.st_size, before.st_mtime_ns) == (
+                        after.st_ino, after.st_size, after.st_mtime_ns
+                    ):
+                        return [], self.offset, refreshed
+            except OSError:
+                pass
+            return [], self.offset, self._subagents
         read = self._source.read_from(self.path, self.offset)
-        return (self._render(read.entries, self.meta) if read.entries else []), read.offset
+        subagents = source.subagent_activity(self.path) if source is not None else None
+        entries = self._render(read.entries, self.meta) if read.entries else []
+        return entries, read.offset, subagents
 
 
 class _Watched:

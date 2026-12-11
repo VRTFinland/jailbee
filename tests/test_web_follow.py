@@ -99,6 +99,7 @@ def started(home: Path, watches: FakeWatchFactory) -> Iterator[tuple[TestClient,
         agent_homes=homes.get,
         file_watch=watches,
         agent_chat=False,
+        front_page_refresh_seconds=None,
     )
     with TestClient(create_app(deps)) as client:
         body = {"method": "pin", "pin": pin.current, "device_name": "boox"}
@@ -152,6 +153,220 @@ def expect_no_append(ws: WebSocketTestSession) -> None:
     subscribe(ws, 0, prefix="secret")
     message = ws.receive_json()
     assert message["type"] == "subscribe_error", message
+
+
+@pytest.fixture
+def subagent_turn(home: Path) -> Path:
+    path = home / "projects" / "-work-repo" / f"{FIXTURE_SESSION}.jsonl"
+    append(path, (home / "follow-subagents" / "current-turn.jsonl").read_text())
+    directory = path.with_suffix("") / "subagents"
+    for agent_id, tool_id in (
+        ("ab00000000000001", None),  # the launch result identifies this agent
+        ("ab00000000000002", "toolu_reviewer"),
+        ("ab00000000000003", "toolu_finished"),
+        ("ab00000000000004", None),  # a file without a reliable link to a call
+    ):
+        (directory / f"agent-{agent_id}.jsonl").write_text(
+            json.dumps(
+                {
+                    "type": "user",
+                    "isSidechain": True,
+                    "agentId": agent_id,
+                    "sessionId": FIXTURE_SESSION,
+                    "timestamp": "2026-11-01T10:06:03.200Z",
+                    "message": {"role": "user", "content": "Inspect the tests."},
+                }
+            )
+            + "\n"
+        )
+        if tool_id:
+            (directory / f"agent-{agent_id}.meta.json").write_text(
+                json.dumps({"agentType": "Explore", "toolUseId": tool_id, "isBuiltIn": True})
+            )
+    return path
+
+
+def test_follow_lists_only_identified_subagents_running_or_finished_this_turn(
+    started: tuple[TestClient, str], subagent_turn: Path
+) -> None:
+    client, token = started
+    with connect(client, token) as ws:
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        message = ws.receive_json()
+        assert message["type"] == "append"
+        assert message["subagents"] == [
+            {
+                "agent_id": "ab00000000000002",
+                "agent_type": "Explore",
+                "description": "Review the fixtures",
+                "started_at": "2026-11-01T10:06:01Z",
+                "status": "running",
+            },
+            {
+                "agent_id": "ab00000000000001",
+                "agent_type": "general-purpose",
+                "description": "Build test fixtures",
+                "started_at": "2026-11-01T10:06:01Z",
+                "status": "running",
+            },
+            {
+                "agent_id": "ab00000000000003",
+                "agent_type": "Explore",
+                "description": "Check old tests",
+                "started_at": "2026-11-01T10:06:03Z",
+                "status": "finished",
+                "ended_at": "2026-11-01T10:06:04Z",
+            },
+        ]
+
+
+def test_follow_pushes_background_completion_and_omits_unchanged_subagents(
+    started: tuple[TestClient, str], subagent_turn: Path, watches: FakeWatchFactory, home: Path
+) -> None:
+    client, token = started
+    with connect(client, token) as ws:
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        initial = ws.receive_json()
+        assert initial["type"] == "append"
+        assert initial["subagents"][1]["status"] == "running"
+
+        append(subagent_turn, (home / "follow-subagents" / "background-finished.jsonl").read_text())
+        watches.open[0].fire()
+        completed = ws.receive_json()
+        assert completed["type"] == "append"
+        assert completed["offset"] == subagent_turn.stat().st_size
+        assert completed["entries"] == []
+        assert completed["subagents"] == [
+            initial["subagents"][0],
+            {**initial["subagents"][1], "status": "finished", "ended_at": "2026-11-01T10:06:07Z"},
+            initial["subagents"][2],
+        ]
+
+        append(subagent_turn, '{"type":"last-prompt","lastPrompt":"Check again"}\n')
+        watches.open[0].fire()
+        unchanged = ws.receive_json()
+        assert unchanged["type"] == "append"
+        assert unchanged["offset"] == subagent_turn.stat().st_size
+        assert "subagents" not in unchanged
+
+
+def test_workflow_pending_does_not_keep_a_background_agent_running(
+    started: tuple[TestClient, str], subagent_turn: Path, watches: FakeWatchFactory
+) -> None:
+    client, token = started
+    with connect(client, token) as ws:
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        initial = ws.receive_json()
+        assert initial["subagents"][1]["status"] == "running"
+
+        append(
+            subagent_turn,
+            '{"type":"system","subtype":"turn_duration","version":"2.1.346",'
+            '"timestamp":"2026-11-01T10:06:08.000Z","pendingWorkflowCount":1}\n',
+        )
+        watches.open[0].fire()
+        updated = ws.receive_json()
+        assert updated["type"] == "append"
+        assert updated["subagents"] == [initial["subagents"][0], initial["subagents"][2]]
+
+
+def test_follow_handles_async_results_without_structured_tool_metadata(
+    started: tuple[TestClient, str], subagent_turn: Path, watches: FakeWatchFactory
+) -> None:
+    client, token = started
+    with connect(client, token) as ws:
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        initial = ws.receive_json()
+        assert initial["subagents"][0]["status"] == "running"
+        append(
+            subagent_turn,
+            json.dumps(
+                {
+                    "type": "user",
+                    "timestamp": "2026-11-01T10:06:06Z",
+                    "message": {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": "toolu_reviewer",
+                                "content": [
+                                    {
+                                        "type": "text",
+                                        "text": "Async agent launched in the background.\n\n"
+                                        "agentId: ab00000000000002\nUse SendMessage to reach it.",
+                                    }
+                                ],
+                            },
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": "toolu_unidentified",
+                                "content": "The tool was interrupted.",
+                                "is_error": True,
+                            },
+                        ],
+                    },
+                }
+            )
+            + "\n",
+        )
+        watches.open[0].fire()
+        message = ws.receive_json()
+        assert message["type"] == "append"
+        assert "subagents" not in message
+
+
+def test_follow_restores_a_resumed_background_agent_after_a_zero_count(
+    started: tuple[TestClient, str], subagent_turn: Path, watches: FakeWatchFactory
+) -> None:
+    client, token = started
+    with connect(client, token) as ws:
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        initial = ws.receive_json()
+        original = initial["subagents"][1]
+        assert original["status"] == "running"
+        append(
+            subagent_turn,
+            '{"type":"system","subtype":"turn_duration","version":"2.1.346",'
+            '"timestamp":"2026-11-01T10:06:08Z"}\n',
+        )
+        watches.open[0].fire()
+        paused = ws.receive_json()
+        assert paused["subagents"] == [initial["subagents"][0], initial["subagents"][2]]
+
+        rows = (
+            {
+                "type": "user",
+                "timestamp": "2026-11-01T10:06:09Z",
+                "message": {"role": "user", "content": "Resume the builder"},
+            },
+            {
+                "type": "assistant",
+                "timestamp": "2026-11-01T10:06:10Z",
+                "message": {"role": "assistant", "content": [
+                    {"type": "tool_use", "id": "toolu_resume", "name": "SendMessage",
+                     "input": {"to": "ab00000000000001", "message": "Continue work"}}
+                ]},
+            },
+            {
+                "type": "user",
+                "timestamp": "2026-11-01T10:06:11Z",
+                "toolUseResult": {"success": True, "resumedAgentId": "ab00000000000001"},
+                "message": {"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": "toolu_resume", "content": "Resumed."}
+                ]},
+            },
+            {
+                "type": "system", "subtype": "turn_duration", "version": "2.1.346",
+                "timestamp": "2026-11-01T10:06:12Z", "pendingBackgroundAgentCount": 1,
+            },
+        )
+        append(subagent_turn, "".join(json.dumps(row) + "\n" for row in rows))
+        watches.open[0].fire()
+        resumed = ws.receive_json()
+        assert resumed["subagents"] == [
+            initial["subagents"][0], {**original, "started_at": "2026-11-01T10:06:11Z"}
+        ]
 
 
 def test_the_rest_view_carries_the_offset_to_follow_from(
@@ -411,7 +626,9 @@ def test_a_subagent_transcript_can_be_followed(
     offset = rest_offset(client, url)
     with connect(client, token) as ws:
         subscribe(ws, offset, session_id=FIXTURE_SESSION, subagent_id=SUBAGENT)
-        assert ws.receive_json()["offset"] == offset
+        initial = ws.receive_json()
+        assert initial["offset"] == offset
+        assert "subagents" not in initial
         wait_until(lambda: len(watches.open) == 1)
         path = watches.open[0].path
         assert path.name == f"agent-{SUBAGENT}.jsonl"
