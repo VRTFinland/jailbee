@@ -379,6 +379,11 @@ def test_gallery_snapshot(
                 sample.evaluate("el => el.removeAttribute('data-capture-scrollbar')")
         else:
             image = capture_group(page, group, gallery_cdp)
+        if title == "Card part hover":
+            target = group.get_by_role("button", name="Edit mounts")
+            target.hover()
+            expect(page.get_by_role("tooltip")).to_have_text("Edit mounts")
+            image = group.screenshot()
         try:
             assert_image_matches(
                 image,

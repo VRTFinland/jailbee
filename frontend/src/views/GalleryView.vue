@@ -669,6 +669,13 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, child: {orchestrator: null, orchestrator_short_name: 'orch', state: 'working', runner: 'codex/opus'}}" prefix="sample" runner="codex/opus" compact /></ul>
                     </div>
 
+                    <div class="group" data-group="card-part-hover">
+                        <h3 class="group-title">Card part hover</h3>
+                        <GalleryDashboard :view="GALLERY_VIEW" :menus="{'sample-part': [{id: 'mounts', label: 'Mounts', section: '', danger: false, view: 'mounts'}]}" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
+                            <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, name: 'sample-part'}" /></ul>
+                        </GalleryDashboard>
+                    </div>
+
                     <div class="group" data-group="file-path-headers">
                         <h3 class="group-title">File path headers</h3>
                         <FilePathHeader path="/" />

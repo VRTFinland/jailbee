@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event'
 import BreadcrumbPopup from './BreadcrumbPopup.vue'
 import {ICON_PATHS} from './ui/material-symbols/paths'
 import samples from '../test-data/protocol-samples.json'
-import type {ActionMenuEntry, FrontPageView, MenuSection} from '../protocol'
+import type {ActionMenuEntry, ContainerRow, FrontPageView, MenuSection} from '../protocol'
 import {Dashboard, DASHBOARD} from '../dashboard'
 import {updateSettings} from '../settings'
 
@@ -425,6 +425,20 @@ describe('breadcrumb sibling switcher', () => {
         expect(getByRole(document.body, 'dialog', {name: new RegExp(kind === 'mounts' ? '^Mounts' : '^Outbox')})).toBeTruthy()
         expect(views.mock.calls.some(call => call[0] === kind && call[1] === sibling.name)).toBe(true)
         expect(run).not.toHaveBeenCalled()
+    })
+    it('keeps a card part editor open after closing the breadcrumb', async () => {
+        const {wrapper, dialog, user, dashboard} = await popup('container')
+        const sibling = repo.containers[1]!
+        const views = vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
+        dashboard.state.actionMenus[sibling.name] = [{id: 'mounts', label: 'Mounts', view: 'mounts', section: '', danger: false}]
+        const updated: ContainerRow = {...sibling, card: {...row.card!, exceptions: {loose: false, loose_seconds_left: null, egress: [], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour', seconds_left: 100}]}}}
+        await wrapper.setProps({repo: {...repo, containers: [row, updated]}})
+        const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
+        await user.click(getByRole(card, 'button', {name: 'Edit mounts'}))
+        await flushPromises()
+        expect(dialog.isConnected).toBe(false)
+        expect(getByRole(document.body, 'dialog', {name: /^Mounts/})).toBeTruthy()
+        expect(views.mock.calls.some(call => call[0] === 'mounts' && call[1] === sibling.name)).toBe(true)
     })
     const sectioned: ActionMenuEntry[] = [
         {id: 'new', label: 'New container…', hotkey: 'n', section: 'Create', danger: false},

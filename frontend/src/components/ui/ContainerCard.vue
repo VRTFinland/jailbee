@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
+import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
 import type {ContainerCardData, ContainerRow} from "../../protocol"
 import {busyContainer, useDashboard} from "../../dashboard"
 import {useRouter} from "vue-router"
@@ -22,6 +22,9 @@ import PrBadge from './PrBadge.vue'
 import ChildCountPill from './ChildCountPill.vue'
 import InboxBadge from './InboxBadge.vue'
 import ExceptionLinks from './ExceptionLinks.vue'
+import {containerActions, presentContextActions, useContextActions} from '../../composables/contextActions'
+import {flatMenuItems} from './menuTree'
+import ContextActionViews from '../ContextActionViews.vue'
 
 /**
  * The card's slots in their fixed order, each with the card fields it shows
@@ -64,6 +67,16 @@ function statusNavigate() {
 }
 const descriptionId = useId()
 const dashboard = useDashboard()
+const ownPartActions = useContextActions()
+const parentPartActions = inject<ReturnType<typeof useContextActions> | null>('compact-context-actions', null)
+const partActions = props.compact && parentPartActions ? parentPartActions : ownPartActions
+const availableParts = computed(() => flatMenuItems(presentContextActions(containerActions(dashboard?.state.actionMenus[props.row.name] ?? []))))
+function partAction(view: 'mounts' | 'egress') {
+    const item = availableParts.value.find(entry => entry.view === view && !entry.disabled)
+    if (!item) return
+    partActions.select(item, props.row.name)
+    emit('navigate')
+}
 const busy = computed(() => dashboard ? busyContainer(dashboard.state, props.row.name) : null)
 const router = useRouter()
 function shows(name: string): boolean {
@@ -177,7 +190,8 @@ function bytes(value: number | null): string {
             </div>
         </div>
         <div v-if="exceptions" class="exceptions" data-exceptions>
-            <ExceptionLinks :exceptions="exceptions" :name="row.name" @navigate="emit('navigate')" />
+            <ExceptionLinks :exceptions="exceptions" :name="row.name" card-parts :mounts-action="availableParts.some(item => item.view === 'mounts' && !item.disabled)" :egress-action="availableParts.some(item => item.view === 'egress' && !item.disabled)" @part-action="partAction" />
+            <ContextActionViews v-if="partActions === ownPartActions" :actions="ownPartActions" />
         </div>
         <AgentTimeline v-if="!compact && row.card && shows('agent_timeline')" compact :samples="row.card.history ?? []" />
         <slot />

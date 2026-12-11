@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, inject} from "vue"
+import {computed, inject, provide} from "vue"
 import {busyContainer, mergeContainerLabel, useDashboard} from "../dashboard"
 import type {ContainerRow} from '../protocol'
 import {containerName} from '../containerNames'
@@ -16,6 +16,7 @@ const items = computed(() => presentContextActions(containerActions(dashboard?.s
 const ownActions = useContextActions()
 const parentActions = inject<ReturnType<typeof useContextActions> | null>('compact-context-actions', null)
 const actions = props.includeAncestors && parentActions ? parentActions : ownActions
+provide('compact-context-actions', actions)
 const emit = defineEmits<{select: []}>()
 function children(names: string[] = []) {
     return names.flatMap(name => {

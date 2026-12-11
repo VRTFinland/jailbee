@@ -200,7 +200,7 @@ button.list-row-link {
 .list-row-trailing :deep(:is(a, button, input, select, textarea, summary, label, [tabindex], [data-status-gesture])) {
     position: relative;
 }
-.list-row.linked:has(:is(.list-row-body, .list-row-trailing) :is(a, button, input, select, textarea, summary, label, [tabindex]):hover)::before {
+.list-row.linked:has(:is(.list-row-body, .list-row-trailing) :is(a, button, input, select, textarea, summary, label, [tabindex]):is(:hover, :focus-visible))::before {
     opacity: 0;
 }
 .list-row-trailing {
