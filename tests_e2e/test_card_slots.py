@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import pytest
 from playwright.sync_api import Page, expect
 
+from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.git_status import GitStatus
 from jailbee.host_target import SyncTarget
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import show_container_cards
+from tests_e2e.flows import log_in_with_pin, show_container_cards
 from tests_e2e.server import E2EServer
 
 if TYPE_CHECKING:
@@ -94,9 +96,12 @@ def test_slots_share_columns_across_cards(
     logged_in.locator('[data-repo="work"]').screenshot(path=shots / f"card-slots-{width}.png")
 
 
-def test_card_part_hover_shows_action_and_dims_body(server: E2EServer, logged_in: Page) -> None:
+def test_card_part_hover_shows_action_and_dims_body(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
     from datetime import UTC, datetime, timedelta
 
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full"), mounts=True))
     mounted = container(
         "work-mounted",
         "work",
@@ -106,14 +111,16 @@ def test_card_part_hover_shows_action_and_dims_body(server: E2EServer, logged_in
         mount_until={"docs": datetime.now(UTC) + timedelta(minutes=42)},
         egress_extra=("pypi.org",),
     )
-    server.push(snapshot_of(repo_group("work", mounted)))
-    logged_in.goto(server.url)
-    show_container_cards(logged_in)
-    card = logged_in.locator('[data-container="work-mounted"]')
+    group = repo_group("work", mounted)
+    group.optional_mounts = ("docs",)
+    server.push(snapshot_of(group))
+    log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
+    card = page.locator('[data-container="work-mounted"]')
     part = card.locator('[data-exception="mounts"]')
     expect(part).to_have_attribute("aria-label", "Edit mounts")
     part.hover()
-    expect(logged_in.get_by_role("tooltip")).to_have_text("Edit mounts")
+    expect(page.get_by_role("tooltip")).to_have_text("Edit mounts")
     assert part.evaluate("el => getComputedStyle(el).cursor") == "pointer"
     assert float(card.evaluate("el => getComputedStyle(el, '::before').opacity")) == 0
     assert float(part.evaluate("el => getComputedStyle(el, '::before').opacity")) > 0

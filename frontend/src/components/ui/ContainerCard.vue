@@ -228,7 +228,7 @@ function bytes(value: number | null): string {
             <ExceptionLinks :exceptions="exceptions" :name="row.name" card-parts :mounts-action="availableParts.some(item => item.view === 'mounts' && !item.disabled)" :egress-action="availableParts.some(item => item.view === 'egress' && !item.disabled)" @part-action="partAction" />
         </div>
         <ContextActionViews v-if="partActions === ownPartActions" :actions="ownPartActions" />
-        <Tooltip :open="!!tip" :trigger="tipTrigger ?? undefined" :id="tipId" @dismiss="hidePartTip">{{ tip }}</Tooltip>
+        <Tooltip :open="!!tip" :passive-escape="tip === 'Open resource history'" :trigger="tipTrigger ?? undefined" :id="tipId" @dismiss="hidePartTip">{{ tip }}</Tooltip>
         <AgentTimeline v-if="!compact && row.card && shows('agent_timeline')" compact :samples="row.card.history ?? []" />
         <slot />
     </ListRow>

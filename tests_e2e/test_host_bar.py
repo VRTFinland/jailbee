@@ -212,8 +212,8 @@ def test_host_tooltip_ignores_legacy_hidden_title_bar_preference(
     expect(strip).to_be_visible()
     expect(logged_in.locator("header.title-bar")).to_be_visible()
     strip.locator("[data-kind=mem]").hover()
-    tip = logged_in.locator(".host-tooltip")
-    expect(tip).to_have_text(MEM_TIP)
+    tip = logged_in.locator(".host-popover")
+    expect(tip.locator(".host-summary")).to_have_text(MEM_TIP)
     row, box = strip.bounding_box(), tip.bounding_box()
     assert row and box and box["y"] >= row["y"] + row["height"] and box["x"] >= 0
     # Drawn above the page: the topmost element at its centre, hit-testing on, is the chip.

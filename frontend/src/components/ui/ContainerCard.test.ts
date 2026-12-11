@@ -68,6 +68,8 @@ it.each(['cpu', 'memory'])('uses one focus target for %s history and navigation'
     await action.trigger('focus')
     await flushPromises()
     expect(document.querySelector(`[data-metric-popover="${metric}"]`)).not.toBeNull()
+    await action.trigger('keydown', {key: 'Escape'})
+    expect(document.querySelector(`[data-metric-popover="${metric}"]`)).toBeNull()
     card.unmount()
 })
 
