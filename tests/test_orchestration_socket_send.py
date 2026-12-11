@@ -2018,9 +2018,7 @@ def _fresh_busy_watch(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> tuple[Contex
         "checkpoint_restart",
         lambda ctx, manifest, session_id: (
             attempts.append(manifest)
-            or actions.CheckpointWaiting(
-                f"child `kid` is working ({BUSY})", BUSY
-            )
+            or actions.CheckpointWaiting(f"child `kid` is working ({BUSY})", BUSY)
         ),
     )
     watch.follow()
