@@ -566,7 +566,7 @@ def _blocker(raw: object) -> str | None:
 
 def _printable(text: str) -> str:
     """A process name is untrusted: one short printable line that cannot close a code span."""
-    return "".join(c if c.isprintable() else "?" for c in text)[:64]
+    return "".join(c if c.isprintable() and c != "`" else "?" for c in text)[:64]
 
 
 def process_identity_alive(

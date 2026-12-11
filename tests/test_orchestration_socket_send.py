@@ -1523,6 +1523,34 @@ def test_review_fallback_retries_busy_child(rig: Rig, monkeypatch: pytest.Monkey
     assert len(launches) == 1
 
 
+def test_fallback_fresh_timeout_accepts_a_checkpoint_in_the_reopened_window(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """compact fell back to fresh: the reopened window is still the configured compact action."""
+    from jailbee import initial_prompt
+    from jailbee.orchestration import actions, agent_session, agent_watch
+
+    watch = CompactWatch(rig, monkeypatch, agent="codex")
+    monkeypatch.setattr(initial_prompt, "prompt_problem", lambda *a: None)
+    monkeypatch.setattr(actions, "live_job_kind", lambda name: None)
+    launches: list[object] = []
+    monkeypatch.setattr(agent_session, "relaunch", lambda *a, **k: launches.append(a))
+    monkeypatch.setattr(agent_watch, "restart_idle_evidence", lambda *a, **k: BUSY)
+    watch.checkpoint()
+    watch.sample()
+    watch.events()
+    watch.mono += 45
+    watch.sample()
+    events = {e["kind"]: e for e in watch.events()}
+    assert events["checkpoint-requested"]["action"] == "compact"
+    assert "accepted until" in str(watch.alerts()[-1]["body"])
+    assert watch.send_checkpoint("compact-2", "Resume.")["state"] == "done"
+    assert not any(e["kind"] == "checkpoint-applied" for e in watch.events())
+    monkeypatch.setattr(agent_watch, "restart_idle_evidence", lambda *a, **k: idle_evidence())
+    watch.sample()
+    assert len(launches) == 1
+
+
 def test_review_non_claude_self_fallback_is_explicit(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
