@@ -3,7 +3,6 @@ import {safeAreaBottom} from '../../composables/readableBottom'
 import {viewportBounds, viewportListeners} from './viewportPlacement'
 
 const FLYOUT_QUERY = '(pointer: fine) and (min-width: 48rem)'
-const HOVER_DELAY = 200
 const EDITABLE = 'input, textarea, select, [contenteditable="true"]'
 const PANEL = '[data-submenu-level]'
 const ROW = '[data-submenu]:not([aria-disabled="true"]):not(:disabled)'
@@ -22,10 +21,7 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
     const hasRoom = shallowRef(true)
     const flyout = computed(() => wide.value && options.mode?.() !== 'replace' && hasRoom.value)
     const panels = new Map<number, HTMLElement>()
-    let hover: ReturnType<typeof setTimeout> | undefined
-    let hovering: HTMLElement | undefined
     let observer: ResizeObserver | undefined
-    let pointer: {x: number; y: number} | undefined
 
     const panel = (level = path.value.length) => panels.get(level)
     const setPanel = (level: number, element: HTMLElement | null) => {
@@ -38,12 +34,7 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         for (const [level, element] of panels) if (owner === element) return level
         return undefined
     }
-    function cancelHover() {
-        clearTimeout(hover)
-        hovering = undefined
-    }
     function reset() {
-        cancelHover()
         path.value = []
         hasRoom.value = true
     }
@@ -118,7 +109,6 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         media?.removeEventListener?.('change', onMediaChange)
         viewportListeners(position, false)
         observer?.disconnect()
-        cancelHover()
     })
 
     function focusFirst(level: number) {
@@ -130,7 +120,6 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         else panel(level)?.querySelector<HTMLElement>('[data-back]')?.focus({preventScroll: true})
     }
     async function enter(value: T, label: string, origin: HTMLElement | null = null) {
-        cancelHover()
         const from = origin ? ownLevel(origin) : path.value.length
         if (from === undefined) return
         if (from === 0) hasRoom.value = Boolean(origin)
@@ -143,7 +132,6 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         focusFirst(from + 1)
     }
     async function back() {
-        cancelHover()
         const removed = path.value.at(-1)
         if (!removed) return
         path.value = path.value.slice(0, -1)
@@ -155,33 +143,6 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         options.prepareFocus?.(depth, true, origin)
         const target = origin ?? panel()?.querySelector<HTMLElement>('a[href], button:not(:disabled), [role="menuitem"]') ?? panel()
         target?.focus({preventScroll: true})
-    }
-    function pointerMove(event: PointerEvent) {
-        if (event.pointerType === 'mouse') pointer = {x: event.clientX, y: event.clientY}
-    }
-    function pointerOver(event: PointerEvent) {
-        if (!flyout.value || event.pointerType !== 'mouse') return
-        const row = (event.target as Element).closest<HTMLElement>('[role="menuitem"], button, a[href]')
-        if (!row || row === hovering || row.contains(event.relatedTarget as Node | null)) return
-        const from = ownLevel(row)
-        if (from === undefined || path.value[from]?.origin === row) return
-        cancelHover()
-        const child = panel(from + 1)?.getBoundingClientRect()
-        const toward = child && pointer && event.clientY >= child.top - 20 && event.clientY <= child.bottom + 20 &&
-            (child.left > pointer.x ? event.clientX > pointer.x : event.clientX < pointer.x)
-        hovering = row
-        const apply = () => {
-            if (row.isConnected) {
-                if (row.matches(ROW)) row.click()
-                else path.value = path.value.slice(0, from)
-            }
-            cancelHover()
-        }
-        if (row.matches(ROW) || toward) hover = setTimeout(apply, HOVER_DELAY)
-        else apply()
-    }
-    function pointerOut(event: PointerEvent) {
-        if (hovering?.contains(event.target as Node) && !hovering.contains(event.relatedTarget as Node | null)) cancelHover()
     }
     function onKey(event: KeyboardEvent) {
         if (event.ctrlKey || event.metaKey || event.altKey || (event.target as Element)?.closest?.(EDITABLE)) return false
@@ -198,7 +159,7 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         return Array.from(panel(level)?.querySelectorAll<HTMLElement>(selector) ?? [])
             .filter(row => !row.closest('[hidden]') && ownLevel(row) === level)
     }
-    return {path, flyout, panel, setPanel, reset, enter, back, pointerOver, pointerOut, pointerMove, onKey, rows}
+    return {path, flyout, panel, setPanel, reset, enter, back, onKey, rows}
 }
 
 export type Submenus<T> = ReturnType<typeof useSubmenus<T>>

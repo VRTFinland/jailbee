@@ -48,6 +48,12 @@ then they appear at the end as faded **queued** bubbles; absorption replaces
 the bubble without a duplicate. Dequeued or cancelled items leave the pending
 queue. Peer messages and task notifications never become human bubbles.
 
+Conversation entries show a small, muted local `HH:MM` time on each user message
+and at the start of each agent turn. Tool calls keep their time in a tooltip,
+and a date divider marks each change of local calendar day. Visible times expose
+the full local date and time in a tooltip. Entries without timestamps render
+without a time. These times come from the transcript and do not change its format.
+
 Session lists stay fast on large transcripts. A list row reads only the
 opening of a transcript (title and start time) and its last 256 KiB (last
 activity and recent model), so a model used only in the middle of a long
@@ -511,12 +517,14 @@ explicitly set. While commands are disabled, action controls are hidden and Sett
 explains the switch; the container menu then offers only **Files** and **Sessions**. Repository exclusions and the `network`, `mounts` and
 `orchestration` unlocks still apply. There is no free-form web command line.
 
-In a container-scoped view, the outlined container button beside Quick settings
-opens the container menu with a compact status card on top. In a breadcrumb
-popup, select a container card to open its action submenu; **Open** at the top
-navigates to the container view. On a phone, use **Back** to return to the cards.
-The current container is marked, and links inside the card still open directly.
-Use the submenu’s **Open** link to open the container in another tab.
+In a container-scoped view, the borderless, fully rounded container button beside
+Quick settings matches its neighbouring icon buttons. It opens the container menu
+with a compact status card on top. In a breadcrumb popup, click a container card
+to open its action submenu; hover only highlights rows and never opens or closes
+submenus. **Open** at the top navigates to the container view. On a phone, use
+**Back** to return to the cards. The current container is marked, and links inside
+the card still open directly. Use the submenu’s **Open** link to open the container
+in another tab.
 
 A container action the remote policy refuses (for example **Network: loose**
 while `remote.web.network` is off) is not hidden: it stays in its place, drawn
@@ -1142,8 +1150,8 @@ Questionless follow-up replies and user messages, including messages from the te
 never close offered unanswered questions. Sent numbered
 answers in the expected `Q<n>: <choice>` format (with optional notes) render in the
 transcript as an answer card. Unanswered rows read **(no answer)**; a free message after the answer block renders as Markdown below the card. Other pasted text shows its first three lines and a count of the remaining lines; expanding reveals the complete text. Short pastes need no expansion. A newer parsed
-question set merges with every older set and edited draft
-into one sequence, ordered by question number and then source age (earlier first). If an
+question set merges with every older set and edited draft into one sequence in
+transcript order, with pending follow-ups placed directly after pending parents. If an
 agent reuses a number across messages, only those outgoing answer lines include
 an earlier/latest-message label to disambiguate them. Open questions retain their drafts until answered or discarded.
 Merging preserves the section's open state, current question and input focus. The
@@ -1845,11 +1853,11 @@ views and the terminal dashboard keep their own order. Both orders come from
 shared dashboard state, not frontend gathering.
 
 On a wide screen with a fine pointer,
-submenus open beside the parent row, flipping left if needed. Click, Enter, Right
-or a short hover opens them; Left or Escape backs out one level. On narrow or
-touch screens a submenu replaces the menu and shows a Back control with its
-path. Quick-access chips show short titles while keeping their full tooltip and
-accessible names.
+submenus open beside the parent row, flipping left if needed. Click, Enter or
+Right opens them; hover only highlights a row and never opens or closes a submenu.
+Left or Escape backs out one level. On narrow or touch screens a submenu replaces
+the menu and shows a Back control with its path. Quick-access chips show short
+titles while keeping their full tooltip and accessible names.
 
 Container labels throughout both dashboards omit the repository prefix, retaining
 aliases as `alias (short-name)`. The full Incus name remains in the card title's
