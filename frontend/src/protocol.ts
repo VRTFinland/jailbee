@@ -397,6 +397,15 @@ export interface MessageOutcome {
     message: string
 }
 
+export interface FollowSubagent {
+    agent_id: string
+    agent_type: string
+    description: string
+    started_at: string
+    status: 'running' | 'finished'
+    ended_at?: string
+}
+
 export interface TranscriptAppend {
     type: "append"
     v: number
@@ -406,6 +415,7 @@ export interface TranscriptAppend {
     chat?: ChatAvailability | null
     agent_state?: string | null
     context?: CardContext | null
+    subagents?: FollowSubagent[]
 }
 
 /** A subscription refused (unknown or hidden session): nothing follows. */

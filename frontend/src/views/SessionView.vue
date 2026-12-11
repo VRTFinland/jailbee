@@ -15,7 +15,7 @@ import PastedText from "../components/ui/PastedText.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import TranscriptImage from "../components/ui/TranscriptImage.vue"
 import TranscriptMarkdown from "../components/TranscriptMarkdown.vue"
-import type {CardContext, ImageRef} from "../protocol"
+import type {CardContext, FollowSubagent, ImageRef} from "../protocol"
 import ContextBar from "../components/ui/ContextBar.vue"
 import {quotaForContext, sessionQuotaAgent} from '../quota'
 import {sessionCache} from "../components/ui/sessionCache"
@@ -53,6 +53,7 @@ import {recordSession} from "../recentSessions"
 
 // The sticky header's bottom edge: below an app banner, not just its height.
 const sessionContext = ref<CardContext | null>(null)
+const sessionSubagents = ref<FollowSubagent[] | undefined>()
 /** The session's own prompt-cache reading: the same one its pill shows on the front page. */
 const cache = computed(() => sessionCache(dashboard?.state.view ?? null, sessionId.value))
 const readableTop = ref(0)
@@ -735,7 +736,8 @@ function startFollowing(view: TranscriptView) {
         },
         view.offset,
         settings.agentContext,
-        {onAppend: (entries, availability, state, context) => {
+        {onAppend: (entries, availability, state, context, subagents) => {
+            if (transcript.value === activeTranscript && subagents !== undefined) sessionSubagents.value = subagents
             if (transcript.value === activeTranscript && context !== undefined) sessionContext.value = context
             if (transcript.value === activeTranscript && transcript.value && state !== undefined) transcript.value.agent_state = state
             if (transcript.value === activeTranscript && transcript.value && availability) transcript.value.chat = availability
@@ -951,6 +953,7 @@ async function load() {
         pending.value = []
         unseenMessages.value.clear()
         sessionContext.value = null
+        sessionSubagents.value = undefined
         transcript.value = view
         loadedAnswerSession.value = sourceSession
         startFollowing(view)
@@ -1155,9 +1158,9 @@ watch(
                     :available="chatAvailable" :checking="chatChecking" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="chatReason"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @handled="answerSets.markHandled" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @choose="chooseQuestionOption" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
-                    <template #strip><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></template>
+                    <template #strip><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></template>
                 </AgentComposer>
-                <div v-else class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
+                <div v-else class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
             </template>
             <FileDrawer :container="fileContainer || sessionContainer || ''" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />

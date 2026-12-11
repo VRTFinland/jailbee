@@ -127,6 +127,21 @@ describe('ContextBar quota tooltip', () => {
 })
 
 describe('ContextBar (bottom-panel strip)', () => {
+    it('shows only the running subagent count on the activity LED', async () => {
+        const agents = [
+            {agent_id: 'a', agent_type: 'Explore', description: 'Find files', started_at: '2026-12-11T12:00:00Z', status: 'running' as const},
+            {agent_id: 'b', agent_type: 'Explore', description: 'Read files', started_at: '2026-12-11T12:00:00Z', status: 'running' as const},
+            {agent_id: 'c', agent_type: 'Review', description: 'Review', started_at: '2026-12-11T12:00:00Z', status: 'finished' as const, ended_at: '2026-12-11T12:01:00Z'},
+        ]
+        const wrapper = mount(ContextBar, {global: inline, props: {context, agentState: 'busy', subagents: agents}})
+        const led = wrapper.get('.activity-led')
+        expect(led.attributes('aria-label')).toContain('2 running subagents')
+        expect(wrapper.get('.subagent-count').text()).toBe('2')
+        await wrapper.setProps({subagents: [agents[2]!]})
+        expect(wrapper.find('.subagent-count').exists()).toBe(false)
+        expect(led.attributes('aria-label')).toBe('working')
+        wrapper.unmount()
+    })
     it('shows profile and model, or only model when profile is unknown', async () => {
         const wrapper = mount(ContextBar, {global: inline, props: {context, profile: 'codex', model: 'opus'}})
         expect(wrapper.get('.runner-label').text()).toBe('codex · opus')

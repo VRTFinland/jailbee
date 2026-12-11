@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from 'vue'
-import type {QuotaRow} from '../../protocol'
+import type {FollowSubagent, QuotaRow} from '../../protocol'
 import CompactQuotaList from './CompactQuotaList.vue'
 import Spinner from './Spinner.vue'
 import Tooltip from './Tooltip.vue'
@@ -13,7 +13,7 @@ import {quotaLevel, quotaWindow} from '../../quota'
 import {useMediaQuery} from '../../composables/usePhoneWidth'
 import {useClock} from '../../composables/useClock'
 
-const props = defineProps<{context: CardContext | null; agent?: string | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; agentState?: string | null; agentAge?: number | null; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
+const props = defineProps<{context: CardContext | null; agent?: string | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; agentState?: string | null; agentAge?: number | null; subagents?: FollowSubagent[]; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
 const quotaOpen = ref(false)
 const runner = ref<HTMLElement>()
 const quotaTrigger = ref<HTMLElement>()
@@ -166,7 +166,8 @@ onMounted(() => {
 onBeforeUnmount(() => fitObserver?.disconnect())
 watch(() => [props.model, props.profile], fitRunner, {flush: 'post'})
 const activity = computed(() => agentStatus(props.agentState ?? null))
-const activityLabel = computed(() => activity.value && `${activity.value.label}${props.agentAge == null ? '' : ` · ${compactAge(props.agentAge)}`}`)
+const runningCount = computed(() => props.subagents?.filter(agent => agent.status === 'running').length ?? 0)
+const activityLabel = computed(() => activity.value && `${activity.value.label}${props.agentAge == null ? '' : ` · ${compactAge(props.agentAge)}`}${runningCount.value ? ` · ${runningCount.value} running subagent${runningCount.value === 1 ? '' : 's'}` : ''}`)
 const activityText = computed(() => activityLabel.value ? `Agent: ${activityLabel.value}` : '')
 const label = computed(() => [known.value ? contextLabel.value : 'Context usage unknown', activityText.value].filter(Boolean).join('. '))
 const canInspect = computed(() => known.value || !!activity.value)
@@ -182,7 +183,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
         <div ref="left" class="context-facts">
             <span v-if="activity" class="activity-led ui-load-figure" role="img" :data-activity="activity.status"
                 :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined"
-                :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined" />
+                :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined"><span v-if="runningCount" class="subagent-count" aria-hidden="true">{{ runningCount }}</span></span>
             <div ref="contextTrigger" class="context-bar ui-load-figure ui-focus-ring" :role="known ? 'progressbar' : 'img'"
                 :aria-label="known ? 'Context usage' : label" :aria-valuemin="known ? 0 : undefined" :aria-valuemax="known ? 100 : undefined"
                 :aria-valuenow="known ? Math.min(100, percent ?? 0) : undefined" :aria-valuetext="known ? label : undefined"
@@ -219,6 +220,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 .quota-limits { margin-inline-start: auto; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .quota-separator { opacity: var(--md-context-opacity); }
 .activity-led {
+    position: relative;
     box-sizing: border-box;
     width: var(--md-activity-led-size);
     height: var(--md-activity-led-size);
@@ -226,6 +228,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
     border-radius: var(--md-shape-full);
     color: var(--md-agent-idle);
 }
+.subagent-count { position: absolute; inset: auto auto 0 var(--md-space-4); min-width: var(--md-space-12); padding-inline: var(--md-space-4); border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font: var(--md-type-label-small-weight) var(--md-type-label-small-size)/var(--md-type-label-small-line-height) var(--md-font-body); text-align: center; }
 .activity-led[data-activity="busy"] { color: var(--md-agent-busy); background: currentColor; }
 .activity-led[data-activity="waiting"] { color: var(--md-agent-waiting); background: currentColor; outline: 1px solid currentColor; outline-offset: 1px; }
 .activity-led[data-activity="error"] { color: var(--md-agent-error); background: currentColor; }
