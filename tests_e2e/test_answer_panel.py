@@ -711,6 +711,7 @@ def test_panel_refusal_keeps_answers_and_latest_message_controls_scope(
     with page.expect_response("**/messages") as response:
         panel.get_by_role("button", name="Press Enter again to send").click()
     assert response.value.json()["code"] == "no_pane"
+    incus.exec.side_effect = original
     expect(panel.get_by_role("button", name="Send (Enter)")).to_be_enabled()
     select_question(panel, 1)
     expect(panel.get_by_role("textbox", name="Answer")).to_have_value("Keep this answer")
