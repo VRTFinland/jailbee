@@ -95,6 +95,40 @@ def test_load_popover_hover_and_navigation(server: E2EServer, logged_in: Page) -
 MEM_TIP = "Memory 88 % · 14.0 / 16.0 GiB · low free memory"
 
 
+def test_memory_popover_lists_top_containers_and_keeps_disk_tooltips(
+    server: E2EServer, logged_in: Page
+) -> None:
+    rows = [
+        container("mem-a", memory_usage=8 * GIB, memory_limit="16G"),
+        container("mem-b", memory_usage=4 * GIB, memory_limit="16G"),
+        container("mem-stop", state="Stopped", memory_usage=15 * GIB, memory_limit="16G"),
+    ]
+    server.push(replace(snapshot_of(repo_group("work", *rows)), system=_system()))
+    logged_in.set_viewport_size({"width": 1280, "height": 600})
+    logged_in.goto(server.url)
+
+    bar = logged_in.locator("header.title-bar .host-bar")
+    popover = logged_in.locator(".host-popover")
+    bar.locator("[data-kind=mem]").hover()
+    expect(popover).to_contain_text(MEM_TIP)
+    expect(popover.locator("[data-row-density]")).to_have_count(2)
+    expect(popover.locator("[data-row-density]").nth(0)).to_have_attribute(
+        "data-container", "mem-a"
+    )
+    expect(popover.locator("[data-row-density]").nth(1)).to_have_attribute(
+        "data-container", "mem-b"
+    )
+    popover.locator("[data-container=mem-b] a").click()
+    expect(logged_in).to_have_url(f"{server.url}#/containers/mem-b")
+
+    logged_in.goto(server.url)
+    bar = logged_in.locator("header.title-bar .host-bar")
+    bar.locator("[data-kind=pool]").hover()
+    expect(logged_in.locator(".host-tooltip")).to_contain_text("Pool 97 %")
+    bar.locator("[data-kind=root]").hover()
+    expect(logged_in.locator(".host-tooltip")).to_contain_text("Disk / 25 %")
+
+
 def test_host_tooltip_opens_on_hover_and_keyboard_focus(server: E2EServer, logged_in: Page) -> None:
     server.push(replace(snapshot_of(repo_group("work", container("work-a"))), system=_system()))
     logged_in.set_viewport_size({"width": 1280, "height": 600})
