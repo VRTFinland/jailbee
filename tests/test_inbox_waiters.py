@@ -50,3 +50,22 @@ def test_other_states_are_untouched(state: str) -> None:
 
 def test_snapshot_outside_home_is_not_trusted() -> None:
     assert settle_state("shell", [WRAPPER, FOLLOWER], home=Path("/home/other")) == "shell"
+
+
+# Claude Code 2.1.345 adds an LD_LIBRARY_PATH sanitizer `eval` to the prelude (#257).
+CAPTURED_WRAPPER = (
+    (Path(__file__).parent / "fixtures" / "claude_monitor_wrapper_2_1_345.argv")
+    .read_bytes()
+    .rstrip(b"\0")
+    .decode()
+    .split("\0")
+)
+
+
+def test_captured_sanitizing_wrapper_around_follower_is_idle() -> None:
+    assert settle_state("shell", [CAPTURED_WRAPPER, FOLLOWER], home=HOME) == "idle"
+
+
+def test_sanitizing_wrapper_with_altered_eval_stays_shell() -> None:
+    altered = [*CAPTURED_WRAPPER[:2], CAPTURED_WRAPPER[2].replace("/dev/null/none", "/tmp/x")]
+    assert settle_state("shell", [altered, FOLLOWER], home=HOME) == "shell"

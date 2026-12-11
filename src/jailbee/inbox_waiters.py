@@ -136,7 +136,26 @@ def waiter_statement(script: str) -> bool:
     return plain_waiter(inner)
 
 
+# Claude Code (2.1.345+) drops relative LD_LIBRARY_PATH entries before each
+# command. Accepted only byte for byte: any other `eval` could queue work.
+_LD_SANITIZER_SCRIPT = (
+    'case ":${LD_LIBRARY_PATH:-/}:" in *[:\\;[:cntrl:]][!/]*) __cc_lib_rest="${LD_LIBRARY_PATH}'
+    ':"; __cc_lib_kept=; __cc_lib_drop=; while :; do case "$__cc_lib_rest" in \'"\'"\'\'"\'"\')'
+    ' break;; esac; __cc_lib_size=${#__cc_lib_rest}; __cc_lib_entry="${__cc_lib_rest%%[:;[:cntr'
+    'l:]]*}"; __cc_lib_rest="${__cc_lib_rest#"$__cc_lib_entry"?}"; case $((${#__cc_lib_rest} < '
+    '__cc_lib_size)) in 0*) __cc_lib_drop=1; break;; esac; case "$__cc_lib_entry" in /*|\'"\'"'
+    "'$ORIGIN'\"'\"'|'\"'\"'$ORIGIN/'\"'\"'*|'\"'\"'${ORIGIN}'\"'\"'|'\"'\"'${ORIGIN}/'"
+    '"\'"\'*) __cc_lib_kept="${__cc_lib_kept:+${__cc_lib_kept}:}$__cc_lib_entry";; *) __cc_lib_'
+    "drop=1;; esac; done; case \"$__cc_lib_drop\" in '\"'\"''\"'\"') ;; *) ( LD_LIBRARY_PATH= )"
+    ' 2>/dev/null && LD_LIBRARY_PATH="${__cc_lib_kept:-/dev/null/none}";; esac; unset -v __cc_l'
+    "ib_rest __cc_lib_kept __cc_lib_entry __cc_lib_size __cc_lib_drop;; esac"
+)
+_LD_SANITIZER = "{ 'eval' '" + _LD_SANITIZER_SCRIPT + "' 2>/dev/null || :; }"
+
+
 def builtin_prefix(script: str, home: pathlib.Path) -> bool:
+    if script == _LD_SANITIZER:
+        return True
     script = re.sub(r"\s+\|\|\s+(?:true|false)$", "", script)
     script = strip_redirects(script)
     if script.startswith("{ "):
@@ -170,13 +189,13 @@ def builtin_prefix(script: str, home: pathlib.Path) -> bool:
     # declarations; this also excludes alias definitions.
     if any("=" in word for word in words[1:]):
         return False
+    sensitive = {
+        "PATH", "BASH_ENV", "ENV", "IFS", "CDPATH", "SHELLOPTS",
+        "BASHOPTS", "PS4", "PROMPT_COMMAND",
+    }  # fmt: skip
     if words[0] in ("export", "declare", "typeset"):
         # Bare names only: assignments and function/nameref flags can rebind
         # later commands even when the observed leaf still looks like a waiter.
-        sensitive = {
-            "PATH", "BASH_ENV", "ENV", "IFS", "CDPATH", "SHELLOPTS",
-            "BASHOPTS", "PS4", "PROMPT_COMMAND",
-        }  # fmt: skip
         for word in words[1:]:
             if word == "--" or re.fullmatch(r"-[rxp]+", word):
                 continue
@@ -186,6 +205,11 @@ def builtin_prefix(script: str, home: pathlib.Path) -> bool:
                 or word.startswith(("LD_", "PYTHON"))
             ):
                 return False
+    # Unsetting a lookup or loader variable changes what a later command runs.
+    if words[0] == "unset" and any(
+        word in sensitive or word.startswith(("LD_", "PYTHON")) for word in words[1:]
+    ):
+        return False
     return words[0] in {
         "shopt", "set", "unalias", "unset", "export", "declare",
         "typeset", "cd", "true", "false", ":", "umask", "hash", "alias",

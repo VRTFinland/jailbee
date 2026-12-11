@@ -311,6 +311,59 @@ def claude_script(inner):
     return CLAUDE_PREFIX + "eval '" + inner.replace("'", "'\"'\"'") + "'" + CLAUDE_SUFFIX
 
 
+# Claude Code 2.1.345's real Monitor wrapper, captured from /proc, with its
+# LD_LIBRARY_PATH sanitizer in an `eval` brace group (#257).
+CAPTURED_ARGV = (
+    (Path(__file__).parent / "fixtures" / "claude_monitor_wrapper_2_1_345.argv")
+    .read_bytes()
+    .rstrip(b"\0")
+    .decode()
+    .split("\0")
+)
+CAPTURED = CAPTURED_ARGV[2]
+SANITIZER_START = CAPTURED.index("{ 'eval' ")
+SANITIZER = CAPTURED[SANITIZER_START : CAPTURED.index("|| :; }") + len("|| :; }")]
+SANITIZED_CASES = {
+    "claude-sanitized-wrapper": (CAPTURED, True),
+    "claude-sanitized-other-text": (
+        CAPTURED.replace("/dev/null/none", "/tmp/evil/lib"),
+        False,
+    ),
+    "claude-sanitized-eval-queued": (
+        CAPTURED.replace("__cc_lib_drop;; esac'", "__cc_lib_drop;; esac; make deploy'"),
+        False,
+    ),
+    "claude-sanitized-group-extra": (
+        CAPTURED.replace("2>/dev/null || :; }", "2>/dev/null || :; make deploy; }"),
+        False,
+    ),
+    "claude-sanitized-group-builtin": (
+        CAPTURED.replace("2>/dev/null || :; }", "2>/dev/null || :; cd /tmp; }"),
+        False,
+    ),
+    "claude-generic-eval-group": (
+        CAPTURED.replace(SANITIZER, "{ 'eval' 'true' 2>/dev/null || :; }"),
+        False,
+    ),
+    "claude-eval-group-waiter": (
+        CAPTURED.replace(SANITIZER, "{ 'eval' 'jailbee inbox wait' 2>/dev/null || :; }"),
+        False,
+    ),
+    "claude-sanitizer-after-waiter": (
+        CAPTURED.replace(" && pwd -P", " && " + SANITIZER + " && pwd -P"),
+        False,
+    ),
+    **{
+        f"claude-unset-{name}": (
+            CAPTURED.replace("unset -f -- 'which'", f"unset -- '{name}'"),
+            False,
+        )
+        for name in ("PATH", "LD_LIBRARY_PATH", "PYTHONHOME", "IFS")
+    },
+    "claude-unset-v-path": (CAPTURED.replace("unset -f -- 'which'", "unset -v PATH"), False),
+}
+
+
 CLAUDE_CASES = {
     "claude-follow": (CLAUDE_SCRIPT.replace("inbox wait", "inbox follow"), True),
     "claude-follow-queued": (
@@ -477,6 +530,7 @@ CLAUDE_CASES = {
     "claude-eval-input": ("eval '" + CLAUDE_WAITER + "' < /dev/null", True),
     "claude-input-other": ("eval '" + CLAUDE_WAITER + "' < /tmp/input", False),
     "claude-revalidated": (CLAUDE_SCRIPT, None),
+    **{label: (script, expected) for label, (script, expected) in SANITIZED_CASES.items()},
 }
 
 
@@ -1050,6 +1104,7 @@ def test_probe_names_the_busy_process_instead_of_unknown(tmp_path, child_code):
     assert status.process_snapshot is None  # Still fail-closed.
     assert status.process_blocker is not None
     assert "non-waiter process `" in status.process_blocker
+    assert status.process_blocker.endswith(f"(pid {child})")
     evidence = restart_idle_evidence(MagicMock(), "kid", status, now=NOW)
     assert isinstance(evidence, str) and evidence.startswith("busy: non-waiter process `")
     assert "process state unknown" not in evidence
