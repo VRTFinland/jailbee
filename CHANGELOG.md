@@ -19,8 +19,11 @@ before editing `## Unreleased`.
   cancel pending work with an event. Busy fallback retries are bounded, ambiguous
   sessions are left untouched, and unsupported self-restarts and oversized
   continuations fail explicitly. A replacement session can alert after its
-  context drops and rises again. Orchestration skills describe checkpointing
-  and how to keep child sessions lean.
+  context drops and rises again. A checkpoint action that times out waiting for
+  an idle agent reports why, tells the child to continue in its session, and a
+  timed-out fresh restart asks again while context stays high
+  ([#257](https://github.com/VRTFinland/jailbee/issues/257)). Orchestration
+  skills describe checkpointing and how to keep child sessions lean.
 - Web command progress ([#251](https://github.com/VRTFinland/jailbee/issues/251)):
   slow commands open one dialog with the equivalent `jb` command and live output.
   Prompt-channel questions appear in place; bulk commands show one selectable row
@@ -1330,6 +1333,11 @@ before editing `## Unreleased`.
 
 ### Fixed
 
+- Claude Code 2.1.345's Bash/Monitor wrapper, which adds an `LD_LIBRARY_PATH`
+  sanitizer `eval`, is recognised again around the inbox monitor: a child with
+  only the monitor reads idle instead of `alive:shell`, and agent-only restarts
+  are no longer refused as "process state unknown". The refusal now names the
+  busy process ([#257](https://github.com/VRTFinland/jailbee/issues/257)).
 - An orchestrator inbox no longer keeps the broker's obsolete agent-exit and
   API-error `blocked` notices unread: they are marked read when the child is
   destroyed, when its `done` report is delivered and when a restart of it is

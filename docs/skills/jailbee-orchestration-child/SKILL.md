@@ -78,6 +78,16 @@ jailbee inbox send message --kind checkpoint --wait --text 'Resume from ...'
 End your turn after an accepted checkpoint. Use `checkpoint`, not `done`,
 even with destroy-on-done policy.
 
+Send the checkpoint only when no background command of yours is running (a
+Bash `run_in_background` task, a dev server you started): the broker restarts
+or compacts only a verifiably idle agent and gives up after
+`orchestration.checkpoint.timeout`. If the same session wakes after an
+accepted checkpoint (a task notification, an inbox message), the action has
+not happened yet. A broker note saying the checkpoint was not applied means
+none is coming: continue the work in this session. While context stays high
+the broker asks again; send a new checkpoint once your background work is
+done.
+
 ## Runner switch
 
 Pause work and subagents, record their IDs and remaining work, commit a WIP

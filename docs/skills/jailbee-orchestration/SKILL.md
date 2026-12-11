@@ -419,7 +419,10 @@ command, then waits for completion and idle before continuing the same session.
 Both actions degrade to `none` without the current `restart` grant; a busy
 agent is never interrupted. Unsupported compact falls back to fresh, retrying
 while busy only until the configured bound. `checkpoint-failed` reports a
-timed-out compact; `checkpoint-fallback` reports the effective action. An
+timed-out compact or fresh restart with the last reason the agent was not
+idle; the broker then tells the child that no action is coming so it continues
+in its session. After a timed-out fresh restart the cycle re-arms: while context
+stays high the broker sends a new request. `checkpoint-fallback` reports the effective action. An
 unsupported self-session restart degrades to `none` with an explicit reason.
 A policy change cancels pending work and emits a cancellation event. Ambiguous
 sessions are left untouched. With multiple live agent sessions in a container,
@@ -848,7 +851,9 @@ Claude Code's `bash`/`sh -c SCRIPT` wrapper is recognised semantically: prefixes
 may use setup builtins (`shopt`, `set`, `unalias`, `unset`, `export`,
 `declare`/`typeset`, `cd`, `true`/`false`, `:`, `umask`, `hash`, `alias`), optionally
 via `builtin`/`command`, source a file directly under `.claude/shell-snapshots/`
-in the user's home, or group those commands in braces. Nonbuiltin calls, other
+in the user's home, or group those commands in braces. Claude Code's
+`LD_LIBRARY_PATH` sanitizer group (`{ 'eval' '<sanitizer>' 2>/dev/null || :; }`)
+is accepted only as its exact text. Nonbuiltin calls, other
 sources, prefix `eval`/`exec`/`trap`, command rebinding (`hash -p`, alias
 definitions), subshells, substitutions, pipes and backgrounding refuse.
 Setup arguments containing `=` refuse for every builtin, including `:`/`cd`/`set`,
@@ -856,7 +861,10 @@ since shell keyword/POSIX modes can turn them into environment assignments.
 `export`/`declare`/`typeset` accept only bare names and `-r`/`-x`/`-p` flags
 (or combinations), never assignments or function/nameref flags. Even bare names
 refuse for `PATH`, `LD_*`, `PYTHON*`, `BASH_ENV`, `ENV`, `IFS`, `CDPATH`,
-`SHELLOPTS`, `BASHOPTS`, `PS4` and `PROMPT_COMMAND`; `readonly`/`local` refuse.
+`SHELLOPTS`, `BASHOPTS`, `PS4` and `PROMPT_COMMAND`, also for `unset`;
+`readonly`/`local` refuse. A refusal names the busy process (`busy: non-waiter
+process \`COMM\` (pid N)`); `process state unknown` means the process tree
+changed while it was probed.
 Exactly one top-level plain waiter or quoted waiter
 `eval` is required, with only `/dev/null` redirections or stderr merged into
 stdout, and at most one following cwd capture (`pwd [-P]` redirected to a path).
