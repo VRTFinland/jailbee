@@ -71,6 +71,18 @@ it.each(['cpu', 'memory'])('uses one focus target for %s history and navigation'
     card.unmount()
 })
 
+it('does not offer disabled mount and egress actions', () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.actionMenus = {alpha: [
+        {id: 'mounts', label: 'Mounts', view: 'mounts', section: '', danger: false, disabled: true},
+        {id: 'egress', label: 'Egress', view: 'egress', section: '', danger: false, disabled: true},
+    ]}
+    const exceptions = {loose: true, loose_seconds_left: null, egress: ['example.org'], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour' as const, seconds_left: 100}]}
+    const card = mount(ContainerCard, {props: {row: {...row, card: {...row.card!, exceptions}}}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
+    expect(card.find('[data-exceptions] button').exists()).toBe(false)
+    card.unmount()
+})
+
 it('keeps the mounts editor open when its exception disappears in a live update', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
