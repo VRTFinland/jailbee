@@ -61,6 +61,8 @@ const EMULATED_MOUSE_MS = 1000
 let pressing = false
 let lastPointer = ''
 let lastTouch = 0
+let closeTimer: ReturnType<typeof setTimeout> | undefined
+function cancelClose() { clearTimeout(closeTimer); closeTimer = undefined }
 
 function segmentElement(k: string): HTMLElement | null {
     return bar.value?.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`) ?? null
@@ -73,10 +75,11 @@ async function place() {
     left.value = Math.max(0, Math.min(segmentElement(openKey.value)?.offsetLeft ?? 0, room - width))
 }
 function show(seg: HostSegment) {
+    cancelClose()
     openKey.value = key(seg)
     void place()
 }
-function hide() { openKey.value = null }
+function hide() { cancelClose(); openKey.value = null }
 // The metric it named is gone: close; otherwise follow the segment to its new place.
 watch(() => props.host.segments.map(key).join('|'), () => {
     if (openKey.value && !openSegment.value) hide()
@@ -109,7 +112,10 @@ function onBlur(seg: HostSegment, event: FocusEvent) {
 }
 function onMouseleave(seg: HostSegment, event: MouseEvent) {
     if ((seg.kind === 'load' || seg.kind === 'mem' || seg.kind === 'swap') && tooltip.value?.contains(event.relatedTarget as Node | null)) return
-    if (openKey.value === key(seg) && document.activeElement !== segmentElement(key(seg))) hide()
+    if (openKey.value === key(seg) && document.activeElement !== segmentElement(key(seg))) {
+        if (seg.kind === 'load' || seg.kind === 'mem' || seg.kind === 'swap') closeTimer = setTimeout(hide, 150)
+        else hide()
+    }
 }
 // One tab stop for the row; arrows, Home and End move between segments.
 function onKeydown(event: KeyboardEvent, index: number) {
@@ -138,6 +144,7 @@ onMounted(() => {
     window.addEventListener('resize', onResize)
 })
 onBeforeUnmount(() => {
+    cancelClose()
     document.removeEventListener('pointerdown', onDocumentPointerdown)
     window.removeEventListener('resize', onResize)
 })
@@ -158,7 +165,7 @@ onBeforeUnmount(() => {
                 <span class="host-short" aria-hidden="true">{{ seg.short }}</span>
             </li>
         </ul>
-        <div v-if="hasRankedPopover" ref="tooltip" class="host-popover" :style="{left: `${left}px`}" @mouseleave="onPopoverMouseleave" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
+        <div v-if="hasRankedPopover" ref="tooltip" class="host-popover" :style="{left: `${left}px`}" @mouseenter="cancelClose" @mouseleave="onPopoverMouseleave" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
             <div class="host-summary">{{ tip(openSegment!) }}</div>
             <ContainerCard v-for="row in rankedRows" :key="row.name" :row="row" density="row" :metric="rankedMetric" @navigate="hide" />
         </div>

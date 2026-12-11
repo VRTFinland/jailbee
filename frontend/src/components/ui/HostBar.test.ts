@@ -1,5 +1,5 @@
 import {flushPromises, mount} from '@vue/test-utils'
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it, vi} from 'vitest'
 import samples from '../../test-data/protocol-samples.json'
 import type {ContainerRow, HostStatus} from '../../protocol'
 import {createMemoryHistory, createRouter} from 'vue-router'
@@ -9,6 +9,20 @@ import {ICON_PATHS, type IconName} from './material-symbols/paths'
 const host = samples.front_pages.host_bar.host as HostStatus
 
 describe('HostBar', () => {
+    it('keeps the popover open while crossing the gap and closes after leaving', async () => {
+        vi.useFakeTimers()
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
+        try {
+            await wrapper.get('[data-kind="load"]').trigger('mouseenter')
+            await wrapper.get('[data-kind="load"]').trigger('mouseleave', {relatedTarget: null})
+            vi.advanceTimersByTime(75)
+            await wrapper.get('.host-popover').trigger('mouseenter')
+            vi.advanceTimersByTime(200)
+            expect(wrapper.find('.host-popover').exists()).toBe(true)
+            await wrapper.get('.host-popover').trigger('mouseleave')
+            expect(wrapper.find('.host-popover').exists()).toBe(false)
+        } finally { wrapper.unmount(); vi.useRealTimers() }
+    })
     it('ranks live running containers by CPU and navigates to a row', async () => {
         const row = (name: string, percent: number, state = 'Running'): ContainerRow => ({name, short_name: name, state, agent: null, phase: null, cells: [name], depth: 0, orchestrator: false, child_count: 0, child: null, card: {sessions: [], cpu: {percent, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}}})
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}, {path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})
