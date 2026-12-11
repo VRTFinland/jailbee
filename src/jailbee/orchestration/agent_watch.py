@@ -80,6 +80,8 @@ class AgentStatus:
     waiters_only: bool | None = None
     processes_clear: bool | None = None
     process_snapshot: str | None = None
+    # The non-waiter process that kept the snapshot from being taken, if any.
+    process_blocker: str | None = None
 
 
 def _matched_session(
@@ -193,7 +195,7 @@ def restart_idle_evidence(
     if status is None or not status.alive:
         return "unknown agent state"
     if not status.process_snapshot:
-        return "process state unknown"
+        return f"busy: {status.process_blocker}" if status.process_blocker else "process state unknown"
     try:
         matched = _matched_session(cfg, name, status)
         if matched is None:
@@ -372,46 +374,51 @@ def process_tree():
         children.setdefault(parent, set()).add(child)
     return procs, children
 
+def busy(procs, child):
+    # Name what keeps the agent busy; the restart refusal shows it.
+    return None, f"non-waiter process `{procs[child][2]}` (pid {child})"
+
+# (waiters only, no children, snapshot, busy process); no snapshot fails closed.
 def background(pid, start):
     procs, children = process_tree()
     if pid not in procs or procs[pid][1] != start:
-        return None, None, None
+        return None, None, None, None
     roots = children.get(pid, set())
     leaves = []
     commands = {}
-    for child in roots:
+    for child in sorted(roots):
         descendants = children.get(child, [])
         if descendants:
             if procs[child][2] not in ('bash', 'sh', 'dash', 'zsh', 'fish'):
-                return False, False, None
+                return False, False, *busy(procs, child)
             raw = pathlib.Path('/proc', str(child), 'cmdline').read_bytes()
             if not waiter_shell(raw.rstrip(b'\0').decode('utf-8').split('\0'), home()):
-                return False, False, None
+                return False, False, *busy(procs, min(descendants))
             commands[child] = raw
             leaves.extend(descendants)
         else:
             leaves.append(child)
     for child in leaves:
         if children.get(child):
-            return False, False, None
+            return False, False, *busy(procs, child)
         raw = pathlib.Path('/proc', str(child), 'cmdline').read_bytes()
         argv = raw.rstrip(b'\0').decode('utf-8').split('\0')
         if not waiter(argv):
-            return False, False, None
+            return False, False, *busy(procs, child)
         commands[child] = raw
     # Revalidate child sets too: stable identities alone miss a new fork.
     current, current_children = process_tree()
     for child in {pid, *roots, *leaves}:
         if (current.get(child) != procs.get(child)
                 or current_children.get(child, set()) != children.get(child, set())):
-            return None, None, None
+            return None, None, None, None
     for child, raw in commands.items():
         if pathlib.Path('/proc', str(child), 'cmdline').read_bytes() != raw:
-            return None, None, None
+            return None, None, None, None
     snapshot = json.dumps([(child, procs[child], sorted(children.get(child, set())),
                             commands[child].hex() if child in commands else None)
                            for child in sorted({pid, *roots, *leaves})])
-    return bool(leaves), not roots, snapshot
+    return bool(leaves), not roots, snapshot, None
 
 result = dict(alive=False, agent='agent', rc=None, recorded=False)
 if sys.argv[3:4] == ['--live-session']:
@@ -419,10 +426,11 @@ if sys.argv[3:4] == ['--live-session']:
     agent, pid, start = sys.argv[4:7]
     try:
         pid = int(pid)
-        waits, clear, snapshot = background(pid, start)
-        if snapshot is not None:
+        waits, clear, snapshot, blocker = background(pid, start)
+        if snapshot is not None or blocker is not None:
             result.update(alive=True, agent=agent, pid=pid, proc_start=int(start),
-                          waiters_only=waits, processes_clear=clear, process_snapshot=snapshot)
+                          waiters_only=waits, processes_clear=clear, process_snapshot=snapshot,
+                          process_blocker=blocker)
     except (OSError, ValueError, KeyError, TypeError, IndexError):
         pass
     print(json.dumps(result))
@@ -442,7 +450,8 @@ try:
         if sys.argv[3:] == ['--background']:
             try:
                 (result['waiters_only'], result['processes_clear'],
-                 result['process_snapshot']) = background(pid, data['start'])
+                 result['process_snapshot'], result['process_blocker']) = background(
+                    pid, data['start'])
             except (OSError, ValueError, KeyError, TypeError, IndexError):
                 pass
 except (OSError, ValueError, KeyError, TypeError, IndexError):
@@ -519,11 +528,28 @@ def _probe(incus: Incus, name: str, args: list[str], *, uid: int) -> AgentStatus
         snapshot = data.get("process_snapshot")
         if snapshot is not None and not isinstance(snapshot, str):
             return None
+        blocker = data.get("process_blocker")
+        if blocker is not None and not isinstance(blocker, str):
+            return None
         return AgentStatus(
-            data["alive"], agent, rc, recorded, pid, start, waiters_only, processes_clear, snapshot
+            data["alive"],
+            agent,
+            rc,
+            recorded,
+            pid,
+            start,
+            waiters_only,
+            processes_clear,
+            snapshot,
+            _printable(blocker) if blocker else None,
         )
     except (IncusError, ValueError, TypeError):
         return None
+
+
+def _printable(text: str) -> str:
+    """A process name is untrusted: keep it on one short printable line."""
+    return "".join(c if c.isprintable() else "?" for c in text)[:200]
 
 
 def process_identity_alive(
