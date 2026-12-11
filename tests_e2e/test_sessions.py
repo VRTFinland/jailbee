@@ -221,10 +221,17 @@ def test_activity_popover_follows_running_subagent(
     if phone:
         page.set_viewport_size({"width": 320, "height": 700})
     live = AgentSummary(
-        "claude", "waiting", None, None, 1,
-        session_ids=(SESSION_ID,), sessions=(SessionMark("waiting", session_id=SESSION_ID),),
+        "claude",
+        "waiting",
+        None,
+        None,
+        1,
+        session_ids=(SESSION_ID,),
+        sessions=(SessionMark("waiting", session_id=SESSION_ID),),
     )
-    server.push(snapshot_of(repo_group("work", container("work-main", "work", agent_status=(live,)))))
+    server.push(
+        snapshot_of(repo_group("work", container("work-main", "work", agent_status=(live,))))
+    )
     path = session_path(agent_home)
     long_word = "x" * 180
     with path.open("a") as stream:

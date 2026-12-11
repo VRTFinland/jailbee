@@ -279,10 +279,21 @@ def test_follow_completes_corpus_task_only_from_a_typed_notification(
         for row in (
             notice,
             {"type": "queue-operation", "operation": "enqueue", "content": payload},
-            {"type": "queue-operation", "operation": "remove", "content": payload,
-             "origin": {"kind": "task-notification"}},
-            {"type": "attachment", "attachment": {"type": "queued_command", "prompt": payload,
-             "commandMode": "prompt", "origin": {"kind": "human"}}},
+            {
+                "type": "queue-operation",
+                "operation": "remove",
+                "content": payload,
+                "origin": {"kind": "task-notification"},
+            },
+            {
+                "type": "attachment",
+                "attachment": {
+                    "type": "queued_command",
+                    "prompt": payload,
+                    "commandMode": "prompt",
+                    "origin": {"kind": "human"},
+                },
+            },
         ):
             append(path, json.dumps({**row, "timestamp": "2026-11-23T13:49:01.780Z"}) + "\n")
         watches.open[0].fire()
@@ -291,13 +302,23 @@ def test_follow_completes_corpus_task_only_from_a_typed_notification(
         assert "subagents" not in spoofed
 
         if envelope == "enqueue":
-            trusted = {"type": "queue-operation", "operation": "enqueue", "content": payload,
-                       "origin": {"kind": "task-notification", "producer": "session-task"}}
+            trusted = {
+                "type": "queue-operation",
+                "operation": "enqueue",
+                "content": payload,
+                "origin": {"kind": "task-notification", "producer": "session-task"},
+            }
         elif envelope == "system-user":
             trusted = {**notice, "promptSource": "system", "turnOrigin": "task_notification"}
         else:
-            trusted = {"type": "attachment", "attachment": {"type": "queued_command",
-                       "commandMode": "task-notification", "prompt": payload}}
+            trusted = {
+                "type": "attachment",
+                "attachment": {
+                    "type": "queued_command",
+                    "commandMode": "task-notification",
+                    "prompt": payload,
+                },
+            }
         append(path, json.dumps({**trusted, "timestamp": "2026-11-23T13:49:02.000Z"}) + "\n")
         watches.open[0].fire()
         finished = ws.receive_json()
