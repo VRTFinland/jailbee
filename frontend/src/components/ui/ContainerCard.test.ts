@@ -35,6 +35,37 @@ function render(value: ContainerRow) {
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
+it.each(['cpu', 'memory'])('opens %s resource history from breadcrumb', async metric => {
+    const router = stubRouter()
+    await router.push('/')
+    const card = mount(ContainerCard, {props: {row, breadcrumb: true, compact: true}, global: {plugins: [router]}})
+    await card.get(`[data-resource-action="${metric}"]`).trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/containers/alpha?section=activity')
+    expect(card.emitted('navigate')).toHaveLength(1)
+    expect(card.emitted('open')).toBeUndefined()
+})
+
+it.each(['context', 'tokens'])('opens the attributed session from %s', async metric => {
+    const router = stubRouter()
+    await router.push('/')
+    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'chosen', context_tokens: 100, context_window: 200}
+    const value = {...row, card: {...row.card!, sessions: [session], context: {context_tokens: 100, context_window: 200, context_level: 'ok' as const}, fresh_tokens: 500}}
+    const card = mount(ContainerCard, {props: {row: value, prefix: 'repo', breadcrumb: true, compact: true}, global: {plugins: [router]}})
+    await card.get(`[data-session-action="${metric}"]`).trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/repos/repo/sessions/claude/chosen')
+    expect(card.emitted('navigate')).toHaveLength(1)
+    expect(card.emitted('open')).toBeUndefined()
+})
+
+it('does not offer a session action for ambiguous metrics', () => {
+    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'one', context_tokens: 100, context_window: 200}
+    const value = {...row, card: {...row.card!, sessions: [session, {...session, session_id: 'two'}], context: {context_tokens: 100, context_window: 200, context_level: 'ok' as const}, fresh_tokens: 500}}
+    const card = mount(ContainerCard, {props: {row: value, prefix: 'repo'}, global: {plugins: [stubRouter()]}})
+    expect(card.find('[data-session-action]').exists()).toBe(false)
+})
+
 it("marks selected cards and shows empty circles only while selecting", async () => {
     const card = mount(ContainerCard, {props: {row, selectionEnabled: true}, global: {plugins: [stubRouter()]}})
     expect(card.find('[data-selection-mark]').exists()).toBe(false)
