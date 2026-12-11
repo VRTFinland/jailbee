@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import pytest
@@ -101,7 +101,9 @@ def test_card_part_hover_shows_action_and_dims_body(
 ) -> None:
     from datetime import UTC, datetime, timedelta
 
-    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full"), mounts=True))
+    server = make_server(
+        action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full"), mounts=True)
+    )
     mounted = container(
         "work-mounted",
         "work",
