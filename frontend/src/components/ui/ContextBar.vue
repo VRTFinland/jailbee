@@ -193,7 +193,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
         <div v-if="known" class="context-fill ui-load-fill" aria-hidden="true" :style="{width: `${Math.min(100, percent ?? 0)}%`}" />
         <div ref="left" class="context-facts">
             <Menu v-if="activity && subagents?.length" v-model:open="subagentOpen" label="Subagents" :items="[]" side="top">
-                <template #trigger><button type="button" class="activity-led ui-load-figure ui-focus-ring" :data-activity="activity.status" :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined" :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined"><span v-if="runningCount" class="subagent-count" aria-hidden="true">{{ runningCount }}</span></button></template>
+                <template #trigger><button type="button" class="activity-led ui-load-figure ui-focus-ring" :data-activity="activity.status" :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined" :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined"><span class="activity-dot" aria-hidden="true" /><span v-if="runningCount" class="subagent-count" aria-hidden="true">{{ runningCount }}</span></button></template>
                 <template #leading>
                     <MenuRow heading>{{ activityLabel }}</MenuRow>
                     <DropdownMenuItem v-for="item in orderedSubagents" :key="item.agent_id" as-child :disabled="!subagentRoute">
@@ -243,24 +243,30 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 .quota-separator { opacity: var(--md-context-opacity); }
 .activity-led {
     position: relative;
+    border-radius: var(--md-shape-full);
+    color: var(--md-agent-idle);
+}
+span.activity-led, .activity-dot {
     box-sizing: border-box;
     width: var(--md-activity-led-size);
     height: var(--md-activity-led-size);
     border: 1px solid currentColor;
-    border-radius: var(--md-shape-full);
-    color: var(--md-agent-idle);
+    background: var(--activity-fill, transparent);
 }
+.activity-dot { border-radius: inherit; }
 .subagent-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--md-space-4) var(--md-space-16); white-space: normal; overflow-wrap: anywhere; }
 .subagent-row[data-finished] { opacity: var(--md-context-opacity); }
 .subagent-title { font-weight: var(--md-type-emphasis-weight); }
 .subagent-description { grid-column: 1 / -1; }
-button.activity-led { padding: 0; cursor: pointer; }
+/* Share a cell so the count overlays the dot but reserves its full width. */
+button.activity-led { display: inline-grid; grid-template-rows: var(--md-activity-led-size); padding: 0; border: 0; background: transparent; cursor: pointer; }
 button.activity-led::before { content: ''; position: absolute; bottom: 0; left: 0; width: var(--md-target-min); height: var(--md-target-min); }
-.subagent-count { position: absolute; inset: auto auto 0 var(--md-space-4); min-width: var(--md-space-12); padding-inline: var(--md-space-4); border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font: var(--md-type-label-small-weight) var(--md-type-label-small-size)/var(--md-type-label-small-line-height) var(--md-font-body); text-align: center; }
-.activity-led[data-activity="busy"] { color: var(--md-agent-busy); background: currentColor; }
-.activity-led[data-activity="waiting"] { color: var(--md-agent-waiting); background: currentColor; }
-.activity-led[data-activity="waiting"]:not(:focus-visible) { outline: 1px solid currentColor; outline-offset: 1px; }
-.activity-led[data-activity="error"] { color: var(--md-agent-error); background: currentColor; }
+.activity-dot, .subagent-count { grid-area: 1 / 1; justify-self: start; }
+.subagent-count { align-self: end; margin-inline-start: var(--md-space-4); min-width: var(--md-space-12); padding-inline: var(--md-space-4); border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font: var(--md-type-label-small-weight) var(--md-type-label-small-size)/var(--md-type-label-small-line-height) var(--md-font-body); text-align: center; }
+.activity-led[data-activity="busy"] { color: var(--md-agent-busy); --activity-fill: currentColor; }
+.activity-led[data-activity="waiting"] { color: var(--md-agent-waiting); --activity-fill: currentColor; }
+span.activity-led[data-activity="waiting"], button.activity-led[data-activity="waiting"]:not(:focus-visible) .activity-dot { outline: 1px solid currentColor; outline-offset: 1px; }
+.activity-led[data-activity="error"] { color: var(--md-agent-error); --activity-fill: currentColor; }
 .activity-led[data-shape="square"] { border-radius: var(--md-shape-none); }
 .activity-led[data-pulse] { animation: activity-pulse var(--md-motion-activity-pulse) ease-in-out infinite; }
 @keyframes activity-pulse { 50% { opacity: 0.45; } }
