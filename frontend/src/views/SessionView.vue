@@ -294,8 +294,9 @@ const timeline = computed(() => {
         const divider = stamp && previousDay && stamp.day !== previousDay ? stamp.date : null
         if (stamp) previousDay = stamp.day
         if (entry.kind === 'user' && !entry.meta) assistantStarted = false
-        const turnStart = entry.kind === 'assistant' && !assistantStarted
-        if (entry.kind === 'assistant') assistantStarted = true
+        const agentEntry = entry.kind === 'assistant' || entry.kind === 'thinking' || entry.kind === 'tool_call'
+        const turnStart = agentEntry && !assistantStarted
+        if (agentEntry) assistantStarted = true
         return {entry, stamp, divider, turnStart}
     })
 })
@@ -1079,6 +1080,7 @@ watch(
                 <article ref="transcriptEl" class="transcript" @click="openContainerFile($event); chooseTranscriptOption($event)">
                     <template v-for="{entry: e, stamp, divider, turnStart} in timeline" :key="e.id">
                         <div v-if="divider" class="date-divider">{{ divider }}</div>
+                        <div v-if="stamp && ((e.kind === 'user' && !e.meta) || (turnStart && e.kind !== 'assistant'))" class="model"><time class="entry-time" :datetime="e.timestamp ?? undefined" :title="stamp.full">{{ stamp.time }}</time></div>
                         <CompactionDivider v-if="e.kind === 'compaction'" :id="entryDomId(e.id)" :trigger="e.trigger" :pre-tokens="e.pre_tokens" :post-tokens="e.post_tokens" />
                         <TranscriptEntry v-else-if="e.kind === 'queued'" :id="entryDomId(e.id)" kind="queued">
                             <AnswerCard v-if="e.answers?.length" :answers="e.answers" />
@@ -1091,7 +1093,6 @@ watch(
                             kind="user"
                             :meta="e.meta"
                         >
-                            <time v-if="stamp && !e.meta" class="entry-time" :datetime="e.timestamp ?? undefined" :title="stamp.full">{{ stamp.time }}</time>
                             <details
                                 v-if="e.meta && e.expandable"
                                 class="meta-record"

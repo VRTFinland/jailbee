@@ -159,18 +159,39 @@ describe("SessionView", () => {
             {kind: 'tool_call', id: 'c', timestamp: '2026-12-10T12:07:00', call_id: 'c', name: 'Bash', summary: 'Bash', model: 'm'},
             {kind: 'assistant', id: 'b', timestamp: '2026-12-10T12:08:00', html: '<p>Continued</p>', model: 'm'},
             {kind: 'user', id: 'next', timestamp: '2026-12-11T09:05:00', html: '<p>Next</p>', meta: false, label: null, expandable: false},
+            {kind: 'tool_call', id: 'first-tool', timestamp: '2026-12-11T09:06:00', call_id: 'first-tool', name: 'Bash', summary: 'Bash', model: 'm'},
+            {kind: 'assistant', id: 'second-turn', timestamp: '2026-12-11T09:07:00', html: '<p>Second</p>', model: 'm'},
+            {kind: 'user', id: 'no-time', timestamp: null, html: '<p>No time</p>', meta: false, label: null, expandable: false},
             {kind: 'assistant', id: 'missing', timestamp: null, html: '<p>Missing</p>', model: 'm'},
         ]}
         const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
-        expect(wrapper.get('#entry-u time').text()).toBe('12:05')
+        expect(wrapper.get('#entry-u').element.previousElementSibling?.querySelector('time')?.textContent).toBe('12:05')
+        expect(wrapper.get('#entry-u').find('time').exists()).toBe(false)
         expect(wrapper.get('#entry-a time').text()).toBe('12:06')
-        expect(wrapper.get('#entry-a time').attributes('title')).toBeTruthy()
-        expect(wrapper.get('#entry-c').attributes('title')).toBeTruthy()
+        expect(wrapper.get('#entry-a time').attributes('title')).toBe(new Date('2026-12-10T12:06:00').toLocaleString(undefined, {dateStyle: 'full', timeStyle: 'medium'}))
+        expect(wrapper.get('#entry-c').attributes('title')).toBe(new Date('2026-12-10T12:07:00').toLocaleString(undefined, {dateStyle: 'full', timeStyle: 'medium'}))
         expect(wrapper.get('#entry-c').find('time').exists()).toBe(false)
         expect(wrapper.get('#entry-b').find('time').exists()).toBe(false)
-        expect(wrapper.get('#entry-next time').text()).toBe('09:05')
+        expect(wrapper.get('#entry-next').element.previousElementSibling?.querySelector('time')?.textContent).toBe('09:05')
+        expect(wrapper.get('#entry-first-tool').element.previousElementSibling?.querySelector('time')?.textContent).toBe('09:06')
+        expect(wrapper.get('#entry-first-tool').find('time').exists()).toBe(false)
+        expect(wrapper.get('#entry-second-turn').find('time').exists()).toBe(false)
         expect(wrapper.get('#entry-missing').find('time').exists()).toBe(false)
+        const divider = wrapper.get('.date-divider')
+        expect(divider.text()).toBe(new Date('2026-12-11T09:05:00').toLocaleDateString(undefined, {weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'}))
+        expect(divider.element.nextElementSibling?.nextElementSibling?.id).toBe('entry-next')
         expect(wrapper.findAll('.date-divider')).toHaveLength(1)
+    })
+    it('marks a turn at visible thinking rather than later prose', async () => {
+        updateSettings({showThinking: true})
+        const view: TranscriptView = {...transcript, entries: [
+            {kind: 'user', id: 'prompt', timestamp: null, html: '', meta: false, label: null, expandable: false},
+            {kind: 'thinking', id: 'thought', timestamp: '2026-12-11T09:10:00', redacted: true, model: 'm'},
+            {kind: 'assistant', id: 'reply', timestamp: '2026-12-11T09:11:00', html: '<p>Reply</p>', model: 'm'},
+        ]}
+        const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
+        expect(wrapper.get('#entry-thought').element.previousElementSibling?.querySelector('time')?.textContent).toBe('09:10')
+        expect(wrapper.get('#entry-reply').find('time').exists()).toBe(false)
     })
     it('shows all quota accounts without a current account when the session container is unknown', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))

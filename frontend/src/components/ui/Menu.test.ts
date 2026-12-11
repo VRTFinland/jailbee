@@ -173,6 +173,7 @@ describe("Menu", () => {
         const user = userEvent.setup()
         await user.click(row('More'))
         await user.hover(row('Files'))
+        await new Promise(resolve => setTimeout(resolve, 250))
         await flushPromises()
         expect(getByRole(document.body, 'menu', {name: 'More'})).toBeTruthy()
     })

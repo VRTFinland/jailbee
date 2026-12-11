@@ -126,19 +126,20 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
             ...question, sourceId: item.id, sourceIndex: index, older: item.id !== latestId.value, handled: item.handled?.includes(question.number) ?? false, reused: item.reused?.includes(question.number) ?? false,
             sourceLabel: item.id === latestId.value ? "latest message" : `earlier message ${labels.get(item.id) ?? 1}`,
         }]))
-        const followups = new Map<string, typeof questions>()
-        for (const question of questions) {
+        const followups = new Map<number, typeof questions>()
+        const moved = new Set<number>()
+        questions.forEach((question, index) => {
             const [major, minor] = question.number.split('.')
-            if (!minor || !questions.some(parent => parent.number === major)) continue
-            const group = followups.get(major!) ?? []
-            group.push(question)
-            followups.set(major!, group)
-        }
-        return {questions: questions.flatMap(question => {
-            const [major, minor] = question.number.split('.')
-            if (minor && followups.has(major!)) return []
-            return [question, ...(followups.get(question.number) ?? [])]
-        })}
+            if (!minor) return
+            const parents = questions.flatMap((parent, i) => parent.number === major ? [i] : [])
+            const sameSource = parents.filter(i => questions[i]!.sourceId === question.sourceId)
+            const candidates = sameSource.length ? sameSource : parents
+            const parent = candidates.filter(i => i < index).at(-1) ?? candidates.find(i => i > index)
+            if (parent === undefined) return
+            followups.set(parent, [...(followups.get(parent) ?? []), question])
+            moved.add(index)
+        })
+        return {questions: questions.flatMap((question, index) => moved.has(index) ? [] : [question, ...(followups.get(index) ?? [])])}
     })
     const sequence = computed<AnswerSequence | null>(() => mergedSet.value.questions.length ? {
         set: mergedSet.value,

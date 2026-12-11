@@ -13,13 +13,6 @@ export interface Question {
   occurrence?: number
 }
 
-/** Numeric order of labels: 2 < 2.1 < 2.2 < 2.10 < 3. */
-export function compareNumbers(a: string, b: string): number {
-  const [aMajor = 0, aMinor = 0] = a.split('.').map(Number)
-  const [bMajor = 0, bMinor = 0] = b.split('.').map(Number)
-  return aMajor - bMajor || aMinor - bMinor
-}
-
 /** Options at most this long (characters) sit side by side in the answer panel; any longer one stacks them all. */
 export const INLINE_OPTION_MAX_LENGTH = 24
 

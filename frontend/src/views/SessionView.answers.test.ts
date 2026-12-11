@@ -66,12 +66,13 @@ describe("answer sets from real assistant records", () => {
         const sample = samples.answers.one_question.entries.find(entry => entry.kind === 'assistant')!
         const entry = (id: string, text: string) => ({...sample, id: `${id}:0`, message_id: id, text, html: `<p>${text}</p>`}) as RenderedEntry
         const question = (number: string) => `❓ **Q${number}** - **Question ${number}**: Choose.\na) Yes\nb) No`
-        const entries = [entry('first', question('3')), entry('second', question('2.1')), entry('third', question('2'))]
+        const entries = [entry('first', question('3')), entry('second', question('2.1')), entry('fourth', question('4')), entry('third', question('2'))]
         const {panel, posts, append} = await openAnswers('one_question', {}, undefined, entries.slice(0, 1))
         await append([entries[1]!])
         await append([entries[2]!])
+        await append([entries[3]!])
         const order = () => [...getByRole(panel(), 'group', {name: 'Questions'}).querySelectorAll('button')].map(button => button.getAttribute('aria-label'))
-        expect(order()).toEqual(['Q3 unanswered', 'Q2 unanswered', 'Q2.1 unanswered'])
+        expect(order()).toEqual(['Q3 unanswered', 'Q4 unanswered', 'Q2 unanswered', 'Q2.1 unanswered'])
         await user().click(getByRole(panel(), 'button', {name: 'Q3 unanswered'}))
         expect(shownQuestion(panel())).toContain('earlier message 1')
         await user().click(getByRole(panel(), 'button', {name: 'Q2 unanswered'}))
@@ -81,10 +82,22 @@ describe("answer sets from real assistant records", () => {
         await user().click(getByRole(document.body, 'button', {name: 'Send message'}))
         await flushPromises()
         expect(posts).toEqual(['Q2: a\n\nAnswer parent'])
-        await user().click(getByRole(document.body, 'button', {name: 'Back to questions (2)'}))
-        expect(order()).toEqual(['Q3 unanswered', 'Q2.1 unanswered'])
+        await user().click(getByRole(document.body, 'button', {name: 'Back to questions (3)'}))
+        expect(order()).toEqual(['Q3 unanswered', 'Q2.1 unanswered', 'Q4 unanswered'])
         await user().click(getByRole(panel(), 'button', {name: 'Q2.1 unanswered'}))
         expect(shownQuestion(panel())).toContain('earlier message 2')
+    })
+
+    it('assigns each follow-up to one matching parent when numbers are reused', async () => {
+        const sample = samples.answers.one_question.entries.find(entry => entry.kind === 'assistant')!
+        const entry = (id: string, text: string) => ({...sample, id: `${id}:0`, message_id: id, text, html: `<p>${text}</p>`}) as RenderedEntry
+        const q = (number: string) => `❓ **Q${number}** - **Question ${number}**: Choose.\na) Yes\nb) No`
+        const entries = [entry('one', q('2')), entry('two', q('2')), entry('follow', q('2.1'))]
+        const {panel, append} = await openAnswers('one_question', {}, undefined, entries.slice(0, 1))
+        await append([entries[1]!])
+        await append([entries[2]!])
+        const labels = [...getByRole(panel(), 'group', {name: 'Questions'}).querySelectorAll('button')].map(button => button.getAttribute('aria-label'))
+        expect(labels).toEqual(['Q2 unanswered', 'Q2 unanswered', 'Q2.1 unanswered'])
     })
 
     it("forms one set from the records of one API message, with no newer-message notice on a tool record", async () => {
