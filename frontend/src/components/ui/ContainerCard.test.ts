@@ -59,6 +59,21 @@ it.each(['context', 'tokens'])('opens the attributed session from %s', async met
     expect(card.emitted('open')).toBeUndefined()
 })
 
+it('keeps the mounts editor open when its exception disappears in a live update', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
+    dashboard.state.actionMenus = {alpha: [{id: 'mounts', label: 'Mounts', view: 'mounts', section: '', danger: false}]}
+    const exceptions = {loose: false, loose_seconds_left: null, egress: [], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour' as const, seconds_left: 100}]}
+    const card = mount(ContainerCard, {attachTo: document.body, props: {row: {...row, card: {...row.card!, exceptions}}}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
+    await card.get('[data-exceptions] button').trigger('click')
+    await flushPromises()
+    expect(getByRole(document.body, 'dialog', {name: /^Mounts/})).toBeTruthy()
+    await card.setProps({row: {...row, card: {...row.card!, exceptions: {...exceptions, mounts: []}}}})
+    await flushPromises()
+    expect(getByRole(document.body, 'dialog', {name: /^Mounts/})).toBeTruthy()
+    card.unmount()
+})
+
 it('does not offer a session action for ambiguous metrics', () => {
     const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'one', context_tokens: 100, context_window: 200}
     const value = {...row, card: {...row.card!, sessions: [session, {...session, session_id: 'two'}], context: {context_tokens: 100, context_window: 200, context_level: 'ok' as const}, fresh_tokens: 500}}
