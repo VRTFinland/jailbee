@@ -86,11 +86,11 @@ def test_load_popover_hover_and_navigation(server: E2EServer, logged_in: Page) -
     popover = logged_in.locator(".host-popover")
     expect(popover).to_contain_text("Load over CPU cores")
     row = popover.locator("[data-container=work-a] a")
-    segment = logged_in.locator('.host-bar [data-kind=load]').bounding_box()
+    segment = logged_in.locator(".host-bar [data-kind=load]").bounding_box()
     panel = popover.bounding_box()
     assert segment and panel
-    x = segment['x'] + segment['width'] / 2
-    for y in range(int(segment['y'] + segment['height'] / 2), int(panel['y'] + 5)):
+    x = segment["x"] + segment["width"] / 2
+    for y in range(int(segment["y"] + segment["height"] / 2), int(panel["y"] + 5)):
         logged_in.mouse.move(x, y)
         expect(popover).to_be_visible()
     expect(popover).to_be_visible()
