@@ -20,8 +20,9 @@ before editing `## Unreleased`.
   sessions are left untouched, and unsupported self-restarts and oversized
   continuations fail explicitly. A replacement session can alert after its
   context drops and rises again. A checkpoint action that times out waiting for
-  an idle agent reports why, tells the child to continue in its session, and a
-  timed-out fresh restart asks again while context stays high
+  an idle agent reports why and tells the child to continue in its session; a
+  timed-out fresh restart accepts one more checkpoint without a new request, and
+  a second timeout waits for the context level to drop
   ([#257](https://github.com/VRTFinland/jailbee/issues/257)). Orchestration
   skills describe checkpointing and how to keep child sessions lean.
 - Web command progress ([#251](https://github.com/VRTFinland/jailbee/issues/251)):

@@ -83,10 +83,11 @@ Bash `run_in_background` task, a dev server you started): the broker restarts
 or compacts only a verifiably idle agent and gives up after
 `orchestration.checkpoint.timeout`. If the same session wakes after an
 accepted checkpoint (a task notification, an inbox message), the action has
-not happened yet. A broker note saying the checkpoint was not applied means
-none is coming: continue the work in this session. While context stays high
-the broker asks again; send a new checkpoint once your background work is
-done. To be restarted right away instead, commit and exit with `/exit`; your
+not happened yet. A broker note saying the checkpoint was not applied means none is coming:
+continue the work in this session. If the note names a time a new checkpoint is
+accepted until, send one before then once your background work is done; no new
+request comes for it. Otherwise no new request comes until your context level
+drops and becomes high again. To be restarted right away instead, commit and exit with `/exit`; your
 orchestrator can restart you.
 
 ## Runner switch

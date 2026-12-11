@@ -376,9 +376,9 @@ def process_tree():
         children.setdefault(parent, set()).add(child)
     return procs, children
 
-def busy(procs, child):
-    # Name what keeps the agent busy; the restart refusal shows it.
-    return None, f"non-waiter process `{procs[child][2]}` (pid {child})"
+def busy(procs, child, what='non-waiter process'):
+    # Name what keeps the agent busy; the host formats it for the restart refusal.
+    return None, [what, procs[child][2], child]
 
 # (waiters only, no children, snapshot, busy process); no snapshot fails closed.
 def background(pid, start):
@@ -395,8 +395,7 @@ def background(pid, start):
                 return False, False, *busy(procs, child)
             raw = pathlib.Path('/proc', str(child), 'cmdline').read_bytes()
             if not waiter_shell(raw.rstrip(b'\0').decode('utf-8').split('\0'), home()):
-                return False, False, None, (
-                    f"unrecognised shell wrapper `{procs[child][2]}` (pid {child})")
+                return False, False, *busy(procs, child, 'unrecognised shell wrapper')
             commands[child] = raw
             leaves.extend(descendants)
         else:
@@ -532,8 +531,10 @@ def _probe(incus: Incus, name: str, args: list[str], *, uid: int) -> AgentStatus
         if snapshot is not None and not isinstance(snapshot, str):
             return None
         blocker = data.get("process_blocker")
-        if blocker is not None and not isinstance(blocker, str):
-            return None
+        if blocker is not None:
+            blocker = _blocker(blocker)
+            if blocker is None:
+                return None
         return AgentStatus(
             data["alive"],
             agent,
@@ -544,15 +545,28 @@ def _probe(incus: Incus, name: str, args: list[str], *, uid: int) -> AgentStatus
             waiters_only,
             processes_clear,
             snapshot,
-            _printable(blocker) if blocker else None,
+            blocker,
         )
     except (IncusError, ValueError, TypeError):
         return None
 
 
+_BLOCKERS = ("non-waiter process", "unrecognised shell wrapper")
+
+
+def _blocker(raw: object) -> str | None:
+    """Format the probe's ``[kind, comm, pid]``; None if it is malformed."""
+    if not isinstance(raw, list) or len(raw) != 3:
+        return None
+    kind, comm, pid = raw
+    if kind not in _BLOCKERS or not isinstance(comm, str) or type(pid) is not int or pid < 0:
+        return None
+    return f"{kind} `{_printable(comm)}` (pid {pid})"
+
+
 def _printable(text: str) -> str:
-    """A process name is untrusted: keep it on one short printable line."""
-    return "".join(c if c.isprintable() else "?" for c in text)[:200]
+    """A process name is untrusted: one short printable line that cannot close a code span."""
+    return "".join(c if c.isprintable() else "?" for c in text)[:64]
 
 
 def process_identity_alive(

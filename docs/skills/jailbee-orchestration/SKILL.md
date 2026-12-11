@@ -421,8 +421,9 @@ agent is never interrupted. Unsupported compact falls back to fresh, retrying
 while busy only until the configured bound. `checkpoint-failed` reports a
 timed-out compact or fresh restart with the last reason the agent was not
 idle; the broker then tells the child that no action is coming so it continues
-in its session. After a timed-out fresh restart the cycle re-arms: while context
-stays high the broker sends a new request. `checkpoint-fallback` reports the effective action. An
+in its session. After the first timed-out fresh restart of a request, the note reopens the
+reply window once and you get a new `checkpoint-requested`; a second timeout or
+an expired window leaves the cycle disarmed until context drops. `checkpoint-fallback` reports the effective action. An
 unsupported self-session restart degrades to `none` with an explicit reason.
 A policy change cancels pending work and emits a cancellation event. Ambiguous
 sessions are left untouched. With multiple live agent sessions in a container,
@@ -459,7 +460,8 @@ with an explicit reason. Ambiguous sessions are left untouched. `none` alerts
 without acting; `off` disables your own alert. The live `restart` grant, idle
 checks, and checkpoint timeout still apply. If your own checkpoint action times
 out, the broker sends you a note that the checkpoint was not applied; continue
-in this session.
+in this session, and send one new checkpoint before the time the note names, if
+it names one, once your background work is done.
 
 ## Refreshing a child's services
 

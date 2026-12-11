@@ -1164,3 +1164,43 @@ def test_restart_reports_unknown_only_without_a_blocker():
     assert restart_idle_evidence(MagicMock(), "kid", status, now=NOW) == "process state unknown"
     busy = AgentStatus(True, "claude", pid=1, proc_start=2, process_blocker="x (pid 3)")
     assert restart_idle_evidence(MagicMock(), "kid", busy, now=NOW) == "busy: x (pid 3)"
+
+
+@pytest.mark.parametrize(
+    ("blocker", "expected"),
+    [
+        (["non-waiter process", "a`b", 3], "non-waiter process `a?b` (pid 3)"),
+        (["unrecognised shell wrapper", "bash", 4], "unrecognised shell wrapper `bash` (pid 4)"),
+        (["non-waiter process", "x\n`y", 5], "non-waiter process `x??y` (pid 5)"),
+    ],
+)
+def test_probe_blocker_is_formatted_on_the_host_without_backticks(blocker, expected):
+    """A process name cannot close the Markdown code span it is quoted in."""
+    from jailbee.orchestration.agent_watch import _probe
+
+    incus = MagicMock()
+    incus.exec.return_value = json.dumps(
+        {"alive": True, "agent": "claude", "pid": 1, "proc_start": 2, "process_blocker": blocker}
+    )
+    status = _probe(incus, "kid", ["--background"], uid=1000)
+    assert status is not None and status.process_blocker == expected
+
+
+@pytest.mark.parametrize(
+    "blocker",
+    [
+        "non-waiter process `x` (pid 3)",  # A preformatted string is not trusted.
+        ["anything", "x", 3],
+        ["non-waiter process", 7, 3],
+        ["non-waiter process", "x", "3"],
+        ["non-waiter process", "x"],
+    ],
+)
+def test_probe_rejects_a_malformed_blocker(blocker):
+    from jailbee.orchestration.agent_watch import _probe
+
+    incus = MagicMock()
+    incus.exec.return_value = json.dumps(
+        {"alive": True, "agent": "claude", "pid": 1, "proc_start": 2, "process_blocker": blocker}
+    )
+    assert _probe(incus, "kid", ["--background"], uid=1000) is None

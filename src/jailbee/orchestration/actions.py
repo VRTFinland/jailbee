@@ -111,6 +111,8 @@ class Outcome:
 @dataclass(frozen=True)
 class CheckpointWaiting:
     detail: str
+    # The bare reason, phrased for the agent itself rather than its orchestrator.
+    reason: str | None = None
     state: Literal["waiting"] = field(default="waiting", init=False)
 
 
@@ -1305,8 +1307,9 @@ def _restart_agent(
     if not child.running:
         return refused(f"child `{child.short}` must be running for agent_only")
     if child.full in creating_children(ctx) or live_job_kind(child.full) is not None:
-        detail = f"child `{child.short}` is working (startup is still running)"
-        return CheckpointWaiting(detail=detail) if checkpoint else refused(detail)
+        reason = "startup is still running"
+        detail = f"child `{child.short}` is working ({reason})"
+        return CheckpointWaiting(detail, reason) if checkpoint else refused(detail)
     status = agent_watch.probe(
         ctx.incus, child.full, uid=ctx.cfg.container_user.uid, background=True
     )
@@ -1337,7 +1340,7 @@ def _restart_agent(
         if isinstance(evidence, str):
             detail = f"child `{child.short}` is working ({evidence})"
             if checkpoint:
-                return CheckpointWaiting(detail=detail)
+                return CheckpointWaiting(detail, evidence)
             return refused(f"{detail}; wait for accepted done, idle agent or agent exit")
         idle_evidence = evidence
     if (
