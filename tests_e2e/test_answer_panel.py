@@ -25,15 +25,15 @@ QUESTIONS = """This paragraph mentions Q1 and Q12 but is not either question.
 ❓ **Q1** - **Example only**: Never highlight this code sample.
 ```
 
+❓ **Q1** - **Owner**: Who should own this?
+
+Keep this context visible while answering.
+
 ❓ **Q12** - **Deployment**: Choose a deployment.
 
 a) Canary deployment
 b) All at once
 ➡️ a: Safer rollout.
-
-❓ **Q1** - **Owner**: Who should own this?
-
-Keep this context visible while answering.
 """
 
 
@@ -748,7 +748,7 @@ def test_question_jump_handles_markdown_soft_breaks(
     )
     open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
     panel = page.get_by_role("complementary", name="Answer questions")
-    select_question(panel, 1)
+    panel.get_by_role("button", name="Q1 unanswered").click()
     panel.locator(".question-title").click()
     expect(page.locator(".question-highlight")).to_have_text("❓ Q1 - Owner: Who?")
     expect(page.locator(".question-highlight")).to_be_in_viewport()
