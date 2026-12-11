@@ -81,6 +81,10 @@ def test_container_page_children_are_live_compact_cards_with_menus(
         wait_until(completed)
         assert server.snapshots.only.runs[-1].target == f"work-{name}"
         expect(menu).to_have_count(0)
+        progress = logged_in.get_by_role("dialog", name=f"{action} work-{name}")
+        expect(progress).to_be_visible()
+        progress.get_by_role("button", name="Continue in background", exact=True).click()
+        expect(progress).to_have_count(0)
     assert len(server.snapshots.only.runs) == 2
 
 
