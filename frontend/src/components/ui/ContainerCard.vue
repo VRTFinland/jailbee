@@ -47,7 +47,7 @@ const props = defineProps<{row: ContainerRow; context?: boolean
     /** Mark the card as a child whose orchestrator is not listed beside it. */
     childMarker?: boolean; compact?: boolean; hideActions?: boolean; breadcrumb?: boolean; current?: boolean; expanded?: boolean
     /** Optional orchestration runner metadata, shown as supporting text. */
-    runner?: string | null}>()
+    runner?: string | null; density?: 'row'; metric?: 'cpu' | 'memory'}>()
 const emit = defineEmits<{select: [gesture: RowSelectionGesture]; navigate: []; open: [event: MouseEvent]}>()
 const {actionOpen, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit('select', gesture))
 function rowClick(event: MouseEvent) {
@@ -158,7 +158,15 @@ function bytes(value: number | null): string {
 </script>
 
 <template>
-    <ListRow ref="rowEl" :selected="selected || current" :action="breadcrumb" :submenu="breadcrumb ? row.name : undefined" :expanded="expanded" @activate="emit('open', $event)" @click.capture="rowClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="breadcrumb ? undefined : containerRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
+    <div v-if="density === 'row'" class="density-row" data-row-density :data-container="row.name">
+        <router-link :to="containerRoute" class="density-link ui-focus-ring" @click="emit('navigate')">
+            <StatusChip v-bind="containerStatus(row)" icon-only />
+            <span class="density-name" :title="row.name">{{ row.short_name }}</span>
+            <span class="density-value">{{ metric === 'memory' ? bytes(row.card?.memory.used_bytes ?? null) : row.card?.cpu.percent == null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}</span>
+            <span v-if="row.card && (metric === 'memory' ? row.card.memory.used_bytes !== null && row.card.memory.limit_bytes : row.card.cpu.percent !== null)" class="density-bar ui-load-track" :data-level="(metric === 'memory' ? row.card.memory.load_level : row.card.cpu.load_level) === 'hi' ? 'crit' : (metric === 'memory' ? row.card.memory.load_level : row.card.cpu.load_level) === 'mid' ? 'warn' : 'ok'" aria-hidden="true"><span class="ui-load-fill" :style="{width: `${Math.min(100, Math.max(0, metric === 'memory' ? 100 * row.card.memory.used_bytes! / row.card.memory.limit_bytes! : row.card.cpu.percent! / (row.card.cpu.limit_cores || 1)))}%`}" /></span>
+        </router-link>
+    </div>
+    <ListRow v-else ref="rowEl" :selected="selected || current" :action="breadcrumb" :submenu="breadcrumb ? row.name : undefined" :expanded="expanded" @activate="emit('open', $event)" @click.capture="rowClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="breadcrumb ? undefined : containerRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
         class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator && !breadcrumb, compact}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerleave="cancelPress">
@@ -199,7 +207,13 @@ function bytes(value: number | null): string {
 </template>
 
 <style src="./pill.css"></style>
+<style src="./load-track.css"></style>
 <style scoped>
+.density-link { display: flex; align-items: center; gap: var(--md-space-8); min-height: var(--md-target-min); padding: 0 var(--md-space-8); color: var(--md-on-surface); text-decoration: none; }
+.density-link:hover { background: var(--md-surface-container-highest); }
+.density-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.density-value { font-family: var(--md-font-mono); }
+.density-bar { width: var(--md-target-min); flex: none; }
 .row[data-timeline] { padding-bottom: var(--md-target-min); }
 .runner { flex-basis: 100%; margin: 0; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); overflow-wrap: anywhere; }
 .heading, .statuses, .metric { display: inline-flex; align-items: center; gap: var(--md-space-4); }

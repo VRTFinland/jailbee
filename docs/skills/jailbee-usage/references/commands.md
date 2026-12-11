@@ -577,9 +577,9 @@ show their final result, not a running or pending-question toast. Open navigates
 to the target. The ⋮ menu open at its notifications or
 the already visible target suppresses web notification toasts; the terminal
 dashboard suppresses them while its notification panel is open. Existing feeds
-do not replay on connection. Compact cards keep live PR,
-session and exception links and a nested full menu. Inner links and chosen
-commands close the enclosing popup without stealing the selected target.
+do not replay on connection. Compact cards keep live PR/session links, direct-action
+parts and a nested full menu. Links and chosen commands close the enclosing popup
+without stealing the selected target.
 Commands ask their own confirmations and missing values
 through the prompt-channel dialog; Answer, Cancel and Later mean answer, abort
 and leave pending on this tab. The first answer across dashboards wins. Critical
@@ -809,17 +809,23 @@ Git ahead, behind, PR and network have distinct indicator colours. Card bodies
 stay neutral; the e-ink theme and profile keep indicators black with load words.
 Unknown readings/counts show `?`, never an invented zero, and empty history leaves
 the value visible. Cards do not repeat the terminal dashboard's columns; the
-terminal dashboard is unchanged. PR and inbox values appear only when valued;
-labelled warning chips and a loose-network mark expose actionable state. PR state refreshes require
+terminal dashboard is unchanged. Mount letters open the mounts editor; egress
+counts and loose-network markers open the egress panel; CPU and memory open
+resource history; context and tokens open the session. These parts show hover/focus
+feedback and an action tooltip, work by keyboard and touch, and have no affordance
+when their action is unavailable. PR badges, session pills and git sync keep their
+existing behavior. PR and inbox values appear only when valued; labelled warning
+chips and a loose-network mark expose actionable state. PR state refreshes require
 `pr.autofetch: true` and follow `pr.autofetch_interval`; when disabled, an uncached
 state is unknown. Counts use waiting > error > working > shell
 > idle precedence across sessions. The front page adds a waiting
 banner, per-repository waiting/working/error counts and two columns on wide screens.
-Click a card to open the container view directly (`#/containers/<container>`),
+Click a card body or name to open the container view directly (`#/containers/<container>`),
 on desktop and touch devices, without an intermediate side panel or hover popup.
-Reload and shared links retain that view; Back returns to the list. Exception
-links open `?section=mounts`, `?section=attention` for network, or
-`?section=exceptions` for extra egress. A session pill opens that session;
+Reload and shared links retain that view; Back returns to the list. Actionable card
+parts open directly: mounts, egress, resource history, or the session, as indicated
+by the part. They are keyboard- and touch-operable, with hover/focus feedback and
+a tooltip naming the action; unavailable actions have no affordance. A session pill opens that session;
 "+N" opens a picker of the folded sessions. **Details** is collapsed by default,
 with attached-mount/extra-egress exception count first, then uptime and fresh tokens.
 Attention (warnings, unread inbox and loose network) stays outside it when present,
@@ -937,8 +943,12 @@ Each child shows its state/runner, and absent-parent children remain labelled.
 excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
 following those links. Their Children section uses compact cards with live state
-and each child's own action menu. Three-dot menus share theme, scale and Settings
-controls, compact quota and then every notification, grouped Needs you, Running,
+and each child's own action menu. Host load opens a popover with the summary and
+top five running containers by CPU; memory and swap show the top five by memory.
+Rows open the container, and popovers support hover, keyboard and touch. Pool and
+root filesystem retain text tooltips because per-container disk usage is unavailable.
+Three-dot menus share theme, scale and Settings controls, compact quota and then
+every notification, grouped Needs you, Running,
 Recent and Archive. Container
 and session actions remain in breadcrumb and container card menus. Compact
 cards use the same container actions as the container view. On a wide display

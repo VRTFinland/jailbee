@@ -184,7 +184,7 @@ the inbox count only for unread messages. PR state refreshes require `pr.autofet
 metadata is available. Conflict and failed-job warnings have labelled error chips;
 loose egress shows as a network warning (strict, the normal mode, leaves no mark). Card bodies stay neutral;
 state and metric indicators carry the colour. Cards no longer repeat the terminal dashboard's column
-headers and cells. Container phase chips are icon-only, with their state in the
+headers and cells. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history; context and tokens open the session. These actionable parts highlight on hover or keyboard focus, name their action in a tooltip, and work by touch; hovering a part dims the card body's highlight. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
 accessible name and hover or touch-long-press tooltip. E-ink distinguishes states
 by shape rather than colour. An overflowing state strip scrolls sideways with an
 edge fade; session pills still fold into +N. Running containers precede stopped
@@ -196,16 +196,20 @@ wide layouts use two card columns. These summaries count containers, not session
 The summaries use waiting-first precedence: waiting for the user,
 error, working, shell, then idle.
 
-Click a card (its name or body) to open the container view directly on desktop
+Click a card body or name to open the container view directly on desktop
 and touch devices. Nothing opens on hover, and there is no intermediate details
-side panel. The address is `#/containers/<container>`; reload and shared links
-open the same view, and browser Back returns to the list. Exception links open
-that view at the relevant section (`?section=mounts`, `?section=attention` for
-network, or `?section=exceptions` for extra egress).
+side panel. Actionable card parts open their corresponding editor or view directly:
+mount letters open mounts, egress count and loose-network marker open egress,
+CPU/memory open resource history, and context/tokens open the session. These parts
+are keyboard- and touch-operable, with hover/focus feedback and an action tooltip;
+the card body highlight dims while a part is active. Unavailable actions have no
+affordance. The address is `#/containers/<container>`; reload and shared links
+open the same view, and browser Back returns to the list.
 Clicking a session pill opens that agent session; when some pills are folded into
 "+N", clicking "+N" offers a picker of the folded sessions. On a phone, or a card
 narrower than about 300 px, only the most urgent pill stays beside "+N". The
 three-dot menu, right-click and long-press work as before.
+The host bar's load segment opens a popover with the summary and up to five running containers ranked by CPU. Memory and swap show the same summary and up to five running containers ranked by memory; select a row to open its container. The popovers support hover, keyboard focus/navigation and touch, and stay open while the pointer is over them. Pool and root filesystem keep their text tooltips because there is no per-container disk usage.
 The container view opens with **Details** collapsed; its summary puts the
 exception count first, followed by uptime and fresh tokens. The count covers
 attached mounts and extra egress, not loose network. Warnings, unread inbox and
@@ -1857,10 +1861,9 @@ tooltip and the container details; routes still use that full identity. The
 container menu's **Sessions** view has the key `e`. The web repository menu's
 **Remove repo…** runs `jailbee repo rm` through the same action runner and prompt
 channel as the terminal dashboard, retaining the command's confirmation and
-refusals. Compact cards keep separate PR, session and exception links
-and a three-dot menu with the same container actions as the container view;
-following a link or choosing a
-command closes the enclosing popup. The container page shows its card and
+refusals. Compact cards retain their PR and session links, direct-action card
+parts, and a three-dot menu with the same container actions as the container view;
+following a link or choosing a command closes the enclosing popup. The container page shows its card and
 extended details inline. In a transcript, the title tooltip shows the agent,
 models and session ID.
 

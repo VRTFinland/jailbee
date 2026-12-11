@@ -748,6 +748,8 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 
                     <div class="group">
                         <h3 class="group-title">Host bar</h3>
+                        <h4 class="sample-title">One-row card</h4>
+                        <ContainerCard :row="CARD_SAMPLES[0]!" density="row" metric="cpu" />
                         <HostBar :host="HOST_SAMPLE" />
                         <HostBar :host="{segments: HOST_SAMPLE.segments.filter(segment => segment.kind !== 'swap')}" />
                     </div>
