@@ -2172,7 +2172,7 @@ def test_fresh_checkpoint_timeout_after_a_context_drop_does_not_reopen(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Context dropped (e.g. auto-compaction) while waiting: final note, normal re-arm."""
-    watch, attempts = _fresh_busy_watch(rig, monkeypatch)
+    watch, _ = _fresh_busy_watch(rig, monkeypatch)
     watch.observe(180_000)
     assert watch.send_checkpoint("cp-1", "Resume.")["state"] == "done"
     watch.events()
@@ -2195,7 +2195,7 @@ def test_fresh_checkpoint_reopened_request_follows_an_unread_original(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A follower that missed the original request reads the reopen after the failure."""
-    watch, attempts = _fresh_busy_watch(rig, monkeypatch)
+    watch, _ = _fresh_busy_watch(rig, monkeypatch)
     watch.observe(180_000)
     assert watch.send_checkpoint("cp-1", "Resume.")["state"] == "done"
     watch.mono += 45
