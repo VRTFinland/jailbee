@@ -101,7 +101,7 @@ const resourceRoute = computed(() => ({...containerRoute.value, query: {section:
 const contextSession = computed(() => {
     const context = props.row.card?.context
     const matches = props.row.card?.sessions.filter(s => s.context_tokens === context?.context_tokens && (s.context_window ?? null) === context?.context_window) ?? []
-    return matches.length === 1 ? matches[0] : undefined
+    return matches[0]
 })
 const tokenSession = computed(() => {
     const sessions = props.row.card?.sessions.filter(s => s.agent === 'claude') ?? []

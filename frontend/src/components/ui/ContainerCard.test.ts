@@ -86,11 +86,24 @@ it('keeps the mounts editor open when its exception disappears in a live update'
     card.unmount()
 })
 
+it('selects the first matching context session on a tie but does not attribute summed tokens', async () => {
+    const router = stubRouter()
+    await router.push('/')
+    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'first', context_tokens: 100, context_window: 200}
+    const value = {...row, card: {...row.card!, sessions: [session, {...session, session_id: 'second'}], context: {context_tokens: 100, context_window: 200, context_level: 'ok' as const}, fresh_tokens: 500}}
+    const card = mount(ContainerCard, {props: {row: value, prefix: 'repo'}, global: {plugins: [router]}})
+    expect(card.find('[data-session-action="tokens"]').exists()).toBe(false)
+    await card.get('[data-session-action="context"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/repos/repo/sessions/claude/first')
+    card.unmount()
+})
+
 it('does not offer a session action for ambiguous metrics', () => {
     const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'one', context_tokens: 100, context_window: 200}
     const value = {...row, card: {...row.card!, sessions: [session, {...session, session_id: 'two'}], context: {context_tokens: 100, context_window: 200, context_level: 'ok' as const}, fresh_tokens: 500}}
     const card = mount(ContainerCard, {props: {row: value, prefix: 'repo'}, global: {plugins: [stubRouter()]}})
-    expect(card.find('[data-session-action]').exists()).toBe(false)
+    expect(card.find('[data-session-action="tokens"]').exists()).toBe(false)
 })
 
 it("marks selected cards and shows empty circles only while selecting", async () => {
