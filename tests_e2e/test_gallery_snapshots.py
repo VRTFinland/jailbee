@@ -363,6 +363,8 @@ def test_gallery_snapshot(
     update = bool(pytestconfig.getoption("--update-gallery-snapshots"))
     failures: list[str] = []
     expected: set[Path] = set()
+    prepare: Callable[[], None] | None
+    verify: Callable[[], None] | None
     for index, title in enumerate(titles):
         slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
         if selected is not None and slug not in selected:
