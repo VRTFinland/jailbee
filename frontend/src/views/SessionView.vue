@@ -15,6 +15,7 @@ import PastedText from "../components/ui/PastedText.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import TranscriptImage from "../components/ui/TranscriptImage.vue"
 import TranscriptMarkdown from "../components/TranscriptMarkdown.vue"
+import TranscriptHtml from "../components/TranscriptHtml.vue"
 import TranscriptHeader from "../components/TranscriptHeader.vue"
 import type {CardContext, FollowSubagent, ImageRef} from "../protocol"
 import ContextBar from "../components/ui/ContextBar.vue"
@@ -1103,10 +1104,10 @@ watch(
                                 @toggle="expandMeta(e.id, $event)"
                             >
                                 <summary>{{ e.label || 'Agent context' }}</summary>
-                                <div
+                                <TranscriptHtml
                                     v-if="e.id in loadedContent"
                                     class="prose"
-                                    v-html="loadedContent[e.id]"
+                                    :html="loadedContent[e.id]!"
                                 />
                                 <p v-else-if="contentFailed[e.id]" class="muted">
                                     The content could not be loaded.
@@ -1116,7 +1117,7 @@ watch(
                             <p v-else-if="e.meta && !e.html" class="meta-label">{{ e.label || 'Agent context' }}</p>
                             <template v-else>
                                 <p v-if="e.meta && e.label" class="meta-label">{{ e.label }}</p>
-                                <div v-if="e.meta && e.html" class="prose" v-html="e.html" />
+                                <TranscriptHtml v-if="e.meta && e.html" class="prose" :html="e.html" />
                                 <template v-else>
                                     <AnswerCard v-if="e.answers?.length" :answers="e.answers" />
                                     <TranscriptAttachments v-if="e.html" :html="e.html" :text="e.text" />
@@ -1147,7 +1148,7 @@ watch(
                             <template v-else>
                                 <Disclosure label="Thinking" :open="thinkingOpen(e.id)" @update:open="toggleThinking(e.id, $event)" />
                                 <div v-if="thinkingOpen(e.id)" :ref="el => watchThinking(el, e.id)" class="thinking-body">
-                                    <div v-if="e.id in loadedContent" class="prose" v-html="loadedContent[e.id]" />
+                                    <TranscriptHtml v-if="e.id in loadedContent" class="prose" :html="loadedContent[e.id]!" />
                                     <p v-else-if="contentFailed[e.id]" class="muted">The thinking could not be loaded. <Button class="retry-thinking" variant="text" @click="void showThinkingText(e.id)">Retry</Button></p>
                                     <p v-else class="muted">Loading…</p>
                                 </div>
@@ -1169,7 +1170,7 @@ watch(
                             :id="entryDomId(e.id)"
                             kind="orphan"
                         >
-                            <div class="prose" v-html="e.html" />
+                            <TranscriptHtml class="prose" :html="e.html" />
                             <TranscriptImage v-for="image in e.images" :key="`${image.block}:${image.nested}`" :url="imageUrl(image)" alt="Tool result image" />
                         </TranscriptEntry>
                         <TranscriptEntry

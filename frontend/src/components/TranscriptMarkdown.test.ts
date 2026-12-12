@@ -4,6 +4,22 @@ import TranscriptMarkdown from "./TranscriptMarkdown.vue"
 
 vi.mock("../api", () => ({getToken: () => "secret"}))
 
+it("copies raw fenced code and excludes mermaid diagrams", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText}})
+    const wrapper = mount(TranscriptMarkdown, {props: {container: "c", html: '<pre><code><span>one</span> &amp; two\n</code></pre><pre data-mermaid>graph TD</pre>'}})
+    await flushPromises()
+    const buttons = wrapper.findAll('button[aria-label="Copy code"]')
+    expect(buttons).toHaveLength(1)
+    await buttons[0]!.trigger("click")
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith("one & two\n")
+    expect(wrapper.text()).toContain("Copied")
+    await new Promise(resolve => setTimeout(resolve, 1600))
+    expect(wrapper.text()).not.toContain("Copied")
+    wrapper.unmount()
+})
+
 it("shows question options on separate lines on initial render", async () => {
     const html = '<p>❓ <strong>Q1</strong> - <strong>Pick</strong>: Choose\na) Alpha\nb) Beta</p>'
     const text = '❓ **Q1** - **Pick**: Choose\na) Alpha\nb) Beta'
