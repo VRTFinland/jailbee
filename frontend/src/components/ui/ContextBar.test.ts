@@ -152,6 +152,14 @@ describe('ContextBar subagent popover', () => {
             expect(document.querySelector('.subagent-row')).toBeNull()
         } finally { wrapper.unmount(); vi.useRealTimers() }
     })
+    it('places the subagent popover above the activity indicator', async () => {
+        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, agentState: 'busy', subagents: [{agent_id: 'a', agent_type: 'Explore', description: 'Find files', started_at: '2026-12-11T12:00:00Z', status: 'running'}]}})
+        try {
+            await wrapper.get('button[aria-label*="working"]').trigger('click')
+            await nextTick()
+            expect(document.querySelector('[role="menu"]')?.getAttribute('data-side')).toBe('top')
+        } finally { wrapper.unmount() }
+    })
     it('keeps finished-only entries accessible and closes after a link', async () => {
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/repos/:prefix/sessions/:agent/:sessionId/subagents/:agentId', name: 'subagent', component: {template: '<div />'}}]})
         const wrapper = mount(ContextBar, {attachTo: document.body, global: {plugins: [router]}, props: {context, agentState: 'idle', subagents: [{agent_id: 'done', agent_type: 'Plan', description: 'Finished task', started_at: '2026-12-11T12:00:00Z', ended_at: '2026-12-11T12:00:20Z', status: 'finished'}], subagentRoute: {prefix: 'repo', agent: 'claude', sessionId: 'session'}}})

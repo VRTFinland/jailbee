@@ -186,6 +186,8 @@ def subagent_turn(home: Path) -> Path:
     return path
 
 
+# Focused guard cases are in test_subagent_follow_guards.py, separate from
+# _subagent_rows and the existing integration-flow tests in this module.
 def test_follow_lists_only_identified_subagents_running_or_finished_this_turn(
     started: tuple[TestClient, str], subagent_turn: Path
 ) -> None:

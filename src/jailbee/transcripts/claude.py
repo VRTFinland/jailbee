@@ -1011,6 +1011,8 @@ def _task_completion(record: dict[str, object]) -> str | None:
     return match[1] if match else None
 
 
+# The activity layer exposes aggregate pending counts, not agent identities, so
+# follow parses per-agent launch/notification records while reusing its turn-end parser.
 @dataclass
 class _SubagentTurn:
     calls: dict[str, _AgentCall] = field(default_factory=dict)

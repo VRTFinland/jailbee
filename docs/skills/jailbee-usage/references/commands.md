@@ -695,7 +695,11 @@ Repository visibility applies, and the audit log records the message and device 
 `/` or `!` enters Claude command or shell mode; controls except newline/tab are
 stripped before paste and auditing; text blank after stripping is refused.
 The activity indicator counts running Claude subagents; open it for their live
-transcript links and faded rows for subagents finished this turn.
+transcript links and faded rows for subagents finished this turn. A foreground
+subagent is no longer shown after a later human message or turn end. A background
+subagent is no longer shown after a turn end reports no pending background agents,
+or when the session's agent is known to have exited. Interrupted rows without a
+known completion time are dropped rather than shown as finished.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has
 a bounded wait and resets on reconnect/reload, without cancelling in-flight sends.
 

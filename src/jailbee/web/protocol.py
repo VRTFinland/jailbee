@@ -135,7 +135,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 72 (#251) adds display commands, per-member bulk progress and streamed
 #    per-member output deltas, and drops menu feedback flags.
 # 73 adds checkpoint settings to the orchestration editor.
-PROTOCOL_VERSION = 73
+# 74 adds the optional session-agent liveness field to transcript follows.
+PROTOCOL_VERSION = 74
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -1246,6 +1247,8 @@ class Unlocked(_Message):
 
 
 class FollowSubagent(BaseModel):
+    """One identified agent's status in a session-follow update."""
+
     agent_id: str
     agent_type: str
     description: str
