@@ -916,7 +916,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <h3 class="group-title">Images</h3>
                         <TranscriptImage url="/icon-192.png" />
                     </div>
-                    <div class="group">
+                    <div class="group reader-sample">
                         <h3 class="group-title">Reader</h3>
                         <ReaderShortcuts><template #trigger><Button>Keyboard shortcuts</Button></template></ReaderShortcuts>
                         <AgentComposer :available="true" :initial-expanded="true" />
@@ -1079,6 +1079,8 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     margin-top: var(--md-space-16);
 }
 .sample-title { margin: var(--md-space-8) 0; font-size: var(--md-type-label-large-size); line-height: var(--md-type-label-large-line-height); }
+/* Keep the queued label on the gallery's whole-pixel grid. */
+.reader-sample :deep(.queued-label) { line-height: var(--md-type-label-small-line-height); }
 .scrollbar-sample {
     height: var(--md-scrollbar-sample-height);
     overflow: auto;
