@@ -10,7 +10,7 @@ before editing `## Unreleased`.
 
 ### Added
 
-- Conversation reader refinements ([#258](https://github.com/VRTFinland/jailbee/issues/258)): pending questions follow transcript order, with pending follow-ups beside a parent in the same or an earlier message; user messages and agent-turn starts show local times, with an initial date divider, day changes and tool-call header times on hover. Breadcrumb submenus open on click rather than hover, and the title-bar container button matches its neighbouring icon buttons.
+- Conversation reader refinements ([#258](https://github.com/VRTFinland/jailbee/issues/258)): pending questions follow transcript order, with pending follow-ups beside a parent in the same or an earlier message; user messages and agent-turn starts show local times, with an initial date divider, day changes and tool-call header times on hover; turns without a model name are labelled Agent. Breadcrumb submenus open on click rather than hover, and the title-bar container button matches its neighbouring icon buttons.
 
 - Child context visibility ([#255](https://github.com/VRTFinland/jailbee/issues/255)):
   `jailbee inbox children --json` reports context usage, and the orchestrator's

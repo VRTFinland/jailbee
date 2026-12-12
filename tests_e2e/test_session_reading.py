@@ -71,6 +71,7 @@ def test_timestamp_spacing(
 ) -> None:
     page.emulate_media(reduced_motion="reduce")
     _, transcript = open_transcript(page, make_server, tmp_path)
+    # Exercise spacing with distinct turn times on the same UTC date.
     transcript.write_text(
         record(0, "user", TITLE).replace("2026-11-02T10:00:00.000Z", "2026-11-02T21:30:00.000Z")
         + record(1, "assistant", "Reply")

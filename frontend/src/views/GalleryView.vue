@@ -937,7 +937,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <div class="date-divider">Thu, Dec 10, 2026</div>
                             <TranscriptHeader time="17:42" />
                             <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
-                            <TranscriptEntry><TranscriptHeader model="Agent" time="17:43" />I'll update the reader.</TranscriptEntry>
+                            <TranscriptEntry><TranscriptHeader agent time="17:43" />I'll update the reader.</TranscriptEntry>
                             <TranscriptHeader time="17:45" />
                             <TranscriptEntry kind="user">Check spacing too.</TranscriptEntry>
                         </div>

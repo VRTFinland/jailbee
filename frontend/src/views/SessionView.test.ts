@@ -184,18 +184,28 @@ describe("SessionView", () => {
         expect(dividers[1]!.text()).toBe(new Date('2026-12-11T09:05:00').toLocaleDateString(undefined, {weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'}))
         expect(dividers[1]!.element.nextElementSibling?.nextElementSibling?.id).toBe('entry-next')
     })
-    it('divides at local midnight even when UTC stays on the same day', async () => {
-        const originalTz = process.env.TZ
-        process.env.TZ = 'Europe/Helsinki'
-        expect(new Date('2026-12-10T21:30:00Z').getHours()).toBe(23)
+    it('labels a prose-led turn with an unknown model as Agent', async () => {
         const view: TranscriptView = {...transcript, entries: [
-            {kind: 'user', id: 'late', timestamp: '2026-12-10T21:30:00Z', html: '<p>Late</p>', meta: false, label: null, expandable: false},
-            {kind: 'user', id: 'early', timestamp: '2026-12-10T22:30:00Z', html: '<p>Early</p>', meta: false, label: null, expandable: false},
+            {kind: 'assistant', id: 'reply', timestamp: '2026-12-11T09:10:00', html: '<p>Reply</p>', model: null},
         ]}
         const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
-        expect(wrapper.findAll('.date-divider')).toHaveLength(2)
-        if (originalTz === undefined) delete process.env.TZ
-        else process.env.TZ = originalTz
+        expect(wrapper.get('#entry-reply').text()).toContain('Agent 09:10')
+    })
+    it('divides at local midnight even when UTC stays on the same day', async () => {
+        const originalTz = process.env.TZ
+        try {
+            process.env.TZ = 'Europe/Helsinki'
+            expect(new Date('2026-12-10T21:30:00Z').getHours()).toBe(23)
+            const view: TranscriptView = {...transcript, entries: [
+                {kind: 'user', id: 'late', timestamp: '2026-12-10T21:30:00Z', html: '<p>Late</p>', meta: false, label: null, expandable: false},
+                {kind: 'user', id: 'early', timestamp: '2026-12-10T22:30:00Z', html: '<p>Early</p>', meta: false, label: null, expandable: false},
+            ]}
+            const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
+            expect(wrapper.findAll('.date-divider')).toHaveLength(2)
+        } finally {
+            if (originalTz === undefined) delete process.env.TZ
+            else process.env.TZ = originalTz
+        }
     })
     it('marks a turn at visible thinking rather than later prose', async () => {
         updateSettings({showThinking: true})

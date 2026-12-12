@@ -699,6 +699,28 @@ it('counts only exceptions listed in Details and pluralizes one', async () => {
     finally { single.wrapper.unmount() }
 })
 
+it('scrolls when a requested section appears after its details', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.view = orchestrationView()
+    let receive!: Parameters<typeof dashboard.containerDetails>[1]
+    vi.spyOn(dashboard, 'containerDetails').mockImplementation((_name, callback) => { receive = callback; return () => {} })
+    const {wrapper} = await mountContainer(serve(), dashboard, 'alpha-orch?section=mounts')
+    const original = Element.prototype.scrollIntoView
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    try {
+        const details = {name: 'alpha-orch', card: {sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}}, history: [], uptime_seconds: 90, base_image: null, mode: 'clone' as const}
+        receive(details)
+        await flushPromises()
+        expect(wrapper.find('[data-section="mounts"]').exists()).toBe(false)
+        expect(scroll).not.toHaveBeenCalled()
+        receive({...details, card: {...details.card, exceptions: {loose: false, loose_seconds_left: null, mounts: [], egress: []}}})
+        await flushPromises()
+        expect(scroll).toHaveBeenCalledTimes(1)
+        expect(scroll.mock.instances[0]).toBe(wrapper.get('[data-section="mounts"]').element)
+    } finally { Element.prototype.scrollIntoView = original; wrapper.unmount(); dashboard.stop() }
+})
+
 it("scrolls to a requested details section once after loading and again after navigation", async () => {
     let handlers!: SocketHandlers
     const sent: import('../protocol').ClientMessage[] = []

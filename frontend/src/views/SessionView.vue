@@ -1129,7 +1129,7 @@ watch(
                             :id="entryDomId(e.id)"
                             kind="assistant"
                         >
-                            <TranscriptHeader v-if="e.model || (turnStart && stamp)" :model="e.model" :time="turnStart ? stamp?.time : undefined" :datetime="e.timestamp ?? undefined" :title="stamp?.full" />
+                            <TranscriptHeader v-if="e.model || turnStart" :model="e.model" :agent="turnStart" :time="turnStart ? stamp?.time : undefined" :datetime="e.timestamp ?? undefined" :title="stamp?.full" />
                             <TranscriptMarkdown :html="e.html" :text="e.text" :container="sessionContainer || ''" />
                         </TranscriptEntry>
                         <TranscriptEntry
