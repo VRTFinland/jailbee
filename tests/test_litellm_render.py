@@ -81,8 +81,8 @@ def test_instance_config_serves_every_route_every_profile_tier_and_the_catch_all
     assert set(models) == {
         "jb-default-astra",
         "jb-default-sol-high",
-        "jb-default-terra-high",
-        "jb-default-luna-high",
+        "jb-default-terra-medium",
+        "jb-default-terra-low",
         "jb.codex.most-capable",
         "jb.codex.capable",
         "jb.codex.standard",
@@ -112,14 +112,14 @@ def test_route_params_pass_through():
     cfg = LiteLLMConfig.model_validate({"routes": {"astra": {"params": {"timeout": 600}}}})
     models = _by_name(render_instance_config(cfg, "default"))
     assert models["jb-default-astra"]["litellm_params"] == {
-        "model": "chatgpt/gpt-6.2-astra",
+        "model": "chatgpt/gpt-6.3-astra",
         "timeout": 600,
     }
 
 
 def test_catch_all_targets_default_profiles_haiku_route():
     models = _by_name(render_instance_config(LiteLLMConfig(), "default"))
-    assert models[CATCH_ALL]["litellm_params"] == {"model": "chatgpt/gpt-6-luna"}
+    assert models[CATCH_ALL]["litellm_params"] == {"model": "chatgpt/gpt-6.1-terra"}
 
 
 def test_catch_all_falls_back_to_sonnet_when_haiku_unmapped():
@@ -150,15 +150,15 @@ def test_callback_data_marks_chatgpt_and_efforts():
         "effort": "high",
         "min_effort": None,
     }
-    assert data["catch_all"] == {"chatgpt": True, "effort": "high", "min_effort": None}
+    assert data["catch_all"] == {"chatgpt": True, "effort": "low", "min_effort": None}
 
 
 def test_callback_data_keeps_effort_floor_for_overridden_route():
     cfg = LiteLLMConfig.model_validate(
-        {"routes": {"luna-high": {"effort": None, "min_effort": "medium"}}}
+        {"routes": {"terra-low": {"effort": None, "min_effort": "medium"}}}
     )
     data = render_callback_data(cfg, "default")
-    assert data["aliases"]["jb-default-luna-high"] == {
+    assert data["aliases"]["jb-default-terra-low"] == {
         "chatgpt": True,
         "effort": None,
         "min_effort": "medium",
@@ -193,14 +193,14 @@ def test_container_profiles():
                 "Claude Code's tier names are aliases here; each runs the backend model below.\n"
                 "Backend context windows are per route; the session defaults to the smallest "
                 "mapped window, and --context can override it within the profile ceiling.\n"
-                "- fable → `chatgpt/gpt-6.2-astra` "
+                "- fable → `chatgpt/gpt-6.3-astra` "
                 "(route `astra`; effort high; backend context 1050k)\n"
                 "- opus → `chatgpt/gpt-6.2-sol` "
                 "(route `sol-high`; effort high; backend context 1050k)\n"
                 "- sonnet → `chatgpt/gpt-6.1-terra` "
-                "(route `terra-high`; effort high; backend context 1050k)\n"
-                "- haiku → `chatgpt/gpt-6-luna` "
-                "(route `luna-high`; effort high; backend context 1050k)"
+                "(route `terra-medium`; effort medium; backend context 1050k)\n"
+                "- haiku → `chatgpt/gpt-6.1-terra` "
+                "(route `terra-low`; effort low; backend context 1050k)"
             ),
             "tiers": {
                 "fable": "jb.codex.most-capable",
@@ -235,7 +235,7 @@ def test_profile_ceiling_is_the_smallest_ceiling_of_the_profiles_routes():
     )
     profiles = container_profiles(cfg, base_urls={"default": "u"})
     assert profiles["mixed"]["max_context_window"] == 400_000
-    assert profiles["codex"]["max_context_window"] == 400_000  # codex maps luna-high too
+    assert profiles["codex"]["max_context_window"] == 1_050_000
 
 
 def test_container_profiles_carry_the_profile_instructions():
@@ -459,8 +459,8 @@ def test_subscription_routes_are_served_by_their_accounts_and_api_key_routes_eve
     assert set(served_routes(cfg, "personal")) == {
         "astra",
         "sol-high",
-        "terra-high",
-        "luna-high",
+        "terra-medium",
+        "terra-low",
         "kimi",
     }
     assert set(served_routes(cfg, "work")) == {"sol-low", "kimi"}
@@ -514,7 +514,7 @@ def test_api_key_is_rendered_as_an_env_reference_never_a_value():
 
 def test_catch_all_is_per_account():
     cfg = _two_accounts()
-    assert catch_all_route(cfg, "personal").name == "luna-high"  # default profile's haiku
+    assert catch_all_route(cfg, "personal").name == "terra-low"  # default profile's haiku
     assert catch_all_route(cfg, "work").name == "kimi"  # first profile bound to work: its haiku
 
 
@@ -686,7 +686,7 @@ def test_every_scope_is_rendered_beside_the_host_routes():
 def test_the_catch_all_stays_the_hosts():
     scopes = {"myrepo": _scope(routes={"luna-high": {"model": "chatgpt/gpt-6.2-sol"}})}
     models = _by_name(render_instance_config(LiteLLMConfig(), "default", scopes=scopes))
-    assert models[CATCH_ALL]["litellm_params"]["model"] == "chatgpt/gpt-6-luna"
+    assert models[CATCH_ALL]["litellm_params"]["model"] == "chatgpt/gpt-6.1-terra"
 
 
 def test_a_scope_serves_its_subscription_routes_only_on_its_profiles_account():
@@ -697,7 +697,7 @@ def test_a_scope_serves_its_subscription_routes_only_on_its_profiles_account():
                 {
                     "routes": {
                         n: {"account": "work"}
-                        for n in ("astra", "sol-high", "sol-medium", "terra-high", "luna-high")
+                        for n in ("astra", "sol-high", "sol-medium", "terra-high", "terra-medium", "terra-low", "luna-high")
                     }
                 }
             )
@@ -959,7 +959,7 @@ def test_a_repo_scope_can_make_an_account_need_a_login():
             {
                 "routes": {
                     n: {"account": "keys"}
-                    for n in ("astra", "sol-high", "sol-medium", "terra-high", "luna-high")
+                    for n in ("astra", "sol-high", "sol-medium", "terra-high", "terra-medium", "terra-low", "luna-high")
                 },
                 "profiles": {"kimi": {"opus": "luna-high"}},
             }

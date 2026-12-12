@@ -195,8 +195,8 @@ the SuperGrok one.
 
 A new profile inherits no tier mappings; name a route for each tier you want to
 use (at least one is required). The routes
-themselves are different: the five ChatGPT routes (`astra`, `sol-high`,
-`sol-medium`, `terra-high`, `luna-high`) are built in and exist without being written here —
+themselves are different: the seven ChatGPT routes (`astra`, `sol-high`,
+`sol-medium`, `terra-high`, `terra-medium`, `terra-low`, `luna-high`) are built in and exist without being written here —
 naming one is enough. Only `grok` is new, so only it needs a `model`. The
 built-in routes and the models and efforts they carry are listed in
 [Routes and profiles](#routes-and-profiles).
@@ -213,7 +213,7 @@ litellm:
     grok: {model: xai/grok-4.3, oauth: true, context_window: 256000}
   profiles:
     mix:
-      fable: astra       # built-in route: chatgpt/gpt-6.2-astra
+      fable: astra       # built-in route: chatgpt/gpt-6.3-astra
       opus: sol-high     # built-in route: chatgpt/gpt-6.2-sol
       sonnet: grok       # the route above: xai/grok-4.3
       haiku: grok
@@ -229,7 +229,7 @@ litellm:
   enabled: true
   default_profile: mix
   routes:
-    astra:     {model: chatgpt/gpt-6.2-astra, effort: high}             # built in
+    astra:     {model: chatgpt/gpt-6.3-astra, effort: high}             # built in
     sol-high:  {model: chatgpt/gpt-6.2-sol, effort: high}             # built in
     grok:      {model: xai/grok-4.3, oauth: true, context_window: 256000}
   profiles:
@@ -242,7 +242,7 @@ litellm:
 
 The two ChatGPT routes need no `context_window`: jailbee already knows those
 models' window (1,050,000). `grok` does, because `xai/grok-4.3` is not in that
-table. `sol-medium`, `terra-high` and `luna-high` are built in too, but `mix` maps no tier to
+table. `sol-medium`, `terra-high`, `terra-medium`, `terra-low` and `luna-high` are built in too, but `mix` maps no tier to
 them, so there is nothing to repeat.
 
 `jailbee litellm up`, then both logins — `mix`'s routes use both providers, so
@@ -268,13 +268,18 @@ The built-in `codex` profile maps Claude Code tiers to these routes:
 
 | Tier | Route | Model | Effort |
 |---|---|---|---|
-| Fable | `astra` | `chatgpt/gpt-6.2-astra` | Fixed `high` |
+| Fable | `astra` | `chatgpt/gpt-6.3-astra` | Fixed `high` |
 | Opus | `sol-high` | `chatgpt/gpt-6.2-sol` | Fixed `high` |
-| Sonnet | `terra-high` | `chatgpt/gpt-6.1-terra` | Fixed `high` |
-| Haiku | `luna-high` | `chatgpt/gpt-6-luna` | Fixed `high` |
+| Sonnet | `terra-medium` | `chatgpt/gpt-6.1-terra` | Fixed `medium` |
+| Haiku | `terra-low` | `chatgpt/gpt-6.1-terra` | Fixed `low` |
 
-`sol-medium` (`chatgpt/gpt-6.2-sol`, fixed `medium`) is built in too, but no
-tier of `codex` maps to it; name it in a profile to use it.
+`sol-medium`, `terra-high` and `luna-high` remain built in for profiles that name them.
+
+After upgrading, run `jailbee apply` to reconcile running proxies and repo container
+model maps. If the proxy is down, or apply says it is needed, run `jailbee litellm up`.
+If subscription routes are explicitly bound to an account, bind `terra-medium` and
+`terra-low` to the same account as the other `codex` routes, or retain the old
+profile mappings; otherwise the profile can span accounts and fail validation.
 
 Override only the fields you need in the host's `global.yaml`. A same-named
 route overlays the built-in route field by field; a same-named profile overlays
@@ -333,7 +338,7 @@ Selecting a window larger than the profile's default prints a notice on stderr:
 a larger window can use more of your quota or billing, depending on the
 provider. The configured ceiling
 is each route's `max_context_window`: 1,050,000 for the built-in
-`chatgpt/gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra` and `gpt-6-luna` routes, and for any other
+`chatgpt/gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra` and `gpt-6-luna` routes, and for any other
 route its `context_window` unless you set one. A profile's ceiling is the smallest
 of its routes', since Claude Code takes one window per session; a value above it
 is refused with the ceiling named. Set `max_context_window` on a route to allow
@@ -477,7 +482,7 @@ API-key routes are served by every instance. Profile names
 follow the same rule as route names (`[a-z0-9][a-z0-9_-]{0,63}`).
 
 The built-in models default to a **1,050,000-token context window** (`astra`,
-`sol-*`, `terra-high`, `luna-high`), which a ChatGPT subscription includes at no
+`sol-*`, `terra-*`, `luna-high`), which a ChatGPT subscription includes at no
 extra cost. This is JailBee's configured default, not a live check of your
 subscription. Configured windows and ceilings do not guarantee that a provider
 accepts that many tokens: verify the backend's current limits before setting a
@@ -553,7 +558,7 @@ block in a committed `.jailbee/config.yaml` is refused too.
 litellm:
   default_profile: fast
   routes:
-    luna-high: {effort: low}          # this repo's Haiku tier thinks less
+    terra-low: {effort: medium}      # this repo's Haiku tier thinks more
   profiles:
     fast: {sonnet: luna-high, haiku: luna-high, effort: low}
   autostart: true

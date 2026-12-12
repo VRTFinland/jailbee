@@ -78,6 +78,7 @@ XAI_AUTH_HOST = "auth.x.ai"
 An `oauth: true` route needs it besides `PROVIDER_HOSTS["xai"]`."""
 
 KNOWN_CONTEXT_WINDOWS: dict[str, int] = {
+    "chatgpt/gpt-6.3-astra": 1_050_000,
     "chatgpt/gpt-6.2-astra": 1_050_000,
     "chatgpt/gpt-6.2-sol": 1_050_000,
     "chatgpt/gpt-6.1-terra": 1_050_000,
@@ -91,6 +92,7 @@ the backend has already refused the prompt. A ChatGPT subscription includes
 the full 1.05M window at no extra cost, so that is the default."""
 
 KNOWN_MAX_CONTEXT_WINDOWS: dict[str, int] = {
+    "chatgpt/gpt-6.3-astra": 1_050_000,
     "chatgpt/gpt-6.2-astra": 1_050_000,
     "chatgpt/gpt-6.2-sol": 1_050_000,
     "chatgpt/gpt-6.1-terra": 1_050_000,
@@ -145,18 +147,20 @@ argument next to the user's own `--append-system-prompt`, so half of that is
 the most a profile may take."""
 
 _BUILTIN_ROUTES: dict[str, dict[str, object]] = {
-    "astra": {"model": "chatgpt/gpt-6.2-astra", "effort": "high"},
+    "astra": {"model": "chatgpt/gpt-6.3-astra", "effort": "high"},
     "sol-high": {"model": "chatgpt/gpt-6.2-sol", "effort": "high"},
     "sol-medium": {"model": "chatgpt/gpt-6.2-sol", "effort": "medium"},
     "terra-high": {"model": "chatgpt/gpt-6.1-terra", "effort": "high"},
+    "terra-medium": {"model": "chatgpt/gpt-6.1-terra", "effort": "medium"},
+    "terra-low": {"model": "chatgpt/gpt-6.1-terra", "effort": "low"},
     "luna-high": {"model": "chatgpt/gpt-6-luna", "effort": "high"},
 }
 _BUILTIN_PROFILES: dict[str, dict[str, object]] = {
     "codex": {
         "fable": "astra",
         "opus": "sol-high",
-        "sonnet": "terra-high",
-        "haiku": "luna-high",
+        "sonnet": "terra-medium",
+        "haiku": "terra-low",
     },
 }
 
@@ -284,7 +288,7 @@ class LiteLLMRoute(BaseModel):
             "one window per session, so `claude-jb` passes the smallest among the "
             "profile's routes as `CLAUDE_CODE_MAX_CONTEXT_TOKENS`. "
             "Defaults to 1050000 (included in a ChatGPT subscription) for "
-            "`chatgpt/gpt-6.2-astra`, `chatgpt/gpt-6.2-sol`, `chatgpt/gpt-6.1-terra` and "
+            "`chatgpt/gpt-6.3-astra`, `chatgpt/gpt-6.2-astra`, `chatgpt/gpt-6.2-sol`, `chatgpt/gpt-6.1-terra` and "
             "`chatgpt/gpt-6-luna`; required for any other model."
         ),
     )
@@ -294,7 +298,7 @@ class LiteLLMRoute(BaseModel):
         description=(
             "The largest window `claude-jb --context` may select for this route, in tokens "
             "(never below `context_window`). A profile's ceiling is the smallest among its "
-            "routes'. Defaults to 1050000 for `chatgpt/gpt-6.2-astra`, `chatgpt/gpt-6.2-sol`, "
+            "routes'. Defaults to 1050000 for `chatgpt/gpt-6.3-astra`, `chatgpt/gpt-6.2-astra`, `chatgpt/gpt-6.2-sol`, "
             "`chatgpt/gpt-6.1-terra` and `chatgpt/gpt-6-luna`, and otherwise to "
             "`context_window`: such a route cannot be raised."
         ),
@@ -593,7 +597,7 @@ class LiteLLMConfig(BaseModel):
         default_factory=dict,
         description=(
             "Named models. An entry named like a built-in route (`astra`, "
-            "`sol-high`, `sol-medium`, `terra-high`, `luna-high`) overrides it field by field."
+            "`sol-high`, `sol-medium`, `terra-high`, `terra-medium`, `terra-low`, `luna-high`) overrides it field by field."
         ),
     )
     profiles: dict[str, LiteLLMProfile] = Field(
