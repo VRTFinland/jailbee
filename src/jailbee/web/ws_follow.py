@@ -15,7 +15,8 @@ from starlette.concurrency import run_in_threadpool
 
 from jailbee.agent_status import context_level
 from jailbee.web import chat
-from jailbee.web.container_sessions import live_session_state, session_containers, session_liveness
+from jailbee.state_service.session_log import attribution
+from jailbee.web.container_sessions import live_session_state, session_liveness
 from jailbee.web.protocol import (
     CardContext,
     ChatAvailability,
@@ -274,12 +275,16 @@ class ConnectionFollows:
         if key.subagent_id is not None:
             return
         snapshot = self._ctx.hub.latest()
+        if self._ctx.hub.status() is not None:
+            return
 
         def resolve() -> str | None:
-            rows = self._ctx.repo_sessions.rows(key.prefix, [(key.agent, key.session_id)])
-            owner = session_containers(
-                snapshot, key.prefix, self._ctx.deps.engine, rows.values()
-            ).get((key.agent, key.session_id))
+            groups = [] if snapshot is None else [g for g in snapshot.groups if g.prefix == key.prefix]
+            owners = attribution(
+                self._ctx.deps.engine,
+                [(c.name, c.uuid) for group in groups for c in group.containers],
+            )
+            owner = owners.get((key.agent, key.session_id))
             return session_liveness(snapshot, key.prefix, key.agent, key.session_id, owner)
 
         state = await run_in_threadpool(resolve)

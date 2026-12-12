@@ -1755,9 +1755,9 @@ count of zero rules out earlier pending background agents but does not tell
 when they finished; a positive count cannot say *which* agents are pending.
 If a transcript omits notification provenance (for example, in a sanitized
 export), prompt text alone cannot mark an agent finished. An attributed session
-is also considered exited when its container is running, its agent-state read
-succeeded, and no live mark exists; uncertain or ambiguous snapshots preserve
-the last confirmed exit until the session is live again.
+is also considered exited when its recorded owner is running, agent-state and
+process reads succeeded, and no live mark exists. Within one follow, uncertain
+or ambiguous snapshots preserve a confirmed exit until the session is live again.
 
 ## Install as an app
 

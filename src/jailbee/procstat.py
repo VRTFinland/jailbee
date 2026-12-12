@@ -395,6 +395,7 @@ class SampleInput:
 class _Reading:
     cpu_usage_ns: int | None
     processes: dict[int, ProcSample]
+    complete: bool = False
 
 
 class ActivitySampler:
@@ -417,6 +418,7 @@ class ActivitySampler:
         self._clock = clock
         self._prev: dict[str, _Reading] = {}
         self._prev_at: float | None = None
+        self._namespace_complete: dict[str, bool] = {}
 
     def sample(self, items: Sequence[SampleInput]) -> dict[str, ContainerActivity]:
         """Read every container now, and report rates against the last read.
@@ -434,6 +436,7 @@ class ActivitySampler:
             readings[item.name] = reading
             out[item.name] = _diff(self._prev.get(item.name), reading, elapsed)
         self._prev = readings
+        self._namespace_complete = {name: reading.complete for name, reading in readings.items()}
         self._prev_at = now
         return out
 
@@ -449,7 +452,16 @@ class ActivitySampler:
 
     def nspid(self, pid: int) -> int | None:
         """`read_nspid` against this sampler's own /proc root."""
-        return read_nspid(pid, proc_root=self._proc_root)
+        result = read_nspid(pid, proc_root=self._proc_root)
+        if result is None:
+            for name, reading in self._prev.items():
+                if pid in reading.processes:
+                    self._namespace_complete[name] = False
+        return result
+
+    def complete(self, name: str) -> bool:
+        """Whether the latest process and namespace discovery was complete."""
+        return self._namespace_complete.get(name, False)
 
     def cmdline(self, pid: int) -> tuple[str, ...] | None:
         """`read_cmdline` against this sampler's own /proc root.
@@ -461,18 +473,23 @@ class ActivitySampler:
 
     def _read(self, item: SampleInput) -> _Reading:
         processes: dict[int, ProcSample] = {}
+        complete = False
         if item.init_pid is not None:
-            pids = read_container_pids(
-                item.init_pid,
-                item.name,
-                proc_root=self._proc_root,
-                cgroup_root=self._cgroup_root,
-            )
-            for pid in pids:
-                sample = read_process(pid, proc_root=self._proc_root)
-                if sample is not None:
-                    processes[pid] = sample
-        return _Reading(cpu_usage_ns=item.cpu_usage_ns, processes=processes)
+            try:
+                pids = read_container_pids(
+                    item.init_pid, item.name, proc_root=self._proc_root,
+                    cgroup_root=self._cgroup_root, strict=True,
+                )
+                complete = item.init_pid in pids
+                for pid in pids:
+                    sample = read_process(pid, proc_root=self._proc_root, strict=True)
+                    if sample is None:
+                        complete = False
+                    else:
+                        processes[pid] = sample
+            except OSError:
+                complete = False
+        return _Reading(cpu_usage_ns=item.cpu_usage_ns, processes=processes, complete=complete)
 
 
 def _diff(prev: _Reading | None, cur: _Reading, elapsed: float | None) -> ContainerActivity:

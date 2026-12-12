@@ -10,7 +10,7 @@ before editing `## Unreleased`.
 
 ### Added
 
-- The web session activity indicator counts running subagents and opens a live list of running and recently finished subagents, with links to their transcripts. Interrupted rows with no known completion are dropped; foreground work ends at the next human message or turn end, and background work ends when no pending agents remain or the attributed container is running and a successful agent-state read confirms the session is absent; uncertain reads retain the last known state.
+- The web session activity indicator counts running subagents and opens a live list of running and recently finished subagents, with links to their transcripts. Interrupted rows with no known completion are dropped; foreground work ends at the next human message or turn end, and background work ends when no pending agents remain or the attributed container is running and a successful agent-state read confirms the session is absent; uncertain reads preserve a previously confirmed exit only within the current follow.
 - Child context visibility ([#255](https://github.com/VRTFinland/jailbee/issues/255)):
   `jailbee inbox children --json` reports context usage, and the orchestrator's
   inbox monitor alerts when a child reaches high context. The web
