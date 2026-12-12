@@ -107,3 +107,4 @@ def test_loose_network_link_keeps_attention_visible_with_details_closed(
     expect(page.get_by_role("region", name="Needs attention")).to_contain_text(
         "Network: loose, no expiry"
     )
+    expect(page.locator('[data-section="exceptions"]')).to_be_hidden()
