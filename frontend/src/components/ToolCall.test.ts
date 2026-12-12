@@ -216,6 +216,7 @@ describe("ToolCall", () => {
         expect(wrapper.get("button.tool-summary").attributes("aria-expanded")).toBe("true")
         expect(wrapper.get(".tool-input").html()).toContain('"command": "pytest"')
         expect(wrapper.get(".tool-result").text()).toContain("42 passed")
+        expect(wrapper.get(".tool-result").findAll('button[aria-label="Copy code"]')).toHaveLength(1)
         expect(wrapper.get(".tool-result").text()).toContain("12000")
 
         await wrapper.get("button.tool-summary").trigger("click")
