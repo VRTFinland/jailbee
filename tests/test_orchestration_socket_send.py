@@ -953,11 +953,34 @@ def test_checkpoint_unused_reports_status_and_event(
     assert reply["state"] == "refused"
     assert f"checkpoint not used: {reason}" in str(reply["detail"])
     events = watch.events()
-    assert any(e["kind"] == "checkpoint-not-used" and reason in str(e["detail"]) for e in events)
+    kind = "checkpoint-late" if cycle == "late" else "checkpoint-not-used"
+    event_reason = "checkpoint deadline expired" if cycle == "late" else reason
+    assert any(e["kind"] == kind and event_reason in str(e["detail"]) for e in events)
     if cycle == "late":
-        assert any(e["kind"] == "checkpoint-late" for e in events)
+        assert not any(e["kind"] == "checkpoint-not-used" for e in events)
     if not self_target:
         assert any(row.item.get("body") == "checkpoint text" for row in rig.store.history("orch-uuid"))
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+def test_checkpoint_non_wait_refusal_replays_same_status(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    watch.sample(10_000)
+    watch.events()
+    ctx = rig.memory.contexts[watch.target_uuid]
+    request = _message("unused-replay", kind="checkpoint")
+    first = socket_ops.handle_send(ctx, rig.memory, rig.store, manifest=request, body=None,
+                                   wait=False, is_connected=lambda: True)
+    assert first["state"] == "refused"
+    assert "checkpoint not used" in str(first["detail"])
+    first_events = watch.events()
+    assert any(e["kind"] == "checkpoint-not-used" for e in first_events)
+    second = socket_ops.handle_send(ctx, rig.memory, rig.store, manifest=request, body=None,
+                                    wait=False, is_connected=lambda: True)
+    assert second == first
+    assert not any(e["kind"] == "checkpoint-not-used" for e in watch.events())
 
 
 @pytest.mark.parametrize("self_target", [False, True])
@@ -1317,9 +1340,9 @@ def test_compact_reopened_window_closes_after_context_drop(
     watch.sample()
     watch.mono += 45
     watch.sample()
-    watch.events()
     watch.mono += 1
     watch.sample(100_000)
+    assert not any(e["kind"] == "checkpoint-requested" for e in watch.events())
     reply = watch.send_checkpoint("after-drop", "continue")
     assert reply["state"] == "refused"
     assert "context dropped" in str(reply["detail"])
@@ -1334,7 +1357,8 @@ def test_child_compact_reopens_only_once(rig: Rig, monkeypatch: pytest.MonkeyPat
     watch.sample()
     watch.mono += 45
     watch.sample()
-    assert any("accepted until" in str(a["body"]) for a in watch.alerts())
+    deadline = (watch.now + timedelta(seconds=45)).strftime("%Y-%m-%d %H:%M:%S UTC")
+    assert any(f"accepted until {deadline}" in str(a["body"]) for a in watch.alerts())
     watch.events()
     assert watch.send_checkpoint("second", "continue")["state"] == "done"
     watch.sample()

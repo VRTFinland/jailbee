@@ -258,14 +258,20 @@ class ChildCheckpoints:
         if cycle.deadline is None:
             if cycle.overdue:
                 cycle.overdue = False
-                owner.notify(run, "checkpoint-late", child.short, action=cycle.action, detail="late")
-                return unused("late")
+                owner.notify(
+                    run, "checkpoint-late", child.short, action=cycle.action,
+                    detail="checkpoint deadline expired",
+                )
+                return "late: checkpoint deadline expired"
             return unused(cycle.closed_reason)
         if mono >= cycle.deadline:
             cycle.deadline = None
             owner.notify(run, "checkpoint-overdue", child.short, action=cycle.action)
-            owner.notify(run, "checkpoint-late", child.short, action=cycle.action, detail="late")
-            return unused("late")
+            owner.notify(
+                run, "checkpoint-late", child.short, action=cycle.action,
+                detail="checkpoint deadline expired",
+            )
+            return "late: checkpoint deadline expired"
         cycle.deadline = None
         cycle.closed_reason = "already used"
         if action != (cycle.fallback_from or cycle.action):
@@ -386,6 +392,7 @@ def _observe_run(
         if cycle.reopened and cycle.deadline is not None and cycle.armed:
             cycle.deadline = None
             cycle.closed_reason = "context dropped"
+            owner.events.pop((run, "checkpoint-requested"), None)
     if reading["level"] != "high" or (cycle is not None and not cycle.armed):
         return False
     uuid = node.config["volatile.uuid"]
@@ -883,7 +890,7 @@ def _not_applied(
     """
     body = f"Your checkpoint was not applied ({reason}). Continue the work in this session."
     if until is not None:
-        stamp = datetime.fromtimestamp(until, UTC).strftime("%Y-%m-%d %H:%M UTC")
+        stamp = datetime.fromtimestamp(until, UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
         body += (
             " Once your background commands have finished, send a new checkpoint "
             f"(accepted until {stamp}); no new checkpoint request will come for it."
