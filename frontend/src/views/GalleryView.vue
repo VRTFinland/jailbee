@@ -48,6 +48,7 @@ import ToolCall from "../components/ToolCall.vue"
 import type {EntryDetails} from "../composables/useEntryDetails"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
 import TranscriptHeader from "../components/TranscriptHeader.vue"
+import TranscriptMarkdown from "../components/TranscriptMarkdown.vue"
 import CompactionDivider from "../components/ui/CompactionDivider.vue"
 import PastedText from "../components/ui/PastedText.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
@@ -757,7 +758,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 
                     <div class="group" data-group="host-popover">
                         <h3 class="group-title">Host popover</h3>
-                        <p>Focus the load segment to see the busiest containers.</p>
+                        <p>Activate the load segment to see the busiest containers.</p>
                         <HostBar :host="HOST_SAMPLE" :containers="CARD_SAMPLES" />
                     </div>
 
@@ -937,7 +938,10 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <div class="date-divider">Thu, Dec 10, 2026</div>
                             <TranscriptHeader time="17:42" />
                             <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
-                            <TranscriptEntry><TranscriptHeader agent time="17:43" />I'll update the reader.</TranscriptEntry>
+                            <TranscriptEntry>
+                                <TranscriptHeader agent time="17:43" />
+                                <TranscriptMarkdown container="sample-reader" :html="'<p>I\'ll update the reader.</p><pre><code>make web-test</code></pre>'" />
+                            </TranscriptEntry>
                             <TranscriptHeader time="17:45" />
                             <TranscriptEntry kind="user">Check spacing too.</TranscriptEntry>
                         </div>
