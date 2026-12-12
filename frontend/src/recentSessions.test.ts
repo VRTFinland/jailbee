@@ -29,13 +29,13 @@ describe("recent sessions", () => {
             {agent: "claude", state: "idle", session_id: "c", activity_age_seconds: null},
             {agent: "claude", state: "shell", session_id: "shell", activity_age_seconds: 3},
             {agent: "claude", state: "error:quota", session_id: "quota", activity_age_seconds: 4},
-            {agent: "claude", state: "ended", session_id: "d", activity_age_seconds: 0},
+            {agent: "claude", state: "future-live-state", session_id: "future", activity_age_seconds: 0},
             {agent: "claude", state: "idle", session_id: null, activity_age_seconds: 0},
         ]}}]}]} as FrontPageView
         const live = liveSessions(view)
-        expect(live.map(s => s.id)).toEqual(["a", "b", "c", "shell", "quota"])
+        expect(live.map(s => s.id)).toEqual(["a", "b", "c", "shell", "quota", "future"])
         expect(live[1].title).toBe("claude")
-        expect(recentSessions(live, {prefix: "repo", agent: "claude", id: "a"}).map(s => s.id)).toEqual(["b", "shell", "quota", "c"])
+        expect(recentSessions(live, {prefix: "repo", agent: "claude", id: "a"}).map(s => s.id)).toEqual(["future", "b", "shell", "quota", "c"])
     })
     it("evicts old opens so they fall back to activity", () => {
         for (let i = 0; i < 101; i++) recordSession({prefix: "repo", agent: "claude", id: String(i)}, i)

@@ -425,6 +425,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style src="./ui/clamp-secondary.css"></style>
+<style src="./ui/session-dot.css"></style>
 <style>
 /* The main level pins the shortcuts, quota and notification heading; only the
    notification list scrolls. The panel is portalled, so this is not scoped. */
@@ -438,11 +439,9 @@ onBeforeUnmount(() => {
 .display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .session-row { gap: var(--md-space-8); }
 .session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-on-surface-variant); }
-.session-dot { flex: none; inline-size: var(--md-activity-led-size); block-size: var(--md-activity-led-size); border: var(--md-focus-ring-width) solid currentColor; border-radius: var(--md-shape-full); color: var(--md-agent-idle); }
-.session-dot[data-activity="busy"] { color: var(--md-agent-busy); background: currentColor; }
-.session-dot[data-activity="waiting"] { color: var(--md-agent-waiting); background: currentColor; outline: 1px solid currentColor; outline-offset: 1px; }
-.session-dot[data-activity="shell"] { color: var(--md-agent-shell); }
-.session-dot[data-activity="error"] { color: var(--md-agent-error); background: currentColor; border-radius: var(--md-shape-none); }
+.session-dot { flex: none; }
+.session-dot[data-activity="shell"] { border-color: var(--md-agent-shell); border-style: dashed; }
+.session-dot[data-activity="unknown"] { border-radius: var(--md-shape-none); }
 .prompt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }
 </style>

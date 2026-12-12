@@ -1,5 +1,4 @@
 import {readItem, writeItem} from "./storage"
-import {agentStatus} from "./components/ui/status"
 import type {FrontPageView} from "./protocol"
 
 export interface SessionKey {prefix: string; agent: string; id: string}
@@ -21,7 +20,7 @@ export function recordSession(key: SessionKey, at = Date.now()): void {
 export function liveSessions(view: FrontPageView | null): LiveSession[] {
     return (view?.repos ?? []).flatMap(repo => repo.containers.flatMap(container => (container.card?.sessions ?? []).flatMap(session => {
         // Card marks are live; only marks with an ID can open a transcript.
-        if (!session.session_id || agentStatus(session.state)?.status === "unknown") return []
+        if (!session.session_id) return []
         return [{prefix: repo.prefix, agent: session.agent, id: session.session_id, container: container.name, state: session.state, age: session.activity_age_seconds, title: session.title ?? session.agent}]
     })))
 }
