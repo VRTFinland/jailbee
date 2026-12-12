@@ -96,8 +96,7 @@ def focus_host_sample(page: Page, group: Locator, segment: Locator, popover: Loc
     segment.focus()
     expect(popover).to_be_visible()
     group.evaluate(
-        "el => el.style.paddingBottom = "
-        "`${el.querySelector('.host-popover').offsetHeight + 16}px`"
+        "el => el.style.paddingBottom = `${el.querySelector('.host-popover').offsetHeight + 16}px`"
     )
 
 
