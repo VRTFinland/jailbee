@@ -50,6 +50,24 @@ def test_host_bar_levels_and_phone_collapse(
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def test_host_bar_preserves_padded_segment_proportions(server: E2EServer, logged_in: Page) -> None:
+    server.push(replace(snapshot_of(repo_group("work", container("work-a"))), system=_system()))
+    logged_in.set_viewport_size({"width": 1280, "height": 900})
+    logged_in.goto(server.url)
+    bar = logged_in.get_by_role("list", name="Host status")
+    expect(bar.get_by_role("listitem")).to_have_count(5)
+    widths = bar.evaluate("""el => {
+        const mem = el.querySelector('[data-kind=mem]');
+        const load = el.querySelector('[data-kind=load]');
+        const style = getComputedStyle(mem);
+        return {mem: mem.getBoundingClientRect().width, load: load.getBoundingClientRect().width,
+                padding: parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)};
+    }""")
+    assert widths["load"] == pytest.approx(
+        widths["padding"] + 0.7 * (widths["mem"] - widths["padding"]), abs=1
+    )
+
+
 def test_no_host_bar_without_host_status(server: E2EServer, logged_in: Page) -> None:
     server.push(snapshot_of(repo_group("work", container("work-a"))))
     logged_in.goto(server.url)
