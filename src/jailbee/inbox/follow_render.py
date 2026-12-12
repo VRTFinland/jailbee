@@ -31,7 +31,13 @@ def render_event(event: dict[str, Any], *, now: float | None = None) -> str | No
         )
     if kind == "checkpoint-late":
         child = clean_c0c1(str(event.get("child", "")))
-        return f"JailBee inbox: late checkpoint from child {child} — no automatic action was taken"
+        detail = clean_c0c1(str(event.get("detail", "")))
+        suffix = f" ({detail})" if detail else ""
+        return f"JailBee inbox: late checkpoint from child {child}{suffix} — no automatic action was taken"
+    if kind == "checkpoint-not-used":
+        child = clean_c0c1(str(event.get("child", "")))
+        detail = clean_c0c1(str(event.get("detail", "")))
+        return f"JailBee inbox: checkpoint not used for child {child}: {detail}"
     if kind in ("high-context", "checkpoint-requested", "checkpoint-overdue"):
         child = clean_c0c1(str(event.get("child", "")))
         if kind == "checkpoint-overdue":

@@ -784,7 +784,11 @@ def test_self_and_child_checkpoint_actions_are_independent(
         wait=True,
         is_connected=lambda: True,
     )
-    assert status["state"] == "done" and "self-checkpoint" in str(status["detail"])
+    if self_action == "none":
+        assert status["state"] == "done" and "self-checkpoint" in str(status["detail"])
+    else:
+        assert status["state"] == "refused" and "checkpoint not used" in str(status["detail"])
+        watch.events()
     watch.mono += 1801
     watch.observe(180_000)
     assert not any(e.get("child") == "orch" for e in watch.events())
@@ -931,6 +935,48 @@ class CompactWatch(ContextWatch):
         self.events()  # The checkpoint message itself is delivered independently.
 
 
+@pytest.mark.parametrize("self_target", [False, True])
+@pytest.mark.parametrize("cycle", ["missing", "used", "late"])
+def test_checkpoint_unused_reports_status_and_event(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, cycle: str
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    watch.sample(10_000 if cycle == "missing" else 180_000)
+    watch.events()
+    if cycle == "used":
+        assert watch.send_checkpoint("first", "first")['state'] == "done"
+        watch.events()
+    if cycle == "late":
+        watch.mono += 46
+    reply = watch.send_checkpoint("unused", "checkpoint text")
+    reason = {"missing": "no checkpoint window is open", "used": "already used", "late": "late"}[cycle]
+    assert reply["state"] == "refused"
+    assert f"checkpoint not used: {reason}" in str(reply["detail"])
+    events = watch.events()
+    assert any(e["kind"] == "checkpoint-not-used" and reason in str(e["detail"]) for e in events)
+    if cycle == "late":
+        assert any(e["kind"] == "checkpoint-late" for e in events)
+    if not self_target:
+        assert any(row.item.get("body") == "checkpoint text" for row in rig.store.history("orch-uuid"))
+
+
+def test_child_checkpoint_without_cached_parent_emits_event(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch)
+    watch.sample(10_000)
+    ctx = rig.memory.contexts["kid-uuid"]
+    del rig.memory.contexts["orch-uuid"]
+    reply = socket_ops.handle_send(
+        ctx, rig.memory, rig.store, manifest=_message("no-parent", kind="checkpoint"),
+        body=None, wait=True, is_connected=lambda: True,
+    )
+    assert reply["state"] == "refused"
+    assert "delivered" in str(reply["detail"])
+    events = rig.memory.checkpoints.take_events("orch-uuid")
+    assert any(e["kind"] == "checkpoint-not-used" for e in events)
+
+
 def test_checkpoint_compact_waits_for_each_idle_and_a_new_completion(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1071,7 +1117,7 @@ def test_child_replacement_before_checkpoint_receipt_is_cancelled(
     watch.transcript = watch.transcript.with_name(f"{watch.session_id}.jsonl")
     watch.transcript.touch()
     watch.state("idle")
-    assert watch.send_checkpoint("replacement", "Old note")["state"] == "done"
+    assert watch.send_checkpoint("replacement", "Old note")["state"] == "refused"
     assert any(e.get("outcome") == "cancelled" for e in watch.events())
     watch.sample()
     assert watch.turns == []
@@ -1085,7 +1131,7 @@ def test_checkpoint_without_sampled_session_cancels_before_receipt(
     _checkpoint_policy(rig, action=action)
     watch.observe(180_000, session_id=None)
     assert any(e["kind"] == "checkpoint-requested" for e in watch.events())
-    assert watch.send_checkpoint("missing-id", "Old note")["state"] == "done"
+    assert watch.send_checkpoint("missing-id", "Old note")["state"] == "refused"
     assert any(e.get("outcome") == "cancelled" for e in watch.events())
     watch.state("idle")
     watch.sample()
@@ -1227,6 +1273,46 @@ def test_self_compact_timeout_accepts_second_checkpoint_while_context_stays_high
     assert watch.turns == ["/compact"]
 
 
+@pytest.mark.parametrize("self_target", [False, True])
+def test_compact_reopened_window_closes_after_context_drop(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    watch.checkpoint()
+    watch.sample()
+    watch.mono += 45
+    watch.sample()
+    watch.events()
+    watch.mono += 1
+    watch.sample(100_000)
+    reply = watch.send_checkpoint("after-drop", "continue")
+    assert reply["state"] == "refused"
+    assert "context dropped" in str(reply["detail"])
+    assert any(e["kind"] == "checkpoint-not-used" and e["detail"] == "context dropped"
+               for e in watch.events())
+    assert watch.turns == []
+
+
+def test_child_compact_reopens_only_once(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    watch = CompactWatch(rig, monkeypatch)
+    watch.checkpoint()
+    watch.sample()
+    watch.mono += 45
+    watch.sample()
+    assert any("accepted until" in str(a["body"]) for a in watch.alerts())
+    watch.events()
+    assert watch.send_checkpoint("second", "continue")["state"] == "done"
+    watch.sample()
+    watch.mono += 45
+    watch.sample()
+    events = watch.events()
+    assert any(e["kind"] == "checkpoint-failed" for e in events)
+    assert not any(e["kind"] == "checkpoint-requested" for e in events)
+    reply = watch.send_checkpoint("third", "continue")
+    assert reply["state"] == "refused"
+    assert watch.turns == []
+
+
 def test_self_checkpoint_fresh_timeout_reports_reason_without_child_advice(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1354,17 +1440,18 @@ def test_checkpoint_compact_times_out_without_forcing_input(
     watch.state("idle")
     watch.sample()
     assert watch.turns == expect
-    (event,) = watch.events()
+    events = watch.events()
+    (event,) = [e for e in events if e["kind"] == "checkpoint-failed"]
     assert (event["kind"], event["action"]) == ("checkpoint-failed", "compact")
+    assert any(e["kind"] == "checkpoint-requested" for e in events) != submitted
     assert "timed out" in str(event["detail"])
     notices = [a for a in watch.alerts() if "not applied" in str(a["body"])]
     # Only a never-submitted /compact leaves the child waiting for nothing.
     assert len(notices) == (0 if submitted else 1)
     for notice in notices:
-        # No action re-arms here, so the note must not invite a checkpoint that is ignored.
         text = str(notice["body"])
-        assert "no new checkpoint request comes until your context level drops" in text
-        assert "send a new checkpoint" not in text and "Before sending" not in text
+        assert "send a new checkpoint" in text
+        assert "accepted until" in text
     watch.sample()
     assert watch.events() == []
     assert watch.turns == expect
@@ -1517,7 +1604,7 @@ def test_review_received_after_policy_change_does_not_restart(
     watch.events()
     watch.child["config"][labels.CHECKPOINT] = "fresh"
     rig.memory.contexts["kid-uuid"].sender.config[labels.CHECKPOINT] = "fresh"
-    assert watch.send_checkpoint("changed-at-receipt", "Continue.")["state"] == "done"
+    assert watch.send_checkpoint("changed-at-receipt", "Continue.")["state"] == "refused"
     events = watch.events()
     assert any(e.get("outcome") == "cancelled" for e in events), events
     watch.sample()
@@ -1644,7 +1731,7 @@ def test_review_late_checkpoint_reports_outcome(rig: Rig) -> None:
     watch.mono += 46
     watch.observe(180_000)
     watch.events()
-    assert watch.send_checkpoint("late-review", "Continue.")["state"] == "done"
+    assert watch.send_checkpoint("late-review", "Continue.")["state"] == "refused"
     watch.observe(180_000)
     events = watch.events()
     assert any(e["kind"] == "checkpoint-late" for e in events), events
@@ -1668,10 +1755,12 @@ def test_checkpoint_ineffective_compact_continues_once_but_does_not_loop(
     watch.sample(140_000)  # Its snapshot predates the completed compaction.
     watch.sample()
     assert len(watch.alerts()) == 1
-    assert watch.send_checkpoint("unsolicited", "Do not repeat.")["state"] == "done"
+    assert watch.send_checkpoint("unsolicited", "Do not repeat.")["state"] == "refused"
     watch.sample()
     assert len(watch.turns) == 2
-    assert not any(e["kind"] != "message" for e in watch.events())
+    assert [e["kind"] for e in watch.events() if e["kind"] != "message"] == [
+        "checkpoint-not-used"
+    ]
     watch.mono += 3
     watch.sample(140_000)
     watch.sample()
