@@ -2332,7 +2332,7 @@ def test_fresh_checkpoint_timeout_reopens_the_window_once_without_a_new_request(
     assert f"not applied (timed out waiting for the agent to become idle ({BUSY}))" in text
     assert "child `kid`" not in text and "wait for accepted done" not in text
     assert "Continue the work in this session" in text
-    deadline = (watch.now + timedelta(seconds=45)).strftime("%Y-%m-%d %H:%M UTC")
+    deadline = (watch.now + timedelta(seconds=45)).strftime("%Y-%m-%d %H:%M:%S UTC")
     assert f"send a new checkpoint (accepted until {deadline})" in text
     assert "exit with `/exit`" in text
 
