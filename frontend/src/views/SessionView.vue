@@ -913,7 +913,7 @@ let olderRequest: Promise<void> | null = null
 /** The first entry at or below the header: what stays put while a page is prepended. */
 function firstVisibleEntry(): Element | null {
     for (const el of Array.from(transcriptEl.value?.children ?? [])) {
-        if (el.getBoundingClientRect().bottom > readableTop.value) return el
+        if (el.id.startsWith("entry-") && el.getBoundingClientRect().bottom > readableTop.value) return el
     }
     return null
 }
@@ -1132,7 +1132,7 @@ watch(
                             :id="entryDomId(e.id)"
                             kind="assistant"
                         >
-                            <TranscriptHeader v-if="e.model || (turnStart && stamp)" :model="e.model" :time="turnStart ? stamp?.time : undefined" :datetime="e.timestamp ?? undefined" :title="stamp?.full" />
+                            <TranscriptHeader v-if="e.model || turnStart" :model="e.model" :agent="turnStart" :time="turnStart ? stamp?.time : undefined" :datetime="e.timestamp ?? undefined" :title="stamp?.full" />
                             <TranscriptMarkdown :html="e.html" :text="e.text" :container="sessionContainer || ''" />
                         </TranscriptEntry>
                         <TranscriptEntry

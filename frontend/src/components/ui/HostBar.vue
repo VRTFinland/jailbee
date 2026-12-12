@@ -167,8 +167,8 @@ onBeforeUnmount(() => {
 <template>
     <div ref="wrap" class="host-bar-wrap">
         <ul ref="bar" class="host-bar" aria-label="Host status" @keydown.esc="onEscape">
-            <li
-                v-for="(seg, index) in props.host.segments" :key="key(seg)" :data-key="key(seg)"
+            <li v-for="(seg, index) in props.host.segments" :key="key(seg)" class="host-item" :class="{'host-item-load': seg.kind === 'load'}">
+            <div :data-key="key(seg)"
                 class="host-segment" :data-kind="seg.kind" :data-level="seg.level" :tabindex="key(seg) === tabStop ? 0 : -1"
                 :aria-label="tip(seg)" :role="isRanked(seg) ? 'button' : undefined"
                 :aria-expanded="isRanked(seg) ? key(seg) === openKey : undefined" :aria-controls="isRanked(seg) && key(seg) === openKey ? popoverId : undefined"
@@ -179,6 +179,7 @@ onBeforeUnmount(() => {
                 <Icon :name="ICONS[seg.kind]" size="extra-small" class="host-icon" />
                 <span class="host-full" aria-hidden="true">{{ seg.text }}</span>
                 <span class="host-short" aria-hidden="true">{{ seg.short }}</span>
+            </div>
             </li>
         </ul>
         <div v-if="hasRankedPopover" :id="popoverId" ref="tooltip" class="host-popover" role="region" :aria-label="tip(openSegment!)" :style="{left: `${left}px`}" @mouseenter="cancelClose" @mouseleave="onPopoverMouseleave" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
@@ -193,8 +194,9 @@ onBeforeUnmount(() => {
    behind a centred monospace figure, the kind's icon at the left edge. */
 .host-bar-wrap { position: relative; }
 .host-bar { display: flex; gap: var(--host-chip-gap); box-sizing: border-box; margin: 0; padding: var(--md-load-chip-inset) var(--host-chip-gap); height: var(--host-row-height); list-style: none; }
+.host-item { display: flex; flex: 1 1 0; min-width: 0; }
+.host-item-load { flex-grow: 0.7; }
 .host-segment { position: relative; display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; padding: 0 var(--md-space-4) 0 var(--host-figure-start); overflow: hidden; white-space: nowrap; border-radius: var(--host-chip-radius); background: var(--md-surface-container-highest); color: var(--md-on-surface); font: 500 var(--host-figure-size) / 1 var(--md-font-mono); cursor: default; }
-.host-segment[data-kind="load"] { flex-grow: 0.7; }
 .host-segment:focus-visible { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: calc(-1 * var(--md-focus-ring-width)); }
 .host-fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--md-indicator-load-ok) var(--md-load-ok-mix), transparent); }
 .host-segment[data-level="warn"] .host-fill { background: color-mix(in srgb, var(--md-indicator-load-mid) var(--md-load-warn-mix), transparent); }

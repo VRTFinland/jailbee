@@ -9,6 +9,12 @@ import {ICON_PATHS, type IconName} from './material-symbols/paths'
 const host = samples.front_pages.host_bar.host as HostStatus
 
 describe('HostBar', () => {
+    it('does not expose buttons as list items', () => {
+        const wrapper = mount(HostBar, {props: {host}})
+        const list = wrapper.get('ul')
+        expect(list.findAll('li').every(item => !item.attributes('role'))).toBe(true)
+        expect(list.get('li [role="button"]').attributes('aria-expanded')).toBe('false')
+    })
     it('exposes the ranked popover and its expanded state on focus and Escape', async () => {
         const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
         const load = wrapper.get('[data-kind="load"]')

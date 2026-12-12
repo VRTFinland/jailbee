@@ -451,7 +451,8 @@ def test_container_view_opens_from_row_metadata_not_only_its_name(
     value = row.get_by_label(re.compile(r"^CPU (?:unknown|[0-9])")).bounding_box()
     assert value
     logged_in.mouse.click(value["x"] + value["width"] / 2, value["y"] + value["height"] / 2)
-    expect(logged_in).to_have_url(f"{server.url}/#/containers/work-main")
+    expect(logged_in).to_have_url(f"{server.url}/#/containers/work-main?section=activity")
+    expect(logged_in.get_by_role("figure", name=re.compile(r"^CPU:"))).to_be_visible()
 
 
 def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(

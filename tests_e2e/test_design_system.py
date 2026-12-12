@@ -520,7 +520,7 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
                 # A pull request takes its state's colour (#200): draft is muted.
                 ("Pull request 42: draft", "--md-on-surface-variant"),
             ):
-                element = card.get_by_label(label, exact=True)
+                element = card.get_by_label(re.compile(f"^{re.escape(label)}(?:\\.|$)"))
                 color = element.evaluate("el => getComputedStyle(el).color")
                 expected = element.evaluate(
                     "(el, token) => { const p = document.createElement('span'); "
@@ -816,8 +816,8 @@ def test_gallery_switch_toggles_by_pointer_and_keyboard(logged_in: Page) -> None
     expect(track).to_have_css("outline-width", "2px")
     menu = panel.get_by_role("button", name="Actions for feat-reader-chrome", exact=True)
     menu.focus()
-    page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
     expect(menu).to_be_focused()
     expect(menu).to_have_css("outline-style", "solid")
     # The 32px track sits in a 44px hit target.
