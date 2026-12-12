@@ -369,10 +369,12 @@ def repo_group(prefix: str, *containers: ContainerInfo) -> RepoGroup:
     return group
 
 
-def snapshot_of(*groups: RepoGroup, seq: int = 1) -> Snapshot:
+def snapshot_of(*groups: RepoGroup, seq: int = 1, seconds: float = 0) -> Snapshot:
+    from datetime import timedelta
+
     return Snapshot(
         seq=seq,
-        gathered_at=START,
+        gathered_at=START + timedelta(seconds=seconds),
         git_enabled=False,
         groups=list(groups),
         repository_activity_order=repository_activity_order(list(groups)),
