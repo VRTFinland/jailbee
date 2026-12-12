@@ -275,7 +275,7 @@ describe('HostBar', () => {
         expect(wrapper.find('.host-popover').exists()).toBe(true)
         document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}))
         await wrapper.vm.$nextTick()
-        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        expect(wrapper.find('.host-popover').exists()).toBe(false)
         wrapper.unmount()
     })
     it('words each kind\'s warn and crit level', async () => {
