@@ -225,10 +225,13 @@ describe("SessionView", () => {
             {kind: 'thinking', id: 'thought', timestamp: null, redacted: true, model: 'm'},
             {kind: 'user', id: 'p2', timestamp: null, html: '', meta: false, label: null, expandable: false},
             {kind: 'tool_call', id: 'tool', timestamp: null, call_id: 'tool', name: 'Bash', summary: 'Bash', model: null},
+            {kind: 'user', id: 'p3', timestamp: null, html: '', meta: false, label: null, expandable: false},
+            {kind: 'assistant', id: 'reply-unknown', timestamp: null, html: '<p>Reply</p>', model: null},
         ]}
         const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
         expect(wrapper.get('#entry-thought').element.previousElementSibling?.textContent?.trim()).toBe('m')
         expect(wrapper.get('#entry-tool').element.previousElementSibling?.textContent?.trim()).toBe('Agent')
+        expect(wrapper.get('#entry-reply-unknown').text()).toContain('Agent')
     })
     it('shows all quota accounts without a current account when the session container is unknown', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
@@ -1080,6 +1083,24 @@ describe("SessionView", () => {
         await flushPromises()
         expect(wrapper.get(".entry.thinking").text()).toContain("Deep thought")
         updateSettings({showThinking: false})
+    })
+
+    it('anchors the visible entry rather than its date divider when prepending', async () => {
+        const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+        const user = (id: string, timestamp: string) => ({kind: 'user' as const, id, timestamp, html: '<p>Message</p>', meta: false, label: null, expandable: false})
+        const fetchMock = vi.fn<typeof fetch>(async input => jsonResponse(200, {...transcript, start: String(input).includes('before=') ? 0 : 1, entries: String(input).includes('before=') ? [user('older', '2026-12-09T12:00:00')] : [user('current', '2026-12-10T12:00:00')]}))
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            const prepended = !!document.querySelector('#entry-older')
+            if (this.id === 'entry-current') return {top: prepended ? 300 : 100, bottom: prepended ? 350 : 150} as DOMRect
+            if (this.classList.contains('date-divider')) return {top: 50, bottom: 80} as DOMRect
+            return {top: 0, bottom: 0, height: 0} as DOMRect
+        })
+        const {wrapper} = await mountSession(fetchMock)
+        scroll.mockClear()
+        await wrapper.get('button.load-older').trigger('click')
+        await flushPromises()
+        expect(wrapper.find('#entry-older').exists()).toBe(true)
+        expect(scroll).toHaveBeenCalledWith(0, 200)
     })
 
     it("stops paging back for the latest answer after a bounded number of pages", async () => {

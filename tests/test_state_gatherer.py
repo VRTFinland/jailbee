@@ -112,6 +112,17 @@ def test_tick_returns_numbered_snapshots_with_the_git_setting(mocker):
     assert g.tick(active=True, refresh=False, roots=[]) is None  # nothing due yet
 
 
+def test_failed_gather_leaves_sequence_gap_after_recovery(mocker):
+    gather = mocker.Mock(side_effect=[[], RuntimeError("unavailable"), []])
+    g = _gatherer(mocker, gather, _Clock())
+    first = g.tick(active=True, refresh=True, roots=[])
+    error = g.tick(active=True, refresh=True, roots=[])
+    recovered = g.tick(active=True, refresh=True, roots=[])
+    assert isinstance(first, Snapshot) and isinstance(error, GatherError)
+    assert isinstance(recovered, Snapshot)
+    assert (first.seq, recovered.seq) == (1, 3)
+
+
 def test_snapshot_carries_only_existing_resumable_repositories(mocker):
     import json
 

@@ -698,12 +698,14 @@ The activity indicator counts running Claude subagents; open it for their live
 transcript links and faded rows for subagents finished this turn. A foreground
 subagent is no longer shown after a later human message or turn end. These
 foreground and background retirement rules apply to unfinished rows only. Two
-consecutive complete group snapshots without a live session mark hide all
-unfinished rows, on an existing or newly opened follow. The confirmed clear persists
-until live evidence arrives or a new follow starts; unknown or incomplete evidence
-alone never establishes exit. Independently, unfinished background or resumed rows
-expire after 24 hours without activity: an explicit resume counts as activity, and
-the session transcript supplies the fallback when the child has no timestamp.
+consecutive complete group snapshots spanning at least five seconds without a live
+session mark hide all unfinished rows, on an existing or newly opened follow.
+A failed gather interrupts that consecutive sequence, even if its error display
+is coalesced with recovery. The confirmed clear persists until live evidence arrives
+or a new follow starts; unknown or incomplete evidence alone never establishes exit.
+Independently, unfinished background or resumed rows expire after 24 hours without
+activity: an explicit resume counts as activity, and the session transcript supplies
+the fallback when the child's last 4 MiB contain no timestamp.
 Interrupted rows without a known completion time are dropped rather than shown as
 finished.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has

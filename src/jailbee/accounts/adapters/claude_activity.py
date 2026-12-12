@@ -164,6 +164,7 @@ def read_tail(path: Path, limit: int = TAIL_BYTES) -> bytes | None:
         if not stat.S_ISREG(info.st_mode):
             return None
         start = max(0, info.st_size - limit)
+        boundary = os.pread(fd, 1, start - 1) if start else b"\n"
         os.lseek(fd, start, os.SEEK_SET)
         chunks: list[bytes] = []
         size = 0
@@ -178,7 +179,7 @@ def read_tail(path: Path, limit: int = TAIL_BYTES) -> bytes | None:
     finally:
         os.close(fd)
     data = b"".join(chunks)
-    if start > 0:
+    if start > 0 and boundary != b"\n":
         _, newline, data = data.partition(b"\n")
         if not newline:
             return b""

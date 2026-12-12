@@ -1188,6 +1188,21 @@ def test_a_batch_of_only_hidden_records_still_advances_the_offset(
         assert message["offset"] == transcript.stat().st_size
 
 
+def _receive_until(ws: WebSocketTestSession, predicate: Any) -> dict[str, Any]:
+    import time
+
+    from tests.test_web_drafts import _receive_within
+
+    deadline = time.monotonic() + scaled(5)
+    while True:
+        raw = ws.portal.call(_receive_within, ws._send_rx, max(0, deadline - time.monotonic()))
+        assert raw is not None, "timed out waiting for WebSocket message"
+        assert raw["type"] == "websocket.send", raw
+        message = json.loads(raw["text"])
+        if predicate(message):
+            return message
+
+
 def test_exit_requires_consecutive_snapshots(started, subagent_turn, watches) -> None:
     from tests.web_fakes import container, repo_group, snapshot_of
 
@@ -1198,30 +1213,136 @@ def test_exit_requires_consecutive_snapshots(started, subagent_turn, watches) ->
     group.agent_homes = (("alpha-one", "claude", Path("/sessions")),)
     with connect(client, token) as ws:
         factory.only.push(snapshot_of(group, seq=1))
-        while ws.receive_json()["type"] != "front_page":
-            pass
+        _receive_until(ws, lambda m: m["type"] == "front_page")
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
-        assert len(ws.receive_json()["subagents"]) == 3
-        for seq in (1, 3):
-            factory.only.push(snapshot_of(group, seq=seq))
-            append(subagent_turn, json.dumps({"type": "last-prompt", "lastPrompt": "check"}) + "\n")
-            watches.open[0].fire()
-            while True:
-                message = ws.receive_json()
-                if (
-                    message.get("type") == "append"
-                    and message.get("offset") == subagent_turn.stat().st_size
-                ):
-                    assert message.get("subagents") is None
-                    break
-        factory.only.push(snapshot_of(group, seq=4))
-        for _ in range(6):
-            message = ws.receive_json()
-            if message.get("type") == "append" and message.get("subagents") is not None:
-                assert [row["status"] for row in message["subagents"]] == ["finished"]
-                break
-        else:
-            pytest.fail("consecutive absence did not clear unfinished rows")
+        first = _receive_until(ws, lambda m: m["type"] == "append")
+        assert [row["status"] for row in first["subagents"]] == ["running", "running", "finished"]
+        for seq, seconds in ((1, 0), (3, 10), (4, 10.5), (5, 14.5)):
+            marker = repo_group(f"marker-{seq}", container(f"marker-{seq}"))
+            factory.only.push(snapshot_of(group, marker, seq=seq, seconds=seconds))
+
+            def observed(message: dict[str, Any], marker_seq: int = seq) -> bool:
+                assert message.get("subagents") is None
+                return message["type"] == "front_page" and f"marker-{marker_seq}" in json.dumps(
+                    message
+                )
+
+            _receive_until(ws, observed)
+        marker = repo_group("final", container("final"))
+        factory.only.push(snapshot_of(group, marker, seq=6, seconds=15))
+        seen = []
+
+        def final(message: dict[str, Any]) -> bool:
+            if message.get("subagents") is not None:
+                seen.append([row["status"] for row in message["subagents"]])
+            return message["type"] == "front_page" and "final" in json.dumps(message)
+
+        _receive_until(ws, final)
+        assert seen == [["finished"]]
+
+
+def test_coalesced_gather_error_interrupts_absence(started, subagent_turn, mocker) -> None:
+    from dataclasses import replace
+
+    from jailbee.state_service.protocol import GatherError, Snapshot
+    from tests.test_state_gatherer import _Clock, _gatherer
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    client, token = started
+    factory = client.app.state.web.deps.snapshot_source
+    group = repo_group("alpha", container("alpha-one"))
+    group.agent_state_complete = True
+    group.agent_homes = (("alpha-one", "claude", Path("/sessions")),)
+    gather = mocker.Mock(side_effect=[[], RuntimeError("unavailable"), []])
+    source = _gatherer(mocker, gather, _Clock())
+    first = source.tick(active=True, refresh=True, roots=[])
+    error = source.tick(active=True, refresh=True, roots=[])
+    recovery = source.tick(active=True, refresh=True, roots=[])
+    assert isinstance(first, Snapshot) and isinstance(error, GatherError)
+    assert isinstance(recovery, Snapshot)
+    with connect(client, token) as ws:
+        factory.only.push(replace(snapshot_of(group, seconds=0), seq=first.seq))
+        _receive_until(ws, lambda m: m["type"] == "front_page")
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        initial = _receive_until(ws, lambda m: m["type"] == "append")
+        assert [row["status"] for row in initial["subagents"]] == ["running", "running", "finished"]
+        marker = repo_group("recovered", container("recovered"))
+        # The error and recovery coalesce before the hub sees either update.
+        factory.only.push(replace(snapshot_of(group, marker, seconds=10), seq=recovery.seq))
+
+        def recovered(message: dict[str, Any]) -> bool:
+            assert message.get("subagents") is None
+            return message["type"] == "front_page" and "recovered" in json.dumps(message)
+
+        _receive_until(ws, recovered)
+
+
+def test_hub_error_resets_absence(started, subagent_turn, watches) -> None:
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    client, token = started
+    factory = client.app.state.web.deps.snapshot_source
+    group = repo_group("alpha", container("alpha-one"))
+    group.agent_state_complete = True
+    group.agent_homes = (("alpha-one", "claude", Path("/sessions")),)
+    with connect(client, token) as ws:
+        factory.only.push(snapshot_of(group, seq=1))
+        _receive_until(ws, lambda m: m["type"] == "front_page")
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        first = _receive_until(ws, lambda m: m["type"] == "append")
+        assert [row["status"] for row in first["subagents"]] == ["running", "running", "finished"]
+        factory.only._status = "unavailable"
+        factory.only.push(snapshot_of(group, seq=1, seconds=1))
+        _receive_until(ws, lambda m: m["type"] == "status" and m.get("message") == "unavailable")
+        factory.only._status = None
+        marker = repo_group("recovered", container("recovered"))
+        factory.only.push(snapshot_of(group, marker, seq=2, seconds=10))
+
+        def recovered(message: dict[str, Any]) -> bool:
+            assert message.get("subagents") is None
+            return message["type"] == "front_page" and "recovered" in json.dumps(message)
+
+        _receive_until(ws, recovered)
+
+
+def test_old_timestamp_beyond_tail_uses_session_fallback(subagent_turn: Path, mocker: Any) -> None:
+    from datetime import UTC, datetime
+
+    from jailbee.transcripts import claude
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return datetime(2026, 11, 1, 12, tzinfo=UTC)
+
+    mocker.patch.object(claude, "datetime", Clock)
+    child = subagent_turn.with_suffix("") / "subagents" / "agent-ab00000000000001.jsonl"
+    child.write_text(
+        json.dumps({"type": "assistant", "timestamp": "2020-01-01T00:00:00Z"})
+        + "\n"
+        + (json.dumps({"type": "progress", "data": "x" * 1024}) + "\n") * 4200
+    )
+    rows = claude.ClaudeSource().subagent_activity(subagent_turn)
+    assert any(row.agent_id == "ab00000000000001" for row in rows)
+
+
+def test_activity_reads_record_at_exact_tail_boundary(subagent_turn: Path, mocker: Any) -> None:
+    from datetime import UTC, datetime
+
+    from jailbee.transcripts import claude
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return datetime(2026, 11, 3, 12, tzinfo=UTC)
+
+    mocker.patch.object(claude, "datetime", Clock)
+    child = subagent_turn.with_suffix("") / "subagents" / "agent-ab00000000000001.jsonl"
+    recent = json.dumps({"type": "assistant", "timestamp": "2026-11-03T11:00:00Z"}) + "\n"
+    tail = recent + " " * (4 * 1024 * 1024 - len(recent))
+    child.write_text('{"type":"progress"}\n' + tail)
+    rows = claude.ClaudeSource().subagent_activity(subagent_turn)
+    assert any(row.agent_id == "ab00000000000001" for row in rows)
 
 
 def test_resume_keeps_stale_child_active(subagent_turn: Path, mocker: Any) -> None:
@@ -1351,22 +1472,17 @@ def test_follow_fresh_connection_clears_group_confirmed_exited_session(
     group.agent_homes = (("alpha-one", "claude", Path("/sessions")),)
     with connect(client, token) as ws:
         factory.only.push(snapshot_of(group))
-        while ws.receive_json()["type"] != "front_page":
-            pass
+        _receive_until(ws, lambda m: m["type"] == "front_page")
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
-        assert [row["status"] for row in ws.receive_json()["subagents"]] == [
+        first = _receive_until(ws, lambda m: m["type"] == "append")
+        assert [row["status"] for row in first["subagents"]] == [
             "running",
             "running",
             "finished",
         ]
-        factory.only.push(snapshot_of(group, seq=2))
-        for _ in range(5):
-            message = ws.receive_json()
-            if message.get("type") == "append" and message.get("subagents") is not None:
-                assert [row["status"] for row in message["subagents"]] == ["finished"]
-                break
-        else:
-            pytest.fail("second absence did not clear the running rows")
+        factory.only.push(snapshot_of(group, seq=2, seconds=5))
+        message = _receive_until(ws, lambda m: m.get("subagents") is not None)
+        assert [row["status"] for row in message["subagents"]] == ["finished"]
         append(
             subagent_turn,
             (
@@ -1374,17 +1490,12 @@ def test_follow_fresh_connection_clears_group_confirmed_exited_session(
             ).read_text(),
         )
         watches.open[0].fire()
-        for _ in range(5):
-            message = ws.receive_json()
-            if message.get("subagents") is not None:
-                assert [row["status"] for row in message["subagents"]] == ["finished", "finished"]
-                break
-        else:
-            pytest.fail("completed background agent was not sent")
+        message = _receive_until(ws, lambda m: m.get("subagents") is not None)
+        assert [row["status"] for row in message["subagents"]] == ["finished", "finished"]
 
 
 @pytest.mark.parametrize("case", ["unrecorded", "stale", "stopped", "wrong_owner"])
-def test_follow_does_not_infer_exit_without_authoritative_evidence(started, subagent_turn, case):
+def test_fresh_follow_initially_keeps_subagents_for_various_owners(started, subagent_turn, case):
     from jailbee.agent_status import AgentSummary
     from jailbee.state_service.session_log import SessionRecorder
     from tests.web_fakes import container, repo_group, snapshot_of
@@ -1485,7 +1596,7 @@ def test_follow_clears_rows_when_observed_live_session_disappears(started, subag
         factory.only.push(snapshot_of(gone, seq=5))
         while ws.receive_json()["type"] != "front_page":
             pass
-        factory.only.push(snapshot_of(gone, seq=6))
+        factory.only.push(snapshot_of(gone, seq=6, seconds=5))
         for _ in range(5):
             message = ws.receive_json()
             if message.get("type") == "append" and message.get("subagents") is not None:

@@ -666,6 +666,23 @@ it("opens a requested section when the shared details are already cached", async
     } finally { Element.prototype.scrollIntoView = original; dashboard.stop() }
 })
 
+it('keeps Details closed when a deep link targets attention', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.view = orchestrationView()
+    vi.spyOn(dashboard, 'containerDetails').mockImplementation((name, receive) => {
+        receive({name, card: {sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}, network: 'loose', exceptions: {loose: true, loose_seconds_left: null, mounts: [], egress: []}}, history: [], uptime_seconds: 90, base_image: null, mode: 'clone'})
+        return () => {}
+    })
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = vi.fn()
+    const {wrapper} = await mountContainer(serve(), dashboard, 'alpha-orch?section=attention')
+    try {
+        expect(wrapper.get('[aria-label="Needs attention"]').text()).toContain('Network')
+        expect(wrapper.findAll('button').find(button => button.text().startsWith('Details'))!.attributes('aria-expanded')).toBe('false')
+        expect(wrapper.find('[data-section="exceptions"]').exists()).toBe(false)
+    } finally { wrapper.unmount(); Element.prototype.scrollIntoView = original }
+})
+
 it('collapses Details when navigating directly to a child with loaded details', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.view = orchestrationView()
