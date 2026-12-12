@@ -1202,19 +1202,21 @@ def test_exit_requires_consecutive_snapshots(started, subagent_turn, watches) ->
             pass
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
         assert len(ws.receive_json()["subagents"]) == 3
-        for seq in (1, 3):
-            factory.only.push(snapshot_of(group, seq=seq))
+        for seq, seconds in ((1, 0), (3, 10), (4, 10.5), (5, 14.5)):
+            factory.only.push(snapshot_of(group, seq=seq, seconds=seconds))
             append(subagent_turn, json.dumps({"type": "last-prompt", "lastPrompt": "check"}) + "\n")
             watches.open[0].fire()
-            while True:
+            for _ in range(6):
                 message = ws.receive_json()
+                assert message.get("subagents") is None
                 if (
                     message.get("type") == "append"
                     and message.get("offset") == subagent_turn.stat().st_size
                 ):
-                    assert message.get("subagents") is None
                     break
-        factory.only.push(snapshot_of(group, seq=4))
+            else:
+                pytest.fail("transcript update was not sent")
+        factory.only.push(snapshot_of(group, seq=6, seconds=15))
         for _ in range(6):
             message = ws.receive_json()
             if message.get("type") == "append" and message.get("subagents") is not None:
@@ -1222,6 +1224,64 @@ def test_exit_requires_consecutive_snapshots(started, subagent_turn, watches) ->
                 break
         else:
             pytest.fail("consecutive absence did not clear unfinished rows")
+
+
+def test_hub_error_resets_absence(started, subagent_turn, watches) -> None:
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    client, token = started
+    factory = client.app.state.web.deps.snapshot_source
+    group = repo_group("alpha", container("alpha-one"))
+    group.agent_state_complete = True
+    group.agent_homes = (("alpha-one", "claude", Path("/sessions")),)
+    with connect(client, token) as ws:
+        factory.only.push(snapshot_of(group, seq=1))
+        assert ws.receive_json()["type"] == "front_page"
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        assert len(ws.receive_json()["subagents"]) == 3
+        factory.only._status = "unavailable"
+        factory.only.push(snapshot_of(group, seq=1, seconds=1))
+        append(subagent_turn, json.dumps({"type": "last-prompt", "lastPrompt": "check"}) + "\n")
+        watches.open[0].fire()
+        for _ in range(6):
+            message = ws.receive_json()
+            assert message.get("subagents") is None
+            if message.get("offset") == subagent_turn.stat().st_size:
+                break
+        else:
+            pytest.fail("error update was not processed")
+        factory.only._status = None
+        factory.only.push(snapshot_of(group, seq=2, seconds=10))
+        append(subagent_turn, json.dumps({"type": "last-prompt", "lastPrompt": "check again"}) + "\n")
+        watches.open[0].fire()
+        for _ in range(6):
+            message = ws.receive_json()
+            assert message.get("subagents") is None
+            if message.get("offset") == subagent_turn.stat().st_size:
+                break
+        else:
+            pytest.fail("recovery update was not processed")
+
+
+def test_old_timestamp_beyond_tail_uses_session_fallback(subagent_turn: Path, mocker: Any) -> None:
+    from datetime import UTC, datetime
+
+    from jailbee.transcripts import claude
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return datetime(2026, 11, 1, 12, tzinfo=UTC)
+
+    mocker.patch.object(claude, "datetime", Clock)
+    child = subagent_turn.with_suffix("") / "subagents" / "agent-ab00000000000001.jsonl"
+    child.write_text(
+        json.dumps({"type": "assistant", "timestamp": "2020-01-01T00:00:00Z"})
+        + "\n"
+        + (json.dumps({"type": "progress", "data": "x" * 1024}) + "\n") * 4200
+    )
+    rows = claude.ClaudeSource().subagent_activity(subagent_turn)
+    assert any(row.agent_id == "ab00000000000001" for row in rows)
 
 
 def test_resume_keeps_stale_child_active(subagent_turn: Path, mocker: Any) -> None:
@@ -1359,7 +1419,7 @@ def test_follow_fresh_connection_clears_group_confirmed_exited_session(
             "running",
             "finished",
         ]
-        factory.only.push(snapshot_of(group, seq=2))
+        factory.only.push(snapshot_of(group, seq=2, seconds=5))
         for _ in range(5):
             message = ws.receive_json()
             if message.get("type") == "append" and message.get("subagents") is not None:
@@ -1384,7 +1444,7 @@ def test_follow_fresh_connection_clears_group_confirmed_exited_session(
 
 
 @pytest.mark.parametrize("case", ["unrecorded", "stale", "stopped", "wrong_owner"])
-def test_follow_does_not_infer_exit_without_authoritative_evidence(started, subagent_turn, case):
+def test_fresh_follow_initially_keeps_subagents_for_various_owners(started, subagent_turn, case):
     from jailbee.agent_status import AgentSummary
     from jailbee.state_service.session_log import SessionRecorder
     from tests.web_fakes import container, repo_group, snapshot_of
@@ -1485,7 +1545,7 @@ def test_follow_clears_rows_when_observed_live_session_disappears(started, subag
         factory.only.push(snapshot_of(gone, seq=5))
         while ws.receive_json()["type"] != "front_page":
             pass
-        factory.only.push(snapshot_of(gone, seq=6))
+        factory.only.push(snapshot_of(gone, seq=6, seconds=5))
         for _ in range(5):
             message = ws.receive_json()
             if message.get("type") == "append" and message.get("subagents") is not None:

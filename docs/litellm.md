@@ -273,7 +273,7 @@ The built-in `codex` profile maps Claude Code tiers to these routes:
 | Sonnet | `terra-medium` | `chatgpt/gpt-6.1-terra` | Fixed `medium` |
 | Haiku | `terra-low` | `chatgpt/gpt-6.1-terra` | Fixed `low` |
 
-`sol-medium`, `terra-high` and `luna-high` remain built in for profiles that name them.
+`sol-medium`, `terra-high` and `luna-high` remain built in for profiles that name them. The retained `astra` route now points to GPT-6.3 Astra rather than GPT-6 Astra.
 
 After upgrading, run `jailbee apply` to reconcile running proxies and repo container
 model maps. If the proxy is down, or apply says it is needed, run `jailbee litellm up`.

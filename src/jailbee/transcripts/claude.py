@@ -1148,6 +1148,7 @@ def _last_transcript_time(path: Path) -> datetime | None:
         size = path.lstat().st_size
     except OSError:
         return None
+    size = min(size, 4 * 1024 * 1024)
     limit = min(size, 64 * 1024)
     while limit:
         data = read_tail(path, limit=limit)

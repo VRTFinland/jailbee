@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from starlette.concurrency import run_in_threadpool
@@ -133,7 +134,7 @@ class ConnectionFollows:
         self._states: dict[FollowKey, str | None] = {}
         self._contexts: dict[FollowKey, CardContext | None] = {}
         self._exited: set[FollowKey] = set()
-        self._absence: dict[FollowKey, int] = {}
+        self._absence: dict[FollowKey, tuple[int, datetime]] = {}
 
     async def handle(self, message: Subscribe | Unsubscribe) -> None:
         if isinstance(message, Unsubscribe):
@@ -282,10 +283,15 @@ class ConnectionFollows:
         state = session_liveness(snapshot, key.prefix, key.agent, key.session_id)
         if state == "exited" and snapshot is not None:
             previous = self._absence.get(key)
-            if previous is not None and snapshot.seq == previous + 1:
-                self._exited.add(key)
-            if previous != snapshot.seq:
-                self._absence[key] = snapshot.seq
+            if previous is None or snapshot.seq not in (previous[0], previous[0] + 1):
+                self._absence[key] = (snapshot.seq, snapshot.gathered_at)
+            elif snapshot.seq != previous[0]:
+                if snapshot.gathered_at < previous[1]:
+                    self._absence[key] = (snapshot.seq, snapshot.gathered_at)
+                else:
+                    if snapshot.gathered_at - previous[1] >= timedelta(seconds=5):
+                        self._exited.add(key)
+                    self._absence[key] = (snapshot.seq, previous[1])
         else:
             self._absence.pop(key, None)
             if state is not None:
