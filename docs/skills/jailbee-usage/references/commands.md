@@ -742,7 +742,8 @@ Edited answers persist in this browser per session and source message;
 a newer reply merges its questions and edited drafts into one sequence in transcript
 order, with older sources marked in the title and readable message labels in
 tooltips and accessible labels (never raw ids). Pending follow-ups appear directly
-after their pending parent. Reused numbers carry message labels in the outgoing
+after their pending parent in the same or nearest earlier message; they never attach
+to a later message. Reused numbers carry message labels in the outgoing
 text; unique numbers keep plain `Q<n>:` lines. Merging retains the section open
 state, current question and input focus. Questionless follow-ups keep the latest unanswered set; a newer
 question set replaces untouched older questions. One Send answers all sources;
@@ -762,7 +763,8 @@ a prompt is bounded to 32 candidate user records. A leading agent
 wrapper and typed text in one record are displayed separately as metadata and a
 prompt; unknown XML-like tags remain typed text.
 Transcript user messages and agent-turn starts show muted local `HH:MM` times;
-tool-call times appear on hover, and local-date dividers mark day changes. Visible
+tool-call times appear on the header on hover, and local-date dividers mark the
+first stamped entry and day changes. Visible
 times expose the full local date and time in a tooltip. Entries without timestamps
 omit the time. This uses the existing transcript timestamp and does not change the
 protocol. Transcripts follow live entries at the end (opt-in on e-ink). Scrolling up,

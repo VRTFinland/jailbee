@@ -1119,7 +1119,8 @@ questions (N)** question icon with its count badge switches back. Note/discard c
 group on the left, navigation on the right; last Next becomes Send and requires
 two activations to send completed answers. There is no separate summary.
 New questions merge with edited drafts into one sequence in transcript order; a
-pending follow-up appears directly after its pending parent. The title marks older
+pending follow-up appears directly after its pending parent in the same or nearest
+earlier message, never a later message. The title marks older
 sources with readable message labels, never raw message ids. A merge preserves the
 section's open state, current question and input focus. Message-side Send includes only handled
 questions (a choice, an edited answer/note or explicit confirmation), unless removed

@@ -917,7 +917,15 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <AnswerPanel :set="progressQuestions" :available="true" preview-text="Q3: a&#10;Q3.1: &#10;Q4: &#10;&#10;Please include the deployment context." partial-warning="1 of 3 answered — press again to send" :partial-armed="true" />
                         <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" :sending="true" />
                         <AnswerCard :answers="[{number: '12', source: null, value: 'b', note: 'After review'}, {number: '13', source: null, value: 'yes', note: null}]" />
-                        <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
+                        <div class="transcript">
+                            <div class="date-divider">Thu, Dec 10, 2026</div>
+                            <div class="entry-meta"><time class="entry-time">17:42</time></div>
+                            <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
+                            <div class="entry-meta">Agent <time class="entry-time">17:43</time></div>
+                            <TranscriptEntry>I'll update the reader.</TranscriptEntry>
+                            <div class="entry-meta"><time class="entry-time">17:45</time></div>
+                            <TranscriptEntry kind="user">Check spacing too.</TranscriptEntry>
+                        </div>
                         <TranscriptEntry kind="queued">Check the phone layout too.</TranscriptEntry>
                         <CompactionDivider trigger="auto" :pre-tokens="218000" :post-tokens="20000" />
                         <CompactionDivider trigger="manual" />
@@ -1011,6 +1019,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     </main>
 </template>
 
+<style src="../styles/transcript-timeline.css"></style>
 <style scoped>
 .pending-sample { display: flex; align-items: center; gap: var(--md-space-16); padding: var(--md-space-16); }
 .gallery-strips { display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }

@@ -66,6 +66,28 @@ def open_transcript(
     return server, transcript
 
 
+def test_timestamp_spacing(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    page.emulate_media(reduced_motion="reduce")
+    _, transcript = open_transcript(page, make_server, tmp_path)
+    transcript.write_text(
+        record(0, "user", TITLE).replace("2026-11-02T10:00:00.000Z", "2026-11-02T21:30:00.000Z")
+        + record(1, "assistant", "Reply")
+        + record(2, "user", "Next prompt")
+    )
+    page.reload()
+    expect(page.locator(".entry.user")).to_have_count(2)
+    gap = page.locator(".entry.user").last.evaluate("""el => {
+        const meta = el.previousElementSibling.getBoundingClientRect();
+        const bubble = el.getBoundingClientRect();
+        const previous = el.previousElementSibling.previousElementSibling.getBoundingClientRect();
+        return {before: meta.top - previous.bottom, after: bubble.top - meta.bottom};
+    }""")
+    assert gap["after"] <= 8
+    assert gap["before"] > gap["after"]
+
+
 def wait_for_scroll_settled(page: Page) -> None:
     page.evaluate("""async () => {
         let previous = window.scrollY;

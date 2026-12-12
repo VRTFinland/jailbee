@@ -133,8 +133,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
             if (!minor) return
             const parents = questions.flatMap((parent, i) => parent.number === major ? [i] : [])
             const sameSource = parents.filter(i => questions[i]!.sourceId === question.sourceId)
-            const candidates = sameSource.length ? sameSource : parents
-            const parent = candidates.filter(i => i < index).at(-1) ?? candidates.find(i => i > index)
+            const parent = sameSource.filter(i => i < index).at(-1) ?? sameSource.find(i => i > index) ?? parents.filter(i => i < index).at(-1)
             if (parent === undefined) return
             followups.set(parent, [...(followups.get(parent) ?? []), question])
             moved.add(index)

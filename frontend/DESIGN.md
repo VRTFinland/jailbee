@@ -116,6 +116,12 @@ samples, covering width, wrapping and syntax highlighting in every theme/profile
 
 `components/CommitReview.vue` is shared by the commit route and the Commit review gallery group. It accepts a structured `commit`, `container` and an optional `fetchDiff` callback. Range entries link to individual commits before the combined endpoint diff; changed paths link to the current-checkout file reader except for deleted files, which remain plain text. Binary files never render patches. Deferred files load only through their Show diff button, retain the fetched patch when collapsed, and ignore results after navigation. Unified diffs preserve literal `+`/`-` prefixes alongside semantic git indicator colours, so e-ink does not depend on colour. Long headers wrap; patches scroll horizontally inside their own focusable region, never the phone page. Only server-highlighted, validated patches enter its HTML slot.
 
+The transcript timeline uses `.date-divider` before the first stamped entry and
+at each local-day change. `.entry-meta` holds a muted `.entry-time` immediately
+above its user entry or tool/thinking turn, with the larger gap before the row;
+assistant prose keeps its model and time inside the entry. The Reader gallery
+shows the timeline pattern.
+
 The reader's `components/TranscriptMarkdown.vue` renders assistant HTML, hydrates local images with authenticated `TranscriptImage` controls and splits question options for selection and highlighting. External and rejected image paths remain links.
 
 Transcript Markdown is rendered and sanitised on the server, including bare

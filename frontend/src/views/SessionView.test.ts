@@ -169,18 +169,33 @@ describe("SessionView", () => {
         expect(wrapper.get('#entry-u').find('time').exists()).toBe(false)
         expect(wrapper.get('#entry-a time').text()).toBe('12:06')
         expect(wrapper.get('#entry-a time').attributes('title')).toBe(new Date('2026-12-10T12:06:00').toLocaleString(undefined, {dateStyle: 'full', timeStyle: 'medium'}))
-        expect(wrapper.get('#entry-c').attributes('title')).toBe(new Date('2026-12-10T12:07:00').toLocaleString(undefined, {dateStyle: 'full', timeStyle: 'medium'}))
+        expect(wrapper.get('#entry-c .tool-summary').attributes('title')).toBe(new Date('2026-12-10T12:07:00').toLocaleString(undefined, {dateStyle: 'full', timeStyle: 'medium'}))
+        expect(wrapper.get('#entry-c').attributes('title')).toBeUndefined()
         expect(wrapper.get('#entry-c').find('time').exists()).toBe(false)
         expect(wrapper.get('#entry-b').find('time').exists()).toBe(false)
         expect(wrapper.get('#entry-next').element.previousElementSibling?.querySelector('time')?.textContent).toBe('09:05')
-        expect(wrapper.get('#entry-first-tool').element.previousElementSibling?.querySelector('time')?.textContent).toBe('09:06')
+        expect(wrapper.get('#entry-first-tool').element.previousElementSibling?.textContent).toContain('m 09:06')
         expect(wrapper.get('#entry-first-tool').find('time').exists()).toBe(false)
         expect(wrapper.get('#entry-second-turn').find('time').exists()).toBe(false)
         expect(wrapper.get('#entry-missing').find('time').exists()).toBe(false)
-        const divider = wrapper.get('.date-divider')
-        expect(divider.text()).toBe(new Date('2026-12-11T09:05:00').toLocaleDateString(undefined, {weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'}))
-        expect(divider.element.nextElementSibling?.nextElementSibling?.id).toBe('entry-next')
-        expect(wrapper.findAll('.date-divider')).toHaveLength(1)
+        const dividers = wrapper.findAll('.date-divider')
+        expect(dividers).toHaveLength(2)
+        expect(dividers[0]!.text()).toBe(new Date('2026-12-10T12:05:00').toLocaleDateString(undefined, {weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'}))
+        expect(dividers[1]!.text()).toBe(new Date('2026-12-11T09:05:00').toLocaleDateString(undefined, {weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'}))
+        expect(dividers[1]!.element.nextElementSibling?.nextElementSibling?.id).toBe('entry-next')
+    })
+    it('divides at local midnight even when UTC stays on the same day', async () => {
+        const originalTz = process.env.TZ
+        process.env.TZ = 'Europe/Helsinki'
+        expect(new Date('2026-12-10T21:30:00Z').getHours()).toBe(23)
+        const view: TranscriptView = {...transcript, entries: [
+            {kind: 'user', id: 'late', timestamp: '2026-12-10T21:30:00Z', html: '<p>Late</p>', meta: false, label: null, expandable: false},
+            {kind: 'user', id: 'early', timestamp: '2026-12-10T22:30:00Z', html: '<p>Early</p>', meta: false, label: null, expandable: false},
+        ]}
+        const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
+        expect(wrapper.findAll('.date-divider')).toHaveLength(2)
+        if (originalTz === undefined) delete process.env.TZ
+        else process.env.TZ = originalTz
     })
     it('marks a turn at visible thinking rather than later prose', async () => {
         updateSettings({showThinking: true})
@@ -190,7 +205,7 @@ describe("SessionView", () => {
             {kind: 'assistant', id: 'reply', timestamp: '2026-12-11T09:11:00', html: '<p>Reply</p>', model: 'm'},
         ]}
         const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
-        expect(wrapper.get('#entry-thought').element.previousElementSibling?.querySelector('time')?.textContent).toBe('09:10')
+        expect(wrapper.get('#entry-thought').element.previousElementSibling?.textContent).toContain('m 09:10')
         expect(wrapper.get('#entry-reply').find('time').exists()).toBe(false)
     })
     it('shows all quota accounts without a current account when the session container is unknown', async () => {

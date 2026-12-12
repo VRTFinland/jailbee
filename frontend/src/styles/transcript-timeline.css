@@ -1,0 +1,24 @@
+.transcript .entry-time, .transcript .date-divider {
+    color: var(--md-on-surface-variant);
+    font-size: var(--md-type-label-small-size);
+}
+.transcript .date-divider {
+    display: flex;
+    align-items: center;
+    gap: var(--md-space-8);
+    margin: var(--md-space-24) 0;
+}
+.transcript .date-divider::before, .transcript .date-divider::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid var(--md-outline-variant);
+}
+.transcript > .entry { margin: var(--md-space-24) 0; }
+.transcript > .entry-meta { margin-top: var(--md-space-24); }
+.transcript > .entry-meta + .entry, .transcript > .entry-meta + .tool-call { margin-top: 0; }
+.transcript .entry-meta {
+    font-family: var(--md-font-mono);
+    font-size: var(--md-type-label-medium-size);
+    color: var(--md-on-surface-variant);
+    margin-bottom: var(--md-space-4);
+}
