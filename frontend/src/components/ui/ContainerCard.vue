@@ -56,10 +56,7 @@ function rowClick(event: MouseEvent) {
     if (selectClick(event)) return
     const target = event.target as HTMLElement
     if (target.closest('[data-resource-action], [data-session-action]')) return
-    if (props.breadcrumb && target.closest('.metric') && !target.closest('a, button')) {
-        // Use the card button as the submenu anchor and focus return target.
-        rowEl.value?.$el.querySelector<HTMLButtonElement>('button.list-row-link')?.click()
-    } else if (target.closest('[data-metric-trigger]')) {
+    if (target.closest('[data-metric-trigger]')) {
         void router.push(containerRoute.value)
     }
 }

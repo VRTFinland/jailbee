@@ -6,14 +6,22 @@ const FLYOUT_QUERY = '(pointer: fine) and (min-width: 48rem)'
 const EDITABLE = 'input, textarea, select, [contenteditable="true"]'
 const PANEL = '[data-submenu-level]'
 const ROW = '[data-submenu]:not([aria-disabled="true"]):not(:disabled)'
+const CONTROL = '[role="menuitem"], [role="menuitemradio"], a[href], button:not(:disabled), [role="link"][tabindex="0"]'
+const ACTION_KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End']
+const DISABLED = '[aria-disabled="true"], [data-disabled], :disabled'
+
+function consume(event: KeyboardEvent) {
+    event.preventDefault()
+    event.stopPropagation()
+}
 
 interface Level<T> {value: T; label: string; origin: HTMLElement | null; key?: string}
 
 /** Navigation shared by dropdown menus and the menu rows in anchored dialogs. */
 export function useSubmenus<T>(open: Ref<boolean>, options: {
     mode?: () => 'replace' | undefined
-    firstRow?: (level: T) => string
     prepareFocus?: (level: number, returning: boolean, row?: HTMLElement) => void
+    shortcut?: (event: KeyboardEvent) => boolean
 } = {}) {
     const path = shallowRef<Level<T>[]>([])
     const media = window.matchMedia?.(FLYOUT_QUERY)
@@ -113,11 +121,10 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
 
     function focusFirst(level: number) {
         options.prepareFocus?.(level, false)
-        const item = path.value[level - 1]
-        if (!item) return
-        const target = panel(level)?.querySelector<HTMLElement>(options.firstRow?.(item.value) ?? 'a[href], button:not(:disabled):not([data-back]), [role="menuitem"]:not([data-back])')
-        if (target && !target.closest('[hidden]')) target.focus({preventScroll: true})
-        else panel(level)?.querySelector<HTMLElement>('[data-back]')?.focus({preventScroll: true})
+        if (!path.value[level - 1]) return
+        const items = rows(level, CONTROL)
+        const target = items.find(row => !row.hasAttribute('data-back')) ?? items[0] ?? panel(level)
+        target?.focus({preventScroll: true})
     }
     async function enter(value: T, label: string, origin: HTMLElement | null = null) {
         const from = origin ? ownLevel(origin) : path.value.length
@@ -138,28 +145,50 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         if (!path.value.length) hasRoom.value = true
         const depth = path.value.length
         await nextTick()
+        // Prepare the page that holds the opener before filtering out hidden rows.
         const origin = removed.origin?.isConnected ? removed.origin :
             Array.from(panel()?.querySelectorAll<HTMLElement>(ROW) ?? []).find(row => row.dataset.submenu === removed.key)
         options.prepareFocus?.(depth, true, origin)
-        const target = origin ?? panel()?.querySelector<HTMLElement>('a[href], button:not(:disabled), [role="menuitem"]') ?? panel()
+        const target = origin ?? rows(depth, CONTROL)[0] ?? panel()
         target?.focus({preventScroll: true})
     }
-    function onKey(event: KeyboardEvent) {
-        if (event.ctrlKey || event.metaKey || event.altKey || (event.target as Element)?.closest?.(EDITABLE)) return false
-        const row = (event.target as Element)?.closest?.<HTMLElement>(ROW)
-        if (event.key === 'ArrowRight' && row && ownLevel(row) !== undefined) row.click()
-        else if (['Escape', 'ArrowLeft'].includes(event.key) && path.value.length) void back()
-        else return false
-        event.preventDefault()
-        event.stopPropagation()
-        return true
-    }
-    function rows(event: KeyboardEvent, selector: string) {
-        const level = ownLevel(event.target) ?? path.value.length
+    function rows(level: number, selector: string) {
         return Array.from(panel(level)?.querySelectorAll<HTMLElement>(selector) ?? [])
-            .filter(row => !row.closest('[hidden]') && ownLevel(row) === level)
+            .filter(row => !row.closest('[hidden], [inert], [data-folded]') && ownLevel(row) === level)
     }
-    return {path, flyout, panel, setPanel, reset, enter, back, onKey, rows}
+    function onEscape(event: KeyboardEvent) {
+        // Both Reka shells use DismissableLayer. Let it dismiss the topmost
+        // overlay at the root; cancel dismissal while returning from a submenu.
+        if (event.defaultPrevented || !path.value.length) return
+        void back()
+        consume(event)
+    }
+    function onKey(event: KeyboardEvent) {
+        const target = event.target
+        if (!open.value || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !(target instanceof Element) || target.closest(EDITABLE)) return
+        const level = ownLevel(target) ?? path.value.length
+        if (event.key === 'ArrowLeft' && path.value.length) {
+            void back()
+            consume(event)
+        } else if (event.key === 'ArrowRight') {
+            const row = target.closest<HTMLElement>(ROW)
+            if (row && ownLevel(row) === level && !row.matches(DISABLED)) { consume(event); row.click() }
+        } else if (ACTION_KEYS.includes(event.key)) {
+            const items = rows(level, CONTROL)
+            if (!items.length) return
+            const index = items.indexOf(document.activeElement as HTMLElement)
+            const next = event.key === 'Home' || (event.key === 'ArrowDown' && index < 0) ? 0
+                : event.key === 'End' || index < 0 ? items.length - 1
+                : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+            consume(event)
+            items[next]?.focus()
+        } else {
+            const hotkey = rows(level, '[data-hotkey]').find(row => row.dataset.hotkey === event.key && !row.matches(DISABLED))
+            if (hotkey) { consume(event); hotkey.click() }
+            else if (options.shortcut?.(event)) consume(event)
+        }
+    }
+    return {path, flyout, panel, setPanel, reset, enter, back, onKey, onEscape}
 }
 
 export type Submenus<T> = ReturnType<typeof useSubmenus<T>>

@@ -4,6 +4,7 @@ import {useId} from "vue"
 import {showUnavailable} from "../menuFeedback"
 import Icon from "./ui/Icon.vue"
 import MenuRow from "./ui/MenuRow.vue"
+import MenuSubmenuRow from "./ui/MenuSubmenuRow.vue"
 import type {FlatMenuRow} from "./ui/menuTree"
 
 const id = useId()
@@ -26,11 +27,12 @@ defineEmits<{select: [value: string, origin?: HTMLElement]; open: [entry: Extrac
             </button>
         </div>
         <MenuRow v-else-if="row.kind === 'heading'" class="menu-row" heading :section-start="row.divider || (index === 0 && leadingDivider)">{{ row.label }}</MenuRow>
-        <MenuRow v-else-if="row.kind === 'submenu'" action type="button" class="menu-row submenu-row" :icon="row.entry.icon" :data-submenu="row.label" :data-hotkey="row.entry.hotkey"
-            :section-start="row.divider || (index === 0 && leadingDivider)" :aria-expanded="expanded === row.label" @click="$emit('open', row.entry, $event.currentTarget as HTMLElement)">
-            <span class="ui-menu-label">{{ row.label }}</span><span class="ui-menu-key"><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd></span><span class="ui-menu-chevron"><Icon name="forward" size="small" /></span>
-        </MenuRow>
+        <MenuSubmenuRow v-else-if="row.kind === 'submenu'" class="menu-row submenu-row" :label="row.label" :icon="row.entry.icon" :hotkey="row.entry.hotkey"
+            :section-start="row.divider || (index === 0 && leadingDivider)" :expanded="expanded === row.label" @open="origin => $emit('open', row.entry, origin)" />
+        <MenuSubmenuRow v-else-if="itemAttrs[row.entry.value]?.['data-submenu']" class="menu-row submenu-row" :label="row.label" :icon="row.entry.icon" :hotkey="row.entry.hotkey"
+            :section-start="row.divider || (index === 0 && leadingDivider)" :expanded="itemAttrs[row.entry.value]?.['aria-expanded'] === 'true'" v-bind="itemAttrs[row.entry.value]"
+            @open="origin => $emit('select', row.entry.value, origin)" />
         <MenuRow v-else action type="button" class="menu-row" :icon="row.entry.icon" :aria-describedby="row.entry.disabled && row.entry.hint ? `${id}-item-${index}` : undefined" :aria-disabled="row.entry.disabled || undefined" :data-disabled="row.entry.disabled || undefined" :title="row.entry.hint" :data-variant="row.entry.variant" :data-hotkey="row.entry.hotkey"
-            :section-start="row.divider || (index === 0 && leadingDivider)" v-bind="itemAttrs[row.entry.value]" @pointerup="row.entry.disabled && $event.pointerType === 'touch' && showUnavailable(row.entry.hint)" @keydown="row.entry.disabled && ['Enter', ' '].includes($event.key) && showUnavailable(row.entry.hint)" @click="!row.entry.disabled && $emit('select', row.entry.value, $event.currentTarget as HTMLElement)"><span class="ui-menu-label">{{ row.label }}</span><span class="ui-menu-key"><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd></span><span class="ui-menu-chevron"><Icon v-if="itemAttrs[row.entry.value]?.['data-submenu']" name="forward" size="small" /></span><span v-if="row.entry.disabled && row.entry.hint" :id="`${id}-item-${index}`" hidden>{{ row.entry.hint }}</span></MenuRow>
+            :section-start="row.divider || (index === 0 && leadingDivider)" v-bind="itemAttrs[row.entry.value]" @pointerup="row.entry.disabled && $event.pointerType === 'touch' && showUnavailable(row.entry.hint)" @keydown="row.entry.disabled && ['Enter', ' '].includes($event.key) && showUnavailable(row.entry.hint)" @click="!row.entry.disabled && $emit('select', row.entry.value, $event.currentTarget as HTMLElement)"><span class="ui-menu-label">{{ row.label }}</span><span class="ui-menu-key"><kbd v-if="row.entry.hotkey" aria-hidden="true">{{ row.entry.hotkey }}</kbd></span><span class="ui-menu-chevron" /><span v-if="row.entry.disabled && row.entry.hint" :id="`${id}-item-${index}`" hidden>{{ row.entry.hint }}</span></MenuRow>
     </template>
 </template>

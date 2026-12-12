@@ -182,9 +182,9 @@ const navigation = useSubmenus<Subview>(open, {
             if (originPage >= 0) { page.value = originPage; showPage() }
         }
     },
-    firstRow: view => view === 'close' ? '[data-action="confirm-close-session"]' : 'button:not([data-back]):not(:disabled)',
+    shortcut: menuShortcut,
 })
-const {path, enter, back} = navigation
+const {path, enter, back, onKey, onEscape} = navigation
 const view = computed(() => path.value.at(-1)?.value ?? rootView.value)
 const prompts = computed(() => view.value === 'jump' ? jumpContext?.prompts() ?? [] : [])
 let openingOrigin: HTMLElement | null = null
@@ -332,41 +332,26 @@ function showNotifications() {
     ;(first ?? heading)?.focus({preventScroll: true})
 }
 const openBreadcrumb = inject<(level: string) => boolean>("open-breadcrumb", () => false)
-function onKey(event: KeyboardEvent) {
-    if (!open.value || (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return
-    const surface = (event.target as Element)?.closest?.('[role="menu"], [role="dialog"]')
-    if (surface && surface !== panel()) return
+function menuShortcut(event: KeyboardEvent) {
     const level = ({"1": "global", "2": "repository", "3": "container", "4": "session"} as Record<string, string>)[event.key]
-    if (level && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && openBreadcrumb(level)) {
-        event.preventDefault(); event.stopImmediatePropagation(); void close(false); return
-    }
-    if (navigation.onKey(event)) { event.stopImmediatePropagation(); return }
-    const rows = navigation.rows(event, '.menu-row, .display-shortcuts button, [data-notifications] button').filter(row => row.matches('button:not(:disabled), a[href]'))
-    const hotkey = rows.find(row => row.getAttribute('aria-disabled') !== 'true' && row.dataset.hotkey === event.key)
-    if (hotkey && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); event.stopImmediatePropagation(); hotkey.click(); return }
-    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-        const index = rows.indexOf(document.activeElement as HTMLElement)
-        const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
-        if (rows[next]) { event.preventDefault(); event.stopImmediatePropagation(); rows[next].focus() }
-        return
+    if (level && !event.shiftKey && openBreadcrumb(level)) {
+        void close(false)
+        return true
     }
     if (settings.displayProfile === "eink" && ["PageDown", "PageUp", "n", "m"].includes(event.key)) {
-        event.preventDefault()
-        event.stopImmediatePropagation()
         turn(["PageDown", "m"].includes(event.key) ? 1 : -1)
+        return true
     }
-
+    return false
 }
 onMounted(() => {
     jumpContext?.register(openJumpView)
-    window.addEventListener("keydown", onKey, true)
     window.addEventListener("resize", paginate)
 })
 onBeforeUnmount(() => {
     cancelQuotaRefresh?.()
     clearTimeout(quotaTimer)
     jumpContext?.register(null)
-    window.removeEventListener("keydown", onKey, true)
     window.removeEventListener("resize", paginate)
 })
 </script>
@@ -374,7 +359,7 @@ onBeforeUnmount(() => {
 <template>
     <div class="quick-settings">
         <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
-            :id="panelId" class="quick-panel ui-submenus" aria-label="Quick settings" :data-command-surface="atNotifications || undefined" @close-auto-focus="returnFocus" @positioned="paginate">
+            :id="panelId" class="quick-panel ui-submenus" aria-label="Quick settings" :data-command-surface="atNotifications || undefined" @close-auto-focus="returnFocus" @positioned="paginate" @keydown.capture="onKey" @escape-key-down="onEscape">
         <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity || (quotaHigh ? 'attention' : undefined)" :running="notifications.some(row => row.kind === 'running')"
             variant="text" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
