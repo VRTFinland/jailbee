@@ -138,6 +138,12 @@ function onKeydown(event: KeyboardEvent, index: number) {
 function onEscape(event: KeyboardEvent) {
     if (openKey.value === null) return
     event.stopPropagation()
+    const restore = tooltip.value?.contains(document.activeElement) ? segmentElement(openKey.value) : null
+    if (restore) {
+        pressing = true
+        restore.focus()
+        pressing = false
+    }
     hide()
 }
 // A tap elsewhere closes a tapped tooltip (touch moves no focus on a plain tap).

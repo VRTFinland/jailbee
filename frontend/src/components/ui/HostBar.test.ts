@@ -26,6 +26,21 @@ describe('HostBar', () => {
         expect(load.attributes('aria-expanded')).toBe('false')
         wrapper.unmount()
     })
+    it('restores segment focus without reopening when Escape is pressed on a row link', async () => {
+        const row = {name: 'work', short_name: 'work', state: 'Running', agent: null, phase: null, cells: ['work'], depth: 0, orchestrator: false, child_count: 0, child: null, card: {sessions: [], cpu: {percent: 42, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}}} as ContainerRow
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})
+        const wrapper = mount(HostBar, {props: {host, containers: [row]}, global: {plugins: [router]}, attachTo: document.body})
+        const segment = wrapper.get('[data-kind="load"]')
+        ;(segment.element as HTMLElement).focus()
+        await wrapper.vm.$nextTick()
+        const link = wrapper.get('[data-row-density] a')
+        ;(link.element as HTMLElement).focus()
+        await link.trigger('keydown', {key: 'Escape'})
+        await wrapper.vm.$nextTick()
+        expect(document.activeElement).toBe(segment.element)
+        expect(wrapper.find('.host-popover').exists()).toBe(false)
+        wrapper.unmount()
+    })
     it('keeps the popover open while crossing the gap and closes after leaving', async () => {
         vi.useFakeTimers()
         const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})

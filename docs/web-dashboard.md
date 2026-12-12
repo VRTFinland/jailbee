@@ -209,7 +209,7 @@ Clicking a session pill opens that agent session; when some pills are folded int
 "+N", clicking "+N" offers a picker of the folded sessions. On a phone, or a card
 narrower than about 300 px, only the most urgent pill stays beside "+N". The
 three-dot menu, right-click and long-press work as before.
-The host bar's load segment opens a popover with the summary and up to five running containers ranked by CPU. Memory and swap show the same summary and up to five running containers ranked by memory; select a row to open its container. The popovers support hover, keyboard focus/navigation and touch, and stay open while the pointer is over them. Pool and root filesystem keep their text tooltips because there is no per-container disk usage.
+The host bar's load segment opens a popover with the summary and up to five running containers ranked by CPU. Memory and swap show their summaries and up to five running containers ranked by memory; containers with an unknown value for that metric are omitted. Select a row to open its container. Hover, focus or touch opens a popover, which stays open while hovered or focused. The host bar is one tab stop: Left/Right and Home/End move between segments, and Enter or Space toggles a ranked popover. Tab moves into its links; Escape closes it and, from a link, returns focus to the segment. Pool and root filesystem keep their text tooltips because there is no per-container disk usage.
 The container view opens with **Details** collapsed; its summary puts the
 exception count first, followed by uptime and fresh tokens. The count covers
 attached mounts and extra egress, not loose network. Warnings, unread inbox and
