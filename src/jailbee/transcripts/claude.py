@@ -1205,7 +1205,10 @@ def _subagent_rows(
         if ended is None and (call.background or resumed is not None):
             last_activity = _last_transcript_time(directory / f"agent-{agent_id}.jsonl")
             last_activity = last_activity or turn.last_activity
-            if last_activity is not None and datetime.now(UTC) - last_activity > BACKGROUND_STALE_AFTER:
+            if (
+                last_activity is not None
+                and datetime.now(UTC) - last_activity > BACKGROUND_STALE_AFTER
+            ):
                 continue
         if ended is not None and turn.latest_user is not None and ended <= turn.latest_user:
             continue

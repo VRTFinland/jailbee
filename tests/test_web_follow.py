@@ -38,6 +38,7 @@ from tests.web_fakes import (
     wait_until,
 )
 
+
 @pytest.fixture(autouse=True)
 def freeze_subagent_clock(mocker: Any) -> None:
     from datetime import UTC, datetime
@@ -373,12 +374,15 @@ def test_stale_background_subagent_disappears(subagent_turn: Path, mocker: Any) 
     assert any(row.agent_id == "ab00000000000002" for row in rows)
 
 
-@pytest.mark.parametrize("child_timestamp,expected", [
-    ("2026-11-02T00:00:00Z", True),
-    ("2026-11-01T23:59:59Z", False),
-    (None, False),
-    ("2026-11-03T00:00:00Z", True),
-])
+@pytest.mark.parametrize(
+    "child_timestamp,expected",
+    [
+        ("2026-11-02T00:00:00Z", True),
+        ("2026-11-01T23:59:59Z", False),
+        (None, False),
+        ("2026-11-03T00:00:00Z", True),
+    ],
+)
 def test_background_age_uses_child_then_parent(
     subagent_turn: Path, mocker: Any, child_timestamp: str | None, expected: bool
 ) -> None:
