@@ -1201,9 +1201,10 @@ accessible name (static on e-ink/reduced motion); past sessions have no live sta
 Breadcrumb segments shrink evenly, keeping the current title bold. E-ink uses
 margin taps and page keys without side/bar buttons. At 600 px and wider the
 page counter, like `j`, opens the quick menu directly at its **Jump to** submenu.
-The menu offers up to three other recently opened live sessions on this device,
-filling from recent activity, plus **More sessions** grouped waiting/working/idle
-with a waiting count and current-session highlight. Session rows navigate directly.
+The **Recent sessions** submenu lists every live session except the current one,
+with a state dot, title and container name. Recently opened sessions come first;
+never-opened sessions follow by activity. Opening history is browser-local, and
+blocked storage still permits the activity-based list. Session rows navigate directly.
 Its other daily rows are **Jump to**, **Keyboard shortcuts** and **Settings**;
 container-list filters stay. Normal menus scroll; e-ink menus/submenus page.
 Back or Escape returns from a submenu; Escape in the main view closes it.
@@ -1250,8 +1251,11 @@ breadcrumb lists Open repository view, an **Actions** submenu with the repositor
 actions, then all repositories (current marked). The title bar's container
 button opens the shared actions with a compact summary. The container breadcrumb
 shows its current card, any Orchestrator or Child containers section, then Other
-containers without repeats. Select a card for its action submenu; the first row
-opens the container view. On phones the repo and session
+containers without repeats. Select a card for its action submenu; its pinned normal
+card opens the container view when its body is selected, while its actionable parts
+act directly. Menus open on click; hover only highlights. Up/Down move between rows,
+Right enters a submenu, Left or Escape goes back, and Escape at the root or an
+outside click closes the menu. Focus returns to the opening row when going back. On phones the repo and session
 triggers are icon-only; the container keeps its short name. Repository rows open
 an in-place submenu with Open repository view,
 compact container cards and New container…; Back returns to the list. There is
