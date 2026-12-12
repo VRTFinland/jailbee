@@ -131,6 +131,7 @@ class ProposalItem:
     actions: tuple[ActionItem, ...]
     attachments: tuple[AttachmentView, ...] = ()
     uploads: tuple[AttachmentUploadView, ...] = ()
+    created_at: str | None = None
 
     @property
     def publishable(self) -> bool:
@@ -371,6 +372,7 @@ def _proposal_item(item: object) -> ProposalItem:
         tuple(_action_item(a) for a in actions),
         tuple(_attachment_item(a) for a in attachments),
         tuple(_upload_item(u) for u in uploads),
+        _opt_str(item.get("created_at")),
     )
 
 

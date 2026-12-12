@@ -399,6 +399,7 @@ def _locked_view(
                         else safe_text(proposal.state)
                     ),
                     draftable=proposal.draftable,
+                    created_at=proposal.created_at,
                     action_count=len(proposal.actions),
                     comment_count=sum(len(a.comments) for a in proposal.actions),
                 )
