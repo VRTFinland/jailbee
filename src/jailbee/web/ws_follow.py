@@ -122,6 +122,11 @@ def _wire_subagents(rows: tuple[SubagentActivity, ...]) -> list[FollowSubagent]:
     ]
 
 
+class _Absence(NamedTuple):
+    seq: int
+    since: datetime
+
+
 class ConnectionFollows:
     """The subscriptions of one connection; `close` when the socket ends."""
 
@@ -134,7 +139,7 @@ class ConnectionFollows:
         self._states: dict[FollowKey, str | None] = {}
         self._contexts: dict[FollowKey, CardContext | None] = {}
         self._exited: set[FollowKey] = set()
-        self._absence: dict[FollowKey, tuple[int, datetime]] = {}
+        self._absence: dict[FollowKey, _Absence] = {}
 
     async def handle(self, message: Subscribe | Unsubscribe) -> None:
         if isinstance(message, Unsubscribe):
@@ -283,15 +288,15 @@ class ConnectionFollows:
         state = session_liveness(snapshot, key.prefix, key.agent, key.session_id)
         if state == "exited" and snapshot is not None:
             previous = self._absence.get(key)
-            if previous is None or snapshot.seq not in (previous[0], previous[0] + 1):
-                self._absence[key] = (snapshot.seq, snapshot.gathered_at)
-            elif snapshot.seq != previous[0]:
-                if snapshot.gathered_at < previous[1]:
-                    self._absence[key] = (snapshot.seq, snapshot.gathered_at)
+            if previous is None or snapshot.seq not in (previous.seq, previous.seq + 1):
+                self._absence[key] = _Absence(snapshot.seq, snapshot.gathered_at)
+            elif snapshot.seq != previous.seq:
+                if snapshot.gathered_at < previous.since:
+                    self._absence[key] = _Absence(snapshot.seq, snapshot.gathered_at)
                 else:
-                    if snapshot.gathered_at - previous[1] >= timedelta(seconds=5):
+                    if snapshot.gathered_at - previous.since >= timedelta(seconds=5):
                         self._exited.add(key)
-                    self._absence[key] = (snapshot.seq, previous[1])
+                    self._absence[key] = _Absence(snapshot.seq, previous.since)
         else:
             self._absence.pop(key, None)
             if state is not None:

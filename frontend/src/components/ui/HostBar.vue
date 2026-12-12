@@ -226,6 +226,7 @@ onBeforeUnmount(() => {
 }
 /* A phone shows short figures only, the chips a little tighter. */
 @media (width < 600px) {
+    .host-item { flex-basis: calc(var(--host-icon-start-compact) + var(--host-figure-start-compact)); }
     .host-segment { padding: 0 var(--host-icon-start-compact) 0 var(--host-figure-start-compact); font-size: var(--host-figure-size-compact); }
     .host-icon.host-icon { left: var(--host-icon-start-compact); }
     .host-full { display: none; }

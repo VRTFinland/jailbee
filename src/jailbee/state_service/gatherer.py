@@ -239,6 +239,8 @@ class Gatherer:
         if not do_base:
             return None
         result: Snapshot | GatherError
+        # Gaps reveal failed gathers even when clients coalesce error updates.
+        self._seq += 1
         try:
             groups = self._gather(
                 self._incus, roots, with_git=do_git, parent_heads=dict(self._heads)
@@ -270,7 +272,6 @@ class Gatherer:
             self._prev = groups
             if do_git:
                 self._heads = _running_heads(groups, self._wall_clock().timestamp(), self._heads)
-            self._seq += 1
             result = Snapshot(
                 self._seq,
                 self._wall_clock(),
