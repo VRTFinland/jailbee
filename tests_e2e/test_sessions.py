@@ -254,7 +254,7 @@ def test_activity_popover_follows_running_subagent(
     finished.with_suffix(".meta.json").write_text(json.dumps({"toolUseId": "toolu_finished"}))
     open_container_view(page)
     open_session(page)
-    button = page.get_by_role("button", name=re.compile("waiting for you.*running subagent"))
+    button = page.get_by_role("button", name=re.compile("waiting for you.*subagent.*running"))
     expect(button).to_be_visible()
     menu = page.get_by_role("menu", name="Subagents")
     row = menu.get_by_role("menuitem", name=re.compile("Review the fixtures"))

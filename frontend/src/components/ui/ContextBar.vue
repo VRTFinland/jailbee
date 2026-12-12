@@ -178,7 +178,7 @@ function duration(item: FollowSubagent) {
     const end = item.status === 'finished' ? Date.parse(item.ended_at ?? '') : now.value
     return Number.isFinite(start) && Number.isFinite(end) ? exactAge(Math.max(0, Math.floor((end - start) / 1000))) : ''
 }
-const activityLabel = computed(() => activity.value && `${activity.value.label}${props.agentAge == null ? '' : ` · ${compactAge(props.agentAge)}`}${runningCount.value ? ` · ${runningCount.value} running subagent${runningCount.value === 1 ? '' : 's'}` : ''}`)
+const activityLabel = computed(() => activity.value && `${activity.value.label}${props.agentAge == null ? '' : ` · ${compactAge(props.agentAge)}`}${runningCount.value ? ` · ${runningCount.value} subagent${runningCount.value === 1 ? '' : 's'} running` : ''}`)
 const activityText = computed(() => activityLabel.value ? `Agent: ${activityLabel.value}` : '')
 const label = computed(() => [known.value ? contextLabel.value : 'Context usage unknown', activityText.value].filter(Boolean).join('. '))
 const canInspect = computed(() => known.value || !!activity.value)
@@ -193,7 +193,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
         <div v-if="known" class="context-fill ui-load-fill" aria-hidden="true" :style="{width: `${Math.min(100, percent ?? 0)}%`}" />
         <div ref="left" class="context-facts">
             <Menu v-if="activity && subagents?.length" v-model:open="subagentOpen" label="Subagents" :items="[]" side="top">
-                <template #trigger><button type="button" class="activity-led ui-load-figure ui-focus-ring" :data-activity="activity.status" :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined" :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined"><span class="activity-dot" aria-hidden="true" /><span v-if="runningCount" class="subagent-count" aria-hidden="true">{{ runningCount }}</span></button></template>
+                <template #trigger><button type="button" class="activity-led ui-load-figure ui-focus-ring" :data-activity="activity.status" :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined" :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined"><span v-if="runningCount" class="subagent-ring" aria-hidden="true" /><span class="activity-dot" aria-hidden="true" /></button></template>
                 <template #leading>
                     <MenuRow heading>{{ activityLabel }}</MenuRow>
                     <DropdownMenuItem v-for="item in orderedSubagents" :key="item.agent_id" as-child :disabled="!subagentRoute">
@@ -258,19 +258,18 @@ span.activity-led, .activity-dot {
 .subagent-row[data-finished] { opacity: var(--md-context-opacity); }
 .subagent-title { font-weight: var(--md-type-emphasis-weight); }
 .subagent-description { grid-column: 1 / -1; }
-/* Share a cell so the count overlays the dot but reserves its full width. */
 button.activity-led { display: inline-grid; grid-template-rows: var(--md-activity-led-size); padding: 0; border: 0; background: transparent; cursor: pointer; }
 button.activity-led::before { content: ''; position: absolute; bottom: 0; left: 0; width: var(--md-target-min); height: var(--md-target-min); }
-.activity-dot, .subagent-count { grid-area: 1 / 1; justify-self: start; }
-.subagent-count { align-self: end; margin-inline-start: var(--md-space-4); min-width: var(--md-space-12); padding-inline: var(--md-space-4); border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font: var(--md-type-label-small-weight) var(--md-type-label-small-size)/var(--md-type-label-small-line-height) var(--md-font-body); text-align: center; }
+.activity-dot, .subagent-ring { grid-area: 1 / 1; }
+.subagent-ring { border-radius: var(--md-shape-full); outline: 1px solid var(--md-tertiary); outline-offset: 2px; }
 .activity-led[data-activity="busy"] { color: var(--md-agent-busy); --activity-fill: currentColor; }
 .activity-led[data-activity="waiting"] { color: var(--md-agent-waiting); --activity-fill: currentColor; }
 span.activity-led[data-activity="waiting"], button.activity-led[data-activity="waiting"]:not(:focus-visible) .activity-dot { outline: 1px solid currentColor; outline-offset: 1px; }
 .activity-led[data-activity="error"] { color: var(--md-agent-error); --activity-fill: currentColor; }
 .activity-led[data-shape="square"] { border-radius: var(--md-shape-none); }
-.activity-led[data-pulse] { animation: activity-pulse var(--md-motion-activity-pulse) ease-in-out infinite; }
+span.activity-led[data-pulse], .activity-led[data-pulse] .activity-dot { animation: activity-pulse var(--md-motion-activity-pulse) ease-in-out infinite; }
 @keyframes activity-pulse { 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { .activity-led[data-pulse] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { span.activity-led[data-pulse], .activity-led[data-pulse] .activity-dot { animation: none; } }
 .runner-label { flex: 0 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; font: inherit; text-align: right; cursor: pointer; text-decoration: underline dotted; touch-action: manipulation; }
 .runner-text { display: block; width: max-content; white-space: nowrap; }
 .context-strip[data-crowded] .runner-label { position: absolute; visibility: hidden; }
@@ -301,12 +300,14 @@ span.activity-led[data-activity="waiting"], button.activity-led[data-activity="w
     :is(.quota-value, .cache-icon)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
     .quota-separator { opacity: 1; }
     .activity-led[data-activity] { color: var(--md-indicator-surface); animation: none; }
+    .activity-led[data-pulse] .activity-dot { animation: none; }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
     .subagent-row[data-finished] { opacity: 1; text-decoration: underline dashed; }
     :is(.quota-value, .cache-icon)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
     .quota-separator { opacity: 1; }
     .activity-led[data-activity] { color: var(--md-indicator-surface); animation: none; }
+    .activity-led[data-pulse] .activity-dot { animation: none; }
 }
 @media (forced-colors: active) { .quota-value[data-level], .cache-icon[data-cache], .activity-led[data-activity] { color: CanvasText; }
     .activity-led { forced-color-adjust: none; } }
