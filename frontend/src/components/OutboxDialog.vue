@@ -321,10 +321,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
 .outbox-confirmation { display: flex; align-items: center; gap: var(--md-space-8); flex: 1 1 auto; }
 .outbox-plan { flex-basis: 100%; }
 .outbox-plan .outbox-question { max-height: min(var(--md-layout-answer-max), 20dvh); }
-.outbox-list-publish { display: inline-flex; }
+.outbox-list-publish { display: inline-flex; margin-left: auto; }
 .outbox-desktop-publish { float: inline-end; margin-inline-start: var(--md-space-8); }
 .outbox-publish-hint { color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
-.outbox-marked { margin-left: auto; color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
+.outbox-marked { color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
 .outbox-back, .outbox-phone-delete, .outbox-phone-publish, .outbox-phone-title, .outbox-phone-preview-label, .outbox-phone-chevron, .outbox-phone-state { display: none; }
 .outbox-question { max-height: var(--md-layout-answer-max); overflow: auto; }
 .outbox-empty { padding: var(--md-space-16); color: var(--md-on-surface-variant); }

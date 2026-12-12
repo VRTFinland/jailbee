@@ -4,6 +4,7 @@ import {nextTick} from 'vue'
 import {DASHBOARD, Dashboard} from '../dashboard'
 import type {OutboxKey, OutboxView} from '../protocol'
 import OutboxDialog from './OutboxDialog.vue'
+import outboxSource from './OutboxDialog.vue?raw'
 
 const wrappers: ReturnType<typeof mount>[] = []
 afterEach(() => { wrappers.splice(0).forEach(w => w.unmount()); document.body.innerHTML = ''; vi.useRealTimers() })
@@ -84,6 +85,25 @@ it('requires explicit marks for footer publishing while keeping preview publishi
     expect(previewPublish.disabled).toBe(false)
     expect(previewPublish.textContent).toBe('Publish this')
     expect(keys).toHaveLength(2)
+})
+
+it('keeps Publish at the trailing edge with and without marked proposals', async () => {
+    await openOutbox()
+    const footer = document.body.querySelector<HTMLElement>('.outbox-footer')!
+    const publish = footer.querySelector<HTMLElement>('.outbox-list-publish')!
+    const style = document.createElement('style')
+    style.textContent = outboxSource.match(/<style scoped>([\s\S]*?)<\/style>/)![1]!
+    document.head.append(style)
+    const check = () => {
+        expect(footer.lastElementChild).toBe(publish)
+        expect(getComputedStyle(publish).marginLeft).toBe('auto')
+    }
+    check()
+    document.body.querySelector<HTMLInputElement>('.outbox-check input')!.click()
+    await nextTick()
+    check()
+    expect(getComputedStyle(footer.querySelector<HTMLElement>('.outbox-marked')!).marginLeft).not.toBe('auto')
+    style.remove()
 })
 
 it('keeps background refresh silent and shows progress for manual Refresh', async () => {
