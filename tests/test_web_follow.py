@@ -1020,10 +1020,16 @@ def test_follow_clears_rows_when_observed_live_session_disappears(started, subag
     factory = client.app.state.web.deps.snapshot_source
     with connect(client, token) as ws:
         summary = AgentSummary(
-            "claude", "busy", None, None, 1,
+            "claude",
+            "busy",
+            None,
+            None,
+            1,
             sessions=(SessionMark("busy", session_id=FIXTURE_SESSION),),
         )
-        factory.only.push(snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,)))))
+        factory.only.push(
+            snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))))
+        )
         while ws.receive_json()["type"] != "front_page":
             pass
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
@@ -1042,11 +1048,17 @@ def test_follow_clears_rows_when_observed_live_session_disappears(started, subag
         while message["type"] != "append":
             message = ws.receive_json()
         assert all(row["status"] == "finished" for row in message.get("subagents", []))
-        factory.only.push(snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,)))))
+        factory.only.push(
+            snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))))
+        )
         for _ in range(5):
             message = ws.receive_json()
             if message.get("type") == "append" and message.get("agent_state") == "busy":
-                assert [row["status"] for row in message["subagents"]] == ["running", "running", "finished"]
+                assert [row["status"] for row in message["subagents"]] == [
+                    "running",
+                    "running",
+                    "finished",
+                ]
                 break
         else:
             pytest.fail("revived session update was not sent")

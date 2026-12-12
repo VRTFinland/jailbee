@@ -259,7 +259,8 @@ class ConnectionFollows:
                 self._exited.add(key)
             exited = key in self._exited
             if key.subagent_id is not None or (
-                current == self._states.get(key) and context == self._contexts.get(key)
+                current == self._states.get(key)
+                and context == self._contexts.get(key)
                 and exited == was_exited
             ):
                 continue
