@@ -129,6 +129,7 @@ from jailbee.update_check import UpdateNotice
 # 91 carries host-wide context level rules with each snapshot.
 # 92 carries repo checkpoint defaults and per-orchestrator overrides.
 # 93 adds per-repository agent state read completeness.
+# 94 adds environment variables to ActionViewQuery.
 PROTOCOL = 94
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
