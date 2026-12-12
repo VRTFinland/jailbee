@@ -282,9 +282,9 @@ class ConnectionFollows:
         state = session_liveness(snapshot, key.prefix, key.agent, key.session_id)
         if state == "exited" and snapshot is not None:
             previous = self._absence.get(key)
-            if previous is not None and snapshot.seq > previous:
+            if previous is not None and snapshot.seq == previous + 1:
                 self._exited.add(key)
-            if previous is None or snapshot.seq > previous:
+            if previous != snapshot.seq:
                 self._absence[key] = snapshot.seq
         else:
             self._absence.pop(key, None)

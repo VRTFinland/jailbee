@@ -402,6 +402,23 @@ def test_background_age_uses_child_then_parent(
     assert any(row.agent_id == "ab00000000000001" for row in rows) is expected
 
 
+def test_large_child_record_is_not_treated_as_missing(subagent_turn: Path, mocker: Any) -> None:
+    from datetime import UTC, datetime
+
+    from jailbee.transcripts import claude
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return datetime(2026, 11, 3, tzinfo=UTC)
+
+    mocker.patch.object(claude, "datetime", Clock)
+    child = subagent_turn.with_suffix("") / "subagents" / "agent-ab00000000000001.jsonl"
+    child.write_text(json.dumps({"type": "assistant", "timestamp": "2026-11-02T12:00:00Z", "message": {"content": "x" * (1024 * 1024 + 1)}}) + "\n")
+    rows = claude.ClaudeSource().subagent_activity(subagent_turn)
+    assert any(row.agent_id == "ab00000000000001" for row in rows)
+
+
 def test_metadata_reads_only_changed_files(subagent_turn: Path, mocker: Any) -> None:
     from jailbee.transcripts import claude
 
@@ -1072,6 +1089,49 @@ def test_a_batch_of_only_hidden_records_still_advances_the_offset(
         assert message["type"] == "append"
         assert message["entries"] == []
         assert message["offset"] == transcript.stat().st_size
+
+
+def test_exit_requires_consecutive_snapshots(mocker: Any) -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from jailbee.web.protocol import FollowKey
+    from jailbee.web.ws_follow import ConnectionFollows
+
+    hub = SimpleNamespace(current=None, latest=lambda: hub.current, status=lambda: None)
+    follows = ConnectionFollows(SimpleNamespace(hub=hub), None, None)
+    mocker.patch("jailbee.web.ws_follow.session_liveness", return_value="exited")
+    key = FollowKey(prefix="alpha", agent="claude", session_id=FIXTURE_SESSION)
+
+    async def run() -> None:
+        for seq in (1, 1, 3):
+            hub.current = SimpleNamespace(seq=seq)
+            await follows._update_liveness(key)
+            assert key not in follows._exited
+        hub.current = SimpleNamespace(seq=4)
+        await follows._update_liveness(key)
+        assert key in follows._exited
+
+    asyncio.run(run())
+
+
+def test_resume_keeps_stale_child_active(subagent_turn: Path, mocker: Any) -> None:
+    from datetime import UTC, datetime
+
+    from jailbee.transcripts import claude
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return datetime(2026, 11, 3, tzinfo=UTC)
+
+    mocker.patch.object(claude, "datetime", Clock)
+    child = subagent_turn.with_suffix("") / "subagents" / "agent-ab00000000000001.jsonl"
+    child.write_text(json.dumps({"type": "assistant", "timestamp": "2026-11-01T10:00:00Z"}) + "\n")
+    append(subagent_turn, json.dumps({"type": "assistant", "timestamp": "2026-11-03T00:00:00Z", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "send1", "name": "SendMessage", "input": {"to": "ab00000000000001", "message": "Continue"}}]}}) + "\n")
+    append(subagent_turn, json.dumps({"type": "user", "timestamp": "2026-11-03T00:00:01Z", "toolUseResult": {"success": True, "resumedAgentId": "ab00000000000001"}, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "send1", "content": "Message sent"}]}}) + "\n")
+    rows = claude.ClaudeSource().subagent_activity(subagent_turn)
+    assert any(row.agent_id == "ab00000000000001" for row in rows)
 
 
 @pytest.mark.parametrize("resumed", [False, True])

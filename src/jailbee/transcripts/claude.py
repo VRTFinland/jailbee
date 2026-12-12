@@ -1144,12 +1144,21 @@ BACKGROUND_STALE_AFTER = timedelta(hours=24)
 
 
 def _last_transcript_time(path: Path) -> datetime | None:
-    data = read_tail(path, limit=1024 * 1024)
-    if data:
-        for line in reversed(data.splitlines()):
-            record = _record(line)
-            if record is not None and (when := _timestamp(record)) is not None:
-                return when
+    try:
+        size = path.lstat().st_size
+    except OSError:
+        return None
+    limit = min(size, 64 * 1024)
+    while limit:
+        data = read_tail(path, limit=limit)
+        if data:
+            for line in reversed(data.splitlines()):
+                record = _record(line)
+                if record is not None and (when := _timestamp(record)) is not None:
+                    return when
+        if limit >= size or data is None:
+            break
+        limit = min(size, limit * 2)
     return None
 
 
@@ -1157,6 +1166,7 @@ def _subagent_rows(
     turn: _SubagentTurn,
     directory: Path,
     cache: OrderedDict[Path, tuple[tuple[int, int, int, int], dict[str, object]]],
+    time_cache: OrderedDict[Path, tuple[tuple[int, int, int, int], datetime | None]],
 ) -> tuple[SubagentActivity, ...]:
     if not turn.calls:
         return ()
@@ -1203,8 +1213,24 @@ def _subagent_rows(
         ):
             continue  # zero proves it is no longer pending, not when or how it ended
         if ended is None and (call.background or resumed is not None):
-            last_activity = _last_transcript_time(directory / f"agent-{agent_id}.jsonl")
+            child = directory / f"agent-{agent_id}.jsonl"
+            try:
+                info = child.lstat()
+                signature = (info.st_dev, info.st_ino, info.st_mtime_ns, info.st_size)
+                cached = time_cache.get(child)
+                if cached is None or cached[0] != signature:
+                    cached = (signature, _last_transcript_time(child))
+                    time_cache[child] = cached
+                time_cache.move_to_end(child)
+                while len(time_cache) > 1024:
+                    time_cache.popitem(last=False)
+                last_activity = cached[1]
+            except OSError:
+                time_cache.pop(child, None)
+                last_activity = None
             last_activity = last_activity or turn.last_activity
+            if resumed is not None and (last_activity is None or resumed > last_activity):
+                last_activity = resumed
             if (
                 last_activity is not None
                 and datetime.now(UTC) - last_activity > BACKGROUND_STALE_AFTER
@@ -1246,6 +1272,9 @@ class ClaudeSource:
         self._metadata_cache: OrderedDict[
             Path, tuple[tuple[int, int, int, int], dict[str, object]]
         ] = OrderedDict()
+        self._time_cache: OrderedDict[
+            Path, tuple[tuple[int, int, int, int], datetime | None]
+        ] = OrderedDict()
 
     def subagent_activity(self, path: Path) -> tuple[SubagentActivity, ...]:
         directory = _agent_transcript_directory(path)
@@ -1284,7 +1313,7 @@ class ClaudeSource:
                 return ()
             finally:
                 os.close(fd)
-            return _subagent_rows(turn, directory, self._metadata_cache)
+            return _subagent_rows(turn, directory, self._metadata_cache, self._time_cache)
 
     def locate(self, config_home: Path, session_id: str) -> SessionFiles | None:
         paths = locate(config_home, session_id)
