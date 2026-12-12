@@ -141,7 +141,8 @@ export interface OutboxView {publish_confirmation?: OutboxPublishConfirmation | 
 export interface GetActionView {type: 'get_action_view'; v: number; request_id: string; view: 'accounts' | 'egress' | 'orchestration' | 'outbox' | 'mounts' | 'quota'; name?: string; dialog_id?: string; intent?: string; key?: OutboxKey | null; value?: string}
 export interface AccountRow {agent: string; account: string | null; group: string | null; state: string; repos: string[]; containers: string[]; quota: {container: string; kind: string; detail: string; resets_at: string | null}[]}
 export interface EgressRow {entry: string; source: string; redundant: boolean; remove?: ActionMenuItem | null}
-export interface ActionView {type: 'action_view'; v: number; request_id: string; rows: (AccountRow | EgressRow)[]; error: string | null; add: ActionMenuItem | null; editor?: OrchestrationEditor | null}
+export interface MountRow {kind: string; description: string; path: string; mount: ActionMenuItem | null; mount_reason: string | null; unmount: ActionMenuItem | null; unmount_reason: string | null}
+export interface ActionView {type: 'action_view'; v: number; request_id: string; rows: (AccountRow | EgressRow | MountRow)[]; error: string | null; add: ActionMenuItem | null; editor?: OrchestrationEditor | null}
 /** A switch row of the orchestration editor: an operation, a mount kind, an issue or board action. `implied`: on through another right. */
 export interface EditorToggle {name: string; on: boolean; implied?: boolean}
 export interface RunnerChoice {label: string; agent: string | null; profile?: string | null; model?: string | null}

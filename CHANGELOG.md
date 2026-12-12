@@ -104,7 +104,10 @@ before editing `## Unreleased`.
   ([#260](https://github.com/VRTFinland/jailbee/issues/260)). Drag headers to
   reorder columns, or insert a hidden column through Add column right. Mounts
   and network cells open their editors directly
-  ([#252](https://github.com/VRTFinland/jailbee/issues/252)).
+  ([#252](https://github.com/VRTFinland/jailbee/issues/252)). The Mounts editor
+  follows live attachments and expiry without a refresh. Each toggle waits for
+  live confirmation and reports failures on its own row
+  ([#265](https://github.com/VRTFinland/jailbee/issues/265)).
   Its context menu opens at the pointer, and the details toggle floats above
   the list controls ([#240](https://github.com/VRTFinland/jailbee/issues/240)).
   The list fills the viewport without scrolling the page; its details pane

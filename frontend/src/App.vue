@@ -5,6 +5,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef
 import {ANNOUNCEMENT} from './announcement'
 import SettingsPanel from "./components/SettingsPanel.vue"
 import CommandQuestions from "./components/CommandQuestions.vue"
+import MountsDialog from "./components/MountsDialog.vue"
 import ActionToasts from "./components/ActionToasts.vue"
 import Button from "./components/ui/Button.vue"
 import Dialog from "./components/ui/Dialog.vue"
@@ -53,6 +54,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', dashboardKey, true))
 
 const route = useRoute()
 const router = useRouter()
+// Keep the editor mounted when its originating card or list row disappears.
+const mountsName = ref('')
+const mountsOpen = ref(false)
+provide('open-mounts', (name: string) => { mountsName.value = name; mountsOpen.value = true })
+watch(() => route.fullPath, () => { mountsOpen.value = false })
 // File paths within one container share a reader and its stepping controls.
 const viewKey = computed(() => route.name === 'container-files' ? `container-files:${route.params.name}` : route.path)
 const dashboard = useDashboard()
@@ -352,6 +358,7 @@ onBeforeUnmount(() => {
     <ActionToasts v-if="route.meta.public !== true" />
     <ReaderShortcuts v-model:open="shortcutsOpen" />
     <CommandQuestions v-if="route.meta.public !== true" />
+    <MountsDialog v-if="route.meta.public !== true" v-model:open="mountsOpen" :name="mountsName" />
     <Dialog v-if="route.meta.public !== true" :open="destroyTargets.length > 0"
         :title="destroyTargets.length === 1 ? `Destroy ${destroyTargets[0]}?` : `Destroy ${destroyTargets.length} containers?`"
         description="This deletes the selected containers and their uncommitted work, and stops any creation still in progress."

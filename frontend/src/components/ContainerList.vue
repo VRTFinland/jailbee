@@ -16,10 +16,7 @@ import type {MenuEntry} from './ui/menuTree'
 
 const dashboard = useDashboard()
 const actions = useContextActions()
-function openMounts(name: string) {
-    actions.mounts.value = name
-    actions.mountsOpen.value = true
-}
+const {openMounts} = actions
 const shortcut = ref<{name: string; kind: 'outbox' | 'orchestration'}>()
 
 const props = defineProps<{

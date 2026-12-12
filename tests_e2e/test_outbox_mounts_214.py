@@ -199,18 +199,26 @@ def test_outbox_publish_confirms_in_footer_and_renders_sent(
     expect(page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))).to_be_visible()
 
 
-def test_mounts_dialog_disabled_reason_and_busy_until_real_result(
+def test_mounts_dialog_follows_live_state_without_refresh(
     make_server: Callable[..., E2EServer], page: Page, tmp_path: Path
 ) -> None:
     server = make_server(
+        front_page_refresh_seconds=None,
         action_policy=RemoteWebConfig(
             commands=RemoteCommandPolicy(mode="full"), mount_roots=[RemoteMountRoot(path=tmp_path)]
-        )
+        ),
     )
-    initial = snapshot("alpha-one")
-    initial.groups[0].optional_mounts = ("aws", "data")
-    initial.groups[0].web_mountable = ("data",)
-    server.push(initial)
+
+    def push_mounts(*attached: str) -> None:
+        state = snapshot("alpha-one")
+        group = state.groups[0]
+        group.optional_mounts = ("aws", "data")
+        group.web_mountable = ("data",)
+        group.containers[0].configured_mounts = group.optional_mounts
+        group.containers[0].optional_mounts = attached
+        server.push(state)
+
+    push_mounts()
     log_in_with_pin(page, server.url, server.pin.current)
     # The login heading precedes the snapshot socket; wait for its rendered data.
     expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
@@ -224,8 +232,12 @@ def test_mounts_dialog_disabled_reason_and_busy_until_real_result(
     dialog = page.get_by_role("dialog", name="Mounts — one", exact=True)
     expect(dialog.get_by_role("switch", name="Mount aws", exact=True)).to_be_disabled()
     expect(dialog).to_contain_text("disabled by remote policy")
-    dialog.get_by_role("switch", name="Mount data", exact=True).click()
+    data = dialog.get_by_role("switch", name="Mount data", exact=True)
+    aws = dialog.get_by_role("switch", name="Mount aws", exact=True)
+    expect(data).not_to_be_checked()
+    data.click()
     expect(dialog.get_by_label("Updating data")).to_be_visible()
+    expect(data).to_be_checked()
     wait_until(lambda: bool(source.runs))
     request = source.runs[-1]
     source.entries[request.entry_id] = ActionEntry(
@@ -241,7 +253,19 @@ def test_mounts_dialog_disabled_reason_and_busy_until_real_result(
         state="done",
         status=0,
     )
-    initial.groups[0].containers[0].optional_mounts = ("data",)
-    server.push(initial)
-    expect(dialog.get_by_role("switch", name="Mount data", exact=True)).to_be_checked()
+    push_mounts("data")
     expect(dialog.get_by_label("Updating data")).to_have_count(0)
+    expect(data).to_be_checked()
+    expect(data).to_be_enabled()
+    push_mounts("aws")
+    expect(data).not_to_be_checked()
+    expect(aws).to_be_checked()
+    expect(aws).to_be_enabled()
+    push_mounts()
+    expect(aws).not_to_be_checked()
+    expect(aws).to_be_disabled()
+    expect(dialog.get_by_role("button", name="Refresh mounts")).to_have_count(0)
+
+    server.push(snapshot())
+    expect(dialog.get_by_role("status")).to_have_text("Container is no longer available.")
+    expect(dialog.get_by_role("switch")).to_have_count(0)

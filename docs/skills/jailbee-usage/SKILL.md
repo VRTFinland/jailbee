@@ -1037,7 +1037,9 @@ pending on this tab. Any permitted dashboard can answer, first answer wins.
 Critical actions open expanded output; closing the browser leaves work running.
 Shift/Ctrl-click or long-press selects cards for permitted bulk actions.
 Accounts is read-only; egress additions, mounts and orchestration keep their
-separate unlocks. Attach-style shell/tmux/GUI actions and host editors stay
+separate unlocks. The web Mounts editor follows live attachments and expiry;
+its per-row spinner clears on live confirmation or reports the action error.
+Attach-style shell/tmux/GUI actions and host editors stay
 terminal-only. For policy setup, queue behaviour and e-ink details see
 [web dashboard commands](references/commands.md#web-dashboard).
 

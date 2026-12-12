@@ -27,6 +27,7 @@ from jailbee.state_service import StaleDashboard, StateServiceError, StateServic
 from jailbee.state_service.drafts import DraftOutcome, DraftView
 from jailbee.state_service.paths import ensure_runtime_dir, log_path, socket_path, spawn_lock_path
 from jailbee.state_service.protocol import (
+    DEFAULT_SETTLE_SECONDS,
     MAX_WIRE_LINE_BYTES,
     PROTOCOL,
     ActionDismissed,
@@ -86,8 +87,6 @@ ACTIVITY_PROTOCOL = 52
 ACTION_HOST_PROTOCOL = 45
 CONNECT_TIMEOUT_SECONDS = 5.0
 BACKOFF_SECONDS: tuple[float, ...] = (1.0, 2.0, 4.0, 8.0, 10.0)
-SETTLE_SECONDS = 8.0
-"""How long the service gathers fast after `StateClient.refresh`."""
 DISCONNECTED = "state service disconnected — reconnecting"
 MAX_DRAFT_OUTCOMES = 4096
 """Remembered (draft, origin) write outcomes; the oldest are forgotten first."""
@@ -396,7 +395,7 @@ class StateClient:
         with self._lock:
             return self._status
 
-    def refresh(self, settle: float = SETTLE_SECONDS) -> None:
+    def refresh(self, settle: float = DEFAULT_SETTLE_SECONDS) -> None:
         """Gather now, then keep gathering fast for ``settle`` seconds."""
         self._send(Refresh(settle))
 

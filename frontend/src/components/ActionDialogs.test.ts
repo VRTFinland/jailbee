@@ -1,6 +1,8 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {afterEach, expect, it, vi} from 'vitest'
 import {nextTick} from 'vue'
+import {getByRole, queryByRole} from '@testing-library/dom'
+import {container, repoGroup, snapshotOf} from '../test-builders'
 import {DASHBOARD, Dashboard} from '../dashboard'
 import OutboxDialog from './OutboxDialog.vue'
 import MountsDialog from './MountsDialog.vue'
@@ -121,43 +123,128 @@ it('shows a rendered Outbox preview once, with raw text available only as a fall
     expect(document.querySelector('.outbox-preview pre')!.textContent).toBe('Preview body\ngraph LR; A-->B')
 })
 
-it('keeps a mount disabled until its own started action finishes', async () => {
+const mountDialog = () => getByRole(document.body, 'dialog', {name: 'Mounts — box'})
+const mountSwitch = (kind: string) => getByRole<HTMLButtonElement>(mountDialog(), 'switch', {name: `Mount ${kind}`})
+const mountState = (attached: string[] = [], state = 'Running') => snapshotOf([repoGroup('alpha', container('box', 'alpha', {state, card: {exceptions: {
+    loose: false, loose_seconds_left: null, egress: [], mounts: ['data', 'docs', 'aws'].map(kind => ({
+        kind, letter: kind[0]!, attached: attached.includes(kind), configured: true, seconds_left: attached.includes(kind) ? 600 : null, level: attached.includes(kind) ? 'short' : 'off',
+    })),
+}}}))]).view
+const mountAction = (id: string) => ({id, label: id, section: '', danger: false})
+
+async function openMounts() {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.view = mountState()
     const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
-        receive({type: 'action_view', v: 1, request_id: '1', rows: [{kind: 'data', description: '', path: '/data', on: false, reason: null, action: {id: 'mount', label: 'Mount', section: '', danger: false}}] as never, add: null, error: null})
+        receive({type: 'action_view', v: 1, request_id: '1', rows: ['data', 'docs', 'aws'].map(kind => ({
+            kind, description: `${kind} files`, path: `/${kind}`, on: false,
+            mount: kind === 'aws' ? null : mountAction(`mount-${kind}`),
+            mount_reason: kind === 'aws' ? 'Mounting this kind is disabled by remote policy' : null,
+            unmount: mountAction(`unmount-${kind}`), unmount_reason: null,
+        })) as never, add: null, error: null})
         return () => {}
     })
-    let resolve!: (value: {entryId: number}) => void
-    vi.spyOn(dashboard, 'runMenuItemTracked').mockImplementation(() => new Promise(r => { resolve = r }))
     const wrapper = mount(MountsDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
     wrappers.push(wrapper)
     await wrapper.setProps({open: true})
-    let button = document.body.querySelector('[role="switch"]') as HTMLButtonElement
-    button.click(); await nextTick()
-    await wrapper.setProps({open: false})
-    await wrapper.setProps({open: true})
-    button = document.body.querySelector('[role="switch"]') as HTMLButtonElement
-    expect(button.disabled).toBe(true)
-    dashboard.state.actionEntries = [{entry_id: 8, argv: [], target: 'box', origin: '', state: 'done', finished: true}]
+    return {dashboard, views, wrapper}
+}
+
+it('follows mounts attached and removed elsewhere without another view request or refresh button', async () => {
+    const {dashboard, views} = await openMounts()
+    expect(mountSwitch('data').getAttribute('aria-checked')).toBe('false')
+    dashboard.state.view = mountState(['data', 'aws'])
     await nextTick()
-    expect(button.disabled).toBe(true)
-    expect(views).toHaveBeenCalledTimes(2)
-    resolve({entryId: 7}); await flushPromises()
-    dashboard.state.actionEntries = [{entry_id: 7, argv: [], target: 'box', origin: '', state: 'running', finished: false}]
+    expect(mountSwitch('data').getAttribute('aria-checked')).toBe('true')
+    expect(mountSwitch('aws').disabled).toBe(false)
+    dashboard.state.view = mountState()
     await nextTick()
-    expect(button.disabled).toBe(true)
-    dashboard.state.actionEntries = [{entry_id: 7, argv: [], target: 'box', origin: '', state: 'done', finished: true}]
-    await nextTick()
-    expect(button.disabled).toBe(false)
-    expect(views).toHaveBeenCalledTimes(3)
-    dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'box', short_name: 'box', cells: [], state: 'Running', agent: null, phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, card: {exceptions: {loose: false, loose_seconds_left: null, egress: [], mounts: [{kind: 'data', letter: 'd', attached: false, configured: true, seconds_left: null, level: 'off'}]}} as never}]}]}
-    await nextTick()
-    const before = views.mock.calls.length
-    dashboard.state.view.repos[0].containers[0].card!.exceptions!.mounts[0].attached = true
-    await nextTick()
-    expect(views).toHaveBeenCalledTimes(before + 1)
+    expect(mountSwitch('data').getAttribute('aria-checked')).toBe('false')
+    expect(mountSwitch('aws').disabled).toBe(true)
+    expect(mountDialog().textContent).toContain('disabled by remote policy')
+    expect(queryByRole(mountDialog(), 'button', {name: 'Refresh mounts'})).toBeNull()
+    expect(views).toHaveBeenCalledTimes(1)
 })
 
+const mountEntry = (entry_id: number, status: number, error?: string) => ({
+    entry_id, argv: ['mount', 'data', 'box'], target: 'box', origin: 'web',
+    state: status === 0 ? 'done' : 'failed', finished: true, status, error,
+})
+const spinner = (kind: string) => queryByRole(mountDialog(), 'img', {name: `Updating ${kind}`})
+
+it('keeps only pending kinds busy until live confirmation, even after action success', async () => {
+    const {dashboard, views, wrapper} = await openMounts()
+    const run = vi.spyOn(dashboard, 'runMenuItemTracked').mockResolvedValueOnce({entryId: 7}).mockResolvedValueOnce({entryId: 8}).mockResolvedValueOnce({entryId: 9})
+    mountSwitch('data').click()
+    await flushPromises()
+    expect(spinner('data')).not.toBeNull()
+    expect(mountSwitch('data').getAttribute('aria-checked')).toBe('true')
+    expect(mountSwitch('data').disabled).toBe(true)
+    expect(mountSwitch('docs').disabled).toBe(false)
+    mountSwitch('docs').click()
+    await flushPromises()
+    expect(run.mock.calls).toEqual([['mount-data'], ['mount-docs']])
+    await wrapper.setProps({open: false})
+    await wrapper.setProps({open: true})
+    dashboard.state.actionEntries = [mountEntry(7, 0), mountEntry(8, 0)]
+    await nextTick()
+    expect(spinner('data')).not.toBeNull()
+    expect(spinner('docs')).not.toBeNull()
+    dashboard.state.view = mountState(['data'])
+    await nextTick()
+    expect(spinner('data')).toBeNull()
+    expect(spinner('docs')).not.toBeNull()
+    expect(mountSwitch('data').disabled).toBe(false)
+    expect(mountSwitch('data').getAttribute('aria-checked')).toBe('true')
+    expect(mountDialog().textContent).toContain('10 min left')
+    mountSwitch('data').click()
+    await flushPromises()
+    expect(run).toHaveBeenLastCalledWith('unmount-data')
+    dashboard.state.view = mountState(['docs'])
+    await nextTick()
+    expect(spinner('docs')).toBeNull()
+    expect(spinner('data')).toBeNull()
+    expect(mountSwitch('data').getAttribute('aria-checked')).toBe('false')
+    expect(views).toHaveBeenCalledTimes(2)
+})
+
+it('reverts only the failed mount and lets the user retry from live state', async () => {
+    const {dashboard, views} = await openMounts()
+    const run = vi.spyOn(dashboard, 'runMenuItemTracked')
+        .mockResolvedValueOnce({entryId: 7}).mockResolvedValueOnce({entryId: 8})
+        .mockResolvedValueOnce({reason: 'Mount was refused'})
+    mountSwitch('data').click()
+    mountSwitch('docs').click()
+    await flushPromises()
+    dashboard.state.actionEntries = [mountEntry(7, 1, 'Mount source is missing'), mountEntry(8, 0)]
+    await nextTick()
+    expect(spinner('data')).toBeNull()
+    expect(spinner('docs')).not.toBeNull()
+    expect(mountSwitch('data').getAttribute('aria-checked')).toBe('false')
+    expect(getByRole(mountDialog(), 'alert').textContent).toBe('Mount source is missing')
+    expect(mountSwitch('data').disabled).toBe(false)
+    mountSwitch('data').click()
+    await flushPromises()
+    expect(run).toHaveBeenLastCalledWith('mount-data')
+    expect(mountSwitch('data').getAttribute('aria-checked')).toBe('false')
+    expect(getByRole(mountDialog(), 'alert').textContent).toBe('Mount was refused')
+    expect(views).toHaveBeenCalledTimes(1)
+})
+
+
+it('replaces switches with a notice when the open container stops or disappears', async () => {
+    const {dashboard, views} = await openMounts()
+    expect(mountSwitch('data')).toBeTruthy()
+    dashboard.state.view = mountState([], 'Stopped')
+    await nextTick()
+    expect(getByRole(mountDialog(), 'status').textContent).toBe('Container is not running.')
+    expect(queryByRole(mountDialog(), 'switch', {name: 'Mount data'})).toBeNull()
+    dashboard.state.view = snapshotOf([repoGroup('alpha')]).view
+    await nextTick()
+    expect(getByRole(mountDialog(), 'status').textContent).toBe('Container is no longer available.')
+    expect(queryByRole(mountDialog(), 'switch', {name: 'Mount data'})).toBeNull()
+    expect(views).toHaveBeenCalledTimes(1)
+})
 
 it('queues rapid navigation and marks the latest intended row after replies', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))

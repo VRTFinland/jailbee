@@ -70,6 +70,7 @@ from jailbee.web.protocol import (
 )
 
 if TYPE_CHECKING:
+    from jailbee.dashboard.model import RepoGroup
     from jailbee.state_service.protocol import ActionEntry
     from jailbee.web.context import WebContext
     from jailbee.web.protocol import RunMenuItem, StopAction
@@ -773,10 +774,8 @@ class BrowserActions:
                 )
                 if group is None:
                     raise ValueError("Container unavailable or outside repository scope")
-                info = next(c for c in group.containers if c.name == message.name)
-                allowed, refused = self.container_leaves(only=message.name)
                 rows = [
-                    self.mount_row(message.name, info, group, row, allowed, refused)
+                    self.mount_row(message.name, group, row)
                     for row in rows
                     if row.get("kind") in group.optional_mounts
                 ]
@@ -843,30 +842,29 @@ class BrowserActions:
     def mount_row(
         self,
         name: str,
-        info: Any,
-        group: Any,
+        group: RepoGroup,
         row: dict[str, Any],
-        allowed: dict[str, list[tuple[str, str]]],
-        refused: dict[str, list[tuple[str, str, str]]],
     ) -> dict[str, Any]:
         kind = row["kind"]
-        attached = kind in info.optional_mounts
-        verb = ("extra:unmount:" if attached else "extra:mount:") + kind
-        reason = next((r for _, v, r in refused.get(name, []) if v == verb), None)
-        if verb not in {v for _, v in allowed.get(name, [])}:
-            reason = reason or "Mounting this kind is disabled by remote policy"
-        action = None
-        if reason is None:
-            key = ("container", name, verb)
-            item_id = self.ids.setdefault(key, secrets.token_urlsafe(18))
-            self.items[item_id] = key
-            action = {
-                "id": item_id,
-                "label": ("Unmount " if attached else "Mount ") + kind,
-                "section": "",
-                "danger": False,
-            }
-        return {**row, "on": attached, "reason": reason, "action": action}
+        policy = self.ctx.deps.action_policy.policy
+        result = dict(row)
+        # Publish both directions independently of attachment. The normal run
+        # allowlist still checks each ID against the current snapshot and policy.
+        for verb, argv in (("mount", dact.mount_argv(kind, name)), ("unmount", dact.unmount_argv(kind, name))):
+            reason = (
+                "Mounting this kind is disabled by remote policy"
+                if verb == "mount" and not (policy.mounts or kind in group.web_mountable)
+                else refusal_reason(argv, policy, transport="web", excluded_prefixes=self.ctx.scope.excluded)
+            )
+            action = None
+            if reason is None:
+                key = ("container", name, f"extra:{verb}:{kind}")
+                item_id = self.ids.setdefault(key, secrets.token_urlsafe(18))
+                self.items[item_id] = key
+                action = {"id": item_id, "label": f"{verb.capitalize()} {kind}", "section": "", "danger": False}
+            result[verb] = action
+            result[f"{verb}_reason"] = reason
+        return result
 
     def audit(self, event: auth_admin.AuthEventKind, source: str) -> None:
         auth_admin.record_event(
