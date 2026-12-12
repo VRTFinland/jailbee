@@ -49,7 +49,8 @@ the bubble without a duplicate. Dequeued or cancelled items leave the pending
 queue. Peer messages and task notifications never become human bubbles.
 
 Conversation entries show a small, muted local `HH:MM` time on each user message
-and at the start of each agent turn. Tool calls keep their time in a tooltip,
+and at the start of each agent turn, aligned at the right edge of the conversation.
+The model name remains on the left. Tool calls keep their time in a tooltip,
 and a date divider marks each change of local calendar day. Visible times expose
 the full local date and time in a tooltip. Entries without timestamps render
 without a time. These times come from the transcript and do not change its format.
@@ -69,7 +70,7 @@ session**, is shared by both dashboards. The web reader shows **Loading…**
 while fetching the transcript and reserves a breadcrumb slot while resolving
 the container.
 
-Compact Markdown list indentation, including three spaces under ordered items, renders as nested items; fenced code stays verbatim.
+Compact Markdown list indentation, including three spaces under ordered items, renders as nested items; fenced code stays verbatim. Conversation code and preformatted tool output have a **Copy code** button that copies raw text without highlighting markup; Mermaid diagrams are excluded. On fine pointers it appears on hover or focus, and on touch it remains visible. A check and **Copied** briefly confirm success.
 Transcript HTTP(S) Markdown links and bare `http://` / `https://` URLs open in a new tab.
 Sentence punctuation stays outside bare links, while balanced parentheses in a URL
 are kept. Surrounding Markdown emphasis stays outside the link, including
@@ -215,7 +216,7 @@ Clicking a session pill opens that agent session; when some pills are folded int
 "+N", clicking "+N" offers a picker of the folded sessions. On a phone, or a card
 narrower than about 300 px, only the most urgent pill stays beside "+N". The
 three-dot menu, right-click and long-press work as before.
-The host bar's load segment opens a popover with the summary and up to five running containers ranked by CPU. Memory and swap show their summaries and up to five running containers ranked by memory; containers with an unknown value for that metric are omitted. Select a row to open its container. Hover, focus or touch opens a popover, which stays open while hovered or focused. The host bar is one tab stop: Left/Right and Home/End move between segments, and Enter or Space toggles a ranked popover. Tab moves into its links; Escape closes it and, from a link, returns focus to the segment. Pool and root filesystem keep their text tooltips because there is no per-container disk usage.
+The host bar's load and memory segments open ranked popovers on click, tap, Enter or Space, showing their summaries and up to five running containers by CPU or memory respectively; unknown readings are omitted. Select a row to open its container. Hover or focus shows a text tip only; moving the pointer away does not close an open popover. Activate the segment again, click outside, press Escape or move focus out to close it. The host bar is one tab stop: Left/Right and Home/End move between segments, and Tab moves into popover links; Escape from a link returns focus to the segment. Swap is not clickable and shows only a used/size tooltip, as pool and root also show text tips rather than rankings.
 The container view opens with **Details** collapsed; its summary puts the
 exception count first, followed by uptime and fresh tokens. The count covers
 attached mounts and extra egress, not loose network. Warnings, unread inbox and
@@ -637,8 +638,10 @@ A read-only question explains why it cannot be answered here. Repo-free actions
 such as Stop all are hidden entirely if they could touch repositories excluded
 from this browser's current scope, including their output and questions.
 
-Action state lives on the ⋮ menu button: a spinning ring while any action runs,
-and a dot for the most severe unread important state: the primary colour for a
+Action state lives on the ⋮ menu button: a spinning ring while any action runs.
+The title-bar container action button does not duplicate that spinner; the ⋮
+accessible label and the container card's busy pill still identify busy work. It also has
+a dot for the most severe unread important state: the primary colour for a
 question or waiting agent, red for a failure (including a request the server
 refused). Done, cancelled and message entries never count in the browser title
 or colour the dot. Opening the menu marks the notifications it shows as read in
@@ -1755,8 +1758,9 @@ separate Jump dialog. Reading positions are not remembered. The title bar is alw
 visible; the **Show title bar** preference has been removed. There is no separate
 floating jump control. The context and prompt-cache strip sits on the top edge of
 the bottom panel, also while the composer is collapsed and in subagent views.
-When identified Claude subagents are active, the activity indicator counts them;
-open it to see their type, task and elapsed time, followed by faded subagents
+When identified Claude subagents are active, a static ring surrounds the activity
+indicator; the tooltip and accessible name give their count. The core alone pulses
+while the main agent is working. Open it to see their type, task and elapsed time, followed by faded subagents
 finished this turn. Each row opens its live transcript. Escape or an outside
 click closes the list.
 
