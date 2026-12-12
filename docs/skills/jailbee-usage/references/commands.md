@@ -696,10 +696,12 @@ Repository visibility applies, and the audit log records the message and device 
 stripped before paste and auditing; text blank after stripping is refused.
 The activity indicator counts running Claude subagents; open it for their live
 transcript links and faded rows for subagents finished this turn. A foreground
-subagent is no longer shown after a later human message or turn end. A background
-subagent is no longer shown after a turn end reports no pending background agents,
-or when the session's agent is known to have exited. Interrupted rows without a
-known completion time are dropped rather than shown as finished.
+subagent is no longer shown after a later human message or turn end. These
+foreground and background retirement rules apply to unfinished rows only. A
+background subagent is also no longer shown when the session's agent is known to
+have exited: its previously observed live session mark no longer appears in a
+usable repository snapshot. Interrupted rows without a known completion time are
+dropped rather than shown as finished.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has
 a bounded wait and resets on reconnect/reload, without cancelling in-flight sends.
 

@@ -135,7 +135,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 72 (#251) adds display commands, per-member bulk progress and streamed
 #    per-member output deltas, and drops menu feedback flags.
 # 73 adds checkpoint settings to the orchestration editor.
-# 74 adds the optional session-agent liveness field to transcript follows.
+# 74 adds optional ``TranscriptAppend.subagents`` to transcript follows;
+#    ``agent_state`` pre-existed.
 PROTOCOL_VERSION = 74
 
 CLOSE_UNAUTHORIZED = 4001
