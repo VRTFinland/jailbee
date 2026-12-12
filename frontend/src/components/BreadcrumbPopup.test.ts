@@ -455,19 +455,21 @@ describe('breadcrumb sibling switcher', () => {
         expect(views.mock.calls.some(call => call[0] === kind && call[1] === sibling.name)).toBe(true)
         expect(run).not.toHaveBeenCalled()
     })
-    it('keeps a card part editor open after closing the breadcrumb', async () => {
+    it.each(['mounts', 'egress'] as const)('keeps %s open after a card part closes the breadcrumb', async kind => {
         const {wrapper, dialog, user, dashboard} = await popup('container')
         const sibling = repo.containers[1]!
         const views = vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
-        dashboard.state.actionMenus[sibling.name] = [{id: 'mounts', label: 'Mounts', view: 'mounts', section: '', danger: false}]
-        const updated: ContainerRow = {...sibling, card: {...row.card!, exceptions: {loose: false, loose_seconds_left: null, egress: [], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour', seconds_left: 100}]}}}
-        await wrapper.setProps({repo: {...repo, containers: [row, updated]}})
-        const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
-        await user.click(getByRole(card, 'button', {name: 'Edit mounts'}))
+        dashboard.state.actionsDisabled = false
+        dashboard.state.actionMenus[sibling.name] = [{id: kind, label: kind, view: kind, section: '', danger: false}]
+        const updated: ContainerRow = {...sibling, card: {...row.card!, exceptions: {loose: false, loose_seconds_left: null, egress: ['docs.example.test'], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour', seconds_left: 100}]}}}
+        const updatedRepo = {...repo, containers: [row, updated]}
+        await wrapper.setProps({repo: updatedRepo, repos: [updatedRepo]})
+        await user.click(getByRole(dialog, 'button', {name: sibling.cells[0]}))
+        await user.click(getByRole(dialog, 'button', {name: kind === 'mounts' ? 'Edit mounts' : 'Open egress settings'}))
         await flushPromises()
         expect(dialog.isConnected).toBe(false)
-        expect(getByRole(document.body, 'dialog', {name: /^Mounts/})).toBeTruthy()
-        expect(views.mock.calls.some(call => call[0] === 'mounts' && call[1] === sibling.name)).toBe(true)
+        expect(getByRole(document.body, 'dialog', {name: kind === 'mounts' ? /^Mounts/ : /^Egress/})).toBeTruthy()
+        expect(views.mock.calls.some(call => call[0] === kind && call[1] === sibling.name)).toBe(true)
     })
     const sectioned: ActionMenuEntry[] = [
         {id: 'new', label: 'New container…', hotkey: 'n', section: 'Create', danger: false},
