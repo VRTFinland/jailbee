@@ -57,6 +57,7 @@ async function setup(test: typeof cases[number]) {
     const other = {id: 'other', label: 'Other', section: '', danger: false}
     const inspect = {...other, id: 'inspect', label: 'Inspect'}
     dashboard.state.actionMenus.parent = [{label: 'Child containers', items: [], child_containers: ['child']}, other]
+    dashboard.state.actionMenus.child = [{id: 'child-action', label: 'Child action', section: '', danger: false}]
     dashboard.state.ownSessionMenus.parent = [
         {...other, id: 'jump', label: 'Jump to…', view: 'jump', context: 'session'},
         {...other, id: 'end', label: 'Jump to end', view: 'jump-end', context: 'session'},
@@ -110,6 +111,12 @@ describe.each(cases)('$kind menu contract', test => {
         await menu.user.click(menu.opener())
         expect(menu.child()).not.toBeNull()
         expect(document.activeElement).toBe(menu.child())
+        if (test.kind === 'container actions') {
+            await menu.user.click(menu.child()!)
+            expect(getByRole(menu.surface(), 'menuitem', {name: 'Child action'})).toBeTruthy()
+            await menu.user.keyboard('{Escape}')
+            expect(menu.child()).not.toBeNull()
+        }
         if (wide) {
             expect(menu.back()).toBeNull()
             expect(menu.initial()).not.toBeNull()
