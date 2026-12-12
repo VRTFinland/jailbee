@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed} from "vue"
 import StatusChip from "./StatusChip.vue"
+import TranscriptHtml from "../TranscriptHtml.vue"
 import {splitAttachments} from "../../attachments"
 
 const props = defineProps<{html: string; text?: string | null}>()
@@ -48,7 +49,7 @@ const content = computed(() => {
 </script>
 
 <template>
-    <div v-if="content.html" class="prose" v-html="content.html" />
+    <TranscriptHtml v-if="content.html" class="prose" :html="content.html" />
     <div v-if="content.names.length" class="attachments" aria-label="Attachments">
         <StatusChip v-for="(name, index) in content.names" :key="index" status="unknown" :label="name" />
     </div>

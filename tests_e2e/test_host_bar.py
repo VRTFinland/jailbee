@@ -102,14 +102,18 @@ def test_host_row_is_sticky_icon_only_and_in_every_view(server: E2EServer, logge
     expect(logged_in.locator("header.title-bar .host-bar")).to_be_visible()
 
 
-def test_load_popover_hover_and_navigation(server: E2EServer, logged_in: Page) -> None:
+def test_load_popover_click_and_navigation(server: E2EServer, logged_in: Page) -> None:
     server.push(
         replace(
             snapshot_of(repo_group("work", container("work-a", cpu_percent=42))), system=_system()
         )
     )
     logged_in.goto(server.url)
-    logged_in.locator(".host-bar [data-kind=load]").hover()
+    load = logged_in.locator(".host-bar [data-kind=load]")
+    load.hover()
+    expect(logged_in.locator(".host-tooltip")).to_contain_text("Load over CPU cores")
+    expect(logged_in.locator(".host-popover")).to_have_count(0)
+    load.click()
     popover = logged_in.locator(".host-popover")
     expect(popover).to_contain_text("Load over CPU cores")
     row = popover.locator("[data-container=work-a] a")
@@ -142,7 +146,7 @@ def test_memory_popover_lists_top_containers_and_keeps_disk_tooltips(
 
     bar = logged_in.locator("header.title-bar .host-bar")
     popover = logged_in.locator(".host-popover")
-    bar.locator("[data-kind=mem]").hover()
+    bar.locator("[data-kind=mem]").click()
     expect(popover).to_contain_text(MEM_TIP)
     expect(popover.locator("[data-row-density]")).to_have_count(2)
     expect(popover.locator("[data-row-density]").nth(0)).to_have_attribute(
@@ -239,8 +243,8 @@ def test_host_tooltip_ignores_legacy_hidden_title_bar_preference(
     expect(strip).to_be_visible()
     expect(logged_in.locator("header.title-bar")).to_be_visible()
     strip.locator("[data-kind=mem]").hover()
-    tip = logged_in.locator(".host-popover")
-    expect(tip.locator(".host-summary")).to_have_text(MEM_TIP)
+    tip = logged_in.locator(".host-tooltip")
+    expect(tip).to_have_text(MEM_TIP)
     row, box = strip.bounding_box(), tip.bounding_box()
     assert row and box and box["y"] >= row["y"] + row["height"] and box["x"] >= 0
     # Drawn above the page: the topmost element at its centre, hit-testing on, is the chip.

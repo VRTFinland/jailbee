@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import {createApp, h, nextTick, onBeforeUnmount, ref, watch, type App} from "vue"
+import {createApp, h, nextTick, onBeforeUnmount, ref, watch} from "vue"
 import TranscriptImage from "./ui/TranscriptImage.vue"
+import {enhanceCodeBlocks} from "./codeCopy"
 import {parseQuestionSet} from "../questions"
 import {questionBlocks} from "../composables/questionBlocks"
 
 const props = defineProps<{html: string; container: string; text?: string | null}>()
 const root = ref<HTMLElement | null>(null)
-let mounted: App[] = []
+let mounted: (() => void)[] = []
 let generation = 0
 function clear() {
-    for (const app of mounted) app.unmount()
+    for (const dispose of mounted) dispose()
     mounted = []
 }
 watch(() => [props.html, props.container, props.text], async () => {
@@ -17,6 +18,7 @@ watch(() => [props.html, props.container, props.text], async () => {
     clear()
     await nextTick()
     if (current !== generation || !root.value) return
+    mounted.push(...enhanceCodeBlocks(root.value))
     const questions = props.text ? parseQuestionSet(props.text) : null
     if (questions) questions.questions.forEach((_, index) => questionBlocks(root.value!, questions, index))
     for (const image of root.value.querySelectorAll<HTMLImageElement>("img[data-container-image]")) {
@@ -27,7 +29,7 @@ watch(() => [props.html, props.container, props.text], async () => {
         const url = `/api/containers/${encodeURIComponent(props.container)}/files/raw?${query}`
         const app = createApp({render: () => h(TranscriptImage, {url, alt: image.alt || path})})
         app.mount(target)
-        mounted.push(app)
+        mounted.push(() => { app.unmount(); target.replaceWith(image) })
     }
 }, {immediate: true, flush: "pre"})
 onBeforeUnmount(() => { generation++; clear() })

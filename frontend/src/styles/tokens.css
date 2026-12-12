@@ -186,6 +186,7 @@
     --md-scrim: rgb(0 0 0 / 32%);
     --md-elevation-level-2: 0 3px 6px rgb(0 0 0 / 15%), 0 2px 4px rgb(0 0 0 / 30%);
     --md-primary: #805000;
+    --md-tertiary: #526444;
     --md-on-primary: #ffffff;
     --md-primary-container: #ffdea6;
     --md-on-primary-container: #2c1900;
@@ -263,6 +264,7 @@
     --md-scrim: rgb(0 0 0 / 32%);
     --md-elevation-level-2: 0 3px 6px rgb(0 0 0 / 15%), 0 2px 4px rgb(0 0 0 / 30%);
     --md-primary: #f0a92b;
+    --md-tertiary: #b8cba5;
     --md-on-primary: #1a1200;
     --md-primary-container: #4a3307;
     --md-on-primary-container: #ffdea6;
@@ -335,6 +337,7 @@
     --md-scrim: transparent;
     --md-elevation-level-2: none;
     --md-primary: #000000;
+    --md-tertiary: #000000;
     --md-on-primary: #ffffff;
     --md-primary-container: #ffffff;
     --md-on-primary-container: #000000;
@@ -433,6 +436,7 @@
 /* Motion follows the nearest display profile: e-ink never animates, nor does
    anything under reduced motion (base.css stops every transition too). */
 [data-profile="eink"] {
+    --md-tertiary: #000000;
     --md-scrollbar-thumb: #000000;
     --md-scrollbar-thumb-hover: #000000;
     --md-scrollbar-track: #ffffff;

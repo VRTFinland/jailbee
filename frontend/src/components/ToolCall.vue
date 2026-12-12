@@ -7,6 +7,7 @@ import type {EntryDetails} from "../composables/useEntryDetails"
 import Button from "./ui/Button.vue"
 import Disclosure from "./ui/Disclosure.vue"
 import TranscriptImage from "./ui/TranscriptImage.vue"
+import TranscriptHtml from "./TranscriptHtml.vue"
 import type {ImageRef, RenderedSubagent, RenderedToolCall, RenderedToolResult} from "../protocol"
 
 const props = withDefaults(
@@ -91,7 +92,7 @@ const diffPreview = computed(() => {
         <div v-if="open" class="tool-body">
             <template v-if="props.details">
                 <div class="label">Input</div>
-                <div v-if="input !== undefined" class="tool-input" v-html="!showAll && diffPreview ? diffPreview.html : input" />
+                <TranscriptHtml v-if="input !== undefined" class="tool-input" :html="!showAll && diffPreview ? diffPreview.html : input" />
                 <p v-else-if="props.details.failed.value[props.call.id]" class="muted">The input could not be loaded.</p>
                 <p v-else class="muted">Loading…</p>
                 <Button v-if="diffPreview" variant="text" :aria-expanded="showAll" @click="showAll = !showAll">
@@ -100,7 +101,7 @@ const diffPreview = computed(() => {
             </template>
             <div class="label">Result</div>
             <div v-if="props.result" class="tool-result" :class="{error: props.result.is_error}">
-                <div v-html="props.result.html" />
+                <TranscriptHtml :html="props.result.html" />
                 <template v-if="props.imageUrl">
                     <TranscriptImage v-for="image in props.result.images" :key="`${image.block}:${image.nested}`" :url="props.imageUrl(image)" alt="Tool result image" />
                 </template>

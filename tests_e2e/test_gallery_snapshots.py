@@ -94,6 +94,8 @@ def focus_host_sample(page: Page, group: Locator, segment: Locator, popover: Loc
     # Pointer-driven samples change :focus-visible modality even after blur.
     page.keyboard.press("Tab")
     segment.focus()
+    if not popover.is_visible():
+        segment.press("Enter")
     expect(popover).to_be_visible()
     group.evaluate(
         "el => el.style.paddingBottom = `${el.querySelector('.host-popover').offsetHeight + 16}px`"
