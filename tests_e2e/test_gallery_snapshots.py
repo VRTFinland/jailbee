@@ -332,9 +332,8 @@ def test_gallery_snapshot(
     assert len(titles) >= 10 and len(set(titles)) == len(titles), titles
     if pytestconfig.getoption("--list-gallery-groups"):
         slugs = [re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") for title in titles]
-        # The logo breadcrumb has additional portal captures, separate from
-        # the in-panel Breadcrumb popups group.
-        print(f"GALLERY_GROUPS={','.join([*slugs, 'repository-menus'])}")
+        # These portal captures are selectable separately from the in-panel group.
+        print(f"GALLERY_GROUPS={','.join([*slugs, 'repository-menus', 'recent-sessions'])}")
         return
     raw_groups = pytestconfig.getoption("--gallery-groups")
     selected = (
@@ -556,7 +555,7 @@ def test_gallery_snapshot(
             card = overlay.locator("[data-container]").first
             card.get_by_role("button").first.click()
             submenu = overlay.locator("[data-submenu-level]").last
-            expect(submenu.get_by_role("link", name=re.compile(r"^Open "))).to_be_visible()
+            expect(submenu.locator(".ui-menu-card-header .list-row-link")).to_be_visible()
             slug = f"open-breadcrumb-{name.lower()}-card-menu"
             reference = references / f"{stem}-{slug}.png"
             expected.add(reference)
@@ -572,6 +571,38 @@ def test_gallery_snapshot(
             page.keyboard.press("Escape")
             page.keyboard.press("Escape")
             expect(overlay).not_to_be_visible()
+
+    if selected is None or "recent-sessions" in selected:
+        page.set_viewport_size({"width": width, "height": 844})
+        breadcrumb_group = groups.nth(titles.index("Breadcrumb popups"))
+        session_trigger = breadcrumb_group.get_by_role(
+            "button", name="Session breadcrumb", exact=True
+        )
+        session_trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+        session_trigger.click()
+        overlay = page.get_by_role("dialog", name="Session breadcrumb", exact=True)
+        overlay.get_by_role("button", name="Recent sessions", exact=True).click()
+        submenu = overlay.locator("[data-submenu-level]").last
+        expect(submenu.get_by_role("button")).to_have_count(3 if width == 1280 else 4)
+        for state in ("waiting for you", "working", "idle"):
+            expect(submenu.get_by_role("img", name=state, exact=True)).to_be_visible()
+        # In-place capture includes the popover chrome and Back row.
+        sample = submenu if width == 1280 else overlay
+        slug = "open-breadcrumb-recent-sessions"
+        reference = references / f"{stem}-{slug}.png"
+        expected.add(reference)
+        try:
+            assert_image_matches(
+                capture_overlay(page, sample),
+                reference=reference,
+                output=Path(output_path) / slug,
+                update=update,
+            )
+        except AssertionError as error:
+            failures.append(str(error))
+        page.keyboard.press("Escape")
+        page.keyboard.press("Escape")
+        expect(overlay).not_to_be_visible()
 
     if selected is None or "repository-menus" in selected:
         page.set_viewport_size({"width": width, "height": 844})

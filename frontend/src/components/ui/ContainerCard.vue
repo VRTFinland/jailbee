@@ -52,14 +52,11 @@ const props = defineProps<{row: ContainerRow; context?: boolean
 const emit = defineEmits<{select: [gesture: RowSelectionGesture]; navigate: []; open: [event: MouseEvent]}>()
 const {actionOpen, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit('select', gesture))
 function rowClick(event: MouseEvent) {
-    if (props.compact && !props.breadcrumb && (event.target as HTMLElement).closest('.list-row-link')) emit('navigate')
+    if (!props.breadcrumb && (event.target as HTMLElement).closest('.list-row-link')) emit('navigate')
     if (selectClick(event)) return
     const target = event.target as HTMLElement
     if (target.closest('[data-resource-action], [data-session-action]')) return
-    if (props.breadcrumb && target.closest('.metric') && !target.closest('a, button')) {
-        // Use the card button as the submenu anchor and focus return target.
-        rowEl.value?.$el.querySelector<HTMLButtonElement>('button.list-row-link')?.click()
-    } else if (target.closest('[data-metric-trigger]')) {
+    if (target.closest('[data-metric-trigger]')) {
         void router.push(containerRoute.value)
     }
 }
@@ -71,7 +68,8 @@ const descriptionId = useId()
 const dashboard = useDashboard()
 const ownPartActions = useContextActions()
 const parentPartActions = inject<ReturnType<typeof useContextActions> | null>('compact-context-actions', null)
-const partActions = props.compact && parentPartActions ? parentPartActions : ownPartActions
+// Cards rendered by a menu disappear when a part closes it; its host owns the dialogs.
+const partActions = parentPartActions ?? ownPartActions
 const availableParts = computed(() => flatMenuItems(presentContextActions(containerActions(dashboard?.state.actionMenus[props.row.name] ?? []))))
 function partAction(view: 'mounts' | 'egress') {
     const item = availableParts.value.find(entry => entry.view === view && !entry.disabled)

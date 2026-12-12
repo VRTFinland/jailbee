@@ -3,7 +3,9 @@ config.global.stubs.DialogPortal = {template: "<slot />"}
 import {flushPromises, mount, type VueWrapper} from "@vue/test-utils"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
-import {getByRole} from "@testing-library/dom"
+import {getAllByRole, getByRole, queryByRole} from "@testing-library/dom"
+import userEvent from "@testing-library/user-event"
+import {recordSession} from "../recentSessions"
 import {reloadSettings, settings, startSettings} from "../settings"
 import QuickSettings from "./QuickSettings.vue"
 import ActionToasts from './ActionToasts.vue'
@@ -24,7 +26,7 @@ async function openSessionActions(wrapper: VueWrapper<InstanceType<typeof QuickS
 
 const mounted: {unmount(): void}[] = []
 beforeEach(() => { reloadSettings(); sessionLock.reset() })
-afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount(); sessionLock.reset(); vi.restoreAllMocks() })
+afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount(); sessionLock.reset(); localStorage.removeItem("jailbee.recentSessions"); vi.restoreAllMocks() })
 
 async function menu(context: "containers" | "container" | "session" | null = null) {
     const router = createRouter({history: createMemoryHistory(), routes: [
@@ -87,9 +89,6 @@ it('reports stale breadcrumb session selections through shared feedback', async 
     const {wrapper, dashboard} = await globalMenu('session')
     await wrapper.vm.openContext('missing')
     expect(dashboard.state.actionNotice).toBe('This action is unavailable.')
-    dashboard.state.actionNotice = null
-    await wrapper.vm.openContext('recent:missing')
-    expect(dashboard.state.actionNotice).toMatch(/session is unavailable/i)
 })
 
 it('reports an unavailable breadcrumb action through shared feedback', async () => {
@@ -155,8 +154,8 @@ describe("Settings and notifications menu", () => {
         expect(wrapper.find('.compact-context').exists()).toBe(false)
         expect(wrapper.find('[aria-label="Actions for box"]').exists()).toBe(false)
         expect(wrapper.find('[aria-label="Quick actions"]').exists()).toBe(false)
-        expect(wrapper.find('[data-submenu]').exists()).toBe(false)
-        for (const label of ['Server stop', 'Stop all', 'More sessions', 'Keyboard shortcuts', 'All notifications']) expect(panel.text()).not.toContain(label)
+        expect(!!queryByRole(panel.element as HTMLElement, 'button', {name: 'Session'})).toBe(context === 'session')
+        for (const label of ['Server stop', 'Stop all', 'Recent sessions', 'Keyboard shortcuts', 'All notifications']) expect(panel.text()).not.toContain(label)
     })
     it('pins shortcuts, quota and the notifications heading: only the notification list is in the scrolling region', async () => {
         const {wrapper} = await globalMenu('containers', dashboard => {
@@ -387,11 +386,11 @@ describe("Quick settings", () => {
         it("renders the session-only actions in server order without restoring the three-dot tree", async () => {
             const {dashboard, wrapper} = await openSessionMenu("one")
             const labels = () => wrapper.findAll('button.menu-row').map(button => menuLabel(button.element))
-            expect(labels().slice(0, 5)).toEqual(['Restart session', 'Close session…', 'Jump to…', 'Jump to end', 'More sessions'])
+            expect(labels().slice(0, 5)).toEqual(['Restart session', 'Close session…', 'Jump to…', 'Jump to end', 'Recent sessions'])
             const actions = dashboard.state.ownSessionMenus.box!
             dashboard.state.ownSessionMenus.box = [actions[4]!, ...actions.slice(0, 4)]
             await flushPromises()
-            expect(labels().slice(0, 5)).toEqual(['More sessions', 'Restart session', 'Close session…', 'Jump to…', 'Jump to end'])
+            expect(labels().slice(0, 5)).toEqual(['Recent sessions', 'Restart session', 'Close session…', 'Jump to…', 'Jump to end'])
             await wrapper.get('button.quick-trigger').trigger('click')
             await wrapper.get('button.quick-trigger').trigger('click')
             expect(wrapper.find('[data-action="close-session"]').exists()).toBe(false)
@@ -447,60 +446,60 @@ describe("Quick settings", () => {
         })
     })
 
-    it("shows live sessions and groups all sessions by state", async () => {
+    it("lists every other live session once, ordered by last open then activity", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        seedContextMenus(dashboard)
-        dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions: [
-            {agent: "claude", state: "idle", session_id: "one", title: "First task", activity_age_seconds: 4},
-            {agent: "claude", state: "waiting", session_id: "two", title: "Needs answer", activity_age_seconds: 2},
-        ]}} as never]}]}
-        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}, {path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
-        if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
-        await router.push("/")
-        const wrapper = mount(QuickSettings, {props: {context: "session", container: "box"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        seedContextMenus(dashboard, {prefix: 'repo'})
+        const session = (session_id: string | null, title: string, state: string, activity_age_seconds: number) =>
+            ({agent: 'claude', state, session_id, title, activity_age_seconds})
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [
+            {name: 'box', short_name: 'box', card: {sessions: [
+                session('current', 'Current task', 'waiting', 2),
+                session('old', 'Older activity', 'idle', 50),
+                session('first-opened', 'Opened earlier', 'busy', 20),
+                session(null, 'No transcript', 'waiting', 0),
+            ]}},
+            {name: 'repo-child', short_name: 'child', card: {sessions: [
+                session('fast', 'Latest activity', 'busy', 1),
+                session('last-opened', 'Opened latest', 'waiting', 100),
+            ]}},
+        ]}]} as never
+        const stub = {template: '<div />'}
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: '/:prefix/:agent/:sessionId', name: 'session', component: stub},
+            {path: '/containers/:name', name: 'container', component: stub},
+        ]})
+        await router.push('/repo/claude/current')
+        for (const id of ['first-opened', 'last-opened', 'current']) recordSession({prefix: 'repo', agent: 'claude', id})
+        const wrapper = mount(QuickSettings, {props: {context: 'session', container: 'box'}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
         mounted.push(wrapper)
-        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        await openSessionActions(wrapper)
-        expect(wrapper.text()).toContain("Needs answer")
-        expect(wrapper.findAll('.ui-session-title').map(title => title.attributes('title'))).toContain('Needs answer')
-        expect(wrapper.text()).toContain("1 waiting")
-        await wrapper.findAll("button").find(button => button.text().includes("More sessions"))!.trigger("click")
-        expect(wrapper.text().indexOf("Needs answer")).toBeLessThan(wrapper.text().indexOf("First task"))
-        expect(wrapper.findAll('.ui-session-title').map(title => title.attributes('title'))).toEqual(['Needs answer', 'First task'])
-        const headings = wrapper.findAll('[role="heading"]')
-        expect(headings.map(heading => heading.text())).toEqual(['Waiting', 'Idle'])
-        expect(headings.every(heading => heading.classes().includes('ui-menu-row-heading'))).toBe(true)
+        const user = userEvent.setup()
+        await user.click(getByRole(wrapper.element, 'button', {name: 'Quick settings'}))
+        const dialog = getByRole(wrapper.element, 'dialog', {name: 'Quick settings'})
+        await user.click(getByRole(dialog, 'button', {name: 'Session'}))
+        expect(dialog.textContent).not.toContain('Opened latest')
+        const recent = getByRole(dialog, 'button', {name: 'Recent sessions'})
+        recent.focus()
+        await user.keyboard('{ArrowRight}')
+        const back = getByRole(dialog, 'button', {name: 'Back'})
+        const rows = getAllByRole(dialog, 'button').filter(row => row !== back)
+        expect(rows).toEqual([
+            getByRole(dialog, 'button', {name: /Opened latest.*child/}),
+            getByRole(dialog, 'button', {name: /Opened earlier.*box/}),
+            getByRole(dialog, 'button', {name: /Latest activity.*child/}),
+            getByRole(dialog, 'button', {name: /Older activity.*box/}),
+        ])
+        expect(rows.map(row => getByRole(row, 'img').getAttribute('aria-label'))).toEqual(['waiting for you', 'working', 'working', 'idle'])
+        expect(queryByRole(dialog, 'heading', {name: /waiting|working|idle/i})).toBeNull()
+        expect(document.activeElement).toBe(rows[0])
+        await user.keyboard('{ArrowDown}')
+        expect(document.activeElement).toBe(rows[1])
+        await user.keyboard('{ArrowLeft}')
+        expect(document.activeElement).toBe(getByRole(dialog, 'button', {name: 'Recent sessions'}))
+        await user.keyboard('{Escape}')
+        expect(document.activeElement).toBe(getByRole(dialog, 'button', {name: 'Session'}))
     })
 
-    it("marks the current session and navigates to another session", async () => {
-        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        seedContextMenus(dashboard)
-        dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions: [
-            {agent: "claude", state: "waiting", session_id: "one", title: "Current task", activity_age_seconds: 4},
-            {agent: "claude", state: "idle", session_id: "two", title: "Other task", activity_age_seconds: 2},
-        ]}} as never]}]}
-        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
-        if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
-        await router.push("/repo/claude/one")
-        const wrapper = mount(QuickSettings, {props: {context: "session", container: "box"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
-        mounted.push(wrapper)
-        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        await openSessionActions(wrapper)
-        await wrapper.get('[data-action="sessions"]').trigger("click")
-        const current = wrapper.findAll("button").find(button => button.text().includes("Current task"))!
-        expect(current.attributes("aria-current")).toBe("true")
-        expect(current.attributes("aria-pressed")).toBeUndefined()
-        expect(current.attributes("data-state")).toBe("checked")
-        expect(wrapper.get('[role="heading"]').text()).toBe("Waiting")
-        expect(current.get('[role="img"]').attributes("aria-hidden")).toBe("true")
-        expect(getByRole(wrapper.element, 'button', {name: 'Current task box · waiting for you'})).toBe(current.element)
-        await wrapper.findAll("button").find(button => button.text().includes("Other task"))!.trigger("click")
-        await flushPromises()
-        expect(router.currentRoute.value.path).toBe("/repo/claude/two")
-        expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
-    })
-
-    it("navigates from a recent session row in Session and follows live membership", async () => {
+    it("navigates from Recent sessions and follows live membership", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         seedContextMenus(dashboard)
         const view = (sessions: object[]) => ({seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions}} as never]}]})
@@ -512,6 +511,7 @@ describe("Quick settings", () => {
         mounted.push(wrapper)
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
         await openSessionActions(wrapper)
+        await wrapper.get('[data-action="sessions"]').trigger("click")
         const row = () => wrapper.findAll("button").find(button => button.text().includes("Needs answer"))
         expect(row()).toBeDefined()
         dashboard.state.view = view([])
@@ -576,7 +576,7 @@ describe("Quick settings", () => {
             await jump.trigger('click')
             const dialog = wrapper.get<HTMLElement>('[role="dialog"]')
             const flyout = getByRole(dialog.element, 'group', {name: 'Jump to'})
-            expect(getByRole(dialog.element, 'button', {name: 'More sessions'})).toBeTruthy()
+            expect(getByRole(dialog.element, 'button', {name: 'Recent sessions'})).toBeTruthy()
             expect(document.activeElement).toBe(getByRole(flyout, 'button', {name: 'Start'}))
             await wrapper.get('[data-action="jump"]').trigger('keydown', {key: 'Escape'})
             expect(flyout.isConnected).toBe(false)
@@ -593,7 +593,7 @@ describe("Quick settings", () => {
         expect(wrapper.text()).not.toContain("Keyboard shortcuts")
         await wrapper.get('[role="dialog"]').trigger("keydown", {key: "Escape"})
         await flushPromises()
-        expect(wrapper.text()).toContain("More sessions")
+        expect(wrapper.text()).toContain("Recent sessions")
         expect(document.activeElement).toBe(wrapper.get('[data-action="jump"]').element)
         await wrapper.get('[data-action="jump"]').trigger("click")
         await wrapper.get('[role="dialog"]').trigger("keydown", {key: "Escape"})
@@ -670,7 +670,7 @@ describe("Quick settings", () => {
         } finally { vi.unstubAllGlobals() }
     })
 
-    it("repaginates live session changes in More sessions on e-ink", async () => {
+    it("repaginates live session changes in Recent sessions on e-ink", async () => {
         vi.stubGlobal("innerHeight", 180)
         const geometry = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
             return {top: this.classList.contains("quick-panel") ? 50 : 0, height: 50} as DOMRect
@@ -689,10 +689,17 @@ describe("Quick settings", () => {
             await wrapper.get('[aria-label="Quick settings"]').trigger("click")
             await openSessionActions(wrapper)
             await wrapper.get('[data-action="sessions"]').trigger("click")
-            dashboard.state.view.repos[0]!.containers[0]!.card!.sessions!.push({agent: "claude", state: "waiting", session_id: "two", title: "Second", activity_age_seconds: 1} as never)
+            dashboard.state.view.repos[0]!.containers[0]!.card!.sessions!.push({agent: "claude", state: "waiting", session_id: "two", title: "Second", activity_age_seconds: 5} as never)
             await flushPromises()
-            const second = wrapper.findAll('.session-row').find(row => row.text().includes("Second"))!
-            expect((second.element as HTMLElement).hidden).toBe(true)
+            const dialog = getByRole(wrapper.element, 'dialog', {name: 'Quick settings'})
+            const user = userEvent.setup()
+            expect(queryByRole(dialog, 'button', {name: /Second/})).toBeNull()
+            await user.click(getByRole(dialog, 'button', {name: 'Next settings page'}))
+            const back = getByRole(dialog, 'button', {name: 'Back'})
+            expect(getByRole(dialog, 'button', {name: /Second/})).toBeTruthy()
+            await user.click(back)
+            expect(queryByRole(dialog, 'button', {name: /Second/})).toBeNull()
+            expect(document.activeElement).toBe(getByRole(dialog, 'button', {name: 'Recent sessions'}))
         } finally { geometry.mockRestore(); vi.unstubAllGlobals() }
     })
 

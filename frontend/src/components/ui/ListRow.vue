@@ -12,7 +12,7 @@
 // that link (no interactive content nested in an anchor) and above its area.
 import type {RouteLocationRaw} from "vue-router"
 
-defineProps<{
+const props = defineProps<{
     title?: string
     secondary?: string
     /** Clamp secondary text to two lines and expose its full value on hover. */
@@ -39,11 +39,20 @@ defineProps<{
     compact?: boolean
 }>()
 defineEmits<{activate: [event: MouseEvent]}>()
+
+function clickBody(event: MouseEvent) {
+    // Any live control keeps its own activation. Non-interactive card content
+    // uses the same submenu button as the title and keyboard navigation.
+    if (!props.submenu || event.defaultPrevented || !(event.target instanceof Element)) return
+    const row = event.currentTarget as HTMLElement
+    const control = event.target.closest('a, button, input, select, textarea, summary, label, [tabindex], [data-status-gesture]')
+    if (!row.contains(control)) row.querySelector<HTMLButtonElement>(':scope > .list-row-title > button')?.click()
+}
 </script>
 
 <template>
     <li class="list-row" :class="{selected, wrap, 'one-line': oneLine, 'filter-context': context, attention, linked: to !== undefined || action, 'ui-state-layer': to !== undefined || action}"
-        :data-compact="compact || undefined" :aria-current="selected && to === undefined ? 'true' : undefined">
+        :data-compact="compact || undefined" :aria-current="selected && to === undefined ? 'true' : undefined" @click="clickBody">
         <span v-if="$slots.leading" class="list-row-leading"><slot name="leading" /></span>
         <span class="list-row-title">
             <router-link v-if="to !== undefined" :to="to" class="list-row-link"

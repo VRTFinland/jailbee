@@ -2,7 +2,7 @@ import {readItem, writeItem} from "./storage"
 import type {FrontPageView} from "./protocol"
 
 export interface SessionKey {prefix: string; agent: string; id: string}
-export interface LiveSession extends SessionKey {container: string; state: "waiting" | "busy" | "idle"; age: number | null; title: string}
+export interface LiveSession extends SessionKey {container: string; state: string; age: number | null; title: string}
 interface Opened extends SessionKey {at: number}
 const KEY = "jailbee.recentSessions"
 const LIMIT = 100
@@ -17,10 +17,11 @@ function history(): Opened[] {
 export function recordSession(key: SessionKey, at = Date.now()): void {
     writeItem(KEY, JSON.stringify([{...key, at}, ...history().filter(item => !same(item, key))].slice(0, LIMIT)))
 }
-export function liveSessions(view: FrontPageView | null): LiveSession[] {
+export function liveSessions(view: Pick<FrontPageView, 'repos'> | null): LiveSession[] {
     return (view?.repos ?? []).flatMap(repo => repo.containers.flatMap(container => (container.card?.sessions ?? []).flatMap(session => {
-        if (!session.session_id || !["waiting", "busy", "idle"].includes(session.state)) return []
-        return [{prefix: repo.prefix, agent: session.agent, id: session.session_id, container: container.name, state: session.state as LiveSession["state"], age: session.activity_age_seconds, title: session.title ?? session.agent}]
+        // Card marks are live; only marks with an ID can open a transcript.
+        if (!session.session_id) return []
+        return [{prefix: repo.prefix, agent: session.agent, id: session.session_id, container: container.name, state: session.state, age: session.activity_age_seconds, title: session.title ?? session.agent}]
     })))
 }
 export function recentSessions(live: LiveSession[], current: SessionKey | null): LiveSession[] {
@@ -30,5 +31,5 @@ export function recentSessions(live: LiveSession[], current: SessionKey | null):
         const bi = opened.findIndex(item => same(item, b))
         if (ai !== -1 || bi !== -1) return (ai === -1 ? Infinity : ai) - (bi === -1 ? Infinity : bi)
         return (a.age ?? Infinity) - (b.age ?? Infinity)
-    }).slice(0, 3)
+    })
 }

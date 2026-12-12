@@ -5,6 +5,7 @@ import {DropdownMenuItem, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuSepa
 import {showUnavailable} from "../../menuFeedback"
 import Icon from "./Icon.vue"
 import MenuRow from "./MenuRow.vue"
+import MenuSubmenuRow from "./MenuSubmenuRow.vue"
 import type {MenuEntry} from "./menuTree"
 
 defineProps<{entries: MenuEntry[]; scope: Record<string, string>; expanded?: string}>()
@@ -35,9 +36,8 @@ function key(entry: MenuEntry, index: number) {
             <DropdownMenuLabel v-if="entry.heading" :id="`${id}-group-${index}`" as-child><MenuRow heading :heading-semantics="false">{{ entry.heading }}</MenuRow></DropdownMenuLabel>
             <MenuEntries :entries="entry.items" :scope="scope" :expanded="expanded" @select="emit('select', $event)" @enter="(entry, origin) => emit('enter', entry, origin)" />
         </DropdownMenuGroup>
-        <DropdownMenuItem v-else-if="entry.kind === 'submenu'" class="ui-option ui-state-layer ui-focus-ring" :data-submenu="entry.label" :data-hotkey="entry.hotkey" aria-haspopup="menu" :aria-expanded="expanded === entry.label" @select.prevent @click="emit('enter', entry, $event.currentTarget as HTMLElement)">
-            <Icon v-if="entry.icon" :name="entry.icon" size="small" /><span class="ui-menu-label">{{ entry.label }}</span><span class="ui-menu-key"><kbd v-if="entry.hotkey" aria-hidden="true">{{ entry.hotkey }}</kbd></span><span class="ui-menu-chevron"><Icon name="forward" size="small" /></span>
-        </DropdownMenuItem>
+        <MenuSubmenuRow v-else-if="entry.kind === 'submenu'" menu :label="entry.label" :icon="entry.icon"
+            :hotkey="entry.hotkey" :expanded="expanded === entry.label" @open="origin => emit('enter', entry, origin)" />
         <DropdownMenuItem v-else as-child class="ui-option ui-state-layer ui-focus-ring" :aria-disabled="entry.disabled || undefined" :data-disabled="entry.disabled || undefined" :title="entry.hint" @keydown="entry.disabled && ['Enter', ' '].includes($event.key) && showUnavailable(entry.hint)" @pointerup="entry.disabled && $event.pointerType === 'touch' && showUnavailable(entry.hint)" :data-hotkey="entry.hotkey" :data-variant="entry.variant" @select="entry.disabled ? $event.preventDefault() : emit('select', entry.value)">
             <div :aria-label="entry.description ? entry.label : undefined" :aria-describedby="entry.description ? `${id}-description-${index}` : entry.disabled && entry.hint ? `${id}-item-${index}` : undefined" :aria-disabled="entry.disabled || undefined" :data-disabled="entry.disabled ? '' : undefined"><Icon v-if="entry.icon" :name="entry.icon" size="small" /><span class="ui-menu-label">{{ entry.label }}<small v-if="entry.description" :id="`${id}-description-${index}`" class="ui-menu-description">{{ entry.description }}</small></span><span class="ui-menu-key"><kbd v-if="entry.hotkey" aria-hidden="true">{{ entry.hotkey }}</kbd></span><span class="ui-menu-chevron" /><span v-if="entry.disabled && entry.hint" :id="`${id}-item-${index}`" hidden>{{ entry.hint }}</span></div>
         </DropdownMenuItem>

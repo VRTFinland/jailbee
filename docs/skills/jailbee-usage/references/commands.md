@@ -549,12 +549,12 @@ Other containers excludes the current container and any cards already shown in
 a family section. Session popups
 put actions before siblings. Session surfaces share the
 server's order: Restart session, Restart as…, Close session…, Jump to…,
-Jump to end, More sessions. Restart as… chooses the runner, its LiteLLM
+Jump to end, Recent sessions. Restart as… chooses the runner, its LiteLLM
 profile if applicable, model tier and conversation mode (Resume by default).
 Close from the session breadcrumb asks for confirmation. Container-level
 restart actions target the current session in a reader for the same container;
 otherwise the CLI resolves or prompts for the session. Titles in session menus
-and More sessions clamp to two lines and keep their full tooltip. Inside the quick menu,
+and Recent sessions clamp to two lines and keep their full tooltip. Inside the quick menu,
 1–4 open the logo, repository, container and session popups when present; outside
 it digits are unbound. Sessions has key `e`. Remove repo… in the web repository
 menu runs `repo rm` with its existing command confirmation and refusals.
@@ -803,7 +803,7 @@ including fonts, content width (a shared 50-120 character slider, five-character
 E-ink mode enables the monochrome theme and e-ink profile together, hides theme choice while on, and restores the previous theme when off. Existing e-ink theme/profile choices migrate to this switch. Settings shows the last key's key/code for checking hardware buttons.
 Quick settings also offers a dark/light toggle (Auto follows the system scheme, dark when none is reported; the toggle is hidden under e-ink) and scale controls; these browser-only
 settings have no YAML fields. Session menus offer
-recent sessions, More sessions and Jump to; container pages offer filters. Escape
+Recent sessions and Jump to; container pages offer filters. Escape
 or an outside click closes the menu and restores focus to its icon.
 Navigation closes the menu without restoring icon focus. On e-ink, short screens paginate whole menu rows with up/down buttons,
 PageUp/PageDown (also n/m on e-ink), never a scrolling popover; e-ink has no shadow.
@@ -963,7 +963,7 @@ a family header naming the orchestrator and child count, without terminal tree
 glyphs. Orchestrator cards show active/total children,
 using the Active filter predicate, with orchestration state counts in the tooltip.
 Their context menus begin with **Child containers (N)**, a submenu of
-compact child cards in activity order; selecting a card opens that container.
+compact child cards in activity order; selecting a card opens its action submenu.
 Each child shows its state/runner, and absent-parent children remain labelled.
 `orchestrator not listed` means absent from the entire visible snapshot;
 excluded repositories never contribute to counts. Container pages link between
@@ -982,7 +982,14 @@ and session actions remain in breadcrumb and container card menus. Compact
 cards use the same container actions as the container view. On a wide display
 with a fine pointer, submenus fly out beside the opening row; on narrow or touch
 screens they replace the menu and show a Back control and path. Submenus open on
-click, Enter or Right; hover only highlights a row. Quick-access chips have short
+click, Enter or Right; hover only highlights a row. Up/Down move between rows;
+Left or Escape goes back, restoring focus to the opening row. Escape at the root
+or an outside click closes the menu. A card submenu pins the normal container card
+above its scrolling actions: the card body opens the container view, while its
+actionable parts act directly. Recent sessions lists all live sessions except the
+current one, recently opened first, then never-opened sessions by activity. Rows
+show a state dot, title and container name. Opening history is browser-local; if
+storage is blocked, the list still follows activity. Quick-access chips have short
 visible titles, with full names in their tooltips. Unavailable menu leaves put reasons in
 tooltips and accessible descriptions; arrow keys can focus them, Enter/Space or
 a touch tap (including hybrid devices) shows a reason toast without running them,

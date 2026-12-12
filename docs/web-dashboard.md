@@ -96,7 +96,7 @@ a session on its own, however many are live.
 killed and the agent ends, while the transcript stays readable. It is a dedicated
 request like New session, checked against `remote.web`; the menu offers it only
 for a live session and while commands are enabled. The session breadcrumb popup offers: **Restart session**,
-**Restart as…**, **Close session…**, **Jump to…**, **Jump to end**, **More sessions**.
+**Restart as…**, **Close session…**, **Jump to…**, **Jump to end**, **Recent sessions**.
 **Restart as…** opens the command dialog to choose the runner, its LiteLLM
 profile if applicable, model tier and whether to resume (preselected) or start
 fresh. Both restart actions keep the same pane. A fresh restart opens the new
@@ -106,7 +106,7 @@ breadcrumb also offers **New session** with the container’s default agent and
 **New session with** entries for its other agents. These are ready on first open
 and omitted when policy forbids starting a session. A successful start opens
 the new session; a refusal is shown without leaving the current one.
-Titles in these menus and More sessions wrap to at most two lines with an
+Titles in these menus and Recent sessions wrap to at most two lines with an
 ellipsis and retain their complete text in a tooltip.
 
 The repository page is the front page scoped to one repository: the same
@@ -524,12 +524,12 @@ explains the switch; the container menu then offers only **Files** and **Session
 
 In a container-scoped view, the borderless, fully rounded container button beside
 Quick settings matches its neighbouring icon buttons. It opens the container menu
-with a compact status card on top. In a breadcrumb popup, click a container card
-to open its action submenu; hover only highlights rows and never opens or closes
-submenus. **Open** at the top navigates to the container view. On a phone, use
-**Back** to return to the cards. The current container is marked, and links inside
-the card still open directly. Use the submenu’s **Open** link to open the container
-in another tab.
+with its existing compact summary and actions, not a pinned full card. In a
+breadcrumb popup or child-container menu, click a container
+card to open its action submenu. The normal container card stays pinned at the top
+while the actions scroll; its body opens the container view, and its actionable parts
+retain their direct actions. On a phone, use **Back** to return to the cards. The
+current container is marked.
 
 A container action the remote policy refuses (for example **Network: loose**
 while `remote.web.network` is off) is not hidden: it stays in its place, drawn
@@ -563,7 +563,10 @@ sessions retain Resume instead. Repository menus show
 repository actions inline followed by **Global**; the front page shows global
 actions inline. On wide screens with a fine pointer, submenus open beside the
 parent; on narrow or touch screens they replace it with a **Back** row and a
-heading showing the path. Escape steps back, then closes. The terminal dashboard draws the same hierarchy
+heading showing the path. Menus open on click; hover only highlights. Up and Down
+move between rows, Right enters a submenu, and Left or Escape goes back one level.
+Escape at the root or a click outside closes the menu; returning from a submenu
+restores focus to its opening row. The terminal dashboard draws the same hierarchy
 and keeps its existing Enter, F10 and table letters. Terminal-only operations
 (attach, shell, app launches and host config editors) do not appear in the web.
 **Credential group…** requires `remote.web.credential_groups: true` (off by
@@ -1622,10 +1625,11 @@ on-demand refresh. Errors keep cached values and stop the spinner. The session
 container's native or proxy account comes first and is highlighted. The runner
 label's own tooltip shows the agent, profile and full model id when known.
 In the transcript reader, the session breadcrumb lists sessions in the current container.
-Select a row to open its transcript. **More sessions** lists every live session, grouped waiting,
-working and idle, highlights the current session and counts waiting sessions.
-This bounded recent history stays in this browser only; blocked storage still
-allows the activity-based list.
+Select a row to open its transcript. The **Recent sessions** submenu lists every
+live session except the current one, with a state dot, title and container name.
+Recently opened sessions come first; never-opened sessions follow by activity.
+Opening history stays in this browser only; blocked storage still allows the
+activity-based list.
 
 **Jump to** opens a submenu with Start, Latest answer, End and user
 prompts. A back row or Escape returns to the session actions when opened
@@ -1855,7 +1859,7 @@ opens a submenu with **Open repository view**, all its containers as
 compact cards in the menu order and **New container…**. Back or Escape returns to
 the list; the whole popup scrolls within the viewport. A container with children has
 **Child containers (N)** first in its card's menu; it opens compact child cards in
-activity order. Selecting a card opens that child's container view. Session popups
+activity order. Selecting a card opens that child's action submenu. Session popups
 put actions before siblings.
 Escape or an outside press closes a top-level popup; inside a repository submenu,
 Escape returns to the repository list first.

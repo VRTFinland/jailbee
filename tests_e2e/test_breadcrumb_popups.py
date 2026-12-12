@@ -235,7 +235,7 @@ def test_logo_repository_submenu_opens_container(
     server: E2EServer, logged_in: Page, width: int
 ) -> None:
     page = logged_in
-    page.set_viewport_size({"width": width, "height": 844})
+    page.set_viewport_size({"width": width, "height": 300})
     page.goto(f"{server.url}/#/")
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "button", name="JailBee", exact=True
@@ -252,13 +252,23 @@ def test_logo_repository_submenu_opens_container(
     button.focus()
     page.keyboard.press("ArrowRight")
     submenu = popup.get_by_role("group", name="main", exact=True) if width == 1280 else popup
-    expect(submenu.get_by_role("link", name="Open main", exact=True)).to_be_focused()
+    expect(submenu.get_by_role("link", name="main", exact=True)).to_be_focused()
+    header = submenu.locator(".ui-menu-card-header")
+    scroll = header.locator("..")
+    assert scroll.evaluate("el => el.scrollHeight - el.clientHeight") > 80
+    # In-place submenus have a Back row before the header reaches the top.
+    scroll.evaluate("el => { el.scrollTop = 60 }")
+    top = header.evaluate("el => el.getBoundingClientRect().y")
+    before = scroll.evaluate("el => el.scrollTop")
+    scroll.evaluate("el => { el.scrollTop += 20 }")
+    assert scroll.evaluate("el => el.scrollTop") - before >= 20
+    assert abs(header.evaluate("el => el.getBoundingClientRect().y") - top) < 2
     page.keyboard.press("Escape")
     expect(button).to_be_focused()
     button.click()
     if width == 390:
         expect(popup.get_by_role("button", name="Back", exact=True)).to_be_visible()
-    submenu.get_by_role("link", name="Open main", exact=True).click()
+    submenu.get_by_role("link", name="main", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
     expect(popup).not_to_be_visible()
 
@@ -422,7 +432,7 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     expect(popup.get_by_role("group", name="Quick actions")).to_have_count(0)
     expect(popup.locator(".menu-row")).to_have_count(0)
     current.get_by_role("button", name="main", exact=True).click()
-    expect(popup.get_by_role("link", name="Open main", exact=True)).to_be_visible()
+    expect(popup.get_by_role("link", name="main", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(popup).to_be_visible()
     assert_own_context(popup, absent=("Repository", "Global", "Session"))
@@ -432,7 +442,7 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     expect(popup.get_by_role("button", name="Merge main into two", exact=True)).to_be_visible()
     expect(popup.get_by_role("button", name="Merge two into main", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
-    popup.get_by_role("link", name="Open two", exact=True).click()
+    popup.get_by_role("link", name="two", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-two")
     expect(popup).not_to_be_visible()
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
@@ -472,7 +482,7 @@ def test_visiting_a_container_moves_it_to_the_top_of_its_siblings(
     assert ("work", "work-stopped") in server.snapshots.only.visits
 
 
-@pytest.mark.parametrize("surface", ["breadcrumb", "more"])
+@pytest.mark.parametrize("surface", ["breadcrumb", "recent"])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_session_titles_clamp_to_two_lines_with_full_tooltips(
     server: E2EServer, logged_in: Page, surface: str, profile: str
@@ -501,8 +511,8 @@ def test_session_titles_clamp_to_two_lines_with_full_tooltips(
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "button", name=SESSION_TITLE, exact=True
     ).click()
-    if surface == "more":
-        page.get_by_role("dialog").get_by_role("button", name="More sessions", exact=True).click()
+    if surface == "recent":
+        page.get_by_role("dialog").get_by_role("button", name="Recent sessions", exact=True).click()
     title = (
         page.get_by_role("dialog").locator(".ui-session-title").filter(has_text=LONG_TITLE).first
     )
@@ -533,7 +543,7 @@ def test_close_session_from_the_session_breadcrumb(server: E2EServer, logged_in:
         "Close session…",
         "Jump to…",
         "Jump to end",
-        "More sessions",
+        "Recent sessions",
     ]
     assert (
         menu.get_by_role("button").evaluate_all(
@@ -576,7 +586,7 @@ def test_session_popup_lists_sessions_and_supports_dismissal_and_keyboard_naviga
     sibling = popup.get_by_role("link", name="hello there claude: idle, 2h")
     expect(sibling).to_be_visible()
     expect(popup.get_by_text("No session id", exact=True)).to_have_count(0)
-    expect(popup.get_by_role("button", name="More sessions", exact=True)).to_be_visible()
+    expect(popup.get_by_role("button", name="Recent sessions", exact=True)).to_be_visible()
     assert_own_context(popup, absent=("Repository", "Global", "Session"))
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.keyboard.press("Escape")

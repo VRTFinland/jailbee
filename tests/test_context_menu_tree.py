@@ -74,6 +74,9 @@ def test_historical_reader_keeps_session_actions_without_container() -> None:
         "session", include_ancestors=False, group=group, frontend="web", container=None
     )
     assert {node.view for node in tree} >= {"jump", "jump-end", "more-sessions"}
+    recent = next(node for node in tree if node.view == "more-sessions")
+    assert recent.label == "Recent sessions"
+    assert recent.web_only
     assert next(node for node in tree if node.view == "close-session").reason
 
 
@@ -547,7 +550,7 @@ def test_restart_has_x_only_for_live_sessions(frontend):
             "Close session…",
             "Jump to…",
             "Jump to end",
-            "More sessions",
+            "Recent sessions",
         ]
         assert next(n for n in agent.children if "Restart session" in n.label).view == (
             next(n for n in session if n.label == "Restart session").view

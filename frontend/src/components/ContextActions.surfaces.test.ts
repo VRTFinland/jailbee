@@ -64,6 +64,7 @@ it('opens a child card from a container action submenu', async () => {
     const child2 = {...parent, name: 'child2', short_name: 'child2'}
     dashboard.state.view = {...view, repos: [{prefix: 'alpha', containers: [parent]}, {prefix: 'beta', containers: [child, child2]}]}
     dashboard.state.actionMenus.box = [{label: 'Child containers (2)', items: [], child_containers: ['child', 'child2']}]
+    dashboard.state.actionMenus.child = [{label: 'Child tools', items: [{id: 'child-inspect', label: 'Inspect child', section: '', danger: false}]}]
     const router = createAppRouter(createMemoryHistory())
     await router.push('/')
     const wrapper = mount(ContainerActions, {attachTo: document.body, props: {name: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -84,10 +85,37 @@ it('opens a child card from a container action submenu', async () => {
     await user.click(restored)
     await user.click(document.querySelector('[data-container="child"] .list-row-link')!)
     await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/containers/child')
+    expect(router.currentRoute.value.path).toBe('/')
+    await user.click(getByRole(document.body, 'menuitem', {name: 'Child tools'}))
+    const run = vi.spyOn(dashboard, 'runMenuItem')
+    await user.click(getByRole(document.body, 'menuitem', {name: 'Inspect child'}))
+    expect(run).toHaveBeenCalledWith('child-inspect')
 })
 
-it('keeps the child mounts editor open after its submenu closes', async () => {
+it.each(['parent', 'child'] as const)('dispatches the %s row while the child flyout is open', async target => {
+    vi.stubGlobal('matchMedia', (media: string) => ({media, matches: media.includes('pointer: fine'), addEventListener() {}, removeEventListener() {}}))
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const parent = view.repos[0]!.containers[0]!
+    const child = {...parent, name: 'child', short_name: 'child', cells: ['child']}
+    dashboard.state.view = {...view, repos: [{prefix: 'alpha', containers: [parent, child]}]}
+    const leaf = (name: string) => ({id: `${name}-inspect`, label: `Inspect ${name}`, section: '', danger: false})
+    dashboard.state.actionMenus.box = [{label: 'Child containers', items: [], child_containers: ['child']}, leaf('parent')]
+    dashboard.state.actionMenus.child = [{label: 'Child tools', items: [leaf('child')]}]
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    mounted.push(mount(ContainerActions, {attachTo: document.body, props: {name: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}}))
+    const user = userEvent.setup()
+    await user.click(getByRole(document.body, 'button', {name: 'Actions for box'}))
+    await user.click(getByRole(document.body, 'menuitem', {name: 'Child containers'}))
+    await user.click(getByRole(document.body, 'button', {name: 'child'}))
+    await user.click(getByRole(document.body, 'menuitem', {name: 'Child tools'}))
+    expect(getByRole(document.body, 'menuitem', {name: 'Inspect child'})).toBeTruthy()
+    const run = vi.spyOn(dashboard, 'runMenuItem')
+    await user.click(getByRole(document.body, 'menuitem', {name: `Inspect ${target}`}))
+    expect(run).toHaveBeenCalledExactlyOnceWith(`${target}-inspect`)
+})
+
+it.each(['mounts', 'egress'] as const)('keeps the child %s dialog open after the header closes its menu', async part => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
     const parent = view.repos[0]!.containers[0]!
@@ -95,11 +123,11 @@ it('keeps the child mounts editor open after its submenu closes', async () => {
         cpu: {percent: null, limit_cores: null, load_level: 'ok' as const},
         memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const},
         git: {ahead: null, behind: null}, sessions: [],
-        exceptions: {loose: false, loose_seconds_left: null, egress: [], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour' as const, seconds_left: 100}]},
+        exceptions: {loose: false, loose_seconds_left: null, egress: ['docs.example.test'], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour' as const, seconds_left: 100}]},
     }}
     dashboard.state.view = {...view, repos: [{prefix: 'alpha', containers: [parent, child]}]}
     dashboard.state.actionMenus.box = [{label: 'Child containers (1)', items: [], child_containers: ['child']}]
-    dashboard.state.actionMenus.child = [{id: 'mounts', label: 'Mounts', view: 'mounts', section: '', danger: false}]
+    dashboard.state.actionMenus.child = [{id: part, label: part, view: part, section: '', danger: false}]
     const router = createAppRouter(createMemoryHistory())
     await router.push('/')
     const wrapper = mount(ContainerActions, {attachTo: document.body, props: {name: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -107,10 +135,11 @@ it('keeps the child mounts editor open after its submenu closes', async () => {
     const user = userEvent.setup()
     await user.click(getByRole(document.body, 'button', {name: 'Actions for box'}))
     await user.click(getByRole(document.body, 'menuitem', {name: 'Child containers (1)'}))
-    await user.click(document.querySelector('[data-container="child"] [data-exception="mounts"]')!)
+    await user.click(getByRole(document.body, 'button', {name: 'box'}))
+    await user.click(getByRole(document.body, 'button', {name: part === 'mounts' ? 'Edit mounts' : 'Open egress settings'}))
     await flushPromises()
     expect(queryByRole(document.body, 'menu')).toBeNull()
-    expect(getByRole(document.body, 'dialog', {name: 'Mounts — child'})).toBeTruthy()
+    expect(getByRole(document.body, 'dialog', {name: part === 'mounts' ? 'Mounts — child' : 'Egress for child'})).toBeTruthy()
 })
 
 it('restarts the open session in its container and follows the replacement', async () => {

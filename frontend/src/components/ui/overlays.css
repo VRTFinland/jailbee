@@ -54,7 +54,13 @@
     box-sizing: border-box;
     width: 16rem;
 }
-.ui-submenu-flyout:has([data-container]) { width: 22rem; }
+.ui-submenu-flyout:has([data-container]), .ui-submenu-flyout:has(.ui-menu-card-header) { width: 22rem; }
+.ui-menu-card-header {
+    position: sticky;
+    top: 0;
+    z-index: var(--md-layer-sticky);
+    background: var(--md-surface-container);
+}
 .ui-submenu-path {
     overflow: hidden;
     text-overflow: ellipsis;

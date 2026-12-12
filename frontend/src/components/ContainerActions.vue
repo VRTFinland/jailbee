@@ -4,7 +4,8 @@ import {busyContainer, mergeContainerLabel, useDashboard} from "../dashboard"
 import type {ContainerRow} from '../protocol'
 import {containerName} from '../containerNames'
 import ActionMenu from "./ui/ActionMenu.vue"
-import {flatMenuItems} from "./ui/menuTree"
+import {actionMenuEntries, flatMenuItems, type MenuSubmenu} from "./ui/menuTree"
+import MenuEntries from './ui/MenuEntries.vue'
 import {containerActions, presentContextActions, useContextActions} from '../composables/contextActions'
 import ContextActionViews from './ContextActionViews.vue'
 import ContainerCard from './ui/ContainerCard.vue'
@@ -25,7 +26,17 @@ function children(names: string[] = []) {
         return row && repo ? [{row, prefix: repo.prefix}] : []
     })
 }
-function select(id: string) {
+function childEntry(row: ContainerRow): MenuSubmenu {
+    return {kind: 'submenu', label: row.short_name, items: [], containerName: row.name}
+}
+function selectChild(name: string, id: string, close: () => void) {
+    const item = flatMenuItems(containerActions(dashboard?.state.actionMenus[name] ?? [], true)).find(entry => entry.id === id)
+    if (!item || item.disabled) return
+    close()
+    actions.select(item, name)
+}
+function select(id: string, childName?: string) {
+    if (childName) { selectChild(childName, id, () => { open.value = false }); return }
     const item = flatMenuItems(items.value).find(entry => entry.id === id)
     if (item && !item.disabled) {
         actions.select(item, props.name)
@@ -40,8 +51,12 @@ function select(id: string) {
         <template #leading="{close}">
             <ContainerCard v-if="summary" :row="summary.row" :prefix="summary.prefix" compact hide-actions @navigate="close" />
         </template>
-        <template #children="{names, close}">
-            <ContainerCard v-for="child in children(names)" :key="child.row.name" :row="child.row" :prefix="child.prefix" compact @navigate="close" />
+        <template #children="{names, close, enter}">
+            <ContainerCard v-for="child in children(names)" :key="child.row.name" :row="child.row" :prefix="child.prefix" compact breadcrumb @open="event => enter(childEntry(child.row), event.currentTarget as HTMLElement)" @navigate="close" />
+        </template>
+        <template #container="{childName, close, enter}">
+            <div v-for="child in children([childName])" :key="child.row.name" class="ui-menu-card-header"><ContainerCard :row="child.row" :prefix="child.prefix" @navigate="close" /></div>
+            <MenuEntries :entries="actionMenuEntries(presentContextActions(containerActions(dashboard.state.actionMenus[childName] ?? [], true)), dashboard.state.menuSections)" :scope="{}" @select="id => selectChild(childName, id, close)" @enter="enter" />
         </template>
     </ActionMenu>
     <ContextActionViews v-if="actions === ownActions" :actions="ownActions" />

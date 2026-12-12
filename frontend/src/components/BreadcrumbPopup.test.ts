@@ -80,6 +80,13 @@ describe('breadcrumb sibling switcher', () => {
         expect(dashboard.state.actionNotice).toBe('Not allowed')
         expect(router.currentRoute.value.path).toBe('/')
     })
+    it('opens a container submenu from the non-interactive card body', async () => {
+        const {dialog, user, dashboard} = await popup('container')
+        dashboard.state.actionMenus[row.name] = own
+        const card = getByRole(dialog, 'button', {name: row.cells[0]}).closest('li')!
+        await user.click(card)
+        expect(getByRole(dialog, 'button', {name: 'Own action'})).toBeTruthy()
+    })
     it('opens a repository beside the logo popup and restores its row with Escape', async () => {
         vi.stubGlobal('matchMedia', (media: string) => ({media, matches: media.includes('pointer: fine') && media.includes('min-width'), addEventListener() {}, removeEventListener() {}}))
         const {dialog, user} = await popup('global')
@@ -248,7 +255,7 @@ describe('breadcrumb sibling switcher', () => {
         expect(getByRole(dialog, 'group', {name: repo.prefix})).toBeTruthy()
         expect(dialog.querySelector(`[role="group"][aria-label="${sibling.short_name}"]`)).toBeNull()
         await user.click(trigger)
-        expect(getByRole(dialog, 'link', {name: `Open ${sibling.short_name}`})).toBeTruthy()
+        expect(getByRole(dialog, 'link', {name: sibling.cells[0]})).toBeTruthy()
     })
     it('opens a repository submenu with its container cards and returns to the list', async () => {
         const {dialog, user} = await popup('global')
@@ -383,7 +390,7 @@ describe('breadcrumb sibling switcher', () => {
         trigger.focus()
         await user.keyboard('{ArrowRight}')
         const flyout = getByRole(dialog, 'group', {name: sibling.short_name})
-        expect(document.activeElement).toBe(getByRole(flyout, 'link', {name: `Open ${sibling.short_name}`}))
+        expect(document.activeElement).toBe(getByRole(flyout, 'link', {name: sibling.cells[0]}))
         expect(trigger.getAttribute('aria-expanded')).toBe('true')
         await user.keyboard('{Escape}')
         expect(document.activeElement).toBe(trigger)
@@ -393,7 +400,7 @@ describe('breadcrumb sibling switcher', () => {
         const sibling = repo.containers[1]!
         const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
         await user.click(getByRole(card, 'button', {name: sibling.cells[0]}))
-        expect(getByRole(dialog, 'link', {name: `Open ${sibling.short_name}`})).toBeTruthy()
+        expect(getByRole(dialog, 'link', {name: sibling.cells[0]})).toBeTruthy()
         await user.click(getByRole(dialog, 'button', {name: 'Sibling action'}))
         expect(run).toHaveBeenCalledWith('sibling-action')
     })
@@ -448,19 +455,21 @@ describe('breadcrumb sibling switcher', () => {
         expect(views.mock.calls.some(call => call[0] === kind && call[1] === sibling.name)).toBe(true)
         expect(run).not.toHaveBeenCalled()
     })
-    it('keeps a card part editor open after closing the breadcrumb', async () => {
+    it.each(['mounts', 'egress'] as const)('keeps %s open after a card part closes the breadcrumb', async kind => {
         const {wrapper, dialog, user, dashboard} = await popup('container')
         const sibling = repo.containers[1]!
         const views = vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
-        dashboard.state.actionMenus[sibling.name] = [{id: 'mounts', label: 'Mounts', view: 'mounts', section: '', danger: false}]
-        const updated: ContainerRow = {...sibling, card: {...row.card!, exceptions: {loose: false, loose_seconds_left: null, egress: [], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour', seconds_left: 100}]}}}
-        await wrapper.setProps({repo: {...repo, containers: [row, updated]}})
-        const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
-        await user.click(getByRole(card, 'button', {name: 'Edit mounts'}))
+        dashboard.state.actionsDisabled = false
+        dashboard.state.actionMenus[sibling.name] = [{id: kind, label: kind, view: kind, section: '', danger: false}]
+        const updated: ContainerRow = {...sibling, card: {...row.card!, exceptions: {loose: false, loose_seconds_left: null, egress: ['docs.example.test'], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour', seconds_left: 100}]}}}
+        const updatedRepo = {...repo, containers: [row, updated]}
+        await wrapper.setProps({repo: updatedRepo, repos: [updatedRepo]})
+        await user.click(getByRole(dialog, 'button', {name: sibling.cells[0]}))
+        await user.click(getByRole(dialog, 'button', {name: kind === 'mounts' ? 'Edit mounts' : 'Open egress settings'}))
         await flushPromises()
         expect(dialog.isConnected).toBe(false)
-        expect(getByRole(document.body, 'dialog', {name: /^Mounts/})).toBeTruthy()
-        expect(views.mock.calls.some(call => call[0] === 'mounts' && call[1] === sibling.name)).toBe(true)
+        expect(getByRole(document.body, 'dialog', {name: kind === 'mounts' ? /^Mounts/ : /^Egress/})).toBeTruthy()
+        expect(views.mock.calls.some(call => call[0] === kind && call[1] === sibling.name)).toBe(true)
     })
     const sectioned: ActionMenuEntry[] = [
         {id: 'new', label: 'New container…', hotkey: 'n', section: 'Create', danger: false},

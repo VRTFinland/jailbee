@@ -259,11 +259,17 @@ const BREADCRUMB_REPO = {prefix: "sample", containers: [BREADCRUMB_CONTAINER, CA
 const BREADCRUMB_FAMILY_REPO = {prefix: BREADCRUMB_REPO.prefix, containers: [BREADCRUMB_CONTAINER, BREADCRUMB_ORCHESTRATOR, BREADCRUMB_CHILD, BREADCRUMB_STOPPED_CHILD]}
 const BREADCRUMB_REPOS = [BREADCRUMB_REPO, {prefix: 'documentation', containers: []}]
 const BREADCRUMB_FAMILY_REPOS = [BREADCRUMB_FAMILY_REPO]
+const BREADCRUMB_SESSION_REPOS = [...BREADCRUMB_REPOS, {prefix: 'playground', containers: [{
+    ...BREADCRUMB_CHILD, name: 'playground-ui', short_name: 'ui', card: {...BREADCRUMB_CHILD.card!, sessions: [
+        {agent: 'claude', state: 'waiting', activity_age_seconds: 30, session_id: 'waiting', title: 'Review the menu navigation and focus restoration on touchscreens'},
+        {agent: 'claude', state: 'busy', activity_age_seconds: 90, session_id: 'working', title: 'Check the release notes'},
+    ]},
+}]}]
 const BREADCRUMB_MENUS = {
     global: [{id: 'settings', label: 'Settings', section: '', danger: false, context: 'global' as const, view: 'settings' as const}],
     repository: [{id: 'history', label: 'Session history', section: '', danger: false, context: 'repository' as const, view: 'session-history' as const, target: 'repo:sample'}],
     container: [{id: 'sessions', label: 'Sessions', section: '', danger: false, context: 'container' as const, view: 'sessions' as const}],
-    session: [{id: 'more', label: 'More sessions', section: '', danger: false, context: 'session' as const, view: 'more-sessions' as const}],
+    session: [{id: 'more', label: 'Recent sessions', section: '', danger: false, context: 'session' as const, view: 'more-sessions' as const}],
 }
 const TABLE_COLUMNS = [{name: 'name', header: 'NAME'}, {name: 'state', header: 'ST'}, {name: 'cpu', header: 'CPU'}, {name: 'mem_pct', header: 'MEM'}]
 const TABLE_SORTABLE = new Set(TABLE_COLUMNS.map(column => column.name))
@@ -709,7 +715,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <BreadcrumbPopup label="Container breadcrumb" level="container" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :items="BREADCRUMB_MENUS.container"><Button variant="text">Container breadcrumb</Button></BreadcrumbPopup>
                             <BreadcrumbPopup label="Orchestrator breadcrumb" level="container" :repos="BREADCRUMB_FAMILY_REPOS" :repo="BREADCRUMB_FAMILY_REPO" :row="BREADCRUMB_ORCHESTRATOR"><Button variant="text">Orchestrator breadcrumb</Button></BreadcrumbPopup>
                             <BreadcrumbPopup label="Child breadcrumb" level="container" :repos="BREADCRUMB_FAMILY_REPOS" :repo="BREADCRUMB_FAMILY_REPO" :row="BREADCRUMB_CHILD"><Button variant="text">Child breadcrumb</Button></BreadcrumbPopup>
-                            <BreadcrumbPopup label="Session breadcrumb" level="session" :repos="BREADCRUMB_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :session="{agent: 'claude', id: 'current'}" :items="BREADCRUMB_MENUS.session"><Button variant="text">Session breadcrumb</Button></BreadcrumbPopup>
+                            <BreadcrumbPopup label="Session breadcrumb" level="session" :repos="BREADCRUMB_SESSION_REPOS" :repo="BREADCRUMB_REPO" :row="BREADCRUMB_CONTAINER" :session="{agent: 'claude', id: 'current'}" :items="BREADCRUMB_MENUS.session"><Button variant="text">Session breadcrumb</Button></BreadcrumbPopup>
                         </div>
                         </GalleryDashboard>
                     </div>

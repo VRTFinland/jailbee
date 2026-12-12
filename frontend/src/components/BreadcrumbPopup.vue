@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import {computed, inject, provide, watch} from "vue"
 import {SESSION_MENU_IO, useAgentSessionStart} from "../composables/useAgentSessionStart"
-import {useRoute} from "vue-router"
+import {useRoute, useRouter} from "vue-router"
 import type {ActionMenuEntry, ContainerRow, MenuSection, RepoRow} from "../protocol"
 import Dialog from "./ui/Dialog.vue"
 import MenuRow from "./ui/MenuRow.vue"
-import Icon from "./ui/Icon.vue"
+import MenuSubmenuRow from "./ui/MenuSubmenuRow.vue"
 import SubmenuLevels from "./ui/SubmenuLevels.vue"
 import SubmenuBack from "./ui/SubmenuBack.vue"
 import {useSubmenus} from "./ui/useSubmenus"
@@ -14,6 +14,9 @@ import MenuRowList from "./MenuRowList.vue"
 import SessionPill from "./ui/SessionPill.vue"
 import SessionPillPlaceholder from "./ui/SessionPillPlaceholder.vue"
 import SessionTitle from "./ui/SessionTitle.vue"
+import RecentSessionRows from './RecentSessionRows.vue'
+import {liveSessions, recentSessions, type LiveSession} from '../recentSessions'
+import {containerName} from '../containerNames'
 import ContextActionViews from "./ContextActionViews.vue"
 import {sortSessions} from "./ui/status"
 import {actionMenuEntries, flatMenuItems, menuRows, type MenuSubmenu} from "./ui/menuTree"
@@ -33,6 +36,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{'session-action': [id: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const route = useRoute()
+const router = useRouter()
 const actions = useContextActions()
 const dashboard = useDashboard()
 const newSession = computed(() => props.row?.new_session ?? null)
@@ -43,9 +47,9 @@ function openSession(agent: string | null = null) {
     open.value = false
     void startSession({agent})
 }
-type PathEntry = MenuSubmenu & {repoPrefix?: string; containerName?: string}
-const navigation = useSubmenus<PathEntry>(open)
-const {path, rows, enter, back} = navigation
+type PathEntry = MenuSubmenu & {repoPrefix?: string; recentSessions?: boolean}
+const navigation = useSubmenus<PathEntry>(open, {shortcut: hiddenAction})
+const {path, enter, back, onKey, onEscape} = navigation
 function repository(entry?: PathEntry) { return props.repos.find(repo => repo.prefix === entry?.repoPrefix) }
 function newContainer(repo: RepoRow) {
     return flatMenuItems(dashboard?.state.repositoryMenus[repo.prefix] ?? []).find(isNewContainerAction)
@@ -66,6 +70,17 @@ const parent = computed(() => siblings.value.find(row => row.name === props.row?
 const children = computed(() => props.row?.orchestrator ? siblings.value.filter(row => row.child?.orchestrator === props.row?.name) : [])
 const otherContainers = computed(() => siblings.value.filter(row => row !== parent.value && !children.value.includes(row)))
 const sessions = computed(() => sortSessions(props.row?.card?.sessions ?? []).filter(s => s.session_id))
+const recent = computed(() => recentSessions(liveSessions(props), props.repo && props.session
+    ? {prefix: props.repo.prefix, agent: props.session.agent, id: props.session.id} : null))
+const recentItem = computed(() => props.level === 'session' ? flatMenuItems(props.items).find(item => item.view === 'more-sessions' && !item.disabled) : undefined)
+const sessionItemAttrs = computed((): Record<string, Record<string, string>> => recentItem.value ? {
+    [recentItem.value.id]: {'data-submenu': 'recent-sessions', 'aria-expanded': String(!!path.value[0]?.value.recentSessions)},
+} : {})
+function openRecent(session: LiveSession) {
+    open.value = false
+    void router.push({name: 'session', params: {prefix: session.prefix, agent: session.agent, sessionId: session.id}})
+}
+const displayContainer = (name: string) => containerName(props, name, true)
 const entries = computed(() => actionMenuEntries(presentContextActions(props.items), props.sections))
 const listsRepos = computed(() => props.level === 'repository' || (props.level === 'global' && (props.listRepositories ?? route?.name === 'front')))
 // The repository menu keeps its action tree, section headings included, behind one submenu row.
@@ -75,27 +90,16 @@ watch(() => route?.fullPath, () => { open.value = false })
 watch(() => repository(path.value.at(-1)?.value), repo => {
     if (!repo && path.value.at(-1)?.value.repoPrefix) void back()
 })
-function navigate(event: KeyboardEvent) {
-    if (event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable="true"]')) return
-    if (navigation.onKey(event)) return
-    const hotkey = rows(event, '[data-hotkey]:not(:disabled):not([aria-disabled="true"])').find(row => row.dataset.hotkey === event.key)
-    if (hotkey) { event.preventDefault(); event.stopPropagation(); hotkey.click(); return }
-    // Actions behind the card's ⋮ menu or the Actions submenu keep their hotkeys at the root.
+function hiddenAction(event: KeyboardEvent) {
+    // Actions behind the card's menu or the Actions submenu keep their hotkeys at the root.
     const hidden = !path.value.length && (props.level === 'container' || props.level === 'repository')
         ? flatMenuItems(props.items).find(item => item.hotkey === event.key && !item.disabled) : undefined
-    if (hidden) { event.preventDefault(); event.stopPropagation(); select(hidden.id); return }
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return
-    const links = rows(event, 'a[href], button:not(:disabled)')
-    if (!links.length) return
-    const index = links.indexOf(document.activeElement as HTMLElement)
-    const next = event.key === "Home" ? 0 : event.key === "End" ? links.length - 1
-        : (index + (event.key === "ArrowDown" ? 1 : -1) + links.length) % links.length
-    event.preventDefault()
-    event.stopPropagation()
-    links[next]?.focus()
+    if (!hidden) return false
+    select(hidden.id)
+    return true
 }
-function enterRepo(repo: RepoRow, event: MouseEvent) {
-    void enter({kind: 'submenu', label: repo.prefix, items: [], repoPrefix: repo.prefix}, repo.prefix, event.currentTarget as HTMLElement)
+function enterRepo(repo: RepoRow, origin: HTMLElement) {
+    void enter({kind: 'submenu', label: repo.prefix, items: [], repoPrefix: repo.prefix}, repo.prefix, origin)
 }
 function enterContainer(row: ContainerRow, event: MouseEvent) {
     void enter({kind: 'submenu', label: row.short_name, items: [], containerName: row.name}, row.short_name, event.currentTarget as HTMLElement)
@@ -106,11 +110,15 @@ function selectContainer(entry: PathEntry, id: string) {
     open.value = false
     actions.select(item, entry.containerName)
 }
-function select(id: string) {
-    const container = [...path.value].reverse().find(level => level.value.containerName)?.value
+function select(id: string, depth = 0, origin?: HTMLElement) {
+    const container = path.value.slice(0, depth).reverse().find(level => level.value.containerName)?.value
     if (container) { selectContainer(container, id); return }
     const item = flatMenuItems(props.items).find(entry => entry.id === id)
     if (!item || item.disabled) return
+    if (item === recentItem.value) {
+        void enter({kind: 'submenu', label: item.label, items: [], recentSessions: true}, item.label, origin)
+        return
+    }
     open.value = false
     if (props.level === 'session') emit('session-action', id)
     else actions.select(item, props.row?.name)
@@ -118,8 +126,7 @@ function select(id: string) {
 </script>
 
 <template>
-    <Dialog v-model:open="open" :title="label" placement="popover" hide-header class="ui-submenus" @keydown.capture="navigate"
-        @escape-key-down="(event: KeyboardEvent) => { if (path.length) navigation.onKey(event) }">
+    <Dialog v-model:open="open" :title="label" placement="popover" hide-header class="ui-submenus" @keydown.capture="onKey" @escape-key-down="onEscape">
         <template #trigger><slot /></template>
         <template #default="{close}">
             <SubmenuLevels :label="label" :navigation="navigation" v-slot="{entry, level: depth, title, replace}">
@@ -141,21 +148,23 @@ function select(id: string) {
                     </template>
                 </template>
                 <template v-else-if="entry?.containerName">
-                    <MenuRow :to="{name: 'container', params: {name: entry.containerName}}" icon="deployed-code" @click="close"><strong>Open {{ entry.label }}</strong></MenuRow>
+                    <template v-for="cardRepo in repos.filter(repo => repo.containers.some(container => container.name === entry.containerName))" :key="cardRepo.prefix">
+                        <div v-for="card in cardRepo.containers.filter(container => container.name === entry.containerName)" :key="card.name" class="ui-menu-card-header"><ContainerCard :row="card" :prefix="cardRepo.prefix" @navigate="close" /></div>
+                    </template>
                     <MenuRowList :rows="menuRows(actionMenuEntries(presentContextActions(containerActions(dashboard?.state.actionMenus[entry.containerName] ?? [], true)), dashboard?.state.menuSections ?? []))" :expanded="path[depth]?.label" @select="id => selectContainer(entry, id)" @open="(child, origin) => enter({...child, containerName: undefined}, child.label, origin)" />
                 </template>
-                <MenuRowList v-else-if="entry" :rows="menuRows(entry.items)" :expanded="path[depth]?.label" @select="select" @open="(entry, origin) => enter(entry, entry.label, origin)" />
+                <RecentSessionRows v-else-if="entry?.recentSessions" :sessions="recent" :container-label="displayContainer" @select="openRecent" />
+                <MenuRowList v-else-if="entry" :rows="menuRows(entry.items)" :expanded="path[depth]?.label" @select="id => select(id, depth)" @open="(entry, origin) => enter(entry, entry.label, origin)" />
                 <template v-else>
                     <MenuRow v-if="level === 'global'" :to="{name: 'front'}" icon="home" :current="route.name === 'front'" @click="close">Dashboard</MenuRow>
                     <MenuRow v-if="level === 'repository' && repo" :to="{name: 'repo', params: {prefix: repo.prefix}}" @click="close">Open repository view</MenuRow>
                     <MenuRow v-if="level === 'container' && row" :to="{name: 'container', params: {name: row.name}}" @click="close">Open container view</MenuRow>
                     <ContainerCard v-if="level === 'container' && row" :row="row" :prefix="repo?.prefix" compact breadcrumb :expanded="path[depth]?.value.containerName === row.name" :current="true" @open="event => enterContainer(row!, event)" @navigate="close" />
-                    <MenuRowList v-if="level !== 'container'" :rows="rootRows" :leading-divider="level === 'global'" :expanded="path[0]?.label" @select="select" @open="(entry, origin) => enter(entry, entry.label, origin)" />
+                    <MenuRowList v-if="level !== 'container'" :rows="rootRows" :leading-divider="level === 'global'" :expanded="path[0]?.label" :item-attrs="sessionItemAttrs" @select="(id, origin) => select(id, 0, origin)" @open="(entry, origin) => enter(entry, entry.label, origin)" />
                     <template v-if="listsRepos">
                         <MenuRow heading section-start>Repositories</MenuRow>
-                        <MenuRow v-for="sibling in repos" :key="sibling.prefix"
-                            :data-submenu="sibling.prefix" action icon="folder"
-                            :current="repo?.prefix === sibling.prefix" :aria-expanded="path[0]?.value.repoPrefix === sibling.prefix" @click="enterRepo(sibling, $event)"><span class="ui-menu-label">{{ sibling.prefix }}</span><span class="ui-menu-key" /><span class="ui-menu-chevron"><Icon name="forward" size="small" /></span></MenuRow>
+                        <MenuSubmenuRow v-for="sibling in repos" :key="sibling.prefix" :label="sibling.prefix" icon="folder"
+                            :current="repo?.prefix === sibling.prefix" :expanded="path[0]?.value.repoPrefix === sibling.prefix" @open="origin => enterRepo(sibling, origin)" />
                         <MenuRow v-if="!repos.length">No repositories</MenuRow>
                     </template>
                     <template v-else-if="level === 'container'">
