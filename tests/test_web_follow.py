@@ -1015,8 +1015,9 @@ def test_a_batch_of_only_hidden_records_still_advances_the_offset(
 
 
 @pytest.mark.parametrize("resumed", [False, True])
+@pytest.mark.parametrize("recorded", [False, True])
 def test_follow_fresh_connection_clears_attributed_exited_session(
-    started, subagent_turn, watches, resumed
+    started, subagent_turn, watches, resumed, recorded
 ):
     from jailbee.agent_status import AgentSummary
     from jailbee.state_service.session_log import SessionRecorder
@@ -1077,7 +1078,8 @@ def test_follow_fresh_connection_clears_attributed_exited_session(
             AgentSummary("claude", "busy", None, None, 1, session_ids=(FIXTURE_SESSION,)),
         ),
     )
-    SessionRecorder(client.app.state.web.deps.engine).record([repo_group("alpha", observed)])
+    if recorded:
+        SessionRecorder(client.app.state.web.deps.engine).record([repo_group("alpha", observed)])
     factory = client.app.state.web.deps.snapshot_source
     group = repo_group("alpha", container("alpha-one"))
     group.agent_state_complete = True
@@ -1087,7 +1089,17 @@ def test_follow_fresh_connection_clears_attributed_exited_session(
         while ws.receive_json()["type"] != "front_page":
             pass
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
-        assert [row["status"] for row in ws.receive_json()["subagents"]] == ["finished"]
+        assert [row["status"] for row in ws.receive_json()["subagents"]] == [
+            "running", "running", "finished"
+        ]
+        factory.only.push(snapshot_of(group, seq=2))
+        for _ in range(5):
+            message = ws.receive_json()
+            if message.get("type") == "append" and message.get("subagents") is not None:
+                assert [row["status"] for row in message["subagents"]] == ["finished"]
+                break
+        else:
+            pytest.fail("second absence did not clear the running rows")
         append(
             subagent_turn,
             (
@@ -1095,8 +1107,13 @@ def test_follow_fresh_connection_clears_attributed_exited_session(
             ).read_text(),
         )
         watches.open[0].fire()
-        message = ws.receive_json()
-        assert [row["status"] for row in message["subagents"]] == ["finished", "finished"]
+        for _ in range(5):
+            message = ws.receive_json()
+            if message.get("subagents") is not None:
+                assert [row["status"] for row in message["subagents"]] == ["finished", "finished"]
+                break
+        else:
+            pytest.fail("completed background agent was not sent")
 
 
 @pytest.mark.parametrize("case", ["unrecorded", "stale", "stopped", "wrong_owner"])
@@ -1198,10 +1215,13 @@ def test_follow_clears_rows_when_observed_live_session_disappears(started, subag
         gone = repo_group("alpha", container("alpha-one"))
         gone.agent_state_complete = True
         gone.agent_homes = (("alpha-one", "claude", Path("/sessions")),)
-        factory.only.push(snapshot_of(gone))
+        factory.only.push(snapshot_of(gone, seq=5))
+        while ws.receive_json()["type"] != "front_page":
+            pass
+        factory.only.push(snapshot_of(gone, seq=6))
         for _ in range(5):
             message = ws.receive_json()
-            if message.get("type") == "append":
+            if message.get("type") == "append" and message.get("subagents") is not None:
                 assert [row["status"] for row in message["subagents"]] == ["finished"]
                 break
         else:

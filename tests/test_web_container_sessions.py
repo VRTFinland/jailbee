@@ -183,24 +183,22 @@ def test_session_liveness_requires_complete_unambiguous_owned_snapshot():
     group.agent_state_complete = True
     group.agent_homes = (("alpha-one", "claude", Path("/sessions")),)
     snapshot = snapshot_of(group)
-    assert session_liveness(snapshot, "alpha", "claude", "sid", "alpha-one") == "exited"
-    assert session_liveness(snapshot, "alpha", "claude", "sid", "alpha-two") is None
-    assert session_liveness(snapshot, "alpha", "claude", "sid", None) is None
+    assert session_liveness(snapshot, "alpha", "claude", "sid") == "exited"
     owner.state = "Stopped"
-    assert session_liveness(snapshot, "alpha", "claude", "sid", "alpha-one") is None
+    assert session_liveness(snapshot, "alpha", "claude", "sid") == "exited"
     owner.state = "Running"
     group.agent_state_complete = False
-    assert session_liveness(snapshot, "alpha", "claude", "sid", "alpha-one") is None
+    assert session_liveness(snapshot, "alpha", "claude", "sid") is None
     group.agent_state_complete = True
     mark = SessionMark("busy", session_id="sid")
     summary = AgentSummary("claude", "busy", None, None, 1, sessions=(mark,))
     owner.agent_status = (summary,)
-    assert session_liveness(snapshot, "alpha", "claude", "sid", "alpha-one") == "busy"
+    assert session_liveness(snapshot, "alpha", "claude", "sid") == "busy"
     group.containers[1].agent_status = (summary,)
-    assert session_liveness(snapshot, "alpha", "claude", "sid", "alpha-one") is None
+    assert session_liveness(snapshot, "alpha", "claude", "sid") is None
     owner.agent_status = (AgentSummary("claude", "busy", None, None, 1, session_ids=("sid",)),)
     group.containers[1].agent_status = ()
-    assert session_liveness(snapshot, "alpha", "claude", "sid", "alpha-one") is None
+    assert session_liveness(snapshot, "alpha", "claude", "sid") is None
 
 
 def test_a_containers_history_is_its_recorded_sessions_that_are_not_live(

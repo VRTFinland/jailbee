@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, NamedTuple, Protocol
 from starlette.concurrency import run_in_threadpool
 
 from jailbee.agent_status import context_level
-from jailbee.state_service.session_log import attribution
 from jailbee.web import chat
 from jailbee.web.container_sessions import live_session_state, session_liveness
 from jailbee.web.protocol import (
@@ -134,6 +133,7 @@ class ConnectionFollows:
         self._states: dict[FollowKey, str | None] = {}
         self._contexts: dict[FollowKey, CardContext | None] = {}
         self._exited: set[FollowKey] = set()
+        self._absence: dict[FollowKey, int] = {}
 
     async def handle(self, message: Subscribe | Unsubscribe) -> None:
         if isinstance(message, Unsubscribe):
@@ -276,24 +276,20 @@ class ConnectionFollows:
             return
         snapshot = self._ctx.hub.latest()
         if self._ctx.hub.status() is not None:
+            self._absence.pop(key, None)
             return
 
-        def resolve() -> str | None:
-            groups = (
-                [] if snapshot is None else [g for g in snapshot.groups if g.prefix == key.prefix]
-            )
-            owners = attribution(
-                self._ctx.deps.engine,
-                [(c.name, c.uuid) for group in groups for c in group.containers],
-            )
-            owner = owners.get((key.agent, key.session_id))
-            return session_liveness(snapshot, key.prefix, key.agent, key.session_id, owner)
-
-        state = await run_in_threadpool(resolve)
-        if state == "exited":
-            self._exited.add(key)
-        elif state is not None:
-            self._exited.discard(key)
+        state = session_liveness(snapshot, key.prefix, key.agent, key.session_id)
+        if state == "exited" and snapshot is not None:
+            previous = self._absence.get(key)
+            if previous is not None and snapshot.seq > previous:
+                self._exited.add(key)
+            if previous is None or snapshot.seq > previous:
+                self._absence[key] = snapshot.seq
+        else:
+            self._absence.pop(key, None)
+            if state is not None:
+                self._exited.discard(key)
 
     def _context(self, key: FollowKey) -> CardContext | None:
         snapshot = self._ctx.hub.latest()
@@ -378,6 +374,7 @@ class ConnectionFollows:
         self._states.pop(key, None)
         self._contexts.pop(key, None)
         self._exited.discard(key)
+        self._absence.pop(key, None)
         task = self._chat_tasks.pop(key, None)
         if task is not None:
             task.cancel()

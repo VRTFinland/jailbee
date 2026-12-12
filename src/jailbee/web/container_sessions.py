@@ -156,7 +156,7 @@ def live_session_state(
 
 
 def session_liveness(
-    snapshot: Snapshot | None, prefix: str, agent: str, session_id: str, owner: str | None
+    snapshot: Snapshot | None, prefix: str, agent: str, session_id: str
 ) -> str | None:
     """Return a live state, confirmed exit, or None when evidence is incomplete."""
     if snapshot is None:
@@ -175,20 +175,13 @@ def session_liveness(
     ]
     if len(marks) == 1:
         return marks[0].state
-    if marks or not group.agent_state_complete or owner is None:
+    if marks or not group.agent_state_complete or not group.containers:
         return None
     if any(
         session_id in summary.session_ids
         for container in group.containers
         for summary in container.agent_status
         if summary.agent == agent
-    ):
-        return None
-    owners = [container for container in group.containers if container.name == owner]
-    if (
-        len(owners) != 1
-        or owners[0].state != "Running"
-        or not any(name == owner and kind == agent for name, kind, _ in group.agent_homes)
     ):
         return None
     return "exited"
