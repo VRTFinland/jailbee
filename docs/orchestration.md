@@ -809,17 +809,24 @@ completion and idle again. It checks the effective `restart` grant before each
 turn. A fallback to `fresh` for an unsupported agent retries while busy only
 until the configured bound. If a `fresh` restart or a not yet submitted
 compact command times out waiting for idle (a child's background command still
-running, for example), `checkpoint-failed` carries the last reason, and the broker tells the child, with the bare reason, that its checkpoint was not
-applied so it continues in the same session. After the first timed-out `fresh`
-restart of a request, while context stays high, that note also reopens the reply window: the child may
-send one new checkpoint once its background work is done (the note names the
-time it is accepted until), the broker sends no new high-context request, and
+running, for example), `checkpoint-failed` carries the last reason, and the broker
+tells the sender that its checkpoint was not applied so it continues in the same
+session. For either action, including the
+orchestrator's own checkpoint, the first idle timeout reopens the reply window
+once while context stays high. The note names the deadline for sending one new
+checkpoint after background work ends; no new high-context request is sent, and
 the orchestrator gets a new `checkpoint-requested`. If that window expires, or
-the second restart also times out, the cycle stays disarmed until context drops
-and rises again. If context already dropped (an automatic compaction, for
-example), the note is final and the drop re-arms the cycle as usual, so each high crossing wakes the child at most three times
-(request, reopened window, final note). A solicited checkpoint received after expiry emits
-`checkpoint-late` and triggers no automatic action. The follower reports
+the retry also times out, the cycle stays disarmed until context drops
+and rises again. There is no second reopening. If context already dropped (an
+automatic compaction, for example), the note is final and the drop re-arms the
+cycle as usual, so each high crossing wakes the child at most three times
+(request, reopened window, final note). `accepted` means accepted for the
+requested follow-up, not already applied. If a checkpoint cannot be used (for
+example, no window is open, the retry was used, context dropped, or no cycle
+exists), the sender sees `refused` with `checkpoint not used: <reason>`, even
+without `--wait`. The orchestrator receives `checkpoint-not-used`; an expired
+solicited reply instead emits `checkpoint-late`. Child checkpoint text is still
+relayed normally even when no automatic action follows. The follower reports
 timeouts, fallback and compaction that leaves context high; in the latter case
 the agent continues once but the broker does not retry until it measures a drop.
 Action changes cancel pending work with an event. When a container has multiple

@@ -1516,8 +1516,13 @@ import, stop and destroy children, within the grant and the repo's caps.
   as a per-child override; restart without it keeps the existing override.
   Alerts name the effective action after grant and capability limits. Unsupported
   compact falls back to fresh and retries while busy only until the configured
-  bound. A late reply emits `checkpoint-late` without automatic action. An
-  orchestrator uses the same command without `--to` for its own checkpoint; its
+  bound. A fresh or compact idle timeout can reopen the reply window once while
+  context stays high, with a stated deadline. An unusable checkpoint is `refused`
+  with `checkpoint not used: <reason>`, even without `--wait`; the follower gets
+  `checkpoint-not-used`, or `checkpoint-late` for an expired solicited reply.
+  Child text is still relayed. `accepted` means accepted for the requested
+  follow-up, not already applied. An orchestrator uses the same command without
+  `--to` for its own checkpoint; its
   separate `self_action` defaults to `compact`. Unsupported self-session restart
   degrades to `none` with an explicit reason; ambiguous sessions stay untouched.
   Action changes cancel pending work with an event, and oversized continuations

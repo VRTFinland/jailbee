@@ -24,9 +24,13 @@ before editing `## Unreleased`.
   continuations fail explicitly. A replacement session can alert after its
   context drops and rises again. A checkpoint action that times out waiting for
   an idle agent reports why and tells the child to continue in its session; a
-  timed-out fresh restart accepts one more checkpoint without a new request, and
-  a second timeout waits for the context level to drop
-  ([#257](https://github.com/VRTFinland/jailbee/issues/257)). Orchestration
+  timed-out fresh restart or compact idle wait accepts one more checkpoint before
+  a stated deadline without a new request while context stays high; a second
+  timeout does not reopen the window. Unusable checkpoints are refused with a
+  reason and emit an event; acceptance means accepted for the requested follow-up,
+  not already applied. A new cycle waits for the context level to drop
+  ([#257](https://github.com/VRTFinland/jailbee/issues/257),
+  [#261](https://github.com/VRTFinland/jailbee/issues/261)). Orchestration
   skills describe checkpointing and how to keep child sessions lean.
 - Web command progress ([#251](https://github.com/VRTFinland/jailbee/issues/251)):
   slow commands open one dialog with the equivalent `jb` command and live output.

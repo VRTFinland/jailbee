@@ -410,7 +410,12 @@ with text to resume from and ends its turn. Read it like any other child
 message; it is not `done` and never triggers destroy-on-done. `checkpoint-overdue`
 means the child did not respond within `orchestration.checkpoint.timeout`
 (default `30m`); no action is forced. A solicited reply received after expiry
-emits `checkpoint-late` and does not trigger an automatic action.
+emits `checkpoint-late` and does not trigger an automatic action. `accepted`
+means accepted for the requested follow-up, not already applied. If a checkpoint
+cannot be used (no open window, retry already used, context dropped, or no
+cycle), the sender sees `refused` with `checkpoint not used: <reason>`, even
+without `--wait`, and you receive `checkpoint-not-used` (or `checkpoint-late`
+for an expired solicited reply). Child checkpoint text is still relayed normally.
 
 `orchestration.checkpoint.action: fresh` (the default) restarts the child's
 agent without resuming, using its checkpoint text. `checkpoint-applied` reports
@@ -421,9 +426,11 @@ agent is never interrupted. Unsupported compact falls back to fresh, retrying
 while busy only until the configured bound. `checkpoint-failed` reports a
 timed-out compact or fresh restart with the last reason the agent was not
 idle; the broker then tells the child that no action is coming so it continues
-in its session. After the first timed-out fresh restart of a request, the note reopens the
-reply window once, only while context stays high, and you get a new `checkpoint-requested`; a second timeout or
-an expired window leaves the cycle disarmed until context drops. `checkpoint-fallback` reports the effective action. An
+in its session. After the first idle timeout for either action, the note reopens
+the reply window once while context stays high and names its deadline; you get a
+new `checkpoint-requested`, but the sender gets no new request. An expired window
+or a second timeout leaves the cycle disarmed until context drops; there is no
+second reopening. `checkpoint-fallback` reports the effective action. An
 unsupported self-session restart degrades to `none` with an explicit reason.
 A policy change cancels pending work and emits a cancellation event. Ambiguous
 sessions are left untouched. With multiple live agent sessions in a container,
@@ -459,9 +466,11 @@ text, without resuming. An unsupported self-session restart degrades to `none`
 with an explicit reason. Ambiguous sessions are left untouched. `none` alerts
 without acting; `off` disables your own alert. The live `restart` grant, idle
 checks, and checkpoint timeout still apply. If your own checkpoint action times
-out, the broker sends you a note that the checkpoint was not applied; continue
-in this session, and send one new checkpoint before the time the note names, if
-it names one, once your background work is done.
+out waiting for idle, the same one-time retry-window rules apply to both actions:
+continue in this session and, if the note names a deadline, send one new
+checkpoint before it once your background work is done. Acceptance means
+accepted for the requested follow-up, not already applied; an unusable
+checkpoint is refused with `checkpoint not used: <reason>`.
 
 ## Refreshing a child's services
 
