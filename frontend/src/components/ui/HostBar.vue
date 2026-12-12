@@ -166,7 +166,7 @@ onBeforeUnmount(() => {
             <div :data-key="key(seg)"
                 class="host-segment" :data-kind="seg.kind" :data-level="seg.level" :tabindex="key(seg) === tabStop ? 0 : -1"
                 :aria-label="tip(seg)" :role="isRanked(seg) ? 'button' : undefined"
-                :aria-expanded="isRanked(seg) ? key(seg) === openKey : undefined" :aria-controls="isRanked(seg) && key(seg) === openKey ? popoverId : undefined"
+                :aria-expanded="isRanked(seg) ? hasRankedPopover && key(seg) === openKey : undefined" :aria-controls="isRanked(seg) && hasRankedPopover && key(seg) === openKey ? popoverId : undefined"
                 @pointerdown="onPointerdown" @mouseenter="onMouseenter(seg)" @mouseleave="onMouseleave(seg)"
                 @focus="onFocus(seg)" @blur="onBlur(seg, $event)" @click="onClick(seg)" @keydown="onKeydown($event, index)"
             >

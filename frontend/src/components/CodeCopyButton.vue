@@ -11,6 +11,7 @@ async function copy() {
         if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable")
         await navigator.clipboard.writeText(text)
     } catch {
+        const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
         const field = document.createElement("textarea")
         field.value = text
         field.style.position = "fixed"
@@ -20,6 +21,7 @@ async function copy() {
         let success = false
         try { success = document.execCommand("copy") } catch { /* Clipboard is unavailable. */ }
         field.remove()
+        focused?.focus()
         if (!success) return
     }
     copied.value = true

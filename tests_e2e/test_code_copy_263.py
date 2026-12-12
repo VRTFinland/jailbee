@@ -17,6 +17,7 @@ def test_copy_code_clipboard(page: Page, make_server: Callable[..., E2EServer], 
     button = page.get_by_role("button", name="Copy code")
     button.focus()
     expect(button).to_be_visible()
+    expect(button.locator('xpath=..')).to_have_css('opacity', '1')
     button.click()
     expect(page.get_by_role("status").filter(has_text="Copied")).to_be_visible()
     assert page.evaluate("navigator.clipboard.readText()") == "printf 'hello'\n"

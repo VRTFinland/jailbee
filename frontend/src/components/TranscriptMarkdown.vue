@@ -18,6 +18,8 @@ watch(() => [props.html, props.container, props.text], async () => {
     clear()
     await nextTick()
     if (current !== generation || !root.value) return
+    // Rebuild the server-rendered source before applying DOM enhancements again.
+    root.value.innerHTML = props.html
     mounted.push(...enhanceCodeBlocks(root.value))
     const questions = props.text ? parseQuestionSet(props.text) : null
     if (questions) questions.questions.forEach((_, index) => questionBlocks(root.value!, questions, index))
