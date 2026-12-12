@@ -911,7 +911,7 @@ let olderRequest: Promise<void> | null = null
 /** The first entry at or below the header: what stays put while a page is prepended. */
 function firstVisibleEntry(): Element | null {
     for (const el of Array.from(transcriptEl.value?.children ?? [])) {
-        if (el.getBoundingClientRect().bottom > readableTop.value) return el
+        if (el.id.startsWith("entry-") && el.getBoundingClientRect().bottom > readableTop.value) return el
     }
     return null
 }
