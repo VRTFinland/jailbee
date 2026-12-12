@@ -25,9 +25,9 @@ interface Answers extends MountedApp {
     append(entries: RenderedEntry[]): Promise<void>
 }
 
-async function openAnswers(scenario: Scenario, storage: Record<string, string> = {}, result: {code: string; message: string} | Promise<{code: string; message: string}> = {code: "delivered", message: "Delivered"}): Promise<Answers> {
+async function openAnswers(scenario: Scenario, storage: Record<string, string> = {}, result: {code: string; message: string} | Promise<{code: string; message: string}> = {code: "delivered", message: "Delivered"}, entries?: RenderedEntry[]): Promise<Answers> {
     // The server reports a live session the composer can deliver to.
-    const view = {...samples.answers[scenario], chat: CHAT_AVAILABLE} as TranscriptView
+    const view = {...samples.answers[scenario], ...(entries ? {entries} : {}), chat: CHAT_AVAILABLE} as TranscriptView
     const path = `/repos/work/sessions/claude/${view.session_id}`
     const posts: string[] = []
     const fetch = fetchRouter({
@@ -62,6 +62,61 @@ async function selectQuestion(panel: HTMLElement, number: number) {
 }
 
 describe("answer sets from real assistant records", () => {
+    it("keeps appearance order except for follow-ups of pending parents", async () => {
+        const sample = samples.answers.one_question.entries.find(entry => entry.kind === 'assistant')!
+        const entry = (id: string, text: string) => ({...sample, id: `${id}:0`, message_id: id, text, html: `<p>${text}</p>`}) as RenderedEntry
+        const question = (number: string) => `❓ **Q${number}** - **Question ${number}**: Choose.\na) Yes\nb) No`
+        const entries = [entry('first', question('3')), entry('second', question('2.1')), entry('fourth', question('4')), entry('third', question('2'))]
+        const {panel, posts, append} = await openAnswers('one_question', {}, undefined, entries.slice(0, 1))
+        await append([entries[1]!])
+        await append([entries[2]!])
+        await append([entries[3]!])
+        const order = () => [...getByRole(panel(), 'group', {name: 'Questions'}).querySelectorAll('button')].map(button => button.getAttribute('aria-label'))
+        expect(order()).toEqual(['Q3 unanswered', 'Q2.1 unanswered', 'Q4 unanswered', 'Q2 unanswered'])
+        await user().click(getByRole(panel(), 'button', {name: 'Q3 unanswered'}))
+        expect(shownQuestion(panel())).toContain('earlier message 1')
+        await user().click(getByRole(panel(), 'button', {name: 'Q2 unanswered'}))
+        await user().click(getByRole(panel(), 'radio', {name: 'a) Yes'}))
+        await user().click(getByRole(panel(), 'button', {name: 'Write message'}))
+        await user().type(getByRole(document.body, 'textbox', {name: 'Message agent'}), 'Answer parent')
+        await user().click(getByRole(document.body, 'button', {name: 'Send message'}))
+        await flushPromises()
+        expect(posts).toEqual(['Q2: a\n\nAnswer parent'])
+        await user().click(getByRole(document.body, 'button', {name: 'Back to questions (3)'}))
+        expect(order()).toEqual(['Q3 unanswered', 'Q2.1 unanswered', 'Q4 unanswered'])
+        await user().click(getByRole(panel(), 'button', {name: 'Q2.1 unanswered'}))
+        expect(shownQuestion(panel())).toContain('earlier message 2')
+    })
+
+    it('assigns each follow-up to one matching parent when numbers are reused', async () => {
+        const sample = samples.answers.one_question.entries.find(entry => entry.kind === 'assistant')!
+        const entry = (id: string, text: string) => ({...sample, id: `${id}:0`, message_id: id, text, html: `<p>${text}</p>`}) as RenderedEntry
+        const q = (number: string) => `❓ **Q${number}** - **Question ${number}**: Choose.\na) Yes\nb) No`
+        const entries = [entry('one', q('2')), entry('two', q('2')), entry('middle', q('3')), entry('follow', q('2.1'))]
+        const {panel, append} = await openAnswers('one_question', {}, undefined, entries.slice(0, 1))
+        await append([entries[1]!])
+        await append([entries[2]!])
+        await append([entries[3]!])
+        const labels = [...getByRole(panel(), 'group', {name: 'Questions'}).querySelectorAll('button')].map(button => button.getAttribute('aria-label'))
+        expect(labels).toEqual(['Q2 unanswered', 'Q2 unanswered', 'Q2.1 unanswered', 'Q3 unanswered'])
+    })
+
+    it('does not attach a follow-up to a parent from a later message', async () => {
+        const sample = samples.answers.one_question.entries.find(entry => entry.kind === 'assistant')!
+        const entry = (id: string, text: string) => ({...sample, id: `${id}:0`, message_id: id, text, html: `<p>${text}</p>`}) as RenderedEntry
+        const q = (number: string) => `❓ **Q${number}** - **Question ${number}**: Choose.\na) Yes\nb) No`
+        const {panel, append} = await openAnswers('one_question', {}, undefined, [entry('one', `${q('2')}\n${q('2.1')}\n${q('3')}`)])
+        await user().click(getByRole(panel(), 'button', {name: 'Q2 unanswered'}))
+        await user().click(getByRole(panel(), 'radio', {name: 'a) Yes'}))
+        await user().click(getByRole(panel(), 'button', {name: 'Write message'}))
+        await user().type(getByRole(document.body, 'textbox', {name: 'Message agent'}), 'Answer parent')
+        await user().click(getByRole(document.body, 'button', {name: 'Send message'}))
+        await flushPromises()
+        await append([entry('two', q('2'))])
+        const labels = [...getByRole(panel(), 'group', {name: 'Questions'}).querySelectorAll('button')].map(button => button.getAttribute('aria-label'))
+        expect(labels).toEqual(['Q2.1 unanswered', 'Q3 unanswered', 'Q2 unanswered'])
+    })
+
     it("forms one set from the records of one API message, with no newer-message notice on a tool record", async () => {
         const {panel, append} = await openAnswers("shared_message")
         expect(shownQuestion(panel())).toContain("Show Q21 in conversation")
@@ -86,9 +141,9 @@ describe("answer sets from real assistant records", () => {
         // Only a typed prompt ends a turn's questions; an answer without a
         // well-formed set leaves the earlier set of the same turn open.
         const {panel} = await openAnswers(scenario)
-        expect(shownQuestion(panel())).toMatch(/^Show Q1 in conversation/)
-        await selectQuestion(panel(), 12)
-        expect(shownQuestion(panel())).toContain("Show Q12 in conversation")
+        expect(shownQuestion(panel())).toMatch(/^Show Q12 in conversation/)
+        await user().click(getByRole(panel(), "button", {name: "Q1 unanswered"}))
+        expect(shownQuestion(panel())).toContain("Show Q1 in conversation")
         expect(panel().textContent).not.toContain("Q99")
     })
 
@@ -276,6 +331,7 @@ describe("a new build", () => {
         document.head.append(build)
         try {
             const {panel, server} = await openAnswers("questions")
+            await user().click(getByRole(panel(), "button", {name: "Q1 unanswered"}))
             await user().type(getByRole(panel(), "textbox", {name: "Answer"}), "unsent answer")
             // The server restarted with another build.
             await server.deliver({type: "hello", device_name: "boox", build_id: "different-build"})

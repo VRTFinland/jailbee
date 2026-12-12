@@ -739,12 +739,13 @@ footer is open; closed, the preview takes no extra row. There is no answer-page 
 Discard requires inline confirmation with **Keep answers** or **Confirm discard
 answers**. Answer failures retain the draft and expose retry details on Send; there is no composer status row.
 Edited answers persist in this browser per session and source message;
-a newer reply merges its questions and edited drafts into one question-number-ordered
-sequence, with older sources marked in the title and readable message labels in
-tooltips and accessible labels (never raw ids). Reused numbers sort earlier-source
-first after reload and carry message labels in the outgoing text; unique numbers
-keep plain `Q<n>:` lines. Merging retains the section open state, current question and
-input focus. Questionless follow-ups keep the latest unanswered set; a newer
+a newer reply merges its questions and edited drafts into one sequence in transcript
+order, with older sources marked in the title and readable message labels in
+tooltips and accessible labels (never raw ids). Pending follow-ups appear directly
+after their pending parent in the same or nearest earlier message; they never attach
+to a later message. Reused numbers carry message labels in the outgoing
+text; unique numbers keep plain `Q<n>:` lines. Merging retains the section open
+state, current question and input focus. Questionless follow-ups keep the latest unanswered set; a newer
 question set replaces untouched older questions. One Send answers all sources;
 confirmed Discard or sending a free message dismisses them all. Reload restores the merged drafts, and
 **Show in conversation** reveals the current question's own source, including
@@ -761,7 +762,12 @@ injected context are not typed prompts. After a slash command, the search for
 a prompt is bounded to 32 candidate user records. A leading agent
 wrapper and typed text in one record are displayed separately as metadata and a
 prompt; unknown XML-like tags remain typed text.
-Transcripts follow live entries at the end (opt-in on e-ink). Scrolling up,
+Transcript user messages and agent-turn starts show muted local `HH:MM` times;
+tool-call times appear on the header on hover, and local-date dividers mark the
+first stamped entry and day changes. Visible
+times expose the full local date and time in a tooltip. Entries without timestamps
+omit the time. This uses the existing transcript timestamp and does not change the
+protocol. Transcripts follow live entries at the end (opt-in on e-ink). Scrolling up,
 including keyboard or touch momentum, stops follow; reaching the end by hand
 restores it. The title-bar down arrow is quiet while following, highlighted off
 the end and badged for unseen/pending entries. It reveals pending entries and
@@ -943,8 +949,9 @@ Recent and Archive. Container
 and session actions remain in breadcrumb and container card menus. Compact
 cards use the same container actions as the container view. On a wide display
 with a fine pointer, submenus fly out beside the opening row; on narrow or touch
-screens they replace the menu and show a Back control and path. Quick-access
-chips have short visible titles, with full names in their tooltips. Unavailable menu leaves put reasons in
+screens they replace the menu and show a Back control and path. Submenus open on
+click, Enter or Right; hover only highlights a row. Quick-access chips have short
+visible titles, with full names in their tooltips. Unavailable menu leaves put reasons in
 tooltips and accessible descriptions; arrow keys can focus them, Enter/Space or
 a touch tap (including hybrid devices) shows a reason toast without running them,
 and hotkeys skip them. The browser-local **Hide

@@ -152,6 +152,74 @@ afterEach(() => {
 })
 
 describe("SessionView", () => {
+    it("shows local times at turn starts and dates at day boundaries", async () => {
+        const view: TranscriptView = {...transcript, entries: [
+            {kind: 'user', id: 'u', timestamp: '2026-12-10T12:05:00', html: '<p>Hello</p>', meta: false, label: null, expandable: false},
+            {kind: 'assistant', id: 'a', timestamp: '2026-12-10T12:06:00', html: '<p>First</p>', model: 'm'},
+            {kind: 'tool_call', id: 'c', timestamp: '2026-12-10T12:07:00', call_id: 'c', name: 'Bash', summary: 'Bash', model: 'm'},
+            {kind: 'assistant', id: 'b', timestamp: '2026-12-10T12:08:00', html: '<p>Continued</p>', model: 'm'},
+            {kind: 'user', id: 'next', timestamp: '2026-12-11T09:05:00', html: '<p>Next</p>', meta: false, label: null, expandable: false},
+            {kind: 'tool_call', id: 'first-tool', timestamp: '2026-12-11T09:06:00', call_id: 'first-tool', name: 'Bash', summary: 'Bash', model: 'm'},
+            {kind: 'assistant', id: 'second-turn', timestamp: '2026-12-11T09:07:00', html: '<p>Second</p>', model: 'm'},
+            {kind: 'user', id: 'no-time', timestamp: null, html: '<p>No time</p>', meta: false, label: null, expandable: false},
+            {kind: 'assistant', id: 'missing', timestamp: null, html: '<p>Missing</p>', model: 'm'},
+        ]}
+        const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
+        expect(wrapper.get('#entry-u').element.previousElementSibling?.querySelector('time')?.textContent).toBe('12:05')
+        expect(wrapper.get('#entry-u').find('time').exists()).toBe(false)
+        expect(wrapper.get('#entry-a time').text()).toBe('12:06')
+        expect(wrapper.get('#entry-a time').attributes('title')).toBe(new Date('2026-12-10T12:06:00').toLocaleString(undefined, {dateStyle: 'full', timeStyle: 'medium'}))
+        expect(wrapper.get('#entry-c .tool-summary').attributes('title')).toBe(new Date('2026-12-10T12:07:00').toLocaleString(undefined, {dateStyle: 'full', timeStyle: 'medium'}))
+        expect(wrapper.get('#entry-c').attributes('title')).toBeUndefined()
+        expect(wrapper.get('#entry-c').find('time').exists()).toBe(false)
+        expect(wrapper.get('#entry-b').find('time').exists()).toBe(false)
+        expect(wrapper.get('#entry-next').element.previousElementSibling?.querySelector('time')?.textContent).toBe('09:05')
+        expect(wrapper.get('#entry-first-tool').element.previousElementSibling?.textContent).toContain('m 09:06')
+        expect(wrapper.get('#entry-first-tool').find('time').exists()).toBe(false)
+        expect(wrapper.get('#entry-second-turn').find('time').exists()).toBe(false)
+        expect(wrapper.get('#entry-missing').find('time').exists()).toBe(false)
+        const dividers = wrapper.findAll('.date-divider')
+        expect(dividers).toHaveLength(2)
+        expect(dividers[0]!.text()).toBe(new Date('2026-12-10T12:05:00').toLocaleDateString(undefined, {weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'}))
+        expect(dividers[1]!.text()).toBe(new Date('2026-12-11T09:05:00').toLocaleDateString(undefined, {weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'}))
+        expect(dividers[1]!.element.nextElementSibling?.nextElementSibling?.id).toBe('entry-next')
+    })
+    it('divides at local midnight even when UTC stays on the same day', async () => {
+        const originalTz = process.env.TZ
+        process.env.TZ = 'Europe/Helsinki'
+        expect(new Date('2026-12-10T21:30:00Z').getHours()).toBe(23)
+        const view: TranscriptView = {...transcript, entries: [
+            {kind: 'user', id: 'late', timestamp: '2026-12-10T21:30:00Z', html: '<p>Late</p>', meta: false, label: null, expandable: false},
+            {kind: 'user', id: 'early', timestamp: '2026-12-10T22:30:00Z', html: '<p>Early</p>', meta: false, label: null, expandable: false},
+        ]}
+        const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
+        expect(wrapper.findAll('.date-divider')).toHaveLength(2)
+        if (originalTz === undefined) delete process.env.TZ
+        else process.env.TZ = originalTz
+    })
+    it('marks a turn at visible thinking rather than later prose', async () => {
+        updateSettings({showThinking: true})
+        const view: TranscriptView = {...transcript, entries: [
+            {kind: 'user', id: 'prompt', timestamp: null, html: '', meta: false, label: null, expandable: false},
+            {kind: 'thinking', id: 'thought', timestamp: '2026-12-11T09:10:00', redacted: true, model: 'm'},
+            {kind: 'assistant', id: 'reply', timestamp: '2026-12-11T09:11:00', html: '<p>Reply</p>', model: 'm'},
+        ]}
+        const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
+        expect(wrapper.get('#entry-thought').element.previousElementSibling?.textContent).toContain('m 09:10')
+        expect(wrapper.get('#entry-reply').find('time').exists()).toBe(false)
+    })
+    it('shows a turn header for unstamped thinking and tool calls', async () => {
+        updateSettings({showThinking: true})
+        const view: TranscriptView = {...transcript, entries: [
+            {kind: 'user', id: 'p1', timestamp: null, html: '', meta: false, label: null, expandable: false},
+            {kind: 'thinking', id: 'thought', timestamp: null, redacted: true, model: 'm'},
+            {kind: 'user', id: 'p2', timestamp: null, html: '', meta: false, label: null, expandable: false},
+            {kind: 'tool_call', id: 'tool', timestamp: null, call_id: 'tool', name: 'Bash', summary: 'Bash', model: null},
+        ]}
+        const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
+        expect(wrapper.get('#entry-thought').element.previousElementSibling?.textContent?.trim()).toBe('m')
+        expect(wrapper.get('#entry-tool').element.previousElementSibling?.textContent?.trim()).toBe('Agent')
+    })
     it('shows all quota accounts without a current account when the session container is unknown', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const row = {agent: 'claude', account: 'first', display_label: 'first', group: null, repos: ['alpha'], containers: ['box'], observed_at: new Date().toISOString(), windows: []}

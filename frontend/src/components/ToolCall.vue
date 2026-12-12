@@ -12,6 +12,7 @@ import type {ImageRef, RenderedSubagent, RenderedToolCall, RenderedToolResult} f
 const props = withDefaults(
     defineProps<{
         call: RenderedToolCall
+        timestampTitle?: string
         result: RenderedToolResult | null
         subagents?: RenderedSubagent[]
         /** The session this call belongs to; subagents link to their own view when given. */
@@ -73,7 +74,7 @@ const diffPreview = computed(() => {
 
 <template>
     <div ref="element" class="tool-call">
-        <Disclosure :open="open" @update:open="setOpen" class="tool-summary" :label="props.call.description || props.call.summary" :detail="props.call.description ? props.call.summary : null" :error="props.result?.is_error" />
+        <Disclosure :open="open" @update:open="setOpen" class="tool-summary" :title="timestampTitle" :label="props.call.description || props.call.summary" :detail="props.call.description ? props.call.summary : null" :error="props.result?.is_error" />
         <ul v-if="props.subagents.length" class="subagents">
             <li v-for="s in props.subagents" :key="s.id" class="tool-subagent">
                 <router-link

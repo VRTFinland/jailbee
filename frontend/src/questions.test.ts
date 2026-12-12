@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseQuestionSet, initialAnswers, buildAnswerMessage, compareNumbers } from './questions'
+import { parseQuestionSet, initialAnswers, buildAnswerMessage } from './questions'
 
 describe('question sets', () => {
   it('parses choices and builds recommended answers', () => {
@@ -127,8 +127,7 @@ describe('sub-numbered questions', () => {
     for (const c of corpus.cases) expect(parseQuestionSet(c.line)?.questions[0]?.title ?? null, c.line).toBe(c.title)
   })
 
-  it('orders 2 < 2.1 < 2.2 < 2.10 < 3 and answers as Q2.1', () => {
-    expect(['3', '2.10', '2.2', '2', '2.1'].sort(compareNumbers)).toEqual(['2', '2.1', '2.2', '2.10', '3'])
+  it('answers a sub-numbered question as Q2.1', () => {
     const set = parseQuestionSet('❓ **Q2.1** - **Sub**: Pick\na) one\n➡️ a')!
     expect(buildAnswerMessage(set, initialAnswers(set))).toBe('Q2.1: a')
   })

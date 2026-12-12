@@ -208,6 +208,28 @@ def test_logo_and_repository_popups_list_sibling_repositories(
     expect(page).to_have_url(f"{server.url}/#/repos/work")
 
 
+def test_hovering_repository_card_keeps_repository_submenu_open(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    page.goto(f"{server.url}/#/")
+    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
+        "button", name="JailBee", exact=True
+    ).click()
+    popup = page.get_by_role("dialog", name="JailBee", exact=True)
+    popup.get_by_role("button", name="work", exact=True).click()
+    group = popup.get_by_role("group", name="work", exact=True)
+    group.locator('[data-container="work-main"]').get_by_role(
+        "button", name="main", exact=True
+    ).hover()
+    page.wait_for_timeout(
+        350
+    )  # timing-policy: Observe that hovering a card keeps its submenu open.
+    expect(group).to_be_visible()
+    expect(popup.get_by_role("group", name="main", exact=True)).to_have_count(0)
+
+
 @pytest.mark.parametrize("width", [390, 1280])
 def test_logo_repository_submenu_opens_container(
     server: E2EServer, logged_in: Page, width: int

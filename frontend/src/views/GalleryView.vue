@@ -47,6 +47,7 @@ import Disclosure from "../components/ui/Disclosure.vue"
 import ToolCall from "../components/ToolCall.vue"
 import type {EntryDetails} from "../composables/useEntryDetails"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
+import TranscriptHeader from "../components/TranscriptHeader.vue"
 import CompactionDivider from "../components/ui/CompactionDivider.vue"
 import PastedText from "../components/ui/PastedText.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
@@ -917,7 +918,14 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <AnswerPanel :set="progressQuestions" :available="true" preview-text="Q3: a&#10;Q3.1: &#10;Q4: &#10;&#10;Please include the deployment context." partial-warning="1 of 3 answered — press again to send" :partial-armed="true" />
                         <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" :sending="true" />
                         <AnswerCard :answers="[{number: '12', source: null, value: 'b', note: 'After review'}, {number: '13', source: null, value: 'yes', note: null}]" />
-                        <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
+                        <div class="transcript">
+                            <div class="date-divider">Thu, Dec 10, 2026</div>
+                            <TranscriptHeader time="17:42" />
+                            <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
+                            <TranscriptEntry><TranscriptHeader model="Agent" time="17:43" />I'll update the reader.</TranscriptEntry>
+                            <TranscriptHeader time="17:45" />
+                            <TranscriptEntry kind="user">Check spacing too.</TranscriptEntry>
+                        </div>
                         <TranscriptEntry kind="queued">Check the phone layout too.</TranscriptEntry>
                         <CompactionDivider trigger="auto" :pre-tokens="218000" :post-tokens="20000" />
                         <CompactionDivider trigger="manual" />
@@ -1011,6 +1019,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     </main>
 </template>
 
+<style src="../styles/transcript-timeline.css"></style>
 <style scoped>
 .pending-sample { display: flex; align-items: center; gap: var(--md-space-16); padding: var(--md-space-16); }
 .gallery-strips { display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }

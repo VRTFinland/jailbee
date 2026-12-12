@@ -1,4 +1,4 @@
-/** Question label: `2` or a clarifying sub-number `2.1`. Ordering is by appearance, see compareNumbers. */
+/** Question label: `2` or a clarifying sub-number `2.1`. */
 export interface Question {
   number: string
   title: string
@@ -11,13 +11,6 @@ export interface Question {
   end: number
   /** Rendered header occurrence, including earlier rejected blocks with this number. */
   occurrence?: number
-}
-
-/** Numeric order of labels: 2 < 2.1 < 2.2 < 2.10 < 3. */
-export function compareNumbers(a: string, b: string): number {
-  const [aMajor = 0, aMinor = 0] = a.split('.').map(Number)
-  const [bMajor = 0, bMinor = 0] = b.split('.').map(Number)
-  return aMajor - bMajor || aMinor - bMinor
 }
 
 /** Options at most this long (characters) sit side by side in the answer panel; any longer one stacks them all. */

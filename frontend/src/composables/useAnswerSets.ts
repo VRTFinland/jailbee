@@ -4,7 +4,7 @@ import {trackUnsentWork} from "../reloadDrafts"
 import {createAnswerDraftStore, createCompletionHistory, isQuestionNumber, parseDraft, type AnswerDraft, type DraftSession} from "../answerDrafts"
 import type {Dashboard} from "../dashboard"
 import {createDraftSync} from "./draftSync"
-import {compareNumbers, initialAnswers, parseQuestionSet, type Answer, type Question, type QuestionSet} from "../questions"
+import {initialAnswers, parseQuestionSet, type Answer, type Question, type QuestionSet} from "../questions"
 
 export interface AnswerSource {id: string; text: string; kind?: 'assistant' | 'user'}
 export interface AnswerStep extends Question {sourceId: string; sourceIndex: number; older: boolean; sourceLabel: string; handled: boolean}
@@ -122,10 +122,23 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
             labels.set(item.id, ordinal)
             used.add(ordinal)
         }
-        return {questions: ordered.flatMap(item => item.set.questions.flatMap((question, index) => item.completed?.includes(question.number) ? [] : [{
+        const questions = ordered.flatMap(item => item.set.questions.flatMap((question, index) => item.completed?.includes(question.number) ? [] : [{
             ...question, sourceId: item.id, sourceIndex: index, older: item.id !== latestId.value, handled: item.handled?.includes(question.number) ?? false, reused: item.reused?.includes(question.number) ?? false,
             sourceLabel: item.id === latestId.value ? "latest message" : `earlier message ${labels.get(item.id) ?? 1}`,
-        }])).sort((a, b) => compareNumbers(a.number, b.number))}
+        }]))
+        const followups = new Map<number, typeof questions>()
+        const moved = new Set<number>()
+        questions.forEach((question, index) => {
+            const [major, minor] = question.number.split('.')
+            if (!minor) return
+            const parents = questions.flatMap((parent, i) => parent.number === major ? [i] : [])
+            const sameSource = parents.filter(i => questions[i]!.sourceId === question.sourceId)
+            const parent = sameSource.filter(i => i < index).at(-1) ?? sameSource.find(i => i > index) ?? parents.filter(i => i < index).at(-1)
+            if (parent === undefined) return
+            followups.set(parent, [...(followups.get(parent) ?? []), question])
+            moved.add(index)
+        })
+        return {questions: questions.flatMap((question, index) => moved.has(index) ? [] : [question, ...(followups.get(index) ?? [])])}
     })
     const sequence = computed<AnswerSequence | null>(() => mergedSet.value.questions.length ? {
         set: mergedSet.value,
@@ -432,7 +445,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     }
     const contents = (set: QuestionSet, answers?: Answer[]) => JSON.stringify(set.questions.map((question, index) =>
         ({number: question.number, title: question.title, body: question.body,
-            options: question.options.map(({letter, text}) => ({letter, text})), recommendation: question.recommendation, answer: answers?.[index]})).sort((a, b) => compareNumbers(a.number, b.number)))
+            options: question.options.map(({letter, text}) => ({letter, text})), recommendation: question.recommendation, answer: answers?.[index]})))
     function snapshotForSend(built: AnswerSequence): AnswerSequence {
         const current = sequence.value
         return {...built, answers: built.answers.map((answer, index) => {

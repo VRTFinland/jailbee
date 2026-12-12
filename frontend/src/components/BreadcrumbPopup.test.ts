@@ -231,6 +231,25 @@ describe('breadcrumb sibling switcher', () => {
             updateSettings({menuOrder: 'recent'})
         }
     })
+    it('opens repository and card submenus only on click, not mouse hover', async () => {
+        vi.stubGlobal('matchMedia', (media: string) => ({media, matches: media.includes('pointer: fine') && media.includes('min-width'), addEventListener() {}, removeEventListener() {}}))
+        const {dialog, user} = await popup('global')
+        const origin = getByRole(dialog, 'button', {name: repo.prefix})
+        await user.hover(origin)
+        await new Promise(resolve => setTimeout(resolve, 300))
+        expect(dialog.querySelector('[role="group"]')).toBeNull()
+        await user.click(origin)
+        const group = getByRole(dialog, 'group', {name: repo.prefix})
+        const sibling = repo.containers[1]!
+        const card = group.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
+        const trigger = getByRole(card, 'button', {name: sibling.cells[0]})
+        await user.hover(trigger)
+        await new Promise(resolve => setTimeout(resolve, 300))
+        expect(getByRole(dialog, 'group', {name: repo.prefix})).toBeTruthy()
+        expect(dialog.querySelector(`[role="group"][aria-label="${sibling.short_name}"]`)).toBeNull()
+        await user.click(trigger)
+        expect(getByRole(dialog, 'link', {name: `Open ${sibling.short_name}`})).toBeTruthy()
+    })
     it('opens a repository submenu with its container cards and returns to the list', async () => {
         const {dialog, user} = await popup('global')
         const origin = getByRole(dialog, 'button', {name: repo.prefix})

@@ -15,6 +15,7 @@ import PastedText from "../components/ui/PastedText.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import TranscriptImage from "../components/ui/TranscriptImage.vue"
 import TranscriptMarkdown from "../components/TranscriptMarkdown.vue"
+import TranscriptHeader from "../components/TranscriptHeader.vue"
 import type {CardContext, ImageRef} from "../protocol"
 import ContextBar from "../components/ui/ContextBar.vue"
 import {quotaForContext, sessionQuotaAgent} from '../quota'
@@ -273,6 +274,33 @@ function visibleEntries(entries: RenderedEntry[], calls: Set<string>): RenderedE
 
 /** The entries shown in the flow: results and subagents fold into their call. */
 const shown = computed(() => visibleEntries(transcript.value?.entries ?? [], byCall.value.calls))
+
+function formatTimestamp(value: string | null) {
+    if (!value) return null
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return null
+    return {
+        day: `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`,
+        date: date.toLocaleDateString(undefined, {weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'}),
+        time: date.toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit', hour12: false}),
+        full: date.toLocaleString(undefined, {dateStyle: 'full', timeStyle: 'medium'}),
+    }
+}
+
+const timeline = computed(() => {
+    let previousDay: string | undefined
+    let assistantStarted = false
+    return shown.value.map(entry => {
+        const stamp = formatTimestamp(entry.timestamp)
+        const divider = stamp && stamp.day !== previousDay ? stamp.date : null
+        if (stamp) previousDay = stamp.day
+        if (entry.kind === 'user' && !entry.meta) assistantStarted = false
+        const agentEntry = entry.kind === 'assistant' || entry.kind === 'thinking' || entry.kind === 'tool_call'
+        const turnStart = agentEntry && !assistantStarted
+        if (agentEntry) assistantStarted = true
+        return {entry, stamp, divider, turnStart}
+    })
+})
 function textOf(html: string): string {
     const node = document.createElement("template")
     node.innerHTML = html
@@ -1051,7 +1079,9 @@ watch(
                     </Button>
                 </div>
                 <article ref="transcriptEl" class="transcript" @click="openContainerFile($event); chooseTranscriptOption($event)">
-                    <template v-for="e in shown" :key="e.id">
+                    <template v-for="{entry: e, stamp, divider, turnStart} in timeline" :key="e.id">
+                        <div v-if="divider" class="date-divider">{{ divider }}</div>
+                        <TranscriptHeader v-if="(stamp && e.kind === 'user' && !e.meta) || (turnStart && e.kind !== 'assistant')" :model="turnStart ? (('model' in e && e.model) || 'Agent') : undefined" :time="stamp?.time" :datetime="e.timestamp ?? undefined" :title="stamp?.full" />
                         <CompactionDivider v-if="e.kind === 'compaction'" :id="entryDomId(e.id)" :trigger="e.trigger" :pre-tokens="e.pre_tokens" :post-tokens="e.post_tokens" />
                         <TranscriptEntry v-else-if="e.kind === 'queued'" :id="entryDomId(e.id)" kind="queued">
                             <AnswerCard v-if="e.answers?.length" :answers="e.answers" />
@@ -1099,7 +1129,7 @@ watch(
                             :id="entryDomId(e.id)"
                             kind="assistant"
                         >
-                            <div v-if="e.model" class="model">{{ e.model }}</div>
+                            <TranscriptHeader v-if="e.model || (turnStart && stamp)" :model="e.model" :time="turnStart ? stamp?.time : undefined" :datetime="e.timestamp ?? undefined" :title="stamp?.full" />
                             <TranscriptMarkdown :html="e.html" :text="e.text" :container="sessionContainer || ''" />
                         </TranscriptEntry>
                         <TranscriptEntry
@@ -1124,6 +1154,7 @@ watch(
                             v-else-if="e.kind === 'tool_call'"
                             :id="entryDomId(e.id)"
                             :call="e"
+                            :timestamp-title="stamp?.full"
                             :result="byCall.results.get(e.call_id) ?? null"
                             :subagents="byCall.subagents.get(e.call_id) ?? []"
                             :session-ref="sessionRef"
@@ -1166,6 +1197,7 @@ watch(
     </div>
 </template>
 
+<style src="../styles/transcript-timeline.css"></style>
 <style scoped>
 .transcript :deep([data-answer-option]) { cursor: pointer; }
 .page {
@@ -1197,9 +1229,6 @@ watch(
 .agent-strip { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--md-layer-panel); background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }
 .muted {
     color: var(--md-on-surface-variant);
-}
-.transcript > .entry {
-    margin: var(--md-space-24) 0;
 }
 .entry, .tool-call[id] {
     scroll-margin-top: var(--session-readable-top, 0px);

@@ -25,15 +25,15 @@ QUESTIONS = """This paragraph mentions Q1 and Q12 but is not either question.
 ❓ **Q1** - **Example only**: Never highlight this code sample.
 ```
 
+❓ **Q1** - **Owner**: Who should own this?
+
+Keep this context visible while answering.
+
 ❓ **Q12** - **Deployment**: Choose a deployment.
 
 a) Canary deployment
 b) All at once
 ➡️ a: Safer rollout.
-
-❓ **Q1** - **Owner**: Who should own this?
-
-Keep this context visible while answering.
 """
 
 
@@ -711,6 +711,7 @@ def test_panel_refusal_keeps_answers_and_latest_message_controls_scope(
     with page.expect_response("**/messages") as response:
         panel.get_by_role("button", name="Press Enter again to send").click()
     assert response.value.json()["code"] == "no_pane"
+    incus.exec.side_effect = original
     expect(panel.get_by_role("button", name="Send (Enter)")).to_be_enabled()
     select_question(panel, 1)
     expect(panel.get_by_role("textbox", name="Answer")).to_have_value("Keep this answer")
@@ -748,7 +749,7 @@ def test_question_jump_handles_markdown_soft_breaks(
     )
     open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
     panel = page.get_by_role("complementary", name="Answer questions")
-    select_question(panel, 1)
+    panel.get_by_role("button", name="Q1 unanswered").click()
     panel.locator(".question-title").click()
     expect(page.locator(".question-highlight")).to_have_text("❓ Q1 - Owner: Who?")
     expect(page.locator(".question-highlight")).to_be_in_viewport()
