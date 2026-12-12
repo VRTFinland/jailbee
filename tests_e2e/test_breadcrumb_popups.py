@@ -472,7 +472,7 @@ def test_visiting_a_container_moves_it_to_the_top_of_its_siblings(
     assert ("work", "work-stopped") in server.snapshots.only.visits
 
 
-@pytest.mark.parametrize("surface", ["breadcrumb", "more"])
+@pytest.mark.parametrize("surface", ["breadcrumb", "recent"])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_session_titles_clamp_to_two_lines_with_full_tooltips(
     server: E2EServer, logged_in: Page, surface: str, profile: str
@@ -501,8 +501,8 @@ def test_session_titles_clamp_to_two_lines_with_full_tooltips(
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "button", name=SESSION_TITLE, exact=True
     ).click()
-    if surface == "more":
-        page.get_by_role("dialog").get_by_role("button", name="More sessions", exact=True).click()
+    if surface == "recent":
+        page.get_by_role("dialog").get_by_role("button", name="Recent sessions", exact=True).click()
     title = (
         page.get_by_role("dialog").locator(".ui-session-title").filter(has_text=LONG_TITLE).first
     )
@@ -533,7 +533,7 @@ def test_close_session_from_the_session_breadcrumb(server: E2EServer, logged_in:
         "Close session…",
         "Jump to…",
         "Jump to end",
-        "More sessions",
+        "Recent sessions",
     ]
     assert (
         menu.get_by_role("button").evaluate_all(
@@ -576,7 +576,7 @@ def test_session_popup_lists_sessions_and_supports_dismissal_and_keyboard_naviga
     sibling = popup.get_by_role("link", name="hello there claude: idle, 2h")
     expect(sibling).to_be_visible()
     expect(popup.get_by_text("No session id", exact=True)).to_have_count(0)
-    expect(popup.get_by_role("button", name="More sessions", exact=True)).to_be_visible()
+    expect(popup.get_by_role("button", name="Recent sessions", exact=True)).to_be_visible()
     assert_own_context(popup, absent=("Repository", "Global", "Session"))
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.keyboard.press("Escape")

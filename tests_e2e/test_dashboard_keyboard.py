@@ -175,7 +175,7 @@ def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     expect(quick.get_by_role("button", name="Jump to…", exact=True)).to_have_count(0)
     # No compact card in the quick menu (#239): the container's actions are in the breadcrumb.
     expect(quick.locator('[data-container="work-1"]')).to_have_count(0)
-    expect(quick.get_by_role("button", name="Session", exact=True)).to_have_count(0)
+    expect(quick.get_by_role("button", name="Session", exact=True)).to_be_visible()
     notifications = quick.get_by_role("group", name="Notifications", exact=True)
     expect(notifications).to_be_visible()
     expect(quick.get_by_role("slider", name="Content width")).to_have_count(0)
@@ -199,7 +199,7 @@ def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
         exact=True,
     )
     expect(reader_popup.get_by_role("button", name="Jump to…", exact=True)).to_be_visible()
-    expect(reader_popup.get_by_role("button", name="More sessions", exact=True)).to_be_visible()
+    expect(reader_popup.get_by_role("button", name="Recent sessions", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(reader_popup).not_to_be_visible()
     # The container's compact card now lives in its breadcrumb menu: its PR link and

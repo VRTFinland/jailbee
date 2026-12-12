@@ -262,7 +262,7 @@ const BREADCRUMB_MENUS = {
     global: [{id: 'settings', label: 'Settings', section: '', danger: false, context: 'global' as const, view: 'settings' as const}],
     repository: [{id: 'history', label: 'Session history', section: '', danger: false, context: 'repository' as const, view: 'session-history' as const, target: 'repo:sample'}],
     container: [{id: 'sessions', label: 'Sessions', section: '', danger: false, context: 'container' as const, view: 'sessions' as const}],
-    session: [{id: 'more', label: 'More sessions', section: '', danger: false, context: 'session' as const, view: 'more-sessions' as const}],
+    session: [{id: 'more', label: 'Recent sessions', section: '', danger: false, context: 'session' as const, view: 'more-sessions' as const}],
 }
 const TABLE_COLUMNS = [{name: 'name', header: 'NAME'}, {name: 'state', header: 'ST'}, {name: 'cpu', header: 'CPU'}, {name: 'mem_pct', header: 'MEM'}]
 const TABLE_SORTABLE = new Set(TABLE_COLUMNS.map(column => column.name))

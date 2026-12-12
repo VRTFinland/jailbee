@@ -118,16 +118,13 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
 </template>
 
 <style src="./load-track.css"></style>
+<style src="./session-dot.css"></style>
 <style scoped>
 .session-dots { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .session-dot-target { display: inline-flex; align-items: center; justify-content: center; padding: var(--md-space-4); border-radius: var(--md-shape-full); }
 @media (pointer: coarse) {
     a.session-dot-target { min-inline-size: var(--md-target-min); min-block-size: var(--md-target-min); box-sizing: border-box; }
 }
-.session-dot { position: relative; width: var(--md-activity-led-size); height: var(--md-activity-led-size); border: var(--md-focus-ring-width) solid var(--md-agent-idle); border-radius: var(--md-shape-full); }
-.session-dot[data-activity="busy"] { color: var(--md-agent-busy); background: currentColor; border-color: currentColor; }
-.session-dot[data-activity="waiting"] { color: var(--md-agent-waiting); background: currentColor; border-color: currentColor; outline: 1px solid currentColor; outline-offset: 1px; }
-.session-dot[data-activity="error"] { color: var(--md-agent-error); background: currentColor; border-color: currentColor; border-radius: var(--md-shape-none); }
 .session-dot[data-cold]::after { content: ''; position: absolute; right: 0; top: 0; width: var(--md-space-4); height: var(--md-space-4); border-radius: var(--md-shape-full); background: var(--md-cache-cold); outline: 1px solid var(--md-surface); }
 .resource, .badge, .sync { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .bar { width: var(--md-space-32); height: var(--md-space-4); }

@@ -1,0 +1,5 @@
+/* Shared state marks for the container table and Recent sessions menu. */
+.session-dot { position: relative; width: var(--md-activity-led-size); height: var(--md-activity-led-size); border: var(--md-focus-ring-width) solid var(--md-agent-idle); border-radius: var(--md-shape-full); }
+.session-dot[data-activity="busy"] { color: var(--md-agent-busy); background: currentColor; border-color: currentColor; }
+.session-dot[data-activity="waiting"] { color: var(--md-agent-waiting); background: currentColor; border-color: currentColor; outline: 1px solid currentColor; outline-offset: 1px; }
+.session-dot[data-activity="error"] { color: var(--md-agent-error); background: currentColor; border-color: currentColor; border-radius: var(--md-shape-none); }

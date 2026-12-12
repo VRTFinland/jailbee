@@ -861,8 +861,8 @@
      "context": "session",
      "danger": false,
      "icon": "sessions",
-     "id": "More sessions",
-     "label": "More sessions",
+     "id": "Recent sessions",
+     "label": "Recent sessions",
      "section": "",
      "target": "alpha-one",
      "view": "more-sessions"
@@ -907,8 +907,8 @@
      "context": "session",
      "danger": false,
      "icon": "sessions",
-     "id": "More sessions",
-     "label": "More sessions",
+     "id": "Recent sessions",
+     "label": "Recent sessions",
      "section": "",
      "target": "",
      "view": "more-sessions"

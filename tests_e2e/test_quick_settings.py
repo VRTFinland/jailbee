@@ -25,7 +25,7 @@ from tests_e2e.flows import (
     open_settings_overlay,
 )
 from tests_e2e.server import E2EServer
-from tests_e2e.sessions import SESSION_ID, SESSION_TITLE, append_entry, session_path
+from tests_e2e.sessions import OTHER_TITLE, SESSION_ID, SESSION_TITLE, append_entry, session_path
 
 
 @pytest.fixture
@@ -167,6 +167,47 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     expect(tooltip).to_have_count(0)
 
 
+def test_opens_another_session_from_recent_sessions(reader_server: E2EServer, page: Page) -> None:
+    page.set_viewport_size({"width": 390, "height": 844})
+    other = "22222222-2222-4222-8222-222222222222"
+    summary = AgentSummary(
+        "claude",
+        "waiting",
+        START,
+        None,
+        2,
+        session_ids=(SESSION_ID, other),
+        sessions=(
+            SessionMark("waiting", START, SESSION_ID, title=SESSION_TITLE),
+            SessionMark("idle", START, other, title=OTHER_TITLE),
+        ),
+    )
+    reader_server.push(
+        snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,))))
+    )
+    log_in_with_pin(page, reader_server.url, reader_server.pin.current)
+    page.goto(f"{reader_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
+    expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
+    open_quick_settings(page)
+    menu = page.get_by_role("dialog", name="Quick settings")
+    session = menu.get_by_role("button", name="Session", exact=True)
+    expect(session).to_be_visible()
+    session.click()
+    recent = menu.get_by_role("button", name="Recent sessions", exact=True)
+    expect(recent).to_be_visible()
+    recent.press("ArrowRight")
+    expect(menu.get_by_role("button", name="Back", exact=True)).to_be_visible()
+    page.keyboard.press("ArrowLeft")
+    expect(recent).to_be_focused()
+    recent.click()
+    row = menu.get_by_role("button", name=OTHER_TITLE, exact=False)
+    expect(row).to_be_focused()
+    expect(row.get_by_role("img", name="idle", exact=True)).to_be_visible()
+    row.press("Enter")
+    expect(menu).not_to_be_visible()
+    expect(page.get_by_role("heading", name=OTHER_TITLE, exact=True)).to_be_visible()
+
+
 @pytest.mark.parametrize("surface", ["reader", "container", "dashboard"])
 def test_menu_structure_and_keyboard_order(
     reader_server: E2EServer, page: Page, surface: str
@@ -186,7 +227,9 @@ def test_menu_structure_and_keyboard_order(
     width = menu.get_by_role("slider", name="Content width")
     notifications = menu.get_by_role("group", name="Notifications", exact=True)
     expect(menu.get_by_role("group", name="Quick actions")).to_have_count(0)
-    expect(menu.locator("[data-submenu]")).to_have_count(0)
+    expect(menu.get_by_role("button", name="Session", exact=True)).to_have_count(
+        1 if surface == "reader" else 0
+    )
     expect(display).to_be_visible()
     expect(width).to_have_count(0)
     # No container card (#239): container actions live in the breadcrumb and card menus.
@@ -229,10 +272,15 @@ def test_menu_structure_and_keyboard_order(
     settings = display.get_by_role("button", name="Settings", exact=True)
     expect(settings).to_be_focused()
     expect(settings).to_have_attribute("title", "Settings · F2")
-    # Arrow keys continue into the notifications: the running row's log, then its Stop.
+    # On a reader, Session sits between Settings and the notifications.
     page.keyboard.press("ArrowDown")
+    if surface == "reader":
+        expect(menu.get_by_role("button", name="Session", exact=True)).to_be_focused()
+        page.keyboard.press("ArrowDown")
     expect(running.locator(".list-row-link")).to_be_focused()
     page.keyboard.press("ArrowUp")
+    if surface == "reader":
+        page.keyboard.press("ArrowUp")
     expect(settings).to_be_focused()
     settings.click()
     expect(page.get_by_role("dialog", name="Settings", exact=True)).to_be_visible()
