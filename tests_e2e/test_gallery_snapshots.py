@@ -105,6 +105,7 @@ def capture_group(
     *,
     prepare: Callable[[], None] | None = None,
     verify: Callable[[], None] | None = None,
+    preserve_hover: bool = False,
 ) -> bytes:
     """Capture a gallery group after its document geometry settles."""
     page.mouse.move(0, 0)
@@ -170,11 +171,14 @@ def capture_group(
         element.evaluate("el => el.closest('.panel').style.transform += ' translate(0px, 0px)'")
         root.evaluate("(el, value) => el.style.setProperty('--md-target-row', value)", row_height)
         try:
+            if verify:
+                verify()
             image = cdp.send(
                 "Page.captureScreenshot",
                 {
                     "format": "png",
-                    "captureBeyondViewport": True,
+                    # Beyond-viewport capture resets touch emulation and drops hover.
+                    "captureBeyondViewport": not preserve_hover,
                     "clip": {**aligned, "scale": 1},
                 },
             )
@@ -196,7 +200,7 @@ def capture_group(
                     "(el, value) => el.style.transform = value",
                     original_style,
                 )
-        if verify:
+        if verify and not preserve_hover:
             verify()
         after = page.evaluate(
             """el => {
@@ -420,7 +424,14 @@ def test_gallery_snapshot(
             finally:
                 sample.evaluate("el => el.removeAttribute('data-capture-scrollbar')")
         else:
-            image = capture_group(page, group, gallery_cdp, prepare=prepare, verify=verify)
+            image = capture_group(
+                page,
+                group,
+                gallery_cdp,
+                prepare=prepare,
+                verify=verify,
+                preserve_hover=title == "Card part hover",
+            )
         try:
             assert_image_matches(
                 image,
