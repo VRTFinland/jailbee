@@ -252,7 +252,12 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
 
         source.action_view = plan_view
         intent("publish")
-        wait_until(lambda: (intent("state")["editor"].get("publish_confirmation") or {}).get("phase") == "confirm")
+        wait_until(
+            lambda: (
+                (intent("state")["editor"].get("publish_confirmation") or {}).get("phase")
+                == "confirm"
+            )
+        )
         assert not source.runs
         state = intent("state")["editor"]
         assert state["question"] is None

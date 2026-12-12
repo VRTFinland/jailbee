@@ -383,7 +383,9 @@ class StateClient:
             self._views[request_id] = (event, replies)
         try:
             self._send(
-                ActionViewQuery(request_id, view, name, excluded_prefixes or [], argv or [], environment or {})
+                ActionViewQuery(
+                    request_id, view, name, excluded_prefixes or [], argv or [], environment or {}
+                )
             )
             if not event.wait(timeout):
                 raise StateServiceUnavailable("view query timed out")

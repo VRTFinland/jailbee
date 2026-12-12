@@ -223,7 +223,9 @@ def test_quiet_check_cancel_and_publish(make_server: Callable[..., E2EServer], p
     def delay(source: FakeSnapshotSource) -> None:
         original = source.action_view
 
-        def gated(view, name=None, excluded_prefixes=None, timeout=5.0, argv=None, environment=None):
+        def gated(
+            view, name=None, excluded_prefixes=None, timeout=5.0, argv=None, environment=None
+        ):
             if argv and "--dry-run" in argv:
                 started.set()
                 assert release.wait(scaled(12))
@@ -346,13 +348,24 @@ def test_phone_child_preview_names_publication_scope(
     page: Page,
 ) -> None:
     page.set_viewport_size({"width": 390, "height": 844})
+
     def plan(source: FakeSnapshotSource) -> None:
         original = source.action_view
 
-        def query(view, name=None, excluded_prefixes=None, timeout=5.0, argv=None, environment=None):
+        def query(
+            view, name=None, excluded_prefixes=None, timeout=5.0, argv=None, environment=None
+        ):
             if argv and "--dry-run" in argv:
                 source.view_queries.append((view, name, excluded_prefixes, argv))
-                return ActionViewReply("plan", [{"ok": True, "stdout": _plan(proposal="pr/second.json", revision="rev-second")}])
+                return ActionViewReply(
+                    "plan",
+                    [
+                        {
+                            "ok": True,
+                            "stdout": _plan(proposal="pr/second.json", revision="rev-second"),
+                        }
+                    ],
+                )
             return original(view, name, excluded_prefixes, timeout, argv, environment)
 
         source.action_view = query

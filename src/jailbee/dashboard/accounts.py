@@ -162,8 +162,12 @@ def _verdict(text: str, *, whole_paragraph: bool) -> str:
 
 
 def run_cli_quiet(
-    argv: Sequence[str], *, cwd: Path, timeout: float = 60.0,
-    environment: dict[str, str] | None = None, python_cli: bool = False,
+    argv: Sequence[str],
+    *,
+    cwd: Path,
+    timeout: float = 60.0,
+    environment: dict[str, str] | None = None,
+    python_cli: bool = False,
 ) -> CliResult:
     """Run `jailbee <argv>` capturing all output; never touches the terminal."""
     from jailbee.dashboard.runner import cli_argv
