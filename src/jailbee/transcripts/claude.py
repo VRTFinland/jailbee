@@ -1141,6 +1141,14 @@ def _subagent_rows(turn: _SubagentTurn, directory: Path) -> tuple[SubagentActivi
             if ended is None:
                 continue
         if (
+            ended is None
+            and not call.background
+            and resumed is None
+            and turn.latest_user is not None
+            and started < turn.latest_user
+        ):
+            continue
+        if (
             (call.background or resumed is not None)
             and ended is None
             and turn.last_zero_pending is not None

@@ -340,6 +340,23 @@ def test_follow_completes_corpus_task_only_from_a_typed_notification(
         assert cleared["subagents"] == []
 
 
+def test_later_user_clears_unfinished_foreground_agent(
+    started: tuple[TestClient, str], subagent_turn: Path, watches: FakeWatchFactory
+) -> None:
+    client, token = started
+    with connect(client, token) as ws:
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        initial = ws.receive_json()
+        assert initial["subagents"][0]["agent_id"] == "ab00000000000002"
+        append(subagent_turn, json.dumps({
+            "type": "user", "timestamp": "2026-11-01T10:06:09Z",
+            "message": {"role": "user", "content": "Try again"},
+        }) + "\n")
+        watches.open[0].fire()
+        updated = ws.receive_json()
+        assert [row["agent_id"] for row in updated["subagents"]] == ["ab00000000000001"]
+
+
 def test_workflow_pending_does_not_keep_a_background_agent_running(
     started: tuple[TestClient, str], subagent_turn: Path, watches: FakeWatchFactory
 ) -> None:
