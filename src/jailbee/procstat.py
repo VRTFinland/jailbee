@@ -477,8 +477,11 @@ class ActivitySampler:
         if item.init_pid is not None:
             try:
                 pids = read_container_pids(
-                    item.init_pid, item.name, proc_root=self._proc_root,
-                    cgroup_root=self._cgroup_root, strict=True,
+                    item.init_pid,
+                    item.name,
+                    proc_root=self._proc_root,
+                    cgroup_root=self._cgroup_root,
+                    strict=True,
                 )
                 complete = item.init_pid in pids
                 for pid in pids:

@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING, NamedTuple, Protocol
 from starlette.concurrency import run_in_threadpool
 
 from jailbee.agent_status import context_level
-from jailbee.web import chat
 from jailbee.state_service.session_log import attribution
+from jailbee.web import chat
 from jailbee.web.container_sessions import live_session_state, session_liveness
 from jailbee.web.protocol import (
     CardContext,
@@ -279,7 +279,9 @@ class ConnectionFollows:
             return
 
         def resolve() -> str | None:
-            groups = [] if snapshot is None else [g for g in snapshot.groups if g.prefix == key.prefix]
+            groups = (
+                [] if snapshot is None else [g for g in snapshot.groups if g.prefix == key.prefix]
+            )
             owners = attribution(
                 self._ctx.deps.engine,
                 [(c.name, c.uuid) for group in groups for c in group.containers],
