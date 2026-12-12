@@ -49,7 +49,7 @@ export function sessionMenuItems(name: string, prefix: string, items: ActionMenu
             ] : []),
             {id: 'jump', label: 'Jump to…', section: '', danger: false, context: 'session', target: name, view: 'jump', hotkey: 'j', icon: 'list'},
             {id: 'jump-end', label: 'Jump to end', section: '', danger: false, context: 'session', target: name, view: 'jump-end', icon: 'list'},
-            {id: 'more-sessions', label: 'More sessions', section: '', danger: false, context: 'session', target: name, view: 'more-sessions', icon: 'sessions'},
+            {id: 'more-sessions', label: 'Recent sessions', section: '', danger: false, context: 'session', target: name, view: 'more-sessions', icon: 'sessions'},
         ]},
         ...container.slice(-2),
     ]

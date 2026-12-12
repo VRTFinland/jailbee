@@ -6,7 +6,6 @@ import {safeAreaBottom} from "../composables/readableBottom"
 import {busyContainer, useDashboard} from "../dashboard"
 import {containerName} from '../containerNames'
 import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
-import StatusChip from "./ui/StatusChip.vue"
 import SessionTitle from "./ui/SessionTitle.vue"
 import {agentStatus} from "./ui/status"
 import type {PromptRef} from "../protocol"
@@ -45,13 +44,6 @@ const countLabel = computed(() => `${props.followCount} new ${props.followCount 
 const notifications = computed(() => dashboard ? dashboardNotificationRows(dashboard.state) : [])
 const notificationState = computed(() => notificationSummary(notifications.value, new Set(dashboard?.state.seenNotifications ?? [])))
 const notificationLabel = computed(() => [...activityParts(notificationState.value), ...(notificationState.value.questions ? [questionsText(notificationState.value.questions)] : [])].join(", "))
-const itemBadges = computed<Record<string, string>>(() => {
-    const badges: Record<string, string> = {}
-    const sessions = flatMenuItems(ownSessionItems.value).find(item => item.view === 'more-sessions')
-    const waiting = live.value.filter(session => session.state === 'waiting').length
-    if (sessions && waiting) badges[sessions.id] = `${waiting} waiting`
-    return badges
-})
 const triggerLabel = computed(() => ['Quick settings', notificationLabel.value, quotaHigh.value ? 'Quota at or above 90%' : '', dashboard && props.container && busyContainer(dashboard.state, props.container) ? 'container working' : ''].filter(Boolean).join(', '))
 const route = useRoute()
 const router = useRouter()
@@ -84,7 +76,6 @@ const {restart} = useAgentSessionStart(() => props.container || '')
 const repositoryPrefix = computed(() => String(route.params.prefix ?? dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === props.container))?.prefix ?? ''))
 const ownSessionItems = computed(() => dashboard?.state.ownSessionMenus?.[props.container || `repo:${repositoryPrefix.value}`] ?? [])
 const selectableItems = computed(() => flatMenuItems(ownSessionItems.value))
-const recentEntries = computed(() => recent.value.map(session => ({value: `recent:${session.prefix}:${session.agent}:${session.id}`, label: session.title})))
 function decorateSessionEntries(entries: import('./ui/menuTree').MenuEntry[]): import('./ui/menuTree').MenuEntry[] {
     return entries.flatMap<import('./ui/menuTree').MenuEntry>(entry => {
         if (entry.kind === 'group' || entry.kind === 'submenu') {
@@ -99,10 +90,7 @@ function decorateSessionEntries(entries: import('./ui/menuTree').MenuEntry[]): i
         return [entry]
     })
 }
-const sessionEntries = computed(() => [
-    ...decorateSessionEntries(actionMenuEntries(ownSessionItems.value, dashboard?.state.menuSections ?? [])),
-    ...recentEntries.value,
-])
+const sessionEntries = computed(() => decorateSessionEntries(actionMenuEntries(ownSessionItems.value, dashboard?.state.menuSections ?? [])))
 const localAttrs = computed<Record<string, Record<string, string>>>(() => {
     const result: Record<string, Record<string, string>> = {}
     for (const item of selectableItems.value) {
@@ -112,13 +100,15 @@ const localAttrs = computed<Record<string, Record<string, string>>>(() => {
         const view = action === 'sessions' ? 'sessions' : action === 'close-session' ? 'close' : action === 'jump' ? 'jump' : undefined
         if (view && !item.disabled) {
             attrs['data-submenu'] = view
-            attrs['aria-expanded'] = String(path.value[0]?.value === view)
+            attrs['aria-expanded'] = String(path.value.some(level => level.value === view))
         }
         result[item.id] = attrs
     }
     return result
 })
 const sessionRows = computed(() => menuRows(sessionEntries.value))
+const showSessionMenu = computed(() => props.context === 'session' && sessionRows.value.length > 0)
+const sessionRootRows = menuRows([{kind: 'submenu', label: 'Session', icon: 'chat', items: []}])
 defineExpose({openContext})
 async function openContext(value: string) {
     if (rootView.value !== 'session') page.value = 0
@@ -130,15 +120,9 @@ async function openContext(value: string) {
     selectContext(value, origin ?? undefined)
 }
 function selectContext(value: string, origin?: HTMLElement) {
-    if (value.startsWith('recent:')) {
-        const session = recent.value.find(session => value === `recent:${session.prefix}:${session.agent}:${session.id}`)
-        if (session) openSession(session)
-        else if (dashboard) dashboard.reportActionNotice('The session is unavailable; refresh and try again.')
-        return
-    }
     const item = selectableItems.value.find(item => item.id === value)
     if (!item || item.disabled) { if (dashboard) dashboard.reportActionNotice(item?.reason || 'This action is unavailable.'); return }
-    if (item.view === 'more-sessions') { void enter('sessions', 'More sessions', origin); return }
+    if (item.view === 'more-sessions') { void enter('sessions', item.label, origin); return }
     if (item.view === 'jump') { void enter('jump', 'Jump to', origin); return }
     if (item.view === 'restart-session' || item.view === 'restart-as') {
         const target = closable.value
@@ -155,10 +139,11 @@ function selectContext(value: string, origin?: HTMLElement) {
 }
 const live = computed(() => liveSessions(dashboard?.state.view ?? null))
 const current = computed(() => route.params.prefix && route.params.agent && route.params.sessionId ? {prefix: String(route.params.prefix), agent: String(route.params.agent), id: String(route.params.sessionId)} : null)
-const recent = computed(() => recentSessions(live.value, current.value))
-const sessionTitles = computed(() => Object.fromEntries(recent.value.map(session => [`recent:${session.prefix}:${session.agent}:${session.id}`, session.title])))
-const groups = computed(() => (["waiting", "busy", "idle"] as const).map(state => ({state, label: state === "busy" ? "Working" : state === "waiting" ? "Waiting" : "Idle", sessions: live.value.filter(s => s.state === state)})).filter(group => group.sessions.length))
-function isCurrent(session: LiveSession) { return !!current.value && session.prefix === current.value.prefix && session.agent === current.value.agent && session.id === current.value.id }
+const recent = computed(() => recentSessions(live.value, current.value).map(session => ({
+    session,
+    status: agentStatus(session.state)!,
+    container: displayContainer(session.container),
+})))
 function openSession(session: LiveSession) {
     void close(false)
     void router.push({name: "session", params: {prefix: session.prefix, agent: session.agent, sessionId: session.id}})
@@ -185,7 +170,7 @@ async function closeSession() {
     if ("reason" in reply) closeNotice.value = reply.reason
     else void close()
 }
-type Subview = 'jump' | 'sessions' | 'close'
+type Subview = 'session' | 'jump' | 'sessions' | 'close'
 const open = ref(false)
 const rootView = ref<'main' | 'session'>('main')
 const navigation = useSubmenus<Subview>(open, {
@@ -277,8 +262,8 @@ function turn(delta: number) {
     showPage()
     panel()?.focus({preventScroll: true})
 }
-const menuRowsKey = computed(() => JSON.stringify([rootView.value === 'main' ? [notifications.value.map(row => row.key), quotaRows.value.length] : 0, rootView.value === 'session' ? sessionRows.value : []]))
-const sessionRowsKey = computed(() => JSON.stringify((view.value === 'sessions' ? groups.value.flatMap(group => group.sessions) : rootView.value === 'session' ? recent.value : []).map(s => [s.prefix, s.agent, s.id, s.state, s.title])))
+const menuRowsKey = computed(() => JSON.stringify(view.value === 'session' ? sessionRows.value : view.value === 'main' ? [notifications.value.map(row => row.key), quotaRows.value.length, showSessionMenu.value] : []))
+const sessionRowsKey = computed(() => JSON.stringify(view.value === 'sessions' ? recent.value.map(({session: s, container}) => [s.prefix, s.agent, s.id, s.state, s.title, container]) : []))
 const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => prompt.id)))
 watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.followCount], () => {
     if (open.value) void nextTick(paginate)
@@ -403,6 +388,7 @@ onBeforeUnmount(() => {
                 <IconButton icon="settings" label="Settings" title="Settings · F2" @click="showSettings" />
             </div>
             <div v-if="quotaRows.length" role="group" aria-label="Quota" class="quick-quota"><CompactQuotaList :rows="quotaRows" row-class="menu-row" action @click="openAccounts" /></div>
+            <MenuRowList v-if="showSessionMenu" :rows="sessionRootRows" :expanded="path[0]?.label" @open="(item, origin) => enter('session', item.label, origin)" />
             <QuickNotifications />
             </template>
             <template v-else-if="entry === 'jump'">
@@ -416,16 +402,14 @@ onBeforeUnmount(() => {
                 <p v-if="closeNotice" class="menu-row" role="alert">{{ closeNotice }}</p>
                 <div class="menu-row"><Button variant="danger" data-action="confirm-close-session" :disabled="closing || !closable" @click="closeSession">Close session</Button></div>
             </template>
-            <template v-else-if="!entry">
-                <MenuRowList :rows="sessionRows" :item-attrs="localAttrs" :item-badges="itemBadges" :session-titles="sessionTitles" @select="selectContext" />
+            <template v-else-if="!entry || entry === 'session'">
+                <MenuRowList :rows="sessionRows" :item-attrs="localAttrs" @select="selectContext" />
             </template>
-            <template v-else>
-                <template v-for="group in groups" :key="group.state">
-                    <MenuRow class="menu-row" heading>{{ group.label }}</MenuRow>
-                    <MenuRow v-for="session in group.sessions" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" :current="isCurrent(session)" @click="openSession(session)">
-                        <StatusChip v-bind="agentStatus(session.state)!" icon-only aria-hidden="true" /><span><SessionTitle :title="session.title" /> <small>{{ displayContainer(session.container) }} · {{ agentStatus(session.state)?.label }}</small></span>
-                    </MenuRow>
-                </template>
+            <template v-else-if="entry === 'sessions'">
+                <MenuRow v-for="{session, status, container} in recent" :key="`${session.prefix}:${session.agent}:${session.id}`" action class="menu-row session-row" @click="openSession(session)">
+                    <span class="session-dot" :data-activity="status.status" role="img" :aria-label="status.label" :title="status.label" />
+                    <span class="ui-menu-label"><SessionTitle :title="session.title" /><small>{{ container }}</small></span>
+                </MenuRow>
             </template>
             <nav v-if="active" class="menu-pages" hidden aria-label="Settings pages">
                 <IconButton label="Previous settings page" :disabled="page === 0" @click="turn(-1)" icon="page-up" />
@@ -453,8 +437,12 @@ onBeforeUnmount(() => {
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
 .display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .session-row { gap: var(--md-space-8); }
-.session-row > span:last-child { min-width: 0; flex: 1; }
-.session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-on-surface-variant); }
+.session-dot { flex: none; inline-size: var(--md-activity-led-size); block-size: var(--md-activity-led-size); border: var(--md-focus-ring-width) solid currentColor; border-radius: var(--md-shape-full); color: var(--md-agent-idle); }
+.session-dot[data-activity="busy"] { color: var(--md-agent-busy); background: currentColor; }
+.session-dot[data-activity="waiting"] { color: var(--md-agent-waiting); background: currentColor; outline: 1px solid currentColor; outline-offset: 1px; }
+.session-dot[data-activity="shell"] { color: var(--md-agent-shell); }
+.session-dot[data-activity="error"] { color: var(--md-agent-error); background: currentColor; border-radius: var(--md-shape-none); }
 .prompt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }
 </style>

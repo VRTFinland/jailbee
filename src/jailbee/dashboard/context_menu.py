@@ -210,7 +210,7 @@ def _session_nodes(
 ) -> tuple[MenuNode, ...]:
     session = (
         *session_items,
-        MenuNode("More sessions", "view:more-sessions", None, web_only=True, view="more-sessions"),
+        MenuNode("Recent sessions", "view:more-sessions", None, web_only=True, view="more-sessions"),
         MenuNode("Jump to…", "view:jump", "j", web_only=True, view="jump"),
         MenuNode("Jump to end", "view:jump-end", None, web_only=True, view="jump-end"),
         *(
@@ -420,7 +420,7 @@ def context_menu_tree(
 
     Container/session contexts require ``group`` and the container's name;
     repository requires ``group``. ``session_items`` supplies recent-session
-    view rows (and More sessions) from the reader's existing session model.
+    view rows (and Recent sessions) from the reader's existing session model.
     Files and Lock are feature-gated. Resume candidates must already respect
     the caller's repository scope, as with the existing global builder.
     """

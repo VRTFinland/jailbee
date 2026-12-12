@@ -508,7 +508,7 @@ def test_full_context_trees_reuse_scopes_keys_and_global_items():
         "Close session…",
         "Jump to…",
         "Jump to end",
-        "More sessions",
+        "Recent sessions",
     ]
 
 

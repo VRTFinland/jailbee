@@ -217,7 +217,7 @@ describe("TitleBar breadcrumbs", () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = view
         dashboard.state.ownSessionMenus['work-one'] = [
-            {id: 'more', label: 'More sessions', view: 'more-sessions', section: '', danger: false},
+            {id: 'more', label: 'Recent sessions', view: 'more-sessions', section: '', danger: false},
             {id: 'close', label: 'Close session', view: 'close-session', section: '', danger: false},
         ]
         const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'Closed task', context: 'session', container: 'work-one', session: {agent: 'claude', id: 'closed', models: []}}, global: {plugins: [router], stubs: {QuickSettings: true}, provide: {[DASHBOARD]: dashboard}}})
@@ -233,7 +233,7 @@ describe("TitleBar breadcrumbs", () => {
         const dialog = getByRole(document.body, 'dialog', {name: 'Closed task'})
         // The row carries its placeholder pill's name: the session has no live state.
         expect(getByRole(dialog, 'link', {name: /^Closed task\s*No status$/}).getAttribute('aria-current')).toBe('true')
-        expect(getByRole(dialog, 'button', {name: 'More sessions'})).toBeTruthy()
+        expect(getByRole(dialog, 'button', {name: 'Recent sessions'})).toBeTruthy()
         expect(dialog.textContent).not.toContain('Close session')
     })
     it('closes the live session from the breadcrumb using the pushed own-session list', async () => {
@@ -253,7 +253,7 @@ describe("TitleBar breadcrumbs", () => {
             {id: 'pushed-close', label: 'Close session…', view: 'close-session', section: '', danger: false, context: 'session'},
             {id: 'pushed-jump', label: 'Jump to…', view: 'jump', section: '', danger: false, context: 'session'},
             {id: 'pushed-end', label: 'Jump to end', view: 'jump-end', section: '', danger: false, context: 'session'},
-            {id: 'pushed-more', label: 'More sessions', view: 'more-sessions', section: '', danger: false, context: 'session'},
+            {id: 'pushed-more', label: 'Recent sessions', view: 'more-sessions', section: '', danger: false, context: 'session'},
         ]
         const close = vi.spyOn(dashboard, 'closeAgentSession').mockResolvedValue({entryId: 1})
         const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'Live task', context: 'session', container: 'work-one', session: {agent: 'claude', id: 'live', models: []}}, global: {plugins: [router], provide: {
@@ -264,7 +264,7 @@ describe("TitleBar breadcrumbs", () => {
         await user.click(getByRole(wrapper.element, 'button', {name: 'Live task'}))
         await flushPromises()
         const actions = Array.from(getByRole(document.body, 'dialog').querySelectorAll('button')).map(button => button.textContent?.trim())
-        expect(actions.filter(label => ['Restart session', 'Close session…', 'Jump to…', 'Jump to end', 'More sessions'].includes(label!))).toEqual(['Restart session', 'Close session…', 'Jump to…', 'Jump to end', 'More sessions'])
+        expect(actions.filter(label => ['Restart session', 'Close session…', 'Jump to…', 'Jump to end', 'Recent sessions'].includes(label!))).toEqual(['Restart session', 'Close session…', 'Jump to…', 'Jump to end', 'Recent sessions'])
         await user.click(getByRole(document.body, 'button', {name: 'Close session…'}))
         expect(close).not.toHaveBeenCalled()
         const dialog = getByRole(document.body, 'dialog', {name: 'Quick settings'})
@@ -273,9 +273,11 @@ describe("TitleBar breadcrumbs", () => {
         await flushPromises()
         expect(close).toHaveBeenCalledExactlyOnceWith('work-one', 'live')
     })
-    it('opens the session action view from a closed quick menu after a breadcrumb action', async () => {
+    it('opens Recent sessions from a closed quick menu after a breadcrumb action', async () => {
         const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
-        view.repos[0]!.containers[0]!.card!.sessions[0]!.session_id = 'live'
+        const sessions = view.repos[0]!.containers[0]!.card!.sessions
+        sessions[0]!.session_id = 'live'
+        sessions.push({...sessions[0]!, session_id: 'other', title: 'Other task'})
         const router = createRouter({history: createMemoryHistory(), routes: [
             {path: '/repos/:prefix/sessions/:agent/:sessionId', name: 'session', component: {template: '<div />'}},
         ]})
@@ -285,17 +287,17 @@ describe("TitleBar breadcrumbs", () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = view
         seedContextMenus(dashboard, {prefix: 'work', names: ['work-one']})
-        dashboard.state.ownSessionMenus['work-one'] = [{id: 'more-sessions', label: 'More sessions', view: 'more-sessions', section: '', danger: false}]
+        dashboard.state.ownSessionMenus['work-one'] = [{id: 'more-sessions', label: 'Recent sessions', view: 'more-sessions', section: '', danger: false}]
         const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'Live task', context: 'session', container: 'work-one', session: {agent: 'claude', id: 'live', models: []}}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
         mounted.push(wrapper)
         const user = userEvent.setup()
         await user.click(getByRole(wrapper.element, 'button', {name: 'Live task'}))
-        await user.click(getByRole(document.body, 'button', {name: 'More sessions'}))
+        await user.click(getByRole(document.body, 'button', {name: 'Recent sessions'}))
         await flushPromises()
-        expect(getByRole(document.body, 'dialog', {name: 'Quick settings'})).toBeTruthy()
+        const dialog = getByRole(document.body, 'dialog', {name: 'Quick settings'})
         expect(document.querySelector('[role="dialog"][aria-label="Live task"]')).toBeNull()
-        expect(getByRole(document.body, 'heading', {name: 'Working'})).toBeTruthy()
-        expect(getByRole(document.body, 'button', {name: 'Claude session one · working'})).toBeTruthy()
+        const row = getByRole(dialog, 'button', {name: /Other task.*one/})
+        expect(getByRole(row, 'img', {name: 'working'})).toBeTruthy()
     })
     it("opens a repository crumb listing every repository with the current one marked", async () => {
         const view = samples.front_page.view

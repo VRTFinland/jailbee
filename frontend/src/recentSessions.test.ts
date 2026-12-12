@@ -8,7 +8,7 @@ describe("recent sessions", () => {
     beforeEach(() => localStorage.clear())
     it("orders live sessions by open time, excludes current and fills by activity", () => {
         for (const [i, id] of ["a", "b", "c", "d"].entries()) recordSession({prefix: "repo", agent: "claude", id}, i)
-        expect(recentSessions([session("a", 5), session("b", 4), session("c", 3), session("d", 2), session("e", 1)], {prefix: "repo", agent: "claude", id: "d"}).map(s => s.id)).toEqual(["c", "b", "a"])
+        expect(recentSessions([session("a", 5), session("b", 4), session("c", 3), session("d", 2), session("e", 1)], {prefix: "repo", agent: "claude", id: "d"}).map(s => s.id)).toEqual(["c", "b", "a", "e"])
         expect(recentSessions([session("a", 5), session("e", 1)], null).map(s => s.id)).toEqual(["a", "e"])
     })
     it("fills from activity without history, with unknown ages last", () => {
@@ -27,13 +27,15 @@ describe("recent sessions", () => {
             {agent: "claude", state: "waiting", session_id: "a", title: "Question", activity_age_seconds: 2},
             {agent: "claude", state: "busy", session_id: "b", activity_age_seconds: 1},
             {agent: "claude", state: "idle", session_id: "c", activity_age_seconds: null},
+            {agent: "claude", state: "shell", session_id: "shell", activity_age_seconds: 3},
+            {agent: "claude", state: "error:quota", session_id: "quota", activity_age_seconds: 4},
             {agent: "claude", state: "ended", session_id: "d", activity_age_seconds: 0},
             {agent: "claude", state: "idle", session_id: null, activity_age_seconds: 0},
         ]}}]}]} as FrontPageView
         const live = liveSessions(view)
-        expect(live.map(s => s.id)).toEqual(["a", "b", "c"])
+        expect(live.map(s => s.id)).toEqual(["a", "b", "c", "shell", "quota"])
         expect(live[1].title).toBe("claude")
-        expect(recentSessions(live, {prefix: "repo", agent: "claude", id: "a"}).map(s => s.id)).toEqual(["b", "c"])
+        expect(recentSessions(live, {prefix: "repo", agent: "claude", id: "a"}).map(s => s.id)).toEqual(["b", "shell", "quota", "c"])
     })
     it("evicts old opens so they fall back to activity", () => {
         for (let i = 0; i < 101; i++) recordSession({prefix: "repo", agent: "claude", id: String(i)}, i)
