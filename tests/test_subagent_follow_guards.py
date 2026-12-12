@@ -18,14 +18,38 @@ def _record(kind: str, *, timestamp: str, **fields: object) -> str:
 
 
 def _launch(*, sidechain: bool = False) -> str:
-    return _record("assistant", timestamp="2026-11-01T10:06:01Z", isSidechain=sidechain, message={
-        "id": "msg_agents", "role": "assistant", "model": "claude-opus-5-5",
-        "content": [{"type": "tool_use", "id": CALL_ID, "name": "Agent",
-                     "input": {"description": "Inspect the tests", "subagent_type": "Explore"}}],
-    }) + _record("user", timestamp="2026-11-01T10:06:02Z",
-                toolUseResult={"status": "async_launched", "agentId": AGENT_A},
-                message={"role": "user", "content": [{"type": "tool_result", "tool_use_id": CALL_ID,
-                         "content": f"Async agent launched. agentId: {AGENT_A}"}]})
+    return _record(
+        "assistant",
+        timestamp="2026-11-01T10:06:01Z",
+        isSidechain=sidechain,
+        message={
+            "id": "msg_agents",
+            "role": "assistant",
+            "model": "claude-opus-5-5",
+            "content": [
+                {
+                    "type": "tool_use",
+                    "id": CALL_ID,
+                    "name": "Agent",
+                    "input": {"description": "Inspect the tests", "subagent_type": "Explore"},
+                }
+            ],
+        },
+    ) + _record(
+        "user",
+        timestamp="2026-11-01T10:06:02Z",
+        toolUseResult={"status": "async_launched", "agentId": AGENT_A},
+        message={
+            "role": "user",
+            "content": [
+                {
+                    "type": "tool_result",
+                    "tool_use_id": CALL_ID,
+                    "content": f"Async agent launched. agentId: {AGENT_A}",
+                }
+            ],
+        },
+    )
 
 
 def _agent(directory: Path, agent_id: str) -> None:
@@ -37,7 +61,9 @@ def _agent(directory: Path, agent_id: str) -> None:
     )
 
 
-def _setup(tmp_path: Path, *, sidechain: bool = False, transcript_result: bool = True) -> tuple[Path, Path]:
+def _setup(
+    tmp_path: Path, *, sidechain: bool = False, transcript_result: bool = True
+) -> tuple[Path, Path]:
     transcript = tmp_path / f"{SESSION}.jsonl"
     transcript.write_text(_launch(sidechain=sidechain))
     directory = transcript.with_suffix("") / "subagents"
