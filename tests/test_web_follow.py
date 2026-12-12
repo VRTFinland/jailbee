@@ -1241,15 +1241,13 @@ def test_hub_error_resets_absence(started, subagent_turn, watches) -> None:
         assert len(ws.receive_json()["subagents"]) == 3
         factory.only._status = "unavailable"
         factory.only.push(snapshot_of(group, seq=1, seconds=1))
-        append(subagent_turn, json.dumps({"type": "last-prompt", "lastPrompt": "check"}) + "\n")
-        watches.open[0].fire()
         for _ in range(6):
             message = ws.receive_json()
             assert message.get("subagents") is None
-            if message.get("offset") == subagent_turn.stat().st_size:
+            if message.get("type") == "status" and message.get("message") == "unavailable":
                 break
         else:
-            pytest.fail("error update was not processed")
+            pytest.fail("error status was not sent")
         factory.only._status = None
         factory.only.push(snapshot_of(group, seq=2, seconds=10))
         append(
