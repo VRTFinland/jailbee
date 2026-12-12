@@ -1223,7 +1223,9 @@ def test_exit_requires_consecutive_snapshots(started, subagent_turn, watches) ->
 
             def observed(message: dict[str, Any], marker_seq: int = seq) -> bool:
                 assert message.get("subagents") is None
-                return message["type"] == "front_page" and f"marker-{marker_seq}" in json.dumps(message)
+                return message["type"] == "front_page" and f"marker-{marker_seq}" in json.dumps(
+                    message
+                )
 
             _receive_until(ws, observed)
         marker = repo_group("final", container("final"))
