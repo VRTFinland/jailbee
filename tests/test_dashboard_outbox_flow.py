@@ -118,9 +118,15 @@ class FakeRunner:
             for part, error in self.start_errors.items():
                 if part in plan_key:
                     raise error
-            self.jobs.append((plan_key, list(argv), lambda result: on_done(
-                CliResult(result.returncode == 0, result.stderr, result.stdout)
-            )))
+            self.jobs.append(
+                (
+                    plan_key,
+                    list(argv),
+                    lambda result: on_done(
+                        CliResult(result.returncode == 0, result.stderr, result.stdout)
+                    ),
+                )
+            )
             return
         result = self.run_quiet(argv)
         if self.hold_loads:

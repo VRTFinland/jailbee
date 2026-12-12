@@ -62,8 +62,10 @@ def outbox_rows(
             len(argv) != 10
             or argv[2] not in {c.name for c in group.containers}
             or (container and argv[2] != container)
-            or not argv[3] or argv[3].startswith("-")
-            or not argv[7] or argv[7].startswith("-")
+            or not argv[3]
+            or argv[3].startswith("-")
+            or not argv[7]
+            or argv[7].startswith("-")
             or argv != outbox_plan_argv(argv[2], argv[3], argv[7])
         ):
             raise ValueError("Invalid Outbox plan scope")

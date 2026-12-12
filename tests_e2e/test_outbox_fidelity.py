@@ -203,7 +203,9 @@ def test_outbox_keyboard_triage_and_counted_publication(
     expect(preview.locator("strong").filter(has_text="Second review")).to_be_visible()
     expect(preview).to_contain_text("src/app.py:42")
     dialog.get_by_role("button", name="Publish 1", exact=True).click()
-    wait_until(lambda: any(q[3] and "--dry-run" in q[3] for q in server.snapshots.only.view_queries))
+    wait_until(
+        lambda: any(q[3] and "--dry-run" in q[3] for q in server.snapshots.only.view_queries)
+    )
     argv = next(q[3] for q in server.snapshots.only.view_queries if q[3] and "--dry-run" in q[3])
     assert "pr/second.json" in argv
     assert argv[-4:] == ["--revision", "rev-second", "-o", "json"]
@@ -215,16 +217,29 @@ def test_quiet_check_cancel_and_publish(make_server: Callable[..., E2EServer], p
 
     started = threading.Event()
     release = threading.Event()
+
     def delay(source: FakeSnapshotSource) -> None:
         original = source.action_view
+
         def gated(view, name=None, excluded_prefixes=None, timeout=5.0, argv=None):
             if argv and "--dry-run" in argv:
                 started.set()
                 assert release.wait(scaled(12))
-                return ActionViewReply("plan", [{"ok": True, "stdout": _plan(
-                    proposal="pr/first.json", revision="rev-first", notes=["Plan detail"]
-                )}])
+                return ActionViewReply(
+                    "plan",
+                    [
+                        {
+                            "ok": True,
+                            "stdout": _plan(
+                                proposal="pr/first.json",
+                                revision="rev-first",
+                                notes=["Plan detail"],
+                            ),
+                        }
+                    ],
+                )
             return original(view, name, excluded_prefixes, timeout, argv)
+
         source.__dict__["action_view"] = gated
 
     server = open_outbox(make_server, page, delay=delay)
@@ -283,7 +298,9 @@ def test_phone_preview_preserves_cursor_and_publishes_only_this_proposal(
         dialog.get_by_label("Outbox preview").locator("strong").filter(has_text="Second review")
     ).to_be_visible()
     dialog.get_by_role("button", name="Publish this", exact=True).click()
-    wait_until(lambda: any(q[3] and "--dry-run" in q[3] for q in server.snapshots.only.view_queries))
+    wait_until(
+        lambda: any(q[3] and "--dry-run" in q[3] for q in server.snapshots.only.view_queries)
+    )
     argv = next(q[3] for q in server.snapshots.only.view_queries if q[3] and "--dry-run" in q[3])
     assert "pr/second.json" in argv
     assert "pr/first.json" not in argv

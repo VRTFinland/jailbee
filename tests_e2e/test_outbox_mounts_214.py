@@ -75,14 +75,34 @@ def test_outbox_publish_confirms_in_footer_and_renders_sent(
     source = server.snapshots.only
     original = source.action_view
     release = threading.Event()
+
     def plan_view(view, name=None, excluded_prefixes=None, timeout=5.0, argv=None):
         if argv and "--dry-run" in argv:
             assert release.wait(scaled(12))
             from tests.test_dashboard_outbox_flow import _plan
-            return ActionViewReply("plan", [{"ok": True, "stdout": _plan(
-                proposal="pr/review.json", actions=[{"index": 0, "kind": "review", "target": "example/repo#42", "will": "publish", "will_draft": "draft"}]
-            )}])
+
+            return ActionViewReply(
+                "plan",
+                [
+                    {
+                        "ok": True,
+                        "stdout": _plan(
+                            proposal="pr/review.json",
+                            actions=[
+                                {
+                                    "index": 0,
+                                    "kind": "review",
+                                    "target": "example/repo#42",
+                                    "will": "publish",
+                                    "will_draft": "draft",
+                                }
+                            ],
+                        ),
+                    }
+                ],
+            )
         return original(view, name, excluded_prefixes, timeout, argv)
+
     source.__dict__["action_view"] = plan_view
     page.get_by_role("button", name="Actions for one", exact=True).click()
     page.get_by_role("menuitem", name="Outbox (1 pending) · o", exact=True).click()

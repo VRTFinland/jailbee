@@ -207,11 +207,13 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
 
         source = factory.only
         original = source.action_view
+
         def plan_view(view, name, excluded, timeout=5.0, argv=None):
             if argv and "--dry-run" in argv:
                 source.view_queries.append((view, name, excluded, argv))
                 return ActionViewReply("plan", [{"ok": True, "stdout": _plan()}])
             return original(view, name, excluded, timeout, argv)
+
         source.action_view = plan_view
         intent("publish")
         wait_until(lambda: any(q[3] and "--dry-run" in q[3] for q in source.view_queries))
@@ -396,12 +398,17 @@ def test_outbox_marked_publication_asks_once_and_pins_each_apply():
         from jailbee.state_service.protocol import ActionViewReply
 
         original = source.action_view
+
         def plan_view(view, name, excluded, timeout=5.0, argv=None):
             if argv and "--dry-run" in argv:
-                plan = (_plan(notes=["First plan detail"]) if argv[3] == "pr/a.json" else
-                        _plan(proposal="issue/b.json", revision="r2", notes=["Second plan detail"]))
+                plan = (
+                    _plan(notes=["First plan detail"])
+                    if argv[3] == "pr/a.json"
+                    else _plan(proposal="issue/b.json", revision="r2", notes=["Second plan detail"])
+                )
                 return ActionViewReply("plan", [{"ok": True, "stdout": plan}])
             return original(view, name, excluded, timeout, argv)
+
         source.action_view = plan_view
         rows = intent()["rows"]
         for row in rows:

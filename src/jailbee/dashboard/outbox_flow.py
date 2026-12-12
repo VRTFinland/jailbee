@@ -1274,7 +1274,9 @@ class OutboxController:
             self._quiet_later(
                 dob.outbox_plan_argv(name, proposal.id, revision),
                 lambda result: self._planned(
-                    name, proposal.id, revision,
+                    name,
+                    proposal.id,
+                    revision,
                     JobResult(0 if result.ok else 1, result.message, result.stdout),
                 ),
             )

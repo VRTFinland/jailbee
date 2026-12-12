@@ -118,7 +118,9 @@ def test_quiet_plan_is_revision_pinned_scoped_and_policy_checked(mocker):
     assert outbox_rows([group], "alpha-one", command, check)[0]["stdout"] == "{}"
     check.assert_called_once_with(command)
     for invalid in (
-        command[:-1], outbox_plan_argv("alpha-two", "pr/a.json", "r1"), [*command, "--force"]
+        command[:-1],
+        outbox_plan_argv("alpha-two", "pr/a.json", "r1"),
+        [*command, "--force"],
     ):
         with pytest.raises(ValueError):
             outbox_rows([group], "alpha-one", invalid, check)
