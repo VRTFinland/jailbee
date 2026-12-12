@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from 'vue'
-import type {QuotaRow} from '../../protocol'
+import {DropdownMenuItem} from 'reka-ui'
+import type {FollowSubagent, QuotaRow} from '../../protocol'
 import CompactQuotaList from './CompactQuotaList.vue'
 import Spinner from './Spinner.vue'
 import Tooltip from './Tooltip.vue'
+import Menu from './Menu.vue'
+import MenuRow from './MenuRow.vue'
 import {useOverlayScope} from './overlayScope'
 import {viewportBounds, viewportListeners} from './viewportPlacement'
 import type {CacheState, CardContext} from '../../protocol'
@@ -13,7 +16,8 @@ import {quotaLevel, quotaWindow} from '../../quota'
 import {useMediaQuery} from '../../composables/usePhoneWidth'
 import {useClock} from '../../composables/useClock'
 
-const props = defineProps<{context: CardContext | null; agent?: string | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; agentState?: string | null; agentAge?: number | null; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
+const props = defineProps<{context: CardContext | null; agent?: string | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; agentState?: string | null; agentAge?: number | null; subagents?: FollowSubagent[]; subagentRoute?: {prefix: string; agent: string; sessionId: string}; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
+const subagentOpen = ref(false)
 const quotaOpen = ref(false)
 const runner = ref<HTMLElement>()
 const quotaTrigger = ref<HTMLElement>()
@@ -165,8 +169,16 @@ onMounted(() => {
 })
 onBeforeUnmount(() => fitObserver?.disconnect())
 watch(() => [props.model, props.profile], fitRunner, {flush: 'post'})
-const activity = computed(() => agentStatus(props.agentState ?? null))
-const activityLabel = computed(() => activity.value && `${activity.value.label}${props.agentAge == null ? '' : ` · ${compactAge(props.agentAge)}`}`)
+const activity = computed(() => agentStatus(props.agentState ?? null) ?? (props.subagents?.length ? agentStatus('unknown') : null))
+const runningCount = computed(() => props.subagents?.filter(agent => agent.status === 'running').length ?? 0)
+const orderedSubagents = computed(() => [...(props.subagents ?? [])].sort((a, b) => Number(a.status === 'finished') - Number(b.status === 'finished')))
+watch(() => orderedSubagents.value.length, count => { if (!count) subagentOpen.value = false })
+function duration(item: FollowSubagent) {
+    const start = Date.parse(item.started_at)
+    const end = item.status === 'finished' ? Date.parse(item.ended_at ?? '') : now.value
+    return Number.isFinite(start) && Number.isFinite(end) ? exactAge(Math.max(0, Math.floor((end - start) / 1000))) : ''
+}
+const activityLabel = computed(() => activity.value && `${activity.value.label}${props.agentAge == null ? '' : ` · ${compactAge(props.agentAge)}`}${runningCount.value ? ` · ${runningCount.value} running subagent${runningCount.value === 1 ? '' : 's'}` : ''}`)
 const activityText = computed(() => activityLabel.value ? `Agent: ${activityLabel.value}` : '')
 const label = computed(() => [known.value ? contextLabel.value : 'Context usage unknown', activityText.value].filter(Boolean).join('. '))
 const canInspect = computed(() => known.value || !!activity.value)
@@ -180,7 +192,18 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
     <div ref="strip" class="context-strip ui-load-track" :data-crowded="crowded || undefined" :data-level="known ? level : undefined" @keydown.esc="closeDetails">
         <div v-if="known" class="context-fill ui-load-fill" aria-hidden="true" :style="{width: `${Math.min(100, percent ?? 0)}%`}" />
         <div ref="left" class="context-facts">
-            <span v-if="activity" class="activity-led ui-load-figure" role="img" :data-activity="activity.status"
+            <Menu v-if="activity && subagents?.length" v-model:open="subagentOpen" label="Subagents" :items="[]" side="top">
+                <template #trigger><button type="button" class="activity-led ui-load-figure ui-focus-ring" :data-activity="activity.status" :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined" :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined"><span class="activity-dot" aria-hidden="true" /><span v-if="runningCount" class="subagent-count" aria-hidden="true">{{ runningCount }}</span></button></template>
+                <template #leading>
+                    <MenuRow heading>{{ activityLabel }}</MenuRow>
+                    <DropdownMenuItem v-for="item in orderedSubagents" :key="item.agent_id" as-child :disabled="!subagentRoute">
+                        <MenuRow :to="subagentRoute ? {name: 'subagent', params: {...subagentRoute, agentId: item.agent_id}} : undefined" :data-finished="item.status === 'finished' || undefined" class="subagent-row">
+                            <span class="subagent-title">{{ item.agent_type }}</span><span>{{ item.status === 'finished' ? 'done ' : '' }}{{ duration(item) }}</span><span class="subagent-description">{{ item.description }}</span>
+                        </MenuRow>
+                    </DropdownMenuItem>
+                </template>
+            </Menu>
+            <span v-else-if="activity" class="activity-led ui-load-figure" role="img" :data-activity="activity.status"
                 :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined"
                 :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined" />
             <div ref="contextTrigger" class="context-bar ui-load-figure ui-focus-ring" :role="known ? 'progressbar' : 'img'"
@@ -219,16 +242,31 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 .quota-limits { margin-inline-start: auto; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .quota-separator { opacity: var(--md-context-opacity); }
 .activity-led {
+    position: relative;
+    border-radius: var(--md-shape-full);
+    color: var(--md-agent-idle);
+}
+span.activity-led, .activity-dot {
     box-sizing: border-box;
     width: var(--md-activity-led-size);
     height: var(--md-activity-led-size);
     border: 1px solid currentColor;
-    border-radius: var(--md-shape-full);
-    color: var(--md-agent-idle);
+    background: var(--activity-fill, transparent);
 }
-.activity-led[data-activity="busy"] { color: var(--md-agent-busy); background: currentColor; }
-.activity-led[data-activity="waiting"] { color: var(--md-agent-waiting); background: currentColor; outline: 1px solid currentColor; outline-offset: 1px; }
-.activity-led[data-activity="error"] { color: var(--md-agent-error); background: currentColor; }
+.activity-dot { border-radius: inherit; }
+.subagent-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--md-space-4) var(--md-space-16); white-space: normal; overflow-wrap: anywhere; }
+.subagent-row[data-finished] { opacity: var(--md-context-opacity); }
+.subagent-title { font-weight: var(--md-type-emphasis-weight); }
+.subagent-description { grid-column: 1 / -1; }
+/* Share a cell so the count overlays the dot but reserves its full width. */
+button.activity-led { display: inline-grid; grid-template-rows: var(--md-activity-led-size); padding: 0; border: 0; background: transparent; cursor: pointer; }
+button.activity-led::before { content: ''; position: absolute; bottom: 0; left: 0; width: var(--md-target-min); height: var(--md-target-min); }
+.activity-dot, .subagent-count { grid-area: 1 / 1; justify-self: start; }
+.subagent-count { align-self: end; margin-inline-start: var(--md-space-4); min-width: var(--md-space-12); padding-inline: var(--md-space-4); border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font: var(--md-type-label-small-weight) var(--md-type-label-small-size)/var(--md-type-label-small-line-height) var(--md-font-body); text-align: center; }
+.activity-led[data-activity="busy"] { color: var(--md-agent-busy); --activity-fill: currentColor; }
+.activity-led[data-activity="waiting"] { color: var(--md-agent-waiting); --activity-fill: currentColor; }
+span.activity-led[data-activity="waiting"], button.activity-led[data-activity="waiting"]:not(:focus-visible) .activity-dot { outline: 1px solid currentColor; outline-offset: 1px; }
+.activity-led[data-activity="error"] { color: var(--md-agent-error); --activity-fill: currentColor; }
 .activity-led[data-shape="square"] { border-radius: var(--md-shape-none); }
 .activity-led[data-pulse] { animation: activity-pulse var(--md-motion-activity-pulse) ease-in-out infinite; }
 @keyframes activity-pulse { 50% { opacity: 0.45; } }
@@ -259,11 +297,13 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 .cache-icon[data-cache="cooling"] { color: var(--md-cache-cooling); }
 .cache-icon[data-cache="cold"] { color: var(--md-cache-cold); }
 @scope ([data-theme="eink"]) to ([data-theme]) {
+    .subagent-row[data-finished] { opacity: 1; text-decoration: underline dashed; }
     :is(.quota-value, .cache-icon)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
     .quota-separator { opacity: 1; }
     .activity-led[data-activity] { color: var(--md-indicator-surface); animation: none; }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
+    .subagent-row[data-finished] { opacity: 1; text-decoration: underline dashed; }
     :is(.quota-value, .cache-icon)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
     .quota-separator { opacity: 1; }
     .activity-led[data-activity] { color: var(--md-indicator-surface); animation: none; }

@@ -206,6 +206,7 @@ class RepoGroup:
     push_action_default: str = "ask"
     push_source_default: str = "base"
     column_notice: str | None = None
+    agent_state_complete: bool = False
     agent_homes: tuple[tuple[str, str, Path], ...] = ()
     agent_config_homes: tuple[tuple[str, str, Path], ...] = ()
     optional_mounts: tuple[str, ...] = ()
@@ -792,6 +793,7 @@ def sample_activity(
         reader.begin()
     try:
         for g in groups:
+            g.agent_state_complete = False
             lookup = (
                 None
                 if reader is None
@@ -802,11 +804,16 @@ def sample_activity(
                 )
             )
             try:
-                annotate_agent_status(
-                    g.containers,
-                    agent_status.read_sessions(g.agent_homes),
-                    sampler,
-                    activity=lookup,
+                complete = False
+                try:
+                    sessions = agent_status.read_sessions(g.agent_homes, strict=True)
+                    complete = bool(g.agent_homes)
+                except Exception:
+                    log.debug("incomplete agent state for %s", g.prefix, exc_info=True)
+                    sessions = agent_status.read_sessions(g.agent_homes)
+                annotate_agent_status(g.containers, sessions, sampler, activity=lookup)
+                g.agent_state_complete = complete and all(
+                    sampler.complete(c.name) for c in g.containers if c.state == "Running"
                 )
             except Exception:  # one group's reading must not end the tick for the rest
                 log.debug("failed to read agent state for %s", g.prefix, exc_info=True)

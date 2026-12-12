@@ -240,6 +240,7 @@ def _full_snapshot() -> Snapshot:
             push_action_default="merge",
             push_source_default="branch",
             column_notice="note",
+            agent_state_complete=True,
             agent_homes=(("alpha-x", "claude", Path("/home/u/.claude")),),
             agent_config_homes=(("alpha-x", "claude", Path("/home/u/.claude")),),
             optional_mounts=("ssh", "gpg"),
@@ -282,6 +283,15 @@ def test_every_message_round_trips(message):
     line = encode(message)
     assert line.endswith(b"\n") and line.count(b"\n") == 1
     assert decode(line) == message
+
+
+def test_agent_state_completeness_round_trips_and_defaults_to_unknown():
+    snapshot = _full_snapshot()
+    wire = encode(snapshot)
+    assert decode(wire).groups[0].agent_state_complete is True
+    raw = json.loads(wire)
+    del raw["groups"][0]["agent_state_complete"]
+    assert decode(json.dumps(raw).encode()).groups[0].agent_state_complete is False
 
 
 def test_cache_aliases_survive_group_copy_but_never_cross_the_wire():
@@ -522,7 +532,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (92, "d863fcec7fec65c2ed9fa8e52db17c9f0a189c04443c821c16cd251acef3ecdf")
+WIRE_SCHEMA = (93, "7eb43af3fad4b46722ba33e96a58dc8a379617424e262c67e905b21f55d86eaa")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

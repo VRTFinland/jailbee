@@ -1,6 +1,7 @@
 import {mount} from '@vue/test-utils'
 import {describe, expect, it, vi} from 'vitest'
 import {nextTick} from 'vue'
+import {createMemoryHistory, createRouter} from 'vue-router'
 import type {QuotaRow} from '../../protocol'
 import ContextBar from './ContextBar.vue'
 
@@ -126,7 +127,84 @@ describe('ContextBar quota tooltip', () => {
     })
 })
 
+describe('ContextBar subagent popover', () => {
+    it('links ordered live and finished rows, ticks, and closes on escape or outside', async () => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date('2026-12-11T12:01:00Z'))
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/repos/:prefix/sessions/:agent/:sessionId/subagents/:agentId', name: 'subagent', component: {template: '<div />'}}]})
+        const agents = [
+            {agent_id: 'done', agent_type: 'Plan', description: 'Finished task', started_at: '2026-12-11T12:00:00Z', ended_at: '2026-12-11T12:00:20Z', status: 'finished' as const},
+            {agent_id: 'live', agent_type: 'Explore', description: 'Live task', started_at: '2026-12-11T12:00:00Z', status: 'running' as const},
+        ]
+        const wrapper = mount(ContextBar, {attachTo: document.body, global: {plugins: [router]}, props: {context, agentState: 'busy', subagents: agents, subagentRoute: {prefix: 'repo', agent: 'claude', sessionId: 'session'}}})
+        try {
+            await wrapper.get('button[aria-label*="working"]').trigger('click')
+            await nextTick()
+            const links = [...document.querySelectorAll<HTMLAnchorElement>('.subagent-row')]
+            expect(links.map(link => link.textContent)).toEqual([expect.stringContaining('Live task'), expect.stringContaining('Finished task')])
+            expect(links[0]!.getAttribute('href')).toBe('/repos/repo/sessions/claude/session/subagents/live')
+            expect(links[1]!.dataset.finished).toBe('true')
+            expect(links[0]!.textContent).toContain('1m')
+            await vi.advanceTimersByTimeAsync(2000)
+            expect(links[0]!.textContent).toContain('1m 2s')
+            document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+            await nextTick()
+            expect(document.querySelector('.subagent-row')).toBeNull()
+        } finally { wrapper.unmount(); vi.useRealTimers() }
+    })
+    it('places the subagent popover above the activity indicator', async () => {
+        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, agentState: 'busy', subagents: [{agent_id: 'a', agent_type: 'Explore', description: 'Find files', started_at: '2026-12-11T12:00:00Z', status: 'running'}]}})
+        try {
+            await wrapper.get('button[aria-label*="working"]').trigger('click')
+            await nextTick()
+            expect(document.querySelector('[role="menu"]')?.getAttribute('data-side')).toBe('top')
+        } finally { wrapper.unmount() }
+    })
+    it('keeps finished-only entries accessible and closes after a link', async () => {
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/repos/:prefix/sessions/:agent/:sessionId/subagents/:agentId', name: 'subagent', component: {template: '<div />'}}]})
+        const wrapper = mount(ContextBar, {attachTo: document.body, global: {plugins: [router]}, props: {context, agentState: 'idle', subagents: [{agent_id: 'done', agent_type: 'Plan', description: 'Finished task', started_at: '2026-12-11T12:00:00Z', ended_at: '2026-12-11T12:00:20Z', status: 'finished'}], subagentRoute: {prefix: 'repo', agent: 'claude', sessionId: 'session'}}})
+        try {
+            await wrapper.get('button[aria-label="idle"]').trigger('click')
+            await nextTick()
+            expect(document.querySelector('.subagent-row')?.textContent).toContain('Finished task')
+            ;(document.querySelector('.subagent-row') as HTMLElement).click()
+            await vi.waitFor(() => expect(document.querySelector('.subagent-row')).toBeNull())
+        } finally { wrapper.unmount() }
+    })
+    it('resets the popover when a live update clears the list', async () => {
+        const subagents = [{agent_id: 'a', agent_type: 'Explore', description: 'Find files', started_at: '2026-12-11T12:00:00Z', status: 'running' as const}]
+        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, agentState: 'busy', subagents}})
+        try {
+            await wrapper.get('button[aria-label*="working"]').trigger('click')
+            expect(document.body.textContent).toContain('Find files')
+            await wrapper.setProps({subagents: []})
+            expect(document.querySelector('[role="menu"]')).toBeNull()
+            await wrapper.setProps({subagents})
+            const trigger = wrapper.get('button[aria-label*="working"]')
+            expect(trigger.attributes('aria-expanded')).toBe('false')
+            expect(document.querySelector('[role="menu"]')).toBeNull()
+            await trigger.trigger('click')
+            expect(document.body.textContent).toContain('Find files')
+        } finally { wrapper.unmount() }
+    })
+})
+
 describe('ContextBar (bottom-panel strip)', () => {
+    it('shows only the running subagent count on the activity LED', async () => {
+        const agents = [
+            {agent_id: 'a', agent_type: 'Explore', description: 'Find files', started_at: '2026-12-11T12:00:00Z', status: 'running' as const},
+            {agent_id: 'b', agent_type: 'Explore', description: 'Read files', started_at: '2026-12-11T12:00:00Z', status: 'running' as const},
+            {agent_id: 'c', agent_type: 'Review', description: 'Review', started_at: '2026-12-11T12:00:00Z', status: 'finished' as const, ended_at: '2026-12-11T12:01:00Z'},
+        ]
+        const wrapper = mount(ContextBar, {global: inline, props: {context, agentState: 'busy', subagents: agents}})
+        const led = wrapper.get('.activity-led')
+        expect(led.attributes('aria-label')).toContain('2 running subagents')
+        expect(wrapper.get('.subagent-count').text()).toBe('2')
+        await wrapper.setProps({subagents: [agents[2]!]})
+        expect(wrapper.find('.subagent-count').exists()).toBe(false)
+        expect(led.attributes('aria-label')).toBe('working')
+        wrapper.unmount()
+    })
     it('shows profile and model, or only model when profile is unknown', async () => {
         const wrapper = mount(ContextBar, {global: inline, props: {context, profile: 'codex', model: 'opus'}})
         expect(wrapper.get('.runner-label').text()).toBe('codex · opus')

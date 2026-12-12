@@ -694,6 +694,18 @@ Repository visibility applies, and the audit log records the message and device 
 `remote.ssh.agent_chat` separately gates the host command over SSH and is on by default because SSH commands default to full. The answer panel and composer share a viewport-wide footer aligned to the transcript column; programmatic text focus runs only for a fine primary pointer. Quick settings toggles dark and light in one tap (hidden under e-ink, which is chosen in Settings) and steps interface scale. Scale is a browser preference, independent of theme and not a YAML configuration field. The conversation context bar reflects the open session and updates live; details can maximize into a route that browser Back restores. A leading
 `/` or `!` enters Claude command or shell mode; controls except newline/tab are
 stripped before paste and auditing; text blank after stripping is refused.
+The activity indicator counts running Claude subagents; open it for their live
+transcript links and faded rows for subagents finished this turn. A foreground
+subagent is no longer shown after a later human message or turn end. These
+foreground and background retirement rules apply to unfinished rows only. Two
+consecutive complete group snapshots without a live session mark hide all
+unfinished rows, on an existing or newly opened follow. The confirmed clear persists
+until live evidence arrives or a new follow starts; unknown or incomplete evidence
+alone never establishes exit. Independently, unfinished background or resumed rows
+expire after 24 hours without activity: an explicit resume counts as activity, and
+the session transcript supplies the fallback when the child has no timestamp.
+Interrupted rows without a known completion time are dropped rather than shown as
+finished.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has
 a bounded wait and resets on reconnect/reload, without cancelling in-flight sends.
 

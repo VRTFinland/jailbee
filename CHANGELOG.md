@@ -11,7 +11,7 @@ before editing `## Unreleased`.
 ### Added
 
 - Conversation reader refinements ([#258](https://github.com/VRTFinland/jailbee/issues/258)): pending questions follow transcript order, with pending follow-ups beside a parent in the same or an earlier message; user messages and agent-turn starts show local times, with an initial date divider, day changes and tool-call header times on hover. Breadcrumb submenus open on click rather than hover, and the title-bar container button matches its neighbouring icon buttons.
-
+- The web session activity indicator counts running subagents and opens a live list of running and recently finished subagents, with links to their transcripts. Interrupted rows with no known completion are dropped; foreground work ends at the next human message or turn end, and background work ends when no pending agents remain, two distinct consecutive complete group snapshots have no live session mark, or the latest subagent transcript record (falling back to the session transcript) is over 24 hours old.
 - Child context visibility ([#255](https://github.com/VRTFinland/jailbee/issues/255)):
   `jailbee inbox children --json` reports context usage, and the orchestrator's
   inbox monitor alerts when a child reaches high context. The web

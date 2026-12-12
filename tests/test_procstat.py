@@ -64,6 +64,32 @@ def test_strict_process_read_rejects_malformed_data(tmp_path):
     assert procstat.read_process(99, proc_root=tmp_path, strict=True) is None
 
 
+def test_sampler_completeness_tracks_partial_reads_and_resets(tmp_path):
+    proc, cgroups = tmp_path / "proc", tmp_path / "cgroups"
+    write_stat(proc, 10)
+    write_stat(proc, 11)
+    (proc / "10" / "cgroup").write_text("0::/lxc.payload.box/init.scope\n")
+    root = cgroups / "lxc.payload.box"
+    root.mkdir(parents=True)
+    (root / "cgroup.procs").write_text("10\n11\n")
+    (proc / "10" / "status").write_text("NSpid:\t10\n")
+    (proc / "11" / "status").write_text("NSpid:\t11\n")
+    sampler = procstat.ActivitySampler(proc_root=proc, cgroup_root=cgroups)
+    item = procstat.SampleInput("box", 10, None)
+    sampler.sample([item])
+    assert sampler.nspid(10) == 10
+    assert sampler.complete("box") is True
+    (proc / "11" / "status").unlink()
+    assert sampler.nspid(11) is None
+    assert sampler.complete("box") is False
+    sampler.sample([item])
+    assert sampler.complete("box") is True
+    (proc / "11" / "stat").unlink()
+    sampler.sample([item])
+    assert 10 in sampler.processes("box")
+    assert sampler.complete("box") is False
+
+
 def test_read_process_returns_summed_cpu_ticks(tmp_path):
     write_stat(tmp_path, 42, comm="pytest", utime=700, stime=300, starttime=99)
 

@@ -12,7 +12,7 @@ import "./overlays.css"
 import type {MenuEntry, MenuSubmenu} from "./menuTree"
 
 export type {MenuItem, MenuEntry} from "./menuTree"
-const props = defineProps<{label: string; items: MenuEntry[]; submenuMode?: 'replace'; pointer?: {x: number; y: number}; viewportAnchor?: boolean}>()
+const props = defineProps<{label: string; items: MenuEntry[]; submenuMode?: 'replace'; pointer?: {x: number; y: number}; viewportAnchor?: boolean; side?: 'top' | 'bottom'}>()
 defineEmits<{select: [value: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const anchor = ref<HTMLElement>()
@@ -56,7 +56,7 @@ function onKey(event: KeyboardEvent) {
             <DropdownMenuTrigger as-child><slot name="trigger" /></DropdownMenuTrigger>
             <DropdownMenuPortal>
                 <div v-if="open" v-bind="scope" class="ui-overlay-scope">
-                    <DropdownMenuContent :aria-label="label" :aria-labelledby="undefined" class="ui-popup ui-submenus" :reference="reference" :side-offset="pointer ? 0 : 4" :align="pointer ? 'start' : 'end'" loop @keydown.capture="onKey" @escape-key-down="event => { if (path.length) navigation.onKey(event) }">
+                    <DropdownMenuContent :aria-label="label" :aria-labelledby="undefined" class="ui-popup ui-submenus" :reference="reference" :side-offset="pointer ? 0 : 4" :side="side" :align="side === 'top' || pointer ? 'start' : 'end'" loop @keydown.capture="onKey" @escape-key-down="event => { if (path.length) navigation.onKey(event) }">
                         <SubmenuLevels :label="label" :navigation="navigation" menu v-slot="{entry, title, replace, level}">
                             <DropdownMenuItem v-if="replace" as-child @select.prevent="back"><SubmenuBack :title="title" /></DropdownMenuItem>
                             <slot v-if="entry?.childContainers" name="children" :names="entry.childContainers" :close="() => open = false" />

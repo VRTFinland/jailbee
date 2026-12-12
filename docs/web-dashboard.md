@@ -1755,6 +1755,21 @@ separate Jump dialog. Reading positions are not remembered. The title bar is alw
 visible; the **Show title bar** preference has been removed. There is no separate
 floating jump control. The context and prompt-cache strip sits on the top edge of
 the bottom panel, also while the composer is collapsed and in subagent views.
+When identified Claude subagents are active, the activity indicator counts them;
+open it to see their type, task and elapsed time, followed by faded subagents
+finished this turn. Each row opens its live transcript. Escape or an outside
+click closes the list.
+
+This list is not the terminal's estimate of recently written subagent files.
+It requires an Agent/Task call linked to a readable child transcript and uses
+recorded launch, result and task-notification events. A recognized turn-end
+count of zero rules out earlier pending background agents but does not tell
+when they finished; a positive count cannot say *which* agents are pending.
+If a transcript omits notification provenance (for example, in a sanitized
+export), prompt text alone cannot mark an agent finished. An attributed session
+is also considered exited when its recorded owner is running, agent-state and
+process reads succeeded, and no live mark exists. Within one follow, uncertain
+or ambiguous snapshots preserve a confirmed exit until the session is live again.
 
 ## Install as an app
 

@@ -24,7 +24,15 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    TypeAdapter,
+    ValidationError,
+    model_serializer,
+)
 
 from jailbee.dashboard.format import MountLevel
 from jailbee.state_service.drafts import MAX_KEY_CHARS
@@ -127,7 +135,9 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 72 (#251) adds display commands, per-member bulk progress and streamed
 #    per-member output deltas, and drops menu feedback flags.
 # 73 adds checkpoint settings to the orchestration editor.
-PROTOCOL_VERSION = 73
+# 74 adds optional ``TranscriptAppend.subagents`` to transcript follows;
+#    ``agent_state`` pre-existed.
+PROTOCOL_VERSION = 74
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -1237,11 +1247,29 @@ class Unlocked(_Message):
     type: Literal["unlocked"] = "unlocked"
 
 
+class FollowSubagent(BaseModel):
+    """One identified agent's status in a session-follow update."""
+
+    agent_id: str
+    agent_type: str
+    description: str
+    started_at: datetime
+    status: Literal["running", "finished"]
+    ended_at: datetime | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.ended_at is None:
+            data.pop("ended_at", None)
+        return data
+
+
 class TranscriptAppend(_Message):
-    """Entries a followed transcript gained; ``offset`` is where the next read
-    starts. Sent only when the offset moved: ``entries`` is empty when the Agent
-    context setting left out everything read. A partly written line waits until
-    complete."""
+    """Entries or session metadata a followed transcript gained. ``offset`` is
+    where the next read starts; a partly written line waits until complete.
+    An omitted ``subagents`` leaves the last list in place; an empty list clears it.
+    """
 
     type: Literal["append"] = "append"
     key: FollowKey
@@ -1250,6 +1278,14 @@ class TranscriptAppend(_Message):
     chat: ChatAvailability | None = None
     agent_state: str | None = None
     context: CardContext | None = None
+    subagents: list[FollowSubagent] | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if self.subagents is None:
+            data.pop("subagents", None)
+        return data
 
 
 class DraftState(_Message):

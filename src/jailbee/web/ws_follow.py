@@ -15,11 +15,12 @@ from starlette.concurrency import run_in_threadpool
 
 from jailbee.agent_status import context_level
 from jailbee.web import chat
-from jailbee.web.container_sessions import live_session_state
+from jailbee.web.container_sessions import live_session_state, session_liveness
 from jailbee.web.protocol import (
     CardContext,
     ChatAvailability,
     FollowKey,
+    FollowSubagent,
     MetaMode,
     RenderedEntry,
     Subscribe,
@@ -31,6 +32,7 @@ from jailbee.web.session_file_links import session_link_base
 from jailbee.web.transcript_render import render_entries
 
 if TYPE_CHECKING:
+    from jailbee.transcripts.base import SubagentActivity
     from jailbee.web.context import WebContext
     from jailbee.web.protocol import _Message
     from jailbee.web.transcript_follow import Follower
@@ -105,6 +107,20 @@ class SessionRef(NamedTuple):
         return cls(key.prefix, key.agent, key.session_id)
 
 
+def _wire_subagents(rows: tuple[SubagentActivity, ...]) -> list[FollowSubagent]:
+    return [
+        FollowSubagent(
+            agent_id=row.agent_id,
+            agent_type=row.agent_type,
+            description=row.description,
+            started_at=row.started_at,
+            status="running" if row.ended_at is None else "finished",
+            ended_at=row.ended_at,
+        )
+        for row in rows
+    ]
+
+
 class ConnectionFollows:
     """The subscriptions of one connection; `close` when the socket ends."""
 
@@ -116,6 +132,8 @@ class ConnectionFollows:
         self._chat_tasks: dict[FollowKey, asyncio.Task[None]] = {}
         self._states: dict[FollowKey, str | None] = {}
         self._contexts: dict[FollowKey, CardContext | None] = {}
+        self._exited: set[FollowKey] = set()
+        self._absence: dict[FollowKey, int] = {}
 
     async def handle(self, message: Subscribe | Unsubscribe) -> None:
         if isinstance(message, Unsubscribe):
@@ -153,7 +171,11 @@ class ConnectionFollows:
             return
         source, path = found
 
-        async def deliver(entries: list[RenderedEntry], next_offset: int) -> None:
+        async def deliver(
+            entries: list[RenderedEntry],
+            next_offset: int,
+            subagents: tuple[SubagentActivity, ...] | None,
+        ) -> None:
             if not await self._authorized():
                 return  # revoked: the socket is closed, nothing more is sent
             status = (
@@ -185,12 +207,20 @@ class ConnectionFollows:
                     chat=status,
                     agent_state=self._state(key),
                     context=self._context(key),
+                    subagents=_wire_subagents(
+                        tuple(row for row in subagents if row.ended_at is not None)
+                        if key in self._exited
+                        else subagents
+                    )
+                    if subagents is not None
+                    else None,
                 )
             )
 
         base = await run_in_threadpool(
             session_link_base, ctx, key.prefix, key.agent, key.session_id, key.subagent_id
         )
+        await self._update_liveness(key)
         self._followers[key] = ctx.follows.follow(
             key,
             source,
@@ -210,16 +240,24 @@ class ConnectionFollows:
     async def refresh_states(self) -> None:
         """Publish live state from snapshot wake-ups, independently of chat rights."""
         for key, follower in list(self._followers.items()):
+            follower.refresh_subagents()
             current = self._state(key)
             context = self._context(key)
+            was_exited = key in self._exited
+            await self._update_liveness(key)
+            exited = key in self._exited
             if key.subagent_id is not None or (
-                current == self._states.get(key) and context == self._contexts.get(key)
+                current == self._states.get(key)
+                and context == self._contexts.get(key)
+                and exited == was_exited
             ):
                 continue
             if not await self._authorized():
                 return
             self._states[key] = current
             self._contexts[key] = context
+            rows = follower.visible_subagents(exited=exited)
+            previous_rows = follower.visible_subagents(exited=was_exited)
             await self._send(
                 TranscriptAppend(
                     key=key,
@@ -227,8 +265,31 @@ class ConnectionFollows:
                     offset=follower.offset,
                     agent_state=current,
                     context=context,
+                    subagents=_wire_subagents(rows)
+                    if rows is not None and rows != previous_rows
+                    else None,
                 )
             )
+
+    async def _update_liveness(self, key: FollowKey) -> None:
+        if key.subagent_id is not None:
+            return
+        snapshot = self._ctx.hub.latest()
+        if self._ctx.hub.status() is not None:
+            self._absence.pop(key, None)
+            return
+
+        state = session_liveness(snapshot, key.prefix, key.agent, key.session_id)
+        if state == "exited" and snapshot is not None:
+            previous = self._absence.get(key)
+            if previous is not None and snapshot.seq == previous + 1:
+                self._exited.add(key)
+            if previous != snapshot.seq:
+                self._absence[key] = snapshot.seq
+        else:
+            self._absence.pop(key, None)
+            if state is not None:
+                self._exited.discard(key)
 
     def _context(self, key: FollowKey) -> CardContext | None:
         snapshot = self._ctx.hub.latest()
@@ -312,6 +373,8 @@ class ConnectionFollows:
     def _drop(self, key: FollowKey) -> None:
         self._states.pop(key, None)
         self._contexts.pop(key, None)
+        self._exited.discard(key)
+        self._absence.pop(key, None)
         task = self._chat_tasks.pop(key, None)
         if task is not None:
             task.cancel()

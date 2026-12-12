@@ -155,6 +155,38 @@ def live_session_state(
     return states[0] if len(states) == 1 else None
 
 
+def session_liveness(
+    snapshot: Snapshot | None, prefix: str, agent: str, session_id: str
+) -> str | None:
+    """Return a live state, confirmed exit, or None when evidence is incomplete."""
+    if snapshot is None:
+        return None
+    groups = [group for group in snapshot.groups if group.prefix == prefix]
+    if len(groups) != 1:
+        return None
+    group = groups[0]
+    marks = [
+        mark
+        for container in group.containers
+        for summary in container.agent_status
+        if summary.agent == agent
+        for mark in summary.sessions
+        if mark.session_id == session_id
+    ]
+    if len(marks) == 1:
+        return marks[0].state
+    if marks or not group.agent_state_complete or not group.containers:
+        return None
+    if any(
+        session_id in summary.session_ids
+        for container in group.containers
+        for summary in container.agent_status
+        if summary.agent == agent
+    ):
+        return None
+    return "exited"
+
+
 def live_session_profile(
     snapshot: Snapshot | None, prefix: str, agent: str, session_id: str
 ) -> str | None:
