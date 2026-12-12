@@ -89,7 +89,7 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-    <span ref="trigger" class="metric-trigger" data-metric-trigger :tabindex="parentTrigger ? undefined : 0" :aria-describedby="!parentTrigger && open ? id : undefined"
+    <span ref="trigger" class="metric-trigger" :class="{'ui-focus-ring': !parentTrigger}" data-metric-trigger :tabindex="parentTrigger ? undefined : 0" :aria-describedby="!parentTrigger && open ? id : undefined"
         @focus="!parentTrigger && focused()" @blur="!parentTrigger && hide()" @keydown="!parentTrigger && keydown($event)" @pointerenter="enter" @pointerleave="leave" @pointerdown="down" @pointerup="up" @pointercancel="up" @contextmenu="pressing && $event.preventDefault()"
         ><slot /></span>
     <Teleport to="body">

@@ -18,6 +18,14 @@ const row: ContainerRow = {
 const cell = (column: string, text: string, info = row) => mount(ListCell, {props: {column, text, row: info}})
 
 describe('ListCell', () => {
+    it.each(['cpu', 'mem_pct'])('keeps the %s metric keyboard focus visible', (column) => {
+        const wrapper = cell(column, '50%')
+        const trigger = wrapper.get('[data-metric-trigger]')
+        expect(trigger.attributes('tabindex')).toBe('0')
+        expect(trigger.classes()).toContain('ui-focus-ring')
+        wrapper.unmount()
+    })
+
     it.each([['cpu', '142%·2', '71%', 'warn'], ['mem_pct', '50%', '50%', 'ok']])('shows %s capacity and load with its reading', (column, text, fill, level) => {
         const wrapper = cell(column, text)
         expect(wrapper.text()).toContain(text)
