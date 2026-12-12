@@ -358,6 +358,52 @@ def test_follow_completes_corpus_task_only_from_a_typed_notification(
         assert cleared["subagents"] == []
 
 
+@pytest.mark.parametrize("resumed", [False, True], ids=["b7755807", "57226ffa"])
+def test_follow_passively_ages_incident_shape(started, subagent_turn, mocker, resumed):
+    from datetime import UTC, datetime, timedelta
+
+    from jailbee.transcripts import claude
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    class Clock(datetime):
+        current = datetime(2026, 11, 2, 10, 6, 3, 200000, tzinfo=UTC)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current
+
+    mocker.patch.object(claude, "datetime", Clock)
+    directory = subagent_turn.with_suffix("") / "subagents"
+    old_id = "ab00000000000001"
+    agent_id = "a1bbb4ead6" if resumed else "a9cd064a8"
+    lines = subagent_turn.read_text().replace(old_id, agent_id).splitlines()
+    subagent_turn.write_text("\n".join(line for line in lines if '"turn_duration"' not in line) + "\n")
+    (directory / f"agent-{old_id}.jsonl").rename(directory / f"agent-{agent_id}.jsonl")
+    if resumed:
+        append(subagent_turn, json.dumps({"type": "assistant", "timestamp": "2026-11-01T10:06:03.200Z", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "send_incident", "name": "SendMessage", "input": {"to": agent_id, "message": "Continue"}}]}}) + "\n")
+        append(subagent_turn, json.dumps({"type": "user", "timestamp": "2026-11-01T10:06:03.200Z", "toolUseResult": {"success": True, "resumedAgentId": agent_id}, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "send_incident", "content": "Message sent"}]}}) + "\n")
+    assert '"turn_duration"' not in subagent_turn.read_text()
+    client, token = started
+    factory = client.app.state.web.deps.snapshot_source
+    with connect(client, token) as ws:
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        initial = ws.receive_json()
+        assert any(row["agent_id"] == agent_id for row in initial["subagents"])
+        Clock.current += timedelta(seconds=1)
+        factory.only.push(snapshot_of(repo_group("alpha", container("alpha-one")), seq=2))
+        for _ in range(6):
+            message = ws.receive_json()
+            if message.get("type") == "append" and message.get("subagents") is not None:
+                assert all(row["agent_id"] != agent_id for row in message["subagents"])
+                break
+            if message.get("type") == "front_page":
+                subscribe(ws, 0, prefix="secret")
+            if message.get("type") == "subscribe_error":
+                pytest.fail("passive aging did not update the follow")
+        else:
+            pytest.fail("passive aging did not update the follow")
+
+
 def test_stale_background_subagent_disappears(subagent_turn: Path, mocker: Any) -> None:
     from datetime import UTC, datetime
 
@@ -1100,28 +1146,37 @@ def test_a_batch_of_only_hidden_records_still_advances_the_offset(
         assert message["offset"] == transcript.stat().st_size
 
 
-def test_exit_requires_consecutive_snapshots(mocker: Any) -> None:
-    import asyncio
-    from types import SimpleNamespace
+def test_exit_requires_consecutive_snapshots(started, subagent_turn, watches) -> None:
+    from tests.web_fakes import container, repo_group, snapshot_of
 
-    from jailbee.web.protocol import FollowKey
-    from jailbee.web.ws_follow import ConnectionFollows
-
-    hub = SimpleNamespace(current=None, latest=lambda: hub.current, status=lambda: None)
-    follows = ConnectionFollows(SimpleNamespace(hub=hub), None, None)
-    mocker.patch("jailbee.web.ws_follow.session_liveness", return_value="exited")
-    key = FollowKey(prefix="alpha", agent="claude", session_id=FIXTURE_SESSION)
-
-    async def run() -> None:
-        for seq in (1, 1, 3):
-            hub.current = SimpleNamespace(seq=seq)
-            await follows._update_liveness(key)
-            assert key not in follows._exited
-        hub.current = SimpleNamespace(seq=4)
-        await follows._update_liveness(key)
-        assert key in follows._exited
-
-    asyncio.run(run())
+    client, token = started
+    factory = client.app.state.web.deps.snapshot_source
+    group = repo_group("alpha", container("alpha-one"))
+    group.agent_state_complete = True
+    group.agent_homes = (("alpha-one", "claude", Path("/sessions")),)
+    with connect(client, token) as ws:
+        factory.only.push(snapshot_of(group, seq=1))
+        while ws.receive_json()["type"] != "front_page":
+            pass
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        assert len(ws.receive_json()["subagents"]) == 3
+        for seq in (1, 3):
+            factory.only.push(snapshot_of(group, seq=seq))
+            append(subagent_turn, json.dumps({"type": "last-prompt", "lastPrompt": "check"}) + "\n")
+            watches.open[0].fire()
+            while True:
+                message = ws.receive_json()
+                if message.get("type") == "append" and message.get("offset") == subagent_turn.stat().st_size:
+                    assert message.get("subagents") is None
+                    break
+        factory.only.push(snapshot_of(group, seq=4))
+        for _ in range(6):
+            message = ws.receive_json()
+            if message.get("type") == "append" and message.get("subagents") is not None:
+                assert [row["status"] for row in message["subagents"]] == ["finished"]
+                break
+        else:
+            pytest.fail("consecutive absence did not clear unfinished rows")
 
 
 def test_resume_keeps_stale_child_active(subagent_turn: Path, mocker: Any) -> None:
@@ -1181,7 +1236,7 @@ def test_resume_keeps_stale_child_active(subagent_turn: Path, mocker: Any) -> No
 
 @pytest.mark.parametrize("resumed", [False, True])
 @pytest.mark.parametrize("recorded", [False, True])
-def test_follow_fresh_connection_clears_attributed_exited_session(
+def test_follow_fresh_connection_clears_group_confirmed_exited_session(
     started, subagent_turn, watches, resumed, recorded
 ):
     from jailbee.agent_status import AgentSummary
