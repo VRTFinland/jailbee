@@ -208,6 +208,18 @@ describe("SessionView", () => {
         expect(wrapper.get('#entry-thought').element.previousElementSibling?.textContent).toContain('m 09:10')
         expect(wrapper.get('#entry-reply').find('time').exists()).toBe(false)
     })
+    it('shows a turn header for unstamped thinking and tool calls', async () => {
+        updateSettings({showThinking: true})
+        const view: TranscriptView = {...transcript, entries: [
+            {kind: 'user', id: 'p1', timestamp: null, html: '', meta: false, label: null, expandable: false},
+            {kind: 'thinking', id: 'thought', timestamp: null, redacted: true, model: 'm'},
+            {kind: 'user', id: 'p2', timestamp: null, html: '', meta: false, label: null, expandable: false},
+            {kind: 'tool_call', id: 'tool', timestamp: null, call_id: 'tool', name: 'Bash', summary: 'Bash', model: null},
+        ]}
+        const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, view)))
+        expect(wrapper.get('#entry-thought').element.previousElementSibling?.textContent?.trim()).toBe('m')
+        expect(wrapper.get('#entry-tool').element.previousElementSibling?.textContent?.trim()).toBe('Agent')
+    })
     it('shows all quota accounts without a current account when the session container is unknown', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const row = {agent: 'claude', account: 'first', display_label: 'first', group: null, repos: ['alpha'], containers: ['box'], observed_at: new Date().toISOString(), windows: []}

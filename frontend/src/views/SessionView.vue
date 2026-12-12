@@ -15,6 +15,7 @@ import PastedText from "../components/ui/PastedText.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import TranscriptImage from "../components/ui/TranscriptImage.vue"
 import TranscriptMarkdown from "../components/TranscriptMarkdown.vue"
+import TranscriptHeader from "../components/TranscriptHeader.vue"
 import type {CardContext, ImageRef} from "../protocol"
 import ContextBar from "../components/ui/ContextBar.vue"
 import {quotaForContext, sessionQuotaAgent} from '../quota'
@@ -1080,7 +1081,7 @@ watch(
                 <article ref="transcriptEl" class="transcript" @click="openContainerFile($event); chooseTranscriptOption($event)">
                     <template v-for="{entry: e, stamp, divider, turnStart} in timeline" :key="e.id">
                         <div v-if="divider" class="date-divider">{{ divider }}</div>
-                        <div v-if="stamp && ((e.kind === 'user' && !e.meta) || (turnStart && e.kind !== 'assistant'))" class="model entry-meta">{{ turnStart ? (('model' in e && e.model) || 'Agent') : '' }} <time class="entry-time" :datetime="e.timestamp ?? undefined" :title="stamp.full">{{ stamp.time }}</time></div>
+                        <TranscriptHeader v-if="(stamp && e.kind === 'user' && !e.meta) || (turnStart && e.kind !== 'assistant')" :model="turnStart ? (('model' in e && e.model) || 'Agent') : undefined" :time="stamp?.time" :datetime="e.timestamp ?? undefined" :title="stamp?.full" />
                         <CompactionDivider v-if="e.kind === 'compaction'" :id="entryDomId(e.id)" :trigger="e.trigger" :pre-tokens="e.pre_tokens" :post-tokens="e.post_tokens" />
                         <TranscriptEntry v-else-if="e.kind === 'queued'" :id="entryDomId(e.id)" kind="queued">
                             <AnswerCard v-if="e.answers?.length" :answers="e.answers" />
@@ -1128,7 +1129,7 @@ watch(
                             :id="entryDomId(e.id)"
                             kind="assistant"
                         >
-                            <div v-if="e.model || (turnStart && stamp)" class="model">{{ e.model }} <time v-if="turnStart && stamp" class="entry-time" :datetime="e.timestamp ?? undefined" :title="stamp.full">{{ stamp.time }}</time></div>
+                            <TranscriptHeader v-if="e.model || (turnStart && stamp)" :model="e.model" :time="turnStart ? stamp?.time : undefined" :datetime="e.timestamp ?? undefined" :title="stamp?.full" />
                             <TranscriptMarkdown :html="e.html" :text="e.text" :container="sessionContainer || ''" />
                         </TranscriptEntry>
                         <TranscriptEntry

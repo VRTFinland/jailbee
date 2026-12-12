@@ -47,6 +47,7 @@ import Disclosure from "../components/ui/Disclosure.vue"
 import ToolCall from "../components/ToolCall.vue"
 import type {EntryDetails} from "../composables/useEntryDetails"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
+import TranscriptHeader from "../components/TranscriptHeader.vue"
 import CompactionDivider from "../components/ui/CompactionDivider.vue"
 import PastedText from "../components/ui/PastedText.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
@@ -919,11 +920,10 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <AnswerCard :answers="[{number: '12', source: null, value: 'b', note: 'After review'}, {number: '13', source: null, value: 'yes', note: null}]" />
                         <div class="transcript">
                             <div class="date-divider">Thu, Dec 10, 2026</div>
-                            <div class="entry-meta"><time class="entry-time">17:42</time></div>
+                            <TranscriptHeader time="17:42" />
                             <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
-                            <div class="entry-meta">Agent <time class="entry-time">17:43</time></div>
-                            <TranscriptEntry>I'll update the reader.</TranscriptEntry>
-                            <div class="entry-meta"><time class="entry-time">17:45</time></div>
+                            <TranscriptEntry><TranscriptHeader model="Agent" time="17:43" />I'll update the reader.</TranscriptEntry>
+                            <TranscriptHeader time="17:45" />
                             <TranscriptEntry kind="user">Check spacing too.</TranscriptEntry>
                         </div>
                         <TranscriptEntry kind="queued">Check the phone layout too.</TranscriptEntry>
