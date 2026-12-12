@@ -130,6 +130,7 @@ class StoreSnapshot:
     # Row versions of the host-store proposals (issue kind): (name, version).
     versions: tuple[tuple[str, int], ...] = ()
     attachment_uploads: tuple[tuple[str, AttachmentUploadView], ...] = ()
+    created_at: tuple[tuple[str, str], ...] = ()
 
     def as_dict(self) -> dict[str, str]:
         """Return content only; retain this snapshot for strict progress interpretation."""
@@ -164,6 +165,7 @@ class ProposalView:
     edit_block: str | None
     attachments: tuple[AttachmentView, ...] = ()
     uploads: tuple[AttachmentUploadView, ...] = ()
+    created_at: str | None = None
 
 
 @dataclass(frozen=True)

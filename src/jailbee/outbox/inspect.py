@@ -319,6 +319,7 @@ def _build_view(
         block,
         attachment_views,
         uploads,
+        dict(store.created_at).get(name),
     )
 
 
@@ -420,6 +421,7 @@ def _proposal_json(
         "kind": proposal.id.kind,
         "name": proposal.id.name,
         "revision": proposal.revision,
+        "created_at": proposal.created_at,
         "raw_text": proposal.raw_text,
         "state": proposal.state,
         "error": proposal.error,
