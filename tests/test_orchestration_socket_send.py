@@ -960,6 +960,41 @@ def test_checkpoint_unused_reports_status_and_event(
         assert any(row.item.get("body") == "checkpoint text" for row in rig.store.history("orch-uuid"))
 
 
+@pytest.mark.parametrize("self_target", [False, True])
+def test_checkpoint_journal_failure_does_not_consume_window(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    watch.sample()
+    watch.events()
+    original = rig.store.record_request
+    def fail(*args: object, **kwargs: object) -> None:
+        raise OSError("journal unavailable")
+    monkeypatch.setattr(rig.store, "record_request", fail)
+    with pytest.raises(OSError, match="journal unavailable"):
+        watch.send_checkpoint("journal-retry", "continue")
+    watch.state("idle")
+    watch.sample()
+    assert watch.turns == []
+    monkeypatch.setattr(rig.store, "record_request", original)
+    assert watch.send_checkpoint("journal-retry", "continue")["state"] == "done"
+    watch.sample()
+    assert watch.turns == ["/compact"]
+
+
+def test_unused_child_checkpoint_publishes_parent_context(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.orchestration import query
+
+    watch = CompactWatch(rig, monkeypatch)
+    watch.sample(10_000)
+    published: list[str] = []
+    monkeypatch.setattr(query, "publish_context", lambda memory, ctx: published.append(ctx.sender.key))
+    assert watch.send_checkpoint("unrequested", "continue")["state"] == "refused"
+    assert published == ["orch-uuid"]
+
+
 def test_child_checkpoint_without_cached_parent_emits_event(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
