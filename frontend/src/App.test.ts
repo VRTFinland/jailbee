@@ -105,6 +105,27 @@ afterEach(() => {
 })
 
 describe("App", () => {
+    it('keeps Mounts open on query and fragment changes but closes it on page leave', async () => {
+        setToken('tok')
+        const {dashboard, router} = await mountAt('/containers/box')
+        const {container, repoGroup, snapshotOf} = await import('./test-builders')
+        dashboard.state.view = snapshotOf([repoGroup('alpha', container('box'))]).view
+        dashboard.state.actionMenus.box = [{id: 'mounts', label: 'Mounts', view: 'mounts', section: '', danger: false}]
+        vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
+        await flushPromises()
+        const user = userEvent.setup()
+        await user.click(getByRole(document.body, 'button', {name: 'Actions for box'}))
+        await user.click(getByRole(document.body, 'menuitem', {name: 'Mounts'}))
+        const dialog = '[role="dialog"][aria-labelledby]'
+        const mountsOpen = () => [...document.querySelectorAll(dialog)].some(node => node.textContent?.includes('Mounts — box'))
+        expect(mountsOpen()).toBe(true)
+        await router.push('/containers/box?section=details#mounts')
+        await flushPromises()
+        expect(mountsOpen()).toBe(true)
+        await router.push('/containers/other')
+        await flushPromises()
+        expect(mountsOpen()).toBe(false)
+    })
     it('announces a held build update while a draft keeps the page', async () => {
         const {updateReady} = await import('./reloadDrafts')
         setToken('tok')

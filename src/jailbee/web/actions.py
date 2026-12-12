@@ -145,6 +145,7 @@ class BrowserActions:
         self.items: dict[str, tuple[str, str, str]] = {}
         self.ids: dict[tuple[str, str, str], str] = {}
         self.runs: dict[int, str] = {}
+        self.awaiting_mount_starts: set[int] = set()
         self._bulk_menu_targets: frozenset[str] = frozenset()
         self._bulk_menu_actions: list[dict[str, str | bool]] = []
         self.rejections: set[int] = set()
@@ -900,13 +901,18 @@ class BrowserActions:
         browser's overlay-removal observation."""
         self.attention = self.attention.model_copy(update={"overlay": "none"})
 
-    def _track(self, ids: list[int], request_id: str, surface: str | None = None) -> None:
+    def _track(
+        self, ids: list[int], request_id: str, surface: str | None, await_mount_start: bool
+    ) -> None:
         self.runs.update(dict.fromkeys(ids, request_id))
+        if await_mount_start:
+            self.awaiting_mount_starts.update(ids)
         self.router.dispatched(ids, surface=surface)
 
     def _untrack(self, ids: list[int]) -> None:
         for entry_id in ids:
             self.runs.pop(entry_id, None)
+            self.awaiting_mount_starts.discard(entry_id)
             self.router.finished(entry_id)
 
     def _start(
@@ -915,6 +921,8 @@ class BrowserActions:
         ids: list[int],
         send: Callable[[], None],
         originating_surface: str | None = None,
+        *,
+        await_mount_start: bool = False,
     ) -> None:
         """Track the runs, then dispatch them.
 
@@ -923,7 +931,9 @@ class BrowserActions:
         there, before the dispatch, so a question the run asks at once is
         already routed as this connection's own.
         """
-        _on_loop(self._track, ids, request_id, originating_surface, token=self._loop_token)
+        _on_loop(
+            self._track, ids, request_id, originating_surface, await_mount_start, token=self._loop_token
+        )
         try:
             send()
         except BaseException:
@@ -984,7 +994,7 @@ class BrowserActions:
             return None
         return self.refused(message.request_id, ValueError("Unknown or stale menu item"))
 
-    def run(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
+    def run(self, message: RunMenuItem) -> ActionStarted | ActionRejected | None:
         if message.item_id in self.egress_choices:
             return self.run_egress(message)
         try:
@@ -1058,9 +1068,13 @@ class BrowserActions:
                             if verb in commands
                             else dashboard_action_argv(verb, name)
                         )
-            return self.start_command(
-                message.request_id, argv, target=name, root=root, prefix=prefix
+            await_mount_start = kind == "container" and _mount_leaf(verb)
+            started = self.start_command(
+                message.request_id, argv, target=name, root=root, prefix=prefix,
+                await_mount_start=await_mount_start,
             )
+            # Mounts use the runner's authoritative entry or refusal, not dispatch.
+            return None if await_mount_start else started
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
             return self.refused(message.request_id, exc)
 
@@ -1074,6 +1088,7 @@ class BrowserActions:
         prefix: str,
         originating_surface: str | None = None,
         approved_outbox: bool = False,
+        await_mount_start: bool = False,
     ) -> ActionStarted:
         """Check ``argv`` against the web policy, then run it on the action runner.
 
@@ -1110,6 +1125,7 @@ class BrowserActions:
             [entry_id],
             lambda: self.ctx.hub.source.run_action(request),
             originating_surface,
+            await_mount_start=await_mount_start,
         )
         self.audit("action_run", " ".join(argv))
         return ActionStarted(request_id=request_id, entry_id=entry_id)
@@ -1441,13 +1457,20 @@ class BrowserActions:
                         entry_id=self.wire_id(entry_id), question_id=question_id, reason=reason
                     )
                 )
-        for entry_id, request_id in self.runs.items():
+        shared = source.action_entries()
+        for entry_id, request_id in list(self.runs.items()):
             reason = source.action_rejection(entry_id)
-            if reason and entry_id not in self.rejections:
+            if entry_id in self.awaiting_mount_starts:
+                if reason:
+                    self._untrack([entry_id])
+                    updates.append(self.refused(request_id, ValueError(reason)))
+                elif entry_id in shared:
+                    self.awaiting_mount_starts.remove(entry_id)
+                    updates.append(ActionStarted(request_id=request_id, entry_id=self.wire_id(entry_id)))
+            elif reason and entry_id not in self.rejections:
                 self.rejections.add(entry_id)
                 self.audit("action_refused", reason)
                 updates.append(ActionRejected(request_id=request_id, reason=reason))
-        shared = source.action_entries()
         entries: list[dict[str, Any]] = [
             {
                 "entry_id": self.wire_id(entry.entry_id),

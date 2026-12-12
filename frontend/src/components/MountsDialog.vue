@@ -45,18 +45,35 @@ function load() {
 }
 
 // Track independently by kind. Action success alone doesn't confirm attachment.
-type PendingMount = {target: boolean; entryId: number | null}
+const CONFIRMATION_GRACE_MS = 10_000 // Allow the state service's eight-second fast gather window.
+type PendingMount = {target: boolean; entryId: number | null; timer?: ReturnType<typeof setTimeout>}
 const pending = ref(new Map<string, PendingMount>())
 const failures = ref(new Map<string, string>())
 
+function settle(kind: string, reason?: string) {
+    clearTimeout(pending.value.get(kind)?.timer)
+    pending.value.delete(kind)
+    if (reason) failures.value.set(kind, reason)
+}
+function clearPending() {
+    for (const kind of pending.value.keys()) settle(kind)
+    failures.value.clear()
+}
+
 watchEffect(() => {
+    if (dashboard?.state.view && notice.value) {
+        clearPending()
+        return
+    }
     for (const [kind, request] of pending.value) {
+        if (request.entryId === null) continue
         const entry = dashboard?.state.actionEntries.find(item => item.entry_id === request.entryId)
         if (entry?.finished && (entry.error || entry.refused || entry.state !== 'done' || entry.status)) {
-            pending.value.delete(kind)
-            failures.value.set(kind, entry.error || entry.refused || entry.output?.trim() || 'Mount action failed.')
+            settle(kind, entry.error || entry.refused || entry.output?.trim() || 'Mount action failed.')
         } else if (mounts.value.get(kind)?.attached === request.target) {
-            pending.value.delete(kind)
+            settle(kind)
+        } else if (entry?.finished && request.timer === undefined) {
+            request.timer = setTimeout(() => settle(kind, 'Mount change was not confirmed. Showing current state.'), CONFIRMATION_GRACE_MS)
         }
     }
 })
@@ -69,17 +86,16 @@ async function toggle(row: typeof liveRows.value[number], target: boolean) {
     const reply = await dashboard.runMenuItemTracked(row.action.id)
     if (pending.value.get(row.kind) !== request) return
     if ('reason' in reply) {
-        pending.value.delete(row.kind)
-        failures.value.set(row.kind, reply.reason)
+        settle(row.kind, reply.reason)
     } else request.entryId = reply.entryId
 }
 
-watch(() => props.name, () => { pending.value.clear(); failures.value.clear() })
+watch(() => props.name, clearPending)
 watch([open, () => props.name, () => dashboard?.state.connected], ([visible]) => {
     if (visible) load()
     else cancel()
 }, {immediate: true})
-onBeforeUnmount(() => cancel())
+onBeforeUnmount(() => { cancel(); clearPending() })
 </script>
 <template>
     <Dialog v-model:open="open" :title="`Mounts — ${displayName}`" placement="drawer" close-label="Close Mounts">

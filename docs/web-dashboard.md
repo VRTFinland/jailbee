@@ -806,8 +806,9 @@ queue, including PR creation. Closing the dialog does not stop publication.
 in-container path. Switches and expiry follow the same live state as the card's
 mount letters, including changes made elsewhere and timed expiry. Toggling a
 switch shows the requested position and a spinner on that row until the live
-state confirms it. If the action fails, the row shows the error and the switch
-returns to the live position. Disabled rows explain policy refusals. If the
+state confirms it. If the action fails, or a successful action is not confirmed
+within ten seconds, the row reports what happened and shows the live position.
+Disabled rows explain policy refusals. If the
 container stops or disappears, a notice replaces the rows. The terminal
 dashboard retains its Mounts submenu.
 

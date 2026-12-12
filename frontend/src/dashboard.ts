@@ -728,7 +728,7 @@ export class Dashboard {
                 if (run) run.requestId = request_id
             }
             return {type: 'run_menu_item', v: PROTOCOL_VERSION, request_id, item_id}
-        }, () => {}, item ? {label: item.label, target: item.target ?? ''} : undefined, (item?.view === 'restart-session' || item?.view === 'restart-as'))
+        }, undefined, item ? {label: item.label, target: item.target ?? ''} : undefined, (item?.view === 'restart-session' || item?.view === 'restart-as'))
     }
 
     runMenuItem(item_id: string): void {

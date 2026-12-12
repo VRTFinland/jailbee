@@ -491,11 +491,12 @@ async def _receive(
     async def resolve_run(message: RunMenuItem) -> None:
         """An accepted run always gets its answer: an unexpected failure is a refusal."""
         try:
-            result: _Message = await run_in_threadpool(actions.run, message)
+            result = await run_in_threadpool(actions.run, message)
         except Exception as exc:
             log.exception("menu run failed")
             result = actions.refused(message.request_id, RuntimeError(f"Action failed: {exc}"))
-        await outbox.send(result)
+        if result is not None:
+            await outbox.send(result)
 
     async def resolve_session(
         resolve: Callable[..., _Message],

@@ -58,7 +58,7 @@ const router = useRouter()
 const mountsName = ref('')
 const mountsOpen = ref(false)
 provide('open-mounts', (name: string) => { mountsName.value = name; mountsOpen.value = true })
-watch(() => route.fullPath, () => { mountsOpen.value = false })
+watch(() => route.path, () => { mountsOpen.value = false })
 // File paths within one container share a reader and its stepping controls.
 const viewKey = computed(() => route.name === 'container-files' ? `container-files:${route.params.name}` : route.path)
 const dashboard = useDashboard()

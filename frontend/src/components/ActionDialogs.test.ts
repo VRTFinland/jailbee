@@ -232,6 +232,61 @@ it('reverts only the failed mount and lets the user retry from live state', asyn
 })
 
 
+it('retains a failed mount result that arrives before the action ID, even when the target is observed', async () => {
+    const {dashboard} = await openMounts()
+    let identify!: (reply: {entryId: number}) => void
+    vi.spyOn(dashboard, 'runMenuItemTracked').mockImplementation(() => new Promise(resolve => { identify = resolve }))
+    mountSwitch('data').click()
+    dashboard.state.actionEntries = [mountEntry(7, 1, 'Mount failed in the state service')]
+    await nextTick()
+    dashboard.state.view = mountState(['data'])
+    await nextTick()
+    expect(spinner('data')).not.toBeNull()
+    identify({entryId: 7})
+    await flushPromises()
+    expect(spinner('data')).toBeNull()
+    expect(mountSwitch('data').getAttribute('aria-checked')).toBe('true')
+    expect(getByRole(mountDialog(), 'alert').textContent).toBe('Mount failed in the state service')
+})
+
+it('times out missing confirmation only after the mount command succeeds', async () => {
+    vi.useFakeTimers()
+    const {dashboard} = await openMounts()
+    vi.spyOn(dashboard, 'runMenuItemTracked').mockResolvedValue({entryId: 7})
+    mountSwitch('data').click()
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(spinner('data')).not.toBeNull()
+    dashboard.state.actionEntries = [mountEntry(7, 0)]
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(spinner('data')).not.toBeNull()
+    await vi.advanceTimersByTimeAsync(8_000)
+    expect(spinner('data')).toBeNull()
+    expect(mountSwitch('data').getAttribute('aria-checked')).toBe('false')
+    expect(mountSwitch('data').disabled).toBe(false)
+    expect(getByRole(mountDialog(), 'alert').textContent).toBe('Mount change was not confirmed. Showing current state.')
+})
+
+it.each(['Stopped', 'missing'])('drops stale pending mounts after the container becomes %s', async absence => {
+    vi.useFakeTimers()
+    const {dashboard} = await openMounts()
+    vi.spyOn(dashboard, 'runMenuItemTracked').mockResolvedValue({entryId: 7})
+    mountSwitch('data').click()
+    await nextTick()
+    dashboard.state.actionEntries = [mountEntry(7, 0)]
+    await nextTick()
+    expect(spinner('data')).not.toBeNull()
+    dashboard.state.view = absence === 'Stopped' ? mountState([], 'Stopped') : snapshotOf([repoGroup('alpha')]).view
+    await nextTick()
+    expect(queryByRole(mountDialog(), 'switch', {name: 'Mount data'})).toBeNull()
+    dashboard.state.view = mountState()
+    await nextTick()
+    expect(mountSwitch('data').disabled).toBe(false)
+    await vi.advanceTimersByTimeAsync(12_000)
+    expect(queryByRole(mountDialog(), 'alert')).toBeNull()
+})
+
 it('replaces switches with a notice when the open container stops or disappears', async () => {
     const {dashboard, views} = await openMounts()
     expect(mountSwitch('data')).toBeTruthy()
