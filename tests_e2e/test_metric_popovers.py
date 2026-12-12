@@ -54,7 +54,7 @@ def test_hover_and_focus_open_only_that_metric(server: E2EServer, logged_in: Pag
     expect(popover).not_to_contain_text("MEM")
     logged_in.mouse.move(5, 5)
     expect(popover).to_have_count(0)
-    triggers.nth(1).focus()
+    card.locator('[data-resource-action="memory"]').focus()
     expect(popover).to_have_attribute("data-metric-popover", "memory")
     expect(popover).to_contain_text("MEM")
     logged_in.keyboard.press("Escape")
@@ -210,6 +210,7 @@ def test_popover_stays_inside_viewport(server: E2EServer, logged_in: Page, width
     _push_history(server)
     logged_in.set_viewport_size({"width": width, "height": 800})
     logged_in.goto(server.url)
-    _card(logged_in).locator("[data-metric-trigger]").nth(1).focus()
+    show_container_cards(logged_in)
+    _card(logged_in).locator('[data-resource-action="memory"]').focus()
     box = logged_in.locator("[data-metric-popover]").bounding_box()
     assert box and box["x"] >= 0 and box["x"] + box["width"] <= width

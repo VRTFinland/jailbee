@@ -161,7 +161,7 @@ onBeforeUnmount(() => {
         </template>
         <QuickSettings ref="quickSettings" class="title-menu" :context="context" :session="session" :container="container" :follow-count="followCount" @jump-to-end="emit('jump-to-end')" />
         </div>
-        <HostBar v-if="host" :host="host" class="title-host" />
+        <HostBar v-if="host" :host="host" :containers="repos.flatMap(repo => repo.containers)" class="title-host" />
     </header>
 </template>
 

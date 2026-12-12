@@ -3,12 +3,11 @@ import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue'
 import {useOverlayScope} from './overlayScope'
 import {viewportBounds, viewportListeners} from './viewportPlacement'
 
-const props = defineProps<{open: boolean; trigger?: HTMLElement; id: string; pointerX?: number}>()
+const props = defineProps<{open: boolean; trigger?: HTMLElement; id: string; pointerX?: number; passiveEscape?: boolean}>()
 const emit = defineEmits<{dismiss: []}>()
 function escape(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !props.open) return
-    event.preventDefault()
-    event.stopPropagation()
+    if (!props.passiveEscape) { event.preventDefault(); event.stopPropagation() }
     emit('dismiss')
 }
 const tip = ref<HTMLElement>()

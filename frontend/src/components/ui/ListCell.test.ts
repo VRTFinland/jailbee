@@ -1,4 +1,5 @@
-import {mount} from '@vue/test-utils'
+import {flushPromises, mount} from '@vue/test-utils'
+import {createMemoryHistory, createRouter} from 'vue-router'
 import {describe, expect, it} from 'vitest'
 import type {ContainerRow} from '../../protocol'
 import ListCell from './ListCell.vue'
@@ -18,6 +19,29 @@ const row: ContainerRow = {
 const cell = (column: string, text: string, info = row) => mount(ListCell, {props: {column, text, row: info}})
 
 describe('ListCell', () => {
+    it('opens the exceptions section from the list network egress link', async () => {
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: '/', component: {template: '<div />'}},
+            {path: '/containers/:name', name: 'container', component: {template: '<div />'}},
+        ]})
+        await router.push('/')
+        const info = {...row, card: {...row.card!, exceptions: {loose: true, loose_seconds_left: null, mounts: [], egress: ['pypi.org']}}}
+        const wrapper = mount(ListCell, {props: {column: 'network', text: 'loose', row: info, sectionLinks: true}, global: {plugins: [router]}})
+        await wrapper.get('[data-exception="egress"]').trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.fullPath).toBe('/containers/work-main?section=exceptions')
+        expect(wrapper.emitted('section')?.[0]?.[0]).toBe('exceptions')
+        wrapper.unmount()
+    })
+
+    it.each(['cpu', 'mem_pct'])('keeps the %s metric keyboard focus visible', (column) => {
+        const wrapper = cell(column, '50%')
+        const trigger = wrapper.get('[data-metric-trigger]')
+        expect(trigger.attributes('tabindex')).toBe('0')
+        expect(trigger.classes()).toContain('ui-focus-ring')
+        wrapper.unmount()
+    })
+
     it.each([['cpu', '142%·2', '71%', 'warn'], ['mem_pct', '50%', '50%', 'ok']])('shows %s capacity and load with its reading', (column, text, fill, level) => {
         const wrapper = cell(column, text)
         expect(wrapper.text()).toContain(text)

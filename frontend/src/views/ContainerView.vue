@@ -55,6 +55,9 @@ onBeforeUnmount(() => cancelDetails?.())
  * again only when the container's lifecycle changes (`Dashboard.detailsKey`).
  */
 const shownDetails = computed(() => mergeLiveDetails(details.value, info.value?.card))
+const resourceFields = computed(() => route.query.section === 'activity' && fields.value != null
+    ? [...new Set([...fields.value, 'cpu', 'memory'])]
+    : fields.value)
 const detailsOpen = ref(false)
 const childrenOpen = ref(false)
 watch(name, () => { detailsOpen.value = false; childrenOpen.value = children.value.length > 0 })
@@ -239,7 +242,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
             <div v-if="shownDetails" ref="detailsBody">
                 <ContainerDetails :details="shownDetails" part="attention" />
                 <Disclosure v-model:open="detailsOpen" label="Details" :detail="detailSummary" />
-                <ContainerDetails v-if="detailsOpen" :details="shownDetails" :fields="fields" part="details" />
+                <ContainerDetails v-if="detailsOpen" :details="shownDetails" :fields="resourceFields" part="details" />
             </div>
             <p v-else-if="dashboard" role="status">{{ detailsError ?? 'Loading details…' }}</p>
             <p v-if="info?.child" class="parent">

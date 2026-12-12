@@ -1,13 +1,135 @@
-import {mount} from '@vue/test-utils'
-import {describe, expect, it} from 'vitest'
+import {flushPromises, mount} from '@vue/test-utils'
+import {describe, expect, it, vi} from 'vitest'
 import samples from '../../test-data/protocol-samples.json'
-import type {HostStatus} from '../../protocol'
+import type {ContainerRow, HostStatus} from '../../protocol'
+import {createMemoryHistory, createRouter} from 'vue-router'
 import HostBar from './HostBar.vue'
 import {ICON_PATHS, type IconName} from './material-symbols/paths'
 
 const host = samples.front_pages.host_bar.host as HostStatus
 
 describe('HostBar', () => {
+    it('exposes the ranked popover and its expanded state on focus and Escape', async () => {
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
+        const load = wrapper.get('[data-kind="load"]')
+        expect(load.attributes('aria-expanded')).toBe('false')
+        await load.trigger('focus')
+        const popover = wrapper.get('[role="region"]')
+        expect(load.attributes('aria-expanded')).toBe('true')
+        expect(load.attributes('aria-controls')).toBe(popover.attributes('id'))
+        await load.trigger('keydown', {key: 'Escape'})
+        expect(load.attributes('aria-expanded')).toBe('false')
+        expect(wrapper.find('[role="region"]').exists()).toBe(false)
+        await load.trigger('keydown', {key: 'Enter'})
+        expect(load.attributes('aria-expanded')).toBe('true')
+        await load.trigger('keydown', {key: ' '})
+        expect(load.attributes('aria-expanded')).toBe('false')
+        wrapper.unmount()
+    })
+    it('restores segment focus without reopening when Escape is pressed on a row link', async () => {
+        const row = {name: 'work', short_name: 'work', state: 'Running', agent: null, phase: null, cells: ['work'], depth: 0, orchestrator: false, child_count: 0, child: null, card: {sessions: [], cpu: {percent: 42, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}}} as ContainerRow
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})
+        const wrapper = mount(HostBar, {props: {host, containers: [row]}, global: {plugins: [router]}, attachTo: document.body})
+        const segment = wrapper.get('[data-kind="load"]')
+        ;(segment.element as HTMLElement).focus()
+        await wrapper.vm.$nextTick()
+        const link = wrapper.get('[data-row-density] a')
+        ;(link.element as HTMLElement).focus()
+        await link.trigger('keydown', {key: 'Escape'})
+        await wrapper.vm.$nextTick()
+        expect(document.activeElement).toBe(segment.element)
+        expect(wrapper.find('.host-popover').exists()).toBe(false)
+        wrapper.unmount()
+    })
+    it('keeps the popover open while crossing the gap and closes after leaving', async () => {
+        vi.useFakeTimers()
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
+        try {
+            await wrapper.get('[data-kind="load"]').trigger('mouseenter')
+            await wrapper.get('[data-kind="load"]').trigger('mouseleave', {relatedTarget: null})
+            vi.advanceTimersByTime(75)
+            await wrapper.get('.host-popover').trigger('mouseenter')
+            vi.advanceTimersByTime(200)
+            expect(wrapper.find('.host-popover').exists()).toBe(true)
+            await wrapper.get('.host-popover').trigger('mouseleave')
+            expect(wrapper.find('.host-popover').exists()).toBe(false)
+        } finally { wrapper.unmount(); vi.useRealTimers() }
+    })
+    it('ranks live running containers by CPU and navigates to a row', async () => {
+        const row = (name: string, percent: number, state = 'Running'): ContainerRow => ({name, short_name: name, state, agent: null, phase: null, cells: [name], depth: 0, orchestrator: false, child_count: 0, child: null, card: {sessions: [], cpu: {percent, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}}})
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}, {path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})
+        await router.push('/')
+        const rows = [row('z', 40), row('b', 60), row('a', 60), row('d', 30), row('e', 20), row('f', 10), row('stopped', 99, 'Stopped')]
+        const wrapper = mount(HostBar, {props: {host, containers: rows}, global: {plugins: [router]}, attachTo: document.body})
+        await wrapper.get('[data-kind="load"]').trigger('mouseenter')
+        expect(wrapper.text()).toContain('Load over CPU cores 5.00 / 8 · ok')
+        expect(wrapper.findAll('[data-row-density]').map(item => item.attributes('data-container'))).toEqual(['a', 'b', 'z', 'd', 'e'])
+        expect(wrapper.get('[data-row-density]').text()).toContain('60%')
+        const load = wrapper.get('[data-kind="load"]')
+        ;(load.element as HTMLElement).focus()
+        const link = wrapper.get('[data-row-density] a')
+        ;(link.element as HTMLElement).focus()
+        await wrapper.vm.$nextTick()
+        expect(wrapper.find('[data-row-density]').exists()).toBe(true)
+        await link.trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.params.name).toBe('a')
+        await wrapper.setProps({containers: [row('new', 90)]})
+        await wrapper.get('[data-kind="load"]').trigger('mouseenter')
+        expect(wrapper.findAll('[data-row-density]').map(item => item.attributes('data-container'))).toEqual(['new'])
+        await wrapper.setProps({containers: [row('stopped', 90, 'Stopped')]})
+        expect(wrapper.findAll('[data-row-density]')).toHaveLength(0)
+        wrapper.unmount()
+    })
+    it('omits unknown CPU and memory values while retaining zero values', async () => {
+        const row = (name: string, cpu: number | null, memory: number | null): ContainerRow => ({name, short_name: name, state: 'Running', agent: null, phase: null, cells: [name], depth: 0, orchestrator: false, child_count: 0, child: null, card: {sessions: [], cpu: {percent: cpu, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: memory, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}}})
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})
+        const wrapper = mount(HostBar, {props: {host, containers: [row('unknown', null, null), row('zero', 0, 0)]}, global: {plugins: [router]}})
+        const names = () => wrapper.findAll('[data-row-density]').map(item => item.attributes('data-container'))
+        for (const kind of ['load', 'mem', 'swap']) {
+            await wrapper.get(`[data-kind="${kind}"]`).trigger('mouseenter')
+            expect(names()).toEqual(['zero'])
+        }
+        wrapper.unmount()
+    })
+    it('uses a shared magnitude scale for ranked CPU and unlimited memory', async () => {
+        const row = (name: string, cpu: number, used: number): ContainerRow => ({name, short_name: name, state: 'Running', agent: null, phase: null, cells: [name], depth: 0, orchestrator: false, child_count: 0, child: null, card: {sessions: [], cpu: {percent: cpu, limit_cores: 4, load_level: 'mid'}, memory: {used_bytes: used, limit_bytes: null, load_level: 'hi'}, git: {ahead: null, behind: null}}})
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})
+        const wrapper = mount(HostBar, {props: {host, containers: [row('large', 200, 1000), row('small', 50, 250)]}, global: {plugins: [router]}})
+        await wrapper.get('[data-kind="mem"]').trigger('mouseenter')
+        expect(wrapper.get('[data-container="large"] .ui-load-fill').attributes('style')).toContain('100%')
+        expect(wrapper.get('[data-container="small"] .ui-load-fill').attributes('style')).toContain('25%')
+        expect(wrapper.get('[data-container="large"] .density-bar').attributes('data-level')).toBe('crit')
+        await wrapper.get('[data-kind="load"]').trigger('mouseenter')
+        expect(wrapper.get('[data-container="small"] .ui-load-fill').attributes('style')).toContain('25%')
+        wrapper.unmount()
+    })
+    it('ranks running containers by memory used bytes for memory and swap', async () => {
+        const row = (name: string, used: number, limit: number, state = 'Running'): ContainerRow => ({name, short_name: name, state, agent: null, phase: null, cells: [name], depth: 0, orchestrator: false, child_count: 0, child: null, card: {sessions: [], cpu: {percent: 1000 - used, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: used, limit_bytes: limit, load_level: 'ok'}, git: {ahead: null, behind: null}}})
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}, {path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})
+        await router.push('/')
+        const rows = [row('z', 60, 1000), row('b', 500, 1000), row('a', 500, 1000), row('d', 400, 1000), row('e', 300, 1000), row('f', 200, 1000), row('stopped', 900, 1000, 'Stopped'), row('unknown', 0, 0)]
+        const wrapper = mount(HostBar, {props: {host, containers: rows}, global: {plugins: [router]}, attachTo: document.body})
+        const names = () => wrapper.findAll('[data-row-density]').map(item => item.attributes('data-container'))
+
+        await wrapper.get('[data-kind="mem"]').trigger('mouseenter')
+        expect(wrapper.get('.host-summary').text()).toContain('Memory 88 %')
+        expect(wrapper.findAll('[data-row-density]')).toHaveLength(5)
+        expect(names()).toEqual(['a', 'b', 'd', 'e', 'f'])
+        expect(wrapper.findAll('[data-row-density]')[0]!.text()).toContain('500 B')
+        const popover = wrapper.get('.host-popover')
+        await wrapper.get('[data-kind="mem"]').trigger('mouseleave', {relatedTarget: popover.element})
+        expect(wrapper.find('.host-popover').exists()).toBe(true)
+        await wrapper.get('[data-kind="swap"]').trigger('mouseenter')
+        expect(names()).toEqual(['a', 'b', 'd', 'e', 'f'])
+        expect(wrapper.get('.host-summary').text()).toContain('Swap 0 %')
+
+        await wrapper.get('[data-kind="pool"]').trigger('mouseenter')
+        expect(wrapper.get('[role="tooltip"]').text()).toContain('Pool 97 %')
+        await wrapper.get('[data-kind="root"]').trigger('mouseenter')
+        expect(wrapper.get('[role="tooltip"]').text()).toContain('Disk / 25 %')
+        wrapper.unmount()
+    })
     it('renders a segment per figure with the server-classified level', () => {
         const wrapper = mount(HostBar, {props: {host}})
         const segments = wrapper.findAll('.host-segment')
@@ -35,7 +157,8 @@ describe('HostBar', () => {
         const texts: string[] = []
         for (const seg of segments) {
             await seg.trigger('mouseenter')
-            texts.push(wrapper.get('[role="tooltip"]').text())
+            const kind = seg.attributes('data-kind')
+            texts.push(wrapper.get(kind === 'load' || kind === 'mem' || kind === 'swap' ? '.host-summary' : '[role="tooltip"]').text())
             await seg.trigger('mouseleave')
         }
         expect(texts).toEqual([
@@ -54,13 +177,13 @@ describe('HostBar', () => {
         await mem.trigger('focus')
         // The segment's name carries the whole detail; the visual chip is not announced twice.
         expect(mem.attributes('aria-label')).toBe('Memory 88 % · 14.0 / 16.0 GiB · low free memory')
-        expect(wrapper.get('[role="tooltip"]').attributes('aria-hidden')).toBe('true')
+        expect(wrapper.get('.host-popover .host-summary').text()).toBe('Memory 88 % · 14.0 / 16.0 GiB · low free memory')
         let reachedDocument = false
         const listener = () => { reachedDocument = true }
         document.addEventListener('keydown', listener)
         mem.element.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
         await wrapper.vm.$nextTick()
-        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        expect(wrapper.find('.host-popover').exists()).toBe(false)
         // A handled Escape stops there (an enclosing sheet or dialog keeps its own Escape).
         expect(reachedDocument).toBe(false)
         // With nothing open, Escape passes through.
@@ -83,7 +206,7 @@ describe('HostBar', () => {
         await mem.trigger('keydown', {key: 'ArrowRight'})
         expect(document.activeElement).toBe(wrapper.get('[data-kind="swap"]').element)
         expect(tabindex()).toEqual(['-1', '0', '-1', '-1', '-1'])
-        expect(wrapper.get('[role="tooltip"]').text()).toContain('Swap 0 %')
+        expect(wrapper.get('.host-summary').text()).toContain('Swap 0 %')
         await wrapper.get('[data-kind="swap"]').trigger('keydown', {key: 'End'})
         expect(document.activeElement).toBe(wrapper.get('[data-kind="root"]').element)
         await wrapper.get('[data-kind="root"]').trigger('keydown', {key: 'ArrowRight'})
@@ -120,9 +243,9 @@ describe('HostBar', () => {
             await swap.trigger('click')
         }
         await tap()
-        expect(wrapper.get('[role="tooltip"]').text()).toContain('Swap 0 %')
+        expect(wrapper.get('.host-summary').text()).toContain('Swap 0 %')
         await tap()
-        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        expect(wrapper.find('.host-popover').exists()).toBe(false)
         wrapper.unmount()
     })
     it('keeps a hover-opened tooltip open when the mouse clicks the segment', async () => {
@@ -132,7 +255,7 @@ describe('HostBar', () => {
         await mem.trigger('pointerdown', {pointerType: 'mouse'})
         await mem.trigger('focus')
         await mem.trigger('click')
-        expect(wrapper.find('[role="tooltip"]').exists()).toBe(true)
+        expect(wrapper.find('.host-popover').exists()).toBe(true)
         wrapper.unmount()
     })
     it('closes a tapped tooltip when a tap lands outside the row', async () => {
@@ -140,7 +263,7 @@ describe('HostBar', () => {
         const mem = wrapper.get('[data-kind="mem"]')
         await mem.trigger('pointerdown', {pointerType: 'touch'})
         await mem.trigger('click')
-        expect(wrapper.find('[role="tooltip"]').exists()).toBe(true)
+        expect(wrapper.find('.host-popover').exists()).toBe(true)
         document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}))
         await wrapper.vm.$nextTick()
         expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)

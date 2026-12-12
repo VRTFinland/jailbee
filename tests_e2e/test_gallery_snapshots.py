@@ -98,10 +98,16 @@ def gallery_cdp(logged_in: Page) -> Iterator[CDPSession]:
     session.detach()
 
 
-def capture_group(page: Page, group: Locator, cdp: CDPSession) -> bytes:
+def capture_group(
+    page: Page,
+    group: Locator,
+    cdp: CDPSession,
+    *,
+    prepare: Callable[[], None] | None = None,
+    verify: Callable[[], None] | None = None,
+    preserve_hover: bool = False,
+) -> bytes:
     """Capture a gallery group after its document geometry settles."""
-    # Hover survives scrolling and CDP capture; Escape also dismisses pinned
-    # popovers/sheets. Their focus restoration must not leave a ring focused.
     page.mouse.move(0, 0)
     if page.get_by_role("dialog").count():
         page.keyboard.press("Escape")
@@ -131,8 +137,12 @@ def capture_group(page: Page, group: Locator, cdp: CDPSession) -> bytes:
     row_height = root.evaluate("el => getComputedStyle(el).getPropertyValue('--md-target-row')")
     for _attempt in range(5):
         element.evaluate("el => el.scrollIntoView({block: 'start', inline: 'nearest'})")
+        if prepare:
+            prepare()
         page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
             requestAnimationFrame(resolve)))""")
+        if verify:
+            verify()
         clip = page.evaluate(
             """el => {
             const rect = el.getBoundingClientRect();
@@ -161,11 +171,14 @@ def capture_group(page: Page, group: Locator, cdp: CDPSession) -> bytes:
         element.evaluate("el => el.closest('.panel').style.transform += ' translate(0px, 0px)'")
         root.evaluate("(el, value) => el.style.setProperty('--md-target-row', value)", row_height)
         try:
+            if verify:
+                verify()
             image = cdp.send(
                 "Page.captureScreenshot",
                 {
                     "format": "png",
-                    "captureBeyondViewport": True,
+                    # Beyond-viewport capture resets touch emulation and drops hover.
+                    "captureBeyondViewport": not preserve_hover,
                     "clip": {**aligned, "scale": 1},
                 },
             )
@@ -187,6 +200,8 @@ def capture_group(page: Page, group: Locator, cdp: CDPSession) -> bytes:
                     "(el, value) => el.style.transform = value",
                     original_style,
                 )
+        if verify and not preserve_hover:
+            verify()
         after = page.evaluate(
             """el => {
             const rect = el.getBoundingClientRect();
@@ -352,6 +367,8 @@ def test_gallery_snapshot(
     update = bool(pytestconfig.getoption("--update-gallery-snapshots"))
     failures: list[str] = []
     expected: set[Path] = set()
+    prepare: Callable[[], None] | None
+    verify: Callable[[], None] | None
     for index, title in enumerate(titles):
         slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
         if selected is not None and slug not in selected:
@@ -368,6 +385,39 @@ def test_gallery_snapshot(
                 groups.nth(index).get_by_role("region", name="Outgoing message preview")
             ).to_be_visible()
         group = groups.nth(index)
+        prepare = verify = None
+        if title == "Host popover":
+            segment = group.locator('[data-kind="load"]')
+            popover = group.get_by_role("region", name=re.compile(r"^Load over CPU cores"))
+
+            def prepare_host(
+                segment: Locator = segment, popover: Locator = popover, group: Locator = group
+            ) -> None:
+                segment.focus()
+                expect(popover).to_be_visible()
+                group.evaluate(
+                    "el => el.style.paddingBottom = "
+                    "`${el.querySelector('.host-popover').offsetHeight + 16}px`"
+                )
+
+            def verify_host(segment: Locator = segment, popover: Locator = popover) -> None:
+                expect(popover).to_be_visible()
+                expect(popover.locator("[data-row-density]")).to_have_count(5)
+                expect(segment).to_be_focused()
+
+            prepare, verify = prepare_host, verify_host
+        if title == "Card part hover":
+            target = group.get_by_role("button", name="Edit mounts")
+
+            def verify_hover(target: Locator = target) -> None:
+                expect(page.get_by_role("tooltip")).to_have_text("Edit mounts")
+                assert target.evaluate("el => el.matches(':hover')")
+                opacity = float(target.evaluate("el => getComputedStyle(el, '::before').opacity"))
+                # The e-ink theme intentionally disables the state layer; the
+                # visible action tooltip remains its hover indication.
+                assert opacity == 0 if theme == "E-ink" else opacity > 0
+
+            prepare, verify = target.hover, verify_hover
         if title == "Scrollbars":
             # Render only the scrollbar being captured. Other live scrollbar
             # layers change Chromium's text rasterization in unrelated groups.
@@ -378,7 +428,14 @@ def test_gallery_snapshot(
             finally:
                 sample.evaluate("el => el.removeAttribute('data-capture-scrollbar')")
         else:
-            image = capture_group(page, group, gallery_cdp)
+            image = capture_group(
+                page,
+                group,
+                gallery_cdp,
+                prepare=prepare,
+                verify=verify,
+                preserve_hover=title == "Card part hover",
+            )
         try:
             assert_image_matches(
                 image,

@@ -94,7 +94,13 @@ before editing `## Unreleased`.
   scrolling, with Name pinned. State and conflicts use icons, AI sessions use
   dots, and row actions are always visible. Each header menu can sort or hide
   its column, open the chooser, or change how a resource value is displayed
-  ([#246](https://github.com/VRTFinland/jailbee/issues/246)). Drag headers to
+  ([#246](https://github.com/VRTFinland/jailbee/issues/246)). Card parts open
+  mounts, egress, resource history or sessions directly, including from child
+  cards in container menus; their action dialogs stay open when the menu closes.
+  Host load, memory and
+  swap popovers list the top five running containers ranked by CPU or memory,
+  while pool and root keep disk tooltips unchanged
+  ([#260](https://github.com/VRTFinland/jailbee/issues/260)). Drag headers to
   reorder columns, or insert a hidden column through Add column right. Mounts
   and network cells open their editors directly
   ([#252](https://github.com/VRTFinland/jailbee/issues/252)).

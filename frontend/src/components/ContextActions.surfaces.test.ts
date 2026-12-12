@@ -87,6 +87,32 @@ it('opens a child card from a container action submenu', async () => {
     expect(router.currentRoute.value.path).toBe('/containers/child')
 })
 
+it('keeps the child mounts editor open after its submenu closes', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
+    const parent = view.repos[0]!.containers[0]!
+    const child = {...parent, name: 'child', short_name: 'child', card: {
+        cpu: {percent: null, limit_cores: null, load_level: 'ok' as const},
+        memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const},
+        git: {ahead: null, behind: null}, sessions: [],
+        exceptions: {loose: false, loose_seconds_left: null, egress: [], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour' as const, seconds_left: 100}]},
+    }}
+    dashboard.state.view = {...view, repos: [{prefix: 'alpha', containers: [parent, child]}]}
+    dashboard.state.actionMenus.box = [{label: 'Child containers (1)', items: [], child_containers: ['child']}]
+    dashboard.state.actionMenus.child = [{id: 'mounts', label: 'Mounts', view: 'mounts', section: '', danger: false}]
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    const wrapper = mount(ContainerActions, {attachTo: document.body, props: {name: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(wrapper)
+    const user = userEvent.setup()
+    await user.click(getByRole(document.body, 'button', {name: 'Actions for box'}))
+    await user.click(getByRole(document.body, 'menuitem', {name: 'Child containers (1)'}))
+    await user.click(document.querySelector('[data-container="child"] [data-exception="mounts"]')!)
+    await flushPromises()
+    expect(queryByRole(document.body, 'menu')).toBeNull()
+    expect(getByRole(document.body, 'dialog', {name: 'Mounts — child'})).toBeTruthy()
+})
+
 it('restarts the open session in its container and follows the replacement', async () => {
     setToken('session')
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({mode: 'dashboard'})))

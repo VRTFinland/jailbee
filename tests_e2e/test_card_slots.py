@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
-import json
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from playwright.sync_api import Page, WebSocketRoute, expect
+from playwright.sync_api import Page, expect
 
+from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.git_status import GitStatus
 from jailbee.host_target import SyncTarget
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import show_container_cards, wait_for_browser_event
+from tests_e2e.flows import log_in_with_pin, show_container_cards
 from tests_e2e.server import E2EServer
 
 if TYPE_CHECKING:
@@ -95,67 +96,33 @@ def test_slots_share_columns_across_cards(
     logged_in.locator('[data-repo="work"]').screenshot(path=shots / f"card-slots-{width}.png")
 
 
-@pytest.mark.parametrize(
-    "exception,section", [("mounts", "mounts"), ("egress", "exceptions"), ("loose", "attention")]
-)
-def test_exception_link_scrolls_after_details_arrive(
-    server: E2EServer, logged_in: Page, exception: str, section: str
+def test_card_part_hover_shows_action_and_dims_body(
+    make_server: Callable[..., E2EServer], page: Page
 ) -> None:
     from datetime import UTC, datetime, timedelta
 
-    now = datetime.now(UTC)
+    server = make_server(
+        action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full"), mounts=True)
+    )
     mounted = container(
         "work-mounted",
         "work",
         network="loose",
-        configured_mounts=("docs", "ssh"),
+        configured_mounts=("docs",),
         optional_mounts=("docs",),
-        mount_until={"docs": now + timedelta(minutes=42, seconds=30)},
+        mount_until={"docs": datetime.now(UTC) + timedelta(minutes=42)},
         egress_extra=("pypi.org",),
     )
-    server.push(snapshot_of(repo_group("work", mounted)))
-    held: list[tuple[WebSocketRoute, str | bytes]] = []
-
-    def connect(route: WebSocketRoute) -> None:
-        upstream = route.connect_to_server()
-
-        def receive(message: str | bytes) -> None:
-            if json.loads(message).get("type") == "container_details":
-                held.append((route, message))
-            else:
-                route.send(message)
-
-        route.on_message(upstream.send)
-        upstream.on_message(receive)
-
-    logged_in.route_web_socket("**/api/ws", connect)
-    logged_in.set_viewport_size({"width": 390, "height": 500})
-    logged_in.goto(server.url)
-    card = logged_in.locator('[data-container="work-mounted"]')
-    letters = card.locator('[data-exception="mounts"]')
-    expect(letters).to_have_text("DS")
-    expect(letters.locator(".mount-letter").first).to_have_attribute(
-        "title", "docs — attached, 42 min left"
-    )
-    card.locator(f'[data-exception="{exception}"]').click()
-    expect(logged_in).to_have_url(f"{server.url}/#/containers/work-mounted?section={section}")
-    wait_for_browser_event(logged_in, lambda: bool(held), "container details")
-    assert held, "container details never arrived"
-    target = logged_in.locator(f"#container-work-mounted-{section}")
-    expect(target).to_have_count(0)
-    for route, message in held:
-        route.send(message)
-    expect(target).to_contain_text(
-        "docs — attached, 42 min left"
-        if section == "mounts"
-        else "Network: loose"
-        if section == "attention"
-        else "pypi.org"
-    )
-    expect(target).to_be_in_viewport()
-    # The section heading must not hide underneath the sticky title bar.
-    box = target.bounding_box()
-    header = logged_in.locator(".title-bar").bounding_box()
-    assert box and header
-    assert box["y"] >= header["y"] + header["height"] - 1
-    expect(logged_in.locator("[data-container-panel]")).to_have_count(0)
+    group = repo_group("work", mounted)
+    group.optional_mounts = ("docs",)
+    server.push(snapshot_of(group))
+    log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
+    card = page.locator('[data-container="work-mounted"]')
+    part = card.locator('[data-exception="mounts"]')
+    expect(part).to_have_attribute("aria-label", "Edit mounts")
+    part.hover()
+    expect(page.get_by_role("tooltip")).to_have_text("Edit mounts")
+    assert part.evaluate("el => getComputedStyle(el).cursor") == "pointer"
+    assert float(card.evaluate("el => getComputedStyle(el, '::before').opacity")) == 0
+    assert float(part.evaluate("el => getComputedStyle(el, '::before').opacity")) > 0

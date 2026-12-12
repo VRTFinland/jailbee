@@ -35,6 +35,105 @@ function render(value: ContainerRow) {
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
+it.each(['cpu', 'memory'])('opens %s resource history from breadcrumb', async metric => {
+    const router = stubRouter()
+    await router.push('/')
+    const card = mount(ContainerCard, {props: {row, breadcrumb: true, compact: true}, global: {plugins: [router]}})
+    await card.get(`[data-resource-action="${metric}"]`).trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/containers/alpha?section=activity')
+    expect(card.emitted('navigate')).toHaveLength(1)
+    expect(card.emitted('open')).toBeUndefined()
+})
+
+it.each(['context', 'tokens'])('opens the attributed session from %s', async metric => {
+    const router = stubRouter()
+    await router.push('/')
+    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'chosen', context_tokens: 100, context_window: 200}
+    const value = {...row, card: {...row.card!, sessions: [session], context: {context_tokens: 100, context_window: 200, context_level: 'ok' as const}, fresh_tokens: 500}}
+    const card = mount(ContainerCard, {props: {row: value, prefix: 'repo', breadcrumb: true, compact: true}, global: {plugins: [router]}})
+    await card.get(`[data-session-action="${metric}"]`).trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/repos/repo/sessions/claude/chosen')
+    expect(card.emitted('navigate')).toHaveLength(1)
+    expect(card.emitted('open')).toBeUndefined()
+})
+
+it.each(['cpu', 'memory'])('uses one focus target for %s history and navigation', async metric => {
+    const card = mount(ContainerCard, {attachTo: document.body, props: {row}, global: {plugins: [stubRouter()]}})
+    const action = card.get(`[data-resource-action="${metric}"]`)
+    expect(action.attributes('tabindex')).toBe('0')
+    expect(action.findAll('[tabindex="0"]')).toHaveLength(0)
+    expect(action.attributes('aria-label')).toContain('Open resource history')
+    await action.trigger('focus')
+    await flushPromises()
+    expect(document.querySelector(`[data-metric-popover="${metric}"]`)).not.toBeNull()
+    await action.trigger('keydown', {key: 'Escape'})
+    expect(document.querySelector(`[data-metric-popover="${metric}"]`)).toBeNull()
+    card.unmount()
+})
+
+it.each(['context', 'tokens'])('describes the %s session action with its tooltip', async metric => {
+    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'chosen', context_tokens: 100, context_window: 200}
+    const value = {...row, card: {...row.card!, sessions: [session], context: {context_tokens: 100, context_window: 200, context_level: 'ok' as const}, fresh_tokens: 500}}
+    const card = mount(ContainerCard, {attachTo: document.body, props: {row: value, prefix: 'repo'}, global: {plugins: [stubRouter()]}})
+    const action = card.get(`[data-session-action="${metric}"]`)
+    await action.trigger('focus')
+    const id = action.attributes('aria-describedby')
+    expect(id).toBeTruthy()
+    expect(document.getElementById(id!)?.textContent).toContain('Open session')
+    await action.trigger('blur')
+    expect(action.attributes('aria-describedby')).toBeUndefined()
+    card.unmount()
+})
+
+it('does not offer disabled mount and egress actions', () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.actionMenus = {alpha: [
+        {id: 'mounts', label: 'Mounts', view: 'mounts', section: '', danger: false, disabled: true},
+        {id: 'egress', label: 'Egress', view: 'egress', section: '', danger: false, disabled: true},
+    ]}
+    const exceptions = {loose: true, loose_seconds_left: null, egress: ['example.org'], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour' as const, seconds_left: 100}]}
+    const card = mount(ContainerCard, {props: {row: {...row, card: {...row.card!, exceptions}}}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
+    expect(card.find('[data-exceptions] button').exists()).toBe(false)
+    card.unmount()
+})
+
+it('keeps the mounts editor open when its exception disappears in a live update', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
+    dashboard.state.actionMenus = {alpha: [{id: 'mounts', label: 'Mounts', view: 'mounts', section: '', danger: false}]}
+    const exceptions = {loose: false, loose_seconds_left: null, egress: [], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour' as const, seconds_left: 100}]}
+    const card = mount(ContainerCard, {attachTo: document.body, props: {row: {...row, card: {...row.card!, exceptions}}}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
+    await card.get('[data-exceptions] button').trigger('click')
+    await flushPromises()
+    expect(getByRole(document.body, 'dialog', {name: /^Mounts/})).toBeTruthy()
+    await card.setProps({row: {...row, card: {...row.card!, exceptions: {...exceptions, mounts: []}}}})
+    await flushPromises()
+    expect(getByRole(document.body, 'dialog', {name: /^Mounts/})).toBeTruthy()
+    card.unmount()
+})
+
+it('selects the first matching context session on a tie but does not attribute summed tokens', async () => {
+    const router = stubRouter()
+    await router.push('/')
+    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'first', context_tokens: 100, context_window: 200}
+    const value = {...row, card: {...row.card!, sessions: [session, {...session, session_id: 'second'}], context: {context_tokens: 100, context_window: 200, context_level: 'ok' as const}, fresh_tokens: 500}}
+    const card = mount(ContainerCard, {props: {row: value, prefix: 'repo'}, global: {plugins: [router]}})
+    expect(card.find('[data-session-action="tokens"]').exists()).toBe(false)
+    await card.get('[data-session-action="context"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/repos/repo/sessions/claude/first')
+    card.unmount()
+})
+
+it('does not offer a session action for ambiguous metrics', () => {
+    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'one', context_tokens: 100, context_window: 200}
+    const value = {...row, card: {...row.card!, sessions: [session, {...session, session_id: 'two'}], context: {context_tokens: 100, context_window: 200, context_level: 'ok' as const}, fresh_tokens: 500}}
+    const card = mount(ContainerCard, {props: {row: value, prefix: 'repo'}, global: {plugins: [stubRouter()]}})
+    expect(card.find('[data-session-action="tokens"]').exists()).toBe(false)
+})
+
 it("marks selected cards and shows empty circles only while selecting", async () => {
     const card = mount(ContainerCard, {props: {row, selectionEnabled: true}, global: {plugins: [stubRouter()]}})
     expect(card.find('[data-selection-mark]').exists()).toBe(false)
@@ -371,7 +470,7 @@ it("compact card is one container link without independent controls", () => {
 describe("ContainerCard", () => {
     it.each([undefined, []])('shows current values without sparkline controls for missing history', history => {
         const card = render({...row, card: {...row.card!, cpu: {...row.card!.cpu, percent: 42}, history}})
-        expect(card.get('[aria-label="CPU 42%: normal load"]').text()).toContain('42%')
+        expect(card.get('[aria-label^="CPU 42%: normal load"]').text()).toContain('42%')
         expect(card.find('[aria-label^="CPU history"]').exists()).toBe(false)
         card.unmount()
     })
@@ -389,8 +488,8 @@ describe("ContainerCard", () => {
     })
     it("provides words for load states independently of their colour", () => {
         const card = render({...row, card: {...row.card!, cpu: {...row.card!.cpu, percent: 380, load_level: "hi"}, memory: {...row.card!.memory, used_bytes: 1024, load_level: "mid"}}})
-        expect(card.get('[aria-label="CPU 380%: high load"]').text()).toContain('high load')
-        expect(card.get('[aria-label="Memory 1 KiB: moderate load"]').text()).toContain('moderate load')
+        expect(card.get('[aria-label^="CPU 380%: high load"]').text()).toContain('high load')
+        expect(card.get('[aria-label^="Memory 1 KiB: moderate load"]').text()).toContain('moderate load')
     })
     it("shows labelled optional facts and hides absent ones", () => {
         const empty = render(row)
@@ -408,8 +507,8 @@ describe("ContainerCard", () => {
     })
     it("reports unavailable metrics and git counts without inventing zeroes", () => {
         const card = render(row)
-        expect(card.get('[aria-label="CPU unknown: load unavailable"]').text()).toContain("?")
-        expect(card.get('[aria-label="Memory ?: load unavailable"]').text()).toContain("?")
+        expect(card.get('[aria-label^="CPU unknown: load unavailable"]').text()).toContain("?")
+        expect(card.get('[aria-label^="Memory ?: load unavailable"]').text()).toContain("?")
         expect(card.get('[aria-label="Git: ahead unavailable, behind unavailable"]').text()).toContain("↑? ↓?")
     })
 })
@@ -798,7 +897,7 @@ describe("Container card metric popovers", () => {
         const wrapper = render(withHistory)
         const triggers = wrapper.findAll("[data-metric-trigger]")
         expect(triggers).toHaveLength(2)
-        await triggers[1].trigger("focus")
+        await wrapper.get('[data-resource-action="memory"]').trigger("focus")
         const pop = document.querySelector("[data-metric-popover]")!
         expect(pop.getAttribute("data-metric-popover")).toBe("memory")
         expect(pop.textContent).toContain("MEM")

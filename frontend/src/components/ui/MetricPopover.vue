@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
 import type {HistorySample} from "../../protocol"
 import ResourceSparkline from "./ResourceSparkline.vue"
 
@@ -8,7 +8,7 @@ import ResourceSparkline from "./ResourceSparkline.vue"
  * (hover, keyboard focus, long-press). The history is the card's own, the
  * same samples the container view charts; nothing is fetched.
  */
-const props = defineProps<{metric: "cpu" | "memory"; history: HistorySample[]; percent?: number | null; usedBytes?: number | null; limitBytes?: number | null; limitCores?: number | null}>()
+const props = defineProps<{metric: "cpu" | "memory"; history: HistorySample[]; percent?: number | null; usedBytes?: number | null; limitBytes?: number | null; limitCores?: number | null; parentTrigger?: boolean}>()
 const HOVER_DELAY = 250
 const PRESS_DELAY = 500
 const open = ref(false)
@@ -75,12 +75,23 @@ function outside(event: PointerEvent) { if (!trigger.value?.contains(event.targe
 function watchOutside() { document.addEventListener("pointerdown", outside, true) }
 function unwatchOutside() { document.removeEventListener("pointerdown", outside, true) }
 watch(open, value => value ? watchOutside() : unwatchOutside())
-onBeforeUnmount(() => { clearTimeout(timer); unwatchOutside(); stopSwallowing() })
+onMounted(() => {
+    if (!props.parentTrigger) return
+    trigger.value?.parentElement?.addEventListener('focus', focused)
+    trigger.value?.parentElement?.addEventListener('blur', hide)
+    trigger.value?.parentElement?.addEventListener('keydown', keydown)
+})
+onBeforeUnmount(() => {
+    trigger.value?.parentElement?.removeEventListener('focus', focused)
+    trigger.value?.parentElement?.removeEventListener('blur', hide)
+    trigger.value?.parentElement?.removeEventListener('keydown', keydown)
+    clearTimeout(timer); unwatchOutside(); stopSwallowing()
+})
 </script>
 <template>
-    <span ref="trigger" class="metric-trigger ui-focus-ring" data-metric-trigger tabindex="0" :aria-describedby="open ? id : undefined"
-        @pointerenter="enter" @pointerleave="leave" @pointerdown="down" @pointerup="up" @pointercancel="up" @contextmenu="pressing && $event.preventDefault()"
-        @focus="focused" @blur="hide" @keydown="keydown"><slot /></span>
+    <span ref="trigger" class="metric-trigger" :class="{'ui-focus-ring': !parentTrigger}" data-metric-trigger :tabindex="parentTrigger ? undefined : 0" :aria-describedby="!parentTrigger && open ? id : undefined"
+        @focus="!parentTrigger && focused()" @blur="!parentTrigger && hide()" @keydown="!parentTrigger && keydown($event)" @pointerenter="enter" @pointerleave="leave" @pointerdown="down" @pointerup="up" @pointercancel="up" @contextmenu="pressing && $event.preventDefault()"
+        ><slot /></span>
     <Teleport to="body">
         <div v-if="open" :id="id" ref="popover" class="metric-popover" :data-metric-popover="metric" role="tooltip" :style="{top: `${position.top}px`, left: `${position.left}px`}"
             @pointerenter="keep" @pointerleave="leave"><ResourceSparkline :label="spec.label" :unit="spec.unit" :value="spec.value" :limit="spec.limit" :samples="spec.samples" /></div>

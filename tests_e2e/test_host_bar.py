@@ -75,11 +75,68 @@ def test_host_row_is_sticky_icon_only_and_in_every_view(server: E2EServer, logge
     assert 0 <= bar.bounding_box()["y"] < 80  # type: ignore[index]
     logged_in.goto(f"{server.url}#/settings")
     expect(logged_in.locator("header.title-bar .host-bar")).to_be_visible()
-    logged_in.goto(f"{server.url}#/containers/work-a")
+    logged_in.goto(f"{server.url}/#/containers/work-a")
     expect(logged_in.locator("header.title-bar .host-bar")).to_be_visible()
 
 
+def test_load_popover_hover_and_navigation(server: E2EServer, logged_in: Page) -> None:
+    server.push(
+        replace(
+            snapshot_of(repo_group("work", container("work-a", cpu_percent=42))), system=_system()
+        )
+    )
+    logged_in.goto(server.url)
+    logged_in.locator(".host-bar [data-kind=load]").hover()
+    popover = logged_in.locator(".host-popover")
+    expect(popover).to_contain_text("Load over CPU cores")
+    row = popover.locator("[data-container=work-a] a")
+    segment = logged_in.locator(".host-bar [data-kind=load]").bounding_box()
+    panel = popover.bounding_box()
+    assert segment and panel
+    x = segment["x"] + segment["width"] / 2
+    for y in range(int(segment["y"] + segment["height"] / 2), int(panel["y"] + 5)):
+        logged_in.mouse.move(x, y)
+        expect(popover).to_be_visible()
+    expect(popover).to_be_visible()
+    row.click()
+    expect(logged_in).to_have_url(f"{server.url}/#/containers/work-a")
+
+
 MEM_TIP = "Memory 88 % · 14.0 / 16.0 GiB · low free memory"
+
+
+def test_memory_popover_lists_top_containers_and_keeps_disk_tooltips(
+    server: E2EServer, logged_in: Page
+) -> None:
+    rows = [
+        container("mem-a", memory_usage=8 * GIB, memory_limit="16G"),
+        container("mem-b", memory_usage=4 * GIB, memory_limit="16G"),
+        container("mem-stop", state="Stopped", memory_usage=15 * GIB, memory_limit="16G"),
+    ]
+    server.push(replace(snapshot_of(repo_group("work", *rows)), system=_system()))
+    logged_in.set_viewport_size({"width": 1280, "height": 600})
+    logged_in.goto(server.url)
+
+    bar = logged_in.locator("header.title-bar .host-bar")
+    popover = logged_in.locator(".host-popover")
+    bar.locator("[data-kind=mem]").hover()
+    expect(popover).to_contain_text(MEM_TIP)
+    expect(popover.locator("[data-row-density]")).to_have_count(2)
+    expect(popover.locator("[data-row-density]").nth(0)).to_have_attribute(
+        "data-container", "mem-a"
+    )
+    expect(popover.locator("[data-row-density]").nth(1)).to_have_attribute(
+        "data-container", "mem-b"
+    )
+    popover.locator("[data-container=mem-b] a").click()
+    expect(logged_in).to_have_url(f"{server.url}/#/containers/mem-b")
+
+    logged_in.goto(server.url)
+    bar = logged_in.locator("header.title-bar .host-bar")
+    bar.locator("[data-kind=pool]").hover()
+    expect(logged_in.locator(".host-tooltip")).to_contain_text("Pool 97 %")
+    bar.locator("[data-kind=root]").hover()
+    expect(logged_in.locator(".host-tooltip")).to_contain_text("Disk / 25 %")
 
 
 def test_host_tooltip_opens_on_hover_and_keyboard_focus(server: E2EServer, logged_in: Page) -> None:
@@ -90,8 +147,8 @@ def test_host_tooltip_opens_on_hover_and_keyboard_focus(server: E2EServer, logge
     tip = logged_in.locator(".host-tooltip")  # aria-hidden: the segment's name carries the text
     expect(bar).to_be_visible()
     expect(tip).to_have_count(0)
-    bar.locator("[data-kind=mem]").hover()
-    expect(tip).to_have_text(MEM_TIP)
+    bar.locator("[data-kind=root]").hover()
+    expect(tip).to_contain_text("Disk / 25 %")
     # The chip sits below the row, inside the viewport, and draws on top of the page.
     row, box = bar.bounding_box(), tip.bounding_box()
     assert row and box and box["y"] >= row["y"] + row["height"]
@@ -132,14 +189,14 @@ def test_host_tooltip_opens_on_tap(server: E2EServer, logged_in: Page) -> None:
             )
 
     tap()
-    expect(logged_in.locator(".host-tooltip")).to_have_text(MEM_TIP)
+    expect(logged_in.locator(".host-popover")).to_contain_text(MEM_TIP)
     tap()
-    expect(logged_in.locator(".host-tooltip")).to_have_count(0)
+    expect(logged_in.locator(".host-popover")).to_have_count(0)
     tap()
-    expect(logged_in.locator(".host-tooltip")).to_be_visible()
+    expect(logged_in.locator(".host-popover")).to_be_visible()
     # A tap elsewhere closes it.
     tap({"x": 195, "y": 600})
-    expect(logged_in.locator(".host-tooltip")).to_have_count(0)
+    expect(logged_in.locator(".host-popover")).to_have_count(0)
     # The widest detail stays inside a phone's viewport, at the right edge too.
     root = logged_in.locator("header.title-bar .host-bar [data-kind=root]")
     root.focus()
@@ -159,8 +216,8 @@ def test_host_tooltip_ignores_legacy_hidden_title_bar_preference(
     expect(strip).to_be_visible()
     expect(logged_in.locator("header.title-bar")).to_be_visible()
     strip.locator("[data-kind=mem]").hover()
-    tip = logged_in.locator(".host-tooltip")
-    expect(tip).to_have_text(MEM_TIP)
+    tip = logged_in.locator(".host-popover")
+    expect(tip.locator(".host-summary")).to_have_text(MEM_TIP)
     row, box = strip.bounding_box(), tip.bounding_box()
     assert row and box and box["y"] >= row["y"] + row["height"] and box["x"] >= 0
     # Drawn above the page: the topmost element at its centre, hit-testing on, is the chip.

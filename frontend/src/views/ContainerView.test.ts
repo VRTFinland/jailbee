@@ -741,6 +741,34 @@ it("scrolls to a requested details section once after loading and again after na
     }
 })
 
+it('reveals resource history for a delayed activity link without changing popup preferences', async () => {
+    let handlers!: SocketHandlers
+    const sent: import('../protocol').ClientMessage[] = []
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m) }} })
+    dashboard.start(); handlers.onConnectionChange?.(true); dashboard.state.view = orchestrationView()
+    dashboard.state.cardSettings = {...dashboard.state.cardSettings!, fields: [], card: null, popup: ['metadata']}
+    const original = Element.prototype.scrollIntoView
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    const {wrapper, router} = await mountContainer(serve(), dashboard, 'alpha-orch?section=activity')
+    try {
+        expect(scroll).not.toHaveBeenCalled()
+        const request = sent.find(m => m.type === 'container_details')!
+        handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id,
+            details: {name: 'alpha-orch', card: {sessions: [], cpu: {percent: 12, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: 1024, limit_bytes: null, load_level: 'ok'}, git: {ahead: 1, behind: 0}}, history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
+        await flushPromises()
+        expect(wrapper.get('[data-section="activity"]').text()).toContain('CPU')
+        expect(wrapper.get('[data-section="activity"]').text()).toContain('MEM')
+        expect(scroll).toHaveBeenCalled()
+        expect(dashboard.state.cardSettings?.popup).toEqual(['metadata'])
+        await router.push('/containers/alpha-orch')
+        await flushPromises()
+        expect(wrapper.find('[data-section="activity"]').exists()).toBe(false)
+    } finally {
+        Element.prototype.scrollIntoView = original; wrapper.unmount(); dashboard.stop()
+    }
+})
+
 it("shows the live card from the front page over the fetched details", async () => {
     let handlers!: SocketHandlers
     const sent: import('../protocol').ClientMessage[] = []

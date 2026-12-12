@@ -670,6 +670,13 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, child: {orchestrator: null, orchestrator_short_name: 'orch', state: 'working', runner: 'codex/opus'}}" prefix="sample" runner="codex/opus" compact /></ul>
                     </div>
 
+                    <div class="group" data-group="card-part-hover">
+                        <h3 class="group-title">Card part hover</h3>
+                        <GalleryDashboard :view="GALLERY_VIEW" :menus="{'sample-part': [{id: 'mounts', label: 'Mounts', section: '', danger: false, view: 'mounts'}]}" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
+                            <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, name: 'sample-part'}" /></ul>
+                        </GalleryDashboard>
+                    </div>
+
                     <div class="group" data-group="file-path-headers">
                         <h3 class="group-title">File path headers</h3>
                         <FilePathHeader path="/" />
@@ -742,8 +749,16 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 
                     <div class="group">
                         <h3 class="group-title">Host bar</h3>
+                        <h4 class="sample-title">One-row card</h4>
+                        <ContainerCard :row="CARD_SAMPLES[0]!" density="row" metric="cpu" />
                         <HostBar :host="HOST_SAMPLE" />
                         <HostBar :host="{segments: HOST_SAMPLE.segments.filter(segment => segment.kind !== 'swap')}" />
+                    </div>
+
+                    <div class="group" data-group="host-popover">
+                        <h3 class="group-title">Host popover</h3>
+                        <p>Focus the load segment to see the busiest containers.</p>
+                        <HostBar :host="HOST_SAMPLE" :containers="CARD_SAMPLES" />
                     </div>
 
                     <div class="group">

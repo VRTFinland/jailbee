@@ -94,23 +94,36 @@ describe("Card exception row", () => {
     })
 })
 
-describe("Exception links open their container view section", () => {
-    it.each([false, true])("mounts navigate directly, including compact=%s", async compact => {
-        const {card, router} = await render(sample("work-mounts"), "/repos/work/sessions/claude/old")
-        await card.setProps({compact, prefix: "work"})
+describe("Card part actions", () => {
+    it("opens the mounts editor without navigating", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: () => true}))
+        dashboard.state.actionMenus = {"work-mounts": [{id: "mounts", label: "Mounts", section: "", danger: false, view: "mounts"}]}
+        const {card, router} = await render(sample("work-mounts"), "/", dashboard)
         await card.get('[data-exception="mounts"]').trigger("click")
         await flushPromises()
-        expect(router.currentRoute.value.path).toBe("/containers/work-mounts")
-        expect(router.currentRoute.value.query).toEqual({section: "mounts"})
-        expect(card.emitted("navigate")).toHaveLength(1)
+        expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Mounts')
+        expect(router.currentRoute.value.path).toBe("/")
         card.unmount()
     })
-    it.each([["work-loose", "loose", "attention"], ["work-egress", "egress", "exceptions"]])("%s opens its section", async (name, kind, section) => {
-        const {card, router} = await render(sample(name))
-        await card.get(`[data-exception="${kind}"]`).trigger("click")
+})
+
+describe("Card part availability", () => {
+    it.each([["work-mounts", "mounts"], ["work-loose", "loose"], ["work-egress", "egress"]])("%s has no action without a menu entry", async (name, kind) => {
+        const {card} = await render(sample(name))
+        expect(card.get(`[data-exception="${kind}"]`).element.tagName).toBe('SPAN')
+        card.unmount()
+    })
+    it.each([["work-loose", "loose"], ["work-egress", "egress"]])("%s opens egress without opening the card", async (name, kind) => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: () => true}))
+        dashboard.state.actionMenus = {[name]: [{label: 'Network', items: [{id: 'egress', label: 'Egress', section: '', danger: false, view: 'egress'}]}]}
+        const {card, router} = await render(sample(name), '/', dashboard)
+        await card.setProps({compact: true, breadcrumb: true})
+        await card.get(`[data-exception="${kind}"]`).trigger('click')
         await flushPromises()
-        expect(router.currentRoute.value.path).toBe(`/containers/${name}`)
-        expect(router.currentRoute.value.query).toEqual({section})
+        expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Egress')
+        expect(card.emitted('open')).toBeUndefined()
+        expect(card.emitted('navigate')).toHaveLength(1)
+        expect(router.currentRoute.value.path).toBe('/')
         card.unmount()
     })
 })
