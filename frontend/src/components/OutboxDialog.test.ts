@@ -4,6 +4,7 @@ import {nextTick} from 'vue'
 import {DASHBOARD, Dashboard} from '../dashboard'
 import type {OutboxKey, OutboxView} from '../protocol'
 import OutboxDialog from './OutboxDialog.vue'
+import outboxSource from './OutboxDialog.vue?raw'
 
 const wrappers: ReturnType<typeof mount>[] = []
 afterEach(() => { wrappers.splice(0).forEach(w => w.unmount()); document.body.innerHTML = ''; vi.useRealTimers() })
@@ -33,6 +34,29 @@ async function openOutbox(child?: 'action' | 'comment') {
     await wrapper.setProps({open: true})
     return {views, keys}
 }
+
+it('shows staged and sent relative times with exact tooltips in rows and previews', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-10T13:00:00Z'))
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const key: OutboxKey = ['box', 'pr/a.json', null, null]
+    const row = {key, role: 'proposal', depth: 0, text: '', kind: 'pr', title: 'Review', target: 'o/r#42', state: 'pending', markable: true, marked: false, expanded: false, has_children: false, created_at: '2026-12-10T12:00:00Z'}
+    const view: OutboxView = {repo: 'box', container_count: 1, pending_count: 2, sent_count: 0, marked_count: 0, publish_count: 0, busy: null, question: null, rows: [row, {...row, key: ['box', 'pr/b.json', null, null], title: 'Undated', created_at: null}], cursor: key, preview: [], structured_preview: null, raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true}, tab: 'outbox', title: 'Outbox'}
+    const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false, sample: view}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    wrappers.push(wrapper)
+    await wrapper.setProps({open: true})
+    await nextTick()
+    const times = () => [...document.body.querySelectorAll('time')]
+    expect(times().map(time => time.textContent)).toEqual(['1 hr ago', '1 hr ago'])
+    expect(times().every(time => time.title === new Date(row.created_at).toLocaleString())).toBe(true)
+    expect(document.body.querySelectorAll('[role="treeitem"]')[1]!.querySelector('time')).toBeNull()
+    const sent = {...row, role: 'sent', sent: {timestamp: '2026-12-10T12:00:00Z', publisher: 'user', kind: 'pr/review', target: 'o/r#42', summary: 'Sent', withdrawn: null, uncertain: false}}
+    await wrapper.setProps({open: false})
+    await wrapper.setProps({sample: {...view, tab: 'sent', rows: [sent]}, open: true})
+    await nextTick()
+    expect(times().map(time => time.textContent)).toEqual(['1 hr ago', '1 hr ago'])
+    expect(times().every(time => time.title === new Date(row.created_at).toLocaleString())).toBe(true)
+})
 
 it('resets the preview and highlights a published Sent row on a server tab change', async () => {
     const {views} = await openOutbox()
@@ -84,6 +108,25 @@ it('requires explicit marks for footer publishing while keeping preview publishi
     expect(previewPublish.disabled).toBe(false)
     expect(previewPublish.textContent).toBe('Publish this')
     expect(keys).toHaveLength(2)
+})
+
+it('keeps Publish at the trailing edge with and without marked proposals', async () => {
+    await openOutbox()
+    const footer = document.body.querySelector<HTMLElement>('.outbox-footer')!
+    const publish = footer.querySelector<HTMLElement>('.outbox-list-publish')!
+    const style = document.createElement('style')
+    style.textContent = outboxSource.match(/<style scoped>([\s\S]*?)<\/style>/)![1]!
+    document.head.append(style)
+    const check = () => {
+        expect(footer.lastElementChild).toBe(publish)
+        expect(getComputedStyle(publish).marginLeft).toBe('auto')
+    }
+    check()
+    document.body.querySelector<HTMLInputElement>('.outbox-check input')!.click()
+    await nextTick()
+    check()
+    expect(getComputedStyle(footer.querySelector<HTMLElement>('.outbox-marked')!).marginLeft).not.toBe('auto')
+    style.remove()
 })
 
 it('keeps background refresh silent and shows progress for manual Refresh', async () => {

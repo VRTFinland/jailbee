@@ -122,6 +122,42 @@ def test_outbox_opens_scoped_tree_and_keeps_each_dialog_cursor():
         assert receive(ws, "action_view")["error"]
 
 
+def test_outbox_rows_preserve_optional_staged_times():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        listing = json.loads(
+            _listing(
+                _proposal("pr/a.json", created_at="2026-12-10T12:00:00+00:00"),
+                _proposal("pr/b.json"),
+                name="alpha-one",
+            )
+        )
+        factory.only.view_rows["outbox"] = [{"listing": listing, "sent": []}]
+        send(
+            ws,
+            "get_action_view",
+            request_id="times",
+            view="outbox",
+            name="alpha-one",
+            dialog_id="times",
+        )
+        rows = receive(ws, "action_view")["editor"]["rows"]
+        assert [row["created_at"] for row in rows if row["role"] == "proposal"] == [
+            "2026-12-10T12:00:00+00:00",
+            None,
+        ]
+
+
 def test_outbox_preview_mark_publish_revision_and_delete_scope():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(

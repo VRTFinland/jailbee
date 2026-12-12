@@ -108,9 +108,10 @@ Restart the web server after policy changes. Critical actions open expanded with
 inline command questions; output actions show retained output with theme-token
 ANSI colours and diff highlighting. Running job logs follow through the shared
 action host. The Outbox dialog previews, marks, publishes and drops proposals
-with revision checks; commands disabled also refuses opening it. Repository
-Configure → Outbox (`o`) opens the repository dialog; container Mounts (`m`)
-opens an inventory overview checked against `ls`, with each attach/detach
+with revision checks; commands disabled also refuses opening it. Its GitHub
+publication check is quiet and shows the plan in the footer for confirmation.
+Repository Configure → Outbox (`o`) opens the repository dialog; container Mounts
+(`m`) opens an inventory overview checked against `ls`, with each attach/detach
 separately policy-checked. Mount toggles stay busy until their action finishes.
 `mem` asks for a memory limit as on the CLI. E-ink output updates only on request.
 Repository headings offer creation and policy-permitted maintenance commands;

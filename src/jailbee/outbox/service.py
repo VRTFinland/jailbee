@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from jailbee.incus import IncusError
@@ -107,7 +108,10 @@ def issue_snapshot(container: str, uuid: str | None) -> StoreSnapshot:
         files.append((row.name, row.manifest))
         files.extend(row.bodies.items())
     versions = tuple((row.name, row.revision) for row in rows)
-    return StoreSnapshot("issue", tuple(sorted(files)), (), (), versions, uploads)
+    created = tuple(
+        (row.name, datetime.fromtimestamp(row.created_at, UTC).isoformat()) for row in rows
+    )
+    return StoreSnapshot("issue", tuple(sorted(files)), (), (), versions, uploads, created)
 
 
 def issue_journals(
@@ -150,7 +154,10 @@ def pr_snapshot(container: str, uuid: str | None) -> StoreSnapshot:
         files.append((row.name, row.manifest))
         files.extend(row.bodies.items())
     versions = tuple((row.name, row.revision) for row in rows)
-    return StoreSnapshot("pr", tuple(sorted(files)), (), (), versions, uploads)
+    created = tuple(
+        (row.name, datetime.fromtimestamp(row.created_at, UTC).isoformat()) for row in rows
+    )
+    return StoreSnapshot("pr", tuple(sorted(files)), (), (), versions, uploads, created)
 
 
 def pr_journals(uuid: str | None) -> dict[str, Journal]:

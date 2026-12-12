@@ -12,6 +12,7 @@ import TabStrip from './ui/TabStrip.vue'
 import Skeleton from './ui/Skeleton.vue'
 import Spinner from './ui/Spinner.vue'
 import Menu from './ui/Menu.vue'
+import NotificationTime from './ui/NotificationTime.vue'
 import type {MenuItem} from './ui/menuTree'
 const props = defineProps<{name: string; sample?: OutboxView; samplePreview?: boolean}>()
 const open = defineModel<boolean>('open', {default: false})
@@ -59,6 +60,13 @@ const activeRowId = computed(() => {
     return index >= 0 ? `${treeId}-row-${index}` : undefined
 })
 const current = computed(() => view.value?.rows.find(row => sameKey(row.key, view.value?.cursor)))
+const previewTime = computed(() => {
+    const row = current.value
+    if (!row) return null
+    if (row.sent) return row.sent.timestamp
+    const key = row.key
+    return row.created_at ?? view.value?.rows.find(candidate => candidate.role === 'proposal' && candidate.key?.[0] === key?.[0] && candidate.key?.[1] === key?.[1])?.created_at
+})
 const canPublishPreview = computed(() => !!view.value?.cursor && ['proposal', 'action', 'comment'].includes(current.value?.role ?? '') && !!(view.value.abilities.publish || view.value.abilities.create_pr))
 const previewPublishLabel = computed(() => current.value?.role === 'proposal' ? 'Publish this' : 'Publish proposal…')
 const orderedQuestionChoices = computed(() => {
@@ -206,7 +214,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                         <li v-for="(row, index) in view.rows" :id="`${treeId}-row-${index}`" :key="row.key ? JSON.stringify(row.key) : `${row.role}-${index}`" class="outbox-row" :role="row.key ? 'treeitem' : 'none'" :aria-level="row.key ? row.depth + 1 : undefined" :aria-selected="row.key ? sameKey(row.key, activeKey) : undefined" :aria-expanded="row.has_children ? row.expanded : undefined" :data-role="row.role" :data-depth="row.depth" :data-current="sameKey(row.key, activeKey)" :data-published="highlighted.some(key => sameKey(key, row.key))">
                             <template v-if="row.sent">
                                 <button v-if="row.key" class="outbox-row-main outbox-sent ui-focus-ring" @click="show(row.key)">
-                                    <span class="outbox-line"><span v-if="row.sent.withdrawn" :title="row.sent.withdrawn" aria-label="Container destroyed or recreated">† </span><span v-if="row.sent.uncertain" aria-label="Uncertain">? </span><time :datetime="row.sent.timestamp">{{ row.sent.timestamp.slice(5, 16).replace('T', ' ') }}</time> · {{ row.sent.publisher }} · {{ row.sent.kind }} · <span class="outbox-target">{{ row.sent.target }}</span></span>
+                                    <span class="outbox-line"><span v-if="row.sent.withdrawn" :title="row.sent.withdrawn" aria-label="Container destroyed or recreated">† </span><span v-if="row.sent.uncertain" aria-label="Uncertain">? </span><NotificationTime :at="row.sent.timestamp" /> · {{ row.sent.publisher }} · {{ row.sent.kind }} · <span class="outbox-target">{{ row.sent.target }}</span></span>
                                     <span class="outbox-line outbox-secondary">{{ row.sent.summary }}</span>
                                 </button>
                                 <a v-if="row.url" class="outbox-published ui-focus-ring" :href="row.url" target="_blank" rel="noopener noreferrer" >{{ row.link_label || 'Open published link ↗' }}</a>
@@ -217,7 +225,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                                 <label v-if="row.markable && row.key" class="outbox-check"><input class="ui-focus-ring" type="checkbox" :checked="row.marked" :aria-label="`Mark ${row.title}`" @change="intent('mark', row.key)"></label><span v-else></span>
                                 <button v-if="row.key" class="outbox-row-main ui-focus-ring" :aria-label="[row.kind, row.target, row.title].filter(Boolean).join(' · ')" @click="show(row.key)">
                                     <span class="outbox-line"><OutboxKindChip v-if="row.role === 'proposal' && ['pr', 'issue'].includes(row.kind)" :kind="row.kind" /> <span class="outbox-target">{{ row.target }}</span></span>
-                                    <span class="outbox-line outbox-secondary"><span class="outbox-phone-state">{{ row.state_label || row.state }} · </span>{{ row.title }}<template v-if="row.role === 'proposal'"> · {{ row.action_count }} {{ row.action_count === 1 ? 'action' : 'actions' }}</template></span>
+                                    <span class="outbox-line outbox-secondary"><span class="outbox-phone-state">{{ row.state_label || row.state }} · </span>{{ row.title }}<template v-if="row.role === 'proposal'"> · {{ row.action_count }} {{ row.action_count === 1 ? 'action' : 'actions' }} <NotificationTime :at="row.created_at" /></template></span>
                                 </button><span v-else class="outbox-line">{{ row.title }}</span>
                                 <span class="outbox-state">{{ row.state_label || row.state }}</span><Icon class="outbox-phone-chevron" name="forward" size="small" />
                             </template>
@@ -226,6 +234,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                 </section>
                 <section class="outbox-preview" aria-label="Outbox preview">
                     <Button v-if="canPublishPreview && !confirmation" class="outbox-desktop-publish" variant="tonal" :disabled="!!view.busy" @click="intent('publish-this', view.cursor)">{{ previewPublishLabel }}</Button>
+                    <NotificationTime :at="previewTime" />
                     <template v-if="view.structured_preview && !view.raw">
                         <h3>{{ view.structured_preview.title }}</h3>
                         <p class="outbox-meta">{{ view.structured_preview.kind.toUpperCase() }} · <span class="outbox-target">{{ view.structured_preview.target }}</span> · {{ view.structured_preview.state }}</p>
@@ -321,10 +330,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
 .outbox-confirmation { display: flex; align-items: center; gap: var(--md-space-8); flex: 1 1 auto; }
 .outbox-plan { flex-basis: 100%; }
 .outbox-plan .outbox-question { max-height: min(var(--md-layout-answer-max), 20dvh); }
-.outbox-list-publish { display: inline-flex; }
+.outbox-list-publish { display: inline-flex; margin-left: auto; }
 .outbox-desktop-publish { float: inline-end; margin-inline-start: var(--md-space-8); }
 .outbox-publish-hint { color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
-.outbox-marked { margin-left: auto; color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
+.outbox-marked { color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
 .outbox-back, .outbox-phone-delete, .outbox-phone-publish, .outbox-phone-title, .outbox-phone-preview-label, .outbox-phone-chevron, .outbox-phone-state { display: none; }
 .outbox-question { max-height: var(--md-layout-answer-max); overflow: auto; }
 .outbox-empty { padding: var(--md-space-16); color: var(--md-on-surface-variant); }

@@ -14,7 +14,7 @@ const pending: OutboxView = {
     title: 'Outbox', repo: 'example/project', container_count: 2, pending_count: 4, sent_count: 2, marked_count: 1, publish_count: 1,
     rows: [
         row('container', 'sample-dev', {key: null, role: 'header', kind: '', target: '', state: 'running', depth: 0, markable: false}),
-        row('review-42', 'Review dashboard changes', {state_label: 'applied 1/2', state: 'partial', action_count: 2, comment_count: 1, marked: true, draftable: true, has_children: true, expanded: true}),
+        row('review-42', 'Review dashboard changes', {created_at: '2026-11-27T12:00:00Z', state_label: 'applied 1/2', state: 'partial', action_count: 2, comment_count: 1, marked: true, draftable: true, has_children: true, expanded: true}),
         row('review-42', 'review · 1 comment', {key: key('review-42', 0), role: 'action', kind: 'review', target: '42', depth: 1, marked: true, has_children: true, expanded: true}),
         row('review-42', 'Keep focus visible', {key: key('review-42', 0, 0), role: 'comment', kind: 'comment', target: 'frontend/src/components/ui/Dialog.vue:42', depth: 2, marked: true}),
         row('issue-12', 'Improve keyboard navigation', {kind: 'issue', target: 'example/project#12'}),
