@@ -5152,7 +5152,9 @@ def test_sample_activity_matches_agents_per_group_never_across_repos(mocker):
     p_home = (("p-a", "claude", Path("/s/p/.private/p-a/claude")),)
     q_home = (("q-b", "claude", Path("/s/q/.private/q-b/claude")),)
     by_homes = {p_home: {"p-a": ["p-session"]}, q_home: {"q-b": ["q-session"]}}
-    mocker.patch("jailbee.agent_status.read_sessions", side_effect=lambda h, **kwargs: by_homes[tuple(h)])
+    mocker.patch(
+        "jailbee.agent_status.read_sessions", side_effect=lambda h, **kwargs: by_homes[tuple(h)]
+    )
     a, b = _ci("p-a", "p"), _ci("q-b", "q")
     groups = [
         dmodel.RepoGroup("p", "/p", None, [a], agent_homes=p_home),

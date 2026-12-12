@@ -1020,7 +1020,12 @@ def test_follow_fresh_connection_clears_attributed_exited_session(started, subag
     from tests.web_fakes import container, repo_group, snapshot_of
 
     client, token = started
-    observed = container("alpha-one", agent_status=(AgentSummary("claude", "busy", None, None, 1, session_ids=(FIXTURE_SESSION,)),))
+    observed = container(
+        "alpha-one",
+        agent_status=(
+            AgentSummary("claude", "busy", None, None, 1, session_ids=(FIXTURE_SESSION,)),
+        ),
+    )
     SessionRecorder(client.app.state.web.deps.engine).record([repo_group("alpha", observed)])
     factory = client.app.state.web.deps.snapshot_source
     group = repo_group("alpha", container("alpha-one"))
@@ -1032,7 +1037,12 @@ def test_follow_fresh_connection_clears_attributed_exited_session(started, subag
             pass
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
         assert [row["status"] for row in ws.receive_json()["subagents"]] == ["finished"]
-        append(subagent_turn, (subagent_turn.parents[2] / "follow-subagents" / "background-finished.jsonl").read_text())
+        append(
+            subagent_turn,
+            (
+                subagent_turn.parents[2] / "follow-subagents" / "background-finished.jsonl"
+            ).read_text(),
+        )
         watches.open[0].fire()
         message = ws.receive_json()
         assert all(row["status"] == "finished" for row in message["subagents"])
@@ -1040,9 +1050,8 @@ def test_follow_fresh_connection_clears_attributed_exited_session(started, subag
 
 def test_follow_clears_rows_when_observed_live_session_disappears(started, subagent_turn, watches):
     from jailbee.agent_status import AgentSummary, SessionMark
-    from tests.web_fakes import container, repo_group, snapshot_of
-
     from jailbee.state_service.session_log import SessionRecorder
+    from tests.web_fakes import container, repo_group, snapshot_of
 
     client, token = started
     factory = client.app.state.web.deps.snapshot_source
@@ -1077,7 +1086,12 @@ def test_follow_clears_rows_when_observed_live_session_disappears(started, subag
                 break
         else:
             pytest.fail("disappearance update was not sent")
-        append(subagent_turn, (subagent_turn.parents[2] / "follow-subagents" / "background-finished.jsonl").read_text())
+        append(
+            subagent_turn,
+            (
+                subagent_turn.parents[2] / "follow-subagents" / "background-finished.jsonl"
+            ).read_text(),
+        )
         watches.open[0].fire()
         message = ws.receive_json()
         while message["type"] != "append":
