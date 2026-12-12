@@ -485,7 +485,9 @@ class ActivitySampler:
                 )
             except OSError:
                 pids = read_container_pids(
-                    item.init_pid, item.name, proc_root=self._proc_root,
+                    item.init_pid,
+                    item.name,
+                    proc_root=self._proc_root,
                     cgroup_root=self._cgroup_root,
                 )
             else:

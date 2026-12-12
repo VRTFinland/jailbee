@@ -5265,7 +5265,9 @@ def test_sample_activity_strict_failure_keeps_partial_data_and_resets(mocker):
     agents = mocker.patch.object(dmodel, "annotate_agent_status")
     read = mocker.patch("jailbee.agent_status.read_sessions")
     read.side_effect = [OSError("unreadable"), {"p-a": ["live"]}, {"p-a": ["live"]}]
-    group = dmodel.RepoGroup("p", "/p", None, [_ci("p-a", "p")], agent_homes=(("p-a", "claude", Path("/p")),))
+    group = dmodel.RepoGroup(
+        "p", "/p", None, [_ci("p-a", "p")], agent_homes=(("p-a", "claude", Path("/p")),)
+    )
     sampler = mocker.Mock()
     sampler.complete.return_value = True
     dmodel.sample_activity([group], sampler)
