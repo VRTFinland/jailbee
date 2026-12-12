@@ -99,7 +99,8 @@ def test_timestamp_right_alignment(
     expect(page.locator(".entry.assistant .entry-time").first).to_be_attached()
     edges = page.evaluate("""() => ({
         column: document.querySelector('.transcript').getBoundingClientRect().right,
-        user: document.querySelector('.entry-meta:has(+ .entry.user) time').getBoundingClientRect().right,
+        user: document.querySelector('.entry-meta:has(+ .entry.user) time')
+            .getBoundingClientRect().right,
         agent: document.querySelector('.entry.assistant .entry-time').getBoundingClientRect().right,
     })""")
     assert abs(edges["user"] - edges["column"]) <= 1, edges
