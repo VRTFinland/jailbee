@@ -175,6 +175,12 @@ def test_builtin_gpt6_routes_can_be_raised_to_the_api_window():
     }
 
 
+def test_astra_context_ceiling_remains_known_when_window_is_lowered():
+    cfg = LiteLLMConfig.model_validate({"routes": {"astra": {"context_window": 400_000}}})
+    route = cfg.effective_routes()["astra"]
+    assert (route.context_window, route.max_context_window) == (400_000, 1_050_000)
+
+
 @pytest.mark.parametrize(
     "model", ["chatgpt/gpt-6.2-astra", "chatgpt/gpt-6-astra", "chatgpt/gpt-6.1-sol"]
 )

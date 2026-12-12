@@ -560,7 +560,7 @@ litellm:
   routes:
     terra-low: {effort: medium}      # this repo's Haiku tier thinks more
   profiles:
-    fast: {sonnet: luna-high, haiku: luna-high, effort: low}
+    fast: {sonnet: luna-high, haiku: terra-low, effort: low}
   autostart: true
 ```
 

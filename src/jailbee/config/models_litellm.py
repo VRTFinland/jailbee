@@ -289,8 +289,8 @@ class LiteLLMRoute(BaseModel):
             "profile's routes as `CLAUDE_CODE_MAX_CONTEXT_TOKENS`. "
             "Defaults to 1050000 (included in a ChatGPT subscription) for "
             "`chatgpt/gpt-6.3-astra`, `chatgpt/gpt-6.2-astra`, `chatgpt/gpt-6.2-sol`, "
-            "`chatgpt/gpt-6.1-terra` and "
-            "`chatgpt/gpt-6-luna`; required for any other model."
+            "`chatgpt/gpt-6-astra`, `chatgpt/gpt-6.1-sol`, `chatgpt/gpt-6.1-terra` "
+            "and `chatgpt/gpt-6-luna`; required for any other model."
         ),
     )
     max_context_window: int | None = Field(
@@ -301,7 +301,8 @@ class LiteLLMRoute(BaseModel):
             "(never below `context_window`). A profile's ceiling is the smallest among its "
             "routes'. Defaults to 1050000 for `chatgpt/gpt-6.3-astra`, "
             "`chatgpt/gpt-6.2-astra`, `chatgpt/gpt-6.2-sol`, "
-            "`chatgpt/gpt-6.1-terra` and `chatgpt/gpt-6-luna`, and otherwise to "
+            "`chatgpt/gpt-6-astra`, `chatgpt/gpt-6.1-sol`, `chatgpt/gpt-6.1-terra` "
+            "and `chatgpt/gpt-6-luna`, and otherwise to "
             "`context_window`: such a route cannot be raised."
         ),
     )

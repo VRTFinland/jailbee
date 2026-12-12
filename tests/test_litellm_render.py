@@ -684,7 +684,7 @@ def test_every_scope_is_rendered_beside_the_host_routes():
 
 
 def test_the_catch_all_stays_the_hosts():
-    scopes = {"myrepo": _scope(routes={"luna-high": {"model": "chatgpt/gpt-6.2-sol"}})}
+    scopes = {"myrepo": _scope(routes={"terra-low": {"model": "chatgpt/gpt-6.2-sol"}})}
     models = _by_name(render_instance_config(LiteLLMConfig(), "default", scopes=scopes))
     assert models[CATCH_ALL]["litellm_params"]["model"] == "chatgpt/gpt-6.1-terra"
 
