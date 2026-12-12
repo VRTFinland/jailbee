@@ -17,8 +17,11 @@
 .transcript > .entry-meta { margin-top: var(--md-space-24); }
 .transcript > .entry-meta + .entry, .transcript > .entry-meta + .tool-call { margin-top: 0; }
 .transcript .entry-meta {
+    display: flex;
+    justify-content: space-between;
     font-family: var(--md-font-mono);
     font-size: var(--md-type-label-medium-size);
     color: var(--md-on-surface-variant);
     margin-bottom: var(--md-space-4);
 }
+.transcript .entry-meta .entry-time { margin-left: auto; }
