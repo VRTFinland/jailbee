@@ -24,7 +24,7 @@ import threading
 from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from jailbee.accounts.adapters.claude_activity import (
@@ -1015,6 +1015,7 @@ def _task_completion(record: dict[str, object]) -> str | None:
 # follow parses per-agent launch/notification records while reusing its turn-end parser.
 @dataclass
 class _SubagentTurn:
+    last_activity: datetime | None = None
     calls: dict[str, _AgentCall] = field(default_factory=dict)
     messages: set[str] = field(default_factory=set)
     resumptions: dict[str, datetime] = field(default_factory=dict)
@@ -1024,6 +1025,8 @@ class _SubagentTurn:
     last_turn_end: datetime | None = None
 
     def ingest(self, record: dict[str, object], offset: int) -> None:
+        if (when := _timestamp(record)) is not None:
+            self.last_activity = when
         if record.get("isSidechain") is True:
             return
         kind = record.get("type")
@@ -1137,6 +1140,19 @@ def _string(value: object) -> str:
     return value if isinstance(value, str) else ""
 
 
+BACKGROUND_STALE_AFTER = timedelta(hours=24)
+
+
+def _last_transcript_time(path: Path) -> datetime | None:
+    data = read_tail(path, limit=1024 * 1024)
+    if data:
+        for line in reversed(data.splitlines()):
+            record = _record(line)
+            if record is not None and (when := _timestamp(record)) is not None:
+                return when
+    return None
+
+
 def _subagent_rows(
     turn: _SubagentTurn,
     directory: Path,
@@ -1186,6 +1202,11 @@ def _subagent_rows(
             and started <= turn.last_zero_pending
         ):
             continue  # zero proves it is no longer pending, not when or how it ended
+        if ended is None and (call.background or resumed is not None):
+            last_activity = _last_transcript_time(directory / f"agent-{agent_id}.jsonl")
+            last_activity = last_activity or turn.last_activity
+            if last_activity is not None and datetime.now(UTC) - last_activity > BACKGROUND_STALE_AFTER:
+                continue
         if ended is not None and turn.latest_user is not None and ended <= turn.latest_user:
             continue
         meta = metadata[agent_id]

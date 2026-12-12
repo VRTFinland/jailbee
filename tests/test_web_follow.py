@@ -38,6 +38,20 @@ from tests.web_fakes import (
     wait_until,
 )
 
+@pytest.fixture(autouse=True)
+def freeze_subagent_clock(mocker: Any) -> None:
+    from datetime import UTC, datetime
+
+    from jailbee.transcripts import claude
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return datetime(2026, 11, 1, tzinfo=UTC)
+
+    mocker.patch.object(claude, "datetime", Clock)
+
+
 FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude"
 SESSION = "33333333-3333-4333-8333-333333333333"
 FIXTURE_SESSION = "11111111-1111-4111-8111-111111111111"
@@ -343,10 +357,52 @@ def test_follow_completes_corpus_task_only_from_a_typed_notification(
         assert cleared["subagents"] == []
 
 
+def test_stale_background_subagent_disappears(subagent_turn: Path, mocker: Any) -> None:
+    from datetime import UTC, datetime
+
+    from jailbee.transcripts import claude
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return datetime(2026, 11, 3, tzinfo=UTC)
+
+    mocker.patch.object(claude, "datetime", Clock)
+    rows = claude.ClaudeSource().subagent_activity(subagent_turn)
+    assert all(row.agent_id != "ab00000000000001" for row in rows)
+    assert any(row.agent_id == "ab00000000000002" for row in rows)
+
+
+@pytest.mark.parametrize("child_timestamp,expected", [
+    ("2026-11-02T00:00:00Z", True),
+    ("2026-11-01T23:59:59Z", False),
+    (None, False),
+    ("2026-11-03T00:00:00Z", True),
+])
+def test_background_age_uses_child_then_parent(
+    subagent_turn: Path, mocker: Any, child_timestamp: str | None, expected: bool
+) -> None:
+    from datetime import UTC, datetime
+
+    from jailbee.transcripts import claude
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return datetime(2026, 11, 3, tzinfo=UTC)
+
+    mocker.patch.object(claude, "datetime", Clock)
+    child = subagent_turn.with_suffix("") / "subagents" / "agent-ab00000000000001.jsonl"
+    child.write_text(json.dumps({"type": "assistant", "timestamp": child_timestamp}) + "\n")
+    rows = claude.ClaudeSource().subagent_activity(subagent_turn)
+    assert any(row.agent_id == "ab00000000000001" for row in rows) is expected
+
+
 def test_metadata_reads_only_changed_files(subagent_turn: Path, mocker: Any) -> None:
     from jailbee.transcripts import claude
 
     source = claude.ClaudeSource()
+    mocker.patch.object(claude, "_last_transcript_time", return_value=None)
     reader = mocker.spy(claude, "read_tail")
     first = source.subagent_activity(subagent_turn)
     assert len(first) == 3
