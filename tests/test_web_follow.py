@@ -1014,12 +1014,42 @@ def test_a_batch_of_only_hidden_records_still_advances_the_offset(
         assert message["offset"] == transcript.stat().st_size
 
 
+def test_follow_fresh_connection_clears_attributed_exited_session(started, subagent_turn, watches):
+    from jailbee.agent_status import AgentSummary
+    from jailbee.state_service.session_log import SessionRecorder
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    client, token = started
+    observed = container("alpha-one", agent_status=(AgentSummary("claude", "busy", None, None, 1, session_ids=(FIXTURE_SESSION,)),))
+    SessionRecorder(client.app.state.web.deps.engine).record([repo_group("alpha", observed)])
+    factory = client.app.state.web.deps.snapshot_source
+    group = repo_group("alpha", container("alpha-one"))
+    group.agent_state_complete = True
+    group.agent_homes = (("alpha-one", "claude", Path("/sessions")),)
+    with connect(client, token) as ws:
+        factory.only.push(snapshot_of(group))
+        while ws.receive_json()["type"] != "front_page":
+            pass
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        assert [row["status"] for row in ws.receive_json()["subagents"]] == ["finished"]
+        append(subagent_turn, (subagent_turn.parents[2] / "follow-subagents" / "background-finished.jsonl").read_text())
+        watches.open[0].fire()
+        message = ws.receive_json()
+        assert all(row["status"] == "finished" for row in message["subagents"])
+
+
 def test_follow_clears_rows_when_observed_live_session_disappears(started, subagent_turn, watches):
     from jailbee.agent_status import AgentSummary, SessionMark
     from tests.web_fakes import container, repo_group, snapshot_of
 
+    from jailbee.state_service.session_log import SessionRecorder
+
     client, token = started
     factory = client.app.state.web.deps.snapshot_source
+    recorded = AgentSummary("claude", "busy", None, None, 1, session_ids=(FIXTURE_SESSION,))
+    SessionRecorder(client.app.state.web.deps.engine).record(
+        [repo_group("alpha", container("alpha-one", agent_status=(recorded,)))]
+    )
     with connect(client, token) as ws:
         summary = AgentSummary(
             "claude",
@@ -1036,7 +1066,10 @@ def test_follow_clears_rows_when_observed_live_session_disappears(started, subag
             pass
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
         assert len(ws.receive_json()["subagents"]) == 3
-        factory.only.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+        gone = repo_group("alpha", container("alpha-one"))
+        gone.agent_state_complete = True
+        gone.agent_homes = (("alpha-one", "claude", Path("/sessions")),)
+        factory.only.push(snapshot_of(gone))
         for _ in range(5):
             message = ws.receive_json()
             if message.get("type") == "append":
@@ -1044,12 +1077,13 @@ def test_follow_clears_rows_when_observed_live_session_disappears(started, subag
                 break
         else:
             pytest.fail("disappearance update was not sent")
-        append(subagent_turn, '{"type":"last-prompt","lastPrompt":"Wake"}\n')
+        append(subagent_turn, (subagent_turn.parents[2] / "follow-subagents" / "background-finished.jsonl").read_text())
         watches.open[0].fire()
         message = ws.receive_json()
         while message["type"] != "append":
             message = ws.receive_json()
-        assert all(row["status"] == "finished" for row in message.get("subagents", []))
+        assert message["subagents"]
+        assert all(row["status"] == "finished" for row in message["subagents"])
         factory.only.push(
             snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))))
         )
@@ -1058,7 +1092,7 @@ def test_follow_clears_rows_when_observed_live_session_disappears(started, subag
             if message.get("type") == "append" and message.get("agent_state") == "busy":
                 assert [row["status"] for row in message["subagents"]] == [
                     "running",
-                    "running",
+                    "finished",
                     "finished",
                 ]
                 break

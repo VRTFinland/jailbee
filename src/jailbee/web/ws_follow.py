@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 from jailbee.agent_status import context_level
 from jailbee.web import chat
-from jailbee.web.container_sessions import live_session_state
+from jailbee.web.container_sessions import live_session_state, session_containers, session_liveness
 from jailbee.web.protocol import (
     CardContext,
     ChatAvailability,
@@ -132,7 +132,6 @@ class ConnectionFollows:
         self._chat_tasks: dict[FollowKey, asyncio.Task[None]] = {}
         self._states: dict[FollowKey, str | None] = {}
         self._contexts: dict[FollowKey, CardContext | None] = {}
-        self._observed_live: set[FollowKey] = set()
         self._exited: set[FollowKey] = set()
 
     async def handle(self, message: Subscribe | Unsubscribe) -> None:
@@ -220,6 +219,7 @@ class ConnectionFollows:
         base = await run_in_threadpool(
             session_link_base, ctx, key.prefix, key.agent, key.session_id, key.subagent_id
         )
+        await self._update_liveness(key)
         self._followers[key] = ctx.follows.follow(
             key,
             source,
@@ -232,8 +232,6 @@ class ConnectionFollows:
             ),
         )
         self._states[key] = self._state(key)
-        if self._states[key] is not None:
-            self._observed_live.add(key)
         self._contexts[key] = self._context(key)
         if ctx.deps.agent_chat and key.subagent_id is None:
             self._chat_tasks[key] = asyncio.create_task(self._watch_chat(key))
@@ -245,18 +243,7 @@ class ConnectionFollows:
             current = self._state(key)
             context = self._context(key)
             was_exited = key in self._exited
-            snapshot = self._ctx.hub.latest()
-            if current is not None:
-                self._observed_live.add(key)
-                self._exited.discard(key)
-            elif (
-                snapshot is not None
-                and any(group.prefix == key.prefix for group in snapshot.groups)
-                and key in self._observed_live
-            ):
-                # Absence only proves exit after observing a live mark. A historical
-                # session initially absent from snapshots remains unknown.
-                self._exited.add(key)
+            await self._update_liveness(key)
             exited = key in self._exited
             if key.subagent_id is not None or (
                 current == self._states.get(key)
@@ -282,6 +269,24 @@ class ConnectionFollows:
                     else None,
                 )
             )
+
+    async def _update_liveness(self, key: FollowKey) -> None:
+        if key.subagent_id is not None:
+            return
+        snapshot = self._ctx.hub.latest()
+
+        def resolve() -> str | None:
+            rows = self._ctx.repo_sessions.rows(key.prefix, [(key.agent, key.session_id)])
+            owner = session_containers(
+                snapshot, key.prefix, self._ctx.deps.engine, rows.values()
+            ).get((key.agent, key.session_id))
+            return session_liveness(snapshot, key.prefix, key.agent, key.session_id, owner)
+
+        state = await run_in_threadpool(resolve)
+        if state == "exited":
+            self._exited.add(key)
+        elif state is not None:
+            self._exited.discard(key)
 
     def _context(self, key: FollowKey) -> CardContext | None:
         snapshot = self._ctx.hub.latest()
@@ -365,7 +370,6 @@ class ConnectionFollows:
     def _drop(self, key: FollowKey) -> None:
         self._states.pop(key, None)
         self._contexts.pop(key, None)
-        self._observed_live.discard(key)
         self._exited.discard(key)
         task = self._chat_tasks.pop(key, None)
         if task is not None:

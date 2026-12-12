@@ -1754,7 +1754,10 @@ recorded launch, result and task-notification events. A recognized turn-end
 count of zero rules out earlier pending background agents but does not tell
 when they finished; a positive count cannot say *which* agents are pending.
 If a transcript omits notification provenance (for example, in a sanitized
-export), prompt text alone cannot mark an agent finished.
+export), prompt text alone cannot mark an agent finished. An attributed session
+is also considered exited when its container is running, its agent-state read
+succeeded, and no live mark exists; uncertain or ambiguous snapshots preserve
+the last confirmed exit until the session is live again.
 
 ## Install as an app
 

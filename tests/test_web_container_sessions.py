@@ -173,6 +173,36 @@ def test_repo_live_sessions_include_a_process_whose_transcript_is_not_written_ye
         assert active["title"] == "Claude session" and active["title_is_fallback"]
 
 
+def test_session_liveness_requires_complete_unambiguous_owned_snapshot():
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.web.container_sessions import session_liveness
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    owner = container("alpha-one")
+    group = repo_group("alpha", owner, container("alpha-two"))
+    group.agent_state_complete = True
+    group.agent_homes = (("alpha-one", "claude", Path("/sessions")),)
+    snapshot = snapshot_of(group)
+    assert session_liveness(snapshot, "alpha", "claude", "sid", "alpha-one") == "exited"
+    assert session_liveness(snapshot, "alpha", "claude", "sid", "alpha-two") is None
+    assert session_liveness(snapshot, "alpha", "claude", "sid", None) is None
+    owner.state = "Stopped"
+    assert session_liveness(snapshot, "alpha", "claude", "sid", "alpha-one") is None
+    owner.state = "Running"
+    group.agent_state_complete = False
+    assert session_liveness(snapshot, "alpha", "claude", "sid", "alpha-one") is None
+    group.agent_state_complete = True
+    mark = SessionMark("busy", session_id="sid")
+    summary = AgentSummary("claude", "busy", None, None, 1, sessions=(mark,))
+    owner.agent_status = (summary,)
+    assert session_liveness(snapshot, "alpha", "claude", "sid", "alpha-one") == "busy"
+    group.containers[1].agent_status = (summary,)
+    assert session_liveness(snapshot, "alpha", "claude", "sid", "alpha-one") is None
+    owner.agent_status = (AgentSummary("claude", "busy", None, None, 1, session_ids=("sid",)),)
+    group.containers[1].agent_status = ()
+    assert session_liveness(snapshot, "alpha", "claude", "sid", "alpha-one") is None
+
+
 def test_a_containers_history_is_its_recorded_sessions_that_are_not_live(
     client: TestClient,
 ) -> None:
