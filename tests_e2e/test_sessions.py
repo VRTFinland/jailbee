@@ -240,7 +240,11 @@ def test_activity_popover_follows_running_subagent(
     long_word = "x" * 180
     with path.open("a") as stream:
         turn = (agent_home / "follow-subagents" / "current-turn.jsonl").read_text()
-        stream.write(turn.replace("Review the fixtures", f"Review the fixtures {long_word}"))
+        records = [line for line in turn.splitlines() if '"turn_duration"' not in line]
+        stream.write(
+            "\n".join(records).replace("Review the fixtures", f"Review the fixtures {long_word}")
+            + "\n"
+        )
     directory = path.with_suffix("") / "subagents"
     (directory / f"agent-{SUBAGENT_ID}.meta.json").write_text(
         json.dumps({"agentType": "Explore", "toolUseId": "toolu_reviewer", "isBuiltIn": True})
