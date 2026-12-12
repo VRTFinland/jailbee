@@ -51,6 +51,7 @@ class _Cycle:
     overdue: bool = False
     # A timed-out fresh restart reopens the reply window once per request.
     reopened: bool = False
+    closed_reason: str = "no checkpoint window is open"
 
 
 @dataclass
@@ -229,15 +230,21 @@ class ChildCheckpoints:
         *,
         mono: float,
         self_target: bool = False,
-    ) -> bool:
+    ) -> str | None:
         action = _self_action(ctx) if self_target else child_action(ctx, child.config)
-        owner = (self._self if self_target else self._owners).get(ctx.sender.key)
-        if owner is None or (cycle := owner.cycles.get(run)) is None:
-            return False
+        owner = (self._self if self_target else self._owners).setdefault(ctx.sender.key, _Owner())
+
+        def unused(reason: str) -> str:
+            owner.notify(run, "checkpoint-not-used", child.short, detail=reason)
+            return reason
+
+        cycle = owner.cycles.get(run)
+        if cycle is None:
+            return unused("no checkpoint window is open")
         if cycle.deadline is not None and cycle.action in ("compact", "fresh"):
             if not labels.valid_session_id(cycle.session_id):
                 self.cancel(ctx.sender.key, run, self_target=self_target, child=child.short)
-                return False
+                return unused("session is ambiguous")
             from jailbee.agent_input import ContainerNotRunningError, live_sessions
             from jailbee.incus import IncusError
 
@@ -247,18 +254,32 @@ class ChildCheckpoints:
                 sessions = []
             if len(sessions) != 1 or sessions[0].session_id != cycle.session_id:
                 self.cancel(ctx.sender.key, run, self_target=self_target, child=child.short)
-                return False
+                return unused("session is ambiguous")
         if cycle.deadline is None:
             if cycle.overdue:
                 cycle.overdue = False
-                owner.notify(run, "checkpoint-late", child.short, action=cycle.action)
-            return False
+                owner.notify(
+                    run,
+                    "checkpoint-late",
+                    child.short,
+                    action=cycle.action,
+                    detail="checkpoint deadline expired",
+                )
+                return "late: checkpoint deadline expired"
+            return unused(cycle.closed_reason)
         if mono >= cycle.deadline:
             cycle.deadline = None
             owner.notify(run, "checkpoint-overdue", child.short, action=cycle.action)
-            owner.notify(run, "checkpoint-late", child.short, action=cycle.action)
-            return False
+            owner.notify(
+                run,
+                "checkpoint-late",
+                child.short,
+                action=cycle.action,
+                detail="checkpoint deadline expired",
+            )
+            return "late: checkpoint deadline expired"
         cycle.deadline = None
+        cycle.closed_reason = "already used"
         if action != (cycle.fallback_from or cycle.action):
             owner.notify(
                 run,
@@ -268,12 +289,18 @@ class ChildCheckpoints:
                 outcome="cancelled",
                 detail="action changed",
             )
-            return False
+            return unused("action changed")
         if cycle.action in ("compact", "fresh"):
             timeout = ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
             cycle.armed = False
             cycle.pending = _PendingAction(text, mono + timeout)
-        return False
+        return None
+
+    def unavailable(
+        self, owner_key: str, run: ChildRun, child: str, reason: str, *, self_target: bool = False
+    ) -> None:
+        owner = (self._self if self_target else self._owners).setdefault(owner_key, _Owner())
+        owner.notify(run, "checkpoint-not-used", child, detail=reason)
 
     def cancel(
         self,
@@ -368,6 +395,10 @@ def _observe_run(
             cycle.overdue = True
             owner.notify(run, "checkpoint-overdue", node.short, action=cycle.action)
         _rearm_on_drop(cycle, reading, sampled_at)
+        if cycle.reopened and cycle.deadline is not None and cycle.armed:
+            cycle.deadline = None
+            cycle.closed_reason = "context dropped"
+            owner.events.pop((run, "checkpoint-requested"), None)
     if reading["level"] != "high" or (cycle is not None and not cycle.armed):
         return False
     uuid = node.config["volatile.uuid"]
@@ -587,8 +618,9 @@ def _advance_action(
 ) -> bool:
     pending = cycle.pending
     assert pending is not None
-    if cycle.action == "fresh":
-        if clock() >= pending.deadline:
+    timed_out = clock() >= pending.deadline
+    if cycle.action == "fresh" or (pending.submitted is None and timed_out):
+        if timed_out:
             cycle.pending = None
             detail = _IDLE_TIMEOUT
             if pending.waiting:
@@ -596,7 +628,7 @@ def _advance_action(
             reason = _IDLE_TIMEOUT
             if pending.waiting_reason or pending.waiting:
                 reason += f" ({pending.waiting_reason or pending.waiting})"
-            owner.notify(run, "checkpoint-failed", child.short, action="fresh", detail=detail)
+            owner.notify(run, "checkpoint-failed", child.short, action=cycle.action, detail=detail)
             if cycle.reopened or reading["level"] != "high":
                 # Bound: one reopened window per request, then the cycle stays disarmed.
                 # A drop since the request needs no new checkpoint: it re-arms as usual.
@@ -641,6 +673,10 @@ def _advance_action(
         outcome = agent_input.Outcome("failed", "checkpoint input could not be submitted")
     if outcome.code == "waiting":
         return False
+    if outcome.code == "failed" and pending.submitted is None and clock() >= pending.deadline:
+        return _advance_action(
+            ctx, child, owner, run, cycle, clock, wall, reading, sampled_at, self_target=self_target
+        )
     cycle.pending = None
     name = child.short
     if outcome.code == "fallback":
@@ -860,7 +896,7 @@ def _not_applied(
     """
     body = f"Your checkpoint was not applied ({reason}). Continue the work in this session."
     if until is not None:
-        stamp = datetime.fromtimestamp(until, UTC).strftime("%Y-%m-%d %H:%M UTC")
+        stamp = datetime.fromtimestamp(until, UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
         body += (
             " Once your background commands have finished, send a new checkpoint "
             f"(accepted until {stamp}); no new checkpoint request will come for it."

@@ -26,6 +26,14 @@ def test_message_excerpt_prefers_words_but_keeps_an_overlong_first_word(
     ) == (f"JailBee inbox: m1 from kid (idle): {excerpt} — read it with: jailbee inbox read m1")
 
 
+@pytest.mark.parametrize("kind", ["checkpoint-late", "checkpoint-not-used"])
+def test_checkpoint_refusal_renders_safe_reason(kind: str) -> None:
+    line = render_event({"kind": kind, "child": "kid", "detail": "deadline expired\x1b[31m"})
+    assert line is not None
+    assert "deadline expired" in line
+    assert "\x1b" not in line
+
+
 def test_grant_changed_renders_the_diff_and_where_to_look() -> None:
     line = render_event(
         {

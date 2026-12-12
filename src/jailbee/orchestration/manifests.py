@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import time
@@ -97,16 +98,62 @@ def handle_manifest(
             finishing.reply_path(ctx, ctx.sender),
             json.dumps({"ref": ref, "state": outcome.state, "detail": outcome.detail}),
         )
+    delivered = outcome is not None and outcome.state in ("done", "queued")
+    # Stage in-memory checkpoint changes until the outcome has been journalled.
+    checkpoint_update = None
+    if (
+        isinstance(manifest, MessageManifest)
+        and manifest.kind == "checkpoint"
+        and outcome is not None
+        and outcome.state in ("done", "queued")
+    ):
+        parent_ctx = None
+        checkpoint_update = copy.deepcopy(memory.checkpoints)
+        self_target = ctx.role() == "orchestrator" and manifest.to is None
+        if self_target and ctx.sender.key not in memory.shared_uuids:
+            parent_ctx = ctx
+        elif ctx.role() == "child":
+            parent = ctx.nodes.get(ctx.sender.config[labels.SPAWNED_BY])
+            if parent is not None:
+                parent_ctx = memory.contexts.get(parent.key)
+        if parent_ctx is not None:
+            reason = checkpoint_update.received(
+                parent_ctx,
+                ctx.sender,
+                memory.child_contexts.identity(ctx.sender),
+                manifest.body,
+                mono=memory.clock(),
+                self_target=self_target,
+            )
+            if reason is not None:
+                delivery = "" if self_target else f"; message {outcome.detail}"
+                outcome = refused(f"checkpoint not used: {reason}{delivery}")
+            elif self_target:
+                outcome = Outcome("done", "self-checkpoint accepted by the broker")
+        elif self_target or ctx.role() == "child":
+            reason = "no checkpoint window is open"
+            if self_target:
+                checkpoint_update.unavailable(
+                    ctx.sender.key,
+                    memory.child_contexts.identity(ctx.sender),
+                    ctx.sender.short,
+                    reason,
+                    self_target=True,
+                )
+            elif parent is not None:
+                checkpoint_update.unavailable(
+                    parent.key, memory.child_contexts.identity(ctx.sender), ctx.sender.short, reason
+                )
+            delivery = "" if self_target else f"; message {outcome.detail}"
+            outcome = refused(f"checkpoint not used: {reason}{delivery}")
     # Journal before anything else: a crash after acting must never act again.
     record(ref, outcome)
+    if checkpoint_update is not None:
+        memory.checkpoints = checkpoint_update
     if outcome is not None:
         broker_replies.watch_manifest(ctx, manifest, ref, outcome)
         _refresh_children_snapshot(ctx, manifest, outcome, memory)
-        if (
-            isinstance(manifest, MessageManifest)
-            and outcome.state in ("done", "queued")
-            and ctx.role() == "child"
-        ):
+        if isinstance(manifest, MessageManifest) and delivered and ctx.role() == "child":
             parent = ctx.nodes.get(ctx.sender.config[labels.SPAWNED_BY])
             if parent is not None:
                 parent_ctx = memory.contexts.get(parent.key)
@@ -115,31 +162,7 @@ def handle_manifest(
                         memory.checkpoints.cancel(
                             parent.key, memory.child_contexts.identity(ctx.sender)
                         )
-                    if manifest.kind == "checkpoint":
-                        memory.checkpoints.received(
-                            parent_ctx,
-                            ctx.sender,
-                            memory.child_contexts.identity(ctx.sender),
-                            manifest.body,
-                            mono=memory.clock(),
-                        )
                     query.publish_context(memory, parent_ctx)
-        if (
-            isinstance(manifest, MessageManifest)
-            and manifest.kind == "checkpoint"
-            and manifest.to is None
-            and outcome.state == "done"
-            and ctx.role() == "orchestrator"
-            and ctx.sender.key not in memory.shared_uuids
-        ):
-            memory.checkpoints.received(
-                ctx,
-                ctx.sender,
-                memory.child_contexts.identity(ctx.sender),
-                manifest.body,
-                mono=memory.clock(),
-                self_target=True,
-            )
         reply(ref, outcome)
     is_publish = (
         isinstance(manifest, PublishManifest) and outcome is not None and outcome.state == "started"
