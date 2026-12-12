@@ -348,10 +348,17 @@ def test_later_user_clears_unfinished_foreground_agent(
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
         initial = ws.receive_json()
         assert initial["subagents"][0]["agent_id"] == "ab00000000000002"
-        append(subagent_turn, json.dumps({
-            "type": "user", "timestamp": "2026-11-01T10:06:09Z",
-            "message": {"role": "user", "content": "Try again"},
-        }) + "\n")
+        append(
+            subagent_turn,
+            json.dumps(
+                {
+                    "type": "user",
+                    "timestamp": "2026-11-01T10:06:09Z",
+                    "message": {"role": "user", "content": "Try again"},
+                }
+            )
+            + "\n",
+        )
         watches.open[0].fire()
         updated = ws.receive_json()
         assert [row["agent_id"] for row in updated["subagents"]] == ["ab00000000000001"]
