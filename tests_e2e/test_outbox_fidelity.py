@@ -203,11 +203,54 @@ def test_outbox_keyboard_triage_and_counted_publication(
     expect(preview.locator("strong").filter(has_text="Second review")).to_be_visible()
     expect(preview).to_contain_text("src/app.py:42")
     dialog.get_by_role("button", name="Publish 1", exact=True).click()
-    wait_until(lambda: bool(server.snapshots.only.runs))
-    request = server.snapshots.only.runs[-1]
-    assert "pr/second.json" in request.argv
-    assert request.argv[-4:] == ["--revision", "rev-second", "-o", "json"]
-    assert "--dry-run" in request.argv
+    wait_until(lambda: any(q[3] and "--dry-run" in q[3] for q in server.snapshots.only.view_queries))
+    argv = next(q[3] for q in server.snapshots.only.view_queries if q[3] and "--dry-run" in q[3])
+    assert "pr/second.json" in argv
+    assert argv[-4:] == ["--revision", "rev-second", "-o", "json"]
+    assert not server.snapshots.only.runs
+
+
+def test_quiet_check_cancel_and_publish(make_server: Callable[..., E2EServer], page: Page) -> None:
+    from tests.test_dashboard_outbox_flow import _plan
+
+    started = threading.Event()
+    release = threading.Event()
+    def delay(source: FakeSnapshotSource) -> None:
+        original = source.action_view
+        def gated(view, name=None, excluded_prefixes=None, timeout=5.0, argv=None):
+            if argv and "--dry-run" in argv:
+                started.set()
+                assert release.wait(scaled(12))
+                return ActionViewReply("plan", [{"ok": True, "stdout": _plan(
+                    proposal="pr/first.json", revision="rev-first", notes=["Plan detail"]
+                )}])
+            return original(view, name, excluded_prefixes, timeout, argv)
+        source.__dict__["action_view"] = gated
+
+    server = open_outbox(make_server, page, delay=delay)
+    dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
+    try:
+        expect(dialog).to_be_visible()
+        dialog.get_by_role("checkbox", name="Mark First review").check()
+        dialog.get_by_role("button", name="Publish 1", exact=True).click()
+        assert started.wait(scaled(3))
+        expect(dialog.get_by_text("Checking with GitHub…")).to_be_visible()
+        assert not server.snapshots.only.runs
+        release.set()
+        expect(dialog.get_by_text("Publish 1 proposal to GitHub?", exact=False)).to_be_visible()
+        dialog.get_by_text("Publication plan").click()
+        expect(dialog.get_by_text("Plan detail")).to_be_visible()
+        dialog.get_by_role("button", name="Cancel", exact=True).click()
+        expect(dialog.get_by_role("checkbox", name="Mark First review")).to_be_checked()
+        assert not server.snapshots.only.runs
+        dialog.get_by_role("button", name="Publish 1", exact=True).click()
+        expect(dialog.get_by_text("Publish 1 proposal to GitHub?", exact=False)).to_be_visible()
+        dialog.get_by_role("button", name="Publish", exact=True).click()
+        wait_until(lambda: bool(server.snapshots.only.runs))
+        assert "--dry-run" not in server.snapshots.only.runs[-1].argv
+        expect(dialog).to_be_visible()
+    finally:
+        release.set()
 
 
 def test_phone_preview_preserves_cursor_and_publishes_only_this_proposal(
@@ -240,13 +283,13 @@ def test_phone_preview_preserves_cursor_and_publishes_only_this_proposal(
         dialog.get_by_label("Outbox preview").locator("strong").filter(has_text="Second review")
     ).to_be_visible()
     dialog.get_by_role("button", name="Publish this", exact=True).click()
-    wait_until(lambda: bool(server.snapshots.only.runs))
-    request = server.snapshots.only.runs[-1]
-    assert "pr/second.json" in request.argv
-    assert "pr/first.json" not in request.argv
-    assert request.argv[-4:] == ["--revision", "rev-second", "-o", "json"]
-    assert "--dry-run" in request.argv
-    assert "--force" not in request.argv
+    wait_until(lambda: any(q[3] and "--dry-run" in q[3] for q in server.snapshots.only.view_queries))
+    argv = next(q[3] for q in server.snapshots.only.view_queries if q[3] and "--dry-run" in q[3])
+    assert "pr/second.json" in argv
+    assert "pr/first.json" not in argv
+    assert argv[-4:] == ["--revision", "rev-second", "-o", "json"]
+    assert "--force" not in argv
+    assert not server.snapshots.only.runs
 
 
 def test_focused_row_activation_and_native_caret_toggle(

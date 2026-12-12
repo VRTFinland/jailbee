@@ -100,7 +100,20 @@ class WebOutboxRunner:
     def run_quiet_later(
         self, key: str, label: str, argv: Sequence[str], on_done: Callable[[CliResult], None]
     ) -> None:
-        on_done(self.run_quiet(argv))
+        if "--dry-run" not in argv:
+            on_done(self.run_quiet(argv))
+            return
+
+        def run() -> None:
+            try:
+                result = self.run_quiet(argv)
+            except Exception as exc:
+                result = CliResult(False, str(exc))
+            with self.lock:
+                if not self.closed:
+                    on_done(result)
+
+        threading.Thread(target=run, daemon=True, name="outbox-quiet").start()
 
     def start(
         self,

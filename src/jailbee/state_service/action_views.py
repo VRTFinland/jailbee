@@ -55,6 +55,21 @@ def outbox_rows(
         expected = ["outbox", "ls", *([container] if container else []), "-o", "json"]
         if argv != expected:
             raise ValueError("Invalid Outbox listing scope")
+    elif argv[:2] == ["outbox", "apply"]:
+        from jailbee.dashboard.outbox import outbox_plan_argv
+
+        if (
+            len(argv) != 10
+            or argv[2] not in {c.name for c in group.containers}
+            or (container and argv[2] != container)
+            or not argv[3] or argv[3].startswith("-")
+            or not argv[7] or argv[7].startswith("-")
+            or argv != outbox_plan_argv(argv[2], argv[3], argv[7])
+        ):
+            raise ValueError("Invalid Outbox plan scope")
+        check(argv)
+        result = run_cli_quiet(argv, cwd=Path(group.repo_root))
+        return [{"ok": result.ok, "message": result.message, "stdout": result.stdout}]
     elif argv[:2] == ["outbox", "drop"]:
         if (
             len(argv) < 4

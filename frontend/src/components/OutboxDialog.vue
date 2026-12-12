@@ -248,7 +248,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                 <template v-if="confirmation">
                     <div class="outbox-confirmation" role="status" aria-atomic="true">
                         <Spinner v-if="confirmation.phase === 'planning'" />
-                        <span v-if="confirmation.phase === 'planning'">Checking {{ proposalCount }} with GitHub…</span>
+                        <span v-if="confirmation.phase === 'planning'">{{ view.busy || 'Checking with GitHub…' }}</span>
                         <span v-else><strong v-if="confirmation.draft">{{ draftTitle }}</strong>
                             <strong v-else>Publish {{ proposalCount }} to GitHub?</strong><template v-if="breakdown"> — {{ breakdown }}</template>
                             <template v-if="confirmation.held_back"> · {{ confirmation.held_back }} {{ confirmation.held_back === 1 ? 'action stays' : 'actions stay' }} in the outbox.</template>

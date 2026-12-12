@@ -112,6 +112,16 @@ class FakeRunner:
         """Delivered at once, unless `hold_loads`: then `finish_loads` delivers."""
         if self.start_error is not None:
             raise self.start_error
+        if "--dry-run" in argv:
+            plan_key = f"outbox-plan:{argv[2]}:{argv[3]}"
+            self.calls.append(("quiet", list(argv)))
+            for part, error in self.start_errors.items():
+                if part in plan_key:
+                    raise error
+            self.jobs.append((plan_key, list(argv), lambda result: on_done(
+                CliResult(result.returncode == 0, result.stderr, result.stdout)
+            )))
+            return
         result = self.run_quiet(argv)
         if self.hold_loads:
             self.held.append((key, lambda: on_done(result)))
@@ -190,6 +200,20 @@ def _plan(**over: object) -> str:
         **over,
     }  # fmt: skip
     return json.dumps(plan)
+
+
+def test_publish_check_runs_quietly_before_confirmation():
+    runner = FakeRunner(_listing(_proposal()))
+    ctl = _controller(runner)
+    ctl.load()
+    ctl.intent("publish-this", _key())
+    assert ctl.state.busy == "Checking with GitHub…"
+    runner.finish(JobResult(0, "", _plan()))
+    assert [(kind, argv) for kind, argv in runner.calls if "--dry-run" in argv] == [
+        ("quiet", dob.outbox_plan_argv(C, "pr/a.json", "r1"))
+    ]
+    assert ctl.state.question is not None
+    assert any("octo publishes" in line for line in ctl.state.question.lines)
 
 
 def test_inline_publish_checks_counts_keeps_marks_on_cancel_and_applies_on_confirm():
@@ -982,7 +1006,7 @@ def _publishing(plan: str, **proposal: object) -> tuple[FakeRunner, OutboxContro
     ctl = _controller(runner)
     ctl.load()
     ctl.intent("publish", _key())
-    assert ctl.state.busy == "planning…"
+    assert ctl.state.busy == "Checking with GitHub…"
     runner.finish(JobResult(0, "", plan))
     return runner, ctl
 
@@ -1229,7 +1253,7 @@ def test_busy_blocks_second_action():
     ctl.intent("publish", _key())
     for name in ("delete", "publish", "clear"):
         ctl.intent(name, _key())  # type: ignore[arg-type]  # loop over Intent names
-        assert ctl.state.status == ("busy: planning…",)
+        assert ctl.state.status == ("busy: Checking with GitHub…",)
         assert ctl.state.question is None
     assert len(runner.jobs) == 1
 
@@ -1646,9 +1670,9 @@ def test_publish_batch_planning_is_sequential_with_counter():
     ctl.intent("mark", _key("pr/a.json"))
     ctl.intent("mark", _key("issue/b.json"))
     ctl.intent("publish", None)
-    assert len(runner.jobs) == 1 and ctl.state.busy == "planning 1/2…"
+    assert len(runner.jobs) == 1 and ctl.state.busy == "Checking 1 of 2…"
     runner.finish(JobResult(0, "", _plan(proposal="pr/a.json")))
-    assert len(runner.jobs) == 2 and ctl.state.busy == "planning 2/2…"
+    assert len(runner.jobs) == 2 and ctl.state.busy == "Checking 2 of 2…"
     assert ctl.state.question is None
 
 

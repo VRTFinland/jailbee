@@ -234,7 +234,7 @@ it.each([false, true])('checks and confirms publication in the footer (draft: %s
     let phase: 'planning' | 'confirm' = 'planning'
     views.mockImplementation((_view, _name, receive) => {
         const editor = {repo: 'box', container_count: 1, pending_count: 2, sent_count: 0,
-            marked_count: 2, publish_count: 2, busy: phase === 'planning' ? 'planning…' : null,
+            marked_count: 2, publish_count: 2, busy: phase === 'planning' ? 'Checking 1 of 2…' : null,
             question: null, rows: [], cursor: keys[0], preview: [], structured_preview: null,
             raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true},
             tab: 'outbox', title: 'Outbox', publish_confirmation: {phase, count: 2,
@@ -248,7 +248,7 @@ it.each([false, true])('checks and confirms publication in the footer (draft: %s
     const footer = () => document.body.querySelector('.outbox-footer')!
     refresh.click()
     await nextTick()
-    expect(footer().querySelector('[role="status"]')?.textContent).toContain('Checking 2 proposals with GitHub…')
+    expect(footer().querySelector('[role="status"]')?.textContent).toContain('Checking 1 of 2…')
     expect([...footer().querySelectorAll('button')].map(button => [button.textContent, button.disabled])).toEqual([['Cancel', false], ['Publish', true]])
     await nextTick()
     expect(document.activeElement).toBe(footer().querySelector('[data-publish-cancel]'))
