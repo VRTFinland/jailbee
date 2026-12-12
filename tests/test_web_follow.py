@@ -1099,6 +1099,42 @@ def test_follow_fresh_connection_clears_attributed_exited_session(
         assert [row["status"] for row in message["subagents"]] == ["finished", "finished"]
 
 
+@pytest.mark.parametrize("case", ["unrecorded", "stale", "stopped", "wrong_owner"])
+def test_follow_does_not_infer_exit_without_authoritative_evidence(started, subagent_turn, case):
+    from jailbee.agent_status import AgentSummary
+    from jailbee.state_service.session_log import SessionRecorder
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    client, token = started
+    factory = client.app.state.web.deps.snapshot_source
+    owner = "alpha-two" if case == "wrong_owner" else "alpha-one"
+    if case != "unrecorded":
+        summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(FIXTURE_SESSION,))
+        SessionRecorder(client.app.state.web.deps.engine).record(
+            [repo_group("alpha", container(owner, agent_status=(summary,)))]
+        )
+    primary = container("alpha-one", state="Stopped" if case == "stopped" else "Running")
+    group = repo_group("alpha", primary, container("alpha-two"))
+    group.agent_state_complete = True
+    group.agent_homes = (("alpha-one", "claude", Path("/sessions")),)
+    with connect(client, token) as ws:
+        factory.only.push(snapshot_of(group))
+        while ws.receive_json()["type"] != "front_page":
+            pass
+        if case == "stale":
+            factory.only._status = "refresh failed: unavailable"
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        for _ in range(5):
+            message = ws.receive_json()
+            if message.get("type") == "append":
+                assert [row["status"] for row in message["subagents"]] == [
+                    "running", "running", "finished"
+                ]
+                break
+        else:
+            pytest.fail("initial follow was not sent")
+
+
 def test_follow_clears_rows_when_observed_live_session_disappears(started, subagent_turn, watches):
     from jailbee.agent_status import AgentSummary, SessionMark
     from jailbee.state_service.session_log import SessionRecorder
