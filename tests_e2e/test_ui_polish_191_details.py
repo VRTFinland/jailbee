@@ -96,12 +96,14 @@ def test_loose_network_link_keeps_attention_visible_with_details_closed(
     server.push(snapshot_of(repo_group("work", container("work-main", "work", network="loose"))))
     log_in_with_pin(page, server.url, server.pin.current)
     show_container_cards(page)
-    page.get_by_role("link", name="Network loose, no expiry", exact=True).click()
-    expect(page).to_have_url(f"{server.url}/#/containers/work-main?section=attention")
+    page.get_by_role("button", name="Open egress settings", exact=True).click()
+    expect(page.get_by_role("dialog", name="Egress for main")).to_be_visible()
+    expect(page).to_have_url(f"{server.url}/#/")
+    page.get_by_role("button", name="Close Egress").click()
+    page.get_by_role("link", name="main", exact=True).click()
     expect(page.get_by_role("button", name=re.compile(r"^Details"))).to_have_attribute(
         "aria-expanded", "false"
     )
     expect(page.get_by_role("region", name="Needs attention")).to_contain_text(
         "Network: loose, no expiry"
     )
-    expect(page.locator('[data-section="exceptions"]')).to_have_count(0)

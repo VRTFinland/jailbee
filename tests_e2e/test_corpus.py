@@ -35,6 +35,7 @@ def test_recorded_edit_opens_as_a_linked_diff(
     toggle = page.get_by_role("button", name="✎ /work/toy/calc.py +1 \N{MINUS SIGN}1", exact=True)
     expect(toggle).to_have_attribute("aria-expanded", "true")
     edit = page.locator(".tool-call").filter(has=toggle)
+    edit.scroll_into_view_if_needed()
     expect(edit.get_by_role("link", name="/work/toy/calc.py", exact=True)).to_be_visible()
     expect(edit.get_by_text("-    return a - b", exact=True)).to_be_visible()
     expect(edit.get_by_text("+    return a + b", exact=True)).to_be_visible()
