@@ -66,7 +66,8 @@ def quiet(mocker):
 
     def run(argv, *, cwd, timeout=60.0):  # type: ignore[no-untyped-def]
         calls.append(list(argv))
-        return da.CliResult(True, "done", LISTING)
+        stdout = _plan(proposal=argv[3]) if "--dry-run" in argv else LISTING
+        return da.CliResult(True, "done", stdout)
 
     mocker.patch.object(da, "run_cli_quiet", side_effect=run)
     return calls
@@ -202,8 +203,9 @@ def test_publish_job_polled_and_status_shown(quiet, jobs):
     asked, text = drive(app, scenario)
     assert asked is not None and asked.purpose == "publish"
     (runner_jobs,) = jobs
-    plan_argv, apply_argv = runner_jobs.started
-    assert plan_argv[0] == "jailbee" and "--dry-run" in plan_argv
+    (plan_argv,) = [argv for argv in quiet if "--dry-run" in argv]
+    (apply_argv,) = runner_jobs.started
+    assert plan_argv[:4] == ["outbox", "apply", "alpha-x", "pr/a.json"]
     assert "--config" in plan_argv
     assert apply_argv[:4] == ["jailbee", "outbox", "apply", "alpha-x"]
     assert "-y" in apply_argv and "--dry-run" not in apply_argv
@@ -216,20 +218,24 @@ def test_marked_proposals_publish_together(quiet, jobs):
 
     async def scenario(pilot):  # type: ignore[no-untyped-def]
         await pilot.press("space", "down", "space", "p")
-        await pilot.pause(0.4)  # the first plan
-        await pilot.pause(0.4)  # the second plan
+        async with asyncio.timeout(5):
+            while app.controller.state.question is None:
+                await pilot.pause(0.01)
+        await pilot.pause()
         asked = app.controller.state.question
         await pilot.press("up", "up", "enter")  # Cancel is the default; Publish is first
-        await pilot.pause(0.4)
-        await pilot.pause(0.4)
+        async with asyncio.timeout(5):
+            while app.controller.state.marks:
+                await pilot.pause(0.01)
         return asked
 
     asked = drive(app, scenario)
     assert asked is not None and asked.title == "Publish 2 proposals?"
     (runner_jobs,) = jobs
-    plans, applies = runner_jobs.started[:2], runner_jobs.started[2:]
-    assert [argv[4] for argv in plans] == ["pr/a.json", "issue/b.json"]
-    assert all("--dry-run" in argv for argv in plans)
+    plans = [argv for argv in quiet if "--dry-run" in argv]
+    applies = runner_jobs.started
+    assert [argv[3] for argv in plans] == ["pr/a.json", "issue/b.json"]
+    assert all("--config" in argv for argv in plans)
     assert [argv[4] for argv in applies] == ["pr/a.json", "issue/b.json"]
     assert all("-y" in argv and "--dry-run" not in argv for argv in applies)
     assert app.controller.state.marks == frozenset()

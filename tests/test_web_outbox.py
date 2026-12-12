@@ -122,6 +122,42 @@ def test_outbox_opens_scoped_tree_and_keeps_each_dialog_cursor():
         assert receive(ws, "action_view")["error"]
 
 
+def test_outbox_rows_preserve_optional_staged_times():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        listing = json.loads(
+            _listing(
+                _proposal("pr/a.json", created_at="2026-12-10T12:00:00+00:00"),
+                _proposal("pr/b.json"),
+                name="alpha-one",
+            )
+        )
+        factory.only.view_rows["outbox"] = [{"listing": listing, "sent": []}]
+        send(
+            ws,
+            "get_action_view",
+            request_id="times",
+            view="outbox",
+            name="alpha-one",
+            dialog_id="times",
+        )
+        rows = receive(ws, "action_view")["editor"]["rows"]
+        assert [row["created_at"] for row in rows if row["role"] == "proposal"] == [
+            "2026-12-10T12:00:00+00:00",
+            None,
+        ]
+
+
 def test_outbox_preview_mark_publish_revision_and_delete_scope():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(
@@ -201,35 +237,28 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         marked = intent("mark", key)["editor"]
         assert marked["rows"][0]["marked"] is True
         assert (marked["marked_count"], marked["publish_count"]) == (1, 1)
-        # The marked proposal uses the same plan/approve/apply path.
+        # The marked proposal uses the quiet plan/approve/apply path.
+        from jailbee.state_service.protocol import ActionViewReply
+        from tests.web_fakes import wait_until
+
+        source = factory.only
+        original = source.action_view
+
+        def plan_view(view, name, excluded, timeout=5.0, argv=None, environment=None):
+            if argv and "--dry-run" in argv:
+                source.view_queries.append((view, name, excluded, argv))
+                return ActionViewReply("plan", [{"ok": True, "stdout": _plan()}])
+            return original(view, name, excluded, timeout, argv)
+
+        source.action_view = plan_view
         intent("publish")
-        plan = factory.only.runs[-1]
-        assert plan.argv == [
-            "outbox",
-            "apply",
-            "alpha-one",
-            "pr/a.json",
-            "--dry-run",
-            "--foreign",
-            "--revision",
-            "r1",
-            "-o",
-            "json",
-        ]
-        factory.only.entries[plan.entry_id] = ActionEntry(
-            plan.entry_id,
-            plan.argv,
-            plan.cwd,
-            plan.target,
-            plan.origin,
-            plan.transport,
-            plan.repo_root,
-            plan.prefix,
-            status=0,
-            finished=True,
-            state="done",
-            output=_plan(),
+        wait_until(
+            lambda: (
+                (intent("state")["editor"].get("publish_confirmation") or {}).get("phase")
+                == "confirm"
+            )
         )
+        assert not source.runs
         state = intent("state")["editor"]
         assert state["question"] is None
         assert state["publish_confirmation"]["phase"] == "confirm"
@@ -407,21 +436,28 @@ def test_outbox_marked_publication_asks_once_and_pins_each_apply():
                 output=output,
             )
 
+        from jailbee.state_service.protocol import ActionViewReply
+
+        original = source.action_view
+
+        def plan_view(view, name, excluded, timeout=5.0, argv=None, environment=None):
+            if argv and "--dry-run" in argv:
+                plan = (
+                    _plan(notes=["First plan detail"])
+                    if argv[3] == "pr/a.json"
+                    else _plan(proposal="issue/b.json", revision="r2", notes=["Second plan detail"])
+                )
+                return ActionViewReply("plan", [{"ok": True, "stdout": plan}])
+            return original(view, name, excluded, timeout, argv)
+
+        source.action_view = plan_view
         rows = intent()["rows"]
         for row in rows:
             intent("mark", row["key"])
         state = intent("publish")
         assert state["question"] is None
         assert state["publish_confirmation"]["phase"] == "planning"
-        first = source.runs[-1]
-        assert "--dry-run" in first.argv and "-y" not in first.argv
-        finish(first, 0, _plan(notes=["First plan detail"]))
-        wait_until(lambda: len(source.runs) == 2)
-        second = source.runs[-1]
-        assert "--dry-run" in second.argv and "-y" not in second.argv
-        finish(
-            second, 0, _plan(proposal="issue/b.json", revision="r2", notes=["Second plan detail"])
-        )
+        wait_until(lambda: intent("state")["publish_confirmation"]["phase"] == "confirm")
         state = intent("state")
         assert state["question"] is None
         question = state["publish_confirmation"]
@@ -429,13 +465,13 @@ def test_outbox_marked_publication_asks_once_and_pins_each_apply():
         assert (
             "First plan detail" in question["lines"] and "Second plan detail" in question["lines"]
         )
-        assert len(source.runs) == 2
+        assert not source.runs
 
         intent("answer", value="publish")
         first = source.runs[-1]
         assert first.argv == ["outbox", "apply", "alpha-one", "pr/a.json", "--revision", "r1", "-y"]
         finish(first, 1, "Proposal changed; refresh the outbox")
-        wait_until(lambda: len(source.runs) == 4)
+        wait_until(lambda: len(source.runs) == 2)
         second = source.runs[-1]
         assert second.argv == [
             "outbox",
@@ -779,7 +815,11 @@ def test_publish_this_ignores_other_marks():
         a, b = rows[0]["key"], rows[1]["key"]
         assert _intent(ws, "mark", a)["editor"]["rows"][0]["marked"]
         assert _intent(ws, "publish-this", b)["error"] is None
-        assert [run.argv for run in factory.only.runs] == [
+        from tests.web_fakes import wait_until
+
+        wait_until(lambda: any(q[3] and "--dry-run" in q[3] for q in factory.only.view_queries))
+        assert not factory.only.runs
+        assert [q[3] for q in factory.only.view_queries if q[3] and "--dry-run" in q[3]] == [
             [
                 "outbox",
                 "apply",

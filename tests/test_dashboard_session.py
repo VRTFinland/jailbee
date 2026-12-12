@@ -459,6 +459,10 @@ class _HeldJobs:
     def call(self, key, label, fn, on_done):  # type: ignore[no-untyped-def]  # test double
         """A listing: run now, delivered by the next `poll` (only calls are delivered)."""
         value = fn()
+        if label.startswith("Checking"):
+            from tests.test_dashboard_outbox_flow import _plan
+
+            value = tsession.da.CliResult(True, "", _plan())
         self.calls.append(lambda: on_done(value))
 
     def poll(self) -> None:
@@ -655,12 +659,9 @@ def test_outbox_pre_spawn_refusal_stays_in_notification_queue(mocker, tmp_path):
 
 
 def approve_outbox_plan(session, jobs) -> None:
-    from jailbee.dashboard.jobs import JobResult
-    from tests.test_dashboard_outbox_flow import _plan
-
-    ((_, argv, done),) = jobs.started
-    assert "--dry-run" in argv
-    done(JobResult(0, "", _plan()))
+    assert not jobs.started
+    assert len(jobs.calls) == 1
+    jobs.poll()
     assert session.outbox.state.question.title == "Publish pr/a.json?"
     session.outbox_intent("answer", None, "publish")
 

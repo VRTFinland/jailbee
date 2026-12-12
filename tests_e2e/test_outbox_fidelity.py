@@ -9,7 +9,7 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.state_service.protocol import ActionViewReply
 from tests.load_env import scaled
 from tests.web_fakes import FakeSnapshotSource, snapshot, wait_until
-from tests_e2e.flows import log_in_with_pin
+from tests_e2e.flows import log_in_with_pin, outbox_plan
 from tests_e2e.server import E2EServer
 
 
@@ -106,6 +106,7 @@ def test_outbox_loading_and_refresh_remain_visible_for_slow_view(
             excluded_prefixes: list[str] | None = None,
             timeout: float = 5.0,
             argv: list[str] | None = None,
+            environment: dict[str, str] | None = None,
         ) -> ActionViewReply:
             calls.append(1)
             started.set()
@@ -158,6 +159,7 @@ def test_outbox_automatic_refresh_keeps_loaded_content_without_spinner(
         excluded_prefixes: list[str] | None = None,
         timeout: float = 5.0,
         argv: list[str] | None = None,
+        environment: dict[str, str] | None = None,
     ) -> ActionViewReply:
         started.set()
         assert release.wait(scaled(10)), "background read was not released"
@@ -203,11 +205,74 @@ def test_outbox_keyboard_triage_and_counted_publication(
     expect(preview.locator("strong").filter(has_text="Second review")).to_be_visible()
     expect(preview).to_contain_text("src/app.py:42")
     dialog.get_by_role("button", name="Publish 1", exact=True).click()
-    wait_until(lambda: bool(server.snapshots.only.runs))
-    request = server.snapshots.only.runs[-1]
-    assert "pr/second.json" in request.argv
-    assert request.argv[-4:] == ["--revision", "rev-second", "-o", "json"]
-    assert "--dry-run" in request.argv
+    wait_until(
+        lambda: any(q[3] and "--dry-run" in q[3] for q in server.snapshots.only.view_queries)
+    )
+    argv = next(q[3] for q in server.snapshots.only.view_queries if q[3] and "--dry-run" in q[3])
+    assert "pr/second.json" in argv
+    assert argv[-4:] == ["--revision", "rev-second", "-o", "json"]
+    assert not server.snapshots.only.runs
+
+
+def test_quiet_check_cancel_and_publish(make_server: Callable[..., E2EServer], page: Page) -> None:
+    started = threading.Event()
+    release = threading.Event()
+
+    def delay(source: FakeSnapshotSource) -> None:
+        original = source.action_view
+
+        def gated(
+            view: str,
+            name: str | None = None,
+            excluded_prefixes: list[str] | None = None,
+            timeout: float = 5.0,
+            argv: list[str] | None = None,
+            environment: dict[str, str] | None = None,
+        ) -> ActionViewReply:
+            if argv and "--dry-run" in argv:
+                started.set()
+                assert release.wait(scaled(12))
+                return ActionViewReply(
+                    "plan",
+                    [
+                        {
+                            "ok": True,
+                            "stdout": outbox_plan(
+                                proposal="pr/first.json",
+                                revision="rev-first",
+                                notes=["Plan detail"],
+                            ),
+                        }
+                    ],
+                )
+            return original(view, name, excluded_prefixes, timeout, argv)
+
+        source.__dict__["action_view"] = gated
+
+    server = open_outbox(make_server, page, delay=delay)
+    dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
+    try:
+        expect(dialog).to_be_visible()
+        dialog.get_by_role("checkbox", name="Mark First review").check()
+        dialog.get_by_role("button", name="Publish 1", exact=True).click()
+        assert started.wait(scaled(3))
+        expect(dialog.get_by_text("Checking with GitHub…")).to_be_visible()
+        assert not server.snapshots.only.runs
+        release.set()
+        expect(dialog.get_by_text("Publish 1 proposal to GitHub?", exact=False)).to_be_visible()
+        dialog.get_by_text("Publication plan").click()
+        expect(dialog.get_by_text("Plan detail", exact=True)).to_be_visible()
+        dialog.get_by_role("button", name="Cancel", exact=True).click()
+        expect(dialog.get_by_role("checkbox", name="Mark First review")).to_be_checked()
+        assert not server.snapshots.only.runs
+        dialog.get_by_role("button", name="Publish 1", exact=True).click()
+        expect(dialog.get_by_text("Publish 1 proposal to GitHub?", exact=False)).to_be_visible()
+        dialog.get_by_role("button", name="Publish", exact=True).click()
+        wait_until(lambda: bool(server.snapshots.only.runs))
+        assert "--dry-run" not in server.snapshots.only.runs[-1].argv
+        expect(dialog).to_be_visible()
+    finally:
+        release.set()
 
 
 def test_phone_preview_preserves_cursor_and_publishes_only_this_proposal(
@@ -240,13 +305,15 @@ def test_phone_preview_preserves_cursor_and_publishes_only_this_proposal(
         dialog.get_by_label("Outbox preview").locator("strong").filter(has_text="Second review")
     ).to_be_visible()
     dialog.get_by_role("button", name="Publish this", exact=True).click()
-    wait_until(lambda: bool(server.snapshots.only.runs))
-    request = server.snapshots.only.runs[-1]
-    assert "pr/second.json" in request.argv
-    assert "pr/first.json" not in request.argv
-    assert request.argv[-4:] == ["--revision", "rev-second", "-o", "json"]
-    assert "--dry-run" in request.argv
-    assert "--force" not in request.argv
+    wait_until(
+        lambda: any(q[3] and "--dry-run" in q[3] for q in server.snapshots.only.view_queries)
+    )
+    argv = next(q[3] for q in server.snapshots.only.view_queries if q[3] and "--dry-run" in q[3])
+    assert "pr/second.json" in argv
+    assert "pr/first.json" not in argv
+    assert argv[-4:] == ["--revision", "rev-second", "-o", "json"]
+    assert "--force" not in argv
+    assert not server.snapshots.only.runs
 
 
 def test_focused_row_activation_and_native_caret_toggle(
@@ -284,7 +351,34 @@ def test_phone_child_preview_names_publication_scope(
     page: Page,
 ) -> None:
     page.set_viewport_size({"width": 390, "height": 844})
-    server = open_outbox(make_server, page)
+
+    def plan(source: FakeSnapshotSource) -> None:
+        original = source.action_view
+
+        def query(
+            view: str,
+            name: str | None = None,
+            excluded_prefixes: list[str] | None = None,
+            timeout: float = 5.0,
+            argv: list[str] | None = None,
+            environment: dict[str, str] | None = None,
+        ) -> ActionViewReply:
+            if argv and "--dry-run" in argv:
+                source.view_queries.append((view, name, excluded_prefixes, argv))
+                return ActionViewReply(
+                    "plan",
+                    [
+                        {
+                            "ok": True,
+                            "stdout": outbox_plan(proposal="pr/second.json", revision="rev-second"),
+                        }
+                    ],
+                )
+            return original(view, name, excluded_prefixes, timeout, argv, environment)
+
+        source.__dict__["action_view"] = query
+
+    server = open_outbox(make_server, page, delay=plan)
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
     tree = dialog.get_by_label("Outbox tree")
     dialog.get_by_role("checkbox", name="Mark First review", exact=True).check()
@@ -294,8 +388,9 @@ def test_phone_child_preview_names_publication_scope(
     tree.locator('[data-role="comment"] .outbox-row-main').click()
     expect(dialog.get_by_role("button", name="Publish this", exact=True)).to_have_count(0)
     dialog.get_by_role("button", name="Publish proposal…", exact=True).click()
-    wait_until(lambda: bool(server.snapshots.only.runs))
-    assert server.snapshots.only.runs[-1].argv == [
+    expect(dialog.get_by_text("Publish 1 proposal to GitHub?", exact=False)).to_be_visible()
+    assert not server.snapshots.only.runs
+    assert server.snapshots.only.view_queries[-1][3] == [
         "outbox",
         "apply",
         "alpha-one",

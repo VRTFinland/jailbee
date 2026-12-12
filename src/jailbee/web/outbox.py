@@ -69,12 +69,15 @@ class WebOutboxRunner:
         self.group()
         if list(argv[:2]) == ["outbox", "drop"]:
             self.actions.audit("action_run", " ".join(argv))
+        from jailbee.web.actions import host_environment
+
         reply = self.actions.ctx.hub.source.action_view(
             "outbox",
             self.name,
             sorted(self.actions.ctx.scope.excluded),
             timeout=VIEW_TIMEOUT_SECONDS - 5,
             argv=list(argv),
+            environment=host_environment(),
         )
         if reply.error:
             return CliResult(False, reply.error)
@@ -100,7 +103,20 @@ class WebOutboxRunner:
     def run_quiet_later(
         self, key: str, label: str, argv: Sequence[str], on_done: Callable[[CliResult], None]
     ) -> None:
-        on_done(self.run_quiet(argv))
+        if "--dry-run" not in argv:
+            on_done(self.run_quiet(argv))
+            return
+
+        def run() -> None:
+            try:
+                result = self.run_quiet(argv)
+            except Exception as exc:
+                result = CliResult(False, str(exc))
+            with self.lock:
+                if not self.closed:
+                    on_done(result)
+
+        threading.Thread(target=run, daemon=True, name="outbox-quiet").start()
 
     def start(
         self,
@@ -399,6 +415,7 @@ def _locked_view(
                         else safe_text(proposal.state)
                     ),
                     draftable=proposal.draftable,
+                    created_at=proposal.created_at,
                     action_count=len(proposal.actions),
                     comment_count=sum(len(a.comments) for a in proposal.actions),
                 )

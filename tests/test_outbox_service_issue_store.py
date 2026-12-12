@@ -38,6 +38,19 @@ def _rows():
     return store_db.read_proposals(state_dir() / "orchestration", UUID, "issue")
 
 
+def test_inspection_reports_staged_time_from_store(mocker, make_cfg, tmp_path):
+    from datetime import UTC, datetime
+
+    from jailbee.outbox.inspect import overview_json
+
+    cfg, incus, _ = _env(mocker, make_cfg, tmp_path)
+    name = _stage_in_host_store(UUID)
+    row = _rows()[0]
+    result = overview_json([service.load_container(cfg, incus, IDENTITY.full_name)])
+    proposal = next(p for p in result["containers"][0]["proposals"] if p["id"] == f"issue/{name}")
+    assert proposal["created_at"] == datetime.fromtimestamp(row.created_at, UTC).isoformat()
+
+
 def test_whole_deletion_removes_the_row_and_its_bodies(mocker, make_cfg, tmp_path):
     cfg, incus, journals = _env(mocker, make_cfg, tmp_path)
     name = _stage_in_host_store(UUID)

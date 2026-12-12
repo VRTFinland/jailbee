@@ -166,8 +166,12 @@ before editing `## Unreleased`.
   cards, kind chips, state columns, checkbox marking and keyboard tree navigation.
   Counted tabs, monochrome selection and a phone preview with Manifest keep
   review usable across devices. Mark whole proposals for revision-pinned
-  publication, or publish one from its preview. The footer checks the plan
-  and confirms in place, with a draft review option for eligible selections.
+  publication, or publish one from its preview. The footer checks with GitHub
+  without opening a job, shows the plan in place, and publishes only on the
+  second click. Eligible selections can publish as draft reviews. The Publish
+  button stays on the right, and rows and previews show relative staging or
+  sending times with exact timestamps on hover
+  ([#264](https://github.com/VRTFinland/jailbee/issues/264)).
   When publishing empties the outbox, Sent opens with new records highlighted
   and labelled HTTPS links ([#249](https://github.com/VRTFinland/jailbee/issues/249)).
   Deletion is audited and idle listings refresh less often. Command-only menu

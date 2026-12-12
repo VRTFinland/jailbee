@@ -635,6 +635,7 @@ class OutboxController:
             )
         except (OSError, ValueError) as exc:
             done(CliResult(False, str(exc)))
+            return
         self.on_change(self.state)
 
     def _start(
@@ -1260,7 +1261,6 @@ class OutboxController:
         if self.inline_publish:
             self._publish_targets([(container, proposal)])
             return
-        pid = _safe(proposal.id)
         if proposal.creatable:
             self._create_pr(container.name, proposal, key)
             return
@@ -1270,12 +1270,15 @@ class OutboxController:
             return
         name, revision = container.name, proposal.revision
         if self.state.abilities.publish:
-            self._start(
-                "planning…",
-                f"outbox-plan:{name}:{proposal.id}",
-                f"planning {pid}…",
+            self.state = replace(self.state, busy="Checking with GitHub…", question=None, status=())
+            self._quiet_later(
                 dob.outbox_plan_argv(name, proposal.id, revision),
-                lambda result: self._planned(name, proposal.id, revision, result),
+                lambda result: self._planned(
+                    name,
+                    proposal.id,
+                    revision,
+                    JobResult(0 if result.ok else 1, result.message, result.stdout),
+                ),
             )
         elif self.state.abilities.publish_hand_off:
             # Over SSH `-y` is refused: the interactive apply asks under its own plan.
@@ -1616,12 +1619,14 @@ class OutboxController:
         def plan(i: int) -> None:
             name, pid, revision, _ = targets[i]
 
-            def done(result: JobResult) -> None:
+            def done(result: CliResult) -> None:
                 self.state = replace(self.state, busy=None)
                 if self._batch_token is not token:
                     self._set(self.state)  # withdrawn by a reload or a cancel
                     return
-                parsed = _plan_lines(result, pid, revision)
+                parsed = _plan_lines(
+                    JobResult(0 if result.ok else 1, result.message, result.stdout), pid, revision
+                )
                 if isinstance(parsed, _Plan):
                     planned.append(((name, pid, revision, parsed.foreign), parsed))
                 else:
@@ -1632,21 +1637,9 @@ class OutboxController:
                     self._batch_token = None
                     self._ask_batch(planned, excluded, creations, draft=draft)
 
-            error = self._start(
-                f"planning {i + 1}/{total}…",
-                f"outbox-plan:{name}:{pid}",
-                f"planning {_safe(pid)}…",
-                dob.outbox_plan_argv(name, pid, revision),
-                done,
-                chained=True,
-            )
-            if error is not None:  # the job did not start: this target is excluded
-                excluded.append(f"⚠ {_safe(pid)}: {error}")
-                if i + 1 < total:
-                    plan(i + 1)
-                else:
-                    self._batch_token = None
-                    self._ask_batch(planned, excluded, creations, draft=draft)
+            busy = "Checking with GitHub…" if total == 1 else f"Checking {i + 1} of {total}…"
+            self.state = replace(self.state, busy=busy, question=None, status=())
+            self._quiet_later(dob.outbox_plan_argv(name, pid, revision), done)
 
         plan(0)
 

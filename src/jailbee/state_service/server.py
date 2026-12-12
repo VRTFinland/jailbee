@@ -834,6 +834,9 @@ class StateServer:
                     query.argv,
                     lambda argv: self._check_policy(client, argv),
                     incus=self._view_incus,
+                    environment=query.environment,
+                    transport=client.transport,
+                    excluded_prefixes=query.excluded_prefixes,
                 )
             else:
                 repository = (query.name or "").startswith("repo:")

@@ -106,6 +106,50 @@ def test_container_dialog_refuses_sibling_proposal_deletion(mocker):
     run.assert_not_called()
 
 
+def test_quiet_plan_is_revision_pinned_scoped_and_policy_checked(mocker):
+    from jailbee.dashboard.outbox import outbox_plan_argv
+
+    group = repo_group("alpha", container("alpha-one"), container("alpha-two"))
+    run = mocker.patch(
+        "jailbee.dashboard.accounts.run_cli_quiet", return_value=CliResult(True, "", "{}")
+    )
+    check = Mock()
+    command = outbox_plan_argv("alpha-one", "pr/a.json", "r1")
+    assert (
+        outbox_rows(
+            [group],
+            "alpha-one",
+            command,
+            check,
+            environment={"PATH": "/host/bin"},
+            transport="web",
+            excluded_prefixes=["private"],
+        )[0]["stdout"]
+        == "{}"
+    )
+    check.assert_called_once_with(command)
+    from jailbee.remote_ssh.session import REMOTE_EXCLUDED_REPOS_ENV, REMOTE_SESSION_ENV
+
+    assert run.call_args.kwargs["python_cli"] is True
+    assert run.call_args.kwargs["environment"] == {
+        "PATH": "/host/bin",
+        REMOTE_SESSION_ENV: "1",
+        REMOTE_EXCLUDED_REPOS_ENV: '["private"]',
+    }
+    for invalid in (
+        command[:-1],
+        outbox_plan_argv("alpha-two", "pr/a.json", "r1"),
+        [*command, "--force"],
+    ):
+        with pytest.raises(ValueError):
+            outbox_rows([group], "alpha-one", invalid, check)
+    assert run.call_count == 1
+    check.side_effect = ValueError("denied")
+    with pytest.raises(ValueError, match="denied"):
+        outbox_rows([group], "alpha-one", command, check)
+    assert run.call_count == 1
+
+
 def test_mount_view_uses_mount_inventory_read_policy():
     from jailbee.config.models_remote import RemotePolicy
     from jailbee.remote_ssh.router import RouteError

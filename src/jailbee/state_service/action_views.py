@@ -40,6 +40,9 @@ def outbox_rows(
     check: Callable[[list[str]], Any],
     *,
     incus: Incus | None = None,
+    environment: dict[str, str] | None = None,
+    transport: str = "none",
+    excluded_prefixes: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Quiet, scoped Outbox reads/drops. Long publications use RunAction instead."""
     from jailbee.dashboard.accounts import run_cli_quiet
@@ -55,6 +58,31 @@ def outbox_rows(
         expected = ["outbox", "ls", *([container] if container else []), "-o", "json"]
         if argv != expected:
             raise ValueError("Invalid Outbox listing scope")
+    elif argv[:2] == ["outbox", "apply"]:
+        from jailbee.dashboard.outbox import outbox_plan_argv
+
+        if (
+            len(argv) != 10
+            or argv[2] not in {c.name for c in group.containers}
+            or (container and argv[2] != container)
+            or not argv[3]
+            or argv[3].startswith("-")
+            or not argv[7]
+            or argv[7].startswith("-")
+            or argv != outbox_plan_argv(argv[2], argv[3], argv[7])
+        ):
+            raise ValueError("Invalid Outbox plan scope")
+        check(argv)
+        import json
+
+        from jailbee.remote_ssh.session import REMOTE_EXCLUDED_REPOS_ENV, REMOTE_SESSION_ENV
+
+        env = dict(environment or {})
+        if transport == "web":
+            env[REMOTE_SESSION_ENV] = "1"
+            env[REMOTE_EXCLUDED_REPOS_ENV] = json.dumps(excluded_prefixes or [])
+        result = run_cli_quiet(argv, cwd=Path(group.repo_root), environment=env, python_cli=True)
+        return [{"ok": result.ok, "message": result.message, "stdout": result.stdout}]
     elif argv[:2] == ["outbox", "drop"]:
         if (
             len(argv) < 4
