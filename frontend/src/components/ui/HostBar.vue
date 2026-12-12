@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from 'vue'
 import type {ContainerRow, HostSegment, HostStatus} from '../../protocol'
 import ContainerCard from './ContainerCard.vue'
 import Icon from './Icon.vue'
 import type {IconName} from './material-symbols/paths'
 
 const props = withDefaults(defineProps<{host: HostStatus; containers?: ContainerRow[]}>(), {containers: () => []})
-const topCpu = computed(() => props.containers.filter(row => row.state === 'Running').slice().sort((a, b) => (b.card?.cpu.percent ?? -1) - (a.card?.cpu.percent ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
+const topCpu = computed(() => props.containers.filter(row => row.state === 'Running' && row.card?.cpu.percent != null).slice().sort((a, b) => (b.card?.cpu.percent ?? -1) - (a.card?.cpu.percent ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
 const topMemory = computed(() => props.containers.filter(row => row.state === 'Running' && row.card?.memory.used_bytes != null).slice().sort((a, b) => (b.card?.memory.used_bytes ?? -1) - (a.card?.memory.used_bytes ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
 const hasRankedPopover = computed(() => openSegment.value?.kind === 'load' || openSegment.value?.kind === 'mem' || openSegment.value?.kind === 'swap')
 const rankedRows = computed(() => openSegment.value?.kind === 'load' ? topCpu.value : topMemory.value)
@@ -44,6 +44,8 @@ function tip(seg: HostSegment): string {
     return `${head} · ${levelText(seg)}`
 }
 
+const popoverId = useId()
+const isRanked = (seg: HostSegment) => seg.kind === 'load' || seg.kind === 'mem' || seg.kind === 'swap'
 const bar = ref<HTMLElement | null>(null)
 const wrap = ref<HTMLElement | null>(null)
 const tooltip = ref<HTMLElement | null>(null)
@@ -111,8 +113,7 @@ function onBlur(seg: HostSegment, event: FocusEvent) {
     if (hasRankedPopover.value && wrap.value?.contains(event.relatedTarget as Node | null)) return
     if (openKey.value === key(seg)) hide()
 }
-function onMouseleave(seg: HostSegment, event: MouseEvent) {
-    if ((seg.kind === 'load' || seg.kind === 'mem' || seg.kind === 'swap') && tooltip.value?.contains(event.relatedTarget as Node | null)) return
+function onMouseleave(seg: HostSegment) {
     if (openKey.value === key(seg) && document.activeElement !== segmentElement(key(seg))) {
         if (seg.kind === 'load' || seg.kind === 'mem' || seg.kind === 'swap') closeTimer = setTimeout(hide, 150)
         else hide()
@@ -120,6 +121,13 @@ function onMouseleave(seg: HostSegment, event: MouseEvent) {
 }
 // One tab stop for the row; arrows, Home and End move between segments.
 function onKeydown(event: KeyboardEvent, index: number) {
+    const current = props.host.segments[index]
+    if (current && isRanked(current) && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault()
+        if (openKey.value === key(current)) hide()
+        else show(current)
+        return
+    }
     const last = props.host.segments.length - 1
     const target = {ArrowRight: Math.min(last, index + 1), ArrowLeft: Math.max(0, index - 1), Home: 0, End: last}[event.key]
     if (target === undefined) return
@@ -156,8 +164,9 @@ onBeforeUnmount(() => {
             <li
                 v-for="(seg, index) in props.host.segments" :key="key(seg)" :data-key="key(seg)"
                 class="host-segment" :data-kind="seg.kind" :data-level="seg.level" :tabindex="key(seg) === tabStop ? 0 : -1"
-                :aria-label="tip(seg)"
-                @pointerdown="onPointerdown" @mouseenter="onMouseenter(seg)" @mouseleave="onMouseleave(seg, $event)"
+                :aria-label="tip(seg)" :role="isRanked(seg) ? 'button' : undefined"
+                :aria-expanded="isRanked(seg) ? key(seg) === openKey : undefined" :aria-controls="isRanked(seg) && key(seg) === openKey ? popoverId : undefined"
+                @pointerdown="onPointerdown" @mouseenter="onMouseenter(seg)" @mouseleave="onMouseleave(seg)"
                 @focus="onFocus(seg)" @blur="onBlur(seg, $event)" @click="onClick(seg)" @keydown="onKeydown($event, index)"
             >
                 <span v-if="seg.fraction !== null" class="host-fill" aria-hidden="true" :style="{width: `${Math.round(seg.fraction * 100)}%`}" />
@@ -166,7 +175,7 @@ onBeforeUnmount(() => {
                 <span class="host-short" aria-hidden="true">{{ seg.short }}</span>
             </li>
         </ul>
-        <div v-if="hasRankedPopover" ref="tooltip" class="host-popover" :style="{left: `${left}px`}" @mouseenter="cancelClose" @mouseleave="onPopoverMouseleave" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
+        <div v-if="hasRankedPopover" :id="popoverId" ref="tooltip" class="host-popover" role="region" :aria-label="tip(openSegment!)" :style="{left: `${left}px`}" @mouseenter="cancelClose" @mouseleave="onPopoverMouseleave" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
             <div class="host-summary">{{ tip(openSegment!) }}</div>
             <ContainerCard v-for="row in rankedRows" :key="row.name" :row="row" density="row" :metric="rankedMetric" :metric-scale="rankedScale" @navigate="hide" />
         </div>

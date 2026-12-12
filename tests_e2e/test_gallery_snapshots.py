@@ -368,6 +368,14 @@ def test_gallery_snapshot(
                 groups.nth(index).get_by_role("region", name="Outgoing message preview")
             ).to_be_visible()
         group = groups.nth(index)
+        if title == "Host popover":
+            group.locator('[data-kind="load"]').focus()
+            popover = group.get_by_role("region", name=re.compile(r"^Load over CPU cores"))
+            expect(popover).to_be_visible()
+            group.evaluate(
+                "el => el.style.paddingBottom = "
+                "`${el.querySelector('.host-popover').offsetHeight + 16}px`"
+            )
         if title == "Scrollbars":
             # Render only the scrollbar being captured. Other live scrollbar
             # layers change Chromium's text rasterization in unrelated groups.

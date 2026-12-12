@@ -754,6 +754,12 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <HostBar :host="{segments: HOST_SAMPLE.segments.filter(segment => segment.kind !== 'swap')}" />
                     </div>
 
+                    <div class="group" data-group="host-popover">
+                        <h3 class="group-title">Host popover</h3>
+                        <p>Focus the load segment to see the busiest containers.</p>
+                        <HostBar :host="HOST_SAMPLE" :containers="CARD_SAMPLES" />
+                    </div>
+
                     <div class="group">
                         <h3 class="group-title">List rows</h3>
                         <ul class="rows">

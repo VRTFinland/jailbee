@@ -80,7 +80,11 @@ def test_host_row_is_sticky_icon_only_and_in_every_view(server: E2EServer, logge
 
 
 def test_load_popover_hover_and_navigation(server: E2EServer, logged_in: Page) -> None:
-    server.push(replace(snapshot_of(repo_group("work", container("work-a"))), system=_system()))
+    server.push(
+        replace(
+            snapshot_of(repo_group("work", container("work-a", cpu_percent=42))), system=_system()
+        )
+    )
     logged_in.goto(server.url)
     logged_in.locator(".host-bar [data-kind=load]").hover()
     popover = logged_in.locator(".host-popover")

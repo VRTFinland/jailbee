@@ -9,6 +9,23 @@ import {ICON_PATHS, type IconName} from './material-symbols/paths'
 const host = samples.front_pages.host_bar.host as HostStatus
 
 describe('HostBar', () => {
+    it('exposes the ranked popover and its expanded state on focus and Escape', async () => {
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
+        const load = wrapper.get('[data-kind="load"]')
+        expect(load.attributes('aria-expanded')).toBe('false')
+        await load.trigger('focus')
+        const popover = wrapper.get('[role="region"]')
+        expect(load.attributes('aria-expanded')).toBe('true')
+        expect(load.attributes('aria-controls')).toBe(popover.attributes('id'))
+        await load.trigger('keydown', {key: 'Escape'})
+        expect(load.attributes('aria-expanded')).toBe('false')
+        expect(wrapper.find('[role="region"]').exists()).toBe(false)
+        await load.trigger('keydown', {key: 'Enter'})
+        expect(load.attributes('aria-expanded')).toBe('true')
+        await load.trigger('keydown', {key: ' '})
+        expect(load.attributes('aria-expanded')).toBe('false')
+        wrapper.unmount()
+    })
     it('keeps the popover open while crossing the gap and closes after leaving', async () => {
         vi.useFakeTimers()
         const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
@@ -47,6 +64,17 @@ describe('HostBar', () => {
         expect(wrapper.findAll('[data-row-density]').map(item => item.attributes('data-container'))).toEqual(['new'])
         await wrapper.setProps({containers: [row('stopped', 90, 'Stopped')]})
         expect(wrapper.findAll('[data-row-density]')).toHaveLength(0)
+        wrapper.unmount()
+    })
+    it('omits unknown CPU and memory values while retaining zero values', async () => {
+        const row = (name: string, cpu: number | null, memory: number | null): ContainerRow => ({name, short_name: name, state: 'Running', agent: null, phase: null, cells: [name], depth: 0, orchestrator: false, child_count: 0, child: null, card: {sessions: [], cpu: {percent: cpu, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: memory, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}}})
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})
+        const wrapper = mount(HostBar, {props: {host, containers: [row('unknown', null, null), row('zero', 0, 0)]}, global: {plugins: [router]}})
+        const names = () => wrapper.findAll('[data-row-density]').map(item => item.attributes('data-container'))
+        for (const kind of ['load', 'mem', 'swap']) {
+            await wrapper.get(`[data-kind="${kind}"]`).trigger('mouseenter')
+            expect(names()).toEqual(['zero'])
+        }
         wrapper.unmount()
     })
     it('uses a shared magnitude scale for ranked CPU and unlimited memory', async () => {
