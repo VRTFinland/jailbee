@@ -158,7 +158,8 @@ def expect_no_append(ws: WebSocketTestSession) -> None:
 @pytest.fixture
 def subagent_turn(home: Path) -> Path:
     path = home / "projects" / "-work-repo" / f"{FIXTURE_SESSION}.jsonl"
-    append(path, (home / "follow-subagents" / "current-turn.jsonl").read_text())
+    records = (home / "follow-subagents" / "current-turn.jsonl").read_text().splitlines()
+    append(path, "\n".join(line for line in records if '"turn_duration"' not in line) + "\n")
     directory = path.with_suffix("") / "subagents"
     for agent_id, tool_id in (
         ("ab00000000000001", None),  # the launch result identifies this agent
@@ -340,6 +341,24 @@ def test_follow_completes_corpus_task_only_from_a_typed_notification(
         assert cleared["subagents"] == []
 
 
+def test_metadata_reads_only_changed_files(subagent_turn: Path, mocker: Any) -> None:
+    from jailbee.transcripts import claude
+
+    source = claude.ClaudeSource()
+    reader = mocker.spy(claude, "read_tail")
+    first = source.subagent_activity(subagent_turn)
+    assert len(first) == 3
+    initial_reads = reader.call_count
+    assert initial_reads >= 2
+    source.subagent_activity(subagent_turn)
+    assert reader.call_count == initial_reads
+    meta = subagent_turn.with_suffix("") / "subagents" / "agent-ab00000000000002.meta.json"
+    meta.write_text(json.dumps({"toolUseId": "toolu_reviewer", "agentType": "Changed"}))
+    rows = source.subagent_activity(subagent_turn)
+    assert reader.call_count == initial_reads + 1
+    assert rows[0].agent_type == "Explore"  # tool call takes precedence over metadata
+
+
 def test_later_user_clears_unfinished_foreground_agent(
     started: tuple[TestClient, str], subagent_turn: Path, watches: FakeWatchFactory
 ) -> None:
@@ -364,6 +383,21 @@ def test_later_user_clears_unfinished_foreground_agent(
         assert [row["agent_id"] for row in updated["subagents"]] == ["ab00000000000001"]
 
 
+def test_turn_end_with_pending_background_clears_foreground_only(
+    started: tuple[TestClient, str], subagent_turn: Path, watches: FakeWatchFactory
+) -> None:
+    client, token = started
+    with connect(client, token) as ws:
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        ws.receive_json()
+        append(subagent_turn, '{"type":"system","subtype":"turn_duration",'
+               '"version":"2.1.346","timestamp":"2026-11-01T10:06:08Z",'
+               '"pendingBackgroundAgentCount":1}\n')
+        watches.open[0].fire()
+        rows = ws.receive_json()["subagents"]
+        assert [row["agent_id"] for row in rows] == ["ab00000000000001", "ab00000000000003"]
+
+
 def test_workflow_pending_does_not_keep_a_background_agent_running(
     started: tuple[TestClient, str], subagent_turn: Path, watches: FakeWatchFactory
 ) -> None:
@@ -381,7 +415,7 @@ def test_workflow_pending_does_not_keep_a_background_agent_running(
         watches.open[0].fire()
         updated = ws.receive_json()
         assert updated["type"] == "append"
-        assert updated["subagents"] == [initial["subagents"][0], initial["subagents"][2]]
+        assert updated["subagents"] == [initial["subagents"][2]]
 
 
 def test_follow_handles_async_results_without_structured_tool_metadata(
@@ -459,7 +493,7 @@ def test_follow_restores_a_resumed_background_agent_after_a_zero_count(
         )
         watches.open[0].fire()
         paused = ws.receive_json()
-        assert paused["subagents"] == [initial["subagents"][0], initial["subagents"][2]]
+        assert paused["subagents"] == [initial["subagents"][2]]
 
         rows = (
             {
@@ -509,7 +543,6 @@ def test_follow_restores_a_resumed_background_agent_after_a_zero_count(
         watches.open[0].fire()
         resumed = ws.receive_json()
         assert resumed["subagents"] == [
-            initial["subagents"][0],
             {**original, "started_at": "2026-11-01T10:06:11Z"},
         ]
 
@@ -974,6 +1007,27 @@ def test_a_batch_of_only_hidden_records_still_advances_the_offset(
         assert message["type"] == "append"
         assert message["entries"] == []
         assert message["offset"] == transcript.stat().st_size
+
+
+def test_follow_drops_running_rows_on_explicit_exit(started, subagent_turn):
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    client, token = started
+    factory = client.app.state.web.deps.snapshot_source
+    with connect(client, token) as ws:
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        assert len(ws.receive_json()["subagents"]) == 3
+        summary = AgentSummary("claude", "exited", None, None, 1,
+            sessions=(SessionMark("exited", session_id=FIXTURE_SESSION),))
+        factory.only.push(snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,)))))
+        for _ in range(5):
+            message = ws.receive_json()
+            if message.get("agent_state") == "exited":
+                assert [row["status"] for row in message["subagents"]] == ["finished"]
+                break
+        else:
+            pytest.fail("exit update was not sent")
 
 
 @pytest.mark.parametrize("state", ["busy", None])

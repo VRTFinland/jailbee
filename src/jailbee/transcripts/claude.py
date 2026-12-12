@@ -1019,6 +1019,7 @@ class _SubagentTurn:
     completions: dict[str, datetime] = field(default_factory=dict)
     latest_user: datetime | None = None
     last_zero_pending: datetime | None = None
+    last_turn_end: datetime | None = None
 
     def ingest(self, record: dict[str, object], offset: int) -> None:
         if record.get("isSidechain") is True:
@@ -1026,8 +1027,10 @@ class _SubagentTurn:
         kind = record.get("type")
         if kind == "system":
             counts = turn_end_pending_counts(record)
-            if counts is not None and not counts.get("pendingBackgroundAgentCount"):
-                self.last_zero_pending = _timestamp(record) or self.last_zero_pending
+            if counts is not None:
+                self.last_turn_end = _timestamp(record) or self.last_turn_end
+                if not counts.get("pendingBackgroundAgentCount"):
+                    self.last_zero_pending = _timestamp(record) or self.last_zero_pending
         if kind in ("user", "attachment", "queue-operation") and (
             agent_id := _task_completion(record)
         ):
@@ -1091,7 +1094,10 @@ def _agent_transcript_directory(path: Path) -> Path | None:
     return None if directory.parent.is_symlink() or directory.is_symlink() else directory
 
 
-def _agent_metadata(directory: Path) -> Iterator[tuple[str, dict[str, object]]]:
+def _agent_metadata(
+    directory: Path,
+    cache: OrderedDict[Path, tuple[tuple[int, int, int, int], dict[str, object]]],
+) -> Iterator[tuple[str, dict[str, object]]]:
     """Use only IDs with a real transcript, never a tool call ID or an mtime guess."""
     try:
         names = sorted(os.listdir(directory))
@@ -1104,18 +1110,39 @@ def _agent_metadata(directory: Path) -> Iterator[tuple[str, dict[str, object]]]:
             and AGENT_ID.fullmatch(agent_id)
             and _is_regular(directory / name)
         ):
-            raw = read_tail(directory / f"agent-{agent_id}.meta.json", limit=64 * 1024)
-            yield agent_id, (_record(raw) if raw else None) or {}
+            path = directory / f"agent-{agent_id}.meta.json"
+            try:
+                info = path.lstat()
+                if not stat.S_ISREG(info.st_mode):
+                    raise OSError("not a regular file")
+                fingerprint = (info.st_dev, info.st_ino, info.st_mtime_ns, info.st_size)
+            except OSError:
+                cache.pop(path, None)
+                yield agent_id, {}
+                continue
+            held = cache.get(path)
+            if held is None or held[0] != fingerprint:
+                raw = read_tail(path, limit=64 * 1024)
+                held = (fingerprint, (_record(raw) if raw else None) or {})
+                cache[path] = held
+            cache.move_to_end(path)
+            while len(cache) > 1024:
+                cache.popitem(last=False)
+            yield agent_id, held[1]
 
 
 def _string(value: object) -> str:
     return value if isinstance(value, str) else ""
 
 
-def _subagent_rows(turn: _SubagentTurn, directory: Path) -> tuple[SubagentActivity, ...]:
+def _subagent_rows(
+    turn: _SubagentTurn,
+    directory: Path,
+    cache: OrderedDict[Path, tuple[tuple[int, int, int, int], dict[str, object]]],
+) -> tuple[SubagentActivity, ...]:
     if not turn.calls:
         return ()
-    metadata = dict(_agent_metadata(directory))
+    metadata = dict(_agent_metadata(directory, cache))
     by_call: dict[object, list[str]] = {}
     for agent_id, meta in metadata.items():
         if isinstance(tool_use_id := meta.get("toolUseId"), str):
@@ -1144,8 +1171,10 @@ def _subagent_rows(turn: _SubagentTurn, directory: Path) -> tuple[SubagentActivi
             ended is None
             and not call.background
             and resumed is None
-            and turn.latest_user is not None
-            and started < turn.latest_user
+            and (
+                (turn.latest_user is not None and started < turn.latest_user)
+                or (turn.last_turn_end is not None and started < turn.last_turn_end)
+            )
         ):
             continue
         if (
@@ -1188,6 +1217,9 @@ class ClaudeSource:
             OrderedDict()
         )
         self._subagent_lock = threading.Lock()
+        self._metadata_cache: OrderedDict[
+            Path, tuple[tuple[int, int, int, int], dict[str, object]]
+        ] = OrderedDict()
 
     def subagent_activity(self, path: Path) -> tuple[SubagentActivity, ...]:
         directory = _agent_transcript_directory(path)
@@ -1226,7 +1258,7 @@ class ClaudeSource:
                 return ()
             finally:
                 os.close(fd)
-            return _subagent_rows(turn, directory)
+            return _subagent_rows(turn, directory, self._metadata_cache)
 
     def locate(self, config_home: Path, session_id: str) -> SessionFiles | None:
         paths = locate(config_home, session_id)

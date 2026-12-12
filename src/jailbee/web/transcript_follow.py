@@ -69,6 +69,11 @@ class Follower:
         self._initial = True
         self._subagents: tuple[SubagentActivity, ...] | None = None
 
+    def visible_subagents(self, *, exited: bool) -> tuple[SubagentActivity, ...] | None:
+        if self._subagents is None or not exited:
+            return self._subagents
+        return tuple(row for row in self._subagents if row.ended_at is not None)
+
     def refresh_subagents(self) -> None:
         # The child can appear before the main transcript changes again.
         if self._subagent_source is not None:

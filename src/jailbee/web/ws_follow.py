@@ -107,6 +107,20 @@ class SessionRef(NamedTuple):
         return cls(key.prefix, key.agent, key.session_id)
 
 
+def _wire_subagents(rows: tuple[SubagentActivity, ...]) -> list[FollowSubagent]:
+    return [
+        FollowSubagent(
+            agent_id=row.agent_id,
+            agent_type=row.agent_type,
+            description=row.description,
+            started_at=row.started_at,
+            status="running" if row.ended_at is None else "finished",
+            ended_at=row.ended_at,
+        )
+        for row in rows
+    ]
+
+
 class ConnectionFollows:
     """The subscriptions of one connection; `close` when the socket ends."""
 
@@ -191,19 +205,11 @@ class ConnectionFollows:
                     chat=status,
                     agent_state=self._state(key),
                     context=self._context(key),
-                    subagents=[
-                        FollowSubagent(
-                            agent_id=row.agent_id,
-                            agent_type=row.agent_type,
-                            description=row.description,
-                            started_at=row.started_at,
-                            status="running" if row.ended_at is None else "finished",
-                            ended_at=row.ended_at,
-                        )
-                        for row in subagents
-                    ]
-                    if subagents is not None
-                    else None,
+                    subagents=_wire_subagents(
+                        tuple(row for row in subagents if row.ended_at is not None)
+                        if self._state(key) in ("dead", "exited")
+                        else subagents
+                    ) if subagents is not None else None,
                 )
             )
 
@@ -238,8 +244,11 @@ class ConnectionFollows:
                 continue
             if not await self._authorized():
                 return
+            previous = self._states.get(key)
             self._states[key] = current
             self._contexts[key] = context
+            rows = follower.visible_subagents(exited=current in ("dead", "exited"))
+            previous_rows = follower.visible_subagents(exited=previous in ("dead", "exited"))
             await self._send(
                 TranscriptAppend(
                     key=key,
@@ -247,6 +256,7 @@ class ConnectionFollows:
                     offset=follower.offset,
                     agent_state=current,
                     context=context,
+                    subagents=_wire_subagents(rows) if rows is not None and rows != previous_rows else None,
                 )
             )
 
