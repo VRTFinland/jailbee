@@ -932,7 +932,12 @@ class BrowserActions:
         already routed as this connection's own.
         """
         _on_loop(
-            self._track, ids, request_id, originating_surface, await_mount_start, token=self._loop_token
+            self._track,
+            ids,
+            request_id,
+            originating_surface,
+            await_mount_start,
+            token=self._loop_token,
         )
         try:
             send()
@@ -1070,7 +1075,11 @@ class BrowserActions:
                         )
             await_mount_start = kind == "container" and _mount_leaf(verb)
             started = self.start_command(
-                message.request_id, argv, target=name, root=root, prefix=prefix,
+                message.request_id,
+                argv,
+                target=name,
+                root=root,
+                prefix=prefix,
                 await_mount_start=await_mount_start,
             )
             # Mounts use the runner's authoritative entry or refusal, not dispatch.
@@ -1466,7 +1475,9 @@ class BrowserActions:
                     updates.append(self.refused(request_id, ValueError(reason)))
                 elif entry_id in shared:
                     self.awaiting_mount_starts.remove(entry_id)
-                    updates.append(ActionStarted(request_id=request_id, entry_id=self.wire_id(entry_id)))
+                    updates.append(
+                        ActionStarted(request_id=request_id, entry_id=self.wire_id(entry_id))
+                    )
             elif reason and entry_id not in self.rejections:
                 self.rejections.add(entry_id)
                 self.audit("action_refused", reason)

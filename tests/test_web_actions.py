@@ -608,14 +608,16 @@ def test_mount_action_waits_for_state_service_acceptance_or_refusal():
     initial = snapshot("alpha-one")
     initial.groups[0].optional_mounts = ("data",)
     factory = FakeSourceFactory(initial=initial)
-    app = create_app(WebDeps(
-        snapshot_source=factory,
-        engine=get_engine(),
-        pin=PinHolder(),
-        auth_enabled=False,
-        allow_unauthenticated_remote=True,
-        action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full"), mounts=True),
-    ))
+    app = create_app(
+        WebDeps(
+            snapshot_source=factory,
+            engine=get_engine(),
+            pin=PinHolder(),
+            auth_enabled=False,
+            allow_unauthenticated_remote=True,
+            action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full"), mounts=True),
+        )
+    )
     with TestClient(app) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
         receive(ws, "hello")
@@ -639,7 +641,9 @@ def test_mount_action_waits_for_state_service_acceptance_or_refusal():
         acknowledge_mount(factory)
         started = receive(ws, ("action_rejected", "action_started"))
         assert (started["type"], started["request_id"], started["entry_id"]) == (
-            "action_started", "retry", source.runs[-1].entry_id,
+            "action_started",
+            "retry",
+            source.runs[-1].entry_id,
         )
 
 
@@ -651,8 +655,16 @@ def acknowledge_mount(factory, count=None):
         wait_until(lambda: len(source.runs) >= count)
     request = source.runs[-1]
     source.entries[request.entry_id] = ActionEntry(
-        request.entry_id, request.argv, request.cwd, request.target, request.origin, "web",
-        request.repo_root, request.prefix, owner_id=request.owner_id, request_id=request.request_id,
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        owner_id=request.owner_id,
+        request_id=request.request_id,
     )
     source.on_update()
 
