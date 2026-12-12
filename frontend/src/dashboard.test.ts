@@ -1170,6 +1170,24 @@ describe("Dashboard user-initiated sends", () => {
         return {dashboard, socket: sockets[0]}
     }
 
+    it('does not wait forever for a tracked mount that was only acknowledged', async () => {
+        vi.useFakeTimers()
+        const {dashboard, socket} = connected()
+        try {
+            const result = dashboard.runMenuItemTracked('mount-data')
+            const request = socket.sent.at(-1)!
+            if (request.type !== 'run_menu_item') throw new Error('wrong request')
+            socket.deliver({type: 'action_accepted', v: PROTOCOL_VERSION, request_id: request.request_id})
+            const settled = vi.fn()
+            void result.then(settled)
+            await vi.advanceTimersByTimeAsync(7_000)
+            expect(settled).toHaveBeenCalledWith({reason: expect.stringContaining('request timed out')})
+        } finally {
+            dashboard.stop()
+            vi.useRealTimers()
+        }
+    })
+
     it("closes Cancel immediately, sends it and shows a refusal", () => {
         const {dashboard, socket} = connected()
         dashboard.openQuestion({...question, prompt: {...question.prompt, options: []}})

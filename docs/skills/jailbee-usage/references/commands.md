@@ -2627,8 +2627,10 @@ its retained results running. When publication empties the outbox, the dialog
 opens Sent and highlights the new records until you switch tabs or close it.
 Sent shows time, publisher, target and labelled HTTPS links, with † for
 destroyed/recreated containers and ? for uncertain records. E-ink outlines
-chips and the current row. Web **Mounts** is a switch-based overview with
-policy reasons; the terminal submenu is unchanged.
+chips and the current row. Web **Mounts** follows live attachments and expiry
+without a refresh. Each toggle stays busy until the live state confirms it;
+a failure restores the live position and shows the reason on that row.
+Policy refusals explain disabled switches. The terminal submenu is unchanged.
 
 `jailbee outbox` covers both outboxes of a container — PR review manifests
 and issue manifests — in one place. A proposal is named `pr/<manifest>.json`

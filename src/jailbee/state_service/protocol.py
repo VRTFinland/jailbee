@@ -158,6 +158,9 @@ class Active:
     value: bool
 
 
+DEFAULT_SETTLE_SECONDS = 8.0
+
+
 @dataclass(frozen=True)
 class Refresh:
     """Gather now, git tier included.

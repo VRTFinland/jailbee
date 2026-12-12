@@ -37,6 +37,10 @@ export function useContextActions() {
     const shortcuts = inject<(origin: HTMLElement | null) => void>('open-shortcuts', () => {})
     const egress = ref(''), orchestration = ref(''), outbox = ref(''), outboxOpen = ref(false), mounts = ref(''), mountsOpen = ref(false), accounts = ref(false), help = ref(false)
     const newContainer = ref('')
+    const openMounts = inject<(name: string) => void>('open-mounts', name => {
+        mounts.value = name
+        mountsOpen.value = true
+    })
     function select(item: ActionMenuItem, container = '') {
         if (item.disabled) { if (dashboard) dashboard.reportActionNotice(item.reason || 'This action is unavailable.'); return }
         const target = item.target || container
@@ -57,7 +61,7 @@ export function useContextActions() {
         // The Outbox dialog takes a container name or a bare repository prefix.
         // Its name outlives the close, so the dialog's close intent names it.
         else if (item.view === 'outbox') { outbox.value = target.replace(/^repo:/, ''); outboxOpen.value = true }
-        else if (item.view === 'mounts') { mounts.value = target; mountsOpen.value = true }
+        else if (item.view === 'mounts') openMounts(target)
         else if (item.view === 'accounts') accounts.value = true
         else if (item.view === 'help') help.value = true
         else if (item.view === 'notifications' && dashboard) dashboard.openNotifications()
@@ -71,5 +75,5 @@ export function useContextActions() {
         help.value = false
         shortcuts(document.activeElement as HTMLElement | null)
     }
-    return {select, newContainer, egress, orchestration, outbox, outboxOpen, mounts, mountsOpen, accounts, help, helpShortcuts}
+    return {select, newContainer, egress, orchestration, outbox, outboxOpen, mounts, mountsOpen, openMounts, accounts, help, helpShortcuts}
 }

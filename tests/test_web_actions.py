@@ -8,7 +8,7 @@ from datetime import UTC
 import pytest
 from fastapi.testclient import TestClient
 
-from jailbee.config.models_remote import RemoteWebConfig
+from jailbee.config.models_remote import RemoteCommandPolicy, RemoteMountRoot, RemoteWebConfig
 from jailbee.db import get_engine
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
@@ -604,9 +604,75 @@ def test_egress_view_scoped_rows_opaque_actions_and_network_gate(network):
         assert receive(ws, "action_view")["error"] == "Rules unavailable"
 
 
-def test_mounts_dialog_lists_disabled_kinds_and_runs_existing_actions():
+def test_mount_action_waits_for_state_service_acceptance_or_refusal():
+    initial = snapshot("alpha-one")
+    initial.groups[0].optional_mounts = ("data",)
+    factory = FakeSourceFactory(initial=initial)
+    app = create_app(
+        WebDeps(
+            snapshot_source=factory,
+            engine=get_engine(),
+            pin=PinHolder(),
+            auth_enabled=False,
+            allow_unauthenticated_remote=True,
+            action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full"), mounts=True),
+        )
+    )
+    with TestClient(app) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        source = factory.only
+        source.view_rows["mounts"] = [{"kind": "data", "description": "Data", "path": "/data"}]
+        send(ws, "get_action_view", request_id="view", view="mounts", name="alpha-one")
+        item = receive(ws, "action_view")["rows"][0]["mount"]
+        send(ws, "run_menu_item", request_id="runner-refusal", item_id=item["id"])
+        assert receive(ws, "action_accepted")["request_id"] == "runner-refusal"
+        wait_until(lambda: bool(source.runs))
+        request = source.runs[0]
+        # A query in the same lane proves that dispatch completed while the
+        # service has not yet responded; it must not emit a premature start.
+        send(ws, "run_menu_item", request_id="retry", item_id=item["id"])
+        wait_until(lambda: len(source.runs) == 2)
+        source.rejected[request.entry_id] = "Repository no longer authorized"
+        source.on_update()
+        rejected = receive(ws, ("action_rejected", "action_started"))
+        assert (rejected["type"], rejected["request_id"]) == ("action_rejected", "runner-refusal")
+        assert rejected["reason"] == "Repository no longer authorized"
+        acknowledge_mount(factory)
+        started = receive(ws, ("action_rejected", "action_started"))
+        assert (started["type"], started["request_id"], started["entry_id"]) == (
+            "action_started",
+            "retry",
+            source.runs[-1].entry_id,
+        )
+
+
+def acknowledge_mount(factory, count=None):
+    from jailbee.state_service.protocol import ActionEntry
+
+    source = factory.only
+    if count is not None:
+        wait_until(lambda: len(source.runs) >= count)
+    request = source.runs[-1]
+    source.entries[request.entry_id] = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        owner_id=request.owner_id,
+        request_id=request.request_id,
+    )
+    source.on_update()
+
+
+def test_mounts_dialog_lists_disabled_kinds_and_runs_existing_actions(tmp_path):
     initial = snapshot("alpha-one")
     initial.groups[0].optional_mounts = ("aws", "data")
+    initial.groups[0].web_mountable = ("data",)
     factory = FakeSourceFactory(initial=initial)
     deps = WebDeps(
         snapshot_source=factory,
@@ -614,7 +680,9 @@ def test_mounts_dialog_lists_disabled_kinds_and_runs_existing_actions():
         pin=PinHolder(),
         auth_enabled=False,
         allow_unauthenticated_remote=True,
-        action_policy=RemoteWebConfig(commands={"mode": "full"}, mounts=False),
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="full"), mount_roots=[RemoteMountRoot(path=tmp_path)]
+        ),
     )
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
@@ -626,16 +694,50 @@ def test_mounts_dialog_lists_disabled_kinds_and_runs_existing_actions():
         send(ws, "get_action_view", request_id="mounts", view="mounts", name="alpha-one")
         reply = receive(ws, "action_view")
         assert reply["error"] is None
-        assert reply["rows"][0]["path"] == "/root/.aws"
-        assert reply["rows"][0]["reason"] and reply["rows"][0]["action"] is None
-        deps.action_policy.mounts = True
-        send(ws, "get_action_view", request_id="unlocked", view="mounts", name="alpha-one")
-        unlocked = receive(ws, "action_view")
-        action = unlocked["rows"][0]["action"]
-        assert action is not None, unlocked["rows"][0]["reason"]
-        send(ws, "run_menu_item", request_id="attach", item_id=action["id"])
+        aws, data = reply["rows"]
+        assert aws["path"] == "/root/.aws"
+        assert aws["mount"] is None
+        assert "disabled by remote policy" in aws["mount_reason"]
+        assert aws["unmount"] is not None
+        assert data["mount"] is not None and data["unmount"] is not None
+        assert "on" not in data
+        send(ws, "run_menu_item", request_id="not-attached", item_id=aws["unmount"]["id"])
+        decision = receive(ws, ("action_rejected", "action_started"))
+        assert (decision["type"], decision["request_id"]) == ("action_rejected", "not-attached")
+        assert not factory.only.runs
+        send(ws, "run_menu_item", request_id="attach", item_id=data["mount"]["id"])
+        acknowledge_mount(factory, 1)
         receive(ws, "action_started")
-        assert factory.only.runs[-1].argv == ["mount", "--", "aws", "alpha-one"]
+        assert factory.only.runs[-1].argv == ["mount", "--", "data", "alpha-one"]
+
+        updated = snapshot("alpha-one", seq=2)
+        updated.groups[0].optional_mounts = ("aws", "data")
+        updated.groups[0].web_mountable = ("data",)
+        updated.groups[0].containers[0].optional_mounts = ("aws",)
+        factory.only.push(updated)
+        # Even a new menu publication must not invalidate the dialog's own IDs.
+        send(ws, "get_action_menus")
+        receive(ws, "action_menus")
+        send(ws, "run_menu_item", request_id="detach", item_id=aws["unmount"]["id"])
+        acknowledge_mount(factory, 2)
+        receive(ws, "action_started")
+        assert factory.only.runs[-1].argv == ["unmount", "--", "aws", "alpha-one"]
+
+        # A previously offered attach ID cannot override a current policy change.
+        deps.action_policy.commands = RemoteCommandPolicy(mode="allowlist", allow=["ls"])
+        source = factory.only
+        run_action = source.run_action
+
+        def acknowledge_unexpected_dispatch(request):
+            run_action(request)
+            acknowledge_mount(factory)
+
+        # A guard regression also has a wire outcome, not a hung receive.
+        source.run_action = acknowledge_unexpected_dispatch
+        send(ws, "run_menu_item", request_id="now-denied", item_id=data["mount"]["id"])
+        decision = receive(ws, ("action_rejected", "action_started"))
+        assert (decision["type"], decision["request_id"]) == ("action_rejected", "now-denied")
+        assert len(factory.only.runs) == 2
 
 
 def test_egress_unlock_never_bypasses_command_allowlist():
@@ -767,7 +869,7 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
                 {"kind": "aws", "description": "", "path": "/root/.aws"}
             ]
             send(ws, "get_action_view", request_id="mounts", view="mounts", name="alpha-one")
-            guarded = receive(ws, "action_view")["rows"][0]["action"]
+            guarded = receive(ws, "action_view")["rows"][0]["mount"]
         if guarded:
             deps.action_policy.mounts = False
             send(ws, "run_menu_item", request_id="revoked", item_id=guarded["id"])
@@ -835,11 +937,12 @@ def test_web_mount_roots_use_only_web_gathered_kinds_not_ssh(tmp_path, mocker, m
         ]
         send(ws, "get_action_view", request_id="mounts", view="mounts", name="alpha-one")
         rows = receive(ws, "action_view")["rows"]
-        item = rows[0]["action"]
+        item = rows[0]["mount"]
         assert item is not None
-        assert rows[1]["action"] is None and rows[1]["reason"]
+        assert rows[1]["mount"] is None and rows[1]["mount_reason"]
         assert str(web_root) not in str(rows)
         send(ws, "run_menu_item", request_id="mount", item_id=item["id"])
+        acknowledge_mount(factory, 1)
         receive(ws, "action_started")
         assert factory.only.runs[-1].argv == ["mount", "--", "web-data", "alpha-one"]
         policy.mount_roots.clear()
@@ -881,8 +984,9 @@ def test_existing_grant_mount_and_autostart_narrowing_remain_independently_permi
             {"kind": "aws", "description": "", "path": "/root/.aws"}
         ]
         send(ws, "get_action_view", request_id="mounts", view="mounts", name="alpha-one")
-        unmount = receive(ws, "action_view")["rows"][0]["action"]
+        unmount = receive(ws, "action_view")["rows"][0]["unmount"]
         send(ws, "run_menu_item", request_id="unmount", item_id=unmount["id"])
+        acknowledge_mount(factory, 1)
         receive(ws, "action_started")
         assert factory.only.runs[-1].argv == ["unmount", "--", "aws", "alpha-one"]
         expected = {

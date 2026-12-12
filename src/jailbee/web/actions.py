@@ -70,6 +70,7 @@ from jailbee.web.protocol import (
 )
 
 if TYPE_CHECKING:
+    from jailbee.dashboard.model import RepoGroup
     from jailbee.state_service.protocol import ActionEntry
     from jailbee.web.context import WebContext
     from jailbee.web.protocol import RunMenuItem, StopAction
@@ -144,6 +145,7 @@ class BrowserActions:
         self.items: dict[str, tuple[str, str, str]] = {}
         self.ids: dict[tuple[str, str, str], str] = {}
         self.runs: dict[int, str] = {}
+        self.awaiting_mount_starts: set[int] = set()
         self._bulk_menu_targets: frozenset[str] = frozenset()
         self._bulk_menu_actions: list[dict[str, str | bool]] = []
         self.rejections: set[int] = set()
@@ -773,10 +775,8 @@ class BrowserActions:
                 )
                 if group is None:
                     raise ValueError("Container unavailable or outside repository scope")
-                info = next(c for c in group.containers if c.name == message.name)
-                allowed, refused = self.container_leaves(only=message.name)
                 rows = [
-                    self.mount_row(message.name, info, group, row, allowed, refused)
+                    self.mount_row(message.name, group, row)
                     for row in rows
                     if row.get("kind") in group.optional_mounts
                 ]
@@ -843,30 +843,39 @@ class BrowserActions:
     def mount_row(
         self,
         name: str,
-        info: Any,
-        group: Any,
+        group: RepoGroup,
         row: dict[str, Any],
-        allowed: dict[str, list[tuple[str, str]]],
-        refused: dict[str, list[tuple[str, str, str]]],
     ) -> dict[str, Any]:
         kind = row["kind"]
-        attached = kind in info.optional_mounts
-        verb = ("extra:unmount:" if attached else "extra:mount:") + kind
-        reason = next((r for _, v, r in refused.get(name, []) if v == verb), None)
-        if verb not in {v for _, v in allowed.get(name, [])}:
-            reason = reason or "Mounting this kind is disabled by remote policy"
-        action = None
-        if reason is None:
-            key = ("container", name, verb)
-            item_id = self.ids.setdefault(key, secrets.token_urlsafe(18))
-            self.items[item_id] = key
-            action = {
-                "id": item_id,
-                "label": ("Unmount " if attached else "Mount ") + kind,
-                "section": "",
-                "danger": False,
-            }
-        return {**row, "on": attached, "reason": reason, "action": action}
+        policy = self.ctx.deps.action_policy.policy
+        result = dict(row)
+        # Publish both directions independently of attachment. The normal run
+        # allowlist still checks each ID against the current snapshot and policy.
+        for verb, argv in (
+            ("mount", dact.mount_argv(kind, name)),
+            ("unmount", dact.unmount_argv(kind, name)),
+        ):
+            reason = (
+                "Mounting this kind is disabled by remote policy"
+                if verb == "mount" and not (policy.mounts or kind in group.web_mountable)
+                else refusal_reason(
+                    argv, policy, transport="web", excluded_prefixes=self.ctx.scope.excluded
+                )
+            )
+            action = None
+            if reason is None:
+                key = ("container", name, f"extra:{verb}:{kind}")
+                item_id = self.ids.setdefault(key, secrets.token_urlsafe(18))
+                self.items[item_id] = key
+                action = {
+                    "id": item_id,
+                    "label": f"{verb.capitalize()} {kind}",
+                    "section": "",
+                    "danger": False,
+                }
+            result[verb] = action
+            result[f"{verb}_reason"] = reason
+        return result
 
     def audit(self, event: auth_admin.AuthEventKind, source: str) -> None:
         auth_admin.record_event(
@@ -892,13 +901,18 @@ class BrowserActions:
         browser's overlay-removal observation."""
         self.attention = self.attention.model_copy(update={"overlay": "none"})
 
-    def _track(self, ids: list[int], request_id: str, surface: str | None = None) -> None:
+    def _track(
+        self, ids: list[int], request_id: str, surface: str | None, await_mount_start: bool
+    ) -> None:
         self.runs.update(dict.fromkeys(ids, request_id))
+        if await_mount_start:
+            self.awaiting_mount_starts.update(ids)
         self.router.dispatched(ids, surface=surface)
 
     def _untrack(self, ids: list[int]) -> None:
         for entry_id in ids:
             self.runs.pop(entry_id, None)
+            self.awaiting_mount_starts.discard(entry_id)
             self.router.finished(entry_id)
 
     def _start(
@@ -907,6 +921,8 @@ class BrowserActions:
         ids: list[int],
         send: Callable[[], None],
         originating_surface: str | None = None,
+        *,
+        await_mount_start: bool = False,
     ) -> None:
         """Track the runs, then dispatch them.
 
@@ -915,7 +931,14 @@ class BrowserActions:
         there, before the dispatch, so a question the run asks at once is
         already routed as this connection's own.
         """
-        _on_loop(self._track, ids, request_id, originating_surface, token=self._loop_token)
+        _on_loop(
+            self._track,
+            ids,
+            request_id,
+            originating_surface,
+            await_mount_start,
+            token=self._loop_token,
+        )
         try:
             send()
         except BaseException:
@@ -976,7 +999,7 @@ class BrowserActions:
             return None
         return self.refused(message.request_id, ValueError("Unknown or stale menu item"))
 
-    def run(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
+    def run(self, message: RunMenuItem) -> ActionStarted | ActionRejected | None:
         if message.item_id in self.egress_choices:
             return self.run_egress(message)
         try:
@@ -1050,9 +1073,17 @@ class BrowserActions:
                             if verb in commands
                             else dashboard_action_argv(verb, name)
                         )
-            return self.start_command(
-                message.request_id, argv, target=name, root=root, prefix=prefix
+            await_mount_start = kind == "container" and _mount_leaf(verb)
+            started = self.start_command(
+                message.request_id,
+                argv,
+                target=name,
+                root=root,
+                prefix=prefix,
+                await_mount_start=await_mount_start,
             )
+            # Mounts use the runner's authoritative entry or refusal, not dispatch.
+            return None if await_mount_start else started
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
             return self.refused(message.request_id, exc)
 
@@ -1066,6 +1097,7 @@ class BrowserActions:
         prefix: str,
         originating_surface: str | None = None,
         approved_outbox: bool = False,
+        await_mount_start: bool = False,
     ) -> ActionStarted:
         """Check ``argv`` against the web policy, then run it on the action runner.
 
@@ -1102,6 +1134,7 @@ class BrowserActions:
             [entry_id],
             lambda: self.ctx.hub.source.run_action(request),
             originating_surface,
+            await_mount_start=await_mount_start,
         )
         self.audit("action_run", " ".join(argv))
         return ActionStarted(request_id=request_id, entry_id=entry_id)
@@ -1433,13 +1466,22 @@ class BrowserActions:
                         entry_id=self.wire_id(entry_id), question_id=question_id, reason=reason
                     )
                 )
-        for entry_id, request_id in self.runs.items():
+        shared = source.action_entries()
+        for entry_id, request_id in list(self.runs.items()):
             reason = source.action_rejection(entry_id)
-            if reason and entry_id not in self.rejections:
+            if entry_id in self.awaiting_mount_starts:
+                if reason:
+                    self._untrack([entry_id])
+                    updates.append(self.refused(request_id, ValueError(reason)))
+                elif entry_id in shared:
+                    self.awaiting_mount_starts.remove(entry_id)
+                    updates.append(
+                        ActionStarted(request_id=request_id, entry_id=self.wire_id(entry_id))
+                    )
+            elif reason and entry_id not in self.rejections:
                 self.rejections.add(entry_id)
                 self.audit("action_refused", reason)
                 updates.append(ActionRejected(request_id=request_id, reason=reason))
-        shared = source.action_entries()
         entries: list[dict[str, Any]] = [
             {
                 "entry_id": self.wire_id(entry.entry_id),

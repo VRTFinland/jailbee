@@ -809,9 +809,14 @@ shown revision, warns about foreign targets, and runs in the shared action
 queue, including PR creation. Closing the dialog does not stop publication.
 
 **Mounts** opens one row per configured kind, with its description and
-in-container path. The switch reflects gathered state, stays busy while its
-mount/unmount action runs, and shows policy refusals beside disabled rows. The
-terminal dashboard retains its Mounts submenu.
+in-container path. Switches and expiry follow the same live state as the card's
+mount letters, including changes made elsewhere and timed expiry. Toggling a
+switch shows the requested position and a spinner on that row until the live
+state confirms it. If the action fails, or a successful action is not confirmed
+within ten seconds, the row reports what happened and shows the live position.
+Disabled rows explain policy refusals. If the
+container stops or disappears, a notice replaces the rows. The terminal
+dashboard retains its Mounts submenu.
 
 Action feedback and attention notifications share one stack of up to three
 floating toasts. Selected notification types raise a toast once; questions,

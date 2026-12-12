@@ -25,6 +25,7 @@ from jailbee import __version__
 from jailbee.prompt_channel import Prompt
 from jailbee.state_service.paths import ensure_runtime_dir, lock_path, socket_path
 from jailbee.state_service.protocol import (
+    DEFAULT_SETTLE_SECONDS,
     MAX_WIRE_LINE_BYTES,
     PROTOCOL,
     ActionDismissed,
@@ -1610,6 +1611,11 @@ class StateServer:
             entry if interrupted else replace(finish, finished_at=entry.finished_at)
         )
         self._action_changed(entry)
+        if entry.state == "done" and entry.argv and entry.argv[0] in {"mount", "unmount"}:
+            # The device change can take another gather to show up in Incus.
+            self._refresh = True
+            self._fast_until = max(self._fast_until, self._clock() + DEFAULT_SETTLE_SECONDS)
+            self._wake.set()
         if not interrupted and not finish.cancelled:
             from jailbee.state_service.action_notifications import action_notification
 

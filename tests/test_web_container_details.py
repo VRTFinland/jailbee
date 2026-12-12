@@ -7,6 +7,7 @@ import threading
 from dataclasses import replace
 from datetime import timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from jailbee.db import get_engine
@@ -18,6 +19,130 @@ from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
 from tests.test_state_server import Running, reap_servers, track_server  # noqa: F401
 from tests.web_fakes import START, container, repo_group, snapshot_of, wait_until
+
+
+def test_mount_action_pushes_settled_state_without_a_periodic_web_refresh(
+    runtime_dir, tmp_path, mocker
+):
+    from queue import Empty, Queue
+
+    from jailbee.outbox.sent import SentCounts
+    from jailbee.state_service import paths
+    from jailbee.state_service.gatherer import Cadence, Gatherer
+    from jailbee.state_service.protocol import RunAction
+    from tests.load_env import scaled
+    from tests.web_fakes import FakeClock
+
+    clock = FakeClock()
+    attached = threading.Event()
+    command_exited = threading.Event()
+    frames = Queue()
+
+    def gather(*args, **kwargs):
+        active = attached.is_set()
+        group = repo_group(
+            "alpha",
+            container(
+                "alpha-one",
+                configured_mounts=("data",),
+                optional_mounts=("data",) if active else (),
+            ),
+        )
+        group.repo_root = str(tmp_path)
+        group.optional_mounts = ("data",)
+        return [group]
+
+    class Child:
+        stdout = None
+
+        def wait(self):
+            command_exited.set()
+            return 0
+
+    def spawn(argv, **kwargs):
+        assert argv[-4:] == ["mount", "--", "data", "alpha-one"]
+        kwargs["prompt_sock"].close()
+        return Child()
+
+    paths.ensure_runtime_dir()
+    gatherer = Gatherer(
+        mocker.Mock(),
+        Cadence(60, 60, git=False, activity=False),
+        gather=gather,
+        clock=clock.monotonic,
+        wall_clock=clock,
+        sleep=lambda _: None,
+        update=lambda: None,
+        system=mocker.Mock(read=lambda *a, **k: None),
+        sent_counts=SentCounts,
+        quota_read=lambda _: [],
+        spool=mocker.Mock(read=lambda _: []),
+    )
+    Running(gatherer, paths.socket_path(), action_spawn=spawn, clock=clock.monotonic)
+    terminal = StateClient(None, dashboard_id="terminal", version="v1", spawn=lambda: None)
+    app = create_app(
+        WebDeps(
+            snapshot_source=lambda update: StateClient(
+                None,
+                transport="web",
+                on_update=update,
+                version="v1",
+                spawn=lambda: None,
+            ),
+            engine=get_engine(),
+            pin=PinHolder(),
+            auth_enabled=False,
+            allow_unauthenticated_remote=True,
+            clock=clock,
+            front_page_refresh_seconds=None,
+        )
+    )
+
+    async def record_wire(scope, receive, send):
+        async def record(message):
+            await send(message)
+            if message["type"] == "websocket.send" and "text" in message:
+                payload = json.loads(message["text"])
+                if payload["type"] == "front_page":
+                    frames.put(payload)
+
+        await app(scope, receive, record)
+
+    def mount_page(seq):
+        try:
+            while (view := frames.get(timeout=scaled(3))["view"])["seq"] < seq:
+                pass
+        except Empty:
+            pytest.fail(f"No front_page WebSocket frame for gather {seq}")
+        return view["repos"][0]["containers"][0]["card"]["exceptions"]["mounts"][0]
+
+    terminal.start()
+    try:
+        with TestClient(record_wire) as client, client.websocket_connect("/api/ws") as ws:
+            ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": ""})
+            assert ws.receive_json()["type"] == "hello"
+            assert mount_page(1)["attached"] is False
+            terminal.run_action(
+                RunAction(
+                    17,
+                    ["mount", "--", "data", "alpha-one"],
+                    str(tmp_path),
+                    "alpha-one",
+                    "terminal",
+                    "none",
+                    str(tmp_path),
+                    "alpha",
+                )
+            )
+            assert command_exited.wait(scaled(3)), "mount action did not run"
+            assert mount_page(2)["attached"] is False
+            # The mount becomes observable after the first gather, within the
+            # fast settle window but far before the normal 60-second cadence.
+            attached.set()
+            clock.advance(timedelta(seconds=2))
+            assert mount_page(3)["attached"] is True
+    finally:
+        terminal.close()
 
 
 class Ticks:

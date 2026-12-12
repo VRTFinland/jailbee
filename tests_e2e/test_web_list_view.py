@@ -639,7 +639,7 @@ def test_keyboard_opens_mounts_and_network_editors_without_opening_cursor_row(
             mount_roots=[RemoteMountRoot(path=tmp_path)],
         )
     )
-    repo = repo_group("work", container("work-one", "work"))
+    repo = repo_group("work", container("work-one", "work", configured_mounts=("data",)))
     repo.optional_mounts = ("data",)
     repo.web_mountable = ("data",)
     server.push(snapshot_of(repo))
