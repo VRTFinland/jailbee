@@ -132,6 +132,8 @@ class ConnectionFollows:
         self._chat_tasks: dict[FollowKey, asyncio.Task[None]] = {}
         self._states: dict[FollowKey, str | None] = {}
         self._contexts: dict[FollowKey, CardContext | None] = {}
+        self._observed_live: set[FollowKey] = set()
+        self._exited: set[FollowKey] = set()
 
     async def handle(self, message: Subscribe | Unsubscribe) -> None:
         if isinstance(message, Unsubscribe):
@@ -207,7 +209,7 @@ class ConnectionFollows:
                     context=self._context(key),
                     subagents=_wire_subagents(
                         tuple(row for row in subagents if row.ended_at is not None)
-                        if self._state(key) in ("dead", "exited")
+                        if key in self._exited
                         else subagents
                     )
                     if subagents is not None
@@ -230,6 +232,8 @@ class ConnectionFollows:
             ),
         )
         self._states[key] = self._state(key)
+        if self._states[key] is not None:
+            self._observed_live.add(key)
         self._contexts[key] = self._context(key)
         if ctx.deps.agent_chat and key.subagent_id is None:
             self._chat_tasks[key] = asyncio.create_task(self._watch_chat(key))
@@ -240,17 +244,31 @@ class ConnectionFollows:
             follower.refresh_subagents()
             current = self._state(key)
             context = self._context(key)
+            was_exited = key in self._exited
+            snapshot = self._ctx.hub.latest()
+            if current is not None:
+                self._observed_live.add(key)
+                self._exited.discard(key)
+            elif (
+                snapshot is not None
+                and any(group.prefix == key.prefix for group in snapshot.groups)
+                and key in self._observed_live
+            ):
+                # Absence only proves exit after observing a live mark. A historical
+                # session initially absent from snapshots remains unknown.
+                self._exited.add(key)
+            exited = key in self._exited
             if key.subagent_id is not None or (
                 current == self._states.get(key) and context == self._contexts.get(key)
+                and exited == was_exited
             ):
                 continue
             if not await self._authorized():
                 return
-            previous = self._states.get(key)
             self._states[key] = current
             self._contexts[key] = context
-            rows = follower.visible_subagents(exited=current in ("dead", "exited"))
-            previous_rows = follower.visible_subagents(exited=previous in ("dead", "exited"))
+            rows = follower.visible_subagents(exited=exited)
+            previous_rows = follower.visible_subagents(exited=was_exited)
             await self._send(
                 TranscriptAppend(
                     key=key,
@@ -346,6 +364,8 @@ class ConnectionFollows:
     def _drop(self, key: FollowKey) -> None:
         self._states.pop(key, None)
         self._contexts.pop(key, None)
+        self._observed_live.discard(key)
+        self._exited.discard(key)
         task = self._chat_tasks.pop(key, None)
         if task is not None:
             task.cancel()

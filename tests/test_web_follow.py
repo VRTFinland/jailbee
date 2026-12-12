@@ -1012,33 +1012,44 @@ def test_a_batch_of_only_hidden_records_still_advances_the_offset(
         assert message["offset"] == transcript.stat().st_size
 
 
-def test_follow_drops_running_rows_on_explicit_exit(started, subagent_turn):
+def test_follow_clears_rows_when_observed_live_session_disappears(started, subagent_turn, watches):
     from jailbee.agent_status import AgentSummary, SessionMark
     from tests.web_fakes import container, repo_group, snapshot_of
 
     client, token = started
     factory = client.app.state.web.deps.snapshot_source
     with connect(client, token) as ws:
+        summary = AgentSummary(
+            "claude", "busy", None, None, 1,
+            sessions=(SessionMark("busy", session_id=FIXTURE_SESSION),),
+        )
+        factory.only.push(snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,)))))
+        while ws.receive_json()["type"] != "front_page":
+            pass
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
         assert len(ws.receive_json()["subagents"]) == 3
-        summary = AgentSummary(
-            "claude",
-            "exited",
-            None,
-            None,
-            1,
-            sessions=(SessionMark("exited", session_id=FIXTURE_SESSION),),
-        )
-        factory.only.push(
-            snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))))
-        )
+        factory.only.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
         for _ in range(5):
             message = ws.receive_json()
-            if message.get("agent_state") == "exited":
+            if message.get("type") == "append":
                 assert [row["status"] for row in message["subagents"]] == ["finished"]
                 break
         else:
-            pytest.fail("exit update was not sent")
+            pytest.fail("disappearance update was not sent")
+        append(subagent_turn, '{"type":"last-prompt","lastPrompt":"Wake"}\n')
+        watches.open[0].fire()
+        message = ws.receive_json()
+        while message["type"] != "append":
+            message = ws.receive_json()
+        assert all(row["status"] == "finished" for row in message.get("subagents", []))
+        factory.only.push(snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,)))))
+        for _ in range(5):
+            message = ws.receive_json()
+            if message.get("type") == "append" and message.get("agent_state") == "busy":
+                assert [row["status"] for row in message["subagents"]] == ["running", "running", "finished"]
+                break
+        else:
+            pytest.fail("revived session update was not sent")
 
 
 @pytest.mark.parametrize("state", ["busy", None])
