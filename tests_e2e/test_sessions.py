@@ -261,14 +261,15 @@ def test_activity_popover_follows_running_subagent(
     done = menu.get_by_role("menuitem", name=re.compile("Check old tests"))
     button_box = button.bounding_box()
     dot_box = button.locator(".activity-dot").bounding_box()
-    badge_box = button.locator(".subagent-count").bounding_box()
+    ring = button.locator(".subagent-ring")
+    ring_box = ring.bounding_box()
     used = page.get_by_role("progressbar", name="Context usage").get_by_text("124k", exact=True)
     expect(used).to_be_visible()
     used_box = used.bounding_box()
-    assert button_box and dot_box and badge_box and used_box
-    assert dot_box["x"] < badge_box["x"] < dot_box["x"] + dot_box["width"]
-    assert badge_box["y"] < dot_box["y"] < badge_box["y"] + badge_box["height"]
-    assert badge_box["x"] + badge_box["width"] <= used_box["x"]
+    assert button_box and dot_box and ring_box and used_box
+    assert ring_box == dot_box
+    expect(ring).to_have_css("animation-name", "none")
+    assert ring_box["x"] + ring_box["width"] < used_box["x"]
     if phone:
         button.tap()
     else:
