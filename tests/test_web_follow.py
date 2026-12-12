@@ -1252,7 +1252,9 @@ def test_hub_error_resets_absence(started, subagent_turn, watches) -> None:
             pytest.fail("error update was not processed")
         factory.only._status = None
         factory.only.push(snapshot_of(group, seq=2, seconds=10))
-        append(subagent_turn, json.dumps({"type": "last-prompt", "lastPrompt": "check again"}) + "\n")
+        append(
+            subagent_turn, json.dumps({"type": "last-prompt", "lastPrompt": "check again"}) + "\n"
+        )
         watches.open[0].fire()
         for _ in range(6):
             message = ws.receive_json()
