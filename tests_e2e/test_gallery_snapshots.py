@@ -90,6 +90,17 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
     pytest.fail("Gallery overlay geometry or painted text did not settle during viewport capture")
 
 
+def focus_host_sample(page: Page, group: Locator, segment: Locator, popover: Locator) -> None:
+    # Pointer-driven samples change :focus-visible modality even after blur.
+    page.keyboard.press("Tab")
+    segment.focus()
+    expect(popover).to_be_visible()
+    group.evaluate(
+        "el => el.style.paddingBottom = "
+        "`${el.querySelector('.host-popover').offsetHeight + 16}px`"
+    )
+
+
 @pytest.fixture
 def gallery_cdp(logged_in: Page) -> Iterator[CDPSession]:
     # Touch overrides belong to their CDP session, so retain it between captures.
@@ -393,12 +404,7 @@ def test_gallery_snapshot(
             def prepare_host(
                 segment: Locator = segment, popover: Locator = popover, group: Locator = group
             ) -> None:
-                segment.focus()
-                expect(popover).to_be_visible()
-                group.evaluate(
-                    "el => el.style.paddingBottom = "
-                    "`${el.querySelector('.host-popover').offsetHeight + 16}px`"
-                )
+                focus_host_sample(page, group, segment, popover)
 
             def verify_host(segment: Locator = segment, popover: Locator = popover) -> None:
                 expect(popover).to_be_visible()
@@ -837,6 +843,43 @@ def test_gallery_snapshot(
         else:
             failures.append(f"No gallery group for reference {orphan.name}; delete it.")
     assert not failures, "\n".join(failures)
+
+
+@pytest.mark.parametrize("width", [390])
+def test_host_capture_is_independent_of_details_capture_order(
+    logged_in: Page, gallery_cdp: CDPSession
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.emulate_media(reduced_motion="reduce", color_scheme="light")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    page.evaluate("document.fonts.ready")
+    page.locator("html").evaluate(
+        "el => el.style.setProperty('--md-font-mono', '\"DejaVu Sans Mono\"')"
+    )
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
+    host = panel.locator('[data-group="host-popover"]')
+    segment = host.locator('[data-kind="load"]')
+    popover = host.get_by_role("region", name=re.compile(r"^Load over CPU cores"))
+
+    def prepare() -> None:
+        focus_host_sample(page, host, segment, popover)
+
+    details = panel.locator(".group").filter(
+        has=page.get_by_role("heading", name="Container details", exact=True)
+    )
+    capture_group(page, details, gallery_cdp)
+    disclosure = details.get_by_role("button", name=re.compile(r"^Details"))
+    disclosure.click()
+    expect(disclosure).to_have_attribute("aria-expanded", "true")
+    capture_group(page, details, gallery_cdp)
+    assert_image_matches(
+        capture_group(page, host, gallery_cdp, prepare=prepare),
+        reference=Path(__file__).parent / "snapshots/390-jailbee-light-normal-host-popover.png",
+        output=Path("test-results/host-order"),
+    )
 
 
 @pytest.mark.parametrize("width", [390, 1280])
