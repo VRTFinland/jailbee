@@ -377,11 +377,53 @@ def test_follow_passively_ages_incident_shape(started, subagent_turn, mocker, re
     old_id = "ab00000000000001"
     agent_id = "a1bbb4ead6" if resumed else "a9cd064a8"
     lines = subagent_turn.read_text().replace(old_id, agent_id).splitlines()
-    subagent_turn.write_text("\n".join(line for line in lines if '"turn_duration"' not in line) + "\n")
+    subagent_turn.write_text(
+        "\n".join(line for line in lines if '"turn_duration"' not in line) + "\n"
+    )
     (directory / f"agent-{old_id}.jsonl").rename(directory / f"agent-{agent_id}.jsonl")
     if resumed:
-        append(subagent_turn, json.dumps({"type": "assistant", "timestamp": "2026-11-01T10:06:03.200Z", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "send_incident", "name": "SendMessage", "input": {"to": agent_id, "message": "Continue"}}]}}) + "\n")
-        append(subagent_turn, json.dumps({"type": "user", "timestamp": "2026-11-01T10:06:03.200Z", "toolUseResult": {"success": True, "resumedAgentId": agent_id}, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "send_incident", "content": "Message sent"}]}}) + "\n")
+        append(
+            subagent_turn,
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "timestamp": "2026-11-01T10:06:03.200Z",
+                    "message": {
+                        "role": "assistant",
+                        "content": [
+                            {
+                                "type": "tool_use",
+                                "id": "send_incident",
+                                "name": "SendMessage",
+                                "input": {"to": agent_id, "message": "Continue"},
+                            }
+                        ],
+                    },
+                }
+            )
+            + "\n",
+        )
+        append(
+            subagent_turn,
+            json.dumps(
+                {
+                    "type": "user",
+                    "timestamp": "2026-11-01T10:06:03.200Z",
+                    "toolUseResult": {"success": True, "resumedAgentId": agent_id},
+                    "message": {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": "send_incident",
+                                "content": "Message sent",
+                            }
+                        ],
+                    },
+                }
+            )
+            + "\n",
+        )
     assert '"turn_duration"' not in subagent_turn.read_text()
     client, token = started
     factory = client.app.state.web.deps.snapshot_source
@@ -1166,7 +1208,10 @@ def test_exit_requires_consecutive_snapshots(started, subagent_turn, watches) ->
             watches.open[0].fire()
             while True:
                 message = ws.receive_json()
-                if message.get("type") == "append" and message.get("offset") == subagent_turn.stat().st_size:
+                if (
+                    message.get("type") == "append"
+                    and message.get("offset") == subagent_turn.stat().st_size
+                ):
                     assert message.get("subagents") is None
                     break
         factory.only.push(snapshot_of(group, seq=4))
