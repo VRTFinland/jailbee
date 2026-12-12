@@ -691,8 +691,15 @@ describe("Quick settings", () => {
             await wrapper.get('[data-action="sessions"]').trigger("click")
             dashboard.state.view.repos[0]!.containers[0]!.card!.sessions!.push({agent: "claude", state: "waiting", session_id: "two", title: "Second", activity_age_seconds: 5} as never)
             await flushPromises()
-            const second = wrapper.findAll('.session-row').find(row => row.text().includes("Second"))!
-            expect((second.element as HTMLElement).hidden).toBe(true)
+            const dialog = getByRole(wrapper.element, 'dialog', {name: 'Quick settings'})
+            const user = userEvent.setup()
+            expect(queryByRole(dialog, 'button', {name: /Second/})).toBeNull()
+            await user.click(getByRole(dialog, 'button', {name: 'Next settings page'}))
+            const back = getByRole(dialog, 'button', {name: 'Back'})
+            expect(getByRole(dialog, 'button', {name: /Second/})).toBeTruthy()
+            await user.click(back)
+            expect(queryByRole(dialog, 'button', {name: /Second/})).toBeNull()
+            expect(document.activeElement).toBe(getByRole(dialog, 'button', {name: 'Recent sessions'}))
         } finally { geometry.mockRestore(); vi.unstubAllGlobals() }
     })
 

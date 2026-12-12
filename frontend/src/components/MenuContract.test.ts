@@ -13,6 +13,7 @@ import TitleBar from './TitleBar.vue'
 import Menu from './ui/Menu.vue'
 
 const wrappers: {unmount(): void}[] = []
+const pointer = (wide: boolean) => vi.stubGlobal('matchMedia', (media: string) => ({media, matches: wide && media.includes('pointer: fine'), addEventListener() {}, removeEventListener() {}}))
 afterEach(() => {
     wrappers.splice(0).reverse().forEach(wrapper => wrapper.unmount())
     vi.unstubAllGlobals()
@@ -25,7 +26,7 @@ const cases = [
     {kind: 'quick settings', trigger: 'Quick settings', shell: 'dialog', opener: 'Jump to…', last: 'Jump to end', childRole: 'button', child: 'Start'},
 ] as const
 
-async function setup(test: typeof cases[number]) {
+async function setup(test: typeof cases[number], fullCard = false) {
     // jsdom does not hit-test the modal's scrim, so target the outside button directly.
     const user = userEvent.setup({pointerEventsCheck: PointerEventsCheckLevel.Never})
     const button = (label: string) => h('button', {type: 'button'}, label)
@@ -42,7 +43,8 @@ async function setup(test: typeof cases[number]) {
     const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
     const repo = view.repos[0]!
     const parent = {...repo.containers[0]!, name: 'parent', short_name: 'parent', cells: ['parent'], card: undefined}
-    const childRow = {...parent, name: 'child', short_name: 'child', cells: ['child']}
+    const card = repo.containers[0]!.card!
+    const childRow = {...parent, name: 'child', short_name: 'child', cells: ['child'], card: fullCard ? {...card, cpu: {...card.cpu, percent: 42}} : undefined}
     repo.containers = [parent, childRow]
     const routeComponent = {render: () => h('div')}
     const router = createRouter({history: createMemoryHistory(), routes: [
@@ -69,7 +71,9 @@ async function setup(test: typeof cases[number]) {
             : test.kind === 'container actions'
                 ? h(ContainerActions, {name: 'parent'})
                 : test.kind === 'breadcrumb'
-                    ? h(BreadcrumbPopup, {level: 'global', label: test.trigger, repos: view.repos, items: breadcrumbItems, listRepositories: false}, {default: () => button(test.trigger)})
+                    ? fullCard
+                        ? h(BreadcrumbPopup, {level: 'container', label: test.trigger, repos: view.repos, repo, row: childRow}, {default: () => button(test.trigger)})
+                        : h(BreadcrumbPopup, {level: 'global', label: test.trigger, repos: view.repos, items: breadcrumbItems, listRepositories: false}, {default: () => button(test.trigger)})
                     : h(TitleBar, {title: 'Current session', context: 'session', container: 'parent', session: {agent: 'claude', id: 'current', models: []}})])
     }}, {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     wrappers.push(wrapper)
@@ -88,12 +92,12 @@ async function setup(test: typeof cases[number]) {
         }
         await flushPromises()
     }
-    return {user, surface, findSurface, opener, last, child, initial, back, trigger, outside, open}
+    return {user, surface, findSurface, opener, last, child, initial, back, trigger, outside, open, router}
 }
 
 describe.each(cases)('$kind menu contract', test => {
     it.each([false, true])('navigates and dismisses by click and keyboard (wide fine pointer: %s)', async wide => {
-        vi.stubGlobal('matchMedia', (media: string) => ({media, matches: wide && media.includes('pointer: fine'), addEventListener() {}, removeEventListener() {}}))
+        pointer(wide)
         const menu = await setup(test)
         await menu.open()
         menu.surface().focus()
@@ -152,6 +156,37 @@ describe.each(cases)('$kind menu contract', test => {
         await menu.open()
         await menu.user.click(menu.opener())
         await menu.user.click(menu.outside)
+        expect(menu.findSurface()).toBeNull()
+    })
+})
+
+
+describe.each([cases[1], cases[2]])('$kind card header contract', test => {
+    it.each([false, true])('shows the full header only after entering a card (wide fine pointer: %s)', async wide => {
+        pointer(wide)
+        const menu = await setup(test, true)
+        const header = () => menu.surface().querySelector('.ui-menu-card-header')
+        const opener = () => getByRole(menu.surface(), 'button', {name: /^child$/})
+        await menu.open()
+        expect(header()).toBeNull()
+        if (test.kind === 'container actions') await menu.user.click(menu.opener())
+        expect(header()).toBeNull()
+
+        await menu.user.click(opener())
+        expect(header()?.querySelector('[data-container="child"]:not(.compact):not([data-row-density])')).toBeTruthy()
+        const cardLink = () => getByRole(menu.surface(), 'link', {name: /^child$/})
+        expect(cardLink().getAttribute('href')).toBe('/containers/child')
+        expect(getByRole(header() as HTMLElement, 'link', {name: /^CPU 42%/})).toBeTruthy()
+        expect(queryByRole(menu.surface(), 'link', {name: 'Open child'})).toBeNull()
+        expect(document.activeElement).toBe(cardLink())
+        await menu.user.keyboard('{Escape}')
+        expect(header()).toBeNull()
+        expect(document.activeElement).toBe(opener())
+
+        await menu.user.keyboard('{ArrowRight}')
+        await menu.user.click(cardLink())
+        await flushPromises()
+        expect(menu.router.currentRoute.value.path).toBe('/containers/child')
         expect(menu.findSurface()).toBeNull()
     })
 })

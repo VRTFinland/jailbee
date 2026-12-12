@@ -126,7 +126,8 @@ def test_context_chord_opens_container_view_inline_actions(
         "button", name="one", exact=True
     )
     card.press("ArrowRight")
-    expect(popup.get_by_role("link", name="Open one", exact=True)).to_be_focused()
+    expect(popup.get_by_role("link", name="one", exact=True)).to_be_focused()
+    expect(popup.get_by_role("link", name="Open one", exact=True)).to_have_count(0)
     expect(popup.get_by_role("button", name="Lifecycle", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(card).to_be_focused()
@@ -286,5 +287,5 @@ def test_menu_keycaps_share_right_edge(page: Page, make_server: Callable[..., E2
     container_popup.locator('[data-container="alpha-one"]').get_by_role(
         "button", name="one", exact=True
     ).click()
-    expect(container_popup.get_by_role("link", name="Open one", exact=True)).to_be_visible()
+    expect(container_popup.get_by_role("link", name="one", exact=True)).to_be_visible()
     assert_aligned(container_popup.locator(".ui-menu-key kbd"))

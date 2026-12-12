@@ -6,8 +6,7 @@ import {safeAreaBottom} from "../composables/readableBottom"
 import {busyContainer, useDashboard} from "../dashboard"
 import {containerName} from '../containerNames'
 import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
-import SessionTitle from "./ui/SessionTitle.vue"
-import {agentStatus} from "./ui/status"
+import RecentSessionRows from './RecentSessionRows.vue'
 import type {PromptRef} from "../protocol"
 import {INTERFACE_SCALES, effectiveTheme, settings, updateSettings, type Theme} from "../settings"
 import IconButton from "./ui/IconButton.vue"
@@ -139,11 +138,7 @@ function selectContext(value: string, origin?: HTMLElement) {
 }
 const live = computed(() => liveSessions(dashboard?.state.view ?? null))
 const current = computed(() => route.params.prefix && route.params.agent && route.params.sessionId ? {prefix: String(route.params.prefix), agent: String(route.params.agent), id: String(route.params.sessionId)} : null)
-const recent = computed(() => recentSessions(live.value, current.value).map(session => ({
-    session,
-    status: agentStatus(session.state)!,
-    container: displayContainer(session.container),
-})))
+const recent = computed(() => recentSessions(live.value, current.value))
 function openSession(session: LiveSession) {
     void close(false)
     void router.push({name: "session", params: {prefix: session.prefix, agent: session.agent, sessionId: session.id}})
@@ -216,6 +211,7 @@ function paginate() {
     if (!active) return
     const surface = active.classList.contains('ui-submenu-flyout') ? active : element
     const rows = Array.from(active.querySelectorAll<HTMLElement>('.menu-row'))
+    const backRow = active.querySelector<HTMLElement>('[data-action="back"]')
     const controls = active.querySelector<HTMLElement>('.menu-pages')
     const viewport = window.visualViewport
     const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
@@ -237,10 +233,11 @@ function paginate() {
     const surfaceInsets = inset.reduce((total, key) => total + (parseFloat(styles[key]) || 0), 0)
     const heightLimit = parseFloat(surface.style.maxHeight) * scale
     const available = Math.max(1, Math.min(heightLimit || Infinity, bottom - surface.getBoundingClientRect().top - safeArea)
-        - surfaceInsets * scale - (controls?.getBoundingClientRect().height ?? 0))
+        - surfaceInsets * scale - (controls?.getBoundingClientRect().height ?? 0) - (backRow?.getBoundingClientRect().height ?? 0))
     pages = [[]]
     let height = 0
     for (const row of rows) {
+        if (row === backRow) continue
         const rowHeight = row.getBoundingClientRect().height
         if (height + rowHeight > available && pages[pages.length - 1].length) {
             pages.push([])
@@ -263,7 +260,7 @@ function turn(delta: number) {
     panel()?.focus({preventScroll: true})
 }
 const menuRowsKey = computed(() => JSON.stringify(view.value === 'session' ? sessionRows.value : view.value === 'main' ? [notifications.value.map(row => row.key), quotaRows.value.length, showSessionMenu.value] : []))
-const sessionRowsKey = computed(() => JSON.stringify(view.value === 'sessions' ? recent.value.map(({session: s, container}) => [s.prefix, s.agent, s.id, s.state, s.title, container]) : []))
+const sessionRowsKey = computed(() => JSON.stringify(view.value === 'sessions' ? recent.value.map(s => [s.prefix, s.agent, s.id, s.state, s.title, displayContainer(s.container)]) : []))
 const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => prompt.id)))
 watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.followCount], () => {
     if (open.value) void nextTick(paginate)
@@ -391,10 +388,7 @@ onBeforeUnmount(() => {
                 <MenuRowList :rows="sessionRows" :item-attrs="localAttrs" @select="selectContext" />
             </template>
             <template v-else-if="entry === 'sessions'">
-                <MenuRow v-for="{session, status, container} in recent" :key="`${session.prefix}:${session.agent}:${session.id}`" action class="menu-row session-row" @click="openSession(session)">
-                    <span class="session-dot" :data-activity="status.status" role="img" :aria-label="status.label" :title="status.label" />
-                    <span class="ui-menu-label"><SessionTitle :title="session.title" /><small>{{ container }}</small></span>
-                </MenuRow>
+                <RecentSessionRows :sessions="recent" :container-label="displayContainer" @select="openSession" />
             </template>
             <nav v-if="active" class="menu-pages" hidden aria-label="Settings pages">
                 <IconButton label="Previous settings page" :disabled="page === 0" @click="turn(-1)" icon="page-up" />
@@ -410,7 +404,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style src="./ui/clamp-secondary.css"></style>
-<style src="./ui/session-dot.css"></style>
 <style>
 /* The main level pins the shortcuts, quota and notification heading; only the
    notification list scrolls. The panel is portalled, so this is not scoped. */
@@ -422,11 +415,6 @@ onBeforeUnmount(() => {
 .quick-settings { position: relative; flex: none; z-index: var(--md-layer-sticky); margin-left: auto; }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
 .display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
-.session-row { gap: var(--md-space-8); }
-.session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-on-surface-variant); }
-.session-dot { flex: none; }
-.session-dot[data-activity="shell"] { border-color: var(--md-agent-shell); border-style: dashed; }
-.session-dot[data-activity="unknown"] { border-radius: var(--md-shape-none); }
 .prompt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }
 </style>

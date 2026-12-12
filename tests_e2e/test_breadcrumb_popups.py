@@ -235,7 +235,7 @@ def test_logo_repository_submenu_opens_container(
     server: E2EServer, logged_in: Page, width: int
 ) -> None:
     page = logged_in
-    page.set_viewport_size({"width": width, "height": 844})
+    page.set_viewport_size({"width": width, "height": 300})
     page.goto(f"{server.url}/#/")
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "button", name="JailBee", exact=True
@@ -254,16 +254,14 @@ def test_logo_repository_submenu_opens_container(
     submenu = popup.get_by_role("group", name="main", exact=True) if width == 1280 else popup
     expect(submenu.get_by_role("link", name="main", exact=True)).to_be_focused()
     header = submenu.locator(".ui-menu-card-header")
-    scroll = header.locator("xpath=..")
-    scroll.evaluate(
-        "el => { el.style.maxHeight = '400px'; el.style.overflowY = 'auto'; "
-        "const extra = document.createElement('div'); extra.style.height = '800px'; "
-        "el.append(extra) }"
-    )
-    scroll.evaluate("el => { el.scrollTop = 100 }")
+    scroll = header.locator("..")
+    assert scroll.evaluate("el => el.scrollHeight - el.clientHeight") > 80
+    # In-place submenus have a Back row before the header reaches the top.
+    scroll.evaluate("el => { el.scrollTop = 60 }")
     top = header.evaluate("el => el.getBoundingClientRect().y")
-    scroll.evaluate("el => { el.scrollTop = 300 }")
-    assert scroll.evaluate("el => el.scrollTop") > 0
+    before = scroll.evaluate("el => el.scrollTop")
+    scroll.evaluate("el => { el.scrollTop += 20 }")
+    assert scroll.evaluate("el => el.scrollTop") - before >= 20
     assert abs(header.evaluate("el => el.getBoundingClientRect().y") - top) < 2
     page.keyboard.press("Escape")
     expect(button).to_be_focused()

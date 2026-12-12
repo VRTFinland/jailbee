@@ -1,7 +1,7 @@
 import type {FrontPageView, UserNotification} from './protocol'
 
 /** Resolve a container identity to its display name without changing the identity. */
-export function containerName(view: FrontPageView | null | undefined, name: string, crossRepository = false): string {
+export function containerName(view: Pick<FrontPageView, 'repos'> | null | undefined, name: string, crossRepository = false): string {
     const repo = view?.repos.find(repo => repo.containers.some(row => row.name === name))
     const row = repo?.containers.find(row => row.name === name)
     if (!row || !repo) return name

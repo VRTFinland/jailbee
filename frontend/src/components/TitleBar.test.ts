@@ -273,7 +273,7 @@ describe("TitleBar breadcrumbs", () => {
         await flushPromises()
         expect(close).toHaveBeenCalledExactlyOnceWith('work-one', 'live')
     })
-    it('opens Recent sessions from a closed quick menu after a breadcrumb action', async () => {
+    it('opens Recent sessions inside the breadcrumb, restores row focus and switches sessions', async () => {
         const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
         const sessions = view.repos[0]!.containers[0]!.card!.sessions
         sessions[0]!.session_id = 'live'
@@ -292,12 +292,23 @@ describe("TitleBar breadcrumbs", () => {
         mounted.push(wrapper)
         const user = userEvent.setup()
         await user.click(getByRole(wrapper.element, 'button', {name: 'Live task'}))
-        await user.click(getByRole(document.body, 'button', {name: 'Recent sessions'}))
+        const dialog = getByRole(document.body, 'dialog', {name: 'Live task'})
+        const opener = () => getByRole(dialog, 'button', {name: 'Recent sessions'})
+        const recentRow = () => getByRole(dialog, 'button', {name: /Other task.*one/})
+        await user.click(opener())
+        expect(document.activeElement).toBe(recentRow())
+        expect(getByRole(recentRow(), 'img', {name: 'working'})).toBeTruthy()
+        await user.keyboard('{ArrowLeft}')
+        expect(document.activeElement).toBe(opener())
+        await user.keyboard('{ArrowRight}')
+        expect(document.activeElement).toBe(recentRow())
+        await user.keyboard('{Escape}')
+        expect(document.activeElement).toBe(opener())
+        await user.click(opener())
+        await user.click(recentRow())
         await flushPromises()
-        const dialog = getByRole(document.body, 'dialog', {name: 'Quick settings'})
-        expect(document.querySelector('[role="dialog"][aria-label="Live task"]')).toBeNull()
-        const row = getByRole(dialog, 'button', {name: /Other task.*one/})
-        expect(getByRole(row, 'img', {name: 'working'})).toBeTruthy()
+        expect(router.currentRoute.value.params.sessionId).toBe('other')
+        expect(dialog.isConnected).toBe(false)
     })
     it("opens a repository crumb listing every repository with the current one marked", async () => {
         const view = samples.front_page.view

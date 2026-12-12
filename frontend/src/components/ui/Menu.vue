@@ -53,7 +53,7 @@ function highlightOnly(event: PointerEvent) {
                             <template v-else>
                             <slot v-if="level === 0" name="leading" :close="() => open = false" />
                             <MenuEntries :entries="entry?.items ?? items" :scope="scope" :expanded="path[level]?.label"
-                                @select="$emit('select', $event, [...path].reverse().find(item => item.value.containerName)?.value.containerName)" @enter="(entry, origin) => enter(entry, entry.label, origin)" />
+                                @select="$emit('select', $event, path.slice(0, level).reverse().find(item => item.value.containerName)?.value.containerName)" @enter="(entry, origin) => enter(entry, entry.label, origin)" />
                             </template>
                         </SubmenuLevels>
                     </DropdownMenuContent>

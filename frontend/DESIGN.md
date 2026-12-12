@@ -339,10 +339,13 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   the originating row; root Escape and an outside click dismiss the shell.
   A card submenu uses the whole non-interactive card body, while its links and
   controls keep their own activation. Normal menus scroll; quick
-  settings retains measured whole-row pagination in the e-ink profile. The
-  Overlays gallery shows adaptive menus and a forced in-place sample. Quick settings
-  starts with icon controls for theme, interface scale and Settings, then
-  compact quota and notifications. Content width lives only in Settings. Jump to and Recent sessions also open from the session breadcrumb.
+  settings retains measured whole-row pagination in the e-ink profile, with
+  Back available on every in-place page. The Overlays gallery shows adaptive
+  menus and a forced in-place sample. Quick settings starts with icon controls
+  for theme, interface scale and Settings, then compact quota and notifications.
+  Content width lives only in Settings. Jump to also opens from the session
+  breadcrumb; Recent sessions opens within that breadcrumb using the same
+  ordered rows as Quick settings. The Breadcrumb popups gallery shows it.
   E-ink remains selectable only in Settings.
   Interface scale applies across UI type, spacing,
   icons and controls. Existing font-size settings layer on top, and text inputs remain

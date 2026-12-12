@@ -68,7 +68,8 @@ const descriptionId = useId()
 const dashboard = useDashboard()
 const ownPartActions = useContextActions()
 const parentPartActions = inject<ReturnType<typeof useContextActions> | null>('compact-context-actions', null)
-const partActions = props.compact && parentPartActions ? parentPartActions : ownPartActions
+// Cards rendered by a menu disappear when a part closes it; its host owns the dialogs.
+const partActions = parentPartActions ?? ownPartActions
 const availableParts = computed(() => flatMenuItems(presentContextActions(containerActions(dashboard?.state.actionMenus[props.row.name] ?? []))))
 function partAction(view: 'mounts' | 'egress') {
     const item = availableParts.value.find(entry => entry.view === view && !entry.disabled)

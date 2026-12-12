@@ -17,7 +17,7 @@ function history(): Opened[] {
 export function recordSession(key: SessionKey, at = Date.now()): void {
     writeItem(KEY, JSON.stringify([{...key, at}, ...history().filter(item => !same(item, key))].slice(0, LIMIT)))
 }
-export function liveSessions(view: FrontPageView | null): LiveSession[] {
+export function liveSessions(view: Pick<FrontPageView, 'repos'> | null): LiveSession[] {
     return (view?.repos ?? []).flatMap(repo => repo.containers.flatMap(container => (container.card?.sessions ?? []).flatMap(session => {
         // Card marks are live; only marks with an ID can open a transcript.
         if (!session.session_id) return []
