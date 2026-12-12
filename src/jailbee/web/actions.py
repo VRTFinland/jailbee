@@ -850,18 +850,28 @@ class BrowserActions:
         result = dict(row)
         # Publish both directions independently of attachment. The normal run
         # allowlist still checks each ID against the current snapshot and policy.
-        for verb, argv in (("mount", dact.mount_argv(kind, name)), ("unmount", dact.unmount_argv(kind, name))):
+        for verb, argv in (
+            ("mount", dact.mount_argv(kind, name)),
+            ("unmount", dact.unmount_argv(kind, name)),
+        ):
             reason = (
                 "Mounting this kind is disabled by remote policy"
                 if verb == "mount" and not (policy.mounts or kind in group.web_mountable)
-                else refusal_reason(argv, policy, transport="web", excluded_prefixes=self.ctx.scope.excluded)
+                else refusal_reason(
+                    argv, policy, transport="web", excluded_prefixes=self.ctx.scope.excluded
+                )
             )
             action = None
             if reason is None:
                 key = ("container", name, f"extra:{verb}:{kind}")
                 item_id = self.ids.setdefault(key, secrets.token_urlsafe(18))
                 self.items[item_id] = key
-                action = {"id": item_id, "label": f"{verb.capitalize()} {kind}", "section": "", "danger": False}
+                action = {
+                    "id": item_id,
+                    "label": f"{verb.capitalize()} {kind}",
+                    "section": "",
+                    "danger": False,
+                }
             result[verb] = action
             result[f"{verb}_reason"] = reason
         return result

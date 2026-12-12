@@ -41,7 +41,12 @@ def test_mount_action_pushes_settled_state_without_a_periodic_web_refresh(
     def gather(*args, **kwargs):
         active = attached.is_set()
         group = repo_group(
-            "alpha", container("alpha-one", configured_mounts=("data",), optional_mounts=("data",) if active else ())
+            "alpha",
+            container(
+                "alpha-one",
+                configured_mounts=("data",),
+                optional_mounts=("data",) if active else (),
+            ),
         )
         group.repo_root = str(tmp_path)
         group.optional_mounts = ("data",)
@@ -61,20 +66,37 @@ def test_mount_action_pushes_settled_state_without_a_periodic_web_refresh(
 
     paths.ensure_runtime_dir()
     gatherer = Gatherer(
-        mocker.Mock(), Cadence(60, 60, git=False, activity=False), gather=gather,
-        clock=clock.monotonic, wall_clock=clock, sleep=lambda _: None, update=lambda: None,
-        system=mocker.Mock(read=lambda *a, **k: None), sent_counts=SentCounts,
-        quota_read=lambda _: [], spool=mocker.Mock(read=lambda _: []),
+        mocker.Mock(),
+        Cadence(60, 60, git=False, activity=False),
+        gather=gather,
+        clock=clock.monotonic,
+        wall_clock=clock,
+        sleep=lambda _: None,
+        update=lambda: None,
+        system=mocker.Mock(read=lambda *a, **k: None),
+        sent_counts=SentCounts,
+        quota_read=lambda _: [],
+        spool=mocker.Mock(read=lambda _: []),
     )
     Running(gatherer, paths.socket_path(), action_spawn=spawn, clock=clock.monotonic)
     terminal = StateClient(None, dashboard_id="terminal", version="v1", spawn=lambda: None)
-    app = create_app(WebDeps(
-        snapshot_source=lambda update: StateClient(
-            None, transport="web", on_update=update, version="v1", spawn=lambda: None,
-        ),
-        engine=get_engine(), pin=PinHolder(), auth_enabled=False, allow_unauthenticated_remote=True,
-        clock=clock, front_page_refresh_seconds=None,
-    ))
+    app = create_app(
+        WebDeps(
+            snapshot_source=lambda update: StateClient(
+                None,
+                transport="web",
+                on_update=update,
+                version="v1",
+                spawn=lambda: None,
+            ),
+            engine=get_engine(),
+            pin=PinHolder(),
+            auth_enabled=False,
+            allow_unauthenticated_remote=True,
+            clock=clock,
+            front_page_refresh_seconds=None,
+        )
+    )
 
     async def record_wire(scope, receive, send):
         async def record(message):
@@ -100,10 +122,18 @@ def test_mount_action_pushes_settled_state_without_a_periodic_web_refresh(
             ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": ""})
             assert ws.receive_json()["type"] == "hello"
             assert mount_page(1)["attached"] is False
-            terminal.run_action(RunAction(
-                17, ["mount", "--", "data", "alpha-one"], str(tmp_path),
-                "alpha-one", "terminal", "none", str(tmp_path), "alpha",
-            ))
+            terminal.run_action(
+                RunAction(
+                    17,
+                    ["mount", "--", "data", "alpha-one"],
+                    str(tmp_path),
+                    "alpha-one",
+                    "terminal",
+                    "none",
+                    str(tmp_path),
+                    "alpha",
+                )
+            )
             assert command_exited.wait(scaled(3)), "mount action did not run"
             assert mount_page(2)["attached"] is False
             # The mount becomes observable after the first gather, within the
