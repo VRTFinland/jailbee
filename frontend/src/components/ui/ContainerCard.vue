@@ -52,7 +52,7 @@ const props = defineProps<{row: ContainerRow; context?: boolean
 const emit = defineEmits<{select: [gesture: RowSelectionGesture]; navigate: []; open: [event: MouseEvent]}>()
 const {actionOpen, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit('select', gesture))
 function rowClick(event: MouseEvent) {
-    if (props.compact && !props.breadcrumb && (event.target as HTMLElement).closest('.list-row-link')) emit('navigate')
+    if (!props.breadcrumb && (event.target as HTMLElement).closest('.list-row-link')) emit('navigate')
     if (selectClick(event)) return
     const target = event.target as HTMLElement
     if (target.closest('[data-resource-action], [data-session-action]')) return

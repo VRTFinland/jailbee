@@ -252,13 +252,25 @@ def test_logo_repository_submenu_opens_container(
     button.focus()
     page.keyboard.press("ArrowRight")
     submenu = popup.get_by_role("group", name="main", exact=True) if width == 1280 else popup
-    expect(submenu.get_by_role("link", name="Open main", exact=True)).to_be_focused()
+    expect(submenu.get_by_role("link", name="main", exact=True)).to_be_focused()
+    header = submenu.locator(".ui-menu-card-header")
+    scroll = header.locator("xpath=..")
+    scroll.evaluate(
+        "el => { el.style.maxHeight = '400px'; el.style.overflowY = 'auto'; "
+        "const extra = document.createElement('div'); extra.style.height = '800px'; "
+        "el.append(extra) }"
+    )
+    scroll.evaluate("el => { el.scrollTop = 100 }")
+    top = header.evaluate("el => el.getBoundingClientRect().y")
+    scroll.evaluate("el => { el.scrollTop = 300 }")
+    assert scroll.evaluate("el => el.scrollTop") > 0
+    assert abs(header.evaluate("el => el.getBoundingClientRect().y") - top) < 2
     page.keyboard.press("Escape")
     expect(button).to_be_focused()
     button.click()
     if width == 390:
         expect(popup.get_by_role("button", name="Back", exact=True)).to_be_visible()
-    submenu.get_by_role("link", name="Open main", exact=True).click()
+    submenu.get_by_role("link", name="main", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
     expect(popup).not_to_be_visible()
 
@@ -422,7 +434,7 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     expect(popup.get_by_role("group", name="Quick actions")).to_have_count(0)
     expect(popup.locator(".menu-row")).to_have_count(0)
     current.get_by_role("button", name="main", exact=True).click()
-    expect(popup.get_by_role("link", name="Open main", exact=True)).to_be_visible()
+    expect(popup.get_by_role("link", name="main", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(popup).to_be_visible()
     assert_own_context(popup, absent=("Repository", "Global", "Session"))
@@ -432,7 +444,7 @@ def test_container_popup_lists_sibling_containers_and_navigates(
     expect(popup.get_by_role("button", name="Merge main into two", exact=True)).to_be_visible()
     expect(popup.get_by_role("button", name="Merge two into main", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
-    popup.get_by_role("link", name="Open two", exact=True).click()
+    popup.get_by_role("link", name="two", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-two")
     expect(popup).not_to_be_visible()
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(

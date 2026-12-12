@@ -404,7 +404,7 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   In both logo and repository popovers, a repository row opens a submenu
   with Open repository view, its compact container cards in activity order and
   New container…; Back returns to the list. The whole popup scrolls, with no inner
-  repository-list scroll. Container popovers start with Open container view and the highlighted current compact card. Each card opens its own container submenu with a bold Open row first; PR and other inner links remain independent. Breadcrumb cards use a chevron and do not tint orchestrator cards.
+  repository-list scroll. Container popovers start with Open container view and the highlighted current compact card. Each card opens its own container submenu with the normal-density card pinned above the actions; its body navigates to the container, while PR and other inner links remain independent. Breadcrumb cards use a chevron and do not tint orchestrator cards.
   Container popovers group the current orchestrator's children, including stopped
   children, under Child containers; a child's available parent appears first under
   Orchestrator. Other containers excludes these cards and the current container.

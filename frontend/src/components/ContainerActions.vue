@@ -6,7 +6,6 @@ import {containerName} from '../containerNames'
 import ActionMenu from "./ui/ActionMenu.vue"
 import {actionMenuEntries, flatMenuItems, type MenuSubmenu} from "./ui/menuTree"
 import MenuEntries from './ui/MenuEntries.vue'
-import MenuRow from './ui/MenuRow.vue'
 import {containerActions, presentContextActions, useContextActions} from '../composables/contextActions'
 import ContextActionViews from './ContextActionViews.vue'
 import ContainerCard from './ui/ContainerCard.vue'
@@ -56,7 +55,7 @@ function select(id: string, childName?: string) {
             <ContainerCard v-for="child in children(names)" :key="child.row.name" :row="child.row" :prefix="child.prefix" compact breadcrumb @open="event => enter(childEntry(child.row), event.currentTarget as HTMLElement)" @navigate="close" />
         </template>
         <template #container="{childName, close, enter}">
-            <MenuRow :to="{name: 'container', params: {name: childName}}" @click="close">Open {{ childName }}</MenuRow>
+            <div v-for="child in children([childName])" :key="child.row.name" class="ui-menu-card-header"><ContainerCard :row="child.row" :prefix="child.prefix" @navigate="close" /></div>
             <MenuEntries :entries="actionMenuEntries(presentContextActions(containerActions(dashboard.state.actionMenus[childName] ?? [], true)), dashboard.state.menuSections)" :scope="{}" @select="id => selectChild(childName, id, close)" @enter="enter" />
         </template>
     </ActionMenu>

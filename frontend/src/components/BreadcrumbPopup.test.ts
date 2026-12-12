@@ -255,7 +255,7 @@ describe('breadcrumb sibling switcher', () => {
         expect(getByRole(dialog, 'group', {name: repo.prefix})).toBeTruthy()
         expect(dialog.querySelector(`[role="group"][aria-label="${sibling.short_name}"]`)).toBeNull()
         await user.click(trigger)
-        expect(getByRole(dialog, 'link', {name: `Open ${sibling.short_name}`})).toBeTruthy()
+        expect(getByRole(dialog, 'link', {name: sibling.cells[0]})).toBeTruthy()
     })
     it('opens a repository submenu with its container cards and returns to the list', async () => {
         const {dialog, user} = await popup('global')
@@ -390,7 +390,7 @@ describe('breadcrumb sibling switcher', () => {
         trigger.focus()
         await user.keyboard('{ArrowRight}')
         const flyout = getByRole(dialog, 'group', {name: sibling.short_name})
-        expect(document.activeElement).toBe(getByRole(flyout, 'link', {name: `Open ${sibling.short_name}`}))
+        expect(document.activeElement).toBe(getByRole(flyout, 'link', {name: sibling.cells[0]}))
         expect(trigger.getAttribute('aria-expanded')).toBe('true')
         await user.keyboard('{Escape}')
         expect(document.activeElement).toBe(trigger)
@@ -400,7 +400,7 @@ describe('breadcrumb sibling switcher', () => {
         const sibling = repo.containers[1]!
         const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
         await user.click(getByRole(card, 'button', {name: sibling.cells[0]}))
-        expect(getByRole(dialog, 'link', {name: `Open ${sibling.short_name}`})).toBeTruthy()
+        expect(getByRole(dialog, 'link', {name: sibling.cells[0]})).toBeTruthy()
         await user.click(getByRole(dialog, 'button', {name: 'Sibling action'}))
         expect(run).toHaveBeenCalledWith('sibling-action')
     })

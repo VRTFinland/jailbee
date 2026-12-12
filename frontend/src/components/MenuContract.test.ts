@@ -113,6 +113,8 @@ describe.each(cases)('$kind menu contract', test => {
         expect(document.activeElement).toBe(menu.child())
         if (test.kind === 'container actions') {
             await menu.user.click(menu.child()!)
+            expect(getByRole(menu.surface(), 'link', {name: 'child'})).toBeTruthy()
+            expect(queryByRole(menu.surface(), 'link', {name: 'Open child'})).toBeNull()
             expect(getByRole(menu.surface(), 'menuitem', {name: 'Child action'})).toBeTruthy()
             await menu.user.keyboard('{Escape}')
             expect(menu.child()).not.toBeNull()

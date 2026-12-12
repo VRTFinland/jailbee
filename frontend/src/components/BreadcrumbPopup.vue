@@ -129,7 +129,9 @@ function select(id: string) {
                     </template>
                 </template>
                 <template v-else-if="entry?.containerName">
-                    <MenuRow :to="{name: 'container', params: {name: entry.containerName}}" icon="deployed-code" @click="close"><strong>Open {{ entry.label }}</strong></MenuRow>
+                    <template v-for="cardRepo in repos.filter(repo => repo.containers.some(container => container.name === entry.containerName))" :key="cardRepo.prefix">
+                        <div v-for="card in cardRepo.containers.filter(container => container.name === entry.containerName)" :key="card.name" class="ui-menu-card-header"><ContainerCard :row="card" :prefix="cardRepo.prefix" @navigate="close" /></div>
+                    </template>
                     <MenuRowList :rows="menuRows(actionMenuEntries(presentContextActions(containerActions(dashboard?.state.actionMenus[entry.containerName] ?? [], true)), dashboard?.state.menuSections ?? []))" :expanded="path[depth]?.label" @select="id => selectContainer(entry, id)" @open="(child, origin) => enter({...child, containerName: undefined}, child.label, origin)" />
                 </template>
                 <MenuRowList v-else-if="entry" :rows="menuRows(entry.items)" :expanded="path[depth]?.label" @select="select" @open="(entry, origin) => enter(entry, entry.label, origin)" />
