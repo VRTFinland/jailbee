@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING
@@ -12,6 +13,19 @@ from tests.load_env import scaled
 
 if TYPE_CHECKING:
     from playwright.sync_api import Locator, Page
+
+
+def outbox_plan(
+    proposal: str, revision: str = "r1", *, notes: list[str] | None = None
+) -> str:
+    """A complete dry-run response for browser publication tests."""
+    return json.dumps({
+        "schema": 1, "proposal": proposal, "kind": "pr", "revision": revision,
+        "login": "octo", "foreign": False, "draftable": True, "total": 1,
+        "total_draft": 1, "warnings": [], "refusals": [], "notes": notes or [],
+        "actions": [{"index": 0, "kind": "review", "target": "example/repo#42",
+                     "will": "publish", "will_draft": "draft"}],
+    })
 
 
 DERIVED_DEVICE = "Chrome on"

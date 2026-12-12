@@ -9,7 +9,7 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.state_service.protocol import ActionViewReply
 from tests.load_env import scaled
 from tests.web_fakes import FakeSnapshotSource, snapshot, wait_until
-from tests_e2e.flows import log_in_with_pin
+from tests_e2e.flows import log_in_with_pin, outbox_plan
 from tests_e2e.server import E2EServer
 
 
@@ -215,8 +215,6 @@ def test_outbox_keyboard_triage_and_counted_publication(
 
 
 def test_quiet_check_cancel_and_publish(make_server: Callable[..., E2EServer], page: Page) -> None:
-    from tests.test_dashboard_outbox_flow import _plan
-
     started = threading.Event()
     release = threading.Event()
 
@@ -224,8 +222,10 @@ def test_quiet_check_cancel_and_publish(make_server: Callable[..., E2EServer], p
         original = source.action_view
 
         def gated(
-            view, name=None, excluded_prefixes=None, timeout=5.0, argv=None, environment=None
-        ):
+            view: str, name: str | None = None, excluded_prefixes: list[str] | None = None,
+            timeout: float = 5.0, argv: list[str] | None = None,
+            environment: dict[str, str] | None = None,
+        ) -> ActionViewReply:
             if argv and "--dry-run" in argv:
                 started.set()
                 assert release.wait(scaled(12))
@@ -234,7 +234,7 @@ def test_quiet_check_cancel_and_publish(make_server: Callable[..., E2EServer], p
                     [
                         {
                             "ok": True,
-                            "stdout": _plan(
+                            "stdout": outbox_plan(
                                 proposal="pr/first.json",
                                 revision="rev-first",
                                 notes=["Plan detail"],
@@ -353,8 +353,10 @@ def test_phone_child_preview_names_publication_scope(
         original = source.action_view
 
         def query(
-            view, name=None, excluded_prefixes=None, timeout=5.0, argv=None, environment=None
-        ):
+            view: str, name: str | None = None, excluded_prefixes: list[str] | None = None,
+            timeout: float = 5.0, argv: list[str] | None = None,
+            environment: dict[str, str] | None = None,
+        ) -> ActionViewReply:
             if argv and "--dry-run" in argv:
                 source.view_queries.append((view, name, excluded_prefixes, argv))
                 return ActionViewReply(
@@ -362,13 +364,13 @@ def test_phone_child_preview_names_publication_scope(
                     [
                         {
                             "ok": True,
-                            "stdout": _plan(proposal="pr/second.json", revision="rev-second"),
+                            "stdout": outbox_plan(proposal="pr/second.json", revision="rev-second"),
                         }
                     ],
                 )
             return original(view, name, excluded_prefixes, timeout, argv, environment)
 
-        source.action_view = query
+        source.__dict__["action_view"] = query
 
     server = open_outbox(make_server, page, delay=plan)
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))

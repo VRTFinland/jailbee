@@ -15,7 +15,7 @@ from jailbee.outbox.sent import SentRow
 from jailbee.state_service.protocol import ActionEntry, ActionViewReply
 from tests.load_env import scaled
 from tests.web_fakes import snapshot, wait_until
-from tests_e2e.flows import log_in_with_pin
+from tests_e2e.flows import log_in_with_pin, outbox_plan
 from tests_e2e.server import E2EServer
 
 
@@ -76,32 +76,17 @@ def test_outbox_publish_confirms_in_footer_and_renders_sent(
     original = source.action_view
     release = threading.Event()
 
-    def plan_view(view, name=None, excluded_prefixes=None, timeout=5.0, argv=None):
+    def plan_view(
+        view: str, name: str | None = None, excluded_prefixes: list[str] | None = None,
+        timeout: float = 5.0, argv: list[str] | None = None,
+        environment: dict[str, str] | None = None,
+    ) -> ActionViewReply:
         if argv and "--dry-run" in argv:
             assert release.wait(scaled(12))
-            from tests.test_dashboard_outbox_flow import _plan
-
             return ActionViewReply(
-                "plan",
-                [
-                    {
-                        "ok": True,
-                        "stdout": _plan(
-                            proposal="pr/review.json",
-                            actions=[
-                                {
-                                    "index": 0,
-                                    "kind": "review",
-                                    "target": "example/repo#42",
-                                    "will": "publish",
-                                    "will_draft": "draft",
-                                }
-                            ],
-                        ),
-                    }
-                ],
+                "plan", [{"ok": True, "stdout": outbox_plan("pr/review.json")}]
             )
-        return original(view, name, excluded_prefixes, timeout, argv)
+        return original(view, name, excluded_prefixes, timeout, argv, environment)
 
     source.__dict__["action_view"] = plan_view
     page.get_by_role("button", name="Actions for one", exact=True).click()
