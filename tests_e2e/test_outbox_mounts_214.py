@@ -1,6 +1,5 @@
 """Outbox and Mounts dialogs through the real authenticated browser channel."""
 
-import json
 import threading
 from collections.abc import Callable
 from dataclasses import asdict
@@ -77,15 +76,16 @@ def test_outbox_publish_confirms_in_footer_and_renders_sent(
     release = threading.Event()
 
     def plan_view(
-        view: str, name: str | None = None, excluded_prefixes: list[str] | None = None,
-        timeout: float = 5.0, argv: list[str] | None = None,
+        view: str,
+        name: str | None = None,
+        excluded_prefixes: list[str] | None = None,
+        timeout: float = 5.0,
+        argv: list[str] | None = None,
         environment: dict[str, str] | None = None,
     ) -> ActionViewReply:
         if argv and "--dry-run" in argv:
             assert release.wait(scaled(12))
-            return ActionViewReply(
-                "plan", [{"ok": True, "stdout": outbox_plan("pr/review.json")}]
-            )
+            return ActionViewReply("plan", [{"ok": True, "stdout": outbox_plan("pr/review.json")}])
         return original(view, name, excluded_prefixes, timeout, argv, environment)
 
     source.__dict__["action_view"] = plan_view

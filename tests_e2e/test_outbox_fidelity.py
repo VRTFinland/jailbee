@@ -222,8 +222,11 @@ def test_quiet_check_cancel_and_publish(make_server: Callable[..., E2EServer], p
         original = source.action_view
 
         def gated(
-            view: str, name: str | None = None, excluded_prefixes: list[str] | None = None,
-            timeout: float = 5.0, argv: list[str] | None = None,
+            view: str,
+            name: str | None = None,
+            excluded_prefixes: list[str] | None = None,
+            timeout: float = 5.0,
+            argv: list[str] | None = None,
             environment: dict[str, str] | None = None,
         ) -> ActionViewReply:
             if argv and "--dry-run" in argv:
@@ -353,8 +356,11 @@ def test_phone_child_preview_names_publication_scope(
         original = source.action_view
 
         def query(
-            view: str, name: str | None = None, excluded_prefixes: list[str] | None = None,
-            timeout: float = 5.0, argv: list[str] | None = None,
+            view: str,
+            name: str | None = None,
+            excluded_prefixes: list[str] | None = None,
+            timeout: float = 5.0,
+            argv: list[str] | None = None,
             environment: dict[str, str] | None = None,
         ) -> ActionViewReply:
             if argv and "--dry-run" in argv:
