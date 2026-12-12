@@ -261,7 +261,7 @@ def test_quiet_check_cancel_and_publish(make_server: Callable[..., E2EServer], p
         release.set()
         expect(dialog.get_by_text("Publish 1 proposal to GitHub?", exact=False)).to_be_visible()
         dialog.get_by_text("Publication plan").click()
-        expect(dialog.get_by_text("Plan detail")).to_be_visible()
+        expect(dialog.get_by_text("Plan detail", exact=True)).to_be_visible()
         dialog.get_by_role("button", name="Cancel", exact=True).click()
         expect(dialog.get_by_role("checkbox", name="Mark First review")).to_be_checked()
         assert not server.snapshots.only.runs
