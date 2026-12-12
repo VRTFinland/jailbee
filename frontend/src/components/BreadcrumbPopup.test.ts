@@ -80,6 +80,13 @@ describe('breadcrumb sibling switcher', () => {
         expect(dashboard.state.actionNotice).toBe('Not allowed')
         expect(router.currentRoute.value.path).toBe('/')
     })
+    it('opens a container submenu from the non-interactive card body', async () => {
+        const {dialog, user, dashboard} = await popup('container')
+        dashboard.state.actionMenus[row.name] = own
+        const card = getByRole(dialog, 'button', {name: row.cells[0]}).closest('li')!
+        await user.click(card)
+        expect(getByRole(dialog, 'button', {name: 'Own action'})).toBeTruthy()
+    })
     it('opens a repository beside the logo popup and restores its row with Escape', async () => {
         vi.stubGlobal('matchMedia', (media: string) => ({media, matches: media.includes('pointer: fine') && media.includes('min-width'), addEventListener() {}, removeEventListener() {}}))
         const {dialog, user} = await popup('global')
