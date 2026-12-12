@@ -411,7 +411,11 @@ def test_gallery_snapshot(
 
             def verify_hover(target: Locator = target) -> None:
                 expect(page.get_by_role("tooltip")).to_have_text("Edit mounts")
-                assert float(target.evaluate("el => getComputedStyle(el, '::before').opacity")) > 0
+                assert target.evaluate("el => el.matches(':hover')")
+                opacity = float(target.evaluate("el => getComputedStyle(el, '::before').opacity"))
+                # The e-ink theme intentionally disables the state layer; the
+                # visible action tooltip remains its hover indication.
+                assert opacity == 0 if theme == "E-ink" else opacity > 0
 
             prepare, verify = target.hover, verify_hover
         if title == "Scrollbars":
