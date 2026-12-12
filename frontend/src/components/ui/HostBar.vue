@@ -8,7 +8,7 @@ import type {IconName} from './material-symbols/paths'
 const props = withDefaults(defineProps<{host: HostStatus; containers?: ContainerRow[]}>(), {containers: () => []})
 const topCpu = computed(() => props.containers.filter(row => row.state === 'Running' && row.card?.cpu.percent != null).slice().sort((a, b) => (b.card?.cpu.percent ?? -1) - (a.card?.cpu.percent ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
 const topMemory = computed(() => props.containers.filter(row => row.state === 'Running' && row.card?.memory.used_bytes != null).slice().sort((a, b) => (b.card?.memory.used_bytes ?? -1) - (a.card?.memory.used_bytes ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
-const hasRankedPopover = computed(() => openSegment.value?.kind === 'load' || openSegment.value?.kind === 'mem' || openSegment.value?.kind === 'swap')
+const hasRankedPopover = ref(false)
 const rankedRows = computed(() => openSegment.value?.kind === 'load' ? topCpu.value : topMemory.value)
 const rankedMetric = computed(() => openSegment.value?.kind === 'load' ? 'cpu' : 'memory')
 const rankedScale = computed(() => Math.max(rankedMetric.value === 'cpu' ? 100 : 1, ...rankedRows.value.map(row => rankedMetric.value === 'cpu' ? row.card?.cpu.percent ?? 0 : row.card?.memory.used_bytes ?? 0)))
@@ -45,7 +45,7 @@ function tip(seg: HostSegment): string {
 }
 
 const popoverId = useId()
-const isRanked = (seg: HostSegment) => seg.kind === 'load' || seg.kind === 'mem' || seg.kind === 'swap'
+const isRanked = (seg: HostSegment) => seg.kind === 'load' || seg.kind === 'mem'
 const bar = ref<HTMLElement | null>(null)
 const wrap = ref<HTMLElement | null>(null)
 const tooltip = ref<HTMLElement | null>(null)
@@ -64,8 +64,6 @@ const EMULATED_MOUSE_MS = 1000
 let pressing = false
 let lastPointer = ''
 let lastTouch = 0
-let closeTimer: ReturnType<typeof setTimeout> | undefined
-function cancelClose() { clearTimeout(closeTimer); closeTimer = undefined }
 
 function segmentElement(k: string): HTMLElement | null {
     return bar.value?.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`) ?? null
@@ -77,12 +75,12 @@ async function place() {
     const room = bar.value?.clientWidth ?? 0
     left.value = Math.max(0, Math.min(segmentElement(openKey.value)?.offsetLeft ?? 0, room - width))
 }
-function show(seg: HostSegment) {
-    cancelClose()
+function show(seg: HostSegment, ranked = false) {
+    hasRankedPopover.value = ranked
     openKey.value = key(seg)
     void place()
 }
-function hide() { cancelClose(); openKey.value = null }
+function hide() { hasRankedPopover.value = false; openKey.value = null }
 // The metric it named is gone: close; otherwise follow the segment to its new place.
 watch(() => props.host.segments.map(key).join('|'), () => {
     if (openKey.value && !openSegment.value) hide()
@@ -94,38 +92,39 @@ function onPointerdown(event: PointerEvent) {
     if (lastPointer !== 'mouse') lastTouch = Date.now()
 }
 function onMouseenter(seg: HostSegment) {
-    if (Date.now() - lastTouch < EMULATED_MOUSE_MS) return
+    if (Date.now() - lastTouch < EMULATED_MOUSE_MS || hasRankedPopover.value) return
     show(seg)
 }
 function onFocus(seg: HostSegment) {
     focusKey.value = key(seg)
     const pressed = pressing
     pressing = false
-    if (!pressed) show(seg)
+    if (!pressed && !hasRankedPopover.value) show(seg)
 }
-// A tap toggles; a mouse click keeps what its hover opened.
 function onClick(seg: HostSegment) {
     pressing = false
-    if (openKey.value === key(seg) && lastPointer !== 'mouse') hide()
-    else show(seg)
+    if (isRanked(seg)) {
+        if (hasRankedPopover.value && openKey.value === key(seg)) hide()
+        else show(seg, true)
+    } else if (lastPointer !== 'mouse') {
+        if (openKey.value === key(seg)) hide()
+        else show(seg)
+    }
 }
 function onBlur(seg: HostSegment, event: FocusEvent) {
     if (hasRankedPopover.value && wrap.value?.contains(event.relatedTarget as Node | null)) return
     if (openKey.value === key(seg)) hide()
 }
 function onMouseleave(seg: HostSegment) {
-    if (openKey.value === key(seg) && document.activeElement !== segmentElement(key(seg))) {
-        if (seg.kind === 'load' || seg.kind === 'mem' || seg.kind === 'swap') closeTimer = setTimeout(hide, 150)
-        else hide()
-    }
+    if (!hasRankedPopover.value && openKey.value === key(seg) && document.activeElement !== segmentElement(key(seg))) hide()
 }
 // One tab stop for the row; arrows, Home and End move between segments.
 function onKeydown(event: KeyboardEvent, index: number) {
     const current = props.host.segments[index]
     if (current && isRanked(current) && (event.key === 'Enter' || event.key === ' ')) {
         event.preventDefault()
-        if (openKey.value === key(current)) hide()
-        else show(current)
+        if (hasRankedPopover.value && openKey.value === key(current)) hide()
+        else show(current, true)
         return
     }
     const last = props.host.segments.length - 1
@@ -150,16 +149,12 @@ function onEscape(event: KeyboardEvent) {
 function onDocumentPointerdown(event: PointerEvent) {
     if (openKey.value !== null && !wrap.value?.contains(event.target as Node)) hide()
 }
-function onPopoverMouseleave() {
-    if (!wrap.value?.contains(document.activeElement)) hide()
-}
 function onResize() { void place() }
 onMounted(() => {
     document.addEventListener('pointerdown', onDocumentPointerdown)
     window.addEventListener('resize', onResize)
 })
 onBeforeUnmount(() => {
-    cancelClose()
     document.removeEventListener('pointerdown', onDocumentPointerdown)
     window.removeEventListener('resize', onResize)
 })
@@ -182,7 +177,7 @@ onBeforeUnmount(() => {
             </div>
             </li>
         </ul>
-        <div v-if="hasRankedPopover" :id="popoverId" ref="tooltip" class="host-popover" role="region" :aria-label="tip(openSegment!)" :style="{left: `${left}px`}" @mouseenter="cancelClose" @mouseleave="onPopoverMouseleave" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
+        <div v-if="hasRankedPopover" :id="popoverId" ref="tooltip" class="host-popover" role="region" :aria-label="tip(openSegment!)" :style="{left: `${left}px`}" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
             <div class="host-summary">{{ tip(openSegment!) }}</div>
             <ContainerCard v-for="row in rankedRows" :key="row.name" :row="row" density="row" :metric="rankedMetric" :metric-scale="rankedScale" @navigate="hide" />
         </div>
@@ -197,6 +192,8 @@ onBeforeUnmount(() => {
 .host-item { display: flex; flex: 1 1 calc(var(--md-space-4) + var(--host-figure-start)); min-width: 0; }
 .host-item-load { flex-grow: 0.7; }
 .host-segment { position: relative; display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; padding: 0 var(--md-space-4) 0 var(--host-figure-start); overflow: hidden; white-space: nowrap; border-radius: var(--host-chip-radius); background: var(--md-surface-container-highest); color: var(--md-on-surface); font: 500 var(--host-figure-size) / 1 var(--md-font-mono); cursor: default; }
+.host-segment:hover { filter: brightness(0.9); }
+.host-segment[role="button"] { cursor: pointer; }
 .host-segment:focus-visible { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: calc(-1 * var(--md-focus-ring-width)); }
 .host-fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--md-indicator-load-ok) var(--md-load-ok-mix), transparent); }
 .host-segment[data-level="warn"] .host-fill { background: color-mix(in srgb, var(--md-indicator-load-mid) var(--md-load-warn-mix), transparent); }

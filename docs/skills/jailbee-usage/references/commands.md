@@ -694,7 +694,9 @@ Repository visibility applies, and the audit log records the message and device 
 `remote.ssh.agent_chat` separately gates the host command over SSH and is on by default because SSH commands default to full. The answer panel and composer share a viewport-wide footer aligned to the transcript column; programmatic text focus runs only for a fine primary pointer. Quick settings toggles dark and light in one tap (hidden under e-ink, which is chosen in Settings) and steps interface scale. Scale is a browser preference, independent of theme and not a YAML configuration field. The conversation context bar reflects the open session and updates live; details can maximize into a route that browser Back restores. A leading
 `/` or `!` enters Claude command or shell mode; controls except newline/tab are
 stripped before paste and auditing; text blank after stripping is refused.
-The activity indicator counts running Claude subagents; open it for their live
+A static ring around the activity indicator marks running Claude subagents; its
+tooltip and accessible name give their count, while only the main agent's core pulses.
+Open it for their live
 transcript links and faded rows for subagents finished this turn. A foreground
 subagent is no longer shown after a later human message or turn end. These
 foreground and background retirement rules apply to unfinished rows only. Two
@@ -776,7 +778,11 @@ injected context are not typed prompts. After a slash command, the search for
 a prompt is bounded to 32 candidate user records. A leading agent
 wrapper and typed text in one record are displayed separately as metadata and a
 prompt; unknown XML-like tags remain typed text.
-Transcript user messages and agent-turn starts show muted local `HH:MM` times;
+Transcript user messages and agent-turn starts show muted local `HH:MM` times
+aligned at the conversation's right edge; the model stays on the left. Conversation
+code and preformatted tool output offer **Copy code**, copying raw text and briefly
+showing **Copied**; Mermaid diagrams are excluded. The button appears on hover or
+focus with a fine pointer and stays visible on touch;
 tool-call times appear on the header on hover, and local-date dividers mark the
 first stamped entry and day changes. Visible
 times expose the full local date and time in a tooltip. Entries without timestamps
@@ -963,10 +969,12 @@ Each child shows its state/runner, and absent-parent children remain labelled.
 excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
 following those links. Their Children section uses compact cards with live state
-and each child's own action menu. Host load opens a popover with the summary and
-top five running containers by CPU; memory and swap show the top five by memory.
-Rows open the container, and popovers support hover, keyboard and touch. Pool and
-root filesystem retain text tooltips because per-container disk usage is unavailable.
+and each child's own action menu. Activate host load or memory by click, tap,
+Enter or Space to open a summary and top five running containers by CPU or memory.
+Rows open the container; hover or focus shows only a text tip. Pointer departure
+keeps the popover open; a second activation, outside click, Escape or focus leaving
+closes it. Swap is not clickable and shows a used/size tooltip; pool and root also
+retain text tips rather than container rankings.
 Three-dot menus share theme, scale and Settings controls, compact quota and then
 every notification, grouped Needs you, Running,
 Recent and Archive. Container
