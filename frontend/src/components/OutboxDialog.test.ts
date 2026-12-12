@@ -50,12 +50,18 @@ it('shows staged and sent relative times with exact tooltips in rows and preview
     expect(times().map(time => time.textContent)).toEqual(['1 hr ago', '1 hr ago'])
     expect(times().every(time => time.title === new Date(row.created_at).toLocaleString())).toBe(true)
     expect(document.body.querySelectorAll('[role="treeitem"]')[1]!.querySelector('time')).toBeNull()
-    const sent = {...row, role: 'sent', sent: {timestamp: '2026-12-10T12:00:00Z', publisher: 'user', kind: 'pr/review', target: 'o/r#42', summary: 'Sent', withdrawn: null, uncertain: false}}
+    const sent = {...row, role: 'sent', sent: {timestamp: '2026-12-03T13:00:00Z', publisher: 'user', kind: 'pr/review', target: 'o/r#42', summary: 'Sent', withdrawn: null, uncertain: false}}
     await wrapper.setProps({open: false})
     await wrapper.setProps({sample: {...view, tab: 'sent', rows: [sent]}, open: true})
     await nextTick()
+    expect(times().map(time => time.textContent)).toEqual(['7 days ago', '7 days ago'])
+    expect(times().every(time => time.title === new Date(sent.sent.timestamp).toLocaleString())).toBe(true)
+    const child = {...row, key: ['box', 'pr/a.json', 0, 0] as OutboxKey, role: 'comment', depth: 2, created_at: null}
+    await wrapper.setProps({open: false})
+    await wrapper.setProps({sample: {...view, rows: [row, child], cursor: child.key}, open: true})
+    await nextTick()
     expect(times().map(time => time.textContent)).toEqual(['1 hr ago', '1 hr ago'])
-    expect(times().every(time => time.title === new Date(row.created_at).toLocaleString())).toBe(true)
+    expect(times()[1]!.title).toBe(new Date(row.created_at).toLocaleString())
 })
 
 it('resets the preview and highlights a published Sent row on a server tab change', async () => {

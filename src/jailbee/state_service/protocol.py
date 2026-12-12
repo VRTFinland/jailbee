@@ -129,7 +129,7 @@ from jailbee.update_check import UpdateNotice
 # 91 carries host-wide context level rules with each snapshot.
 # 92 carries repo checkpoint defaults and per-orchestrator overrides.
 # 93 adds per-repository agent state read completeness.
-PROTOCOL = 93
+PROTOCOL = 94
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -251,6 +251,7 @@ class ActionViewQuery:
     name: str | None = None
     excluded_prefixes: list[str] = field(default_factory=list)
     argv: list[str] = field(default_factory=list)
+    environment: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

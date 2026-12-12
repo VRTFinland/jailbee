@@ -69,12 +69,15 @@ class WebOutboxRunner:
         self.group()
         if list(argv[:2]) == ["outbox", "drop"]:
             self.actions.audit("action_run", " ".join(argv))
+        from jailbee.web.actions import host_environment
+
         reply = self.actions.ctx.hub.source.action_view(
             "outbox",
             self.name,
             sorted(self.actions.ctx.scope.excluded),
             timeout=VIEW_TIMEOUT_SECONDS - 5,
             argv=list(argv),
+            environment=host_environment(),
         )
         if reply.error:
             return CliResult(False, reply.error)

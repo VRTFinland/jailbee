@@ -2,7 +2,7 @@
 import {computed} from 'vue'
 import {useClock} from '../../composables/useClock'
 
-const props = defineProps<{at?: string | null; now?: number}>()
+const props = defineProps<{at?: string | null; now?: number; relativeDays?: boolean}>()
 const now = useClock(() => props.now)
 const date = computed(() => props.at ? new Date(props.at) : null)
 const valid = computed(() => date.value !== null && Number.isFinite(date.value.getTime()))
@@ -12,6 +12,7 @@ const relative = computed(() => {
     if (seconds < 60) return 'just now'
     if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`
     if (seconds <= 86400) return `${Math.floor(seconds / 3600)} hr ago`
+    if (props.relativeDays) return `${Math.floor(seconds / 86400)} days ago`
     return date.value!.toLocaleDateString()
 })
 </script>

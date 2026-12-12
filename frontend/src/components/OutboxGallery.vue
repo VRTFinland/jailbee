@@ -48,7 +48,7 @@ function show(state: keyof typeof samples) {
 <template>
     <div class="outbox-gallery">
         <Button v-for="(_, state) in samples" :key="state" variant="tonal" @click="show(state)">Open Outbox {{ state }}</Button>
-        <OutboxDialog v-model:open="open" name="sample" :sample="sample" :sample-preview="samplePreview" />
+        <OutboxDialog v-model:open="open" name="sample" :sample="sample" :sample-preview="samplePreview" :now="1796313600000" />
     </div>
 </template>
 

@@ -106,6 +106,7 @@ class SnapshotSource(Protocol):
         excluded_prefixes: list[str] | None = None,
         timeout: float = 5.0,
         argv: list[str] | None = None,
+        environment: dict[str, str] | None = None,
     ) -> ActionViewReply: ...
 
     def close(self) -> None: ...

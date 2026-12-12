@@ -106,6 +106,7 @@ def test_outbox_loading_and_refresh_remain_visible_for_slow_view(
             excluded_prefixes: list[str] | None = None,
             timeout: float = 5.0,
             argv: list[str] | None = None,
+            environment: dict[str, str] | None = None,
         ) -> ActionViewReply:
             calls.append(1)
             started.set()
@@ -158,6 +159,7 @@ def test_outbox_automatic_refresh_keeps_loaded_content_without_spinner(
         excluded_prefixes: list[str] | None = None,
         timeout: float = 5.0,
         argv: list[str] | None = None,
+        environment: dict[str, str] | None = None,
     ) -> ActionViewReply:
         started.set()
         assert release.wait(scaled(10)), "background read was not released"
@@ -221,7 +223,7 @@ def test_quiet_check_cancel_and_publish(make_server: Callable[..., E2EServer], p
     def delay(source: FakeSnapshotSource) -> None:
         original = source.action_view
 
-        def gated(view, name=None, excluded_prefixes=None, timeout=5.0, argv=None):
+        def gated(view, name=None, excluded_prefixes=None, timeout=5.0, argv=None, environment=None):
             if argv and "--dry-run" in argv:
                 started.set()
                 assert release.wait(scaled(12))
@@ -344,7 +346,18 @@ def test_phone_child_preview_names_publication_scope(
     page: Page,
 ) -> None:
     page.set_viewport_size({"width": 390, "height": 844})
-    server = open_outbox(make_server, page)
+    def plan(source: FakeSnapshotSource) -> None:
+        original = source.action_view
+
+        def query(view, name=None, excluded_prefixes=None, timeout=5.0, argv=None, environment=None):
+            if argv and "--dry-run" in argv:
+                source.view_queries.append((view, name, excluded_prefixes, argv))
+                return ActionViewReply("plan", [{"ok": True, "stdout": _plan(proposal="pr/second.json", revision="rev-second")}])
+            return original(view, name, excluded_prefixes, timeout, argv, environment)
+
+        source.action_view = query
+
+    server = open_outbox(make_server, page, delay=plan)
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
     tree = dialog.get_by_label("Outbox tree")
     dialog.get_by_role("checkbox", name="Mark First review", exact=True).check()
@@ -354,8 +367,9 @@ def test_phone_child_preview_names_publication_scope(
     tree.locator('[data-role="comment"] .outbox-row-main').click()
     expect(dialog.get_by_role("button", name="Publish this", exact=True)).to_have_count(0)
     dialog.get_by_role("button", name="Publish proposal…", exact=True).click()
-    wait_until(lambda: bool(server.snapshots.only.runs))
-    assert server.snapshots.only.runs[-1].argv == [
+    expect(dialog.get_by_text("Publish 1 proposal to GitHub?", exact=False)).to_be_visible()
+    assert not server.snapshots.only.runs
+    assert server.snapshots.only.view_queries[-1][3] == [
         "outbox",
         "apply",
         "alpha-one",

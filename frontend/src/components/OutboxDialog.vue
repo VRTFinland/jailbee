@@ -14,7 +14,7 @@ import Spinner from './ui/Spinner.vue'
 import Menu from './ui/Menu.vue'
 import NotificationTime from './ui/NotificationTime.vue'
 import type {MenuItem} from './ui/menuTree'
-const props = defineProps<{name: string; sample?: OutboxView; samplePreview?: boolean}>()
+const props = defineProps<{name: string; sample?: OutboxView; samplePreview?: boolean; now?: number}>()
 const open = defineModel<boolean>('open', {default: false})
 const dashboard = useDashboard()
 const view = ref<OutboxView | null>(null)
@@ -214,7 +214,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                         <li v-for="(row, index) in view.rows" :id="`${treeId}-row-${index}`" :key="row.key ? JSON.stringify(row.key) : `${row.role}-${index}`" class="outbox-row" :role="row.key ? 'treeitem' : 'none'" :aria-level="row.key ? row.depth + 1 : undefined" :aria-selected="row.key ? sameKey(row.key, activeKey) : undefined" :aria-expanded="row.has_children ? row.expanded : undefined" :data-role="row.role" :data-depth="row.depth" :data-current="sameKey(row.key, activeKey)" :data-published="highlighted.some(key => sameKey(key, row.key))">
                             <template v-if="row.sent">
                                 <button v-if="row.key" class="outbox-row-main outbox-sent ui-focus-ring" @click="show(row.key)">
-                                    <span class="outbox-line"><span v-if="row.sent.withdrawn" :title="row.sent.withdrawn" aria-label="Container destroyed or recreated">† </span><span v-if="row.sent.uncertain" aria-label="Uncertain">? </span><NotificationTime :at="row.sent.timestamp" /> · {{ row.sent.publisher }} · {{ row.sent.kind }} · <span class="outbox-target">{{ row.sent.target }}</span></span>
+                                    <span class="outbox-line"><span v-if="row.sent.withdrawn" :title="row.sent.withdrawn" aria-label="Container destroyed or recreated">† </span><span v-if="row.sent.uncertain" aria-label="Uncertain">? </span><NotificationTime :at="row.sent.timestamp" :now="now" relative-days /> · {{ row.sent.publisher }} · {{ row.sent.kind }} · <span class="outbox-target">{{ row.sent.target }}</span></span>
                                     <span class="outbox-line outbox-secondary">{{ row.sent.summary }}</span>
                                 </button>
                                 <a v-if="row.url" class="outbox-published ui-focus-ring" :href="row.url" target="_blank" rel="noopener noreferrer" >{{ row.link_label || 'Open published link ↗' }}</a>
@@ -225,7 +225,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                                 <label v-if="row.markable && row.key" class="outbox-check"><input class="ui-focus-ring" type="checkbox" :checked="row.marked" :aria-label="`Mark ${row.title}`" @change="intent('mark', row.key)"></label><span v-else></span>
                                 <button v-if="row.key" class="outbox-row-main ui-focus-ring" :aria-label="[row.kind, row.target, row.title].filter(Boolean).join(' · ')" @click="show(row.key)">
                                     <span class="outbox-line"><OutboxKindChip v-if="row.role === 'proposal' && ['pr', 'issue'].includes(row.kind)" :kind="row.kind" /> <span class="outbox-target">{{ row.target }}</span></span>
-                                    <span class="outbox-line outbox-secondary"><span class="outbox-phone-state">{{ row.state_label || row.state }} · </span>{{ row.title }}<template v-if="row.role === 'proposal'"> · {{ row.action_count }} {{ row.action_count === 1 ? 'action' : 'actions' }} <NotificationTime :at="row.created_at" /></template></span>
+                                    <span class="outbox-line outbox-secondary"><span class="outbox-phone-state">{{ row.state_label || row.state }} · </span>{{ row.title }}<template v-if="row.role === 'proposal'"> · {{ row.action_count }} {{ row.action_count === 1 ? 'action' : 'actions' }} <NotificationTime :at="row.created_at" :now="now" relative-days /></template></span>
                                 </button><span v-else class="outbox-line">{{ row.title }}</span>
                                 <span class="outbox-state">{{ row.state_label || row.state }}</span><Icon class="outbox-phone-chevron" name="forward" size="small" />
                             </template>
@@ -234,7 +234,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                 </section>
                 <section class="outbox-preview" aria-label="Outbox preview">
                     <Button v-if="canPublishPreview && !confirmation" class="outbox-desktop-publish" variant="tonal" :disabled="!!view.busy" @click="intent('publish-this', view.cursor)">{{ previewPublishLabel }}</Button>
-                    <NotificationTime :at="previewTime" />
+                    <NotificationTime :at="previewTime" :now="now" relative-days />
                     <template v-if="view.structured_preview && !view.raw">
                         <h3>{{ view.structured_preview.title }}</h3>
                         <p class="outbox-meta">{{ view.structured_preview.kind.toUpperCase() }} · <span class="outbox-target">{{ view.structured_preview.target }}</span> · {{ view.structured_preview.state }}</p>

@@ -115,8 +115,17 @@ def test_quiet_plan_is_revision_pinned_scoped_and_policy_checked(mocker):
     )
     check = Mock()
     command = outbox_plan_argv("alpha-one", "pr/a.json", "r1")
-    assert outbox_rows([group], "alpha-one", command, check)[0]["stdout"] == "{}"
+    assert outbox_rows(
+        [group], "alpha-one", command, check, environment={"PATH": "/host/bin"},
+        transport="web", excluded_prefixes=["private"],
+    )[0]["stdout"] == "{}"
     check.assert_called_once_with(command)
+    from jailbee.remote_ssh.session import REMOTE_EXCLUDED_REPOS_ENV, REMOTE_SESSION_ENV
+
+    assert run.call_args.kwargs["python_cli"] is True
+    assert run.call_args.kwargs["environment"] == {
+        "PATH": "/host/bin", REMOTE_SESSION_ENV: "1", REMOTE_EXCLUDED_REPOS_ENV: '["private"]'
+    }
     for invalid in (
         command[:-1],
         outbox_plan_argv("alpha-two", "pr/a.json", "r1"),
