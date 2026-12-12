@@ -210,7 +210,9 @@ def _session_nodes(
 ) -> tuple[MenuNode, ...]:
     session = (
         *session_items,
-        MenuNode("Recent sessions", "view:more-sessions", None, web_only=True, view="more-sessions"),
+        MenuNode(
+            "Recent sessions", "view:more-sessions", None, web_only=True, view="more-sessions"
+        ),
         MenuNode("Jump to…", "view:jump", "j", web_only=True, view="jump"),
         MenuNode("Jump to end", "view:jump-end", None, web_only=True, view="jump-end"),
         *(
