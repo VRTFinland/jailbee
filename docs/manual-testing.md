@@ -136,8 +136,7 @@ Checks that only a real daemon can settle, and that the mocked suite cannot:
 
 Use a throwaway `XDG_CONFIG_HOME`/`XDG_DATA_HOME` exactly as above.
 
-1. Set `accounts: [a, b]` and `profiles: {codex: {account: a}, cb: {account: b,
-   opus: sol-high, haiku: luna-high}}` in the rig's `global.yaml`, then run
+1. Set `accounts: [a, b]` and `routes: {sol-b: {model: chatgpt/gpt-6.2-sol, account: b}, luna-b: {model: chatgpt/gpt-6-luna, account: b}}`, with `profiles: {cb: {opus: sol-b, haiku: luna-b}}` in the rig's `global.yaml`, then run
    `jailbee litellm up`. Expect two ports in `jailbee litellm status`, and
    `incus storage volume list default` showing `jailbee-litellm-state`.
 2. `incus config show jailbee-litellm --expanded | grep -c raw.idmap` prints
@@ -165,13 +164,13 @@ container running in a repo whose `container_prefix` is `<prefix>`. Use Luna,
 never Astra.
 
 1. Write `$XDG_CONFIG_HOME/jailbee/repos/<prefix>.yaml` with
-   `litellm: {routes: {luna-high: {effort: low}}}` and run `jailbee apply`.
+   `litellm: {routes: {terra-low: {effort: medium}}}` and run `jailbee apply`.
    Expect `Reloaded the routes of LiteLLM instance(s) default without a restart.` In the
    container `claude-jb -p 'say hi' --model haiku` answers, and
    `jailbee litellm logs` shows requests for `jb-<prefix>.codex.cheap`.
-   `jailbee litellm ls` lists a `repo <prefix>` block with `luna-high  chatgpt/gpt-6-luna  low (fixed)`.
+   `jailbee litellm ls` lists a `repo <prefix>` block with `terra-low  chatgpt/gpt-6.1-terra  medium (fixed)`.
 2. Run `jailbee apply` again: no reload or restart message.
-3. Change the effort to `medium` and run `jailbee apply --no-restart`: it still
+3. Change the effort to `high` and run `jailbee apply --no-restart`: it still
    reloads (`Reloaded the routes of LiteLLM instance(s) default without a
    restart.`). Then make a genuinely cold change instead: edit a key of the
    `litellm.extra` fragment outside `model_list` (for example `litellm_settings`; an `extra` edit touching only `model_list` is hot). Run `jailbee apply --no-restart`: it warns

@@ -3621,8 +3621,8 @@ Routes accept `model` (required for new routes), `description` (optional model
 strengths and intended use in the generated map; non-blank, at most 2 KiB UTF-8;
 a higher layer replaces it, `null` removes it), `effort` (fixed),
 `min_effort` (floor; mutually exclusive with `effort`), `context_window`
-(required for unknown models, default `1050000` (included in a ChatGPT subscription) for `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.1-terra` and `gpt-6-luna`; a profile uses the smallest of its routes' windows),
-`max_context_window` (the most `claude-jb --context` may select; default `1050000` for those three models, otherwise `context_window`; never below it),
+(required for unknown models, default `1050000` (included in a ChatGPT subscription) for `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6-astra`, `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.1-terra` and `gpt-6-luna`; a profile uses the smallest of its routes' windows),
+`max_context_window` (the most `claude-jb --context` may select; default `1050000` for those models, otherwise `context_window`; never below it),
 `oauth` (true: use the account's xAI subscription login, only on `xai/` routes),
 `api_key` (name of a variable in `~/.config/jailbee/litellm/secrets.env`, never
 the key; not allowed on `chatgpt/` routes), `api_base` (endpoint URL; its host

@@ -743,7 +743,7 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
         version=(1, 8, 10),
         actions=frozenset({"apply"}),
         reason=(
-            "the built-in Codex profile routes to GPT-6.2 Astra and Sol — "
+            "the built-in Codex profile routes to GPT-6.3 Astra, GPT-6.2 Sol and GPT-6.1 Terra — "
             "nothing to re-apply unless you use `jailbee litellm`"
         ),
     ),

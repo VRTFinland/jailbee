@@ -1414,6 +1414,14 @@ Set at load time by `_build_config_from_dict`:
 - `jailbee config edit` — edit the repo config interactively
 - `jailbee config edit --global` — edit `~/.config/jailbee/global.yaml`
 
+The built-in LiteLLM `codex` profile maps Fable to `astra` (GPT-6.3 Astra,
+high), Opus to `sol-high` (GPT-6.2 Sol, high), Sonnet to `terra-medium`
+(GPT-6.1 Terra, medium), and Haiku to `terra-low` (GPT-6.1 Terra, low).
+Same-named route entries overlay these defaults field by field. When accounts
+are explicitly bound, bind both new Terra routes to the profile's account.
+Run `jailbee apply` to reconcile running proxies and repo container model maps;
+run `jailbee litellm up` if the proxy is down or apply requests it.
+
 Quota reporting uses the existing host-local `litellm` profiles and accounts;
 no separate quota configuration is required. Each ChatGPT account check sends
 one 1-token request. Native Claude readings are collected from statuslines.
