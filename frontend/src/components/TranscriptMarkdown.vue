@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {createApp, h, nextTick, onBeforeUnmount, ref, watch, type App} from "vue"
 import TranscriptImage from "./ui/TranscriptImage.vue"
+import {enhanceCodeBlocks} from "./codeCopy"
 import {parseQuestionSet} from "../questions"
 import {questionBlocks} from "../composables/questionBlocks"
 
@@ -17,6 +18,7 @@ watch(() => [props.html, props.container, props.text], async () => {
     clear()
     await nextTick()
     if (current !== generation || !root.value) return
+    mounted.push(...enhanceCodeBlocks(root.value))
     const questions = props.text ? parseQuestionSet(props.text) : null
     if (questions) questions.questions.forEach((_, index) => questionBlocks(root.value!, questions, index))
     for (const image of root.value.querySelectorAll<HTMLImageElement>("img[data-container-image]")) {
