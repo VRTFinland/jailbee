@@ -1272,9 +1272,9 @@ class ClaudeSource:
         self._metadata_cache: OrderedDict[
             Path, tuple[tuple[int, int, int, int], dict[str, object]]
         ] = OrderedDict()
-        self._time_cache: OrderedDict[
-            Path, tuple[tuple[int, int, int, int], datetime | None]
-        ] = OrderedDict()
+        self._time_cache: OrderedDict[Path, tuple[tuple[int, int, int, int], datetime | None]] = (
+            OrderedDict()
+        )
 
     def subagent_activity(self, path: Path) -> tuple[SubagentActivity, ...]:
         directory = _agent_transcript_directory(path)

@@ -414,7 +414,16 @@ def test_large_child_record_is_not_treated_as_missing(subagent_turn: Path, mocke
 
     mocker.patch.object(claude, "datetime", Clock)
     child = subagent_turn.with_suffix("") / "subagents" / "agent-ab00000000000001.jsonl"
-    child.write_text(json.dumps({"type": "assistant", "timestamp": "2026-11-02T12:00:00Z", "message": {"content": "x" * (1024 * 1024 + 1)}}) + "\n")
+    child.write_text(
+        json.dumps(
+            {
+                "type": "assistant",
+                "timestamp": "2026-11-02T12:00:00Z",
+                "message": {"content": "x" * (1024 * 1024 + 1)},
+            }
+        )
+        + "\n"
+    )
     rows = claude.ClaudeSource().subagent_activity(subagent_turn)
     assert any(row.agent_id == "ab00000000000001" for row in rows)
 
@@ -1128,8 +1137,44 @@ def test_resume_keeps_stale_child_active(subagent_turn: Path, mocker: Any) -> No
     mocker.patch.object(claude, "datetime", Clock)
     child = subagent_turn.with_suffix("") / "subagents" / "agent-ab00000000000001.jsonl"
     child.write_text(json.dumps({"type": "assistant", "timestamp": "2026-11-01T10:00:00Z"}) + "\n")
-    append(subagent_turn, json.dumps({"type": "assistant", "timestamp": "2026-11-03T00:00:00Z", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "send1", "name": "SendMessage", "input": {"to": "ab00000000000001", "message": "Continue"}}]}}) + "\n")
-    append(subagent_turn, json.dumps({"type": "user", "timestamp": "2026-11-03T00:00:01Z", "toolUseResult": {"success": True, "resumedAgentId": "ab00000000000001"}, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "send1", "content": "Message sent"}]}}) + "\n")
+    append(
+        subagent_turn,
+        json.dumps(
+            {
+                "type": "assistant",
+                "timestamp": "2026-11-03T00:00:00Z",
+                "message": {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": "send1",
+                            "name": "SendMessage",
+                            "input": {"to": "ab00000000000001", "message": "Continue"},
+                        }
+                    ],
+                },
+            }
+        )
+        + "\n",
+    )
+    append(
+        subagent_turn,
+        json.dumps(
+            {
+                "type": "user",
+                "timestamp": "2026-11-03T00:00:01Z",
+                "toolUseResult": {"success": True, "resumedAgentId": "ab00000000000001"},
+                "message": {
+                    "role": "user",
+                    "content": [
+                        {"type": "tool_result", "tool_use_id": "send1", "content": "Message sent"}
+                    ],
+                },
+            }
+        )
+        + "\n",
+    )
     rows = claude.ClaudeSource().subagent_activity(subagent_turn)
     assert any(row.agent_id == "ab00000000000001" for row in rows)
 
