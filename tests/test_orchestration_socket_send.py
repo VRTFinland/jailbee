@@ -1195,6 +1195,38 @@ def test_self_checkpoint_fresh_replays_runner_in_same_pane(
     assert len(watch.alerts()) == 1
 
 
+def test_self_compact_timeout_accepts_second_checkpoint_while_context_stays_high(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=True)
+    watch.checkpoint("Continue.")
+    watch.sample()
+    watch.events()
+    watch.mono += 45
+    watch.sample()
+    events = watch.events()
+    failed = [event for event in events if event["kind"] == "checkpoint-failed"]
+    assert len(failed) == 1
+    assert failed[0]["action"] == "compact"
+    assert "timed out" in str(failed[0]["detail"])
+    assert watch.turns == []
+
+    reply = socket_ops.handle_send(
+        rig.memory.contexts[watch.target_uuid],
+        rig.memory,
+        rig.store,
+        manifest={**_message("compact-2", kind="checkpoint"), "body": "Continue again."},
+        body=None,
+        wait=False,
+        is_connected=lambda: True,
+    )
+    assert reply["state"] == "done"
+    watch.events()
+    watch.state("idle")
+    watch.sample()
+    assert watch.turns == ["/compact"]
+
+
 def test_self_checkpoint_fresh_timeout_reports_reason_without_child_advice(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:

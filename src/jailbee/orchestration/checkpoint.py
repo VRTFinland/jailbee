@@ -587,7 +587,7 @@ def _advance_action(
 ) -> bool:
     pending = cycle.pending
     assert pending is not None
-    if cycle.action == "fresh":
+    if cycle.action == "fresh" or (pending.submitted is None and clock() >= pending.deadline):
         if clock() >= pending.deadline:
             cycle.pending = None
             detail = _IDLE_TIMEOUT
@@ -596,7 +596,7 @@ def _advance_action(
             reason = _IDLE_TIMEOUT
             if pending.waiting_reason or pending.waiting:
                 reason += f" ({pending.waiting_reason or pending.waiting})"
-            owner.notify(run, "checkpoint-failed", child.short, action="fresh", detail=detail)
+            owner.notify(run, "checkpoint-failed", child.short, action=cycle.action, detail=detail)
             if cycle.reopened or reading["level"] != "high":
                 # Bound: one reopened window per request, then the cycle stays disarmed.
                 # A drop since the request needs no new checkpoint: it re-arms as usual.
