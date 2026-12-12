@@ -2603,8 +2603,11 @@ ignoring other marks; it reads **Publish proposal…** when previewing an action
 or comment, whose Delete still removes only that row and its dependent scope.
 When each marked proposal contains a draftable review comment or reply, the
 Publish menu also offers **Publish as draft review**. GitHub keeps a draft
-review private until you submit it there. The footer checks the plan and asks
-for confirmation in place; Cancel leaves the marks intact.
+review private until you submit it there. The footer checks with GitHub without
+opening a job, reports batch progress or check failures, and shows the plan
+in place. A second Publish confirms it; Cancel leaves the marks intact. Rows
+and previews show relative staging or sending times when available, with the
+exact local time on hover.
 
 Publication runs in the shared action queue with revision pinning and
 foreign-target consent. Closing the dialog leaves confirmed publication and

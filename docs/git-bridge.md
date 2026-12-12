@@ -1500,9 +1500,15 @@ preview in the list's place, and Esc, Enter or `v` goes back to the list.
   own checks and questions (AI consent, branch name, …). The standalone manager
   hands over its terminal; the dashboard runs the same CLI through its shared
   action runner, with questions as modals and streamed output in its notification
-  queue. Both dashboards show the CLI's publication plans together in one approval,
-  even for a single proposal. Each apply is pinned to the approved revision; a
-  changed proposal is refused and shown separately in the results. Successful queue
+  queue. Both dashboards check with GitHub without opening a job or showing
+  raw plan output. They show the plans together in one confirmation, even for
+  a single proposal. In the web dashboard, the check, plan and confirmation
+  stay in the Outbox footer; confirm with Publish, or Cancel to leave the
+  selection untouched. The footer reports batch progress and check failures.
+  Pending proposals and sent items show their staging or sending time in the
+  web list and preview, with the exact local time on hover when available.
+  Each apply is pinned to the approved revision; a changed proposal is refused
+  and shown separately in the results. Successful queue
   entries retain the GitHub URLs; failures retain the reason. PR-number and branch
   text input use prompt-channel modals; no description editor is launched.
   Marked together with
