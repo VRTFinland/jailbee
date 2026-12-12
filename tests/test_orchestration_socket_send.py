@@ -944,12 +944,14 @@ def test_checkpoint_unused_reports_status_and_event(
     watch.sample(10_000 if cycle == "missing" else 180_000)
     watch.events()
     if cycle == "used":
-        assert watch.send_checkpoint("first", "first")['state'] == "done"
+        assert watch.send_checkpoint("first", "first")["state"] == "done"
         watch.events()
     if cycle == "late":
         watch.mono += 46
     reply = watch.send_checkpoint("unused", "checkpoint text")
-    reason = {"missing": "no checkpoint window is open", "used": "already used", "late": "late"}[cycle]
+    reason = {"missing": "no checkpoint window is open", "used": "already used", "late": "late"}[
+        cycle
+    ]
     assert reply["state"] == "refused"
     assert f"checkpoint not used: {reason}" in str(reply["detail"])
     events = watch.events()
@@ -959,7 +961,9 @@ def test_checkpoint_unused_reports_status_and_event(
     if cycle == "late":
         assert not any(e["kind"] == "checkpoint-not-used" for e in events)
     if not self_target:
-        assert any(row.item.get("body") == "checkpoint text" for row in rig.store.history("orch-uuid"))
+        assert any(
+            row.item.get("body") == "checkpoint text" for row in rig.store.history("orch-uuid")
+        )
 
 
 @pytest.mark.parametrize("self_target", [False, True])
@@ -971,14 +975,28 @@ def test_checkpoint_non_wait_refusal_replays_same_status(
     watch.events()
     ctx = rig.memory.contexts[watch.target_uuid]
     request = _message("unused-replay", kind="checkpoint")
-    first = socket_ops.handle_send(ctx, rig.memory, rig.store, manifest=request, body=None,
-                                   wait=False, is_connected=lambda: True)
+    first = socket_ops.handle_send(
+        ctx,
+        rig.memory,
+        rig.store,
+        manifest=request,
+        body=None,
+        wait=False,
+        is_connected=lambda: True,
+    )
     assert first["state"] == "refused"
     assert "checkpoint not used" in str(first["detail"])
     first_events = watch.events()
     assert any(e["kind"] == "checkpoint-not-used" for e in first_events)
-    second = socket_ops.handle_send(ctx, rig.memory, rig.store, manifest=request, body=None,
-                                    wait=False, is_connected=lambda: True)
+    second = socket_ops.handle_send(
+        ctx,
+        rig.memory,
+        rig.store,
+        manifest=request,
+        body=None,
+        wait=False,
+        is_connected=lambda: True,
+    )
     assert second == first
     assert not any(e["kind"] == "checkpoint-not-used" for e in watch.events())
 
@@ -991,8 +1009,10 @@ def test_checkpoint_journal_failure_does_not_consume_window(
     watch.sample()
     watch.events()
     original = rig.store.record_request
+
     def fail(*args: object, **kwargs: object) -> None:
         raise OSError("journal unavailable")
+
     monkeypatch.setattr(rig.store, "record_request", fail)
     with pytest.raises(OSError, match="journal unavailable"):
         watch.send_checkpoint("journal-retry", "continue")
@@ -1013,7 +1033,9 @@ def test_unused_child_checkpoint_publishes_parent_context(
     watch = CompactWatch(rig, monkeypatch)
     watch.sample(10_000)
     published: list[str] = []
-    monkeypatch.setattr(query, "publish_context", lambda memory, ctx: published.append(ctx.sender.key))
+    monkeypatch.setattr(
+        query, "publish_context", lambda memory, ctx: published.append(ctx.sender.key)
+    )
     assert watch.send_checkpoint("unrequested", "continue")["state"] == "refused"
     assert published == ["orch-uuid"]
 
@@ -1026,8 +1048,13 @@ def test_child_checkpoint_without_cached_parent_emits_event(
     ctx = rig.memory.contexts["kid-uuid"]
     del rig.memory.contexts["orch-uuid"]
     reply = socket_ops.handle_send(
-        ctx, rig.memory, rig.store, manifest=_message("no-parent", kind="checkpoint"),
-        body=None, wait=True, is_connected=lambda: True,
+        ctx,
+        rig.memory,
+        rig.store,
+        manifest=_message("no-parent", kind="checkpoint"),
+        body=None,
+        wait=True,
+        is_connected=lambda: True,
     )
     assert reply["state"] == "refused"
     assert "delivered" in str(reply["detail"])
@@ -1346,8 +1373,10 @@ def test_compact_reopened_window_closes_after_context_drop(
     reply = watch.send_checkpoint("after-drop", "continue")
     assert reply["state"] == "refused"
     assert "context dropped" in str(reply["detail"])
-    assert any(e["kind"] == "checkpoint-not-used" and e["detail"] == "context dropped"
-               for e in watch.events())
+    assert any(
+        e["kind"] == "checkpoint-not-used" and e["detail"] == "context dropped"
+        for e in watch.events()
+    )
     assert watch.turns == []
 
 
@@ -1540,8 +1569,7 @@ def test_checkpoint_deadline_crosses_during_locked_probe(
     assert watch.turns == []
     events = watch.events()
     assert any(
-        e.get("kind") == "checkpoint-failed" and "timed out" in str(e.get("detail"))
-        for e in events
+        e.get("kind") == "checkpoint-failed" and "timed out" in str(e.get("detail")) for e in events
     )
     assert any(e.get("kind") == "checkpoint-requested" for e in events)
     assert any("accepted until" in str(a["body"]) for a in watch.alerts())
@@ -1823,9 +1851,7 @@ def test_checkpoint_ineffective_compact_continues_once_but_does_not_loop(
     assert watch.send_checkpoint("unsolicited", "Do not repeat.")["state"] == "refused"
     watch.sample()
     assert len(watch.turns) == 2
-    assert [e["kind"] for e in watch.events() if e["kind"] != "message"] == [
-        "checkpoint-not-used"
-    ]
+    assert [e["kind"] for e in watch.events() if e["kind"] != "message"] == ["checkpoint-not-used"]
     watch.mono += 3
     watch.sample(140_000)
     watch.sample()

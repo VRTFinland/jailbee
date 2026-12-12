@@ -259,7 +259,10 @@ class ChildCheckpoints:
             if cycle.overdue:
                 cycle.overdue = False
                 owner.notify(
-                    run, "checkpoint-late", child.short, action=cycle.action,
+                    run,
+                    "checkpoint-late",
+                    child.short,
+                    action=cycle.action,
                     detail="checkpoint deadline expired",
                 )
                 return "late: checkpoint deadline expired"
@@ -268,7 +271,10 @@ class ChildCheckpoints:
             cycle.deadline = None
             owner.notify(run, "checkpoint-overdue", child.short, action=cycle.action)
             owner.notify(
-                run, "checkpoint-late", child.short, action=cycle.action,
+                run,
+                "checkpoint-late",
+                child.short,
+                action=cycle.action,
                 detail="checkpoint deadline expired",
             )
             return "late: checkpoint deadline expired"

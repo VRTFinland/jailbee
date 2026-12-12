@@ -118,8 +118,12 @@ def handle_manifest(
                 parent_ctx = memory.contexts.get(parent.key)
         if parent_ctx is not None:
             reason = checkpoint_update.received(
-                parent_ctx, ctx.sender, memory.child_contexts.identity(ctx.sender),
-                manifest.body, mono=memory.clock(), self_target=self_target,
+                parent_ctx,
+                ctx.sender,
+                memory.child_contexts.identity(ctx.sender),
+                manifest.body,
+                mono=memory.clock(),
+                self_target=self_target,
             )
             if reason is not None:
                 delivery = "" if self_target else f"; message {outcome.detail}"
@@ -130,8 +134,11 @@ def handle_manifest(
             reason = "no checkpoint window is open"
             if self_target:
                 checkpoint_update.unavailable(
-                    ctx.sender.key, memory.child_contexts.identity(ctx.sender),
-                    ctx.sender.short, reason, self_target=True,
+                    ctx.sender.key,
+                    memory.child_contexts.identity(ctx.sender),
+                    ctx.sender.short,
+                    reason,
+                    self_target=True,
                 )
             elif parent is not None:
                 checkpoint_update.unavailable(
@@ -146,11 +153,7 @@ def handle_manifest(
     if outcome is not None:
         broker_replies.watch_manifest(ctx, manifest, ref, outcome)
         _refresh_children_snapshot(ctx, manifest, outcome, memory)
-        if (
-            isinstance(manifest, MessageManifest)
-            and delivered
-            and ctx.role() == "child"
-        ):
+        if isinstance(manifest, MessageManifest) and delivered and ctx.role() == "child":
             parent = ctx.nodes.get(ctx.sender.config[labels.SPAWNED_BY])
             if parent is not None:
                 parent_ctx = memory.contexts.get(parent.key)
