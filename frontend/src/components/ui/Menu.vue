@@ -13,7 +13,7 @@ import type {MenuEntry, MenuSubmenu} from "./menuTree"
 
 export type {MenuItem, MenuEntry} from "./menuTree"
 const props = defineProps<{label: string; items: MenuEntry[]; submenuMode?: 'replace'; pointer?: {x: number; y: number}; viewportAnchor?: boolean; side?: 'top' | 'bottom'}>()
-defineEmits<{select: [value: string]}>()
+defineEmits<{select: [value: string, containerName?: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const anchor = ref<HTMLElement>()
 const reference = computed(() => {
@@ -48,11 +48,12 @@ function highlightOnly(event: PointerEvent) {
                     <DropdownMenuContent :aria-label="label" :aria-labelledby="undefined" class="ui-popup ui-submenus" :reference="reference" :side-offset="pointer ? 0 : 4" :side="side" :align="side === 'top' || pointer ? 'start' : 'end'" loop @keydown.capture="onKey" @pointermove.capture="highlightOnly" @pointerleave.capture="highlightOnly" @escape-key-down="onEscape">
                         <SubmenuLevels :label="label" :navigation="navigation" menu v-slot="{entry, title, replace, level}">
                             <DropdownMenuItem v-if="replace" as-child @select.prevent="back"><SubmenuBack :title="title" /></DropdownMenuItem>
-                            <slot v-if="entry?.childContainers" name="children" :names="entry.childContainers" :close="() => open = false" />
+                            <slot v-if="entry?.childContainers" name="children" :names="entry.childContainers" :close="() => open = false" :enter="(child: MenuSubmenu, origin: HTMLElement) => enter(child, child.label, origin)" />
+                            <slot v-else-if="entry?.containerName" name="container" :child-name="entry.containerName" :close="() => open = false" :enter="(child: MenuSubmenu, origin: HTMLElement) => enter(child, child.label, origin)" />
                             <template v-else>
                             <slot v-if="level === 0" name="leading" :close="() => open = false" />
                             <MenuEntries :entries="entry?.items ?? items" :scope="scope" :expanded="path[level]?.label"
-                                @select="$emit('select', $event)" @enter="(entry, origin) => enter(entry, entry.label, origin)" />
+                                @select="$emit('select', $event, [...path].reverse().find(item => item.value.containerName)?.value.containerName)" @enter="(entry, origin) => enter(entry, entry.label, origin)" />
                             </template>
                         </SubmenuLevels>
                     </DropdownMenuContent>

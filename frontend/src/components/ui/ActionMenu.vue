@@ -10,17 +10,18 @@ import type {ActionMenuEntry, ActionMenuItem, MenuSection} from "../../protocol"
 
 export type {ActionMenuItem}
 const props = defineProps<{label: string; items: ActionMenuEntry[]; sections?: MenuSection[]; running?: boolean; pointer?: {x: number; y: number}; viewportAnchor?: boolean}>()
-defineEmits<{select: [id: string]}>()
+defineEmits<{select: [id: string, containerName?: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const entries = computed(() => actionMenuEntries(props.items, props.sections))
 </script>
 
 <template>
     <span @click.stop @pointerdown.stop>
-        <Menu v-model:open="open" :label="label" :items="entries" :pointer="pointer" :viewport-anchor="viewportAnchor" @select="$emit('select', $event)">
+        <Menu v-model:open="open" :label="label" :items="entries" :pointer="pointer" :viewport-anchor="viewportAnchor" @select="(id, containerName) => $emit('select', id, containerName)">
             <template #trigger><slot name="trigger" :running="running"><MenuButton icon="menu" :label="running ? `${label}, working` : label" :running="running" title="Context menu (Ctrl+K / Cmd+K)" /></slot></template>
             <template #leading="slotProps"><slot name="leading" v-bind="slotProps" /></template>
             <template #children="slotProps"><slot name="children" v-bind="slotProps" /></template>
+            <template #container="slotProps"><slot name="container" v-bind="slotProps" /></template>
         </Menu>
     </span>
 </template>
