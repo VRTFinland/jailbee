@@ -26,7 +26,12 @@ def test_defaults_are_disabled_with_builtin_codex_profile():
     assert cfg.default_profile == "codex"
     assert cfg.effective_profiles()["codex"] == ResolvedProfile(
         name="codex",
-        tiers={"fable": "astra", "opus": "sol-high", "sonnet": "terra-medium", "haiku": "terra-low"},
+        tiers={
+            "fable": "astra",
+            "opus": "sol-high",
+            "sonnet": "terra-medium",
+            "haiku": "terra-low",
+        },
         effort=None,
         account="default",
         instructions=None,
@@ -57,11 +62,14 @@ def test_builtin_routes_carry_spec_models_and_efforts():
     assert (routes["luna-high"].model, routes["luna-high"].effort) == ("chatgpt/gpt-6-luna", "high")
 
 
-@pytest.mark.parametrize("tier,model,effort", [
-    ("fable", "chatgpt/gpt-6.3-astra", "high"),
-    ("sonnet", "chatgpt/gpt-6.1-terra", "medium"),
-    ("haiku", "chatgpt/gpt-6.1-terra", "low"),
-])
+@pytest.mark.parametrize(
+    "tier,model,effort",
+    [
+        ("fable", "chatgpt/gpt-6.3-astra", "high"),
+        ("sonnet", "chatgpt/gpt-6.1-terra", "medium"),
+        ("haiku", "chatgpt/gpt-6.1-terra", "low"),
+    ],
+)
 def test_codex_tiers_resolve_to_model_and_effort(tier, model, effort):
     cfg = LiteLLMConfig()
     route = cfg.effective_routes()[cfg.effective_profiles()["codex"].tiers[tier]]
@@ -71,9 +79,9 @@ def test_codex_tiers_resolve_to_model_and_effort(tier, model, effort):
 
 @pytest.mark.parametrize("name", ["terra-medium", "terra-low"])
 def test_new_builtin_route_overlay_preserves_unspecified_model(name):
-    cfg = LiteLLMConfig().with_overlay(LiteLLMRepoOverlay.model_validate(
-        {"routes": {name: {"effort": "high"}}}
-    ))
+    cfg = LiteLLMConfig().with_overlay(
+        LiteLLMRepoOverlay.model_validate({"routes": {name: {"effort": "high"}}})
+    )
     route = cfg.effective_routes()[name]
     assert (route.model, route.effort) == ("chatgpt/gpt-6.1-terra", "high")
 
@@ -343,7 +351,16 @@ def test_subscription_routes_default_to_the_first_account():
     cfg = LiteLLMConfig.model_validate({"accounts": ["personal", "work"]})
     routes = cfg.effective_routes()
     assert {
-        routes[n].account for n in ("astra", "sol-high", "sol-medium", "terra-high", "terra-medium", "terra-low", "luna-high")
+        routes[n].account
+        for n in (
+            "astra",
+            "sol-high",
+            "sol-medium",
+            "terra-high",
+            "terra-medium",
+            "terra-low",
+            "luna-high",
+        )
     } == {"personal"}
 
 
@@ -390,7 +407,15 @@ def test_an_explicit_null_route_account_is_rejected():
 def test_an_overlay_cannot_clear_a_pinned_route_account_with_null():
     pinned = {
         n: {"account": "work"}
-        for n in ("astra", "sol-high", "sol-medium", "terra-high", "terra-medium", "terra-low", "luna-high")
+        for n in (
+            "astra",
+            "sol-high",
+            "sol-medium",
+            "terra-high",
+            "terra-medium",
+            "terra-low",
+            "luna-high",
+        )
     }
     host = LiteLLMConfig.model_validate({"accounts": ["default", "work"], "routes": pinned})
     with pytest.raises(ValidationError, match=r"route 'sol-high': `account` cannot be null"):
@@ -441,7 +466,15 @@ def test_a_repo_overlay_route_account_is_validated_against_host_accounts():
         host.with_overlay(_overlay(routes={"sol-high": {"account": "work"}}))
     moved = {
         n: {"account": "work"}
-        for n in ("astra", "sol-high", "sol-medium", "terra-high", "terra-medium", "terra-low", "luna-high")
+        for n in (
+            "astra",
+            "sol-high",
+            "sol-medium",
+            "terra-high",
+            "terra-medium",
+            "terra-low",
+            "luna-high",
+        )
     }
     merged = host.with_overlay(_overlay(routes=moved))
     assert merged.effective_profiles()["codex"].account == "work"

@@ -697,7 +697,15 @@ def test_a_scope_serves_its_subscription_routes_only_on_its_profiles_account():
                 {
                     "routes": {
                         n: {"account": "work"}
-                        for n in ("astra", "sol-high", "sol-medium", "terra-high", "terra-medium", "terra-low", "luna-high")
+                        for n in (
+                            "astra",
+                            "sol-high",
+                            "sol-medium",
+                            "terra-high",
+                            "terra-medium",
+                            "terra-low",
+                            "luna-high",
+                        )
                     }
                 }
             )
@@ -959,7 +967,15 @@ def test_a_repo_scope_can_make_an_account_need_a_login():
             {
                 "routes": {
                     n: {"account": "keys"}
-                    for n in ("astra", "sol-high", "sol-medium", "terra-high", "terra-medium", "terra-low", "luna-high")
+                    for n in (
+                        "astra",
+                        "sol-high",
+                        "sol-medium",
+                        "terra-high",
+                        "terra-medium",
+                        "terra-low",
+                        "luna-high",
+                    )
                 },
                 "profiles": {"kimi": {"opus": "luna-high"}},
             }
