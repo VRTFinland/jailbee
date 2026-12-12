@@ -1090,7 +1090,9 @@ def test_follow_fresh_connection_clears_attributed_exited_session(
             pass
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
         assert [row["status"] for row in ws.receive_json()["subagents"]] == [
-            "running", "running", "finished"
+            "running",
+            "running",
+            "finished",
         ]
         factory.only.push(snapshot_of(group, seq=2))
         for _ in range(5):
