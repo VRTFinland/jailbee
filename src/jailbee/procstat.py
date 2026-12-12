@@ -483,15 +483,22 @@ class ActivitySampler:
                     cgroup_root=self._cgroup_root,
                     strict=True,
                 )
-                complete = item.init_pid in pids
-                for pid in pids:
-                    sample = read_process(pid, proc_root=self._proc_root, strict=True)
-                    if sample is None:
-                        complete = False
-                    else:
-                        processes[pid] = sample
             except OSError:
-                complete = False
+                pids = read_container_pids(
+                    item.init_pid, item.name, proc_root=self._proc_root,
+                    cgroup_root=self._cgroup_root,
+                )
+            else:
+                complete = item.init_pid in pids
+            for pid in pids:
+                try:
+                    sample = read_process(pid, proc_root=self._proc_root, strict=True)
+                except OSError:
+                    sample = None
+                if sample is None:
+                    complete = False
+                else:
+                    processes[pid] = sample
         return _Reading(cpu_usage_ns=item.cpu_usage_ns, processes=processes, complete=complete)
 
 

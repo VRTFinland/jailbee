@@ -1014,11 +1014,26 @@ def test_a_batch_of_only_hidden_records_still_advances_the_offset(
         assert message["offset"] == transcript.stat().st_size
 
 
-def test_follow_fresh_connection_clears_attributed_exited_session(started, subagent_turn, watches):
+@pytest.mark.parametrize("resumed", [False, True])
+def test_follow_fresh_connection_clears_attributed_exited_session(started, subagent_turn, watches, resumed):
     from jailbee.agent_status import AgentSummary
     from jailbee.state_service.session_log import SessionRecorder
     from tests.web_fakes import container, repo_group, snapshot_of
 
+    if resumed:
+        append(subagent_turn, json.dumps({
+            "type": "assistant", "uuid": "a3000001-0000-4000-8000-000000000000",
+            "sessionId": FIXTURE_SESSION, "timestamp": "2026-11-01T10:06:06Z",
+            "message": {"role": "assistant", "id": "msg_resume", "model": "claude-opus-5-5",
+                        "content": [{"type": "tool_use", "id": "toolu_send", "name": "SendMessage",
+                                     "input": {"to": "ab00000000000002", "message": "Continue"}}]},
+        }) + "\n")
+        append(subagent_turn, json.dumps({
+            "type": "user", "uuid": "a3000002-0000-4000-8000-000000000000",
+            "sessionId": FIXTURE_SESSION, "timestamp": "2026-11-01T10:06:07Z",
+            "message": {"role": "user", "content": [{"type": "tool_result",
+                        "tool_use_id": "toolu_send", "content": "Message sent"}]},
+        }) + "\n")
     client, token = started
     observed = container(
         "alpha-one",
@@ -1045,7 +1060,7 @@ def test_follow_fresh_connection_clears_attributed_exited_session(started, subag
         )
         watches.open[0].fire()
         message = ws.receive_json()
-        assert all(row["status"] == "finished" for row in message["subagents"])
+        assert [row["status"] for row in message["subagents"]] == ["finished", "finished"]
 
 
 def test_follow_clears_rows_when_observed_live_session_disappears(started, subagent_turn, watches):
@@ -1075,6 +1090,27 @@ def test_follow_clears_rows_when_observed_live_session_disappears(started, subag
             pass
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
         assert len(ws.receive_json()["subagents"]) == 3
+        failed = repo_group("alpha", container("alpha-one"))
+        factory.only.push(snapshot_of(failed, seq=2))
+        for _ in range(5):
+            message = ws.receive_json()
+            if message.get("type") == "append":
+                assert message.get("subagents") is None
+                break
+        else:
+            pytest.fail("failed reading update was not sent")
+        duplicate = repo_group("alpha", container("alpha-one", agent_status=(summary,)), container("alpha-two", agent_status=(summary,)))
+        duplicate.agent_state_complete = True
+        factory.only.push(snapshot_of(duplicate, seq=3))
+        subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
+        for _ in range(5):
+            message = ws.receive_json()
+            if message.get("type") == "append" and message.get("subagents") is not None:
+                assert [row["status"] for row in message["subagents"]] == ["running", "running", "finished"]
+                break
+        else:
+            pytest.fail("ambiguous reading follow was not sent")
+        factory.only.push(snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))), seq=4))
         gone = repo_group("alpha", container("alpha-one"))
         gone.agent_state_complete = True
         gone.agent_homes = (("alpha-one", "claude", Path("/sessions")),)

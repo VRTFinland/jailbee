@@ -804,19 +804,17 @@ def sample_activity(
                 )
             )
             try:
-                annotate_agent_status(
-                    g.containers,
-                    agent_status.read_sessions(g.agent_homes),
-                    sampler,
-                    activity=lookup,
-                )
+                complete = False
                 try:
-                    agent_status.read_sessions(g.agent_homes, strict=True)
-                    g.agent_state_complete = bool(g.agent_homes) and all(
-                        sampler.complete(c.name) for c in g.containers if c.state == "Running"
-                    )
+                    sessions = agent_status.read_sessions(g.agent_homes, strict=True)
+                    complete = bool(g.agent_homes)
                 except Exception:
                     log.debug("incomplete agent state for %s", g.prefix, exc_info=True)
+                    sessions = agent_status.read_sessions(g.agent_homes)
+                annotate_agent_status(g.containers, sessions, sampler, activity=lookup)
+                g.agent_state_complete = complete and all(
+                    sampler.complete(c.name) for c in g.containers if c.state == "Running"
+                )
             except Exception:  # one group's reading must not end the tick for the rest
                 log.debug("failed to read agent state for %s", g.prefix, exc_info=True)
                 for c in g.containers:

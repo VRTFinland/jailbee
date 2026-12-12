@@ -5260,6 +5260,24 @@ def test_sample_activity_survives_a_group_whose_agent_reading_fails(mocker):
     assert groups[1].agent_state_complete is True
 
 
+def test_sample_activity_strict_failure_keeps_partial_data_and_resets(mocker):
+    mocker.patch.object(dmodel, "annotate_activity")
+    agents = mocker.patch.object(dmodel, "annotate_agent_status")
+    read = mocker.patch("jailbee.agent_status.read_sessions")
+    read.side_effect = [OSError("unreadable"), {"p-a": ["live"]}, {"p-a": ["live"]}]
+    group = dmodel.RepoGroup("p", "/p", None, [_ci("p-a", "p")], agent_homes=(("p-a", "claude", Path("/p")),))
+    sampler = mocker.Mock()
+    sampler.complete.return_value = True
+    dmodel.sample_activity([group], sampler)
+    assert group.agent_state_complete is False
+    assert agents.call_args.args[1] == {"p-a": ["live"]}
+    dmodel.sample_activity([group], sampler)
+    assert group.agent_state_complete is True
+    assert read.call_args_list[0].kwargs == {"strict": True}
+    assert read.call_args_list[1].kwargs == {}
+    assert read.call_args_list[2].kwargs == {"strict": True}
+
+
 def test_sample_activity_reads_the_agent_state_after_the_activity_reading(mocker):
     """AGENT uses the reading `annotate_activity` just took."""
     order: list[str] = []
