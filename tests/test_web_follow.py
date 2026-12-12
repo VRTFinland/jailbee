@@ -1128,7 +1128,9 @@ def test_follow_does_not_infer_exit_without_authoritative_evidence(started, suba
             message = ws.receive_json()
             if message.get("type") == "append":
                 assert [row["status"] for row in message["subagents"]] == [
-                    "running", "running", "finished"
+                    "running",
+                    "running",
+                    "finished",
                 ]
                 break
         else:
