@@ -390,9 +390,12 @@ def test_turn_end_with_pending_background_clears_foreground_only(
     with connect(client, token) as ws:
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
         ws.receive_json()
-        append(subagent_turn, '{"type":"system","subtype":"turn_duration",'
-               '"version":"2.1.346","timestamp":"2026-11-01T10:06:08Z",'
-               '"pendingBackgroundAgentCount":1}\n')
+        append(
+            subagent_turn,
+            '{"type":"system","subtype":"turn_duration",'
+            '"version":"2.1.346","timestamp":"2026-11-01T10:06:08Z",'
+            '"pendingBackgroundAgentCount":1}\n',
+        )
         watches.open[0].fire()
         rows = ws.receive_json()["subagents"]
         assert [row["agent_id"] for row in rows] == ["ab00000000000001", "ab00000000000003"]
@@ -1018,9 +1021,17 @@ def test_follow_drops_running_rows_on_explicit_exit(started, subagent_turn):
     with connect(client, token) as ws:
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
         assert len(ws.receive_json()["subagents"]) == 3
-        summary = AgentSummary("claude", "exited", None, None, 1,
-            sessions=(SessionMark("exited", session_id=FIXTURE_SESSION),))
-        factory.only.push(snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,)))))
+        summary = AgentSummary(
+            "claude",
+            "exited",
+            None,
+            None,
+            1,
+            sessions=(SessionMark("exited", session_id=FIXTURE_SESSION),),
+        )
+        factory.only.push(
+            snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))))
+        )
         for _ in range(5):
             message = ws.receive_json()
             if message.get("agent_state") == "exited":

@@ -209,7 +209,9 @@ class ConnectionFollows:
                         tuple(row for row in subagents if row.ended_at is not None)
                         if self._state(key) in ("dead", "exited")
                         else subagents
-                    ) if subagents is not None else None,
+                    )
+                    if subagents is not None
+                    else None,
                 )
             )
 
@@ -256,7 +258,9 @@ class ConnectionFollows:
                     offset=follower.offset,
                     agent_state=current,
                     context=context,
-                    subagents=_wire_subagents(rows) if rows is not None and rows != previous_rows else None,
+                    subagents=_wire_subagents(rows)
+                    if rows is not None and rows != previous_rows
+                    else None,
                 )
             )
 
