@@ -89,6 +89,23 @@ def test_timestamp_spacing(
     assert gap["before"] > gap["after"]
 
 
+@pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
+def test_timestamp_right_alignment(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, width: int
+) -> None:
+    page.set_viewport_size({"width": width, "height": 800})
+    open_transcript(page, make_server, tmp_path)
+    expect(page.locator(".entry.user")).to_have_count(1)
+    expect(page.locator(".entry.assistant .entry-time").first).to_be_attached()
+    edges = page.evaluate("""() => ({
+        column: document.querySelector('.transcript').getBoundingClientRect().right,
+        user: document.querySelector('.entry-meta:has(+ .entry.user) time').getBoundingClientRect().right,
+        agent: document.querySelector('.entry.assistant .entry-time').getBoundingClientRect().right,
+    })""")
+    assert abs(edges["user"] - edges["column"]) <= 1, edges
+    assert abs(edges["agent"] - edges["column"]) <= 1, edges
+
+
 def wait_for_scroll_settled(page: Page) -> None:
     page.evaluate("""async () => {
         let previous = window.scrollY;
