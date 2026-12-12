@@ -1,7 +1,7 @@
-import {createApp, h, type App} from "vue"
+import {createApp, h} from "vue"
 import CodeCopyButton from "./CodeCopyButton.vue"
 
-export function enhanceCodeBlocks(root: HTMLElement): App[] {
+export function enhanceCodeBlocks(root: HTMLElement): (() => void)[] {
     return [...root.querySelectorAll<HTMLElement>("pre:not([data-mermaid])")].map(block => {
         const wrapper = document.createElement("div")
         wrapper.className = "code-copy-block"
@@ -11,6 +11,6 @@ export function enhanceCodeBlocks(root: HTMLElement): App[] {
         wrapper.append(target)
         const app = createApp({render: () => h(CodeCopyButton, {block})})
         app.mount(target)
-        return app
+        return () => { app.unmount(); wrapper.replaceWith(block) }
     })
 }

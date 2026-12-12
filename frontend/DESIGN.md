@@ -250,6 +250,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 | E-ink hairline | `--md-hairline` | Quiet outline role for card and surface separation, with stronger black hairlines in the e-ink theme. |
 | Scrim | `--md-scrim` | The dimming behind a modal: transparent in the e-ink theme, and overlays in the e-ink profile drop it too. |
 | Primary | `--md-primary`, `--md-on-primary`, `--md-primary-container`, `--md-on-primary-container` | Accent, primary buttons, selection, notices. |
+| Tertiary | `--md-tertiary` | Quiet subagent activity ring; black in the e-ink theme and profile. |
 | Error | `--md-error`, `--md-on-error`, `--md-error-container`, `--md-on-error-container` | Failures, danger buttons, field errors. |
 | Selected code | `--md-selected-code-*` | On-colour tint strength and e-ink outline width for inline code in a selected question option. |
 | Phase colours | `--md-phase-*`, `--md-on-phase-*` (booting, autostart, job, failed: a colour, a `-container`, and `--md-on-phase-…-container` on it) | The terminal dashboard's phase hues. Reach them through `StatusChip`. |
