@@ -1479,10 +1479,16 @@ def test_checkpoint_deadline_crosses_during_locked_probe(
     watch.sample()
     assert probes == 2
     assert watch.turns == []
+    events = watch.events()
     assert any(
         e.get("kind") == "checkpoint-failed" and "timed out" in str(e.get("detail"))
-        for e in watch.events()
+        for e in events
     )
+    assert any(e.get("kind") == "checkpoint-requested" for e in events)
+    assert any("accepted until" in str(a["body"]) for a in watch.alerts())
+    assert watch.send_checkpoint("retry-after-probe", "continue")["state"] == "done"
+    watch.sample()
+    assert watch.turns == ["/compact"]
 
 
 @pytest.mark.parametrize("submitted", [False, True])

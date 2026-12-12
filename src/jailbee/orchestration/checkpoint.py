@@ -660,6 +660,10 @@ def _advance_action(
         outcome = agent_input.Outcome("failed", "checkpoint input could not be submitted")
     if outcome.code == "waiting":
         return False
+    if outcome.code == "failed" and pending.submitted is None and clock() >= pending.deadline:
+        return _advance_action(
+            ctx, child, owner, run, cycle, clock, wall, reading, sampled_at, self_target=self_target
+        )
     cycle.pending = None
     name = child.short
     if outcome.code == "fallback":
