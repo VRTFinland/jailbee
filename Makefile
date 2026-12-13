@@ -117,6 +117,12 @@ web-e2e:
 			--tracing retain-on-failure --screenshot only-on-failure \
 			--output "$(E2E_OUTPUT)" $(if $(E2E_MARK),-m "$(E2E_MARK)") "$${args[@]}" $(E2E_ARGS)
 
+# An empty selection must not fall through to web-e2e's full-suite default.
+web-e2e-related:
+	@set -e; selection=$$(python3 scripts/e2e_related.py $(if $(BASE),--base '$(BASE)')); \
+		if [[ "$$selection" == FULL ]]; then $(MAKE) web-e2e; \
+		elif [[ -n "$$selection" ]]; then $(MAKE) web-e2e E2E_FILES="$$selection"; fi
+
 web-e2e-full:
 	$(MAKE) web-e2e E2E_MARK=
 
