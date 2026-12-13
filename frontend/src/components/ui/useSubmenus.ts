@@ -124,7 +124,7 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         if (!path.value[level - 1]) return
         const items = rows(level, CONTROL)
         const target = items.find(row => !row.hasAttribute('data-back')) ?? items[0] ?? panel(level)
-        target?.focus({preventScroll: true})
+        target?.focus({preventScroll: !panel(level)?.querySelector('.ui-menu-card-header')})
     }
     async function enter(value: T, label: string, origin: HTMLElement | null = null) {
         const from = origin ? ownLevel(origin) : path.value.length

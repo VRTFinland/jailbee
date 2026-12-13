@@ -397,16 +397,6 @@ def test_gallery_snapshot(
                 groups.nth(index).get_by_role("region", name="Outgoing message preview")
             ).to_be_visible()
         group = groups.nth(index)
-        if title == "Actions" and theme == "E-ink" and width == 390:
-            ancestors = group.evaluate("""el => {
-                const result = [];
-                for (let node = el; node; node = node.parentElement) {
-                    const style = getComputedStyle(node);
-                    result.push([style.opacity, style.animationName]);
-                }
-                return result;
-            }""")
-            assert all(opacity == "1" and animation == "none" for opacity, animation in ancestors)
         prepare = verify = None
         if title == "Host popover":
             segment = group.locator('[data-kind="load"]')

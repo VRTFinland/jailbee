@@ -37,10 +37,12 @@ def test_subagent_ring_stays_static_while_working_core_obeys_motion(
         expect(core).to_have_css("animation-name", "none")
 
 
-@pytest.mark.parametrize("width", [390, 1280])
-def test_pinned_card_submenu_keeps_actions_and_card_accessible(logged_in: Page, width: int) -> None:
+@pytest.mark.parametrize("width,height", [(390, 600), (390, 844), (1280, 844)])
+def test_pinned_card_submenu_keeps_actions_and_card_accessible(
+    logged_in: Page, width: int, height: int
+) -> None:
     page = logged_in
-    page.set_viewport_size({"width": width, "height": 844})
+    page.set_viewport_size({"width": width, "height": height})
     page.emulate_media(reduced_motion="reduce")
     page.goto(f"{page.url.split('#')[0]}#/ui")
     panel = page.get_by_role(
@@ -67,6 +69,15 @@ def test_pinned_card_submenu_keeps_actions_and_card_accessible(logged_in: Page, 
     focused = page.locator(":focus")
     assert focused.count() == 1
     assert not focused.evaluate("el => !!el.closest('.ui-menu-card-header')")
+    first_box, header_box, level_box = focused.bounding_box(), header.bounding_box(), level.bounding_box()
+    assert first_box and header_box and level_box
+    assert first_box["y"] >= header_box["y"] + header_box["height"] - 1
+    assert first_box["y"] + first_box["height"] <= min(height, level_box["y"] + level_box["height"]) + 1
+    focused.evaluate("el => el.setAttribute('data-test-first-action', '')")
+    page.keyboard.press("Shift+Tab")
+    assert page.locator(":focus").evaluate("el => !!el.closest('.ui-menu-card-header')")
+    page.keyboard.press("Tab")
+    expect(page.locator('[data-test-first-action]')).to_be_focused()
     link = header.get_by_role("link", name="dev-plan-2", exact=True)
     page.keyboard.press("ArrowUp")
     expect(link).to_be_focused()
@@ -77,6 +88,7 @@ def test_pinned_card_submenu_keeps_actions_and_card_accessible(logged_in: Page, 
     row_box, header_box = visible_row.bounding_box(), header.bounding_box()
     assert row_box and header_box
     assert row_box["y"] >= header_box["y"] + header_box["height"] - 1
+    assert row_box["y"] + row_box["height"] <= min(height, level_box["y"] + level_box["height"]) + 1
     page.keyboard.press("Escape")
     expect(header).to_have_count(0)
     expect(origin).to_be_focused()
