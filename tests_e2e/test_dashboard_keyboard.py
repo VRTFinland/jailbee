@@ -126,9 +126,11 @@ def test_context_chord_opens_container_view_inline_actions(
         "button", name="one", exact=True
     )
     card.press("ArrowRight")
-    expect(popup.get_by_role("link", name="one", exact=True)).to_be_focused()
+    expect(popup.get_by_role("button", name="Files · F", exact=True)).to_be_focused()
     expect(popup.get_by_role("link", name="Open one", exact=True)).to_have_count(0)
     expect(popup.get_by_role("button", name="Lifecycle", exact=True)).to_be_visible()
+    page.keyboard.press("ArrowUp")
+    expect(popup.get_by_role("link", name="one", exact=True)).to_be_focused()
     page.keyboard.press("Escape")
     expect(card).to_be_focused()
     page.keyboard.press("Escape")

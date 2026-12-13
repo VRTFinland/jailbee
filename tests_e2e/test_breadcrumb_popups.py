@@ -252,7 +252,8 @@ def test_logo_repository_submenu_opens_container(
     button.focus()
     page.keyboard.press("ArrowRight")
     submenu = popup.get_by_role("group", name="main", exact=True) if width == 1280 else popup
-    expect(submenu.get_by_role("link", name="main", exact=True)).to_be_focused()
+    files_action = submenu.get_by_role("button", name="Files · F", exact=True)
+    expect(files_action).to_be_focused()
     header = submenu.locator(".ui-menu-card-header")
     scroll = header.locator("..")
     assert scroll.evaluate("el => el.scrollHeight - el.clientHeight") > 80
@@ -268,7 +269,10 @@ def test_logo_repository_submenu_opens_container(
     button.click()
     if width == 390:
         expect(popup.get_by_role("button", name="Back", exact=True)).to_be_visible()
-    submenu.get_by_role("link", name="main", exact=True).click()
+    expect(files_action).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(submenu.get_by_role("link", name="main", exact=True)).to_be_focused()
+    page.keyboard.press("Enter")
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
     expect(popup).not_to_be_visible()
 
