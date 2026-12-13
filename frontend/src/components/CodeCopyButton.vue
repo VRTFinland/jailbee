@@ -44,7 +44,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 <style>
 .code-copy-block { position: relative; }
 .code-copy-control { position: absolute; top: 0; right: 0; z-index: var(--md-layer-raised); }
-.copy-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.copy-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .copy-feedback { position: absolute; right: var(--md-target-min); white-space: nowrap; padding: var(--md-space-4); background: var(--md-surface-container-high); color: var(--md-on-surface); }
 @media (hover: hover) and (pointer: fine) {
     .code-copy-control { opacity: 0; }
