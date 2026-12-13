@@ -9,6 +9,13 @@ import {ICON_PATHS, type IconName} from './material-symbols/paths'
 const host = samples.front_pages.host_bar.host as HostStatus
 
 describe('HostBar', () => {
+    it('applies the interactive state layer only to ranked segments', () => {
+        const wrapper = mount(HostBar, {props: {host}})
+        for (const segment of wrapper.findAll('.host-segment')) {
+            expect(segment.classes().includes('ui-state-layer')).toBe(['mem', 'load'].includes(segment.attributes('data-kind')!))
+        }
+        wrapper.unmount()
+    })
     it('shows a tip on hover and opens the ranked panel only on activation', async () => {
         const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
         const load = wrapper.get('[data-kind="load"]')
