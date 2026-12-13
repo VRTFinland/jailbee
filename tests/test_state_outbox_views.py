@@ -191,7 +191,7 @@ def test_web_plan_inherits_host_environment(mocker, monkeypatch):
         excluded_prefixes=["private"],
     )
     environment = run.call_args.kwargs["environment"]
-    assert environment["JAILBEE_TEST_INHERITED"] == "inherited-value"
+    assert environment.get("JAILBEE_TEST_INHERITED") == "inherited-value"
     assert environment[REMOTE_SESSION_ENV] == "1"
     assert environment[REMOTE_EXCLUDED_REPOS_ENV] == '["private"]'
 
