@@ -34,6 +34,11 @@ def test_checkpoint_refusal_renders_safe_reason(kind: str) -> None:
     assert "\x1b" not in line
 
 
+def test_checkpoint_not_used_does_not_assume_target_is_child() -> None:
+    line = render_event({"kind": "checkpoint-not-used", "child": "orch", "detail": "unavailable"})
+    assert line == "JailBee inbox: checkpoint not used for orch: unavailable"
+
+
 def test_grant_changed_renders_the_diff_and_where_to_look() -> None:
     line = render_event(
         {

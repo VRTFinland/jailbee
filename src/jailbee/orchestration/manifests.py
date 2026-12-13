@@ -108,6 +108,7 @@ def handle_manifest(
         and outcome.state in ("done", "queued")
     ):
         parent_ctx = None
+        parent = None
         checkpoint_update = copy.deepcopy(memory.checkpoints)
         self_target = ctx.role() == "orchestrator" and manifest.to is None
         if self_target and ctx.sender.key not in memory.shared_uuids:
