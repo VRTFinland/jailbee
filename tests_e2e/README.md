@@ -26,8 +26,17 @@ capture the full gallery and matter only when that capture code changes.
 When to run what:
 
 - A single change to `frontend/` or `src/jailbee/web/`: `make web-test` and
-  only the related e2e files, `make web-e2e E2E_FILES="tests_e2e/test_x.py ..."`
-  (narrow with `E2E_ARGS='-k ...'`).
+  `make web-e2e-related` (review its best-effort selection). It prints the base
+  it compares against: the merge-base with the upstream, or with the first
+  available ref among local `dev`, local `main` and `origin/HEAD`. Set `BASE=ref`
+  to compare directly with a ref, or if no default can be resolved. Tracked
+  changes and nonignored untracked paths are included. Shared changes run the
+  entire everyday tier regardless of `E2E_FILES` or `E2E_MARK`, except TypeScript
+  unit tests (`*.test.ts`, `*.spec.ts`) do not trigger the full tier. Otherwise
+  matching is best effort by test name or component text; no matches runs
+  nothing. Gallery snapshots are excluded.
+  Select files manually with `make web-e2e E2E_FILES="..."`
+  and narrow with `E2E_ARGS='-k ...'`. Snapshot checks remain separate.
 - A visual change (styles, design tokens, primitives, `GalleryView.vue`) or a
   change to the capture or comparison code (`test_gallery_snapshots.py`,
   `image_snapshots.py`): also the snapshot cases for the touched area,
@@ -60,7 +69,10 @@ memory headroom after reclaimable file cache is excluded. Without a usable
 cgroup memory limit, the resolver uses Linux `MemAvailable` or macOS physical
 memory. Fractional CPU quotas round down, with a minimum of one worker. CPU
 pressure changes deadlines, not worker counts. Plain pytest stays serial and
-plain `npm test` does not auto-scale.
+plain `npm test` does not auto-scale. `make web-test` passes the resolved
+worker count to Vitest as `--maxWorkers` and exports the scale consumed by
+`frontend/vite.config.ts`; in CI the worker default is left to Vitest unless
+overridden with `JAILBEE_TEST_WORKERS`.
 
 ```bash
 make test-loaded                         # default: Python suite

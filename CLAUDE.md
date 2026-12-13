@@ -158,9 +158,9 @@ make web-e2e-full            # every e2e test, incl. the gallery pixel snapshots
 ```
 
 A change to the browser app (`frontend/`) or the web server package
-(`src/jailbee/web/`) runs `make web-test` plus the e2e files related to the
-change before it is done, e.g. `make web-e2e E2E_FILES="tests_e2e/test_x.py
-tests_e2e/test_y.py"` (narrow further with `E2E_ARGS='-k ...'`); the ordinary
+(`src/jailbee/web/`) runs `make web-test` and `make web-e2e-related` (set
+`BASE=` to your starting commit in a child); review its best-effort selection
+and add tests as needed. The ordinary
 pytest suite does not cover the browser. A visual change (styles, design
 tokens, primitives, `GalleryView.vue`) or a change to the gallery capture or
 comparison code also runs the snapshot cases for the touched area:
