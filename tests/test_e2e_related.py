@@ -77,15 +77,20 @@ def test_git_changes_include_untracked_and_upstream(tmp_path: Path) -> None:
     tests = tmp_path / "tests_e2e"
     tests.mkdir()
     (tests / "test_first.py").write_text("first")
-    (tmp_path / ".gitignore").write_text("ignored*\n")
+    (tmp_path / ".gitignore").write_text("test_ignored.py\n")
     git("add", ".")
     git("commit", "-qm", "base")
     base = git("rev-parse", "HEAD")
-    git("branch", "upstream")
+    git("checkout", "-qb", "upstream")
+    (tests / "test_upstream.py").write_text("upstream")
+    git("add", ".")
+    git("commit", "-qm", "upstream change")
+    git("checkout", "-q", "--detach", base)
+    git("checkout", "-qb", "work")
     git("branch", "--set-upstream-to", "upstream")
     (tests / "test_first.py").write_text("changed")
     (tests / "test_second.py").write_text("new")
-    (tmp_path / "ignored-file").write_text("ignored")
+    (tests / "test_ignored.py").write_text("ignored")
     for options in ([], ["--base", base]):
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--root", str(tmp_path), *options],
@@ -104,6 +109,9 @@ def test_make_related_and_web_test_at_exec_boundary(tmp_path: Path) -> None:
     shutil.copy(root / "Makefile", tmp_path / "Makefile")
     (tmp_path / "scripts").mkdir()
     shutil.copy(SCRIPT, tmp_path / "scripts/e2e_related.py")
+    (tmp_path / "tests").mkdir()
+    for name in ("__init__.py", "load_env.py"):
+        shutil.copy(root / "tests" / name, tmp_path / "tests" / name)
     (tmp_path / "frontend").mkdir()
     (tmp_path / "tests_e2e").mkdir()
     (tmp_path / "tests_e2e/test_a.py").write_text("a")
@@ -121,12 +129,18 @@ def test_make_related_and_web_test_at_exec_boundary(tmp_path: Path) -> None:
         stub.chmod(0o755)
     python = bindir / "python3"
     python.write_text(
-        '#!/bin/bash\nif [[ "$1" == -m ]]; then '
-        'printf "JAILBEE_TEST_WORKERS=2 JAILBEE_TEST_TIME_SCALE=3\\n"; '
-        'else exec /usr/bin/python3 "$@"; fi\n'
+        '#!/bin/bash\nif [[ "$1" == -m ]]; then printf "python|%s\\n" "$*" >> "$LOG"; fi\n'
+        f'exec "{sys.executable}" "$@"\n'
     )
     python.chmod(0o755)
-    env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "LOG": str(log), "CI": "false"}
+    env = {
+        **os.environ,
+        "PATH": f"{bindir}:{os.environ['PATH']}",
+        "LOG": str(log),
+        "CI": "false",
+        "JAILBEE_TEST_WORKERS": "2",
+        "JAILBEE_TEST_TIME_SCALE": "3",
+    }
 
     def make(*args: str) -> str:
         log.unlink(missing_ok=True)
@@ -156,4 +170,5 @@ def test_make_related_and_web_test_at_exec_boundary(tmp_path: Path) -> None:
     result = make("web-e2e-related", "BASE=HEAD", "E2E_MARK=custom", "E2E_FILES=wrong")
     assert "pytest tests_e2e -rfE" in result and "-m not snapshots" in result
     result = make("web-test")
+    assert "python|-m tests.load_env --kind vitest" in result
     assert "npm|test -- --maxWorkers 2|2|3" in result

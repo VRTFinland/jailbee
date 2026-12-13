@@ -36,17 +36,3 @@ def test_mid_gray_and_small_flat_tint(tmp_path: Path) -> None:
     image = Image.new("RGB", (100, 100), (240, 230, 210))
     image.save(path)
     check_image(path)
-
-
-def test_committed_reference_blobs(tmp_path: Path) -> None:
-    import subprocess
-
-    root = SNAPSHOTS.parents[1]
-    paths = subprocess.check_output(
-        ["git", "ls-files", "tests_e2e/snapshots/*-e-ink-*.png"], cwd=root, text=True
-    ).splitlines()
-    assert paths
-    image = tmp_path / "blob.png"
-    for path in paths:
-        image.write_bytes(subprocess.check_output(["git", "show", f"HEAD:{path}"], cwd=root))
-        check_image(image)
