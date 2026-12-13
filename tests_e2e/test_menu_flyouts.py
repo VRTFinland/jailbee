@@ -94,6 +94,25 @@ def test_pinned_card_submenu_keeps_actions_and_card_accessible(
     expect(origin).to_be_focused()
 
 
+def test_title_bar_menu_dismisses_by_escape_and_outside_click(logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    panel = page.get_by_role("region", name="JailBee palette, E-ink theme, normal profile", exact=True)
+    trigger = panel.get_by_role("button", name="Container actions for waiting", exact=True)
+    trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+    menu = page.get_by_role("menu", name="Actions for waiting", exact=True)
+    trigger.click()
+    expect(menu).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu).not_to_be_visible()
+    trigger.click()
+    expect(menu).to_be_visible()
+    page.evaluate("document.activeElement?.blur()")
+    page.mouse.click(389, 5)
+    expect(menu).not_to_be_visible()
+
+
 @pytest.mark.parametrize("side", ["right", "left"])
 def test_desktop_flyout_aligns_with_its_row_without_overlapping_parent(
     logged_in: Page, side: str

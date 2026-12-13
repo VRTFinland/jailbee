@@ -525,7 +525,14 @@ def test_gallery_snapshot(
             failures.append(str(error))
         if group_name == "table-headers":
             page.keyboard.press("Escape")
-        page.keyboard.press("Escape")
+            page.keyboard.press("Escape")
+        else:
+            # Close the visual fixture by its outside-click path; CDP capture
+            # can disturb keyboard focus independently of the menu's behavior.
+            box = menu.bounding_box()
+            assert box is not None
+            x = 1 if box["x"] > 1 else width - 1
+            page.mouse.click(x, 1)
         expect(menu).not_to_be_visible()
 
     if selected is None or "breadcrumb-popups" in selected:
