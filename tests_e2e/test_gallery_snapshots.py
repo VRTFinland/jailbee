@@ -34,6 +34,17 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
 
     viewport = page.viewport_size
     assert viewport is not None
+    page.evaluate("""overlay => {
+        document.querySelectorAll('[role="tooltip"]').forEach(tip => {
+            if (overlay.contains(tip) || !tip.id) return;
+            for (const trigger of document.querySelectorAll('[aria-describedby]')) {
+                if (trigger.getAttribute('aria-describedby').split(/\\s+/).includes(tip.id)) {
+                    trigger.dispatchEvent(new MouseEvent('mouseleave'));
+                    if (document.activeElement === trigger) trigger.blur();
+                }
+            }
+        });
+    }""", overlay.element_handle())
     for _attempt in range(5):
         page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
             requestAnimationFrame(resolve)))""")
@@ -776,7 +787,7 @@ def test_gallery_snapshot(
                             if (gap >= 0 && gap <= 8 && box.left >= 0 && box.right <= innerWidth)
                                 resolve();
                             else if (performance.now() >= deadline)
-                                reject(new Error(`Popover placement did not settle: gap=${gap}, left=${box.left}, right=${box.right}`));
+                                reject(new Error(`Popover placement did not settle: gap=${gap}, overlay=${JSON.stringify(box.toJSON())}, anchor=${JSON.stringify(anchor.toJSON())}, scroll=${scrollX},${scrollY}, viewport=${innerWidth}x${innerHeight}, visual=${JSON.stringify(window.visualViewport && {x: visualViewport.offsetLeft, y: visualViewport.offsetTop, width: visualViewport.width, height: visualViewport.height, scale: visualViewport.scale})}`));
                             else requestAnimationFrame(check);
                         }
                         check();
@@ -1137,6 +1148,30 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
         with Image.open(BytesIO(captured)) as actual:
             assert actual.size == expected.size
             assert actual.tobytes() == expected.tobytes()
+
+
+@pytest.mark.parametrize("width", [390])
+def test_overlay_capture_excludes_unrelated_mount_tooltip(logged_in: Page, width: int) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    panel = page.get_by_role("region", name="JailBee palette, E-ink theme, normal profile", exact=True)
+    target = gallery_group(panel, "Card part hover").get_by_role("button", name="Edit mounts")
+    target.hover()
+    target_element = target.element_handle()
+    assert target_element is not None
+    tip = page.get_by_role("tooltip").filter(has_text="Edit mounts")
+    expect(tip).to_be_visible()
+    trigger = panel.get_by_role("button", name="Open centred dialog", exact=True)
+    trigger.focus()
+    page.keyboard.press("Enter")
+    overlay = page.get_by_role("dialog", name="Destroy dev-plan?", exact=True)
+    expect(overlay).to_be_visible()
+    # Recreate an unrelated tooltip that survived the earlier pointer interaction.
+    target_element.dispatch_event("mouseenter")
+    expect(tip).to_be_visible()
+    capture_overlay(page, overlay)
+    expect(tip).not_to_be_visible()
 
 
 @pytest.mark.parametrize("width", [390])
