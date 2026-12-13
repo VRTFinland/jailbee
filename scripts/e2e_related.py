@@ -9,7 +9,13 @@ import sys
 from pathlib import Path
 
 SHARED = ("frontend/src/components/ui/", "frontend/src/styles/", "src/jailbee/web/")
-SHARED_FILES = {"frontend/src/protocol.ts", "frontend/src/dashboard.ts", "frontend/src/App.vue", "frontend/src/tokens.css", "frontend/src/overlays.css"}
+SHARED_FILES = {
+    "frontend/src/protocol.ts",
+    "frontend/src/dashboard.ts",
+    "frontend/src/App.vue",
+    "frontend/src/tokens.css",
+    "frontend/src/overlays.css",
+}
 
 
 def main() -> int:
@@ -24,12 +30,27 @@ def main() -> int:
         try:
             base = args.base
             if not base:
-                upstream = subprocess.check_output(["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"], cwd=root, text=True, stderr=subprocess.PIPE).strip()
-                base = subprocess.check_output(["git", "merge-base", "HEAD", upstream], cwd=root, text=True, stderr=subprocess.PIPE).strip()
-            output = subprocess.check_output(["git", "diff", "--name-only", "--no-renames", "-z", base, "--"], cwd=root, stderr=subprocess.PIPE)
+                upstream = subprocess.check_output(
+                    ["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"],
+                    cwd=root,
+                    text=True,
+                    stderr=subprocess.PIPE,
+                ).strip()
+                base = subprocess.check_output(
+                    ["git", "merge-base", "HEAD", upstream],
+                    cwd=root,
+                    text=True,
+                    stderr=subprocess.PIPE,
+                ).strip()
+            output = subprocess.check_output(
+                ["git", "diff", "--name-only", "--no-renames", "-z", base, "--"],
+                cwd=root,
+                stderr=subprocess.PIPE,
+            )
             paths = [p.decode() for p in output.split(b"\0") if p]
         except subprocess.CalledProcessError as exc:
-            print(f"Cannot determine changed paths; set BASE explicitly: {exc.stderr.decode() if isinstance(exc.stderr, bytes) else exc.stderr}", file=sys.stderr)
+            detail = exc.stderr.decode() if isinstance(exc.stderr, bytes) else exc.stderr
+            print(f"Cannot determine changed paths; set BASE explicitly: {detail}", file=sys.stderr)
             return 2
     for path in paths:
         if path.startswith(SHARED) or path in SHARED_FILES:
@@ -40,14 +61,20 @@ def main() -> int:
     candidates = sorted(tests.glob("test_*.py"))
     selected: dict[str, str] = {}
     for path in paths:
-        if path.startswith("tests_e2e/test_") and (root / path).is_file() and path != "tests_e2e/test_gallery_snapshots.py":
+        if (
+            path.startswith("tests_e2e/test_")
+            and (root / path).is_file()
+            and path != "tests_e2e/test_gallery_snapshots.py"
+        ):
             selected[path] = "changed test"
         if not path.startswith("frontend/src/"):
             continue
         stem = Path(path).stem
         if len(stem) < 3:
             continue
-        words = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", stem).replace("_", " ").replace("-", " ").lower()
+        words = (
+            re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", stem).replace("_", " ").replace("-", " ").lower()
+        )
         for test in candidates:
             if test.name == "test_gallery_snapshots.py":
                 continue

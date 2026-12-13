@@ -8,14 +8,19 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts/e2e_related.py"
 
 
 def run(root: Path, *paths: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, str(SCRIPT), "--root", str(root), "--paths", *paths], capture_output=True, text=True, check=False)
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--root", str(root), "--paths", *paths],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
 
 def test_selects_component_and_changed_test(tmp_path: Path) -> None:
     tests = tmp_path / "tests_e2e"
     tests.mkdir()
     (tests / "test_cards.py").write_text('"ContainerCard"')
-    (tests / "test_changed.py").write_text('other')
+    (tests / "test_changed.py").write_text("other")
     result = run(tmp_path, "frontend/src/ContainerCard.vue", "tests_e2e/test_changed.py")
     assert result.returncode == 0
     assert result.stdout.splitlines() == ["tests_e2e/test_cards.py", "tests_e2e/test_changed.py"]
@@ -28,7 +33,12 @@ def test_shared_change_selects_full_tier(tmp_path: Path) -> None:
 
 def test_missing_upstream_fails_explicitly(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    result = subprocess.run([sys.executable, str(SCRIPT), "--root", str(tmp_path)], capture_output=True, text=True, check=False)
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--root", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     assert result.returncode == 2
     assert "set BASE explicitly" in result.stderr
 

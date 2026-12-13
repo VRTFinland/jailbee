@@ -13,7 +13,7 @@ SNAPSHOTS = Path(__file__).resolve().parents[1] / "tests_e2e/snapshots"
 def test_tinted_image_is_rejected(tmp_path: Path) -> None:
     path = tmp_path / "tinted.png"
     Image.new("RGB", (40, 40), (239, 239, 239)).save(path)
-    with pytest.raises(AssertionError, match="tinted.png.*100.0%"):
+    with pytest.raises(AssertionError, match=r"tinted\.png.*100\.0%"):
         check_image(path)
 
 
