@@ -12,7 +12,10 @@ const relative = computed(() => {
     if (seconds < 60) return 'just now'
     if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`
     if (seconds <= 86400) return `${Math.floor(seconds / 3600)} hr ago`
-    if (props.relativeDays) return `${Math.floor(seconds / 86400)} days ago`
+    if (props.relativeDays && seconds < 7 * 86400) {
+        const days = Math.floor(seconds / 86400)
+        return `${days} ${days === 1 ? 'day' : 'days'} ago`
+    }
     return date.value!.toLocaleDateString()
 })
 </script>

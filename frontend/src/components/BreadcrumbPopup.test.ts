@@ -87,6 +87,17 @@ describe('breadcrumb sibling switcher', () => {
         await user.click(card)
         expect(getByRole(dialog, 'button', {name: 'Own action'})).toBeTruthy()
     })
+    it('dispatches a root action at root scope while a container flyout is open', async () => {
+        vi.stubGlobal('matchMedia', (media: string) => ({media, matches: media.includes('pointer: fine') && media.includes('min-width'), addEventListener() {}, removeEventListener() {}}))
+        const {dialog, user, run} = await popup('global')
+        await user.click(getByRole(dialog, 'button', {name: repo.prefix}))
+        const repository = getByRole(dialog, 'group', {name: repo.prefix})
+        const card = repository.querySelector(`[data-container="${row.name}"]`) as HTMLElement
+        await user.click(getByRole(card, 'button', {name: row.cells[0]}))
+        expect(getByRole(dialog, 'group', {name: row.short_name})).toBeTruthy()
+        await user.click(getByRole(dialog, 'button', {name: 'Own action'}))
+        expect(run).toHaveBeenCalledWith('own')
+    })
     it('opens a repository beside the logo popup and restores its row with Escape', async () => {
         vi.stubGlobal('matchMedia', (media: string) => ({media, matches: media.includes('pointer: fine') && media.includes('min-width'), addEventListener() {}, removeEventListener() {}}))
         const {dialog, user} = await popup('global')
@@ -390,7 +401,7 @@ describe('breadcrumb sibling switcher', () => {
         trigger.focus()
         await user.keyboard('{ArrowRight}')
         const flyout = getByRole(dialog, 'group', {name: sibling.short_name})
-        expect(document.activeElement).toBe(getByRole(flyout, 'link', {name: sibling.cells[0]}))
+        expect(document.activeElement).toBe(getByRole(flyout, 'button', {name: 'Sibling action'}))
         expect(trigger.getAttribute('aria-expanded')).toBe('true')
         await user.keyboard('{Escape}')
         expect(document.activeElement).toBe(trigger)

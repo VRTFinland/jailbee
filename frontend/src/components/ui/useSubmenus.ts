@@ -153,8 +153,10 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         target?.focus({preventScroll: true})
     }
     function rows(level: number, selector: string) {
-        return Array.from(panel(level)?.querySelectorAll<HTMLElement>(selector) ?? [])
+        const all = Array.from(panel(level)?.querySelectorAll<HTMLElement>(selector) ?? [])
             .filter(row => !row.closest('[hidden], [inert], [data-folded]') && ownLevel(row) === level)
+        const actions = all.filter(row => !row.closest('.ui-menu-card-header'))
+        return actions.some(row => !row.hasAttribute('data-back')) ? actions : all
     }
     function onEscape(event: KeyboardEvent) {
         // Both Reka shells use DismissableLayer. Let it dismiss the topmost
@@ -181,7 +183,14 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
                 : event.key === 'End' || index < 0 ? items.length - 1
                 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
             consume(event)
-            items[next]?.focus()
+            const nextRow = items[next]
+            nextRow?.focus()
+            const levelPanel = panel(level)
+            const header = levelPanel?.querySelector<HTMLElement>('.ui-menu-card-header')
+            if (nextRow && levelPanel && header) {
+                const overlap = header.getBoundingClientRect().bottom - nextRow.getBoundingClientRect().top
+                if (overlap > 0) levelPanel.scrollTop -= overlap
+            }
         } else {
             const hotkey = rows(level, '[data-hotkey]').find(row => row.dataset.hotkey === event.key && !row.matches(DISABLED))
             if (hotkey) { consume(event); hotkey.click() }

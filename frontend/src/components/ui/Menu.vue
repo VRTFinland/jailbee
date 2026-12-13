@@ -49,7 +49,7 @@ function highlightOnly(event: PointerEvent) {
                         <SubmenuLevels :label="label" :navigation="navigation" menu v-slot="{entry, title, replace, level}">
                             <DropdownMenuItem v-if="replace" as-child @select.prevent="back"><SubmenuBack :title="title" /></DropdownMenuItem>
                             <slot v-if="entry?.childContainers" name="children" :names="entry.childContainers" :close="() => open = false" :enter="(child: MenuSubmenu, origin: HTMLElement) => enter(child, child.label, origin)" />
-                            <slot v-else-if="entry?.containerName" name="container" :child-name="entry.containerName" :close="() => open = false" :enter="(child: MenuSubmenu, origin: HTMLElement) => enter(child, child.label, origin)" />
+                            <slot v-else-if="entry?.containerName" name="container" :child-name="entry.containerName" :scope="scope" :close="() => open = false" :enter="(child: MenuSubmenu, origin: HTMLElement) => enter(child, child.label, origin)" />
                             <template v-else>
                             <slot v-if="level === 0" name="leading" :close="() => open = false" />
                             <MenuEntries :entries="entry?.items ?? items" :scope="scope" :expanded="path[level]?.label"
