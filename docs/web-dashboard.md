@@ -528,7 +528,8 @@ with its existing compact summary and actions, not a pinned full card. In a
 breadcrumb popup or child-container menu, click a container
 card to open its action submenu. The normal container card stays pinned at the top
 while the actions scroll; its body opens the container view, and its actionable parts
-retain their direct actions. On a phone, use **Back** to return to the cards. The
+retain their direct actions. The first action is focused on entry; press Up to focus
+the card's main link, then Enter to open it. On a phone, use **Back** to return to the cards. The
 current container is marked.
 
 A container action the remote policy refuses (for example **Network: loose**

@@ -40,7 +40,7 @@ def test_subagent_ring_stays_static_while_working_core_obeys_motion(
 @pytest.mark.parametrize("width", [390, 1280])
 def test_pinned_card_submenu_keeps_actions_and_card_accessible(logged_in: Page, width: int) -> None:
     page = logged_in
-    page.set_viewport_size({"width": width, "height": 600})
+    page.set_viewport_size({"width": width, "height": 844})
     page.emulate_media(reduced_motion="reduce")
     page.goto(f"{page.url.split('#')[0]}#/ui")
     panel = page.get_by_role(
@@ -67,8 +67,16 @@ def test_pinned_card_submenu_keeps_actions_and_card_accessible(logged_in: Page, 
     focused = page.locator(":focus")
     assert focused.count() == 1
     assert not focused.evaluate("el => !!el.closest('.ui-menu-card-header')")
+    link = header.get_by_role("link", name="dev-plan-2", exact=True)
+    page.keyboard.press("ArrowUp")
+    expect(link).to_be_focused()
     page.keyboard.press("ArrowDown")
-    assert not page.locator(":focus").evaluate("el => !!el.closest('.ui-menu-card-header')")
+    page.keyboard.press("End")
+    page.keyboard.press("ArrowUp")
+    visible_row = page.locator(":focus")
+    row_box, header_box = visible_row.bounding_box(), header.bounding_box()
+    assert row_box and header_box
+    assert row_box["y"] >= header_box["y"] + header_box["height"] - 1
     page.keyboard.press("Escape")
     expect(header).to_have_count(0)
     expect(origin).to_be_focused()

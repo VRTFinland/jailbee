@@ -180,7 +180,9 @@ def test_child_submenu_navigates_to_child(
         logged_in.keyboard.press("Enter")
         link = popup.locator('.ui-menu-card-header').get_by_role("link", name="child", exact=True)
         expect(link).to_be_visible()
-        link.click()
+        logged_in.keyboard.press("ArrowUp")
+        expect(link).to_be_focused()
+        logged_in.keyboard.press("Enter")
         expect(logged_in).to_have_url(f"{server.url}/#/containers/work-child")
         return
     parent = logged_in.locator('[data-container="work-parent"]').first
@@ -199,7 +201,9 @@ def test_child_submenu_navigates_to_child(
     logged_in.keyboard.press("Enter")
     link = logged_in.locator('.ui-menu-card-header').get_by_role("link", name="child", exact=True)
     expect(link).to_be_visible()
-    link.click()
+    logged_in.keyboard.press("ArrowUp")
+    expect(link).to_be_focused()
+    logged_in.keyboard.press("Enter")
     expect(logged_in).to_have_url(f"{server.url}/#/containers/work-child")
 
 

@@ -173,6 +173,25 @@ def test_quiet_plan_inherits_environment_when_unspecified(mocker):
     assert run.call_args.kwargs["environment"] is None
 
 
+def test_web_plan_inherits_host_environment(mocker, monkeypatch):
+    from jailbee.dashboard.outbox import outbox_plan_argv
+    from jailbee.remote_ssh.session import REMOTE_EXCLUDED_REPOS_ENV, REMOTE_SESSION_ENV
+
+    monkeypatch.setenv("JAILBEE_TEST_INHERITED", "inherited-value")
+    run = mocker.patch(
+        "jailbee.dashboard.accounts.run_cli_quiet", return_value=CliResult(True, "", "{}")
+    )
+    group = repo_group("alpha", container("alpha-one"))
+    outbox_rows(
+        [group], "alpha-one", outbox_plan_argv("alpha-one", "pr/a.json", "r1"), Mock(),
+        transport="web", excluded_prefixes=["private"],
+    )
+    environment = run.call_args.kwargs["environment"]
+    assert environment["JAILBEE_TEST_INHERITED"] == "inherited-value"
+    assert environment[REMOTE_SESSION_ENV] == "1"
+    assert environment[REMOTE_EXCLUDED_REPOS_ENV] == '["private"]'
+
+
 def test_mount_view_uses_mount_inventory_read_policy():
     from jailbee.config.models_remote import RemotePolicy
     from jailbee.remote_ssh.router import RouteError

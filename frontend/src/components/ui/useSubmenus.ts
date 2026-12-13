@@ -176,6 +176,14 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
             const row = target.closest<HTMLElement>(ROW)
             if (row && ownLevel(row) === level && !row.matches(DISABLED)) { consume(event); row.click() }
         } else if (ACTION_KEYS.includes(event.key)) {
+            const header = panel(level)?.querySelector<HTMLElement>('.ui-menu-card-header')
+            const primary = header?.querySelector<HTMLElement>('a[href]')
+            const actions = rows(level, CONTROL).filter(row => !row.hasAttribute('data-back'))
+            if (event.key === 'ArrowUp' && primary && target === actions[0]) {
+                consume(event)
+                primary.focus()
+                return
+            }
             const items = rows(level, CONTROL)
             if (!items.length) return
             const index = items.indexOf(document.activeElement as HTMLElement)
@@ -186,7 +194,6 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
             const nextRow = items[next]
             nextRow?.focus()
             const levelPanel = panel(level)
-            const header = levelPanel?.querySelector<HTMLElement>('.ui-menu-card-header')
             if (nextRow && levelPanel && header) {
                 const overlap = header.getBoundingClientRect().bottom - nextRow.getBoundingClientRect().top
                 if (overlap > 0) levelPanel.scrollTop -= overlap

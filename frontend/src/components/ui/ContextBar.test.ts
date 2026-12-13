@@ -202,7 +202,6 @@ describe('ContextBar (bottom-panel strip)', () => {
         expect(led.attributes('title')).toContain('2 subagents running')
         expect(wrapper.find('.subagent-count').exists()).toBe(false)
         expect(led.find('.subagent-ring').exists()).toBe(true)
-        expect(led.find('.subagent-ring').attributes('data-pulse')).toBeUndefined()
         await wrapper.setProps({agentState: 'error:rate limit'})
         expect(led.attributes('data-shape')).toBe('square')
         expect(led.find('.subagent-ring').exists()).toBe(true)

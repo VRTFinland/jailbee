@@ -1255,7 +1255,8 @@ button opens the shared actions with a compact summary. The container breadcrumb
 shows its current card, any Orchestrator or Child containers section, then Other
 containers without repeats. Select a card for its action submenu; its pinned normal
 card opens the container view when its body is selected, while its actionable parts
-act directly. Menus open on click; hover only highlights. Up/Down move between rows,
+act directly. The first action is focused on entry; Up reaches the card's main link,
+and Enter opens it. Menus open on click; hover only highlights. Up/Down move between rows,
 Right enters a submenu, Left or Escape goes back, and Escape at the root or an
 outside click closes the menu. Focus returns to the opening row when going back. On phones the repo and session
 triggers are icon-only; the container keeps its short name. Repository rows open

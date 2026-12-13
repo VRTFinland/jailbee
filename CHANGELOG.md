@@ -11,7 +11,7 @@ before editing `## Unreleased`.
 ### Added
 
 - Web menus share click, keyboard and dismissal behaviour ([#262](https://github.com/VRTFinland/jailbee/issues/262)).
-  Container-card rows open action submenus with a pinned full card; Recent sessions
+  Container-card rows open action submenus with a pinned full card and keyboard-accessible link; Recent sessions
   lists other live sessions by opening history, then activity.
 - The built-in LiteLLM `codex` profile now uses GPT-6.3 Astra for Fable and GPT-6.1 Terra at medium and low effort for Sonnet and Haiku. The `astra` route now points to GPT-6.3 Astra instead of GPT-6 Astra. Run `jailbee apply` to reconcile a running proxy and repo container model maps; run `jailbee litellm up` if the proxy is down or apply requests it. Explicit account bindings may need to include `terra-medium` and `terra-low`.
 - Conversation reader refinements ([#258](https://github.com/VRTFinland/jailbee/issues/258)): pending questions follow transcript order, with pending follow-ups beside a parent in the same or an earlier message; user messages and agent-turn starts show local times aligned on the right, with an initial date divider, day changes and tool-call header times on hover; code blocks and tool output can be copied; turns without a model name are labelled Agent. Loading earlier transcript entries preserves the reader's position even when turn headers are present. Breadcrumb submenus open on click rather than hover, and the title-bar container button matches its neighbouring icon buttons.

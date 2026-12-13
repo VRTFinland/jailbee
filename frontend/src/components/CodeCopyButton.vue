@@ -34,7 +34,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 
 <template>
     <span class="code-copy-control">
-        <IconButton icon="content-copy" :label="copied ? 'Copied' : 'Copy code'" variant="tonal" @click="copy">
+        <IconButton icon="content-copy" label="Copy code" variant="tonal" @click="copy">
             <span v-if="copied" class="copy-feedback"><Icon name="check" size="small" /> Copied</span>
         </IconButton>
         <span class="copy-status" role="status">{{ copied ? 'Copied' : '' }}</span>

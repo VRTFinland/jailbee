@@ -19,7 +19,7 @@ it("copies raw fenced code and excludes mermaid diagrams", async () => {
     expect(status.text()).toBe('Copied')
     expect(writeText).toHaveBeenCalledWith("one & two\n")
     expect(wrapper.text()).toContain("Copied")
-    expect(buttons[0]!.attributes('aria-label')).toBe('Copied')
+    expect(buttons[0]!.attributes('aria-label')).toBe('Copy code')
     await new Promise(resolve => setTimeout(resolve, 1600))
     expect(wrapper.text()).not.toContain("Copied")
     expect(buttons[0]!.attributes('aria-label')).toBe('Copy code')
