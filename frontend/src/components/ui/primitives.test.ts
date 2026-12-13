@@ -24,6 +24,11 @@ describe('Notification time', () => {
         try { expect(wrapper.get('time').text()).toBe(expected) } finally { wrapper.unmount() }
     })
 
+    it.each([[86401, '1 day ago'], [172800, '2 days ago'], [604800, new Date('2026-12-03T16:00:00Z').toLocaleDateString()]])('bounds relative days at %s seconds', (seconds, expected) => {
+        const wrapper = mount(NotificationTime, {props: {at: '2026-12-03T16:00:00Z', now: Date.parse('2026-12-03T16:00:00Z') + Number(seconds) * 1000, relativeDays: true}})
+        try { expect(wrapper.get('time').text()).toBe(expected) } finally { wrapper.unmount() }
+    })
+
     it.each([undefined, null, '', 'not-a-date'])('omits an unknown event time (%s)', at => {
         const wrapper = mount(NotificationTime, {props: {at, now: 1796313600000}})
         try { expect(wrapper.find('time').exists()).toBe(false) } finally { wrapper.unmount() }
