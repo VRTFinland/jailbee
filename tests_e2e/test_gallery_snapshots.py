@@ -90,6 +90,25 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
     pytest.fail("Gallery overlay geometry or painted text did not settle during viewport capture")
 
 
+def dismiss_captured_popup(page: Page, popup: Locator) -> None:
+    viewport = page.viewport_size
+    assert viewport is not None
+    surfaces = popup.locator('[data-submenu-level]').all() + [popup]
+    boxes = [surface.bounding_box() for surface in surfaces if surface.is_visible()]
+    assert boxes and all(box is not None for box in boxes)
+    point = next(
+        ((x, y) for x in (1, viewport["width"] - 1) for y in (1, viewport["height"] - 1)
+         if all(box is not None and not (
+             box["x"] <= x <= box["x"] + box["width"]
+             and box["y"] <= y <= box["y"] + box["height"]
+         ) for box in boxes)),
+        None,
+    )
+    assert point is not None, boxes
+    page.mouse.click(*point)
+    expect(popup).not_to_be_visible()
+
+
 def focus_host_sample(page: Page, group: Locator, segment: Locator, popover: Locator) -> None:
     # Pointer-driven samples change :focus-visible modality even after blur.
     page.keyboard.press("Tab")
@@ -523,22 +542,7 @@ def test_gallery_snapshot(
             )
         except AssertionError as error:
             failures.append(str(error))
-        # Close the visual fixture outside both the root and any flyout; CDP
-        # capture can disturb keyboard focus independently of menu behavior.
-        surfaces = menu.locator('[data-submenu-level]').all() + [menu]
-        boxes = [surface.bounding_box() for surface in surfaces if surface.is_visible()]
-        assert boxes and all(box is not None for box in boxes)
-        point = next(
-            ((x, y) for x in (1, width - 1) for y in (1, 843)
-             if all(box is not None and not (
-                 box["x"] <= x <= box["x"] + box["width"]
-                 and box["y"] <= y <= box["y"] + box["height"]
-             ) for box in boxes)),
-            None,
-        )
-        assert point is not None, boxes
-        page.mouse.click(*point)
-        expect(menu).not_to_be_visible()
+        dismiss_captured_popup(page, menu)
 
     if selected is None or "breadcrumb-popups" in selected:
         page.set_viewport_size({"width": width, "height": 844})
@@ -581,9 +585,7 @@ def test_gallery_snapshot(
                 )
             except AssertionError as error:
                 failures.append(str(error))
-            page.keyboard.press("Escape")
-            page.keyboard.press("Escape")
-            expect(overlay).not_to_be_visible()
+            dismiss_captured_popup(page, overlay)
 
     if selected is None or "recent-sessions" in selected:
         page.set_viewport_size({"width": width, "height": 844})
@@ -613,9 +615,7 @@ def test_gallery_snapshot(
             )
         except AssertionError as error:
             failures.append(str(error))
-        page.keyboard.press("Escape")
-        page.keyboard.press("Escape")
-        expect(overlay).not_to_be_visible()
+        dismiss_captured_popup(page, overlay)
 
     if selected is None or "repository-menus" in selected:
         page.set_viewport_size({"width": width, "height": 844})
@@ -653,10 +653,7 @@ def test_gallery_snapshot(
             )
         except AssertionError as error:
             failures.append(str(error))
-        page.keyboard.press("Escape")
-        expect(logo_popup).to_be_visible()
-        page.keyboard.press("Escape")
-        expect(logo_popup).not_to_be_visible()
+        dismiss_captured_popup(page, logo_popup)
         if selected is not None and "overlays" not in selected:
             repo_trigger = breadcrumb_group.get_by_role(
                 "button", name="Repository breadcrumb", exact=True
@@ -676,8 +673,7 @@ def test_gallery_snapshot(
                 )
             except AssertionError as error:
                 failures.append(str(error))
-            page.keyboard.press("Escape")
-            expect(repo_popup).not_to_be_visible()
+            dismiss_captured_popup(page, repo_popup)
 
     progress_variants: tuple[str, ...] = (
         "pending",
@@ -713,7 +709,7 @@ def test_gallery_snapshot(
                 )
             except AssertionError as error:
                 failures.append(str(error))
-            page.keyboard.press("Escape")
+            dialog.get_by_role("button", name=re.compile(r"^(Close action output|Later question)$")).click()
             expect(dialog).not_to_be_visible()
 
     if selected is None or "command-question" in selected:
@@ -735,7 +731,7 @@ def test_gallery_snapshot(
                 )
             except AssertionError as error:
                 failures.append(str(error))
-        page.keyboard.press("Escape")
+        question.get_by_role("button", name="Later question", exact=True).click()
         expect(question).not_to_be_visible()
 
     if selected is None or "overlays" in selected:
@@ -760,8 +756,10 @@ def test_gallery_snapshot(
             if name == "preferences" or name.startswith("breadcrumb-"):
                 control.evaluate("el => el.scrollIntoView({block: 'start'})")
                 trigger_box = control.bounding_box()
+            if name == "select":
+                page.keyboard.press("Tab")
             control.click()
-            overlay = page.get_by_role(role)
+            overlay = page.get_by_role(role, name="Container actions", exact=True) if name == "menu" else page.get_by_role(role)
             expect(overlay).to_be_visible()
             if name == "preferences" or name.startswith("breadcrumb-"):
                 box = overlay.bounding_box()
@@ -812,11 +810,11 @@ def test_gallery_snapshot(
                     )
                 except AssertionError as error:
                     failures.append(str(error))
-            for _ in range(3):
-                if not page.get_by_role(role).count():
-                    break
-                page.keyboard.press("Escape")
-            expect(overlay).not_to_be_visible()
+            if name in ("dialog", "reader-shortcuts", "drawer"):
+                overlay.get_by_role("button", name="Close dialog", exact=True).click()
+                expect(overlay).not_to_be_visible()
+            else:
+                dismiss_captured_popup(page, overlay)
         # The metric popover opens on keyboard focus of its figure.
         figure = panel.locator("[data-metric-trigger]").last
         figure.evaluate("el => el.scrollIntoView({block: 'center'})")
@@ -834,7 +832,7 @@ def test_gallery_snapshot(
             )
         except AssertionError as error:
             failures.append(str(error))
-        page.keyboard.press("Escape")
+        figure.evaluate("el => el.blur()")
         expect(popover).to_have_count(0)
         for placement in ("drawer", "sheet"):
             panel.get_by_role("button", name=f"Open resizable {placement}", exact=True).click()
