@@ -176,11 +176,12 @@ def capture_group(
             }""",
             clip,
         )
-        # A transformed panel fixes Chromium's text rasterization layer. Without
-        # it, identical desktop groups can alternate between LCD and grayscale
-        # antialiasing depending on unrelated composited content elsewhere.
+        # Desktop needs a composited panel for stable text antialiasing. On a
+        # phone, promoting the very tall e-ink panel shifts raster edges by a
+        # fractional pixel despite integer capture geometry.
         panel_transform = element.evaluate("el => el.closest('.panel').style.transform")
-        element.evaluate("el => el.closest('.panel').style.transform += ' translate(0px, 0px)'")
+        if not (touch and element.evaluate("el => el.closest('.panel').dataset.theme === 'eink'")):
+            element.evaluate("el => el.closest('.panel').style.transform += ' translate(0px, 0px)'")
         root.evaluate("(el, value) => el.style.setProperty('--md-target-row', value)", row_height)
         try:
             if verify:
@@ -396,6 +397,16 @@ def test_gallery_snapshot(
                 groups.nth(index).get_by_role("region", name="Outgoing message preview")
             ).to_be_visible()
         group = groups.nth(index)
+        if title == "Actions" and theme == "E-ink" and width == 390:
+            ancestors = group.evaluate("""el => {
+                const result = [];
+                for (let node = el; node; node = node.parentElement) {
+                    const style = getComputedStyle(node);
+                    result.push([style.opacity, style.animationName]);
+                }
+                return result;
+            }""")
+            assert all(opacity == "1" and animation == "none" for opacity, animation in ancestors)
         prepare = verify = None
         if title == "Host popover":
             segment = group.locator('[data-kind="load"]')
