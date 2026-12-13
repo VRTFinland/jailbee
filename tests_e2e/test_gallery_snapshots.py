@@ -879,7 +879,7 @@ def test_gallery_snapshot(
 
 @pytest.mark.parametrize("width", [390])
 def test_host_capture_is_independent_of_details_capture_order(
-    logged_in: Page, gallery_cdp: CDPSession
+    logged_in: Page, gallery_cdp: CDPSession, tmp_path: Path
 ) -> None:
     page = logged_in
     page.set_viewport_size({"width": 390, "height": 844})
@@ -902,6 +902,8 @@ def test_host_capture_is_independent_of_details_capture_order(
     details = panel.locator(".group").filter(
         has=page.get_by_role("heading", name="Container details", exact=True)
     )
+    reference = tmp_path / "host-before-details.png"
+    reference.write_bytes(capture_group(page, host, gallery_cdp, prepare=prepare))
     capture_group(page, details, gallery_cdp)
     disclosure = details.get_by_role("button", name=re.compile(r"^Details"))
     disclosure.click()
@@ -909,8 +911,8 @@ def test_host_capture_is_independent_of_details_capture_order(
     capture_group(page, details, gallery_cdp)
     assert_image_matches(
         capture_group(page, host, gallery_cdp, prepare=prepare),
-        reference=Path(__file__).parent / "snapshots/390-jailbee-light-normal-host-popover.png",
-        output=Path("test-results/host-order"),
+        reference=reference,
+        output=tmp_path / "host-order",
     )
 
 
