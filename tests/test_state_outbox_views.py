@@ -183,8 +183,12 @@ def test_web_plan_inherits_host_environment(mocker, monkeypatch):
     )
     group = repo_group("alpha", container("alpha-one"))
     outbox_rows(
-        [group], "alpha-one", outbox_plan_argv("alpha-one", "pr/a.json", "r1"), Mock(),
-        transport="web", excluded_prefixes=["private"],
+        [group],
+        "alpha-one",
+        outbox_plan_argv("alpha-one", "pr/a.json", "r1"),
+        Mock(),
+        transport="web",
+        excluded_prefixes=["private"],
     )
     environment = run.call_args.kwargs["environment"]
     assert environment["JAILBEE_TEST_INHERITED"] == "inherited-value"
