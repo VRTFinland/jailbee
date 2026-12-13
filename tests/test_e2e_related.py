@@ -73,7 +73,11 @@ def test_no_upstream_uses_default_branch_merge_base(tmp_path: Path, default_ref:
         git("branch", default_ref, "default-tip")
     if default_ref == "dev":
         git("branch", "main", "work")
-    git("update-ref", "refs/remotes/origin/trunk", "default-tip" if default_ref == "origin/HEAD" else "work")
+    git(
+        "update-ref",
+        "refs/remotes/origin/trunk",
+        "default-tip" if default_ref == "origin/HEAD" else "work",
+    )
     git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
 
     result = subprocess.run(
@@ -100,8 +104,17 @@ def test_no_upstream_uses_default_branch_merge_base(tmp_path: Path, default_ref:
 def test_no_default_branch_fails_explicitly(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-qb", "work", str(tmp_path)], check=True)
     subprocess.run(
-        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-         "commit", "--allow-empty", "-qm", "base"],
+        [
+            "git",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "base",
+        ],
         cwd=tmp_path,
         check=True,
     )
