@@ -17,6 +17,43 @@ from tests.test_web_actions import receive, send
 from tests.web_fakes import FakeSourceFactory, snapshot
 
 
+def test_closed_dialog_discards_late_dry_run_result(monkeypatch):
+    from unittest.mock import Mock
+
+    from jailbee.dashboard.accounts import CliResult
+    from jailbee.web.outbox import WebOutboxRunner
+
+    runner = WebOutboxRunner(Mock(), "alpha-one", "dialog")
+    entered = threading.Event()
+    release = threading.Event()
+    threads = []
+    thread_type = threading.Thread
+
+    def make_thread(*args, **kwargs):
+        thread = thread_type(*args, **kwargs)
+        threads.append(thread)
+        return thread
+
+    def run_quiet(argv):
+        entered.set()
+        assert release.wait(scaled(5))
+        return CliResult(True, "done")
+
+    monkeypatch.setattr("jailbee.web.outbox.threading.Thread", make_thread)
+    monkeypatch.setattr(runner, "run_quiet", run_quiet)
+    callback = Mock()
+    runner.run_quiet_later("plan", "Plan", ["outbox", "apply", "--dry-run"], callback)
+    try:
+        assert entered.wait(scaled(2))
+        with runner.lock:
+            runner.closed = True
+    finally:
+        release.set()
+        threads[0].join(scaled(5))
+    assert not threads[0].is_alive()
+    callback.assert_not_called()
+
+
 def test_abandoned_outbox_view_does_not_block_next_dialog():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(

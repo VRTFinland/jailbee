@@ -174,6 +174,7 @@ class StateServer:
         from jailbee.state_service.view_workers import ViewWorkers
 
         self._view_workers = ViewWorkers()
+        self._outbox_plan_workers = ViewWorkers(workers=2, per_connection=2)
         self._view_incus = view_incus
         self._action_spawn = action_spawn
         self._engine = engine
@@ -271,6 +272,7 @@ class StateServer:
                     pass
             self._persistence_closed = True
             self._view_workers.close()
+            self._outbox_plan_workers.close()
 
     async def _schedule(self) -> None:
         next_prune = self._clock() + ACTION_PRUNE_INTERVAL_SECONDS
@@ -764,9 +766,12 @@ class StateServer:
 
     async def _send_view(self, client: _Client, query: ActionViewQuery) -> None:
         try:
-            reply = await self._view_workers.run(
-                client, lambda: self._read_action_view(client, query)
+            workers = (
+                self._outbox_plan_workers
+                if query.view == "outbox" and query.argv[:2] == ["outbox", "apply"]
+                else self._view_workers
             )
+            reply = await workers.run(client, lambda: self._read_action_view(client, query))
         except ValueError as exc:
             reply = ActionViewReply(query.request_id, error=str(exc))
         if client.writer.is_closing():
@@ -828,6 +833,17 @@ class StateServer:
             elif query.view == "outbox":
                 from jailbee.state_service.action_views import outbox_rows
 
+                excluded = list(query.excluded_prefixes)
+                if client.transport != "none":
+                    from jailbee.global_config import default_global_config_path, load_global_config
+
+                    config, _ = load_global_config(default_global_config_path())
+                    policy = getattr(config.remote, client.transport)
+                    excluded = sorted(
+                        client.excluded_prefixes
+                        | frozenset(query.excluded_prefixes)
+                        | frozenset(policy.excluded_repos)
+                    )
                 rows = outbox_rows(
                     groups,
                     query.name,
@@ -836,7 +852,7 @@ class StateServer:
                     incus=self._view_incus,
                     environment=query.environment,
                     transport=client.transport,
-                    excluded_prefixes=query.excluded_prefixes,
+                    excluded_prefixes=excluded,
                 )
             else:
                 repository = (query.name or "").startswith("repo:")
