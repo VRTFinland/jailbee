@@ -15,8 +15,10 @@ it("copies raw fenced code and excludes mermaid diagrams", async () => {
     await flushPromises()
     expect(writeText).toHaveBeenCalledWith("one & two\n")
     expect(wrapper.text()).toContain("Copied")
+    expect(buttons[0]!.attributes('aria-label')).toBe('Copied')
     await new Promise(resolve => setTimeout(resolve, 1600))
     expect(wrapper.text()).not.toContain("Copied")
+    expect(buttons[0]!.attributes('aria-label')).toBe('Copy code')
     wrapper.unmount()
 })
 
