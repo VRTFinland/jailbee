@@ -36,7 +36,7 @@ def test_dry_runs_do_not_starve_other_views(runtime_dir, monkeypatch):
     try:
         client.start()
         client.wait_first_snapshot(scaled(3))
-        for i in range(2):
+        for i in range(2):  # timing-policy: each iteration starts a distinct concurrent request
             futures.append(
                 pool.submit(
                     client.action_view, "outbox", "alpha", argv=["outbox", "apply", "--dry-run"]
