@@ -28,12 +28,7 @@ pytestmark = pytest.mark.snapshots
 _LONG_CAPTURE = pytest.mark.timeout(600)
 
 
-def capture_overlay(page: Page, overlay: Locator) -> bytes:
-    """Crop a visible portal from the viewport without moving fixed layers."""
-    from PIL import Image
-
-    viewport = page.viewport_size
-    assert viewport is not None
+def dismiss_unrelated_tooltips(page: Page, subject: Locator) -> None:
     page.evaluate("""overlay => {
         document.querySelectorAll('[role="tooltip"]').forEach(tip => {
             if (overlay.contains(tip) || !tip.id) return;
@@ -44,7 +39,16 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
                 }
             }
         });
-    }""", overlay.element_handle())
+    }""", subject.element_handle())
+
+
+def capture_overlay(page: Page, overlay: Locator) -> bytes:
+    """Crop a visible portal from the viewport without moving fixed layers."""
+    from PIL import Image
+
+    viewport = page.viewport_size
+    assert viewport is not None
+    dismiss_unrelated_tooltips(page, overlay)
     for _attempt in range(5):
         page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
             requestAnimationFrame(resolve)))""")
@@ -181,6 +185,8 @@ def capture_group(
         element.evaluate("el => el.scrollIntoView({block: 'start', inline: 'nearest'})")
         if prepare:
             prepare()
+        if not preserve_hover:
+            dismiss_unrelated_tooltips(page, group)
         page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
             requestAnimationFrame(resolve)))""")
         if verify:
@@ -1148,6 +1154,31 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
         with Image.open(BytesIO(captured)) as actual:
             assert actual.size == expected.size
             assert actual.tobytes() == expected.tobytes()
+
+
+@pytest.mark.parametrize("width", [390])
+def test_group_capture_excludes_unrelated_mount_tooltip(
+    logged_in: Page, gallery_cdp: CDPSession, width: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    panel = page.get_by_role("region", name="JailBee palette, E-ink theme, e-ink profile", exact=True)
+    target = gallery_group(panel, "Card part hover").get_by_role("button", name="Edit mounts")
+    target.hover()
+    target_element = target.element_handle()
+    assert target_element is not None
+    group = gallery_group(panel, "Screen lock settings")
+    clean = capture_group(page, group, gallery_cdp)
+    target_element.dispatch_event("mouseenter")
+    expect(page.get_by_role("tooltip").filter(has_text="Edit mounts")).to_be_visible()
+    contaminated = capture_group(page, group, gallery_cdp)
+    from PIL import Image
+
+    with Image.open(BytesIO(clean)) as expected, Image.open(BytesIO(contaminated)) as actual:
+        assert actual.size == expected.size
+        assert actual.tobytes() == expected.tobytes()
 
 
 @pytest.mark.parametrize("width", [390])
