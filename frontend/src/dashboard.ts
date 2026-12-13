@@ -701,7 +701,7 @@ export class Dashboard {
         return new Promise(resolve => {
             const timeout = acknowledged ? undefined : setTimeout(() => {
                 if (onSlow) onSlow()
-                else settle({reason: `The server did not answer in time (request timed out); ${retryAdvice}`})
+                else settle({reason: prefix === 'action' ? 'The action may still be running. Check its status before trying again.' : `The server did not answer in time (request timed out); ${retryAdvice}`})
             }, 6000)
             const settle = (reply: RunReply) => {
                 clearTimeout(timeout)
