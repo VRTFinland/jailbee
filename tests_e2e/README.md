@@ -26,12 +26,15 @@ capture the full gallery and matter only when that capture code changes.
 When to run what:
 
 - A single change to `frontend/` or `src/jailbee/web/`: `make web-test` and
-  `make web-e2e-related` (review its best-effort selection). It compares with
-  the merge-base of the current upstream; set `BASE=ref` to choose another base.
-  Missing upstream is an error. Tracked changes and nonignored untracked paths
-  are included. Shared changes run the entire everyday tier regardless of
-  `E2E_FILES` or `E2E_MARK`; otherwise matching is best effort by test name or
-  component text, and no matches runs nothing. Gallery snapshots are excluded.
+  `make web-e2e-related` (review its best-effort selection). It prints the base
+  it compares against: the merge-base with the upstream, or with the first
+  available ref among local `dev`, local `main` and `origin/HEAD`. Set `BASE=ref`
+  to compare directly with a ref, or if no default can be resolved. Tracked
+  changes and nonignored untracked paths are included. Shared changes run the
+  entire everyday tier regardless of `E2E_FILES` or `E2E_MARK`, except TypeScript
+  unit tests (`*.test.ts`, `*.spec.ts`) do not trigger the full tier. Otherwise
+  matching is best effort by test name or component text; no matches runs
+  nothing. Gallery snapshots are excluded.
   Select files manually with `make web-e2e E2E_FILES="..."`
   and narrow with `E2E_ARGS='-k ...'`. Snapshot checks remain separate.
 - A visual change (styles, design tokens, primitives, `GalleryView.vue`) or a

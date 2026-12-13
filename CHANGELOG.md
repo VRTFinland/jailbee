@@ -10,8 +10,6 @@ before editing `## Unreleased`.
 
 ### Added
 
-- Developers can use `make web-e2e-related` for best-effort selection of browser tests from changed paths.
-
 - Web menus share click, keyboard and dismissal behaviour ([#262](https://github.com/VRTFinland/jailbee/issues/262)).
   Container-card rows open action submenus with a pinned full card and keyboard-accessible link; Recent sessions
   lists other live sessions by opening history, then activity.

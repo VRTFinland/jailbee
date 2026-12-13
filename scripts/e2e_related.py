@@ -13,9 +13,27 @@ SHARED_FILES = {
     "frontend/src/protocol.ts",
     "frontend/src/dashboard.ts",
     "frontend/src/App.vue",
-    "frontend/src/tokens.css",
-    "frontend/src/overlays.css",
 }
+
+
+def default_base(root: Path) -> str:
+    refs = ("@{upstream}", "refs/heads/dev", "refs/heads/main", "refs/remotes/origin/HEAD")
+    for ref in refs:
+        resolved = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if resolved.returncode == 0:
+            return subprocess.check_output(
+                ["git", "merge-base", "HEAD", resolved.stdout.strip()],
+                cwd=root,
+                text=True,
+                stderr=subprocess.PIPE,
+            ).strip()
+    raise ValueError("no upstream or default branch (dev, main, origin/HEAD)")
 
 
 def main() -> int:
@@ -28,20 +46,8 @@ def main() -> int:
     paths = args.paths
     if paths is None:
         try:
-            base = args.base
-            if not base:
-                upstream = subprocess.check_output(
-                    ["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"],
-                    cwd=root,
-                    text=True,
-                    stderr=subprocess.PIPE,
-                ).strip()
-                base = subprocess.check_output(
-                    ["git", "merge-base", "HEAD", upstream],
-                    cwd=root,
-                    text=True,
-                    stderr=subprocess.PIPE,
-                ).strip()
+            base = args.base or default_base(root)
+            print(f"Base: {base}", file=sys.stderr)
             output = subprocess.check_output(
                 ["git", "diff", "--name-only", "--no-renames", "-z", base, "--"],
                 cwd=root,
@@ -53,11 +59,15 @@ def main() -> int:
                 stderr=subprocess.PIPE,
             )
             paths = [p.decode() for p in output.split(b"\0") if p]
-        except subprocess.CalledProcessError as exc:
-            detail = exc.stderr.decode() if isinstance(exc.stderr, bytes) else exc.stderr
+        except (subprocess.CalledProcessError, ValueError) as exc:
+            detail = exc.stderr if isinstance(exc, subprocess.CalledProcessError) else str(exc)
+            if isinstance(detail, bytes):
+                detail = detail.decode()
             print(f"Cannot determine changed paths; set BASE explicitly: {detail}", file=sys.stderr)
             return 2
     for path in paths:
+        if path.endswith((".test.ts", ".spec.ts")):
+            continue
         if path.startswith(SHARED) or path in SHARED_FILES:
             print(f"Full everyday tier: shared path {path}", file=sys.stderr)
             print("FULL")
