@@ -753,19 +753,36 @@ def test_gallery_snapshot(
                 "combobox" if name == "select" else "button", name=trigger, exact=True
             )
             trigger_box = None
+            trigger_element = None
             if name == "preferences" or name.startswith("breadcrumb-"):
                 control.evaluate("el => el.scrollIntoView({block: 'start'})")
                 trigger_box = control.bounding_box()
+                trigger_element = control.element_handle()
             if name == "select":
                 page.keyboard.press("Tab")
             control.click()
             overlay = page.get_by_role(role, name="Container actions", exact=True) if name == "menu" else page.get_by_role(role)
             expect(overlay).to_be_visible()
             if name == "preferences" or name.startswith("breadcrumb-"):
-                box = overlay.bounding_box()
-                assert box is not None and trigger_box is not None
-                assert 0 <= box["y"] - (trigger_box["y"] + trigger_box["height"]) <= 8
-                assert 0 <= box["x"] and box["x"] + box["width"] <= width
+                assert trigger_box is not None
+                assert trigger_element is not None
+                overlay.evaluate(
+                    """(el, trigger) => new Promise((resolve, reject) => {
+                        const deadline = performance.now() + 5000;
+                        function check() {
+                            const box = el.getBoundingClientRect();
+                            const anchor = trigger.getBoundingClientRect();
+                            const gap = box.top - anchor.bottom;
+                            if (gap >= 0 && gap <= 8 && box.left >= 0 && box.right <= innerWidth)
+                                resolve();
+                            else if (performance.now() >= deadline)
+                                reject(new Error(`Popover placement did not settle: gap=${gap}, left=${box.left}, right=${box.right}`));
+                            else requestAnimationFrame(check);
+                        }
+                        check();
+                    })""",
+                    trigger_element,
+                )
             elif role == "dialog":
                 box = overlay.bounding_box()
                 assert box is not None
