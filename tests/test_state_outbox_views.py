@@ -140,6 +140,18 @@ def test_quiet_plan_is_revision_pinned_scoped_and_policy_checked(mocker):
         command[:-1],
         outbox_plan_argv("alpha-two", "pr/a.json", "r1"),
         [*command, "--force"],
+        [
+            "outbox",
+            "apply",
+            "alpha-one",
+            "pr/a.json",
+            "-y",
+            "--foreign",
+            "--revision",
+            "r1",
+            "-o",
+            "json",
+        ],
     ):
         with pytest.raises(ValueError):
             outbox_rows([group], "alpha-one", invalid, check)
@@ -148,6 +160,17 @@ def test_quiet_plan_is_revision_pinned_scoped_and_policy_checked(mocker):
     with pytest.raises(ValueError, match="denied"):
         outbox_rows([group], "alpha-one", command, check)
     assert run.call_count == 1
+
+
+def test_quiet_plan_inherits_environment_when_unspecified(mocker):
+    from jailbee.dashboard.outbox import outbox_plan_argv
+
+    run = mocker.patch(
+        "jailbee.dashboard.accounts.run_cli_quiet", return_value=CliResult(True, "", "{}")
+    )
+    group = repo_group("alpha", container("alpha-one"))
+    outbox_rows([group], "alpha-one", outbox_plan_argv("alpha-one", "pr/a.json", "r1"), Mock())
+    assert run.call_args.kwargs["environment"] is None
 
 
 def test_mount_view_uses_mount_inventory_read_policy():

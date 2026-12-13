@@ -80,8 +80,8 @@ requested follow-up, not already applied. If it cannot be used (no open window,
 retry already used, context dropped, or no cycle), the status is `refused` with
 `checkpoint not used: <reason>`, even without `--wait`. The orchestrator receives
 `checkpoint-not-used`, or `checkpoint-late` for an expired solicited reply, and
-still receives your checkpoint text normally. Use `checkpoint`, not `done`, even
-with destroy-on-done policy.
+still receives your checkpoint text normally; do not resend it because of that
+refusal. Use `checkpoint`, not `done`, even with destroy-on-done policy.
 
 Send the checkpoint only when no background command of yours is running (a
 Bash `run_in_background` task, a dev server you started): the broker restarts
