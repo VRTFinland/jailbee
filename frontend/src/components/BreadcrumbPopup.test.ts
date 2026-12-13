@@ -32,13 +32,14 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session', a
     const sibling = repo.containers[1]!
     dashboard.state.actionMenus[sibling.name] = [{id: 'sibling-action', label: 'Sibling action', section: '', danger: false}]
     const repos = [repo, {...repo, prefix: 'other', containers: []}]
+    const openMounts = vi.fn()
     const wrapper = mount(BreadcrumbPopup, {attachTo: document.body, props: {
         level, label: 'Switch', repos, repo, row, session: {agent: 'claude', id: 'current'}, items: own,
-    }, slots: {default: '<button>Switch</button>'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    }, slots: {default: '<button>Switch</button>'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard, 'open-mounts': openMounts}}})
     wrappers.push(wrapper)
     const user = userEvent.setup()
     await user.click(getByRole(wrapper.element, 'button', {name: 'Switch'}))
-    return {wrapper, router, user, run, dashboard, dialog: getByRole(document.body, 'dialog', {name: 'Switch'})}
+    return {wrapper, router, user, run, dashboard, openMounts, dialog: getByRole(document.body, 'dialog', {name: 'Switch'})}
 }
 
 describe('breadcrumb sibling switcher', () => {
@@ -453,7 +454,7 @@ describe('breadcrumb sibling switcher', () => {
         expect(dialog.isConnected).toBe(false)
     })
     it.each(['mounts', 'outbox'] as const)('keeps a sibling %s dialog mounted after closing the popup', async kind => {
-        const {dialog, user, dashboard, run} = await popup('container')
+        const {dialog, user, dashboard, run, openMounts} = await popup('container')
         const sibling = repo.containers[1]!
         const views = vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
         dashboard.state.actionMenus[sibling.name] = [{id: kind, label: kind, view: kind, section: '', danger: false}]
@@ -462,12 +463,15 @@ describe('breadcrumb sibling switcher', () => {
         await user.click(getByRole(dialog, 'button', {name: kind}))
         await flushPromises()
         expect(dialog.isConnected).toBe(false)
-        expect(getByRole(document.body, 'dialog', {name: new RegExp(kind === 'mounts' ? '^Mounts' : '^Outbox')})).toBeTruthy()
-        expect(views.mock.calls.some(call => call[0] === kind && call[1] === sibling.name)).toBe(true)
+        if (kind === 'mounts') expect(openMounts).toHaveBeenCalledExactlyOnceWith(sibling.name)
+        else {
+            expect(getByRole(document.body, 'dialog', {name: /^Outbox/})).toBeTruthy()
+            expect(views.mock.calls.some(call => call[0] === kind && call[1] === sibling.name)).toBe(true)
+        }
         expect(run).not.toHaveBeenCalled()
     })
     it.each(['mounts', 'egress'] as const)('keeps %s open after a card part closes the breadcrumb', async kind => {
-        const {wrapper, dialog, user, dashboard} = await popup('container')
+        const {wrapper, dialog, user, dashboard, openMounts} = await popup('container')
         const sibling = repo.containers[1]!
         const views = vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
         dashboard.state.actionsDisabled = false
@@ -479,8 +483,11 @@ describe('breadcrumb sibling switcher', () => {
         await user.click(getByRole(dialog, 'button', {name: kind === 'mounts' ? 'Edit mounts' : 'Open egress settings'}))
         await flushPromises()
         expect(dialog.isConnected).toBe(false)
-        expect(getByRole(document.body, 'dialog', {name: kind === 'mounts' ? /^Mounts/ : /^Egress/})).toBeTruthy()
-        expect(views.mock.calls.some(call => call[0] === kind && call[1] === sibling.name)).toBe(true)
+        if (kind === 'mounts') expect(openMounts).toHaveBeenCalledExactlyOnceWith(sibling.name)
+        else {
+            expect(getByRole(document.body, 'dialog', {name: /^Egress/})).toBeTruthy()
+            expect(views.mock.calls.some(call => call[0] === kind && call[1] === sibling.name)).toBe(true)
+        }
     })
     const sectioned: ActionMenuEntry[] = [
         {id: 'new', label: 'New container…', hotkey: 'n', section: 'Create', danger: false},

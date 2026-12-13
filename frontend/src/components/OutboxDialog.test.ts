@@ -54,7 +54,7 @@ it('shows staged and sent relative times with exact tooltips in rows and preview
     await wrapper.setProps({open: false})
     await wrapper.setProps({sample: {...view, tab: 'sent', rows: [sent]}, open: true})
     await nextTick()
-    expect(times().map(time => time.textContent)).toEqual(['7 days ago', '7 days ago'])
+    expect(times().map(time => time.textContent)).toEqual([new Date(sent.sent.timestamp).toLocaleDateString(), new Date(sent.sent.timestamp).toLocaleDateString()])
     expect(times().every(time => time.title === new Date(sent.sent.timestamp).toLocaleString())).toBe(true)
     const child = {...row, key: ['box', 'pr/a.json', 0, 0] as OutboxKey, role: 'comment', depth: 2, created_at: null}
     await wrapper.setProps({open: false})

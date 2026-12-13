@@ -130,7 +130,8 @@ it.each(['mounts', 'egress'] as const)('keeps the child %s dialog open after the
     dashboard.state.actionMenus.child = [{id: part, label: part, view: part, section: '', danger: false}]
     const router = createAppRouter(createMemoryHistory())
     await router.push('/')
-    const wrapper = mount(ContainerActions, {attachTo: document.body, props: {name: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    const openMounts = vi.fn()
+    const wrapper = mount(ContainerActions, {attachTo: document.body, props: {name: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard, 'open-mounts': openMounts}}})
     mounted.push(wrapper)
     const user = userEvent.setup()
     await user.click(getByRole(document.body, 'button', {name: 'Actions for box'}))
@@ -139,7 +140,8 @@ it.each(['mounts', 'egress'] as const)('keeps the child %s dialog open after the
     await user.click(getByRole(document.body, 'button', {name: part === 'mounts' ? 'Edit mounts' : 'Open egress settings'}))
     await flushPromises()
     expect(queryByRole(document.body, 'menu')).toBeNull()
-    expect(getByRole(document.body, 'dialog', {name: part === 'mounts' ? 'Mounts — child' : 'Egress for child'})).toBeTruthy()
+    if (part === 'mounts') expect(openMounts).toHaveBeenCalledExactlyOnceWith('child')
+    else expect(getByRole(document.body, 'dialog', {name: 'Egress for child'})).toBeTruthy()
 })
 
 it('restarts the open session in its container and follows the replacement', async () => {
@@ -277,15 +279,16 @@ describe('Outbox and Mounts in the shared context tree', () => {
         const router = createAppRouter(createMemoryHistory())
         await router.push('/')
         await router.isReady()
+        const openMounts = vi.fn()
         const wrapper = mount(defineComponent({components: {RepoList}, setup: () => ({view}), template: '<RepoList :view="view" />'}),
-            {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+            {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard, 'open-mounts': openMounts}}})
         mounted.push(wrapper)
         const views = vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
         const command = vi.spyOn(dashboard, 'runMenuItem')
         const user = userEvent.setup()
         await user.click(getByRole(document.body, 'button', {name: trigger}))
         await flushPromises()
-        return {user, views, command}
+        return {user, views, command, openMounts}
     }
 
     it.each([
@@ -293,11 +296,14 @@ describe('Outbox and Mounts in the shared context tree', () => {
         ['Actions for box', /^Outbox/, 'outbox', 'box', 'Outbox'],
         ['Actions for box', /^Mounts/, 'mounts', 'box', 'Mounts — box'],
     ] as const)('%s %s opens its dialog for the scoped target, running no command', async (trigger, label, kind, name, title) => {
-        const {user, views, command} = await openMenu(trigger)
+        const {user, views, command, openMounts} = await openMenu(trigger)
         await user.click(getByRole(document.body, 'menuitem', {name: label}))
         await flushPromises()
-        expect(getByRole(document.body, 'dialog', {name: title})).toBeTruthy()
-        expect(views.mock.calls.some(call => call[0] === kind && call[1] === name)).toBe(true)
+        if (kind === 'mounts') expect(openMounts).toHaveBeenCalledExactlyOnceWith(name)
+        else {
+            expect(getByRole(document.body, 'dialog', {name: title})).toBeTruthy()
+            expect(views.mock.calls.some(call => call[0] === kind && call[1] === name)).toBe(true)
+        }
         expect(command).not.toHaveBeenCalled()
     })
 })

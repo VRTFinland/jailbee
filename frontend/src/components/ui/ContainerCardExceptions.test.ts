@@ -21,12 +21,12 @@ function stubRouter() {
         {path: "/repos/:prefix/sessions/:agent/:sessionId", name: "session", component: stub},
     ]})
 }
-async function render(value: ContainerRow, path = "/", dashboard?: Dashboard) {
+async function render(value: ContainerRow, path = "/", dashboard?: Dashboard, openMounts = vi.fn()) {
     const router = stubRouter()
     await router.push(path)
     await router.isReady()
     const card = mount(ContainerCard, {props: {row: value}, attachTo: document.body, global: {
-        plugins: [router], ...(dashboard ? {provide: {[DASHBOARD as symbol]: dashboard}} : {}),
+        plugins: [router], ...(dashboard ? {provide: {[DASHBOARD as symbol]: dashboard, 'open-mounts': openMounts}} : {}),
     }})
     await flushPromises()
     return {card, router}
@@ -98,10 +98,11 @@ describe("Card part actions", () => {
     it("opens the mounts editor without navigating", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: () => true}))
         dashboard.state.actionMenus = {"work-mounts": [{id: "mounts", label: "Mounts", section: "", danger: false, view: "mounts"}]}
-        const {card, router} = await render(sample("work-mounts"), "/", dashboard)
+        const openMounts = vi.fn()
+        const {card, router} = await render(sample("work-mounts"), "/", dashboard, openMounts)
         await card.get('[data-exception="mounts"]').trigger("click")
         await flushPromises()
-        expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Mounts')
+        expect(openMounts).toHaveBeenCalledExactlyOnceWith('work-mounts')
         expect(router.currentRoute.value.path).toBe("/")
         card.unmount()
     })
