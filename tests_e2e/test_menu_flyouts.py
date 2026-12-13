@@ -2,10 +2,76 @@
 
 from __future__ import annotations
 
+import re
+from typing import Literal
+
 import pytest
 from playwright.sync_api import Page, expect
 
 from tests_e2e.flows import gallery_group
+
+
+@pytest.mark.parametrize(
+    "profile,motion",
+    [("normal", "no-preference"), ("normal", "reduce"), ("e-ink", "no-preference")],
+)
+def test_subagent_ring_stays_static_while_working_core_obeys_motion(
+    logged_in: Page, profile: str, motion: Literal["no-preference", "reduce"]
+) -> None:
+    page = logged_in
+    page.emulate_media(reduced_motion=motion)
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    theme = "Dark" if profile == "e-ink" else "Light"
+    panel = page.get_by_role(
+        "region",
+        name=f"JailBee palette, {theme} theme, {profile} profile",
+        exact=True,
+    )
+    led = panel.locator('.activity-led[data-activity="busy"]:has(.subagent-ring)')
+    expect(led).to_be_visible()
+    expect(led.locator(".subagent-ring")).to_have_css("animation-name", "none")
+    core = led.locator(".activity-dot")
+    if profile == "normal" and motion == "no-preference":
+        expect(core).to_have_css("animation-name", re.compile(r"^activity-pulse"))
+    else:
+        expect(core).to_have_css("animation-name", "none")
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_pinned_card_submenu_keeps_actions_and_card_accessible(logged_in: Page, width: int) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 600})
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
+    trigger = panel.get_by_role("button", name="Container breadcrumb", exact=True)
+    trigger.scroll_into_view_if_needed()
+    trigger.click()
+    popup = page.get_by_role("dialog", name="Container breadcrumb", exact=True)
+    origin = popup.locator('[data-container="sample-reader"]').get_by_role(
+        "button", name="dev-plan-2", exact=True
+    )
+    origin.click()
+    header = popup.locator(".ui-menu-card-header")
+    expect(header.locator('[data-container="sample-reader"]')).to_be_visible()
+    level = header.locator("xpath=..")
+    if width == 1280:
+        expect(level).to_have_class(re.compile("ui-submenu-flyout"))
+        expect(origin).to_be_visible()
+    else:
+        expect(level).to_have_class(re.compile("ui-submenu-root"))
+        expect(popup.get_by_role("button", name="Back", exact=True)).to_be_visible()
+    assert header.evaluate("el => getComputedStyle(el).position") == "sticky"
+    focused = page.locator(":focus")
+    assert focused.count() == 1
+    assert not focused.evaluate("el => !!el.closest('.ui-menu-card-header')")
+    page.keyboard.press("ArrowDown")
+    assert not page.locator(":focus").evaluate("el => !!el.closest('.ui-menu-card-header')")
+    page.keyboard.press("Escape")
+    expect(header).to_have_count(0)
+    expect(origin).to_be_focused()
 
 
 @pytest.mark.parametrize("side", ["right", "left"])

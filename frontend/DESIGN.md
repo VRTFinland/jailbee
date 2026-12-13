@@ -166,6 +166,9 @@ opened from a gallery panel keeps that panel's look.
 
 ### Action feedback
 
+Code-block copy feedback keeps focus on the copy button and announces successful
+copies through a persistent status region beside it; failed copies show no success.
+
 `ActionLogDialog` composes one fixed dialog for pending, running, asking and
 finished commands. Continue in background only closes it. A question replaces
 the output without replacing the dialog; only a question offers Cancel. Bulk
