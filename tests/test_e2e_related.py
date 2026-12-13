@@ -58,13 +58,19 @@ def test_matching_normalizes_names_and_rejects_non_tests(tmp_path: Path) -> None
     (tests / "test_labels.py").write_text('"Container card"')
     (tests / "test_gallery_snapshots.py").write_text('"ContainerCard"')
     (tests / "test_bad.txt").write_text('"ContainerCard"')
-    result = run(tmp_path, "frontend/src/ContainerCard.vue", "tests_e2e/test_bad.txt", "tests_e2e/test_gallery_snapshots.py")
+    result = run(
+        tmp_path,
+        "frontend/src/ContainerCard.vue",
+        "tests_e2e/test_bad.txt",
+        "tests_e2e/test_gallery_snapshots.py",
+    )
     assert result.stdout.split() == ["tests_e2e/test_container_card.py", "tests_e2e/test_labels.py"]
 
 
 def test_git_changes_include_untracked_and_upstream(tmp_path: Path) -> None:
     def git(*args: str) -> str:
         return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
+
     git("init", "-q")
     git("config", "user.name", "Test")
     git("config", "user.email", "test@example.invalid")
@@ -81,7 +87,12 @@ def test_git_changes_include_untracked_and_upstream(tmp_path: Path) -> None:
     (tests / "test_second.py").write_text("new")
     (tmp_path / "ignored-file").write_text("ignored")
     for options in ([], ["--base", base]):
-        result = subprocess.run([sys.executable, str(SCRIPT), "--root", str(tmp_path), *options], capture_output=True, text=True, check=True)
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--root", str(tmp_path), *options],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
         assert result.stdout.split() == ["tests_e2e/test_first.py", "tests_e2e/test_second.py"]
 
 
@@ -102,17 +113,31 @@ def test_make_related_and_web_test_at_exec_boundary(tmp_path: Path) -> None:
     log = tmp_path / "calls"
     for name in ("npm", "uv"):
         stub = bindir / name
-        stub.write_text('#!/bin/bash\nprintf "%s|%s|%s|%s\\n" "' + name + '" "$*" "$JAILBEE_TEST_WORKERS" "$JAILBEE_TEST_TIME_SCALE" >> "$LOG"\n')
+        stub.write_text(
+            '#!/bin/bash\nprintf "%s|%s|%s|%s\\n" "'
+            + name
+            + '" "$*" "$JAILBEE_TEST_WORKERS" "$JAILBEE_TEST_TIME_SCALE" >> "$LOG"\n'
+        )
         stub.chmod(0o755)
     python = bindir / "python3"
-    python.write_text('#!/bin/bash\nif [[ "$1" == -m ]]; then printf "JAILBEE_TEST_WORKERS=2 JAILBEE_TEST_TIME_SCALE=3\\n"; else exec /usr/bin/python3 "$@"; fi\n')
+    python.write_text(
+        '#!/bin/bash\nif [[ "$1" == -m ]]; then '
+        'printf "JAILBEE_TEST_WORKERS=2 JAILBEE_TEST_TIME_SCALE=3\\n"; '
+        'else exec /usr/bin/python3 "$@"; fi\n'
+    )
     python.chmod(0o755)
     env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "LOG": str(log), "CI": "false"}
+
     def make(*args: str) -> str:
         log.unlink(missing_ok=True)
-        subprocess.run(["make", *args], cwd=tmp_path, env=env, check=True, capture_output=True, text=True)
+        subprocess.run(
+            ["make", *args], cwd=tmp_path, env=env, check=True, capture_output=True, text=True
+        )
         return log.read_text() if log.exists() else ""
-    git = lambda *args: subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
     git("init", "-q")
     git("config", "user.name", "Test")
     git("config", "user.email", "test@example.invalid")

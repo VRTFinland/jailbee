@@ -42,7 +42,9 @@ def test_committed_reference_blobs(tmp_path: Path) -> None:
     import subprocess
 
     root = SNAPSHOTS.parents[1]
-    paths = subprocess.check_output(["git", "ls-files", "tests_e2e/snapshots/*-e-ink-*.png"], cwd=root, text=True).splitlines()
+    paths = subprocess.check_output(
+        ["git", "ls-files", "tests_e2e/snapshots/*-e-ink-*.png"], cwd=root, text=True
+    ).splitlines()
     assert paths
     image = tmp_path / "blob.png"
     for path in paths:

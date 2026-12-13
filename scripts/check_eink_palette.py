@@ -14,7 +14,8 @@ def check_image(path: Path) -> None:
         # Ignore antialiasing bins below 0.5%; existing references peak at 1.086%,
         # while the historical washed-out regression reaches 3.04%.
         tinted = sum(
-            count for count, (r, g, b) in colors
+            count
+            for count, (r, g, b) in colors
             if r == g == b and 13 <= r <= 242 and count / total >= 0.005
         )
         share = tinted / total
