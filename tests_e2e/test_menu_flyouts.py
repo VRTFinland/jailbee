@@ -113,6 +113,33 @@ def test_title_bar_menu_dismisses_by_escape_and_outside_click(logged_in: Page) -
     expect(menu).not_to_be_visible()
 
 
+@pytest.mark.parametrize("width", [390, 1280])
+def test_column_submenu_escape_and_outside_click(logged_in: Page, width: int) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    panel = page.get_by_role("region", name="JailBee palette, E-ink theme, normal profile", exact=True)
+    trigger = panel.get_by_role("button", name="MEM column menu", exact=True)
+    trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+    menu = page.get_by_role("menu", name="MEM column menu", exact=True)
+    trigger.click()
+    menu.get_by_role("menuitem", name="Add column right", exact=True).click()
+    expect(menu.get_by_role("menuitem", name="MOUNT", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu.get_by_role("menuitem", name="MOUNT", exact=True)).not_to_be_visible()
+    expect(menu).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu).not_to_be_visible()
+    trigger.click()
+    menu.get_by_role("menuitem", name="Add column right", exact=True).click()
+    expect(menu.get_by_role("menuitem", name="MOUNT", exact=True)).to_be_visible()
+    page.evaluate("document.activeElement?.blur()")
+    box = menu.bounding_box()
+    assert box is not None
+    page.mouse.click(1 if box["x"] > 1 else width - 1, 1)
+    expect(menu).not_to_be_visible()
+
+
 @pytest.mark.parametrize("side", ["right", "left"])
 def test_desktop_flyout_aligns_with_its_row_without_overlapping_parent(
     logged_in: Page, side: str

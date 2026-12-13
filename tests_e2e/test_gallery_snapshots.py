@@ -523,16 +523,21 @@ def test_gallery_snapshot(
             )
         except AssertionError as error:
             failures.append(str(error))
-        if group_name == "table-headers":
-            page.keyboard.press("Escape")
-            page.keyboard.press("Escape")
-        else:
-            # Close the visual fixture by its outside-click path; CDP capture
-            # can disturb keyboard focus independently of the menu's behavior.
-            box = menu.bounding_box()
-            assert box is not None
-            x = 1 if box["x"] > 1 else width - 1
-            page.mouse.click(x, 1)
+        # Close the visual fixture outside both the root and any flyout; CDP
+        # capture can disturb keyboard focus independently of menu behavior.
+        surfaces = menu.locator('[data-submenu-level]').all() + [menu]
+        boxes = [surface.bounding_box() for surface in surfaces if surface.is_visible()]
+        assert boxes and all(box is not None for box in boxes)
+        point = next(
+            ((x, y) for x in (1, width - 1) for y in (1, 843)
+             if all(box is not None and not (
+                 box["x"] <= x <= box["x"] + box["width"]
+                 and box["y"] <= y <= box["y"] + box["height"]
+             ) for box in boxes)),
+            None,
+        )
+        assert point is not None, boxes
+        page.mouse.click(*point)
         expect(menu).not_to_be_visible()
 
     if selected is None or "breadcrumb-popups" in selected:
