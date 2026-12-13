@@ -1181,7 +1181,7 @@ describe("Dashboard user-initiated sends", () => {
             const settled = vi.fn()
             void result.then(settled)
             await vi.advanceTimersByTimeAsync(7_000)
-            expect(settled).toHaveBeenCalledWith({reason: expect.stringContaining('request timed out')})
+            expect(settled).toHaveBeenCalledWith({reason: 'The action may still be running. Check its status before trying again.'})
         } finally {
             dashboard.stop()
             vi.useRealTimers()

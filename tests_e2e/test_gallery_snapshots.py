@@ -28,12 +28,27 @@ pytestmark = pytest.mark.snapshots
 _LONG_CAPTURE = pytest.mark.timeout(600)
 
 
+def dismiss_unrelated_tooltips(page: Page, subject: Locator) -> None:
+    page.evaluate("""overlay => {
+        document.querySelectorAll('[role="tooltip"]').forEach(tip => {
+            if (overlay.contains(tip) || !tip.id) return;
+            for (const trigger of document.querySelectorAll('[aria-describedby]')) {
+                if (trigger.getAttribute('aria-describedby').split(/\\s+/).includes(tip.id)) {
+                    trigger.dispatchEvent(new MouseEvent('mouseleave'));
+                    if (document.activeElement === trigger) trigger.blur();
+                }
+            }
+        });
+    }""", subject.element_handle())
+
+
 def capture_overlay(page: Page, overlay: Locator) -> bytes:
     """Crop a visible portal from the viewport without moving fixed layers."""
     from PIL import Image
 
     viewport = page.viewport_size
     assert viewport is not None
+    dismiss_unrelated_tooltips(page, overlay)
     for _attempt in range(5):
         page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
             requestAnimationFrame(resolve)))""")
@@ -88,6 +103,25 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
             cropped.save(result, format="PNG")
             return result.getvalue()
     pytest.fail("Gallery overlay geometry or painted text did not settle during viewport capture")
+
+
+def dismiss_captured_popup(page: Page, popup: Locator) -> None:
+    viewport = page.viewport_size
+    assert viewport is not None
+    surfaces = popup.locator('[data-submenu-level]').all() + [popup]
+    boxes = [surface.bounding_box() for surface in surfaces if surface.is_visible()]
+    assert boxes and all(box is not None for box in boxes)
+    point = next(
+        ((x, y) for x in (1, viewport["width"] - 1) for y in (1, viewport["height"] - 1)
+         if all(box is not None and not (
+             box["x"] <= x <= box["x"] + box["width"]
+             and box["y"] <= y <= box["y"] + box["height"]
+         ) for box in boxes)),
+        None,
+    )
+    assert point is not None, boxes
+    page.mouse.click(*point)
+    expect(popup).not_to_be_visible()
 
 
 def focus_host_sample(page: Page, group: Locator, segment: Locator, popover: Locator) -> None:
@@ -151,6 +185,8 @@ def capture_group(
         element.evaluate("el => el.scrollIntoView({block: 'start', inline: 'nearest'})")
         if prepare:
             prepare()
+        if not preserve_hover:
+            dismiss_unrelated_tooltips(page, group)
         page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
             requestAnimationFrame(resolve)))""")
         if verify:
@@ -176,11 +212,12 @@ def capture_group(
             }""",
             clip,
         )
-        # A transformed panel fixes Chromium's text rasterization layer. Without
-        # it, identical desktop groups can alternate between LCD and grayscale
-        # antialiasing depending on unrelated composited content elsewhere.
+        # Desktop needs a composited panel for stable text antialiasing. On a
+        # phone, promoting the very tall e-ink panel shifts raster edges by a
+        # fractional pixel despite integer capture geometry.
         panel_transform = element.evaluate("el => el.closest('.panel').style.transform")
-        element.evaluate("el => el.closest('.panel').style.transform += ' translate(0px, 0px)'")
+        if not (touch and element.evaluate("el => el.closest('.panel').dataset.theme === 'eink'")):
+            element.evaluate("el => el.closest('.panel').style.transform += ' translate(0px, 0px)'")
         root.evaluate("(el, value) => el.style.setProperty('--md-target-row', value)", row_height)
         try:
             if verify:
@@ -522,10 +559,7 @@ def test_gallery_snapshot(
             )
         except AssertionError as error:
             failures.append(str(error))
-        if group_name == "table-headers":
-            page.keyboard.press("Escape")
-        page.keyboard.press("Escape")
-        expect(menu).not_to_be_visible()
+        dismiss_captured_popup(page, menu)
 
     if selected is None or "breadcrumb-popups" in selected:
         page.set_viewport_size({"width": width, "height": 844})
@@ -568,9 +602,7 @@ def test_gallery_snapshot(
                 )
             except AssertionError as error:
                 failures.append(str(error))
-            page.keyboard.press("Escape")
-            page.keyboard.press("Escape")
-            expect(overlay).not_to_be_visible()
+            dismiss_captured_popup(page, overlay)
 
     if selected is None or "recent-sessions" in selected:
         page.set_viewport_size({"width": width, "height": 844})
@@ -600,9 +632,7 @@ def test_gallery_snapshot(
             )
         except AssertionError as error:
             failures.append(str(error))
-        page.keyboard.press("Escape")
-        page.keyboard.press("Escape")
-        expect(overlay).not_to_be_visible()
+        dismiss_captured_popup(page, overlay)
 
     if selected is None or "repository-menus" in selected:
         page.set_viewport_size({"width": width, "height": 844})
@@ -640,10 +670,7 @@ def test_gallery_snapshot(
             )
         except AssertionError as error:
             failures.append(str(error))
-        page.keyboard.press("Escape")
-        expect(logo_popup).to_be_visible()
-        page.keyboard.press("Escape")
-        expect(logo_popup).not_to_be_visible()
+        dismiss_captured_popup(page, logo_popup)
         if selected is not None and "overlays" not in selected:
             repo_trigger = breadcrumb_group.get_by_role(
                 "button", name="Repository breadcrumb", exact=True
@@ -663,8 +690,7 @@ def test_gallery_snapshot(
                 )
             except AssertionError as error:
                 failures.append(str(error))
-            page.keyboard.press("Escape")
-            expect(repo_popup).not_to_be_visible()
+            dismiss_captured_popup(page, repo_popup)
 
     progress_variants: tuple[str, ...] = (
         "pending",
@@ -700,7 +726,7 @@ def test_gallery_snapshot(
                 )
             except AssertionError as error:
                 failures.append(str(error))
-            page.keyboard.press("Escape")
+            dialog.get_by_role("button", name=re.compile(r"^(Close action output|Later question)$")).click()
             expect(dialog).not_to_be_visible()
 
     if selected is None or "command-question" in selected:
@@ -722,7 +748,7 @@ def test_gallery_snapshot(
                 )
             except AssertionError as error:
                 failures.append(str(error))
-        page.keyboard.press("Escape")
+        question.get_by_role("button", name="Later question", exact=True).click()
         expect(question).not_to_be_visible()
 
     if selected is None or "overlays" in selected:
@@ -744,17 +770,36 @@ def test_gallery_snapshot(
                 "combobox" if name == "select" else "button", name=trigger, exact=True
             )
             trigger_box = None
+            trigger_element = None
             if name == "preferences" or name.startswith("breadcrumb-"):
                 control.evaluate("el => el.scrollIntoView({block: 'start'})")
                 trigger_box = control.bounding_box()
+                trigger_element = control.element_handle()
+            if name == "select":
+                page.keyboard.press("Tab")
             control.click()
-            overlay = page.get_by_role(role)
+            overlay = page.get_by_role(role, name="Container actions", exact=True) if name == "menu" else page.get_by_role(role)
             expect(overlay).to_be_visible()
             if name == "preferences" or name.startswith("breadcrumb-"):
-                box = overlay.bounding_box()
-                assert box is not None and trigger_box is not None
-                assert 0 <= box["y"] - (trigger_box["y"] + trigger_box["height"]) <= 8
-                assert 0 <= box["x"] and box["x"] + box["width"] <= width
+                assert trigger_box is not None
+                assert trigger_element is not None
+                overlay.evaluate(
+                    """(el, trigger) => new Promise((resolve, reject) => {
+                        const deadline = performance.now() + 5000;
+                        function check() {
+                            const box = el.getBoundingClientRect();
+                            const anchor = trigger.getBoundingClientRect();
+                            const gap = box.top - anchor.bottom;
+                            if (gap >= 0 && gap <= 8 && box.left >= 0 && box.right <= innerWidth)
+                                resolve();
+                            else if (performance.now() >= deadline)
+                                reject(new Error(`Popover placement did not settle: gap=${gap}, overlay=${JSON.stringify(box.toJSON())}, anchor=${JSON.stringify(anchor.toJSON())}, scroll=${scrollX},${scrollY}, viewport=${innerWidth}x${innerHeight}, visual=${JSON.stringify(window.visualViewport && {x: visualViewport.offsetLeft, y: visualViewport.offsetTop, width: visualViewport.width, height: visualViewport.height, scale: visualViewport.scale})}`));
+                            else requestAnimationFrame(check);
+                        }
+                        check();
+                    })""",
+                    trigger_element,
+                )
             elif role == "dialog":
                 box = overlay.bounding_box()
                 assert box is not None
@@ -799,11 +844,11 @@ def test_gallery_snapshot(
                     )
                 except AssertionError as error:
                     failures.append(str(error))
-            for _ in range(3):
-                if not page.get_by_role(role).count():
-                    break
-                page.keyboard.press("Escape")
-            expect(overlay).not_to_be_visible()
+            if name in ("dialog", "reader-shortcuts", "drawer"):
+                overlay.get_by_role("button", name="Close dialog", exact=True).click()
+                expect(overlay).not_to_be_visible()
+            else:
+                dismiss_captured_popup(page, overlay)
         # The metric popover opens on keyboard focus of its figure.
         figure = panel.locator("[data-metric-trigger]").last
         figure.evaluate("el => el.scrollIntoView({block: 'center'})")
@@ -821,7 +866,7 @@ def test_gallery_snapshot(
             )
         except AssertionError as error:
             failures.append(str(error))
-        page.keyboard.press("Escape")
+        figure.evaluate("el => el.blur()")
         expect(popover).to_have_count(0)
         for placement in ("drawer", "sheet"):
             panel.get_by_role("button", name=f"Open resizable {placement}", exact=True).click()
@@ -879,7 +924,7 @@ def test_gallery_snapshot(
 
 @pytest.mark.parametrize("width", [390])
 def test_host_capture_is_independent_of_details_capture_order(
-    logged_in: Page, gallery_cdp: CDPSession
+    logged_in: Page, gallery_cdp: CDPSession, tmp_path: Path
 ) -> None:
     page = logged_in
     page.set_viewport_size({"width": 390, "height": 844})
@@ -902,6 +947,8 @@ def test_host_capture_is_independent_of_details_capture_order(
     details = panel.locator(".group").filter(
         has=page.get_by_role("heading", name="Container details", exact=True)
     )
+    reference = tmp_path / "host-before-details.png"
+    reference.write_bytes(capture_group(page, host, gallery_cdp, prepare=prepare))
     capture_group(page, details, gallery_cdp)
     disclosure = details.get_by_role("button", name=re.compile(r"^Details"))
     disclosure.click()
@@ -909,8 +956,8 @@ def test_host_capture_is_independent_of_details_capture_order(
     capture_group(page, details, gallery_cdp)
     assert_image_matches(
         capture_group(page, host, gallery_cdp, prepare=prepare),
-        reference=Path(__file__).parent / "snapshots/390-jailbee-light-normal-host-popover.png",
-        output=Path("test-results/host-order"),
+        reference=reference,
+        output=tmp_path / "host-order",
     )
 
 
@@ -1107,6 +1154,55 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
         with Image.open(BytesIO(captured)) as actual:
             assert actual.size == expected.size
             assert actual.tobytes() == expected.tobytes()
+
+
+@pytest.mark.parametrize("width", [390])
+def test_group_capture_excludes_unrelated_mount_tooltip(
+    logged_in: Page, gallery_cdp: CDPSession, width: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    panel = page.get_by_role("region", name="JailBee palette, E-ink theme, e-ink profile", exact=True)
+    target = gallery_group(panel, "Card part hover").get_by_role("button", name="Edit mounts")
+    target.hover()
+    target_element = target.element_handle()
+    assert target_element is not None
+    group = gallery_group(panel, "Screen lock settings")
+    clean = capture_group(page, group, gallery_cdp)
+    target_element.dispatch_event("mouseenter")
+    expect(page.get_by_role("tooltip").filter(has_text="Edit mounts")).to_be_visible()
+    contaminated = capture_group(page, group, gallery_cdp)
+    from PIL import Image
+
+    with Image.open(BytesIO(clean)) as expected, Image.open(BytesIO(contaminated)) as actual:
+        assert actual.size == expected.size
+        assert actual.tobytes() == expected.tobytes()
+
+
+@pytest.mark.parametrize("width", [390])
+def test_overlay_capture_excludes_unrelated_mount_tooltip(logged_in: Page, width: int) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    panel = page.get_by_role("region", name="JailBee palette, E-ink theme, normal profile", exact=True)
+    target = gallery_group(panel, "Card part hover").get_by_role("button", name="Edit mounts")
+    target.hover()
+    target_element = target.element_handle()
+    assert target_element is not None
+    tip = page.get_by_role("tooltip").filter(has_text="Edit mounts")
+    expect(tip).to_be_visible()
+    trigger = panel.get_by_role("button", name="Open centred dialog", exact=True)
+    trigger.focus()
+    page.keyboard.press("Enter")
+    overlay = page.get_by_role("dialog", name="Destroy dev-plan?", exact=True)
+    expect(overlay).to_be_visible()
+    # Recreate an unrelated tooltip that survived the earlier pointer interaction.
+    target_element.dispatch_event("mouseenter")
+    expect(tip).to_be_visible()
+    capture_overlay(page, overlay)
+    expect(tip).not_to_be_visible()
 
 
 @pytest.mark.parametrize("width", [390])

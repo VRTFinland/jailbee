@@ -408,6 +408,58 @@ def test_scoped_account_query_rechecks_policy_and_filters_shared_group_usage(
     client.close()
 
 
+def test_outbox_plan_receives_all_remote_exclusions(runtime_dir, tmp_path, monkeypatch):
+    from jailbee.global_config import GlobalConfig
+    from jailbee.remote_ssh.repo_scope import RepoChoice
+    from jailbee.state_service import paths
+    from tests.test_state_server import Running
+    from tests.web_fakes import snapshot
+
+    initial = snapshot("alpha-one")
+    initial.groups[0].repo_root = str(tmp_path)
+
+    class Gatherer(FakeGatherer):
+        def take_notifications(self):
+            return []
+
+        def tick(self, **kw):
+            return initial
+
+    policy = GlobalConfig(
+        remote={"web": {"commands": {"mode": "full"}, "excluded_repos": ["policy"]}}
+    )
+    monkeypatch.setattr("jailbee.global_config.load_global_config", lambda *a: (policy, []))
+    monkeypatch.setattr(
+        "jailbee.remote_ssh.repo_scope.registered_repos",
+        lambda **kw: [RepoChoice("alpha", tmp_path)],
+    )
+    captured = []
+
+    def rows(*args, **kwargs):
+        captured.append(kwargs["excluded_prefixes"])
+        return []
+
+    monkeypatch.setattr("jailbee.state_service.action_views.outbox_rows", rows)
+    paths.ensure_runtime_dir()
+    Running(Gatherer(), paths.socket_path(), view_incus=object())
+    client = StateClient(
+        None,
+        version="v1",
+        transport="web",
+        excluded_prefixes=("client",),
+        spawn=lambda: None,
+        backoff=(0.05,),
+    )
+    client.start()
+    try:
+        client.wait_first_snapshot(scaled(3))
+        reply = client.action_view("outbox", "alpha-one", ["request"], argv=["outbox", "apply"])
+        assert reply.error is None
+        assert captured == [["client", "policy", "request"]]
+    finally:
+        client.close()
+
+
 def test_egress_read_uses_current_registered_scope_and_rechecks_after_domain_read(
     runtime_dir, tmp_path, monkeypatch
 ):

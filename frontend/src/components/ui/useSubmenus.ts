@@ -124,7 +124,7 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         if (!path.value[level - 1]) return
         const items = rows(level, CONTROL)
         const target = items.find(row => !row.hasAttribute('data-back')) ?? items[0] ?? panel(level)
-        target?.focus({preventScroll: true})
+        target?.focus({preventScroll: !panel(level)?.querySelector('.ui-menu-card-header')})
     }
     async function enter(value: T, label: string, origin: HTMLElement | null = null) {
         const from = origin ? ownLevel(origin) : path.value.length
@@ -153,8 +153,10 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
         target?.focus({preventScroll: true})
     }
     function rows(level: number, selector: string) {
-        return Array.from(panel(level)?.querySelectorAll<HTMLElement>(selector) ?? [])
+        const all = Array.from(panel(level)?.querySelectorAll<HTMLElement>(selector) ?? [])
             .filter(row => !row.closest('[hidden], [inert], [data-folded]') && ownLevel(row) === level)
+        const actions = all.filter(row => !row.closest('.ui-menu-card-header'))
+        return actions.some(row => !row.hasAttribute('data-back')) ? actions : all
     }
     function onEscape(event: KeyboardEvent) {
         // Both Reka shells use DismissableLayer. Let it dismiss the topmost
@@ -174,6 +176,14 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
             const row = target.closest<HTMLElement>(ROW)
             if (row && ownLevel(row) === level && !row.matches(DISABLED)) { consume(event); row.click() }
         } else if (ACTION_KEYS.includes(event.key)) {
+            const header = panel(level)?.querySelector<HTMLElement>('.ui-menu-card-header')
+            const primary = header?.querySelector<HTMLElement>('a[href]')
+            const actions = rows(level, CONTROL).filter(row => !row.hasAttribute('data-back'))
+            if (event.key === 'ArrowUp' && primary && target === actions[0]) {
+                consume(event)
+                primary.focus()
+                return
+            }
             const items = rows(level, CONTROL)
             if (!items.length) return
             const index = items.indexOf(document.activeElement as HTMLElement)
@@ -181,7 +191,13 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
                 : event.key === 'End' || index < 0 ? items.length - 1
                 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
             consume(event)
-            items[next]?.focus()
+            const nextRow = items[next]
+            nextRow?.focus()
+            const levelPanel = panel(level)
+            if (nextRow && levelPanel && header) {
+                const overlap = header.getBoundingClientRect().bottom - nextRow.getBoundingClientRect().top
+                if (overlap > 0) levelPanel.scrollTop -= overlap
+            }
         } else {
             const hotkey = rows(level, '[data-hotkey]').find(row => row.dataset.hotkey === event.key && !row.matches(DISABLED))
             if (hotkey) { consume(event); hotkey.click() }

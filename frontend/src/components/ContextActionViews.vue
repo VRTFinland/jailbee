@@ -7,7 +7,6 @@ import EgressPanel from './EgressPanel.vue'
 import AccountsView from './AccountsView.vue'
 import OrchestrationDialog from './OrchestrationDialog.vue'
 import OutboxDialog from './OutboxDialog.vue'
-import MountsDialog from './MountsDialog.vue'
 import NewContainerDialog from './NewContainerDialog.vue'
 import type {useContextActions} from '../composables/contextActions'
 defineProps<{actions: ReturnType<typeof useContextActions>}>()
@@ -20,7 +19,6 @@ const dashboard = useDashboard()
     </Dialog>
     <OrchestrationDialog v-if="actions.orchestration.value" :open="!!actions.orchestration.value" :name="actions.orchestration.value" @update:open="value => { if (!value) actions.orchestration.value = '' }" />
     <OutboxDialog v-model:open="actions.outboxOpen.value" :name="actions.outbox.value" />
-    <MountsDialog v-model:open="actions.mountsOpen.value" :name="actions.mounts.value" />
     <Dialog v-model:open="actions.accounts.value" title="Accounts" close-label="Close Accounts"><AccountsView v-if="actions.accounts.value" /></Dialog>
     <Dialog v-model:open="actions.help.value" title="Help" close-label="Close Help">
         <MenuRow action type="button" @click="actions.helpShortcuts">Keyboard shortcuts</MenuRow>

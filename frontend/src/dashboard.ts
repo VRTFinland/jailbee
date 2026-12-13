@@ -688,8 +688,8 @@ export class Dashboard {
 
     /**
      * Send one run request whose caller shows the refusal itself; resolves with the run's entry or the refusal.
-     * A reply that does not arrive within 6 s settles as a refusal ending in `retryAdvice`; with `onSlow`
-     * the caller is told instead and the request stays registered until a reply or a disconnect settles it.
+     * After 6 s without a reply, the wait settles with a reason; a sent action may still run.
+     * With `onSlow`, the caller is told instead and the request stays registered until a reply or disconnect.
      * Acknowledged requests use the shared pending state instead of the six-second timer.
      */
     private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage, onSlow?: () => void, pending?: {label: string; target: string}, acknowledged = false): Promise<RunReply> {
@@ -701,7 +701,7 @@ export class Dashboard {
         return new Promise(resolve => {
             const timeout = acknowledged ? undefined : setTimeout(() => {
                 if (onSlow) onSlow()
-                else settle({reason: `The server did not answer in time (request timed out); ${retryAdvice}`})
+                else settle({reason: prefix === 'action' ? 'The action may still be running. Check its status before trying again.' : `The server did not answer in time (request timed out); ${retryAdvice}`})
             }, 6000)
             const settle = (reply: RunReply) => {
                 clearTimeout(timeout)

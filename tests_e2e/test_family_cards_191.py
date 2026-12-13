@@ -141,7 +141,11 @@ def test_compact_card_menu_matches_container_view(server: E2EServer, logged_in: 
 
 
 @pytest.mark.parametrize("surface", ["breadcrumb", "menu"])
-def test_child_submenu_navigates_to_child(server: E2EServer, logged_in: Page, surface: str) -> None:
+@pytest.mark.parametrize("width", [390, 1280])
+def test_child_submenu_navigates_to_child(
+    server: E2EServer, logged_in: Page, surface: str, width: int
+) -> None:
+    logged_in.set_viewport_size({"width": width, "height": 844})
     server.push(
         snapshot_of(
             repo_group(
@@ -174,7 +178,9 @@ def test_child_submenu_navigates_to_child(server: E2EServer, logged_in: Page, su
         logged_in.keyboard.press("Enter")
         expect(trigger).to_be_focused()
         logged_in.keyboard.press("Enter")
-        link = popup.get_by_role("link", name="Open child", exact=True)
+        link = popup.locator('.ui-menu-card-header').get_by_role("link", name="child", exact=True)
+        expect(link).to_be_visible()
+        logged_in.keyboard.press("ArrowUp")
         expect(link).to_be_focused()
         logged_in.keyboard.press("Enter")
         expect(logged_in).to_have_url(f"{server.url}/#/containers/work-child")
@@ -184,15 +190,18 @@ def test_child_submenu_navigates_to_child(server: E2EServer, logged_in: Page, su
     menu = logged_in.get_by_role("menu", name="Actions for parent", exact=True)
     origin = menu.get_by_role("menuitem", name="Child containers (1)", exact=True)
     origin.click()
-    submenu = logged_in.get_by_role("menu", name="Child containers (1)", exact=True)
+    submenu = logged_in.get_by_role("menu", name="Child containers (1)", exact=True) if width >= 768 else menu
     card = submenu.locator('[data-container="work-child"]')
-    link = card.locator(".list-row-link")
-    expect(link).to_be_focused()
-    logged_in.keyboard.press("ArrowDown")
-    expect(card.get_by_role("button", name="Actions for child")).to_be_focused()
+    trigger = card.get_by_role("button", name="child", exact=True)
+    expect(trigger).to_be_focused()
     logged_in.keyboard.press("Escape")
     expect(origin).to_be_focused()
     logged_in.keyboard.press("Enter")
+    expect(trigger).to_be_focused()
+    logged_in.keyboard.press("Enter")
+    link = logged_in.locator('.ui-menu-card-header').get_by_role("link", name="child", exact=True)
+    expect(link).to_be_visible()
+    logged_in.keyboard.press("ArrowUp")
     expect(link).to_be_focused()
     logged_in.keyboard.press("Enter")
     expect(logged_in).to_have_url(f"{server.url}/#/containers/work-child")

@@ -249,6 +249,36 @@ it('retains a failed mount result that arrives before the action ID, even when t
     expect(getByRole(mountDialog(), 'alert').textContent).toBe('Mount failed in the state service')
 })
 
+it('shows a late action failure even after live state confirms the mount', async () => {
+    const {dashboard} = await openMounts()
+    vi.spyOn(dashboard, 'runMenuItemTracked').mockResolvedValue({entryId: 7})
+    mountSwitch('data').click()
+    await flushPromises()
+    dashboard.state.view = mountState(['data'])
+    await nextTick()
+    expect(spinner('data')).toBeNull()
+    dashboard.state.actionEntries = [mountEntry(7, 1, 'Late mount failure')]
+    await nextTick()
+    expect(getByRole(mountDialog(), 'alert').textContent).toBe('Late mount failure')
+})
+
+it('ignores a stale reply after the container stops and a new request starts', async () => {
+    const {dashboard} = await openMounts()
+    let first!: (reply: {reason: string}) => void
+    vi.spyOn(dashboard, 'runMenuItemTracked').mockImplementationOnce(() => new Promise(resolve => { first = resolve })).mockResolvedValueOnce({entryId: 8})
+    mountSwitch('data').click()
+    dashboard.state.view = mountState([], 'Stopped')
+    await nextTick()
+    dashboard.state.view = mountState()
+    await nextTick()
+    mountSwitch('data').click()
+    await flushPromises()
+    first({reason: 'Old refusal'})
+    await flushPromises()
+    expect(spinner('data')).not.toBeNull()
+    expect(queryByRole(mountDialog(), 'alert')).toBeNull()
+})
+
 it('times out missing confirmation only after the mount command succeeds', async () => {
     vi.useFakeTimers()
     const {dashboard} = await openMounts()

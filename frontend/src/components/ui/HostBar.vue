@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
         <ul ref="bar" class="host-bar" aria-label="Host status" @keydown.esc="onEscape">
             <li v-for="(seg, index) in props.host.segments" :key="key(seg)" class="host-item" :class="{'host-item-load': seg.kind === 'load'}">
             <div :data-key="key(seg)"
-                class="host-segment" :data-kind="seg.kind" :data-level="seg.level" :tabindex="key(seg) === tabStop ? 0 : -1"
+                class="host-segment" :class="{'ui-state-layer': isRanked(seg)}" :data-kind="seg.kind" :data-level="seg.level" :tabindex="key(seg) === tabStop ? 0 : -1"
                 :aria-label="tip(seg)" :role="isRanked(seg) ? 'button' : undefined"
                 :aria-expanded="isRanked(seg) ? hasRankedPopover && key(seg) === openKey : undefined" :aria-controls="isRanked(seg) && hasRankedPopover && key(seg) === openKey ? popoverId : undefined"
                 @pointerdown="onPointerdown" @mouseenter="onMouseenter(seg)" @mouseleave="onMouseleave(seg)"
@@ -184,6 +184,7 @@ onBeforeUnmount(() => {
         <div v-else-if="openSegment" ref="tooltip" class="host-tooltip" role="tooltip" aria-hidden="true" :style="{left: `${left}px`}">{{ tip(openSegment) }}</div>
     </div>
 </template>
+<style src="./state-layer.css"></style>
 <style scoped>
 /* One compact row of chips sharing the full width: a translucent level fill
    behind a centred monospace figure, the kind's icon at the left edge. */
@@ -192,7 +193,6 @@ onBeforeUnmount(() => {
 .host-item { display: flex; flex: 1 1 calc(var(--md-space-4) + var(--host-figure-start)); min-width: 0; }
 .host-item-load { flex-grow: 0.7; }
 .host-segment { position: relative; display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; padding: 0 var(--md-space-4) 0 var(--host-figure-start); overflow: hidden; white-space: nowrap; border-radius: var(--host-chip-radius); background: var(--md-surface-container-highest); color: var(--md-on-surface); font: 500 var(--host-figure-size) / 1 var(--md-font-mono); cursor: default; }
-.host-segment:hover { filter: brightness(0.9); }
 .host-segment[role="button"] { cursor: pointer; }
 .host-segment:focus-visible { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: calc(-1 * var(--md-focus-ring-width)); }
 .host-fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--md-indicator-load-ok) var(--md-load-ok-mix), transparent); }

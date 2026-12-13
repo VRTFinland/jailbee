@@ -261,7 +261,7 @@ span.activity-led, .activity-dot {
 button.activity-led { display: inline-grid; grid-template-rows: var(--md-activity-led-size); padding: 0; border: 0; background: transparent; cursor: pointer; }
 button.activity-led::before { content: ''; position: absolute; bottom: 0; left: 0; width: var(--md-target-min); height: var(--md-target-min); }
 .activity-dot, .subagent-ring { grid-area: 1 / 1; }
-.subagent-ring { border-radius: var(--md-shape-full); outline: 1px solid var(--md-tertiary); outline-offset: 2px; }
+.subagent-ring { border-radius: inherit; outline: 1px solid var(--md-tertiary); outline-offset: 2px; }
 .activity-led[data-activity="busy"] { color: var(--md-agent-busy); --activity-fill: currentColor; }
 .activity-led[data-activity="waiting"] { color: var(--md-agent-waiting); --activity-fill: currentColor; }
 span.activity-led[data-activity="waiting"], button.activity-led[data-activity="waiting"]:not(:focus-visible) .activity-dot { outline: 1px solid currentColor; outline-offset: 1px; }

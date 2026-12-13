@@ -61,6 +61,9 @@
     z-index: var(--md-layer-sticky);
     background: var(--md-surface-container);
 }
+@media (max-height: 700px) {
+    .ui-menu-card-header { max-height: 30vh; overflow: auto; }
+}
 .ui-submenu-path {
     overflow: hidden;
     text-overflow: ellipsis;

@@ -49,7 +49,7 @@ class _Cycle:
     session_id: str | None = None
     fallback_from: str | None = None
     overdue: bool = False
-    # A timed-out fresh restart reopens the reply window once per request.
+    # A timed-out idle wait reopens the reply window once per request.
     reopened: bool = False
     closed_reason: str = "no checkpoint window is open"
 
@@ -202,7 +202,8 @@ class ChildCheckpoints:
             or not node.config.get("volatile.uuid")
             or node.key in shared_uuids
         ):
-            self._self.pop(node.key, None)
+            if (owner := self._self.get(node.key)) is not None:
+                owner.cycles.clear()
             return False
         owner = self._self.setdefault(node.key, _Owner())
         owner.prune({run})
@@ -673,7 +674,12 @@ def _advance_action(
         outcome = agent_input.Outcome("failed", "checkpoint input could not be submitted")
     if outcome.code == "waiting":
         return False
-    if outcome.code == "failed" and pending.submitted is None and clock() >= pending.deadline:
+    if (
+        outcome.code == "failed"
+        and outcome.message == _IDLE_TIMEOUT
+        and pending.submitted is None
+        and clock() >= pending.deadline
+    ):
         return _advance_action(
             ctx, child, owner, run, cycle, clock, wall, reading, sampled_at, self_target=self_target
         )
@@ -707,8 +713,6 @@ def _advance_action(
             owner.notify(run, "checkpoint-ineffective", name, action="compact")
     else:
         owner.notify(run, "checkpoint-failed", name, action="compact", detail=outcome.message)
-        if pending.submitted is None and clock() >= pending.deadline:
-            _not_applied(ctx, child, outcome.message, until=None, self_target=self_target)
     return False
 
 
@@ -773,6 +777,11 @@ def _compact_step(
         return agent_input.Outcome("fallback", f"{agent} does not support compaction; using fresh")
     evidence = agent_watch.restart_idle_evidence(ctx.cfg, child.full, status, now=now())
     if isinstance(evidence, str) or evidence.session.waiting_for:
+        reason = (
+            evidence if isinstance(evidence, str) else f"waiting for {evidence.session.waiting_for}"
+        )
+        pending.waiting_reason = reason
+        pending.waiting = f"child `{child.short}` is working ({reason})"
         return waiting
     session = evidence.session
     if session.session_id != session_id:

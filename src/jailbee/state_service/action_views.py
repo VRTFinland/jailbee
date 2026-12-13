@@ -77,8 +77,12 @@ def outbox_rows(
 
         from jailbee.remote_ssh.session import REMOTE_EXCLUDED_REPOS_ENV, REMOTE_SESSION_ENV
 
-        env = dict(environment or {})
+        env = dict(environment) if environment is not None else None
         if transport == "web":
+            if env is None:
+                import os
+
+                env = dict(os.environ)
             env[REMOTE_SESSION_ENV] = "1"
             env[REMOTE_EXCLUDED_REPOS_ENV] = json.dumps(excluded_prefixes or [])
         result = run_cli_quiet(argv, cwd=Path(group.repo_root), environment=env, python_cli=True)

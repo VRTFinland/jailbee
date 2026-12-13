@@ -99,18 +99,18 @@ it('does not offer disabled mount and egress actions', () => {
     card.unmount()
 })
 
-it('keeps the mounts editor open when its exception disappears in a live update', async () => {
+it('hands mounts to the shared owner before its exception disappears in a live update', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
     dashboard.state.actionMenus = {alpha: [{id: 'mounts', label: 'Mounts', view: 'mounts', section: '', danger: false}]}
     const exceptions = {loose: false, loose_seconds_left: null, egress: [], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour' as const, seconds_left: 100}]}
-    const card = mount(ContainerCard, {attachTo: document.body, props: {row: {...row, card: {...row.card!, exceptions}}}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
+    const openMounts = vi.fn()
+    const card = mount(ContainerCard, {attachTo: document.body, props: {row: {...row, card: {...row.card!, exceptions}}}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard, 'open-mounts': openMounts}}})
     await card.get('[data-exceptions] button').trigger('click')
-    await flushPromises()
-    expect(getByRole(document.body, 'dialog', {name: /^Mounts/})).toBeTruthy()
+    expect(openMounts).toHaveBeenCalledExactlyOnceWith('alpha')
     await card.setProps({row: {...row, card: {...row.card!, exceptions: {...exceptions, mounts: []}}}})
-    await flushPromises()
-    expect(getByRole(document.body, 'dialog', {name: /^Mounts/})).toBeTruthy()
+    expect(card.find('[data-exceptions] button').exists()).toBe(false)
+    expect(openMounts).toHaveBeenCalledTimes(1)
     card.unmount()
 })
 

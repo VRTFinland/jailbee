@@ -45,6 +45,7 @@ function table(finePointer = true, repos: RepoRow[] = [], docked = false) {
         ]}, {id: 'server-stop', label: 'Stop', danger: false, section: ''}]
         Object.assign(dashboard.state, {actionsDisabled: false, actionMenus: {[row.name]: entries}})
     }
+    const openMounts = vi.fn()
     const wrapper = mount(ContainerList, {
         attachTo: document.body,
         props: {
@@ -52,10 +53,10 @@ function table(finePointer = true, repos: RepoRow[] = [], docked = false) {
             sortable: new Set(settings.columns), repos, docked, folded: new Set<string>(), context: new Set<string>(),
             selectionEnabled: false, selecting: false, selected: [],
         },
-        global: {plugins: [router], provide: {[DASHBOARD]: dashboard}},
+        global: {plugins: [router], provide: {[DASHBOARD]: dashboard, 'open-mounts': openMounts}},
     })
     mounted.push(wrapper, {unmount: () => dashboard.stop()})
-    return {wrapper, send, router}
+    return {wrapper, send, router, openMounts}
 }
 
 it('reorders headers through shared view settings without moving the pinned name', async () => {
@@ -120,13 +121,11 @@ it('inserts a hidden column after its header and opens Columns from the same men
 
 
 it.each([false, true])('opens blank cell editors without leaving the row (docked: %s)', async docked => {
-    const {wrapper, send, router} = table(true, [{prefix: 'work', containers: [row]}], docked)
+    const {wrapper, router, openMounts} = table(true, [{prefix: 'work', containers: [row]}], docked)
     await router.isReady()
     const user = userEvent.setup()
     await user.click(getByRole(wrapper.element, 'button', {name: 'Mounts for work-one'}))
-    const mountDialog = await findByRole(document.body, 'dialog', {name: 'Mounts — work-one'})
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'get_action_view', view: 'mounts', name: 'work-one'}))
-    await user.click(getByRole(mountDialog, 'button', {name: 'Close Mounts'}))
+    expect(openMounts).toHaveBeenCalledExactlyOnceWith('work-one')
     for (const label of ['Network for work-one', 'Loose network for work-one']) {
         await user.click(getByRole(wrapper.element, 'button', {name: label}))
         const menu = await findByRole(document.body, 'menu', {name: label})

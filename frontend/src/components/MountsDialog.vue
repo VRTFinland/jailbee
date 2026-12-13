@@ -49,6 +49,7 @@ const CONFIRMATION_GRACE_MS = 10_000 // Allow the state service's eight-second f
 type PendingMount = {target: boolean; entryId: number | null; timer?: ReturnType<typeof setTimeout>}
 const pending = ref(new Map<string, PendingMount>())
 const failures = ref(new Map<string, string>())
+const confirmed = new Map<string, number>()
 
 function settle(kind: string, reason?: string) {
     clearTimeout(pending.value.get(kind)?.timer)
@@ -58,6 +59,7 @@ function settle(kind: string, reason?: string) {
 function clearPending() {
     for (const kind of pending.value.keys()) settle(kind)
     failures.value.clear()
+    confirmed.clear()
 }
 
 watchEffect(() => {
@@ -65,12 +67,21 @@ watchEffect(() => {
         clearPending()
         return
     }
+    for (const [kind, entryId] of confirmed) {
+        const entry = dashboard?.state.actionEntries.find(item => item.entry_id === entryId)
+        if (entry?.finished) {
+            if (entry.error || entry.refused || entry.state !== 'done' || entry.status)
+                failures.value.set(kind, entry.error || entry.refused || entry.output?.trim() || 'Mount action failed.')
+            confirmed.delete(kind)
+        }
+    }
     for (const [kind, request] of pending.value) {
         if (request.entryId === null) continue
         const entry = dashboard?.state.actionEntries.find(item => item.entry_id === request.entryId)
         if (entry?.finished && (entry.error || entry.refused || entry.state !== 'done' || entry.status)) {
             settle(kind, entry.error || entry.refused || entry.output?.trim() || 'Mount action failed.')
         } else if (mounts.value.get(kind)?.attached === request.target) {
+            if (!entry?.finished) confirmed.set(kind, request.entryId)
             settle(kind)
         } else if (entry?.finished && request.timer === undefined) {
             request.timer = setTimeout(() => settle(kind, 'Mount change was not confirmed. Showing current state.'), CONFIRMATION_GRACE_MS)
@@ -81,6 +92,7 @@ watchEffect(() => {
 async function toggle(row: typeof liveRows.value[number], target: boolean) {
     if (!dashboard || !row.action || notice.value || pending.value.has(row.kind)) return
     failures.value.delete(row.kind)
+    confirmed.delete(row.kind)
     pending.value.set(row.kind, {target, entryId: null})
     const request = pending.value.get(row.kind)!
     const reply = await dashboard.runMenuItemTracked(row.action.id)

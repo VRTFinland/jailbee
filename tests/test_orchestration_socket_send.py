@@ -795,6 +795,23 @@ def test_self_and_child_checkpoint_actions_are_independent(
     rig.incus.exec_with_input.assert_not_called()
 
 
+def test_shared_self_checkpoint_not_used_survives_next_observation(rig: Rig) -> None:
+    from jailbee.orchestration import actions
+
+    _checkpoint_policy(rig, self_action="none")
+    watch = ContextWatch(rig, self_target=True)
+    rig.dispatch.side_effect = actions.dispatch
+    watch.observe(180_000)
+    rig.memory.shared_uuids.add("orch-uuid")
+    result = watch.send_checkpoint("shared-self", "continue")
+    assert result["state"] == "refused"
+    watch.observe(180_000)
+    watch.follow()
+    assert any(
+        e.get("kind") == "checkpoint-not-used" and e.get("child") == "orch" for e in watch.events()
+    )
+
+
 class CompactWatch(ContextWatch):
     session_id = "00000001-0000-4000-8000-000000000001"
 
@@ -1533,6 +1550,8 @@ def test_checkpoint_compact_times_out_without_forcing_input(
     assert (event["kind"], event["action"]) == ("checkpoint-failed", "compact")
     assert any(e["kind"] == "checkpoint-requested" for e in events) != submitted
     assert "timed out" in str(event["detail"])
+    if not submitted:
+        assert "session state is busy" in str(event["detail"])
     notices = [a for a in watch.alerts() if "not applied" in str(a["body"])]
     # Only a never-submitted /compact leaves the child waiting for nothing.
     assert len(notices) == (0 if submitted else 1)
@@ -1543,6 +1562,29 @@ def test_checkpoint_compact_times_out_without_forcing_input(
     watch.sample()
     assert watch.events() == []
     assert watch.turns == expect
+
+
+def test_checkpoint_compact_failure_after_deadline_is_not_idle_timeout(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee import agent_input
+    from jailbee.orchestration import checkpoint
+
+    watch = CompactWatch(rig, monkeypatch)
+    watch.checkpoint()
+
+    def fail(*args, **kwargs):
+        watch.mono += 46
+        return agent_input.Outcome("failed", "session changed")
+
+    monkeypatch.setattr(checkpoint, "_compact_step", fail)
+    watch.sample()
+    events = watch.events()
+    assert any(
+        e.get("kind") == "checkpoint-failed" and e.get("detail") == "session changed"
+        for e in events
+    )
+    assert not any(e.get("kind") == "checkpoint-requested" for e in events)
 
 
 def test_checkpoint_deadline_crosses_during_locked_probe(

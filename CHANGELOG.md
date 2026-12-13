@@ -10,13 +10,12 @@ before editing `## Unreleased`.
 
 ### Added
 
-- Web dashboard polish ([#263](https://github.com/VRTFinland/jailbee/issues/263)): activate host load or memory to open container rankings; swap shows a tooltip instead. Conversation code and tool output can be copied, message times align on the right, and action and subagent activity indicators use a single running ring and a quiet subagent ring.
 - Web menus share click, keyboard and dismissal behaviour ([#262](https://github.com/VRTFinland/jailbee/issues/262)).
-  Container-card rows open action submenus with a pinned full card; Recent sessions
+  Container-card rows open action submenus with a pinned full card and keyboard-accessible link; Recent sessions
   lists other live sessions by opening history, then activity.
 - The built-in LiteLLM `codex` profile now uses GPT-6.3 Astra for Fable and GPT-6.1 Terra at medium and low effort for Sonnet and Haiku. The `astra` route now points to GPT-6.3 Astra instead of GPT-6 Astra. Run `jailbee apply` to reconcile a running proxy and repo container model maps; run `jailbee litellm up` if the proxy is down or apply requests it. Explicit account bindings may need to include `terra-medium` and `terra-low`.
-- Conversation reader refinements ([#258](https://github.com/VRTFinland/jailbee/issues/258)): pending questions follow transcript order, with pending follow-ups beside a parent in the same or an earlier message; user messages and agent-turn starts show local times, with an initial date divider, day changes and tool-call header times on hover; turns without a model name are labelled Agent. Loading earlier transcript entries preserves the reader's position even when turn headers are present. Breadcrumb submenus open on click rather than hover, and the title-bar container button matches its neighbouring icon buttons.
-- The web session activity indicator counts running subagents and opens a live list of running and recently finished subagents, with links to their transcripts. Interrupted rows with no known completion are dropped; foreground work ends at the next human message or turn end, and background work ends when no pending agents remain, consecutive complete group snapshots spanning at least five seconds have no live session mark, or the latest subagent transcript record (falling back to the session transcript), including an explicit resume, is over 24 hours old.
+- Conversation reader refinements ([#258](https://github.com/VRTFinland/jailbee/issues/258)): pending questions follow transcript order, with pending follow-ups beside a parent in the same or an earlier message; user messages and agent-turn starts show local times aligned on the right, with an initial date divider, day changes and tool-call header times on hover; code blocks and tool output can be copied; turns without a model name are labelled Agent. Loading earlier transcript entries preserves the reader's position even when turn headers are present. Breadcrumb submenus open on click rather than hover, and the title-bar container button matches its neighbouring icon buttons.
+- The web session activity indicator shows a static ring when subagents are running, with their count in its tooltip and accessible name, and opens a live list of running and recently finished subagents, with links to their transcripts. Interrupted rows with no known completion are dropped; foreground work ends at the next human message or turn end, and background work ends when no pending agents remain, consecutive complete group snapshots spanning at least five seconds have no live session mark, or the latest subagent transcript record (falling back to the session transcript), including an explicit resume, is over 24 hours old.
 - Child context visibility ([#255](https://github.com/VRTFinland/jailbee/issues/255)):
   `jailbee inbox children --json` reports context usage, and the orchestrator's
   inbox monitor alerts when a child reaches high context. The web
@@ -64,8 +63,9 @@ before editing `## Unreleased`.
   ([#243](https://github.com/VRTFinland/jailbee/issues/243)).
 
 - Dashboard actions distinguish running from waiting for an answer, and can be
-  stopped from their notifications after confirmation. Quick settings lists
-  running actions and container jobs without using up the important-notification
+  stopped from their notifications after confirmation. The web title bar shows
+  one running indicator for container actions; the card still shows its busy state.
+  Quick settings lists running actions and container jobs without using up the important-notification
   slots. Repository removal opens its confirmation from the terminal dashboard.
   Web Push opens dashboard command questions directly and uses a JailBee icon
   and badge. Swiping a supported system notification clears it across devices
@@ -106,9 +106,8 @@ before editing `## Unreleased`.
   ([#246](https://github.com/VRTFinland/jailbee/issues/246)). Card parts open
   mounts, egress, resource history or sessions directly, including from child
   cards in container menus; their action dialogs stay open when the menu closes.
-  Host load, memory and
-  swap popovers list the top five running containers ranked by CPU or memory,
-  while pool and root keep disk tooltips unchanged
+  Activating host load or memory opens a popover listing the top five running
+  containers ranked by CPU or memory; swap, pool and root show tooltips only
   ([#260](https://github.com/VRTFinland/jailbee/issues/260)). Drag headers to
   reorder columns, or insert a hidden column through Add column right. Mounts
   and network cells open their editors directly

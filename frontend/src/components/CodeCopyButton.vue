@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {onBeforeUnmount, ref} from "vue"
 import IconButton from "./ui/IconButton.vue"
+import Icon from "./ui/Icon.vue"
 
 const props = defineProps<{block: HTMLElement}>()
 const copied = ref(false)
@@ -34,14 +35,16 @@ onBeforeUnmount(() => clearTimeout(timer))
 <template>
     <span class="code-copy-control">
         <IconButton icon="content-copy" label="Copy code" variant="tonal" @click="copy">
-            <span v-if="copied" class="copy-feedback" role="status">&#10003; Copied</span>
+            <span v-if="copied" class="copy-feedback"><Icon name="check" size="small" /> Copied</span>
         </IconButton>
+        <span class="copy-status" role="status">{{ copied ? 'Copied' : '' }}</span>
     </span>
 </template>
 
 <style>
 .code-copy-block { position: relative; }
 .code-copy-control { position: absolute; top: 0; right: 0; z-index: var(--md-layer-raised); }
+.copy-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .copy-feedback { position: absolute; right: var(--md-target-min); white-space: nowrap; padding: var(--md-space-4); background: var(--md-surface-container-high); color: var(--md-on-surface); }
 @media (hover: hover) and (pointer: fine) {
     .code-copy-control { opacity: 0; }
