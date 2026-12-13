@@ -401,7 +401,7 @@ describe('breadcrumb sibling switcher', () => {
         trigger.focus()
         await user.keyboard('{ArrowRight}')
         const flyout = getByRole(dialog, 'group', {name: sibling.short_name})
-        expect(document.activeElement).toBe(getByRole(flyout, 'link', {name: sibling.cells[0]}))
+        expect(document.activeElement).toBe(getByRole(flyout, 'button', {name: 'Sibling action'}))
         expect(trigger.getAttribute('aria-expanded')).toBe('true')
         await user.keyboard('{Escape}')
         expect(document.activeElement).toBe(trigger)

@@ -32,7 +32,8 @@ _MAX_TRANSITION_MS = """
                 el.matches('.status-chip[data-pulse="true"][data-status="busy"] svg') &&
                 style.animationName.startsWith('reader-working')
             const activityPulse =
-                el.matches('.activity-led[data-pulse="true"][data-activity="busy"]') &&
+                (el.matches('span.activity-led[data-pulse="true"][data-activity="busy"]') ||
+                 el.matches('.activity-led[data-pulse="true"][data-activity="busy"] .activity-dot')) &&
                 style.animationName.startsWith('activity-pulse') &&
                 !matchMedia('(prefers-reduced-motion: reduce)').matches &&
                 !el.closest('[data-theme="eink"], [data-profile="eink"]')
