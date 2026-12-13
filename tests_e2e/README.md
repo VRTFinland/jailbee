@@ -28,8 +28,11 @@ When to run what:
 - A single change to `frontend/` or `src/jailbee/web/`: `make web-test` and
   `make web-e2e-related` (review its best-effort selection). It compares with
   the merge-base of the current upstream; set `BASE=ref` to choose another base.
-  Missing upstream is an error. Shared changes run the everyday tier, while no
-  matches runs nothing. Select files manually with `make web-e2e E2E_FILES="..."`
+  Missing upstream is an error. Tracked changes and nonignored untracked paths
+  are included. Shared changes run the entire everyday tier regardless of
+  `E2E_FILES` or `E2E_MARK`; otherwise matching is best effort by test name or
+  component text, and no matches runs nothing. Gallery snapshots are excluded.
+  Select files manually with `make web-e2e E2E_FILES="..."`
   and narrow with `E2E_ARGS='-k ...'`. Snapshot checks remain separate.
 - A visual change (styles, design tokens, primitives, `GalleryView.vue`) or a
   change to the capture or comparison code (`test_gallery_snapshots.py`,

@@ -1,5 +1,5 @@
 .PHONY: install install-web install-skill check build publish-testpypi \
-        changelog release site site-check docs-serve web web-test web-e2e web-e2e-full web-e2e-snapshots web-e2e-sweep web-corpus shots webshots test-loaded
+        changelog release site site-check docs-serve web web-test web-e2e web-e2e-related web-e2e-full web-e2e-snapshots web-e2e-sweep web-corpus shots webshots test-loaded
 
 # Use bash for recipe lines — the `release` target relies on bash features
 # (`set -euo pipefail`, `read -r -p`) that /bin/sh does not provide.
@@ -120,8 +120,8 @@ web-e2e:
 # An empty selection must not fall through to web-e2e's full-suite default.
 web-e2e-related:
 	@set -e; selection=$$(python3 scripts/e2e_related.py $(if $(BASE),--base '$(BASE)')); \
-		if [[ "$$selection" == FULL ]]; then $(MAKE) web-e2e; \
-		elif [[ -n "$$selection" ]]; then $(MAKE) web-e2e E2E_FILES="$$selection"; fi
+		if [[ "$$selection" == FULL ]]; then $(MAKE) web-e2e E2E_FILES=tests_e2e E2E_MARK='not snapshots'; \
+		elif [[ -n "$$selection" ]]; then $(MAKE) web-e2e E2E_FILES="$$selection" E2E_MARK='not snapshots'; fi
 
 web-e2e-full:
 	$(MAKE) web-e2e E2E_MARK=
