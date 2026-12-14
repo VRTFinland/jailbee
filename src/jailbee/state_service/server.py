@@ -1359,11 +1359,16 @@ class StateServer:
         admitted to, so a `repo rm` still reaches it with output and finish.
         """
         allowed = self._check_action_scope(entry, client)
-        if allowed and client.dashboard_id:
-            self._admitted.setdefault(entry.entry_id, set()).add(
-                (client.transport, client.dashboard_id)
-            )
+        key = self._admission_key(client)
+        # A dismissed or pruned entry is never re-admitted (a late threaded
+        # check would otherwise leave its admissions behind).
+        if allowed and key is not None and entry.entry_id in self._actions:
+            self._admitted.setdefault(entry.entry_id, set()).add(key)
         return allowed
+
+    @staticmethod
+    def _admission_key(client: _Client) -> tuple[str, str] | None:
+        return (client.transport, client.dashboard_id) if client.dashboard_id else None
 
     def _forget_admissions(self, entry_id: int) -> None:
         self._admitted.pop(entry_id, None)
@@ -1395,10 +1400,8 @@ class StateServer:
                         and Path(entry.cwd).resolve() == Path.home().resolve()
                         and excluded.issubset(entry.excluded_prefixes)
                     )
-                admitted = client.dashboard_id is not None and (
-                    client.transport,
-                    client.dashboard_id,
-                ) in self._admitted.get(entry.entry_id, ())
+                key = self._admission_key(client)
+                admitted = key is not None and key in self._admitted.get(entry.entry_id, ())
                 root, prefix = self._remote_repo(
                     client,
                     entry.repo_root,
