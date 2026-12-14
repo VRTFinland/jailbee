@@ -207,6 +207,10 @@ class _VanishingRepoRig:
         monkeypatch.setattr(server_module, "ACTION_SCOPE_CACHE_SECONDS", 0.0)
         self.started = threading.Event()
         self.release = threading.Event()
+        # With `ask`, the child puts one text question after its first line and
+        # records the reply in `answered` (an Answer or Cancel).
+        self.ask = False
+        self.answered: list[object] = []
         rig = self
 
         class Child:
@@ -220,6 +224,11 @@ class _VanishingRepoRig:
             def work(self):
                 os.write(self.write_fd, b"removal plan\n")
                 rig.started.set()
+                if rig.ask:
+                    from jailbee.prompt_channel import CommandEnd, Prompt
+
+                    end = CommandEnd(self.sock)
+                    rig.answered.append(end.ask(lambda i: Prompt(i, "text", "Name?")))
                 rig.release.wait(scaled(5))
                 os.write(self.write_fd, b"repository removed\n")
                 os.close(self.write_fd)
@@ -241,13 +250,19 @@ class _VanishingRepoRig:
         )
         thread.start()
         track_server(server, thread)
+        self.server = server
         _until(paths.socket_path().exists)
         self.clients: list[StateClient] = []
         self.runner: threading.Thread | None = None
 
-    def connect(self, dashboard_id, transport="web", root=None):
+    def connect(self, dashboard_id, transport="web", root=None, excluded=()):
         client = StateClient(
-            root, dashboard_id=dashboard_id, transport=transport, version="v1", spawn=lambda: None
+            root,
+            dashboard_id=dashboard_id,
+            transport=transport,
+            excluded_prefixes=excluded,
+            version="v1",
+            spawn=lambda: None,
         )
         client.start()
         self.clients.append(client)
@@ -402,5 +417,158 @@ def test_excluding_the_repo_still_revokes_an_admitted_web_dashboard(
         reply = web.dismiss_batch([entry_id], [], timeout=scaled(5))
         assert reply.entry_rejections == {entry_id: "action is outside the dashboard scope"}
         assert not web.action_entries()[entry_id].finished
+    finally:
+        rig.close()
+
+
+def test_admitted_web_client_cannot_answer_or_cancel_once_the_repo_is_unregistered(
+    runtime_dir, tmp_path, monkeypatch
+):
+    rig = _VanishingRepoRig(tmp_path, monkeypatch)
+    rig.ask = True
+    try:
+        terminal = rig.connect("terminal", transport="none", root=rig.repo)
+        web = rig.connect("web")
+        rig.start_action(terminal)
+        _until(lambda: bool(web.action_entries()) and bool(terminal.action_questions()))
+        entry_id = _entry_id(web)
+        question_id = terminal.action_questions()[entry_id].question_id
+        rig.registered.clear()
+        scope = "action is outside the dashboard scope"
+        # The registry fallback still lets it watch the running entry.
+        assert entry_id in web.action_entries()
+        web.answer_action_question(entry_id, question_id, "nope")
+        _until(lambda: web.action_rejection(entry_id) == scope)
+        web.close()
+        web = rig.connect("web")
+        _until(lambda: entry_id in web.action_entries())
+        web.cancel_action(entry_id)
+        _until(lambda: web.action_rejection(entry_id) == scope)
+        # Neither request took effect: the question is still pending and the
+        # owner can answer it.
+        assert rig.answered == []
+        assert not web.action_entries()[entry_id].finished
+        terminal.answer_action_question(entry_id, question_id, "yes")
+        _until(lambda: len(rig.answered) == 1)
+        assert rig.answered[0].value == "yes"
+        rig.finish_after_repo_removed()
+        _until(lambda: web.action_entries()[entry_id].finished)
+        reply = web.dismiss_batch([entry_id], [], timeout=scaled(5))
+        assert reply.entry_rejections == {}
+        _until(lambda: entry_id not in web.action_entries())
+    finally:
+        rig.close()
+
+
+def _admitted_then_finished(rig):
+    terminal = rig.connect("terminal", transport="none", root=rig.repo)
+    web = rig.connect("web")
+    rig.start_action(terminal)
+    _until(lambda: bool(web.action_entries()))
+    entry_id = _entry_id(web)
+    assert rig.server._admitted == {entry_id: {("web", "web")}}
+    rig.finish_after_repo_removed()
+    _until(lambda: terminal.action_entries()[entry_id].finished)
+    return terminal, web, entry_id
+
+
+def test_admission_is_per_transport_not_per_dashboard_id(runtime_dir, tmp_path, monkeypatch):
+    rig = _VanishingRepoRig(tmp_path, monkeypatch)
+    try:
+        _, web, entry_id = _admitted_then_finished(rig)
+        ssh = rig.connect("web", transport="ssh")
+        reply = ssh.dismiss_batch([entry_id], [], timeout=scaled(5))
+        assert reply.entry_rejections == {entry_id: "action is outside the dashboard scope"}
+        assert entry_id not in ssh.action_entries()
+        assert entry_id in web.action_entries()
+    finally:
+        rig.close()
+
+
+def test_admission_does_not_outlive_a_narrower_cwd_root(runtime_dir, tmp_path, monkeypatch):
+    rig = _VanishingRepoRig(tmp_path, monkeypatch)
+    try:
+        _, web, entry_id = _admitted_then_finished(rig)
+        web.close()
+        other = tmp_path / "elsewhere"
+        other.mkdir()
+        narrow = rig.connect("web", root=other)
+        assert entry_id not in narrow.action_entries()
+        reply = narrow.dismiss_batch([entry_id], [], timeout=scaled(5))
+        assert reply.entry_rejections == {entry_id: "action is outside the dashboard scope"}
+    finally:
+        rig.close()
+
+
+def test_admission_does_not_outlive_a_client_exclusion(runtime_dir, tmp_path, monkeypatch):
+    rig = _VanishingRepoRig(tmp_path, monkeypatch)
+    try:
+        _, web, entry_id = _admitted_then_finished(rig)
+        web.close()
+        excluding = rig.connect("web", excluded=("alpha",))
+        assert entry_id not in excluding.action_entries()
+        reply = excluding.dismiss_batch([entry_id], [], timeout=scaled(5))
+        assert reply.entry_rejections == {entry_id: "action is outside the dashboard scope"}
+    finally:
+        rig.close()
+
+
+def test_batch_dismissal_forgets_admissions(runtime_dir, tmp_path, monkeypatch):
+    rig = _VanishingRepoRig(tmp_path, monkeypatch)
+    try:
+        _, web, entry_id = _admitted_then_finished(rig)
+        assert web.dismiss_batch([entry_id], [], timeout=scaled(5)).entry_rejections == {}
+        _until(lambda: entry_id not in web.action_entries())
+        assert rig.server._admitted == {}
+    finally:
+        rig.close()
+
+
+def test_single_dismissal_forgets_admissions(runtime_dir, tmp_path, monkeypatch):
+    rig = _VanishingRepoRig(tmp_path, monkeypatch)
+    try:
+        _, web, entry_id = _admitted_then_finished(rig)
+        web.dismiss_action(entry_id)
+        _until(lambda: entry_id not in web.action_entries())
+        assert rig.server._admitted == {}
+    finally:
+        rig.close()
+
+
+def test_archive_expiry_forgets_admissions(runtime_dir, tmp_path, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    rig = _VanishingRepoRig(tmp_path, monkeypatch)
+    try:
+        _, web, entry_id = _admitted_then_finished(rig)
+        rig.server.notifications.archive_expiry = timedelta(seconds=1)
+        rig.server.expire_archive_actions(datetime.now(UTC) + timedelta(days=1))
+        _until(lambda: entry_id not in web.action_entries())
+        assert rig.server._admitted == {}
+    finally:
+        rig.close()
+
+
+def test_pruning_forgets_admissions(runtime_dir, tmp_path, monkeypatch):
+    from jailbee.db import actions
+
+    rig = _VanishingRepoRig(tmp_path, monkeypatch)
+    try:
+        _, web, entry_id = _admitted_then_finished(rig)
+        monkeypatch.setattr(actions, "prune_finished", lambda entries, now: ([], [entry_id]))
+        rig.server._prune_finished_actions()
+        _until(lambda: entry_id not in web.action_entries())
+        assert rig.server._admitted == {}
+    finally:
+        rig.close()
+
+
+def test_local_clients_are_never_recorded_as_admitted(runtime_dir, tmp_path, monkeypatch):
+    rig = _VanishingRepoRig(tmp_path, monkeypatch)
+    try:
+        terminal = rig.connect("terminal", transport="none", root=rig.repo)
+        rig.start_action(terminal)
+        _until(lambda: bool(terminal.action_entries()))
+        assert rig.server._admitted == {}
     finally:
         rig.close()
