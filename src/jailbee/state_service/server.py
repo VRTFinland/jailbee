@@ -191,6 +191,12 @@ class StateServer:
             self.recent_use = RecentUse()
         self._actions: dict[int, ActionEntry] = {}
         self._questions: dict[int, tuple[ActionQuestion, asyncio.Future[Any]]] = {}
+        # Dashboards (by transport and dashboard id) once admitted to each entry; see
+        # `_resolve_action_scope`. Outlives the scope cache and reconnects.
+        self._admitted: dict[int, set[tuple[str, str]]] = {}
+        # Record and forget run on worker threads and the loop; one lock makes
+        # "entry still exists, then admit" atomic against a dismissal.
+        self._admitted_lock = threading.Lock()
         self._question_serial = 0
         if engine is not None:
             from jailbee.db.actions import load
@@ -961,7 +967,16 @@ class StateServer:
             )
         )
 
-    def _remote_repo(self, client: _Client, root: str, cwd: str) -> tuple[str, str]:
+    def _remote_repo(
+        self, client: _Client, root: str, cwd: str, *, admitted_prefix: str | None = None
+    ) -> tuple[str, str]:
+        """The registered repository a remote client may see at ``root``.
+
+        ``admitted_prefix`` stands in for a registry row that has gone: an
+        entry the client was already admitted to stays visible after its
+        repository is unregistered (`repo rm` deletes the row last), still
+        subject to the policy's ``excluded_repos`` and the client's scope.
+        """
         from jailbee.global_config import default_global_config_path, load_global_config
         from jailbee.remote_ssh.repo_scope import registered_repos
 
@@ -973,13 +988,14 @@ class StateServer:
             for repo in registered_repos(engine=self._engine)
             if repo.root.resolve() == root_path
         ]
-        if not matches or matches[0].prefix in policy.excluded_repos:
+        prefix = matches[0].prefix if matches else admitted_prefix
+        if prefix is None or prefix in policy.excluded_repos:
             raise ValueError("repository is not visible to this remote dashboard")
         if not cwd_path.is_relative_to(root_path):
             raise ValueError("action directory is outside the registered repository")
         if client.cwd_root is not None and not root_path.is_relative_to(client.cwd_root.resolve()):
             raise ValueError("repository is outside the dashboard scope")
-        return str(root_path), matches[0].prefix
+        return str(root_path), prefix
 
     def _question_for_client(self, client: _Client, question: ActionQuestion) -> ActionQuestion:
         entry = self._actions[question.entry_id]
@@ -1286,7 +1302,9 @@ class StateServer:
         ):
             return
         try:
-            allowed = await asyncio.to_thread(self._resolve_action_scope, entry, client)
+            allowed = await asyncio.to_thread(
+                self._resolve_action_scope, entry, client, strict=True
+            )
             if not allowed:
                 raise ValueError("action is outside the dashboard scope")
             await asyncio.to_thread(self._check_policy, client, entry.argv)
@@ -1338,7 +1356,40 @@ class StateServer:
             client.action_scope[entry.entry_id] = self._resolve_action_scope(entry, client)
         return client.action_scope[entry.entry_id]
 
-    def _resolve_action_scope(self, entry: ActionEntry, client: _Client) -> bool:
+    def _resolve_action_scope(
+        self, entry: ActionEntry, client: _Client, *, strict: bool = False
+    ) -> bool:
+        """Whether ``client`` may see ``entry``, remembering each admission.
+
+        Policy and exclusions are re-checked every time; only a vanished
+        registry row does not revoke an entry this dashboard was already
+        admitted to, so a `repo rm` still reaches it with output and finish.
+        ``strict`` ignores that fallback: answering and cancelling need a
+        repository that is still registered.
+        """
+        allowed = self._check_action_scope(entry, client, strict=strict)
+        key = self._admission_key(client)
+        if allowed and key is not None:
+            with self._admitted_lock:
+                # A dismissed or pruned entry is never re-admitted.
+                if entry.entry_id in self._actions:
+                    self._admitted.setdefault(entry.entry_id, set()).add(key)
+        return allowed
+
+    @staticmethod
+    def _admission_key(client: _Client) -> tuple[str, str] | None:
+        # Local clients never need the fallback: their scope has no registry check.
+        if client.transport == "none" or not client.dashboard_id:
+            return None
+        return (client.transport, client.dashboard_id)
+
+    def _forget_admissions(self, entry_id: int) -> None:
+        with self._admitted_lock:
+            self._admitted.pop(entry_id, None)
+
+    def _check_action_scope(
+        self, entry: ActionEntry, client: _Client, *, strict: bool = False
+    ) -> bool:
         if self._owns(entry, client):
             return True
         if (
@@ -1365,7 +1416,19 @@ class StateServer:
                         and Path(entry.cwd).resolve() == Path.home().resolve()
                         and excluded.issubset(entry.excluded_prefixes)
                     )
-                root, prefix = self._remote_repo(client, entry.repo_root, entry.cwd)
+                key = self._admission_key(client)
+                with self._admitted_lock:
+                    admitted = (
+                        not strict
+                        and key is not None
+                        and key in self._admitted.get(entry.entry_id, ())
+                    )
+                root, prefix = self._remote_repo(
+                    client,
+                    entry.repo_root,
+                    entry.cwd,
+                    admitted_prefix=entry.prefix if admitted else None,
+                )
             except (ValueError, OSError):
                 return False
             if root != str(Path(entry.repo_root).resolve()) or prefix != entry.prefix:
@@ -1525,6 +1588,8 @@ class StateServer:
                             dismissed_jobs=sorted(self._dismissed_jobs) if jobs else None,
                         ),
                     )
+                for entry_id in actions:
+                    self._forget_admissions(entry_id)
         self._send_action(
             client,
             DismissBatchReply(
@@ -1585,6 +1650,7 @@ class StateServer:
             if self._in_scope(entry, recipient):
                 self._send_action(recipient, message)
             recipient.action_scope.pop(entry_id, None)
+        self._forget_admissions(entry_id)
 
     def _cancel_action(self, client: _Client, entry_id: int, cancelled: bool = False) -> None:
         """Stop a running entry's command, under the same checks as a dismissal.
@@ -1598,7 +1664,7 @@ class StateServer:
         if entry is None or entry.finished or not self._in_scope(entry, client):
             return
         try:
-            if not self._resolve_action_scope(entry, client):
+            if not self._resolve_action_scope(entry, client, strict=True):
                 raise ValueError("action is outside the dashboard scope")
             # An admitted web apply was already revision-pinned and approved.
             self._check_policy(client, entry.argv, approved_outbox=entry.approved_outbox)
@@ -1702,6 +1768,7 @@ class StateServer:
                     if self._in_scope(entry, recipient):
                         self._send_action(recipient, message)
                     recipient.action_scope.pop(entry_id, None)
+                self._forget_admissions(entry_id)
 
     def _prune_finished_actions(self) -> None:
         from jailbee.db.actions import prune_finished
@@ -1717,6 +1784,7 @@ class StateServer:
                 if self._in_scope(entry, recipient):
                     self._send_action(recipient, message)
                 recipient.action_scope.pop(entry_id, None)
+            self._forget_admissions(entry_id)
 
     def _action_changed(self, entry: ActionEntry) -> None:
         self._queue_persist(entry.entry_id, entry)
