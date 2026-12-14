@@ -763,9 +763,7 @@ def test_owner_sees_its_action_outside_its_cwd_scope(runtime_dir, tmp_path):
     try:
         owner.wait_first_snapshot(scaled(3))
         other.wait_first_snapshot(scaled(3))
-        owner.run_action(
-            RunAction(72, ["ls"], str(repo_b), "b", "one", "none", str(repo_b), "b")
-        )
+        owner.run_action(RunAction(72, ["ls"], str(repo_b), "b", "one", "none", str(repo_b), "b"))
         _until(lambda: 72 in owner.action_entries())
         _until(lambda: 72 in owner.action_questions())
         assert 72 not in other.action_entries()
