@@ -205,11 +205,6 @@ class StateClient:
         return self._dashboard_id
 
     @property
-    def cwd_root(self) -> Path | None:
-        """The directory this dashboard was started in, advertised as its scope."""
-        return self._cwd_root
-
-    @property
     def excluded_prefixes(self) -> tuple[str, ...]:
         """Repository prefixes excluded from this dashboard's view."""
         return tuple(self._excluded_prefixes)

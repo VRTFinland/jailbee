@@ -88,7 +88,6 @@ def test_capped_service_tail_replaces_local_output_instead_of_appending_old_text
     class Client:
         dashboard_id = "origin"
         excluded_prefixes = ()
-        cwd_root = None
 
         def __init__(self):
             self.sent = False
@@ -161,7 +160,6 @@ def test_batch_resumes_after_disconnect_without_resubmitting_accepted_action(tmp
     class Client:
         dashboard_id = "origin"
         excluded_prefixes = ()
-        cwd_root = None
 
         def __init__(self):
             self.entries = {}
@@ -225,7 +223,6 @@ def test_batch_retries_if_successful_send_was_not_accepted(tmp_path, monkeypatch
     class Client:
         dashboard_id = "origin"
         excluded_prefixes = ()
-        cwd_root = None
 
         def __init__(self):
             self.calls = 0
@@ -303,7 +300,6 @@ def test_batch_does_not_resubmit_when_only_later_entry_replays(tmp_path, monkeyp
     class Client:
         dashboard_id = "origin"
         excluded_prefixes = ()
-        cwd_root = None
 
         def __init__(self):
             self.calls = 0
@@ -362,7 +358,6 @@ def test_disconnect_timeout_returns_partial_output(tmp_path, monkeypatch):
     class Client:
         dashboard_id = "origin"
         excluded_prefixes = ()
-        cwd_root = None
 
         def action_connection(self):
             return None
@@ -475,7 +470,6 @@ def test_acknowledged_action_missing_from_replay_fails_without_resubmitting(tmp_
     class Client:
         dashboard_id = "origin"
         excluded_prefixes = ()
-        cwd_root = None
         calls = 0
         sends = 0
 
@@ -538,7 +532,6 @@ def test_finished_snapshot_settles_while_disconnected(tmp_path, monkeypatch):
     class Client:
         dashboard_id = "origin"
         excluded_prefixes = ()
-        cwd_root = None
         sent = False
 
         def action_connection(self):
@@ -587,61 +580,6 @@ def test_finished_snapshot_settles_while_disconnected(tmp_path, monkeypatch):
     )
     assert outcome.results[0].status == 0
     assert outcome.output == "done"
-
-
-def test_run_actions_sends_the_clients_cwd_root(tmp_path):
-    """The service scopes an action to the dashboard that asked for it."""
-    from jailbee.state_service.protocol import ActionEntry
-
-    repo_a = tmp_path / "repo-a"
-    repo_b = tmp_path / "repo-b"
-    repo_b.mkdir(parents=True)
-    sent: list[RunAction] = []
-
-    class Client:
-        dashboard_id = "one"
-        excluded_prefixes = ()
-        cwd_root = repo_a
-
-        def run_action(self, request):
-            sent.append(request)
-
-        def action_connection(self):
-            return 1
-
-        def status(self):
-            return None
-
-        def action_rejection(self, entry_id):
-            return None
-
-        def action_entries(self):
-            if not sent:
-                return {}
-            return {
-                7: ActionEntry(
-                    7, ["ls"], str(repo_b), "b", "one", "none", str(repo_b), "b", finished=True
-                )
-            }
-
-    class Progress:
-        def entry_id(self, index):
-            return 7
-
-        def output(self, index, chunk):
-            pass
-
-        def question(self, index, asking):
-            pass
-
-    run_actions(
-        Client(),
-        [ActionRun(["ls"], repo_b)],
-        Progress(),
-        groups=[RepoGroup("b", str(repo_b), None, [])],
-        transport="none",
-    )
-    assert [request.cwd_root for request in sent] == [str(repo_a)]
 
 
 def _asking_server(release):
@@ -803,7 +741,6 @@ def test_unacknowledged_action_settles_with_an_error_instead_of_polling_forever(
     class Client:
         dashboard_id = "origin"
         excluded_prefixes = ()
-        cwd_root = None
 
         def action_connection(self):
             return 1
@@ -850,7 +787,6 @@ def test_time_spent_disconnected_does_not_count_against_the_ack_window(tmp_path,
     class Client:
         dashboard_id = "origin"
         excluded_prefixes = ()
-        cwd_root = None
 
         def action_connection(self):
             # Down right after the send, back (same connection) after `gap`.
@@ -888,3 +824,82 @@ def test_time_spent_disconnected_does_not_count_against_the_ack_window(tmp_path,
     assert len(sent) == 1
     assert outcome.results[0].error is None
     assert outcome.results[0].status == 0
+
+
+def test_non_owner_dashboard_in_the_target_repo_still_sees_an_action_started_elsewhere(
+    runtime_dir, tmp_path
+):
+    """The entry is scoped to the repository it acts on, not to the directory
+    its owner was started in, so a dashboard started in that repository sees it."""
+    repo_a = tmp_path / "repo-a"
+    repo_b = tmp_path / "repo-b"
+    repo_a.mkdir()
+    repo_b.mkdir()
+    release = threading.Event()
+    _asking_server(release)
+    owner = StateClient(repo_a, dashboard_id="one", version="v1", spawn=lambda: None)
+    other = StateClient(repo_b, dashboard_id="two", version="v1", spawn=lambda: None)
+    owner.start()
+    other.start()
+
+    class Progress:
+        def entry_id(self, index):
+            return 74
+
+        def output(self, index, chunk):
+            pass
+
+        def question(self, index, asking):
+            pass
+
+    try:
+        owner.wait_first_snapshot(scaled(3))
+        other.wait_first_snapshot(scaled(3))
+        # A daemon thread: a regression must fail by assertion, not by hanging.
+        threading.Thread(
+            target=lambda: run_actions(
+                owner,
+                [ActionRun(["repo", "rm", "b"], repo_b)],
+                Progress(),
+                groups=[RepoGroup("b", str(repo_b), None, [])],
+                transport="none",
+            ),
+            daemon=True,
+        ).start()
+        _until(lambda: 74 in other.action_entries())
+        assert other.action_entries()[74].cwd_root == str(repo_b.resolve())
+        _until(lambda: 74 in other.action_questions())
+    finally:
+        release.set()
+        owner.close()
+        other.close()
+
+
+def test_remote_client_presenting_the_owners_dashboard_id_does_not_bypass_scope(tmp_path):
+    """Ownership is a local-dashboard exception: a web or ssh connection that
+    merely claims the owner's id stays under scope and remote policy."""
+    from jailbee.state_service.protocol import ActionEntry
+    from jailbee.state_service.server import _Client
+
+    repo_a = tmp_path / "repo-a"
+    repo_b = tmp_path / "repo-b"
+    repo_a.mkdir()
+    repo_b.mkdir()
+    entry = ActionEntry(
+        75,
+        ["ls"],
+        str(repo_b),
+        "b",
+        "one",
+        "none",
+        str(repo_b),
+        "b",
+        cwd_root=str(repo_b),
+        owner_id="one",
+    )
+    server = StateServer(FakeGatherer(), version="v1")
+    local = _Client(None, repo_a, dashboard_id="one")  # type: ignore[arg-type]  # writer unused
+    assert server._in_scope(entry, local)
+    for transport in ("web", "ssh"):
+        remote = _Client(None, repo_a, dashboard_id="one", transport=transport)  # type: ignore[arg-type,call-overload]  # writer unused
+        assert not server._in_scope(entry, remote)

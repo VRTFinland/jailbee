@@ -47,9 +47,6 @@ class ActionClient(Protocol):
     @property
     def excluded_prefixes(self) -> Sequence[str]: ...
 
-    @property
-    def cwd_root(self) -> Path | None: ...
-
     def run_action(self, request: RunAction) -> None: ...
 
     def run_action_batch(self, request: RunActionBatch) -> None: ...
@@ -109,7 +106,6 @@ def run_actions(
             transport=transport,
             repo_root=root,
             prefix=prefix or root,
-            cwd_root=str(client.cwd_root) if client.cwd_root is not None else None,
             excluded_prefixes=list(client.excluded_prefixes),
             environment=dict(os.environ),
         )
