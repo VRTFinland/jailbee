@@ -766,6 +766,10 @@ def test_owner_sees_its_action_outside_its_cwd_scope(runtime_dir, tmp_path):
         owner.run_action(RunAction(72, ["ls"], str(repo_b), "b", "one", "none", str(repo_b), "b"))
         _until(lambda: 72 in owner.action_entries())
         _until(lambda: 72 in owner.action_questions())
+        # A barrier: the service sends each connection its messages in order,
+        # so once `other` sees its own later action it would have seen 72.
+        other.run_action(RunAction(73, ["ls"], str(repo_a), "a", "two", "none", str(repo_a), "a"))
+        _until(lambda: 73 in other.action_entries())
         assert 72 not in other.action_entries()
         assert 72 not in other.action_questions()
     finally:
@@ -820,3 +824,67 @@ def test_unacknowledged_action_settles_with_an_error_instead_of_polling_forever(
     assert len(sent) == 1
     assert "did not acknowledge" in outcome.results[0].error
     assert clock[0] >= service_actions.ACK_TIMEOUT_SECONDS
+
+
+def test_time_spent_disconnected_does_not_count_against_the_ack_window(tmp_path, monkeypatch):
+    from jailbee.dashboard import service_actions
+    from jailbee.state_service.protocol import ActionEntry
+
+    monkeypatch.setattr(service_actions, "RECONNECT_TIMEOUT_SECONDS", 100.0)
+    clock = [0.0]
+
+    class FakeTime:
+        @staticmethod
+        def monotonic():
+            return clock[0]
+
+        @staticmethod
+        def sleep(seconds):
+            clock[0] += seconds
+            assert clock[0] < 600, "run_actions kept polling"
+
+    monkeypatch.setattr(service_actions, "time", FakeTime)
+    gap = service_actions.ACK_TIMEOUT_SECONDS + 5
+    sent = []
+
+    class Client:
+        dashboard_id = "origin"
+        excluded_prefixes = ()
+        cwd_root = None
+
+        def action_connection(self):
+            # Down right after the send, back (same connection) after `gap`.
+            return None if sent and 0 < clock[0] < gap else 1
+
+        def action_entries(self):
+            if clock[0] < gap + 1:
+                return {}
+            entry = ActionEntry(5, ["ls"], str(tmp_path), "t", "origin", "none", str(tmp_path), "r")
+            return {5: replace(entry, finished=True, status=0)}
+
+        def action_rejection(self, entry_id):
+            return None
+
+        def status(self):
+            return None
+
+        def run_action(self, request):
+            sent.append(request)
+            clock[0] += 0.01
+
+    class Progress:
+        def entry_id(self, index):
+            return 5
+
+        def output(self, index, chunk):
+            pass
+
+        def question(self, index, asking):
+            pass
+
+    outcome = run_actions(
+        Client(), [ActionRun(["ls"], tmp_path)], Progress(), groups=[], transport="none"
+    )
+    assert len(sent) == 1
+    assert outcome.results[0].error is None
+    assert outcome.results[0].status == 0

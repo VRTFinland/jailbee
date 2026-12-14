@@ -429,14 +429,23 @@ class StateServer:
         result and their questions), like the actions themselves."""
         from jailbee.state_service.action_notifications import action_entry_id, command_question_id
 
-        if client.transport != "none" or client.dashboard_id is None:
-            return False
         question = command_question_id(entry.key)
         entry_id = question[0] if question is not None else action_entry_id(entry.key)
         if entry_id is None:
             return False
         action = (actions if actions is not None else self._actions).get(entry_id)
-        return action is not None and action.owner_id == client.dashboard_id
+        return action is not None and self._owns(action, client)
+
+    @staticmethod
+    def _owns(entry: ActionEntry, client: _Client) -> bool:
+        """A local dashboard always sees the action it started, whatever
+        directory it was started in: it is waiting for that entry and must be
+        able to answer its questions."""
+        return (
+            client.transport == "none"
+            and entry.owner_id is not None
+            and entry.owner_id == client.dashboard_id
+        )
 
     def _action_notice_visible(
         self,
@@ -1330,14 +1339,7 @@ class StateServer:
         return client.action_scope[entry.entry_id]
 
     def _resolve_action_scope(self, entry: ActionEntry, client: _Client) -> bool:
-        # A local dashboard always sees the action it started, whatever
-        # directory it was started in: it is waiting for that entry and must be
-        # able to answer its questions.
-        if (
-            client.transport == "none"
-            and entry.owner_id is not None
-            and entry.owner_id == client.dashboard_id
-        ):
+        if self._owns(entry, client):
             return True
         if (
             client.excluded_prefixes

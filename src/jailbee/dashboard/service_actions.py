@@ -22,7 +22,7 @@ RECONNECT_TIMEOUT_SECONDS = 30.0
 # that never does (the entry is outside this dashboard's view) must not leave
 # the dashboard waiting forever.
 ACK_TIMEOUT_SECONDS = 30.0
-NOT_ACKNOWLEDGED = "the state service did not acknowledge the action"
+NOT_ACKNOWLEDGED = "the state service did not acknowledge the action; it may still run"
 
 
 class _NoProgress:
@@ -163,6 +163,9 @@ def run_actions(
                     return ActionOutcome(results, outcome_text.text(), outputs)
                 time.sleep(POLL_SECONDS)
                 continue
+            if disconnected_at is not None:
+                # Time spent disconnected does not count against the ack window.
+                sent_at = time.monotonic()
             disconnected_at = None
             # Batch entries are published together before any action starts;
             # a replay containing only other IDs must not cause a resubmit.
