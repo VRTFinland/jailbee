@@ -103,7 +103,7 @@ Its handlers are
 registry for normal and unclean-stop recovery; clean-stop capture checks known
 PIDs against their recorded start times. A session ended after a cancelled stop
 is removed from the frozen snapshot too; shutdown end hooks preserve it while
-`/run/nologin` exists. Boot skips sessions without transcripts and keeps entries
+`/run/nologin` exists or within five minutes of the host's pre-stop capture. Boot skips sessions without transcripts and keeps entries
 pending until each agent launch succeeds or a session start/end hook acknowledges
 the id, so a failed earlier autostart stage leaves them available for retry.
 Re-entry skips pending sessions whose registry PID and process start time still

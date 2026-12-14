@@ -7,7 +7,7 @@ from pathlib import Path
 
 import typer
 
-from jailbee.agent_snapshot import register_session, window_names
+from jailbee.agent_snapshot import register_session, shutting_down, window_names
 from jailbee.inbox import hooks
 from jailbee.inbox.role import local_role
 
@@ -50,8 +50,11 @@ def register_hooks(inbox_app: typer.Typer) -> None:
         data = hooks.read_input()
         try:
             # Shutdown ends live processes after capture; preserve their resumable sessions.
-            if not SHUTDOWN_MARKER.exists():
-                register_session(Path(pwd.getpwuid(os.getuid()).pw_dir), data, ended=True)
+            # /run/nologin appears too late for panes under the user manager, so the
+            # host's pre-stop capture marks the shutdown as well.
+            home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+            if not SHUTDOWN_MARKER.exists() and not shutting_down(home):
+                register_session(home, data, ended=True)
         except Exception:
             pass  # Best effort, including a busy or unwritable registry.
 

@@ -817,7 +817,9 @@ still alive (matching PID and process start time), plus sessions without a known
 PID, and merges sessions predating the plugin. Registration prunes dead process
 rows so session churn cannot fill the registry. A normal `SessionEnd` also removes
 the session from a frozen snapshot after a cancelled stop; shutdown-time end hooks
-leave it intact while `/run/nologin` exists. Ended-session tombstones prevent stale
+leave it intact while `/run/nologin` exists or within five minutes of the host's
+pre-stop capture, which marks the shutdown itself: tmux places Claude's panes
+under the user manager, which systemd stops before it creates `/run/nologin`. Ended-session tombstones prevent stale
 Claude PID files from reviving closed sessions. Unit tests cover the hook/boot and
 stop/start integration; real host crash and power-loss recovery still need
 host-side verification.

@@ -18,6 +18,10 @@ BOOT_RELPATH = ".local/state/jailbee/boot-agent-sessions.json"
 LAUNCHERS_RELPATH = ".local/state/jailbee/launchers"
 SESSIONS_RELPATH = ".claude/sessions"
 REGISTRY_RELPATH = ".local/state/jailbee/live-agent-sessions.json"
+SHUTDOWN_RELPATH = ".local/state/jailbee/shutdown-pending.json"
+# How long after the host's pre-stop capture a session end still counts as the
+# shutdown's doing: past the host's clean-stop budget (120s), with slack.
+SHUTDOWN_WINDOW = 300.0
 PROC = Path("/proc")
 _LIMIT = 65536
 _UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\Z")
@@ -424,6 +428,28 @@ def capture(home: Path, *, proc: Path = Path("/proc"), windows: Mapping[str, str
         os.close(fd)
 
 
+def mark_shutdown(home: Path, *, proc: Path | None = None) -> None:
+    """Record that the host captured sessions because a stop follows.
+
+    The SessionEnd hook cannot rely on /run/nologin alone: Claude runs in
+    tmux panes that tmux places under the user manager, which systemd stops
+    before ``systemd-user-sessions`` creates that marker.
+    """
+    payload = {"boot_id": _boot_id(proc or PROC), "at": time.time()}
+    _write_snapshot(home / SHUTDOWN_RELPATH, json.dumps(payload).encode())
+
+
+def shutting_down(home: Path, *, proc: Path | None = None) -> bool:
+    """Whether a host stop announced by `mark_shutdown` is still under way."""
+    data = _json(home / SHUTDOWN_RELPATH)
+    if not isinstance(data, dict) or data.get("boot_id") != _boot_id(proc or PROC):
+        return False
+    at = data.get("at")
+    if isinstance(at, bool) or not isinstance(at, (int, float)):
+        return False
+    return 0 <= time.time() - at <= SHUTDOWN_WINDOW
+
+
 def _capture(home: Path, *, proc: Path, windows: Mapping[str, str]) -> int:
     registry = _json(home / REGISTRY_RELPATH)
     rows = registry.get("sessions", []) if isinstance(registry, dict) else []
@@ -721,8 +747,11 @@ def window_names(*, timeout: float | None = None) -> dict[str, str]:
 
 def main(argv: list[str]) -> int:
     if argv == ["--capture"]:
+        # Only the host's pre-stop step runs this, so it also marks the stop.
         try:
-            capture(Path(pwd.getpwuid(os.getuid()).pw_dir), windows=window_names())
+            home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+            mark_shutdown(home)
+            capture(home, proc=PROC, windows=window_names())
         except Exception as exc:
             print(f"agent snapshot: {exc}", file=sys.stderr)
         return 0

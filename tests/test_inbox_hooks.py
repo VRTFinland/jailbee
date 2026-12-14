@@ -1,4 +1,5 @@
 import json
+import shutil
 
 import pytest
 from typer.testing import CliRunner
@@ -299,6 +300,7 @@ def test_ended_session_is_not_resurrected_from_claude_pid_file(tmp_path, monkeyp
     payload = json.dumps({"session_id": ID, "cwd": "/work"})
     runner.invoke(inbox_app, ["hook", "session-start"], input=payload)
     runner.invoke(inbox_app, ["hook", "session-end"], input=payload)
+    shutil.rmtree(proc / "7")
     assert snapshot.boot(tmp_path, proc=proc)["sessions"] == []
     assert snapshot.boot(tmp_path, proc=tmp_path / "dead")["sessions"] == []
 
@@ -377,6 +379,7 @@ def test_clean_stop_omits_dead_registry_session(tmp_path, monkeypatch, set_role,
     if reused_pid:
         (proc / "7" / "stat").write_text("7 (other) S " + "0 " * 18 + "888 0")
     assert snapshot.capture(tmp_path, proc=proc, windows={}) == 0
+    shutil.rmtree(proc / "7")
     assert snapshot.boot(tmp_path, proc=proc)["sessions"] == []
 
 
@@ -405,7 +408,8 @@ def test_capture_merges_pre_plugin_sessions_without_reviving_ended_ones(
     runner.invoke(inbox_app, ["hook", "session-end"], input=payload)
     assert snapshot.capture(tmp_path, proc=proc, windows={}) == 1
     assert [row["session_id"] for row in snapshot.boot(tmp_path)["sessions"]] == [other_id]
-    assert snapshot.boot(tmp_path)["sessions"] == []
+    shutil.rmtree(proc / "7")
+    assert snapshot.boot(tmp_path, proc=proc)["sessions"] == []
 
 
 @pytest.mark.parametrize("action", ["hook", "capture", "boot"])
@@ -494,6 +498,63 @@ def test_clean_stop_keeps_frozen_session_during_shutdown(tmp_path, monkeypatch, 
     assert runner.invoke(inbox_app, ["hook", "session-end"], input=payload).exit_code == 0
     assert snapshot.capture(tmp_path, proc=proc, windows={}) == 1
     assert [row["session_id"] for row in snapshot.boot(tmp_path)["sessions"]] == [ID]
+
+
+def test_session_ended_by_shutdown_before_nologin_stays_resumable(tmp_path, monkeypatch, set_role):
+    """The user manager kills tmux panes before systemd creates /run/nologin.
+
+    Claude runs under ``user@<uid>.service`` (tmux spawns panes into its
+    scopes), which stops before ``systemd-user-sessions`` writes the nologin
+    marker, so the host's pre-stop capture itself must mark the shutdown.
+    """
+    import pwd
+    from types import SimpleNamespace
+
+    from jailbee import agent_snapshot as snapshot
+    from tests.test_agent_snapshot import ID, live
+
+    proc = tmp_path / "proc"
+    live(proc, 7)
+    monkeypatch.setattr(snapshot, "PROC", proc)
+    monkeypatch.setattr(snapshot.os, "getppid", lambda: 7)
+    monkeypatch.setattr(snapshot, "window_names", lambda: {})
+    monkeypatch.setattr(pwd, "getpwuid", lambda uid: SimpleNamespace(pw_dir=str(tmp_path)))
+    set_role("plain")
+    runner = CliRunner()
+    payload = json.dumps({"session_id": ID, "cwd": "/work"})
+    assert runner.invoke(inbox_app, ["hook", "session-start"], input=payload).exit_code == 0
+    # What the host runs right before `incus stop` (agent_resume.capture).
+    assert snapshot.main(["--capture"]) == 0
+    assert not (tmp_path / "nologin").exists()
+    assert runner.invoke(inbox_app, ["hook", "session-end"], input=payload).exit_code == 0
+    shutil.rmtree(proc / "7")  # the container went down with the process
+    assert [row["session_id"] for row in snapshot.boot(tmp_path, proc=proc)["sessions"]] == [ID]
+
+
+def test_stale_shutdown_mark_does_not_keep_ended_session(tmp_path, monkeypatch, set_role):
+    import pwd
+    from types import SimpleNamespace
+
+    from jailbee import agent_snapshot as snapshot
+    from tests.test_agent_snapshot import ID, live
+
+    proc = tmp_path / "proc"
+    live(proc, 7)
+    monkeypatch.setattr(snapshot, "PROC", proc)
+    monkeypatch.setattr(snapshot.os, "getppid", lambda: 7)
+    monkeypatch.setattr(snapshot, "window_names", lambda: {})
+    monkeypatch.setattr(pwd, "getpwuid", lambda uid: SimpleNamespace(pw_dir=str(tmp_path)))
+    set_role("plain")
+    runner = CliRunner()
+    payload = json.dumps({"session_id": ID, "cwd": "/work"})
+    assert runner.invoke(inbox_app, ["hook", "session-start"], input=payload).exit_code == 0
+    assert snapshot.main(["--capture"]) == 0
+    # The stop never happened: long after the capture the user ends the session.
+    later = snapshot.time.time() + snapshot.SHUTDOWN_WINDOW + 1
+    monkeypatch.setattr(snapshot.time, "time", lambda: later)
+    assert runner.invoke(inbox_app, ["hook", "session-end"], input=payload).exit_code == 0
+    shutil.rmtree(proc / "7")
+    assert snapshot.boot(tmp_path, proc=proc)["sessions"] == []
 
 
 def test_session_end_after_cancelled_stop_removes_only_ended_frozen_session(
