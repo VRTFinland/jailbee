@@ -18,6 +18,11 @@ from jailbee.state_service.protocol import ActionEntry, RunAction, RunActionBatc
 
 POLL_SECONDS = 0.05
 RECONNECT_TIMEOUT_SECONDS = 30.0
+# The service publishes an accepted action's entry at once. A connected service
+# that never does (the entry is outside this dashboard's view) must not leave
+# the dashboard waiting forever.
+ACK_TIMEOUT_SECONDS = 30.0
+NOT_ACKNOWLEDGED = "the state service did not acknowledge the action; it may still run"
 
 
 class _NoProgress:
@@ -120,6 +125,7 @@ def run_actions(
         acknowledged = batch_acknowledged
         uncertain_generation: int | None = None
         disconnected_at: float | None = None
+        sent_at = time.monotonic()
         while True:
             generation = client.action_connection()
             entries = client.action_entries()
@@ -153,6 +159,9 @@ def run_actions(
                     return ActionOutcome(results, outcome_text.text(), outputs)
                 time.sleep(POLL_SECONDS)
                 continue
+            if disconnected_at is not None:
+                # Time spent disconnected does not count against the ack window.
+                sent_at = time.monotonic()
             disconnected_at = None
             # Batch entries are published together before any action starts;
             # a replay containing only other IDs must not cause a resubmit.
@@ -180,8 +189,14 @@ def run_actions(
                     sent_generation = generation
                 except (OSError, StateServiceUnavailable):
                     uncertain_generation = generation
+                sent_at = time.monotonic()
                 continue
             if snapshot is None:
+                if not acknowledged and time.monotonic() - sent_at >= ACK_TIMEOUT_SECONDS:
+                    results.append(RunResult(error=NOT_ACKNOWLEDGED))
+                    outputs.append(last_output)
+                    outcome_text.append(last_output)
+                    return ActionOutcome(results, outcome_text.text(), outputs)
                 time.sleep(POLL_SECONDS)
                 continue
             text = snapshot.output

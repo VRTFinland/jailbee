@@ -580,3 +580,326 @@ def test_finished_snapshot_settles_while_disconnected(tmp_path, monkeypatch):
     )
     assert outcome.results[0].status == 0
     assert outcome.output == "done"
+
+
+def _asking_server(release):
+    """A state service whose every action asks one question, then waits."""
+    from jailbee.prompt_channel import CommandEnd, Prompt
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            def ask():
+                try:
+                    CommandEnd(sock).ask(lambda n: Prompt(n, "text", "Remove?"))
+                except (OSError, EOFError, ValueError):
+                    pass
+
+            threading.Thread(target=ask, daemon=True).start()
+
+            def close_channel():
+                release.wait(scaled(10))
+                sock.shutdown(2)
+                sock.close()
+
+            self.closer = threading.Thread(target=close_channel, daemon=True)
+            self.closer.start()
+
+        def wait(self):
+            self.closer.join(timeout=scaled(10))
+            return 0
+
+        def kill(self):
+            release.set()
+
+    paths.ensure_runtime_dir()
+    server = StateServer(
+        FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"])
+    )
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    return server
+
+
+def test_action_on_another_repo_reaches_the_dashboard_that_started_it(runtime_dir, tmp_path):
+    """A terminal dashboard started in repo A acting on registered repo B
+    sees its own action and its question, instead of polling forever."""
+    from jailbee.state_service.action_notifications import action_key, command_question_key
+
+    repo_a = tmp_path / "repo-a"
+    repo_b = tmp_path / "repo-b"
+    repo_a.mkdir()
+    repo_b.mkdir()
+    release = threading.Event()
+    _asking_server(release)
+    client = StateClient(repo_a, dashboard_id="one", version="v1", spawn=lambda: None)
+    client.start()
+
+    def notices():
+        return client.notifications()
+
+    class Progress:
+        def entry_id(self, index):
+            return 71
+
+        def output(self, index, chunk):
+            pass
+
+        def question(self, index, asking):
+            pass
+
+    try:
+        client.wait_first_snapshot(scaled(3))
+        outcomes = []
+        # A daemon thread, not an executor: on the bug run_actions polls
+        # forever, and the test must fail by assertion rather than hang.
+        threading.Thread(
+            target=lambda: outcomes.append(
+                run_actions(
+                    client,
+                    [ActionRun(["repo", "rm", "b"], repo_b)],
+                    Progress(),
+                    groups=[RepoGroup("b", str(repo_b), None, [])],
+                    transport="none",
+                )
+            ),
+            daemon=True,
+        ).start()
+        try:
+            _until(lambda: 71 in client.action_entries())
+            _until(lambda: 71 in client.action_questions())
+            assert client.action_questions()[71].can_answer
+            # The stored notices are the action's too, not repo B's alone.
+            _until(lambda: command_question_key(client.action_questions()[71]) in notices())
+        finally:
+            release.set()
+        _until(lambda: bool(outcomes))
+        assert outcomes[0].results[0].error is None
+        _until(lambda: action_key(71) in notices())
+    finally:
+        release.set()
+        client.close()
+
+
+def test_owner_sees_its_action_outside_its_cwd_scope(runtime_dir, tmp_path):
+    """Even a request without ``cwd_root`` reaches the dashboard that owns it."""
+    repo_a = tmp_path / "repo-a"
+    repo_b = tmp_path / "repo-b"
+    repo_a.mkdir()
+    repo_b.mkdir()
+    release = threading.Event()
+    _asking_server(release)
+    owner = StateClient(repo_a, dashboard_id="one", version="v1", spawn=lambda: None)
+    other = StateClient(repo_a, dashboard_id="two", version="v1", spawn=lambda: None)
+    owner.start()
+    other.start()
+    try:
+        owner.wait_first_snapshot(scaled(3))
+        other.wait_first_snapshot(scaled(3))
+        owner.run_action(RunAction(72, ["ls"], str(repo_b), "b", "one", "none", str(repo_b), "b"))
+        _until(lambda: 72 in owner.action_entries())
+        _until(lambda: 72 in owner.action_questions())
+        # A barrier: the service sends each connection its messages in order,
+        # so once `other` sees its own later action it would have seen 72.
+        other.run_action(RunAction(73, ["ls"], str(repo_a), "a", "two", "none", str(repo_a), "a"))
+        _until(lambda: 73 in other.action_entries())
+        assert 72 not in other.action_entries()
+        assert 72 not in other.action_questions()
+    finally:
+        release.set()
+        owner.close()
+        other.close()
+
+
+def test_unacknowledged_action_settles_with_an_error_instead_of_polling_forever(
+    tmp_path, monkeypatch
+):
+    """A connected service that never publishes the entry (it is out of this
+    dashboard's view) ends the wait with a clear error."""
+    from jailbee.dashboard import service_actions
+
+    clock = [0.0]
+
+    class FakeTime:
+        @staticmethod
+        def monotonic():
+            return clock[0]
+
+        @staticmethod
+        def sleep(seconds):
+            clock[0] += seconds
+            assert clock[0] < 600, "run_actions kept polling an unacknowledged action"
+
+    monkeypatch.setattr(service_actions, "time", FakeTime)
+    sent = []
+
+    class Client:
+        dashboard_id = "origin"
+        excluded_prefixes = ()
+
+        def action_connection(self):
+            return 1
+
+        def action_entries(self):
+            return {}
+
+        def action_rejection(self, entry_id):
+            return None
+
+        def status(self):
+            return None
+
+        def run_action(self, request):
+            sent.append(request)
+
+    outcome = run_actions(Client(), [ActionRun(["ls"], tmp_path)], groups=[], transport="none")
+    assert len(sent) == 1
+    assert "did not acknowledge" in outcome.results[0].error
+    assert clock[0] >= service_actions.ACK_TIMEOUT_SECONDS
+
+
+def test_time_spent_disconnected_does_not_count_against_the_ack_window(tmp_path, monkeypatch):
+    from jailbee.dashboard import service_actions
+    from jailbee.state_service.protocol import ActionEntry
+
+    monkeypatch.setattr(service_actions, "RECONNECT_TIMEOUT_SECONDS", 100.0)
+    clock = [0.0]
+
+    class FakeTime:
+        @staticmethod
+        def monotonic():
+            return clock[0]
+
+        @staticmethod
+        def sleep(seconds):
+            clock[0] += seconds
+            assert clock[0] < 600, "run_actions kept polling"
+
+    monkeypatch.setattr(service_actions, "time", FakeTime)
+    gap = service_actions.ACK_TIMEOUT_SECONDS + 5
+    sent = []
+
+    class Client:
+        dashboard_id = "origin"
+        excluded_prefixes = ()
+
+        def action_connection(self):
+            # Down right after the send, back (same connection) after `gap`.
+            return None if sent and 0 < clock[0] < gap else 1
+
+        def action_entries(self):
+            if clock[0] < gap + 1:
+                return {}
+            entry = ActionEntry(5, ["ls"], str(tmp_path), "t", "origin", "none", str(tmp_path), "r")
+            return {5: replace(entry, finished=True, status=0)}
+
+        def action_rejection(self, entry_id):
+            return None
+
+        def status(self):
+            return None
+
+        def run_action(self, request):
+            sent.append(request)
+            clock[0] += 0.01
+
+    class Progress:
+        def entry_id(self, index):
+            return 5
+
+        def output(self, index, chunk):
+            pass
+
+        def question(self, index, asking):
+            pass
+
+    outcome = run_actions(
+        Client(), [ActionRun(["ls"], tmp_path)], Progress(), groups=[], transport="none"
+    )
+    assert len(sent) == 1
+    assert outcome.results[0].error is None
+    assert outcome.results[0].status == 0
+
+
+def test_non_owner_dashboard_in_the_target_repo_still_sees_an_action_started_elsewhere(
+    runtime_dir, tmp_path
+):
+    """The entry is scoped to the repository it acts on, not to the directory
+    its owner was started in, so a dashboard started in that repository sees it."""
+    repo_a = tmp_path / "repo-a"
+    repo_b = tmp_path / "repo-b"
+    repo_a.mkdir()
+    repo_b.mkdir()
+    release = threading.Event()
+    _asking_server(release)
+    owner = StateClient(repo_a, dashboard_id="one", version="v1", spawn=lambda: None)
+    other = StateClient(repo_b, dashboard_id="two", version="v1", spawn=lambda: None)
+    owner.start()
+    other.start()
+
+    class Progress:
+        def entry_id(self, index):
+            return 74
+
+        def output(self, index, chunk):
+            pass
+
+        def question(self, index, asking):
+            pass
+
+    try:
+        owner.wait_first_snapshot(scaled(3))
+        other.wait_first_snapshot(scaled(3))
+        # A daemon thread: a regression must fail by assertion, not by hanging.
+        threading.Thread(
+            target=lambda: run_actions(
+                owner,
+                [ActionRun(["repo", "rm", "b"], repo_b)],
+                Progress(),
+                groups=[RepoGroup("b", str(repo_b), None, [])],
+                transport="none",
+            ),
+            daemon=True,
+        ).start()
+        _until(lambda: 74 in other.action_entries())
+        assert other.action_entries()[74].cwd_root == str(repo_b.resolve())
+        _until(lambda: 74 in other.action_questions())
+    finally:
+        release.set()
+        owner.close()
+        other.close()
+
+
+def test_remote_client_presenting_the_owners_dashboard_id_does_not_bypass_scope(tmp_path):
+    """Ownership is a local-dashboard exception: a web or ssh connection that
+    merely claims the owner's id stays under scope and remote policy."""
+    from jailbee.state_service.protocol import ActionEntry
+    from jailbee.state_service.server import _Client
+
+    repo_a = tmp_path / "repo-a"
+    repo_b = tmp_path / "repo-b"
+    repo_a.mkdir()
+    repo_b.mkdir()
+    entry = ActionEntry(
+        75,
+        ["ls"],
+        str(repo_b),
+        "b",
+        "one",
+        "none",
+        str(repo_b),
+        "b",
+        cwd_root=str(repo_b),
+        owner_id="one",
+    )
+    server = StateServer(FakeGatherer(), version="v1")
+    local = _Client(None, repo_a, dashboard_id="one")  # type: ignore[arg-type]  # writer unused
+    assert server._in_scope(entry, local)
+    for transport in ("web", "ssh"):
+        remote = _Client(None, repo_a, dashboard_id="one", transport=transport)  # type: ignore[arg-type,call-overload]  # writer unused
+        assert not server._in_scope(entry, remote)

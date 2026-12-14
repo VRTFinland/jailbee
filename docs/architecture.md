@@ -536,7 +536,10 @@ most five seconds; refresh and reconnect invalidate them immediately. Mutations
 always revalidate current scope and policy. Repo-free actions such as `stop --all`
 are visible only when their stored exclusions cover every connection and current
 remote-policy exclusion; replay, output, questions, answers and dismissals share
-that guard. Their visibility is checked fresh rather than cached. Scoped account
+that guard. Their visibility is checked fresh rather than cached. A local
+dashboard always sees the actions it started, with their questions and
+notices, even on a registered repository outside the directory it was started
+in. Scoped account
 queries select allowed repositories and holders before reading credentials, never
 filter a host-wide scan after the read. Action environments come from each
 request (the terminal dashboard's or the web server's own process environment,
