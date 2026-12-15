@@ -17,9 +17,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from jailbee.dashboard.overlays import MIN_LIST_ROWS
+
+if TYPE_CHECKING:
+    from jailbee.db.view_prefs import DetailsSide
 
 MIN_TABLE_ROWS = 5
 FRAME_INSET_COLS = 4  # the dashboard frame's border and padding, either side
@@ -29,9 +32,6 @@ MIN_DETAILS_ROWS = 2
 MIN_PANEL_COLS = 40  # one label/value pair (DETAILS_PAIR_WIDTH) plus the box insets
 MAX_PANEL_COLS = 80
 MIN_TABLE_COLS = 20  # what the table keeps beside its frozen first column
-
-DetailsSide = Literal["bottom", "right", "auto"]
-DETAILS_SIDES: tuple[DetailsSide, ...] = ("bottom", "right", "auto")
 
 
 @dataclass(frozen=True)

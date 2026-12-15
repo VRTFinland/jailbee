@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from sqlalchemy import func
 from sqlalchemy.dialects.sqlite import insert
@@ -26,6 +26,10 @@ if TYPE_CHECKING:
 
 FRONTEND_TUI = "tui"
 
+DetailsSide = Literal["bottom", "right", "auto"]
+DETAILS_SIDES: tuple[DetailsSide, ...] = ("bottom", "right", "auto")
+"""The terminal details panel's sides, in the order the side key cycles them."""
+
 
 @dataclass(frozen=True)
 class ViewState:
@@ -36,6 +40,8 @@ class ViewState:
     representable request (see :func:`decode_names`).
     ``show_details`` is whether the terminal dashboard draws the details panel under its table.
     ``details_rows`` is the details panel's chosen content height; ``None`` is the built-in one.
+    ``details_side`` is where that panel goes: ``bottom``, ``right`` or ``auto``.
+    ``details_cols`` is the right-hand panel's chosen width; ``None`` is the built-in one.
     ``columns_version`` is the newest dashboard column-set migration
     (``jailbee.dashboard.columns.COLUMNS_VERSION``) the stored ``columns``
     have been through. A save never lowers it.
@@ -50,6 +56,8 @@ class ViewState:
     hidden_repos: frozenset[str] = field(default_factory=frozenset)
     show_details: bool = True
     details_rows: int | None = None
+    details_side: DetailsSide = "bottom"
+    details_cols: int | None = None
     columns_version: int = 0
     sort_field: str | None = None
     sort_desc: bool = False
@@ -106,6 +114,13 @@ def _decode_display_modes(raw: str | None) -> tuple[tuple[str, str], ...]:
         return ()
 
 
+def _decode_side(raw: str | None) -> DetailsSide:
+    for side in DETAILS_SIDES:
+        if raw == side:
+            return side
+    return "bottom"
+
+
 def load_view_state(engine: Engine, frontend: str) -> ViewState:
     """Return ``frontend``'s stored view state, or empty defaults if none."""
     with Session(engine) as session:
@@ -119,6 +134,8 @@ def load_view_state(engine: Engine, frontend: str) -> ViewState:
             hidden_repos=_decode_folded(row.hidden_repos),
             show_details=row.show_details,
             details_rows=row.details_rows,
+            details_side=_decode_side(row.details_side),
+            details_cols=row.details_cols,
             columns_version=row.columns_version,
             sort_field=row.sort_field,
             sort_desc=row.sort_desc,
@@ -141,6 +158,8 @@ def save_view_state(engine: Engine, frontend: str, state: ViewState) -> None:
         "hidden_repos": json.dumps(sorted(state.hidden_repos)),
         "show_details": state.show_details,
         "details_rows": state.details_rows,
+        "details_side": state.details_side,
+        "details_cols": state.details_cols,
         "sort_field": state.sort_field,
         "sort_desc": state.sort_desc,
         "show_system": state.show_system,
