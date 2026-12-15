@@ -824,7 +824,8 @@ def test_child_only_marks_explain_why_bulk_publish_is_unavailable():
         assert "publishing works on whole proposals: mark the proposal row" not in editor["status"]
 
 
-def test_publish_this_ignores_other_marks():
+def test_publish_this_is_not_a_web_intent():
+    """The browser's one Publish button sends `publish`; `publish-this` is refused."""
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     with (
         TestClient(create_app(_deps(factory))) as client,
@@ -833,39 +834,12 @@ def test_publish_this_ignores_other_marks():
         send(ws, "auth", token="")
         receive(ws, "hello")
         factory.only.view_rows["outbox"] = [
-            {
-                "listing": json.loads(
-                    _listing(
-                        _proposal("pr/a.json"),
-                        _proposal("pr/b.json", revision="r2"),
-                        name="alpha-one",
-                    )
-                ),
-                "sent": [],
-            }
+            {"listing": json.loads(_listing(_proposal("pr/a.json"), name="alpha-one")), "sent": []}
         ]
-        rows = _intent(ws)["editor"]["rows"]
-        a, b = rows[0]["key"], rows[1]["key"]
-        assert _intent(ws, "mark", a)["editor"]["rows"][0]["marked"]
-        assert _intent(ws, "publish-this", b)["error"] is None
-        from tests.web_fakes import wait_until
-
-        wait_until(lambda: any(q[3] and "--dry-run" in q[3] for q in factory.only.view_queries))
+        a = _intent(ws)["editor"]["rows"][0]["key"]
+        assert "Unknown Outbox intent" in (_intent(ws, "publish-this", a)["error"] or "")
+        assert not any(q[3] and "--dry-run" in q[3] for q in factory.only.view_queries)
         assert not factory.only.runs
-        assert [q[3] for q in factory.only.view_queries if q[3] and "--dry-run" in q[3]] == [
-            [
-                "outbox",
-                "apply",
-                "alpha-one",
-                "pr/b.json",
-                "--dry-run",
-                "--foreign",
-                "--revision",
-                "r2",
-                "-o",
-                "json",
-            ]
-        ]
 
 
 def test_publish_without_marks_publishes_the_cursor_proposal():
