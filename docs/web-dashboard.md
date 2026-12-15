@@ -110,8 +110,8 @@ Titles in these menus and Recent sessions wrap to at most two lines with an
 ellipsis and retain their complete text in a tooltip.
 
 The repository page (`#/repos/<repo>`) is the front page scoped to one
-repository: the same table and card layouts, layout toggle, details pane, filter,
-keys and menus (including the repository actions menu), with the front page's own
+repository: the same table and card layouts, layout toggle, filter, keys and
+menus (including the repository actions menu), the table's details pane, with the front page's own
 settings, and no session list. The scope is not a filter: it raises no filter
 notice, and a repository with no matching container stays visible. Sessions are listed on the container page. Session titles stay on one line
 with an ellipsis and their complete name in a tooltip, on both session-list pages;
@@ -198,7 +198,7 @@ line and the metrics row are always drawn, with a dash where a value does not
 apply, and the agent timeline's area is reserved while that card field is on, so
 cards do not jump as data arrives. Baseline exceptions (loose network, attached
 mounts, extra egress) show in the attention slot as an icon with their count,
-following the Network card field; its tooltip names them and a click opens their
+whatever card fields are on; its tooltip names them and a click opens their
 links in a popover. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history; context and tokens open the session. These actionable parts highlight on hover or keyboard focus, name their action in a tooltip, and work by touch; hovering a part dims the card body's highlight. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
 accessible name and hover or touch-long-press tooltip. E-ink distinguishes states
 by shape rather than colour. An overflowing state strip scrolls sideways with an
@@ -212,8 +212,12 @@ The summaries use waiting-first precedence: waiting for the user,
 error, working, shell, then idle.
 
 Click a card body or name to open the container view directly on desktop
-and touch devices. Nothing opens on hover, and there is no intermediate details
-side panel. Actionable card parts open their corresponding editor or view directly:
+and touch devices. Nothing opens on hover. The card layout has no details pane:
+the docked pane belongs to the table. The cursor and keys work on cards as in
+the table: `j`/`k` or the arrows move between cards and repository headings,
+Enter opens the focused card's or heading's menu, a menu letter is Enter plus
+that letter, and Space toggles the card's selection (a merge target in
+merge-target mode). Actionable card parts open their corresponding editor or view directly:
 mount letters open mounts, egress count and loose-network marker open egress,
 CPU/memory open resource history, and context/tokens open the session. These parts
 are keyboard- and touch-operable, with hover/focus feedback and an action tooltip;
@@ -245,8 +249,8 @@ browser shares a cache and in-flight request per container. Relevant container
 snapshot changes refresh it; card-age-only ticks do not trigger reads.
 
 **Settings > Container cards** has separate **Card** and **Panel** switches for each
-field (**Panel** chooses the inline details in the container view), in a fixed order. A card slot shows while any of its fields is on; the slot
-order never changes. **Sync slot** chooses what the sync slot counts against: the
+field (**Panel** chooses the inline details in the container view), in a fixed order. A card slot shows while any of its fields is on (the attention slot also
+while the card has an exception); the slot order never changes. **Sync slot** chooses what the sync slot counts against: the
 sync target (default) or the host branch ahead/behind. The choices are server-wide: every signed-in web user
 and device shares the same selections, independently of terminal dashboard columns. **Reset to defaults** restores the
 per-surface defaults and the sync target. Newly introduced
