@@ -508,3 +508,78 @@ def test_auto_opened_question_takes_clicks_within_the_guard(mocker, tmp_path):
                 client.release_test_questions()
 
     asyncio.run(scenario())
+
+
+def test_later_stops_auto_opening_the_actions_next_question(mocker, tmp_path):
+    """Later on a question of an action started here: its next one waits in the queue."""
+    from jailbee.dashboard.notifications import QUESTION_KEY_GUARD_SECONDS
+    from tests.dashboard_pilot import container_menu_keys
+
+    app, group, now = _guarded_pr_push_app(mocker, tmp_path)
+    client = app.session.client
+    second = Event()
+
+    def run(argv, *, on_prompt, **kwargs):  # type: ignore[no-untyped-def]
+        on_prompt(Prompt(1, "confirm", "Push the branch?"))
+        second.set()
+        on_prompt(Prompt(2, "confirm", "Create the PR?"))
+        return RunResult(status=0)
+
+    client.action_runner = run
+
+    async def scenario():
+        async with app.run_test() as pilot:
+            try:
+                for key in container_menu_keys(group, "pr push"):
+                    await pilot.press(key)
+                await _await_confirm(app, pilot)
+                await pilot.pause()
+                now[0] += QUESTION_KEY_GUARD_SECONDS
+                await pilot.press("escape")  # Later
+                assert await pause_until(pilot, lambda: not app.modal_open), "Later kept the modal"
+                # Another dashboard answers the first question; the action asks again.
+                (entry_id, first), *_ = client.action_questions().items()
+                client.answer_action_question(entry_id, first.question_id, True)
+                assert await asyncio.to_thread(second.wait, 5)
+                await _await_shared_question(app, pilot, "Create the PR?")
+                pending = app.session.queue.get(entry_id).pending_question
+                assert pending is not None and pending.question == "Create the PR?"
+                assert not app.modal_open, "the next question opened despite Later"
+            finally:
+                client.release_test_questions()
+
+    asyncio.run(scenario())
+
+
+def test_answering_an_observed_question_here_opens_its_follow_up(mocker, tmp_path):
+    """A question of an action another dashboard started, answered here from the
+    queue: its follow-up opens by itself, as in the web dashboard."""
+    from textual.widgets import Input
+
+    app = make_app(mocker, [RepoGroup("alpha", str(tmp_path), None, [])])
+    client = app.session.client
+    client._action_entries[42] = ActionEntry(
+        42, ["start", "alpha"], str(tmp_path), "alpha", "other", "none", str(tmp_path), "alpha"
+    )
+    client._action_questions[42] = ActionQuestion(42, 7, Prompt(1, "text", "First?"))
+    client._question_waiters[42] = (Event(), [])
+
+    async def scenario():
+        async with app.run_test() as pilot:
+            app.refresh_frame()
+            await pilot.pause()
+            assert not app.modal_open, "a question of another dashboard's action opened by itself"
+            await pilot.press("Q", "enter")
+            assert isinstance(app.screen, pm.TextModal)
+            await pilot.pause()
+            assert isinstance(app.focused, Input)
+            await pilot.press("a", "enter")
+            assert await pause_until(pilot, lambda: 42 not in client.action_questions())
+            client._action_questions[42] = ActionQuestion(42, 8, Prompt(2, "text", "Second?"))
+            client._question_waiters[42] = (Event(), [])
+            assert await pause_until(
+                pilot, lambda: isinstance(app.screen, pm.TextModal), refresh=app
+            ), "the follow-up of a question answered here did not open"
+            assert app.screen.prompt.question == "Second?"
+
+    asyncio.run(scenario())

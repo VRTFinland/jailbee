@@ -60,8 +60,9 @@ def should_show_question(
 ) -> bool:
     """Whether a question may open now, without changing its queue or UI state.
 
-    ``attending`` says this dashboard started the action (or answered one of
-    its questions); other dashboards only queue it. ``on_top`` reports whether
+    ``attending`` says this dashboard started the action or answered one of
+    its questions here, and has not since put one aside (Later/Background);
+    otherwise the question only waits in the queue. ``on_top`` reports whether
     this action's question surface is unobstructed (the dashboard). The queue
     overlay obstructs nothing; any other overlay does, except that an action
     started from an outbox asks over that same outbox (``origin_surface``).

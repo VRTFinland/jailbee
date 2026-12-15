@@ -428,12 +428,11 @@ class DashboardApp(App[int], inherit_bindings=False):
             self._shared_questions[entry_id] = question.question_id
             answer = asyncio.get_running_loop().create_future()
             self._answers.register(entry_id, answer)
-            origin = (item.owner_id or item.origin) == client.dashboard_id
-            on_top = origin and not self.modal_open
-            show = self.session.question_arrived(
-                entry_id, question.prompt, on_top=on_top, queue_key="Q"
-            )
-            if show and origin:
+            # The router opens it only if this dashboard started the action or
+            # answered one of its questions here (and has not put it aside).
+            if self.session.question_arrived(
+                entry_id, question.prompt, on_top=not self.modal_open, queue_key="Q"
+            ):
                 self.show_question(entry_id, guarded=True)
         if answered_elsewhere:
             self.session.set_notice("answered in another dashboard")
@@ -514,7 +513,9 @@ class DashboardApp(App[int], inherit_bindings=False):
             if self._question_modals.get(entry_id) is modal:
                 self._question_modals.pop(entry_id, None)
                 self._answers.hide(entry_id)
-            if not readonly and value is not LATER:
+            if value is LATER:
+                self.session.question_deferred(entry_id)
+            elif not readonly:
                 if not answer.done():
                     self.session.question_answered(entry_id)
                 question_id = self._shared_questions.get(entry_id)

@@ -1134,6 +1134,10 @@ class DashboardSession:
         """Attend the follow-up questions of the entry the user just answered."""
         self.questions.answered(entry_id)
 
+    def question_deferred(self, entry_id: int) -> None:
+        """Stop opening the entry's questions by themselves (the user chose Later)."""
+        self.questions.deferred(entry_id)
+
     def question_arrived(
         self, entry_id: int, prompt: Prompt, *, on_top: bool, queue_key: str
     ) -> bool:

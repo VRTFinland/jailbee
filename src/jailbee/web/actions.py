@@ -1354,6 +1354,7 @@ class BrowserActions:
         key = (message.entry_id, message.question_id)
         if message.disposition == "later":
             self.deferred.add(key)
+            self.router.deferred(message.entry_id)
             event = "question_later"
         else:
             self.answering[message.entry_id] = message.question_id

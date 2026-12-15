@@ -36,5 +36,11 @@ def test_router_shows_questions_of_attended_actions_and_records_them() -> None:
     assert queue.get(observed).pending_question == prompt
     router.answered(observed)
     assert router.arrived(observed, prompt, on_top=True, overlay="none", suspended=False)
+    # Later/Background here stops attending: the next question waits in the queue,
+    # until one is answered here again.
+    router.deferred(started)
+    assert not router.arrived(started, prompt, on_top=True, overlay="none", suspended=False)
+    router.answered(started)
+    assert router.arrived(started, prompt, on_top=True, overlay="none", suspended=False)
     router.finished(started)
     assert not router.arrived(started, prompt, on_top=True, overlay="none", suspended=False)

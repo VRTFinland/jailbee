@@ -35,6 +35,11 @@ class QuestionRouter:
         if self.queue.get(entry_id) is not None:
             self._attending.add(entry_id)
 
+    def deferred(self, entry_id: int) -> None:
+        """Later/Background here puts the action aside: its next question waits
+        in the queue until one of its questions is answered here again."""
+        self._attending.discard(entry_id)
+
     def arrived(
         self,
         entry_id: int,
