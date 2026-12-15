@@ -25,7 +25,7 @@ from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 from jailbee.accounts.adapters.claude_activity import (
     PROJECTS_DIRNAME,
@@ -978,8 +978,10 @@ _NOTIFICATION_TAG = re.compile(
     r"\s*<(task-id|tool-use-id|output-file|status|summary|event)>([^<]*)</\1>"
 )
 _TASK_STATUSES = frozenset({"completed", "failed", "stopped", "killed"})
-_ORPHAN_MARKER = "__orphan_summary__:"
-"""Resume names the orphaned tasks plus an internal scan marker that is no task."""
+_ORPHAN_MARKER = "__orphan_summary"
+"""Resume names the orphaned tasks plus internal scan markers (any id with this prefix)."""
+_UNKNOWN_TAG = re.compile(r"\s*<([a-z][a-z-]*)>[^<]*</\1>")
+_TaskStatus = Literal["completed", "failed", "stopped", "killed"]
 _MONITOR_EXPIRED = "[Monitor expired"
 
 
@@ -990,7 +992,7 @@ class _TaskNotice:
 
     task_ids: tuple[str, ...]
     tool_use_id: str | None
-    status: str | None
+    status: _TaskStatus | None
     summary: str
     event: str
 
@@ -1005,16 +1007,23 @@ def _task_notice(text: str) -> _TaskNotice | None:
         return None
     tags: dict[str, list[str]] = {}
     position = start.end()
-    while tag := _NOTIFICATION_TAG.match(text, position):
-        tags.setdefault(tag[1], []).append(tag[2])
-        position = tag.end()
+    while True:
+        if tag := _NOTIFICATION_TAG.match(text, position):
+            tags.setdefault(tag[1], []).append(tag[2])
+            position = tag.end()
+        elif unknown := _UNKNOWN_TAG.match(text, position):
+            position = unknown.end()  # a tag added by a newer Claude Code
+        else:
+            break
     ids = [task for task in tags.get("task-id", ()) if not task.startswith(_ORPHAN_MARKER)]
     statuses = tags.get("status", [])
     if not ids or not all(_TASK_ID.fullmatch(task) for task in ids) or len(statuses) > 1:
         return None
-    status = statuses[0] if statuses else None
-    if status is not None and status not in _TASK_STATUSES:
-        return None
+    status: _TaskStatus | None = None
+    if statuses:
+        if statuses[0] not in _TASK_STATUSES:
+            return None
+        status = cast(_TaskStatus, statuses[0])
     call = tags.get("tool-use-id")
     return _TaskNotice(
         task_ids=tuple(ids),
@@ -1327,7 +1336,7 @@ class _Shell:
     outcome: ShellOutcome | None = None
     exit_code: int | None = None
     deadline: datetime | None = None
-    """When a non-persistent monitor times out, should its expiry go unrecorded."""
+    """When a non-persistent monitor times out; set only from its start result."""
 
     def end(self, when: datetime, outcome: ShellOutcome, exit_code: int | None = None) -> None:
         if self.ended_at is None:  # the first end wins over a repeated notification
@@ -1481,8 +1490,9 @@ def _shell_rows(turn: _ShellTurn) -> tuple[ShellActivity, ...]:
     rows = []
     for shell in turn.shells.values():
         ended_at, outcome = shell.ended_at, shell.outcome
-        if ended_at is None and shell.deadline is not None and now >= shell.deadline:
-            ended_at, outcome = shell.deadline, "ended"
+        if shell.deadline is not None and now >= shell.deadline:
+            shell.end(shell.deadline, "ended")  # the first end wins over a later expiry notice
+            ended_at, outcome = shell.ended_at, shell.outcome
         if ended_at is None:
             if stale:
                 continue

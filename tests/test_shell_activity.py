@@ -197,8 +197,59 @@ def test_resume_orphan_notice_stops_every_named_shell(transcript: Path) -> None:
     for task in ("bzzwbt02g", "brkn39jd0"):
         assert (rows[task].outcome, rows[task].ended_at) == ("killed", at("10:02:00.300"))
     # The internal scan marker is no task, and unnamed shells keep running.
-    assert not any(task.startswith("__orphan") for task in rows)
     assert rows["bkmo0qz1r"].ended_at is None
+
+
+def _typed(payload: str, when: str) -> str:
+    record = {
+        "type": "user",
+        "timestamp": f"2026-11-01T{when}.000Z",
+        "message": {
+            "role": "user",
+            "content": f"<task-notification>\n{payload}\n</task-notification>",
+        },
+        "origin": {"kind": "task-notification", "producer": "session-task"},
+    }
+    return json.dumps(record) + "\n"
+
+
+def test_orphan_marker_spelled_differently_does_not_discard_the_notice(transcript: Path) -> None:
+    # Claude Code treats every id beginning with `__orphan_summary` as a marker.
+    payload = (
+        "<task-id>__orphan_summary__agents</task-id>\n<task-id>bzzwbt02g</task-id>\n"
+        "<status>killed</status>\n<summary>orphaned</summary>"
+    )
+    append(transcript, _typed(payload, "10:02:00"))
+    rows = {row.task_id: row for row in ClaudeSource().shell_activity(transcript)}
+    assert rows["bzzwbt02g"].outcome == "killed"
+    assert not any(task.startswith("__orphan") for task in rows)
+
+
+def test_unknown_tag_before_status_does_not_hide_the_completion(transcript: Path) -> None:
+    payload = (
+        "<task-id>bzzwbt02g</task-id>\n<future-tag>anything</future-tag>\n"
+        "<status>completed</status>\n<summary>done (exit code 0)</summary>"
+    )
+    append(transcript, _typed(payload, "10:02:00"))
+    rows = {row.task_id: row for row in ClaudeSource().shell_activity(transcript)}
+    assert (rows["bzzwbt02g"].outcome, rows["bzzwbt02g"].ended_at) == ("completed", at("10:02:00"))
+
+
+def test_monitor_deadline_end_wins_over_a_later_expiry_notice(
+    transcript: Path, mocker: Any
+) -> None:
+    source = ClaudeSource()
+    freeze(mocker, "10:25:04")
+    assert {r.task_id: r for r in source.shell_activity(transcript)}["bkmo0qz1r"].ended_at == at(
+        "10:25:03"
+    )
+    payload = (
+        "<task-id>bkmo0qz1r</task-id>\n<summary>Monitor event</summary>\n"
+        "<event>[Monitor expired after 25m]</event>"
+    )
+    append(transcript, _typed(payload, "10:26:00"))
+    rows = {r.task_id: r for r in source.shell_activity(transcript)}
+    assert (rows["bkmo0qz1r"].outcome, rows["bkmo0qz1r"].ended_at) == ("ended", at("10:25:03"))
 
 
 def test_trailing_partial_line_waits_until_complete(transcript: Path) -> None:
