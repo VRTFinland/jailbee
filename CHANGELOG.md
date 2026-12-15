@@ -121,6 +121,15 @@ before editing `## Unreleased`.
   docks from 600 px of available width after interface scaling when both
   surfaces fit, and opens as a drawer otherwise. The web dashboard uses
   thin, themed scrollbars ([#244](https://github.com/VRTFinland/jailbee/issues/244)).
+  The repository page is the front page scoped to one repository, with the
+  same table, layout toggle and details pane. A plain row click opens the
+  details pane, and the details pane links the pull request. Arrows and `j`/`k`
+  move the cursor from anywhere in the list, repository rows included; Enter
+  opens the cursor row's menu and a menu letter runs its entry, as in the
+  terminal dashboard. A modifier click on a link stays the browser's. Merge on
+  marked containers enters a merge-target mode: ineligible rows dim, a click or
+  Space picks targets, and Enter or the bar's button merges after the CLI's own
+  confirmation ([#267](https://github.com/VRTFinland/jailbee/issues/267)).
 - Transcript reader fidelity
   ([#234](https://github.com/VRTFinland/jailbee/issues/234)): human messages sent
   mid-turn appear where Claude absorbs them, with a faded queued bubble while
@@ -566,8 +575,7 @@ before editing `## Unreleased`.
   cards stay neutral, and family cards use equal-size tiles. Waiting containers
   stand out with an attention banner and repository counts; filtered front pages
   hide empty repository groups and aggregate quiet/stopped containers in one
-  footer with Show all, and repository pages retain local quiet-container
-  expansion. Above the cards a host bar like the terminal dashboard's shows
+  footer with Show all. Above the cards a host bar like the terminal dashboard's shows
   Mem, Swap (left out without swap), load with the CPU count, storage pools and
   the `/` disk, coloured ok, warn or crit with the terminal's thresholds and
   collapsed to percentages on a phone; a session limited to some repositories
@@ -1168,7 +1176,7 @@ before editing `## Unreleased`.
   the agent timeline's area is reserved while its card field is enabled. Baseline
   exceptions move from their own row into the attention slot as an icon with a
   count; its tooltip names them, and a click opens the exception links in a
-  popover. The icon follows the **Network** card field.
+  popover. The icon shows whatever card fields are on.
 - Terminal dashboard table shortcuts follow the container's root menu
   ([#248](https://github.com/VRTFinland/jailbee/issues/248)). `i` opens **Agent**.
   The old direct table shortcuts `s` (Start), `f` (Fork), `R` (Rename) and `c`
