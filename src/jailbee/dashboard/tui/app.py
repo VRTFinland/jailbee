@@ -65,7 +65,6 @@ from jailbee.dashboard.tui.session import (
 )
 from jailbee.dashboard.tui.terminal import terminal_title_scope, title_sequence
 from jailbee.dashboard.tui.widgets import DashboardFrame, DetailsPanel, FleetTable
-from jailbee.prompt_channel import Prompt
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 
 if TYPE_CHECKING:
@@ -443,51 +442,6 @@ class DashboardApp(App[int], inherit_bindings=False):
             self._answers.disconnect(entry_id)
 
         self._on_app_thread(cancel)
-
-    def _ask_from_worker(self, prompt: Prompt, entry_id: int | None = None) -> Any:
-        """Block the worker until the UI answers, possibly later from the queue."""
-        if self._prompts_closed or threading.get_ident() == self._ui_thread:
-            return None
-        try:
-            return self.call_from_thread(self._ask, prompt, entry_id, self._handoff_epoch)
-        except (Exception, asyncio.CancelledError):
-            return None  # the dashboard is closing: cancel the question
-
-    async def _ask(
-        self, prompt: Prompt, entry_id: int | None = None, handoff_epoch: int = 0
-    ) -> Any:
-        handed_off = (
-            self.session.handed_off
-            or bool(handoff_epoch % 2)
-            or handoff_epoch != self._handoff_epoch
-        )
-        if self._prompts_closed or (entry_id is not None and self._answers.disconnected(entry_id)):
-            if entry_id is not None:
-                self._answers.finish(entry_id)
-            return None
-        answer: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
-        self._pending_prompts.add(answer)
-        entry = None if entry_id is None else self.session.queue.get(entry_id)
-        if entry is None:
-            self.push_screen(modal_for(prompt), lambda value: self._resolve_answer(answer, value))
-        else:
-            self._answers.register(entry.id, answer)
-            if self.session.question_arrived(
-                entry.id,
-                prompt,
-                on_top=not handed_off and not self.modal_open,
-                queue_key="Q",
-            ):
-                self.show_question(entry.id, guarded=True)
-            if handed_off and not self.session.handed_off and self.session.overlay is None:
-                self.session.open_queue()
-                self.refresh_frame()
-        try:
-            return await answer
-        finally:
-            self._pending_prompts.discard(answer)
-            if entry is not None:
-                self._answers.finish(entry.id)
 
     @staticmethod
     def _resolve_answer(answer: asyncio.Future[Any], value: Any) -> None:
