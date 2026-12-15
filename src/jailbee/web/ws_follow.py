@@ -32,6 +32,7 @@ from jailbee.web.protocol import (
     Unsubscribe,
 )
 from jailbee.web.session_file_links import session_link_base
+from jailbee.web.transcript_follow import visible_activity
 from jailbee.web.transcript_render import render_entries
 
 if TYPE_CHECKING:
@@ -235,19 +236,13 @@ class ConnectionFollows:
                     chat=status,
                     agent_state=self._state(key),
                     context=self._context(key),
-                    subagents=_wire_subagents(
-                        tuple(row for row in subagents if row.ended_at is not None)
-                        if key in self._exited
-                        else subagents
-                    )
-                    if subagents is not None
+                    subagents=_wire_subagents(shown_subagents)
+                    if (shown_subagents := visible_activity(subagents, exited=key in self._exited))
+                    is not None
                     else None,
-                    shells=_wire_shells(
-                        tuple(row for row in shells if row.ended_at is not None)
-                        if key in self._exited
-                        else shells
-                    )
-                    if shells is not None
+                    shells=_wire_shells(shown_shells)
+                    if (shown_shells := visible_activity(shells, exited=key in self._exited))
+                    is not None
                     else None,
                 )
             )

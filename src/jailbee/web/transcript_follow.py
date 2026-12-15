@@ -20,11 +20,13 @@ import contextlib
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from jailbee.transcripts.base import ShellActivitySource, SubagentActivitySource
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from jailbee.transcripts.base import (
         Entry,
         ShellActivity,
@@ -55,6 +57,18 @@ _Read = tuple[
     "tuple[SubagentActivity, ...] | None",
     "tuple[ShellActivity, ...] | None",
 ]
+
+
+class _Ends(Protocol):
+    @property
+    def ended_at(self) -> datetime | None: ...
+
+
+def visible_activity[R: _Ends](rows: tuple[R, ...] | None, *, exited: bool) -> tuple[R, ...] | None:
+    """An exited session never claims live work: only finished rows."""
+    if rows is None or not exited:
+        return rows
+    return tuple(row for row in rows if row.ended_at is not None)
 
 
 class Follower:
@@ -93,15 +107,10 @@ class Follower:
         self._shells: tuple[ShellActivity, ...] | None = None
 
     def visible_subagents(self, *, exited: bool) -> tuple[SubagentActivity, ...] | None:
-        if self._subagents is None or not exited:
-            return self._subagents
-        return tuple(row for row in self._subagents if row.ended_at is not None)
+        return visible_activity(self._subagents, exited=exited)
 
     def visible_shells(self, *, exited: bool) -> tuple[ShellActivity, ...] | None:
-        """An exited session never claims live work: only finished rows."""
-        if self._shells is None or not exited:
-            return self._shells
-        return tuple(row for row in self._shells if row.ended_at is not None)
+        return visible_activity(self._shells, exited=exited)
 
     def refresh_subagents(self) -> None:
         # The child can appear before the main transcript changes again.
