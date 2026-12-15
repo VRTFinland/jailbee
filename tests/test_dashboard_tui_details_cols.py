@@ -45,7 +45,10 @@ def test_plus_and_minus_resize_the_right_panel_by_columns_and_save_it(mocker, tm
 
 def test_equals_returns_the_right_panel_to_its_built_in_width(mocker, tmp_path):
     shown, saved = _keys(
-        mocker, tmp_path, ["equals_sign"], view_state=ViewState(details_side="right", details_cols=50)
+        mocker,
+        tmp_path,
+        ["equals_sign"],
+        view_state=ViewState(details_side="right", details_cols=50),
     )
     assert [(cols, width) for cols, width, _ in shown] == [(50, 50), (None, 196 // 3)]
     assert saved == [(None, None)]
