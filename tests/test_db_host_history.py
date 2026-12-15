@@ -37,6 +37,20 @@ def test_reads_the_window_in_time_order_without_other_metrics(engine):
     assert [s.value for s in read_since(engine, "cpus", T0 - timedelta(days=1))] == [8, 8]
 
 
+def test_read_orders_by_time_not_by_insertion_or_index(engine):
+    # The (metric, ts) index happens to return rows in time order; without it
+    # SQLite scans in insertion order, so only an explicit ORDER BY passes.
+    with engine.begin() as conn:
+        conn.exec_driver_sql("DROP INDEX ix_host_history_metric_ts")
+    for seconds, value in ((90, 4.0), (0, 1.0), (60, 3.0), (30, 2.0)):
+        record(engine, T0 + timedelta(seconds=seconds), {"load1": value})
+
+    samples = read_since(engine, "load1", T0)
+
+    assert [s.at for s in samples] == sorted(s.at for s in samples)
+    assert [s.value for s in samples] == [1.0, 2.0, 3.0, 4.0]
+
+
 def test_prune_drops_samples_older_than_retention(engine):
     assert RETENTION == timedelta(hours=24)
     now = T0 + timedelta(days=2)
