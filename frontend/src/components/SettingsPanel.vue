@@ -32,6 +32,7 @@ import {
     updateSettings,
 } from "../settings"
 import {MENU_ORDERS, MENU_ORDER_LABELS, type MenuOrder} from "../menuOrder"
+import {DETAILS_PANE_SIDES, DETAILS_PANE_SIDE_LABELS, type DetailsPaneSide} from "../detailsPaneSide"
 
 const props = defineProps<{inDrawer?: boolean}>()
 const dashboard = useDashboard()
@@ -234,6 +235,10 @@ function number(event: Event): number {
                 :options="MENU_ORDERS.map(order => ({value: order, label: MENU_ORDER_LABELS[order]}))"
                 @update:model-value="updateSettings({menuOrder: $event as MenuOrder})" />
             <p class="muted">Orders repositories and containers in the breadcrumb and logo menus.</p>
+            <Select native label="Details pane" aria-label="Details pane" class="setting-field" :model-value="settings.detailsPaneSide"
+                :options="DETAILS_PANE_SIDES.map(side => ({value: side, label: DETAILS_PANE_SIDE_LABELS[side]}))"
+                @update:model-value="updateSettings({detailsPaneSide: $event as DetailsPaneSide})" />
+            <p class="muted">Where the list view docks container details. Auto docks them on the right when the table fits beside them, otherwise under it; narrow windows use a drawer.</p>
             <label class="switch-row">
                 <span>Follow new messages on e-ink</span>
                 <Switch label="Follow new messages on e-ink" :model-value="settings.einkFollow"

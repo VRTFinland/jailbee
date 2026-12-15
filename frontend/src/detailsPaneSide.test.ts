@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest"
-import {clampPaneHeight, defaultPaneHeight, resolvePaneSide, type PaneSpace} from "./detailsPaneSide"
+import {bottomPaneLimit, defaultPaneHeight, resolvePaneSide, type PaneSpace} from "./detailsPaneSide"
 
 // A docked table minimum of 500px: right fits from 500 + pane width; bottom from 360 + 200 = 560px tall.
 const space = (over: Partial<PaneSpace> = {}): PaneSpace => ({
@@ -49,16 +49,13 @@ describe("bottom pane height", () => {
         expect(defaultPaneHeight(701)).toBe(280)
     })
 
-    it("clamps between the pane minimum and the workspace less the table minimum", () => {
-        expect(clampPaneHeight(300, fit)).toBe(300)
-        expect(clampPaneHeight(440, fit)).toBe(440)
-        expect(clampPaneHeight(441, fit)).toBe(440)
-        expect(clampPaneHeight(200, fit)).toBe(200)
-        expect(clampPaneHeight(199, fit)).toBe(200)
-        expect(clampPaneHeight(250.6, fit)).toBe(251)
+    it("grows up to what leaves the table its minimum", () => {
+        expect(bottomPaneLimit(fit)).toBe(440)
+        expect(bottomPaneLimit({...fit, workspaceHeight: 800.9})).toBe(440)
+        expect(bottomPaneLimit({...fit, workspaceHeight: 561})).toBe(201)
     })
 
     it("keeps the pane minimum when the workspace is too short for both", () => {
-        expect(clampPaneHeight(300, {...fit, workspaceHeight: 500})).toBe(200)
+        expect(bottomPaneLimit({...fit, workspaceHeight: 500})).toBe(200)
     })
 })

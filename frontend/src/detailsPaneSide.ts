@@ -44,10 +44,9 @@ export function defaultPaneHeight(workspaceHeight: number): number {
     return Math.round(workspaceHeight * 0.4)
 }
 
-/** The bottom pane's height between its minimum and what leaves the table its minimum. */
-export function clampPaneHeight(
-    height: number,
+/** The tallest bottom pane that leaves the table its minimum, never below the pane minimum. */
+export function bottomPaneLimit(
     space: Pick<PaneSpace, "workspaceHeight" | "tableMinHeight" | "paneMinHeight">,
 ): number {
-    return Math.round(Math.max(space.paneMinHeight, Math.min(space.workspaceHeight - space.tableMinHeight, height)))
+    return Math.max(space.paneMinHeight, Math.floor(space.workspaceHeight - space.tableMinHeight))
 }
