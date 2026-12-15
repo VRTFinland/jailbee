@@ -1786,8 +1786,10 @@ command when there is none), kind (background, monitor or foreground) and how
 long it has run. Shells finished this turn stay, faded, with their outcome
 (completed or failed with the exit code, killed, or stream ended) and duration.
 Shell rows are not links. The list comes from the transcript's start, result,
-task-notification and TaskStop records; a Monitor event does not end a monitor.
-An exited session lists only finished shells.
+task-notification and TaskStop records; a Monitor event does not end a monitor,
+but its expiry notice does, and so does passing its timeout. Shells that a
+resumed session reports as left over from the previous process are listed as
+killed. An exited session lists only finished shells.
 
 This list is not the terminal's estimate of recently written subagent files.
 It requires an Agent/Task call linked to a readable child transcript and uses
