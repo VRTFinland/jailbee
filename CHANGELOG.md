@@ -126,7 +126,7 @@ before editing `## Unreleased`.
   same table, layout toggle and details pane. A plain row click opens the
   details pane, and the details pane links the pull request. Arrows and `j`/`k`
   move the cursor from anywhere in the list, repository rows included; Enter
-  opens the cursor row's menu and a menu letter runs its entry, as in the
+  opens the focused row's menu and a menu letter runs its entry, as in the
   terminal dashboard. A modifier click on a link stays the browser's. Merge on
   marked containers enters a merge-target mode: ineligible rows dim, a click or
   Space picks targets, and Enter or the bar's button merges after the CLI's own

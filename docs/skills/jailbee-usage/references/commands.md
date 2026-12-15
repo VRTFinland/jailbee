@@ -955,8 +955,8 @@ A plain row click (outside links, buttons and cell editors) moves the cursor and
 focus to the row and opens details: the docked pane, or the drawer when it cannot dock.
 In list view, `j`/`k` and Up/Down move the cursor over repository heading and container
 rows from anywhere in the list, a focused link or button included, and update the pane only
-while it is open. Enter opens the cursor row's menu, or the bulk menu while containers are
-marked; a menu letter is Enter plus that letter (root entries only; with marks only bulk
+while it is open. Enter opens the focused (else the cursor) row's menu, or the bulk menu while
+containers are marked; keys on a focused control outside the list stay with it; a menu letter is Enter plus that letter (root entries only; with marks only bulk
 letters; unknown letters do nothing). Double-click, the name link or the menu's summary
 card opens the container page. Space toggles bulk selection, and `/` focuses the filter. Only the cursor row is
 in the tab order. Fields, open menus and dialogs and browser modifier shortcuts retain

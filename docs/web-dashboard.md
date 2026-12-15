@@ -388,8 +388,11 @@ In list view, `j`/`k` or Up and Down
 move the cursor, and with it keyboard focus, from anywhere in the list, including
 a focused link or button in a row; they update the pane only while it is open.
 The cursor covers repository heading rows as well as container rows, as in the
-terminal dashboard. Enter opens the cursor row's menu (container or repository);
-while containers are marked it opens the bulk menu instead. A menu letter typed
+terminal dashboard. Enter opens the menu (container or repository) of the row
+holding keyboard focus, or of the cursor row; while containers are marked it
+opens the bulk menu instead, once the menu for the current marks has arrived.
+Keys pressed on a focused control outside the list, such as a title-bar or
+details-pane button, stay with that control. A menu letter typed
 on the list is Enter plus that letter: an entry at the root of that menu runs,
 or its submenu opens; while containers are marked only the bulk menu's letters
 count, and a letter no entry owns does nothing. Double-click a row, click its
