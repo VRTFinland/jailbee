@@ -60,7 +60,7 @@ def test_card_sits_sticky_beside_the_transcript_and_opens_the_container(
     assert box["x"] + box["width"] <= 1800
     top = box["y"]
     page.mouse.wheel(0, 1500)
-    page.wait_for_timeout(300)
+    page.wait_for_timeout(300)  # timing-policy: observe that the sticky card does not move
     moved = card.bounding_box()
     assert moved and abs(moved["y"] - top) < 2
     expect(card).to_be_visible()
