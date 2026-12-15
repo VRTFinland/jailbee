@@ -168,8 +168,6 @@ const ineligible = computed(() => new Set(mergePicks.value === null ? []
 const shownSelected = computed(() => mergePicks.value === null ? selected.value : mergeTargets.value)
 function beginMerge() {
     bulkMenuOpen.value = false
-    // The entry and its targets belong to the previous marks until the reply arrives.
-    if (dashboard?.state.bulkActionsPending) return
     if (!mergeAction.value?.targets?.length) {
         dashboard?.reportActionNotice('No running clone-mode container to merge into')
         return
@@ -279,6 +277,8 @@ function rowOf(focused: HTMLElement | null | undefined): CursorRow | null {
 const marked = computed(() => selecting.value && selected.value.length > 0)
 const bulkMenuOpen = ref(false)
 function runBulk(verb: string) {
+    // The marks' actions (and their verbs) belong to the previous marks until the reply arrives.
+    if (dashboard?.state.bulkActionsPending) return
     if (verb === 'merge') beginMerge()
     else dashboard?.runBulkAction(verb, selected.value)
 }
@@ -301,8 +301,7 @@ function menuKey(key: string): boolean {
     }
     if (marked.value) {
         if (key === 'Enter') { bulkMenuOpen.value = true; return true }
-        // With marks only bulk letters count, and only once the current marks' actions arrived.
-        if (dashboard?.state.bulkActionsPending) return false
+        // With marks only bulk letters count (runBulk waits for the current marks' actions).
         const action = dashboard?.state.bulkActions.find(candidate => candidate.hotkey === key)
         if (action) runBulk(action.verb)
         return !!action
@@ -342,8 +341,8 @@ function spaceKey(key: string): boolean {
     return true
 }
 const LIST_KEYS = ['j', 'k', 'ArrowDown', 'ArrowUp', '/']
-/** The list's own areas: the table (ContainerList's scroller), the repository sections of the cards layout and the selection bar. */
-const LIST_AREAS = '.table-scroll, section[data-repo], .floating-selection'
+/** The list's own areas (the table, the cards' repository sections, the selection bar) carry data-list-keys. */
+const LIST_AREAS = '[data-list-keys]'
 function listKey(event: KeyboardEvent) {
     // List keys reach the list from anywhere in it, inner links and buttons included;
     // those keep Enter and Space for their own activation. The shared guard yields to
@@ -379,7 +378,7 @@ onBeforeUnmount(() => {
         <template #heading="{repo}"><RepoHeading class="repo-heading table-heading" :repo="repo" :folded="folded.has(repo.prefix)" @fold="toggleFold(repo.prefix)" /></template>
     </ContainerList>
     <template v-else>
-        <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix">
+        <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix" data-list-keys>
             <h2 v-if="showHeadings" class="repo-heading" :class="{live: !!dashboard}" :data-repo-heading="repo.prefix" tabindex="-1">
                 <RepoHeading :repo="repo" :folded="layout === undefined ? undefined : folded.has(repo.prefix)" @fold="toggleFold(repo.prefix)" />
             </h2>
@@ -405,7 +404,7 @@ onBeforeUnmount(() => {
     <footer v-if="showHeadings && selection?.aggregate && (selection.aggregate.hidden_repositories || selection.aggregate.quiet_containers)" class="muted">
         <template v-if="selection.aggregate.hidden_repositories">{{ selection.aggregate.hidden_repositories }} {{ selection.aggregate.hidden_repositories === 1 ? 'repository' : 'repositories' }} hidden</template><template v-if="selection.aggregate.quiet_containers"><template v-if="selection.aggregate.hidden_repositories"> · </template>{{ selection.aggregate.quiet_containers }} quiet {{ selection.aggregate.quiet_containers === 1 ? 'container' : 'containers' }}</template><template v-if="selection.aggregate.stopped"> · {{ selection.aggregate.stopped }} stopped</template> · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button>
     </footer>
-    <div v-if="selecting && dashboard && !dashboard.state.actionsDisabled" class="selection-space"><div ref="selectionBar" class="floating-selection" :data-bulk-selection="marked || undefined"><SelectionBar v-model:menu-open="bulkMenuOpen" :count="selected.length" :actions="dashboard.state.bulkActions" :pending="dashboard.state.bulkActionsPending" :merge="mergePicks === null ? undefined : {targets: mergeTargets.length}" @close="mergePicks === null ? closeSelection() : (mergePicks = null)" @select="runBulk" @merge="submitMerge" /></div></div>
+    <div v-if="selecting && dashboard && !dashboard.state.actionsDisabled" class="selection-space"><div ref="selectionBar" class="floating-selection" data-list-keys :data-bulk-selection="marked || undefined"><SelectionBar v-model:menu-open="bulkMenuOpen" :count="selected.length" :actions="dashboard.state.bulkActions" :pending="dashboard.state.bulkActionsPending" :merge="mergePicks === null ? undefined : {targets: mergeTargets.length}" @close="mergePicks === null ? closeSelection() : (mergePicks = null)" @select="runBulk" @merge="submitMerge" /></div></div>
 </template>
 
 <style scoped>

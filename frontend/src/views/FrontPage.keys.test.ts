@@ -174,6 +174,36 @@ describe("FrontPage list keys", () => {
         } finally { wrapper.unmount() }
     })
 
+    it("reads a bulk letter with focus on a button inside the selection bar", async () => {
+        const {wrapper, send, message} = setup()
+        try {
+            await nextTick()
+            press("j", window); press("j"); await nextTick()
+            press(" "); await nextTick()
+            const request = sent(send, "get_bulk_actions").at(-1) as {request_id: string}
+            message({type: "bulk_actions", v: PROTOCOL_VERSION, request_id: request.request_id, actions: [{verb: "stop", label: "Stop", hotkey: "H"}]})
+            await flushPromises()
+            const button = wrapper.get(".floating-selection button").element as HTMLElement
+            button.focus()
+            expect(document.activeElement).toBe(button)
+            expect(press("H").defaultPrevented).toBe(true)
+            expect(sent(send, "run_bulk_action").map(item => (item as {verb: string}).verb)).toEqual(["stop"])
+        } finally { wrapper.unmount() }
+    })
+
+    it("acts on the repository's menu for a letter typed on a control inside its heading row", async () => {
+        const {wrapper, router} = setup()
+        try {
+            await nextTick()
+            const control = wrapper.get("tr[data-repo-heading] :is(a[href], button, [tabindex]:not(tr))").element as HTMLElement
+            control.focus()
+            expect(document.activeElement).toBe(control)
+            expect(press("v").defaultPrevented).toBe(true)
+            await settle()
+            expect(router.currentRoute.value.path).toBe("/repos/alpha/sessions")
+        } finally { wrapper.unmount() }
+    })
+
     it("leaves letters to the filter field and to an open cell editor", async () => {
         const {wrapper, send} = setup()
         const input = document.createElement("input")

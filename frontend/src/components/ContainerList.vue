@@ -167,7 +167,7 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-    <div ref="viewport" class="table-scroll" :style="{'--table-heading-height': headingHeight === undefined ? undefined : `${headingHeight}px`, '--pinned-width': pinnedWidth === undefined ? undefined : `${pinnedWidth}px`}">
+    <div ref="viewport" class="table-scroll" data-list-keys :style="{'--table-heading-height': headingHeight === undefined ? undefined : `${headingHeight}px`, '--pinned-width': pinnedWidth === undefined ? undefined : `${pinnedWidth}px`}">
         <table aria-label="Containers">
             <thead ref="heading">
                 <tr>

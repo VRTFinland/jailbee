@@ -43,6 +43,7 @@ async function setup(layout: "list" | "cards" = "list", targets = ["alpha-3", "a
     handlers.onMessage({type: "bulk_actions", v: PROTOCOL_VERSION, request_id: (request as {request_id: string}).request_id,
         actions: [{verb: "stop", label: "Stop", hotkey: "H"}, {verb: "merge", label: "Merge into…", hotkey: "m", targets}]})
     await flushPromises()
+    const runs = () => send.mock.calls.map(call => call[0]).filter(m => m.type === "run_bulk_action")
     const merges = () => send.mock.calls.map(call => call[0]).filter(m => m.type === "run_merge")
     const user = userEvent.setup()
     async function chooseMerge() {
@@ -50,7 +51,7 @@ async function setup(layout: "list" | "cards" = "list", targets = ["alpha-3", "a
         await user.click(getByRole(document.body, "menuitem", {name: /Merge into/}))
         await flushPromises()
     }
-    return {wrapper, dashboard, send, merges, rowOf, user, chooseMerge}
+    return {wrapper, dashboard, send, handlers, runs, merges, rowOf, user, chooseMerge}
 }
 
 describe("RepoList merge-target mode", () => {
@@ -144,7 +145,7 @@ describe("RepoList merge-target mode", () => {
     })
 
     it("ignores bulk letters and Merge while the changed marks' actions are pending", async () => {
-        const {send, rowOf, user, chooseMerge} = await setup()
+        const {send, handlers, dashboard, runs, rowOf, user, chooseMerge} = await setup()
         await rowOf("alpha-3").trigger("click", {ctrlKey: true})
         await flushPromises()
         await user.keyboard("H")
@@ -155,6 +156,21 @@ describe("RepoList merge-target mode", () => {
         // The bulk menu still lists the previous marks' Merge; choosing it waits too.
         await chooseMerge()
         expect(queryByRole(document.body, "toolbar", {name: "Merge targets"})).toBeNull()
+        // The selection bar's primary button (Stop) waits as well.
+        expect(dashboard.state.bulkActionsPending).toBe(true)
+        await user.click(getByRole(document.body, "button", {name: "Stop"}))
+        expect(runs()).toEqual([])
+        // Positive control: once the reply for the new marks arrives, the same click runs.
+        const request = send.mock.calls.map(call => call[0]).filter(m => m.type === "get_bulk_actions").at(-1) as {request_id: string}
+        handlers.onMessage({type: "bulk_actions", v: PROTOCOL_VERSION, request_id: request.request_id,
+            actions: [{verb: "stop", label: "Stop", hotkey: "H"}, {verb: "merge", label: "Merge into…", hotkey: "m", targets: ["alpha-4"]}]})
+        await flushPromises()
+        expect(dashboard.state.bulkActionsPending).toBe(false)
+        await user.click(getByRole(document.body, "button", {name: "Stop"}))
+        expect(runs()).toEqual([expect.objectContaining({verb: "stop", targets: ["alpha-1", "alpha-3"]})])
+        await user.keyboard("m")
+        await flushPromises()
+        expect(getByRole(document.body, "toolbar", {name: "Merge targets"})).toBeTruthy()
     })
 
     it("does not enter the mode when the merge has no target, and says why", async () => {
