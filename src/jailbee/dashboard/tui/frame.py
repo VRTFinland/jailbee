@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from rich.markup import escape
 from rich.style import Style
@@ -32,6 +33,9 @@ from jailbee.dashboard.tui.keys import KEY_BINDINGS
 from jailbee.dashboard.tui.menu_state import GlobalMenuState, MenuState, RepoMenuState
 from jailbee.dashboard.tui.overlay import CommandState, MenuPicker, Overlay
 from jailbee.update_check import UpdateNotice
+
+if TYPE_CHECKING:
+    from jailbee.db.view_prefs import DetailsSide
 
 INLINE_NOTICE_MAX = 80  # longer notices wrap below the table instead of the border
 
@@ -278,3 +282,7 @@ class DashboardView:
     details_scroll: int = 0
     # The details panel's chosen content height; None: the built-in one.
     details_rows: int | None = None
+    # Where the details panel goes (`bottom`, `right`, `auto`) and its chosen
+    # width on the right; None: the built-in one.
+    details_side: DetailsSide = "bottom"
+    details_cols: int | None = None
