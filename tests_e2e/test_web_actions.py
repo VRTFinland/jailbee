@@ -251,7 +251,6 @@ def test_cancel_question_closes_immediately_and_shows_cancelled(
             if (
                 selected
                 and data["type"] == "question_attention"
-                and not data["interacted"]
                 and data["overlay"] == "none"
                 and not held
             ):

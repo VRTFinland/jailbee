@@ -45,7 +45,7 @@ def new_entry_id() -> int:
 # A question now opens the moment it arrives, so a keystroke meant for the
 # table could otherwise answer it; mouse and touch need aim and are not guarded,
 # nor is a modal the user opened from the queue. The web dashboard mirrors this
-# value as ``QUESTION_KEY_GUARD_MS`` in ``frontend/src/questionKeyGuard.ts``.
+# value as ``QUESTION_KEY_GUARD_MS`` in ``frontend/src/dashboard.ts``.
 QUESTION_KEY_GUARD_SECONDS = 0.5
 
 

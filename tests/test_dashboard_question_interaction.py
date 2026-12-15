@@ -305,3 +305,15 @@ def test_click_on_dashboard_keeps_question_opening(mocker, tmp_path):
                 release.set()
 
     asyncio.run(scenario())
+
+
+def test_web_key_guard_mirrors_the_core_constant():
+    import re
+    from pathlib import Path
+
+    from jailbee.dashboard.notifications import QUESTION_KEY_GUARD_SECONDS
+
+    source = (Path(__file__).parents[1] / "frontend/src/dashboard.ts").read_text()
+    found = re.search(r"export const QUESTION_KEY_GUARD_MS = (\d+)\b", source)
+    assert found is not None
+    assert int(found.group(1)) == round(QUESTION_KEY_GUARD_SECONDS * 1000)

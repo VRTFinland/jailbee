@@ -79,26 +79,26 @@ describe("Dashboard question attention over the authenticated socket", () => {
         expect(first.sent).toEqual([])
 
         first.open()
-        dashboard.questionAttention({interacted: false, suspended: document.hidden, on_top: true, overlay: "none"})
+        dashboard.questionAttention({suspended: document.hidden, on_top: true, overlay: "none"})
         expect(first.sent.map(message => message.type)).toEqual(["auth"])
         first.deliver({type: "hello", v: PROTOCOL_VERSION, device_name: "boox"})
-        const initial = {type: "question_attention", v: PROTOCOL_VERSION, interacted: false, suspended: document.hidden, on_top: true, overlay: "none"}
+        const initial = {type: "question_attention", v: PROTOCOL_VERSION, suspended: document.hidden, on_top: true, overlay: "none"}
         expect(first.sent.filter(message => message.type === "question_attention")).toEqual([initial])
 
         first.close()
         await vi.advanceTimersByTimeAsync(1000)
         const second = FakeWebSocket.last
         expect(second).not.toBe(first)
-        dashboard.questionAttention({interacted: true, suspended: false, on_top: true, overlay: "none"})
-        dashboard.questionAttention({interacted: false, suspended: true, on_top: false, overlay: "other"})
+        dashboard.questionAttention({suspended: false, on_top: true, overlay: "none"})
+        dashboard.questionAttention({suspended: true, on_top: false, overlay: "other"})
         second.open()
         expect(second.sent.map(message => message.type)).toEqual(["auth"])
         second.deliver({type: "hello", v: PROTOCOL_VERSION, device_name: "boox"})
         expect(second.sent.filter(message => message.type === "question_attention")).toEqual([
-            {...initial, interacted: true, suspended: true, on_top: false, overlay: "other"},
+            {...initial, suspended: true, on_top: false, overlay: "other"},
         ])
 
-        dashboard.questionAttention({interacted: false, suspended: false, on_top: true, overlay: "queue"})
+        dashboard.questionAttention({suspended: false, on_top: true, overlay: "queue"})
         expect(second.sent.at(-1)).toEqual({...initial, suspended: false, overlay: "queue"})
         second.close()
         await vi.advanceTimersByTimeAsync(1000)
