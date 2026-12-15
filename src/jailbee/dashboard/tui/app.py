@@ -752,6 +752,8 @@ class DashboardApp(App[int], inherit_bindings=False):
         self.session.details_shown = self.frame.details_shown
         self.session.details_room = self.frame.details_room
         self.session.details_auto_side = self.frame.details_auto_side
+        self.session.details_cols_shown = self.frame.details_cols_shown
+        self.session.details_cols_room = self.frame.details_cols_room
         self._painted = painted
 
     def _after(self, outcome: Outcome) -> None:
@@ -829,6 +831,11 @@ class DashboardApp(App[int], inherit_bindings=False):
     def on_details_panel_resized(self, message: DetailsPanel.Resized) -> None:
         if self.mouse_on:
             self.session.set_details_rows(message.rows)
+            self.refresh_frame()
+
+    def on_details_panel_resized_cols(self, message: DetailsPanel.ResizedCols) -> None:
+        if self.mouse_on:
+            self.session.set_details_cols(message.cols)
             self.refresh_frame()
 
     def on_fleet_table_geometry_changed(self, _message: FleetTable.GeometryChanged) -> None:

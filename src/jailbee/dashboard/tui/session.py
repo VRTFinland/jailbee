@@ -179,7 +179,12 @@ from jailbee.dashboard.sorting import (
     sort_notice,
 )
 from jailbee.dashboard.tui.frame import DashboardView
-from jailbee.dashboard.tui.layout import MIN_DETAILS_ROWS
+from jailbee.dashboard.tui.layout import (
+    DETAILS_COLS_STEP,
+    MAX_PANEL_COLS,
+    MIN_DETAILS_ROWS,
+    MIN_PANEL_COLS,
+)
 from jailbee.dashboard.tui.menu_state import (
     GlobalMenuState,
     MenuState,
@@ -675,6 +680,9 @@ class DashboardSession:
         # What the frame last drew: the panel's rows (0: none) and the most it could have had.
         self.details_shown = 0
         self.details_room = 0
+        # The right panel's width as drawn (0: not on the right) and the widest it may be.
+        self.details_cols_shown = 0
+        self.details_cols_room = 0
         self._details_row: Row | None = None
         self.presented: list[RepoGroup] = present(snapshot.groups, cwd_root, scope)
         self.all_groups: list[RepoGroup] = list(self.presented)
@@ -5003,7 +5011,10 @@ class DashboardSession:
         elif key in ("details-grow", "details-shrink"):
             self.resize_details(1 if key == "details-grow" else -1)
         elif key == "details-reset":
-            self.set_details_rows(None)
+            if self.details_cols_shown:
+                self.set_details_cols(None)
+            else:
+                self.set_details_rows(None)
         elif key == "details-side":
             self.cycle_details_side()
         elif key == "mouse":
@@ -5750,9 +5761,24 @@ class DashboardSession:
         self.set_notice(f"Details: {shown}")
         self.save_view()
 
+    def set_details_cols(self, cols: int | None) -> None:
+        """Choose the right panel's width (``None``: the built-in one), kept in range."""
+        if cols is not None:
+            room = max(self.details_cols_room, MIN_PANEL_COLS)
+            cols = max(MIN_PANEL_COLS, min(cols, MAX_PANEL_COLS, room))
+        if cols == self.details_cols:
+            return
+        self.details_cols = cols
+        self.save_view()
+
     def resize_details(self, step: int) -> None:
-        """Make the panel ``step`` rows taller, from the rows it shows now; no panel, no change."""
-        if self.details_shown:
+        """Make the panel ``step`` bigger, from what it shows now; no panel, no change.
+
+        On the right a step is :data:`DETAILS_COLS_STEP` columns, at the bottom a row.
+        """
+        if self.details_cols_shown:
+            self.set_details_cols(self.details_cols_shown + step * DETAILS_COLS_STEP)
+        elif self.details_shown:
             self.set_details_rows(self.details_shown + step)
 
     def scroll_details(self, step: int, *, absolute: bool = False) -> None:

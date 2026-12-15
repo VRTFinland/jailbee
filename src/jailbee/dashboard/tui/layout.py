@@ -32,6 +32,7 @@ MIN_DETAILS_ROWS = 2
 MIN_PANEL_COLS = 40  # one label/value pair (DETAILS_PAIR_WIDTH) plus the box insets
 MAX_PANEL_COLS = 80
 MIN_TABLE_COLS = 20  # what the table keeps beside its frozen first column
+DETAILS_COLS_STEP = 4  # columns a `+`/`-` press adds to or takes from a right panel
 
 
 @dataclass(frozen=True)
@@ -58,12 +59,17 @@ def resolve_details_side(
 
 
 def right_split(
-    *, inner_width: int, frozen_cols: int, details_cols: int | None = None
+    *, inner_width: int, frozen_cols: int, details_cols: int | None = None, menu_width: int = 0
 ) -> ColumnSplit | None:
-    """The columns for a right panel, or None when not even the narrowest one fits."""
+    """The columns for a right panel, or None when not even the narrowest one fits.
+
+    An open menu (``menu_width``, its natural width) widens the column so it
+    is not cut; the table then scrolls horizontally, keeping its frozen column.
+    """
     panel = min(panel_cols(inner_width, details_cols), inner_width - frozen_cols - MIN_TABLE_COLS)
     if panel < MIN_PANEL_COLS:
         return None
+    panel = max(panel, min(menu_width, inner_width - frozen_cols))
     return ColumnSplit(inner_width - panel, panel)
 
 
@@ -74,11 +80,13 @@ def details_split(
     table_full_width: int,
     frozen_cols: int,
     details_cols: int | None = None,
+    menu_width: int = 0,
 ) -> ColumnSplit | None:
     """The column split for the side in effect; None puts the panel at the bottom.
 
     A ``right`` (chosen or resolved) that cannot keep the table its frozen
     column plus :data:`MIN_TABLE_COLS` beside the narrowest panel falls back to the bottom.
+    ``auto`` is resolved at the panel's own width; an open menu only widens the column.
     """
     resolved = resolve_details_side(
         side,
@@ -88,7 +96,12 @@ def details_split(
     )
     if resolved != "right":
         return None
-    return right_split(inner_width=inner_width, frozen_cols=frozen_cols, details_cols=details_cols)
+    return right_split(
+        inner_width=inner_width,
+        frozen_cols=frozen_cols,
+        details_cols=details_cols,
+        menu_width=menu_width,
+    )
 
 
 @dataclass(frozen=True)
@@ -109,6 +122,8 @@ class FrameLayout:
     """The most details content rows this frame could give, whatever is asked for."""
     split: ColumnSplit | None = None
     """The table/panel columns when the details panel is on the right; None at the bottom."""
+    side_box_rows: int = 0
+    """Lines of the menu box stacked over a right panel, in the right column; 0 when none."""
 
 
 def frame_layout(
@@ -124,6 +139,7 @@ def frame_layout(
     bottom_lines: Callable[[int, int | None], int],
     details_pref: int | None = None,
     split: ColumnSplit | None = None,
+    side_box: Callable[[int], int] | None = None,
 ) -> FrameLayout:
     """Budget the frame's inner height using a bottom-area line counter.
 
@@ -134,6 +150,8 @@ def frame_layout(
 
     With ``split`` the details panel sits right of the table (see
     :func:`_right_layout`); without it the result is the bottom layout.
+    ``side_box`` counts the lines of a menu open in that right column for at
+    most the given content rows; the bottom layout ignores it.
     """
     if split is not None:
         return _right_layout(
@@ -146,6 +164,7 @@ def frame_layout(
             details_shown=details_fit,
             bottom_lines=bottom_lines,
             split=split,
+            side_box=side_box,
         )
     rest = height - notice_lines - hint_lines
     if not has_bottom:
@@ -190,12 +209,15 @@ def _right_layout(
     details_shown: bool,
     bottom_lines: Callable[[int, int | None], int],
     split: ColumnSplit,
+    side_box: Callable[[int], int] | None = None,
 ) -> FrameLayout:
     """The table row with the details panel beside it; only an overlay is in the bottom area.
 
     The panel takes the rows it wants up to the row's full height, which
     grows past a short table to fit it; ``table_rows`` is then the row's
     height. ``details_shown`` False leaves the panel out (an overlay covers it).
+    A menu (``side_box``) sits at the top of the column, held to its height;
+    the panel gets what the menu leaves, and is omitted below two rows.
     """
     rest = height - notice_lines - hint_lines
     list_rows = MIN_LIST_ROWS
@@ -206,20 +228,25 @@ def _right_layout(
         bottom = bottom_lines(list_rows, None)
     gap = bottom > 0
     column = max(0, rest - int(gap) - bottom)
+    menu = 0
+    if side_box is not None:
+        list_rows = max(0, column - OVERLAY_BORDER_ROWS)
+        menu = min(side_box(list_rows), column)
     room = max(0, column - OVERLAY_BORDER_ROWS)
-    details = min(details_want, room) if details_shown else None
+    details = min(details_want, room - menu) if details_shown else None
     if details is not None and details < MIN_DETAILS_ROWS:
         details = None
     panel = 0 if details is None else details + OVERLAY_BORDER_ROWS
-    table_rows = min(max(table_lines, panel), column)
+    table_rows = min(max(table_lines, menu + panel), column)
     layout = _fit(
         height, table_rows, notice_lines, gap, details, list_rows, bottom, hint_lines, room
     )
-    if details is not None and layout.table_rows < panel:
-        # Cropping took rows from the table's row; the panel shrinks with it.
-        kept = layout.table_rows - OVERLAY_BORDER_ROWS
-        details = kept if kept >= MIN_DETAILS_ROWS else None
-    return replace(layout, details_rows=details, split=split)
+    if layout.table_rows < menu + panel:
+        # Cropping took rows from the table's row; the panel, then the menu, shrinks with it.
+        kept = layout.table_rows - menu - OVERLAY_BORDER_ROWS
+        details = kept if details is not None and kept >= MIN_DETAILS_ROWS else None
+        menu = min(menu, layout.table_rows)
+    return replace(layout, details_rows=details, split=split, side_box_rows=menu)
 
 
 def _fit(

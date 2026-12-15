@@ -145,3 +145,81 @@ def test_v_hides_the_right_panel_and_gives_the_table_the_width_back(mocker, tmp_
 def test_a_stored_side_is_used_on_the_next_start(mocker, tmp_path, side):
     run = _run(mocker, tmp_path, [], view_state=ViewState(details_side=side))
     assert run.seen[0][0] == side
+
+
+def _regions(app):
+    from jailbee.dashboard.tui.widgets import FleetTable
+
+    box = app.frame.native_box
+    return {
+        "table": app.query_one(FleetTable).region,
+        "box": box.region if box is not None and box.display else None,
+        "host": box.parent.id if box is not None and box.parent is not None else None,
+        "details": app.query_one("#side-details").region
+        if app.query_one("#side-details").display
+        else None,
+        "bottom": app.query_one("#details").display,
+    }
+
+
+def test_a_menu_opens_in_the_right_column_above_the_details(mocker, tmp_path):
+    seen = []
+    _run(
+        mocker,
+        tmp_path,
+        [],
+        view_state=ViewState(details_side="right"),
+        extra=["enter", lambda app: seen.append(_regions(app))],
+    )
+    got = seen[0]
+    assert got["host"] == "side"
+    table, box, details = got["table"], got["box"], got["details"]
+    assert box.y == table.y  # at the top of the column
+    assert box.x >= table.right and box.x == details.x
+    assert details.y >= box.bottom  # the details below the menu
+    assert not got["bottom"]
+
+
+def test_a_bottom_side_menu_stays_in_the_bottom_area(mocker, tmp_path):
+    seen = []
+    _run(mocker, tmp_path, [], extra=["enter", lambda app: seen.append(_regions(app))])
+    assert seen[0]["host"] == "bottom"
+    assert seen[0]["box"].y > seen[0]["table"].bottom - 1
+
+
+def test_a_menu_wider_than_the_panel_widens_the_right_column(mocker, tmp_path):
+    seen = []
+
+    def note(app):
+        seen.append((app.frame.native_box.natural_width(), app.query_one("#side").region.width))
+
+    _run(
+        mocker,
+        tmp_path,
+        [],
+        view_state=ViewState(details_side="right", details_cols=40),
+        extra=[lambda app: seen.append((0, app.query_one("#side").region.width)), "enter", note],
+    )
+    (_, before), (natural, after) = seen
+    assert before == 40
+    assert natural > 40  # the test's premise: this menu is wider than the panel
+    assert after == natural
+
+
+def test_an_open_menu_follows_an_auto_flip(mocker, tmp_path):
+    from jailbee.dashboard.tui.native import OverlayBox
+
+    hosts = []
+
+    def note(app):
+        boxes = list(app.query(OverlayBox))
+        hosts.append((_regions(app)["host"], len(boxes)))
+
+    _run(
+        mocker,
+        tmp_path,
+        [],
+        view_state=ViewState(details_side="auto"),
+        extra=["enter", note, Resize(60, 50), note, Resize(200, 50), note, "down", note],
+    )
+    assert hosts == [("side", 1), ("bottom", 1), ("side", 1), ("side", 1)]
