@@ -202,7 +202,8 @@ def test_a_border_drag_with_a_wide_menu_open_resizes_from_the_panel_s_own_width(
             seen["pref"] = app.session.details_cols
 
     asyncio.run(go())
-    assert seen["column"] is not None and seen["column"] > MIN_PANEL_COLS + 2  # the premise: a wider menu
+    # The premise: the menu is wider than the panel.
+    assert seen["column"] is not None and seen["column"] > MIN_PANEL_COLS + 2
     assert seen["shown"] == MIN_PANEL_COLS
     assert seen["pref"] == MIN_PANEL_COLS + 2
     assert saved.call_args_list[-1].args[2].details_cols == MIN_PANEL_COLS + 2
