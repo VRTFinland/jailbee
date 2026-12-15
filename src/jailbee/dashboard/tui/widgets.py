@@ -567,6 +567,8 @@ class DashboardFrame(Vertical):
         # Whether a floating dialog is open over the frame, which then draws dimmed.
         self.behind_dialog = False
         self._native_overlay_key: tuple[object, ...] | None = None
+        # Where the shown box goes: `#side` for a menu in the right column, else `#bottom`.
+        self._box_host = "bottom"
         # Mounting and removing are awaited one after the other, never interleaved.
         self._settle_lock = asyncio.Lock()
 
@@ -620,7 +622,7 @@ class DashboardFrame(Vertical):
         return self.native_box
 
     async def settle_native(self) -> None:
-        """Make `#bottom` hold exactly `native_box`, mounted and focused.
+        """Make `#bottom` (or `#side`, for a menu beside the table) hold exactly `native_box`.
 
         The only code that mounts or removes a box. A box is removed only once
         its own mount has been awaited, so its `on_mount` never runs on a box
@@ -631,6 +633,7 @@ class DashboardFrame(Vertical):
                 return
             try:
                 bottom = self.query_one("#bottom", Horizontal)
+                side = self.query_one("#side", Vertical)
             except NoMatches:
                 # The frame may already be unmounting after a screen closes.
                 return
@@ -638,7 +641,7 @@ class DashboardFrame(Vertical):
             while True:
                 stale = [
                     child
-                    for host in (bottom, screen)
+                    for host in (bottom, side, screen)
                     for child in host.children
                     if isinstance(child, OverlayBox)
                     and child is not self.native_box
@@ -651,7 +654,12 @@ class DashboardFrame(Vertical):
                 box = self.native_box
                 if box is not None and box.parent is None:
                     # A floating box sits on the screen's own layer, over the frame.
-                    await (screen if box.floating else bottom).mount(box)
+                    if box.floating:
+                        await screen.mount(box)
+                    elif self._box_host == "side":
+                        await side.mount(box, before=side.query_one("#side-details"))
+                    else:
+                        await bottom.mount(box)
                     continue
                 break
             box = self.native_box
@@ -709,7 +717,22 @@ class DashboardFrame(Vertical):
         if self._title_view is not None:
             self.show_title(self._title_view)
 
-    def _split(self, view: DashboardView, width: int) -> ColumnSplit | None:
+    def _rehost(self, overlay: Overlay, host: str) -> OverlayBox | None:
+        """A fresh box for ``overlay`` when the shown one sits in the other host.
+
+        Textual cannot move a widget between parents; the settle removes the old box.
+        """
+        self._box_host = host
+        box = self.native_box
+        if box is None or box.parent is None or box.parent.id == host:
+            return box
+        self.native_box = build_box(
+            overlay, mouse_enabled=self.mouse_enabled, candidates=self.candidates
+        )
+        self.app.call_later(self.settle_native)
+        return self.native_box
+
+    def _split(self, view: DashboardView, width: int, menu_width: int = 0) -> ColumnSplit | None:
         """The table/panel columns when the details panel goes right; None at the bottom.
 
         Also records what ``auto`` resolves to at this width, for the side key's notice.
@@ -731,6 +754,7 @@ class DashboardFrame(Vertical):
                 table_full_width=full,
                 frozen_cols=frozen,
                 details_cols=view.details_cols,
+                menu_width=menu_width,
             )
 
         auto = split("auto")
@@ -800,7 +824,11 @@ class DashboardFrame(Vertical):
             # What is left of the screen after the entries, the borders and the hint.
             box.fit_detail(height - lines(hint, width) - 2 - len(box.picker.entries))
         menu_width = (box.natural_width() or 0) if box is not None and menu else 0
-        split = self._split(view, width)
+        split = self._split(view, width, menu_width)
+        # A menu opens at the top of the right column, over the details.
+        column_menu = split is not None and menu and box is not None and not floating
+        if overlay is not None and not floating:
+            box = self._rehost(overlay, "side" if column_menu else "bottom")
         if split is None:
             details_fit = not menu or width - menu_width >= DETAILS_PAIR_WIDTH
             details_width = width - menu_width
@@ -824,6 +852,10 @@ class DashboardFrame(Vertical):
                 return shown_details
             return max(shown_details, min(box.content_rows(), list_rows) + box.chrome_rows())
 
+        def side_box(list_rows: int) -> int:
+            assert box is not None
+            return min(box.content_rows(), list_rows) + box.chrome_rows()
+
         table_lines = fleet.line_count(view.groups, view.folded)
         if not view.groups:
             # The model counts one logical placeholder; its instruction wraps on screen.
@@ -836,7 +868,7 @@ class DashboardFrame(Vertical):
                 table_lines=table_lines,
                 notice_lines=lines(inline, width),
                 hint_lines=lines(hint, width),
-                has_bottom=(overlay is not None and not floating)
+                has_bottom=(overlay is not None and not floating and not column_menu)
                 or (details is not None and split is None),
                 details_cap=DETAILS_MAX_ROWS if measured is None else measured.base,
                 details_want=DETAILS_MAX_ROWS if measured is None else measured.want,
@@ -844,6 +876,7 @@ class DashboardFrame(Vertical):
                 bottom_lines=bottom_lines,
                 details_pref=view.details_rows,
                 split=split,
+                side_box=side_box if column_menu else None,
             )
 
         layout = fit(table_lines)
@@ -936,6 +969,11 @@ class DashboardFrame(Vertical):
         self.query_one("#fill-below", Static).display = not anchored and spare
         if box is not None and floating:
             self._place_floating(box, width=self.app.size.width, height=self.app.size.height)
+        elif box is not None and column_menu:
+            box.display = layout.side_box_rows > box.chrome_rows()
+            box.styles.height = layout.side_box_rows
+            box.styles.width = "100%"
+            box.styles.max_width = "100%"
         elif box is not None:
             rows = min(box.content_rows(), layout.list_rows) + box.chrome_rows() - layout.crop_top
             box.display = rows > box.chrome_rows()
