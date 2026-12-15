@@ -359,11 +359,6 @@ def test_pr_push_second_question_opens_as_a_modal(mocker, tmp_path):
     asyncio.run(scenario())
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="F1 root cause: input during the pre-flight defers the question; "
-    "ticket 270/03 drops interaction-based deferral",
-)
 def test_pr_push_question_opens_after_input_during_its_preflight(mocker, tmp_path):
     """The user starts Create/update PR, moves the cursor while `pr push`
     pushes and drafts the description, then its question arrives."""
@@ -400,6 +395,129 @@ def test_pr_push_question_opens_after_input_during_its_preflight(mocker, tmp_pat
                 assert isinstance(app.screen, pm.ConfirmModal)
             finally:
                 preflight_done.set()
+                client.release_test_questions()
+
+    asyncio.run(scenario())
+
+
+def _guarded_pr_push_app(mocker, tmp_path):  # type: ignore[no-untyped-def]
+    """A PR push app whose question key guard runs on an injected clock."""
+    from jailbee.dashboard.notifications import QUESTION_KEY_GUARD_SECONDS
+
+    app, group, asked = _pr_push_app(mocker, tmp_path)
+    now = [1000.0]
+    app.question_key_guard_seconds = QUESTION_KEY_GUARD_SECONDS
+    app.clock = lambda: now[0]
+    return app, group, now
+
+
+def test_auto_opened_question_ignores_keys_within_the_guard(mocker, tmp_path):
+    from jailbee.dashboard.notifications import QUESTION_KEY_GUARD_SECONDS
+    from tests.dashboard_pilot import container_menu_keys
+
+    app, group, now = _guarded_pr_push_app(mocker, tmp_path)
+    client = app.session.client
+
+    async def scenario():
+        async with app.run_test() as pilot:
+            try:
+                for key in container_menu_keys(group, "pr push"):
+                    await pilot.press(key)
+                async with asyncio.timeout(5):
+                    while not isinstance(app.screen, pm.ConfirmModal):
+                        app.refresh_frame()
+                        await pilot.pause(0.01)
+                await pilot.pause()
+                modal = app.screen
+                # A keystroke meant for the table: still within the guard.
+                now[0] += QUESTION_KEY_GUARD_SECONDS - 0.01
+                await pilot.press("y", "escape", "ctrl+c", "enter")
+                await pilot.pause()
+                assert app.screen is modal
+                assert client.action_questions(), "no key answered the question"
+                now[0] += 0.01
+                await pilot.press("y")
+                async with asyncio.timeout(5):
+                    while client.action_questions():
+                        await pilot.pause(0.01)
+                assert app.screen is not modal
+            finally:
+                client.release_test_questions()
+
+    asyncio.run(scenario())
+
+
+def test_question_opened_from_the_queue_takes_keys_at_once(mocker, tmp_path):
+    from jailbee.dashboard.notifications import QUESTION_KEY_GUARD_SECONDS
+    from tests.dashboard_pilot import container_menu_keys
+
+    app, group, now = _guarded_pr_push_app(mocker, tmp_path)
+    client = app.session.client
+
+    async def scenario():
+        async with app.run_test() as pilot:
+            try:
+                for key in container_menu_keys(group, "pr push"):
+                    await pilot.press(key)
+                async with asyncio.timeout(5):
+                    while not isinstance(app.screen, pm.ConfirmModal):
+                        app.refresh_frame()
+                        await pilot.pause(0.01)
+                await pilot.pause()
+                now[0] += QUESTION_KEY_GUARD_SECONDS
+                await pilot.press("escape")  # Later: the question waits in the queue
+                async with asyncio.timeout(5):
+                    while app.modal_open:
+                        await pilot.pause(0.01)
+                assert client.action_questions()
+                await pilot.press("Q", "enter")
+                async with asyncio.timeout(5):
+                    while not isinstance(app.screen, pm.ConfirmModal):
+                        await pilot.pause(0.01)
+                await pilot.pause()
+                await pilot.press("y")  # the clock has not moved since it opened
+                async with asyncio.timeout(5):
+                    while client.action_questions():
+                        await pilot.pause(0.01)
+            finally:
+                client.release_test_questions()
+
+    asyncio.run(scenario())
+
+
+def test_auto_opened_question_takes_clicks_within_the_guard(mocker, tmp_path):
+    from textual.widgets import OptionList
+
+    from tests.dashboard_pilot import container_menu_keys
+
+    app, group, _now = _guarded_pr_push_app(mocker, tmp_path)
+    client = app.session.client
+
+    async def scenario():
+        async with app.run_test() as pilot:
+            try:
+                for key in container_menu_keys(group, "pr push"):
+                    await pilot.press(key)
+                async with asyncio.timeout(5):
+                    while not isinstance(app.screen, pm.ConfirmModal):
+                        app.refresh_frame()
+                        await pilot.pause(0.01)
+                await pilot.pause()
+                from textual.events import Click, MouseDown, MouseUp
+                from textual.pilot import _get_mouse_message_arguments
+
+                # As the driver sends them: through the app's own event handling
+                # (`pilot.click` bypasses it), at "Yes", the second row.
+                where = _get_mouse_message_arguments(
+                    app.screen.query_one(OptionList), (2, 1), button=1
+                )
+                for event in (MouseDown, MouseUp, Click):
+                    app.post_message(event(**where, **({"chain": 1} if event is Click else {})))
+                    await pilot.pause()
+                async with asyncio.timeout(5):
+                    while client.action_questions():
+                        await pilot.pause(0.01)
+            finally:
                 client.release_test_questions()
 
     asyncio.run(scenario())
