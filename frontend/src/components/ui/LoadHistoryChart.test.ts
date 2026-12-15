@@ -42,6 +42,22 @@ describe('LoadHistoryChart', () => {
         const top = 2, eight = 20 // 16 is the top; 8 is half way between 38 and 2
         expect(d).toBe(`M0,${eight} L50,${eight} L50,${top} L100,${top}`)
     })
+    it('starts the CPUs line at the first count it knows, not at the left edge', () => {
+        // History begins 3 h into the window: no count is known before it.
+        const samples = [{at: at(3 * 3600), value: 1}, {at: at(12 * 3600), value: 2}]
+        const chart = chartOf(samples, {now: T0 + 12 * 3600_000, cpus: [{at: at(3 * 3600), value: 8}]})
+        expect(chart.get('.load-history-cpus').attributes('d')).toBe('M25,2 L100,2')
+    })
+    it('scales to the CPU counts in effect within the window only', () => {
+        // 32 CPUs gave way to 8 before the window began, and 64 arrive after now: the top is 8.
+        const cpus = [{at: at(-14 * 3600), value: 32}, {at: at(-13 * 3600), value: 8}, {at: at(3600), value: 64}]
+        const chart = chartOf(series([2, 2, 2]), {cpus})
+        const [refY] = yOf(chart.get('.load-history-cpus').attributes('d')!)
+        const [lineY] = yOf(chart.get('.load-history-line').attributes('d')!)
+        expect(refY).toBeCloseTo(2, 5)
+        expect(lineY).toBeCloseTo(29, 5) // 2 of 8: a quarter of the way up from 38
+        expect(chart.get('svg').attributes('aria-label')).toContain(', 8 CPUs.')
+    })
     it('breaks the line where samples are more than three intervals apart', () => {
         // 0, 30, 60 s; then 150 s (90 s later: exactly three intervals, still joined); then 400 s (a gap).
         const samples = [...series([1, 2, 3]), {at: at(150), value: 2}, {at: at(400), value: 1}, {at: at(430), value: 1}]

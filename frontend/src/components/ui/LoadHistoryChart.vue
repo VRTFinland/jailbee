@@ -16,7 +16,15 @@ const parse = (samples: HostHistorySample[]) => samples.map(s => ({time: Date.pa
 const end = computed(() => props.now)
 // Only the window is drawn: the svg overflows visibly, so a sample past either edge would overhang.
 const points = computed(() => parse(props.samples ?? []).filter(p => p.time >= end.value - WINDOW_MS && p.time <= end.value))
-const cpuPoints = computed(() => parse(props.cpus))
+// The CPU counts in effect within the window: the last change at or before its
+// start (if any), then each change up to `now`.
+const cpuPoints = computed(() => {
+    const start = end.value - WINDOW_MS
+    const known = parse(props.cpus).filter(p => p.time <= end.value)
+    let first = 0
+    known.forEach((p, i) => { if (p.time <= start) first = i })
+    return known.slice(first)
+})
 const ceiling = computed(() => Math.max(1, ...cpuPoints.value.map(p => p.value), ...points.value.map(p => p.value)))
 const x = (time: number) => 100 - (end.value - time) / WINDOW_MS * 100
 const y = (value: number) => 38 - value / ceiling.value * 36
@@ -36,13 +44,15 @@ const lines = computed(() => {
         ? {d: `M${run[0]!.x},${run[0]!.y} L${run[0]!.x},${run[0]!.y}`, lone: true}
         : {d: run.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' '), lone: false})
 })
-// The CPU count as a step line across the window, so a changed count stays correct.
+// The CPU count as a step line from the first count known (or the left edge)
+// to `now`, so a changed count stays correct.
+const clampX = (time: number) => Math.min(100, Math.max(0, x(time)))
 const reference = computed(() => {
     const steps = cpuPoints.value
     if (!steps.length) return ''
-    let d = `M0,${y(steps[0]!.value)}`
+    let d = `M${clampX(steps[0]!.time)},${y(steps[0]!.value)}`
     for (let i = 1; i < steps.length; i++) {
-        const at = Math.min(100, Math.max(0, x(steps[i]!.time)))
+        const at = clampX(steps[i]!.time)
         d += ` L${at},${y(steps[i - 1]!.value)} L${at},${y(steps[i]!.value)}`
     }
     return `${d} L100,${y(steps.at(-1)!.value)}`
