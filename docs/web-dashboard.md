@@ -1050,8 +1050,9 @@ to fine-pointer devices; touch users choose when to open the keyboard.
 
 Dashboard keyboard shortcuts: **Ctrl+K** (**Cmd+K** on macOS) opens the focused
 card's context menu, or the current view's menu when no card is focused. On
-card pages, arrows and `j`/`k` move focus in visual order, also from a focused
-link or button inside a card, Enter opens that card's menu, and Escape clears focus. In a menu, the displayed case-sensitive
+card pages, arrows and `j`/`k` move focus in visual order (Up, Down and `j`/`k`
+also from a focused link or button inside a card), Enter opens that card's menu,
+and Escape clears focus. In a menu, the displayed case-sensitive
 keycaps activate entries; arrows and Enter also work. Inside the quick menu,
 `1`, `2`, `3` and `4` open the logo, repository, container and session breadcrumb
 popups when present. Digits outside the menu remain unbound. `?` opens the shortcuts

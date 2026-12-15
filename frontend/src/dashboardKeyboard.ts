@@ -6,9 +6,11 @@ export function createCardFocus(root: HTMLElement) {
         const focused = document.activeElement
         const enclosing = focused?.closest<HTMLElement>('[data-container]')
         const direction = ['j', 'ArrowDown', 'ArrowRight'].includes(key) ? 1 : ['k', 'ArrowUp', 'ArrowLeft'].includes(key) ? -1 : 0
-        // A descendant keeps Enter and Escape, and a closed menu trigger its arrows
-        // (they open the menu); other arrows move on from the enclosing card.
-        if (enclosing && focused !== enclosing && (!direction || focused?.closest('[aria-haspopup]'))) return false
+        // A descendant keeps Enter, Escape and horizontal arrows (an inner widget such
+        // as the agent timeline steps with them), and a closed menu trigger its arrows
+        // (they open the menu); vertical arrows and j/k move on from the enclosing card.
+        const vertical = ['j', 'k', 'ArrowDown', 'ArrowUp'].includes(key)
+        if (enclosing && focused !== enclosing && (!vertical || focused?.closest('[aria-haspopup]'))) return false
         const active = enclosing
         const index = active ? cards.indexOf(active) : -1
         if (key === 'Escape' && active) {

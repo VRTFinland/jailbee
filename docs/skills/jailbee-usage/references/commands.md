@@ -514,7 +514,7 @@ Outbox (`o`) opens the repository Outbox dialog; container Outbox (`o`) and
 Mounts (`m`) open their dialogs. Credential group uses the
 command's group picker when the remote policy permits it; refused rows keep their
 reason. Ctrl+K (Cmd+K on macOS) opens the focused card's menu or the view context.
-Card pages use arrows/j/k (also from a link or button inside a card), Enter opens
+Card pages use arrows/j/k (Up/Down/j/k also from a link or button inside a card), Enter opens
 the focused menu, Escape clears focus, and
 ? opens shortcut help everywhere. Menu keycaps are case-sensitive terminal keys;
 arrows/Enter work too and Escape steps back then closes. Text entry and dialogs

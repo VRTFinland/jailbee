@@ -35,7 +35,7 @@ describe('dashboard keyboard', () => {
         move('Escape')
         expect(document.activeElement?.closest('[data-container]')).toBeNull()
     })
-    it('leaves Enter, Escape and a menu trigger\'s arrows to card descendants', async () => {
+    it('leaves Enter, Escape, horizontal arrows and a menu trigger\'s arrows to card descendants', async () => {
         document.body.innerHTML = '<li data-container="one" tabindex="0"><a href="#one">One</a><button aria-label="Actions for one" aria-haspopup="menu">Actions</button></li><li data-container="two"></li>'
         const move = createCardFocus(document.body)
         const trigger = document.querySelector('button')!
@@ -43,7 +43,7 @@ describe('dashboard keyboard', () => {
         trigger.addEventListener('click', clicked)
         for (const target of [document.querySelector('a')!, trigger]) {
             target.focus()
-            for (const key of target === trigger ? ['Enter', 'ArrowDown', 'Escape'] : ['Enter', 'Escape']) {
+            for (const key of target === trigger ? ['Enter', 'ArrowDown', 'Escape'] : ['Enter', 'Escape', 'ArrowRight', 'ArrowLeft']) {
                 const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
                 target.dispatchEvent(event)
                 handleDashboardKey(event, {menu: vi.fn(), help: vi.fn(), move})
