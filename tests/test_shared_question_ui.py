@@ -1,6 +1,7 @@
 """Shared questions reach dashboards through the state-client interface."""
 
 import asyncio
+from dataclasses import replace
 from threading import Event
 
 import pytest
@@ -212,5 +213,193 @@ def test_disconnected_question_does_not_claim_answer_elsewhere(mocker, tmp_path)
             app.refresh_frame()
             await pilot.pause()
             assert "answered in another dashboard" not in (app.session.notice or "")
+
+    asyncio.run(scenario())
+
+
+def _pr_push_app(mocker, tmp_path):  # type: ignore[no-untyped-def]
+    """A dashboard whose `pr push` asks one question through the shared-question path."""
+    group = RepoGroup("alpha", str(tmp_path), None, [ci("alpha-a", "alpha")])
+    app = make_app(mocker, [group])
+    app.threaded_actions = True
+    client = app.session.client
+    register = client._register_action
+
+    def owned(request):  # type: ignore[no-untyped-def]
+        # The state service stamps a local dashboard's action with its own identity.
+        entry = register(request)
+        entry = replace(entry, owner_id=client.dashboard_id)
+        client._action_entries[entry.entry_id] = entry
+        return entry
+
+    client._register_action = owned
+    asked = Event()
+
+    def run(argv, *, on_prompt, **kwargs):  # type: ignore[no-untyped-def]
+        asked.set()
+        on_prompt(Prompt(1, "confirm", "Push the branch?"))
+        return RunResult(status=0)
+
+    client.action_runner = run
+    return app, group, asked
+
+
+@pytest.mark.parametrize("letter", [False, True], ids=["menu", "table-letter"])
+def test_pr_push_from_the_table_opens_its_question_as_a_modal(mocker, tmp_path, letter):
+    from tests.dashboard_pilot import container_menu_keys
+
+    app, group, asked = _pr_push_app(mocker, tmp_path)
+    client = app.session.client
+    keys = ["j", "g", "P"] if letter else container_menu_keys(group, "pr push")
+
+    async def scenario():
+        async with app.run_test() as pilot:
+            try:
+                for key in keys:
+                    await pilot.press(key)
+                assert await asyncio.to_thread(asked.wait, 5)
+                async with asyncio.timeout(5):
+                    while not client.action_questions():
+                        await pilot.pause(0.01)
+                for _ in range(5):
+                    app.refresh_frame()
+                    await pilot.pause(0.01)
+                assert client.action_requests[0].argv[:2] == ["pr", "push"]
+                assert "Awaiting answer" not in (app.session.notice or "")
+                assert isinstance(app.screen, pm.ConfirmModal)
+            finally:
+                client.release_test_questions()
+
+    asyncio.run(scenario())
+
+
+def test_pr_push_clicked_in_the_menu_opens_its_question_as_a_modal(mocker, tmp_path):
+    from textual.widgets import OptionList
+
+    from tests.dashboard_pilot import NATIVE_LIST, _option_target, container_menu_keys
+
+    app, group, asked = _pr_push_app(mocker, tmp_path)
+    client = app.session.client
+
+    async def scenario():
+        async with app.run_test(size=(120, 35)) as pilot:
+            try:
+                keys = container_menu_keys(group, "pr push")
+                for key in keys[:-1]:
+                    await pilot.press(key)
+                    await pilot.pause()
+                box = app.frame.native_box
+                assert box is not None
+                options = box.query_one(NATIVE_LIST, OptionList)
+                index = next(
+                    i
+                    for i in range(options.option_count)
+                    if "Create/update PR" in str(options.get_option_at_index(i).prompt)
+                )
+                widget, offset = _option_target(app, index)
+                await pilot.click(widget, offset=offset)
+                assert await asyncio.to_thread(asked.wait, 5)
+                async with asyncio.timeout(5):
+                    while not client.action_questions():
+                        await pilot.pause(0.01)
+                for _ in range(5):
+                    app.refresh_frame()
+                    await pilot.pause(0.01)
+                assert client.action_requests[0].argv[:2] == ["pr", "push"]
+                assert "Awaiting answer" not in (app.session.notice or "")
+                assert isinstance(app.screen, pm.ConfirmModal)
+            finally:
+                client.release_test_questions()
+
+    asyncio.run(scenario())
+
+
+def test_pr_push_second_question_opens_as_a_modal(mocker, tmp_path):
+    from tests.dashboard_pilot import container_menu_keys
+
+    app, group, _asked = _pr_push_app(mocker, tmp_path)
+    client = app.session.client
+    answers = []
+    second = Event()
+
+    def run(argv, *, on_prompt, **kwargs):  # type: ignore[no-untyped-def]
+        answers.append(on_prompt(Prompt(1, "confirm", "Use the AI description?")))
+        second.set()
+        answers.append(on_prompt(Prompt(2, "confirm", "Create the PR?")))
+        return RunResult(status=0)
+
+    client.action_runner = run
+
+    async def scenario():
+        async with app.run_test() as pilot:
+            try:
+                for key in container_menu_keys(group, "pr push"):
+                    await pilot.press(key)
+                async with asyncio.timeout(5):
+                    while not isinstance(app.screen, pm.ConfirmModal):
+                        app.refresh_frame()
+                        await pilot.pause(0.01)
+                await pilot.pause()
+                await pilot.press("y")
+                assert await asyncio.to_thread(second.wait, 5)
+                async with asyncio.timeout(5):
+                    while not any(
+                        q.prompt.question == "Create the PR?"
+                        for q in client.action_questions().values()
+                    ):
+                        await pilot.pause(0.01)
+                for _ in range(5):
+                    app.refresh_frame()
+                    await pilot.pause(0.01)
+                assert "Awaiting answer" not in (app.session.notice or "")
+                assert isinstance(app.screen, pm.ConfirmModal)
+            finally:
+                client.release_test_questions()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="F1 root cause: input during the pre-flight defers the question; "
+    "ticket 270/03 drops interaction-based deferral",
+)
+def test_pr_push_question_opens_after_input_during_its_preflight(mocker, tmp_path):
+    """The user starts Create/update PR, moves the cursor while `pr push`
+    pushes and drafts the description, then its question arrives."""
+    from tests.dashboard_pilot import container_menu_keys
+
+    app, group, _asked = _pr_push_app(mocker, tmp_path)
+    client = app.session.client
+    started = Event()
+    preflight_done = Event()
+
+    def run(argv, *, on_prompt, **kwargs):  # type: ignore[no-untyped-def]
+        started.set()
+        assert preflight_done.wait(5)
+        on_prompt(Prompt(1, "confirm", "Use the AI-generated description?"))
+        return RunResult(status=0)
+
+    client.action_runner = run
+
+    async def scenario():
+        async with app.run_test() as pilot:
+            try:
+                for key in container_menu_keys(group, "pr push"):
+                    await pilot.press(key)
+                assert await asyncio.to_thread(started.wait, 5)
+                await pilot.press("k")  # a look elsewhere while the push runs
+                preflight_done.set()
+                async with asyncio.timeout(5):
+                    while not client.action_questions():
+                        await pilot.pause(0.01)
+                for _ in range(5):
+                    app.refresh_frame()
+                    await pilot.pause(0.01)
+                assert "Awaiting answer" not in (app.session.notice or "")
+                assert isinstance(app.screen, pm.ConfirmModal)
+            finally:
+                preflight_done.set()
+                client.release_test_questions()
 
     asyncio.run(scenario())
