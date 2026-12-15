@@ -3,7 +3,7 @@ import TitleBar from "../components/TitleBar.vue"
 import ContainerFilter from "../components/ContainerFilter.vue"
 import IconButton from "../components/ui/IconButton.vue"
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
-import {useRouter} from "vue-router"
+import {useRoute, useRouter} from "vue-router"
 import ListDetails from "../components/ListDetails.vue"
 import Dialog from "../components/ui/Dialog.vue"
 import type {ContainerDetailsView} from "../protocol"
@@ -34,12 +34,36 @@ const pageNavInset = computed(() => {
 const layout = useContainerLayout()
 const alternateLayout = computed(() => layout.value === "list" ? "cards" : "list")
 // E-ink: the list is a displayed copy refreshed slowly or on demand.
-const {shown: view, refresh} = useSlowView(
+const {shown, refresh} = useSlowView(
     () => dashboard?.state.view ?? null,
     () => eink.value,
     () => props.refreshMs,
 )
 const router = useRouter()
+const route = useRoute()
+// The repository route is this page scoped to one repository: a route parameter,
+// not a user filter, so it raises no filter notice and keeps an empty repository.
+const scope = computed(() => route.name === "repo" ? String(route.params.prefix) : null)
+const view = computed(() => {
+    const full = shown.value
+    const prefix = scope.value
+    if (!full || prefix === null) return full
+    const repos = full.repos.filter(repo => repo.prefix === prefix)
+    const rows = repos.flatMap(repo => repo.containers)
+    // The server's quiet counts cover every repository; a scoped page counts its
+    // own (and names no hidden repository: it is about this one).
+    const filters = full.filters && Object.fromEntries(Object.entries(full.filters).map(([mode, selection]) => {
+        const visible = new Set(selection.visible)
+        const hidden = rows.filter(row => !visible.has(row.name))
+        return [mode, {...selection, aggregate: selection.aggregate && {hidden_repositories: 0,
+            quiet_containers: hidden.length,
+            stopped: hidden.filter(row => row.state.toLowerCase() === "stopped").length}}]
+    })) as typeof full.filters
+    return {...full, repos, filters}
+})
+// A child marker names its orchestrator only when it is listed nowhere on the dashboard.
+const listedContainers = computed(() => scope.value === null ? undefined
+    : shown.value?.repos.flatMap(repo => repo.containers.map(row => row.name)))
 const cursor = ref<string | null>(null)
 const minPaneWidth = 280
 const maxPaneWidth = 800
@@ -167,7 +191,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 
 <template>
     <div :class="{'front-list': layout === 'list'}">
-        <TitleBar class="front-title" @readable-top="readableTop = $event" title="JailBee" context="containers">
+        <TitleBar class="front-title" @readable-top="readableTop = $event" :title="scope ?? 'JailBee'" :crumbs="scope === null ? undefined : [{label: 'JailBee', to: {name: 'front'}}]" context="containers">
             <IconButton :icon="alternateLayout === 'cards' ? 'cards' : 'all'" :label="`Show ${alternateLayout}`"
                 @click="updateSettings({containerLayout: alternateLayout})" />
             <ContainerFilter />
@@ -182,7 +206,8 @@ const connected = computed(() => dashboard?.state.connected ?? false)
                 <span v-if="layout === 'list'" ref="dockBudget" class="dock-budget" aria-hidden="true" />
                 <div class="list-area">
                     <p v-if="view === null" class="muted waiting">Waiting for the first update…</p>
-                    <RepoList v-else ref="repoList" :view="view" :layout="layout" :cursor="cursor" :docked="docked" :show-filter-notice="false" @selection-height="selectionHeight = $event" @show-details="showDetails" @cursor="selectCursor" @open="openContainer" />
+                    <p v-else-if="scope !== null && view.repos.length === 0" class="notice ui-notice">Repository not found.</p>
+                    <RepoList v-else ref="repoList" :key="scope ?? ''" :view="view" :keep-empty="scope !== null" :listed-containers="listedContainers" :layout="layout" :cursor="cursor" :docked="docked" :show-filter-notice="false" @selection-height="selectionHeight = $event" @show-details="showDetails" @cursor="selectCursor" @open="openContainer" />
                 </div>
                 <template v-if="layout === 'list'">
                     <aside v-if="docked && paneOpen" id="list-details" ref="pane" class="details-pane" aria-label="Container details" :style="{width: `${paneWidth}px`}">
