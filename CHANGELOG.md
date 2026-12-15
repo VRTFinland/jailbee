@@ -10,7 +10,7 @@ before editing `## Unreleased`.
 
 ### Added
 
-- The web host bar's load popover draws the host load history ([#271](https://github.com/VRTFinland/jailbee/issues/271)): the 1-minute load average over the last 12 hours, with a dashed CPU-count reference line, local hour labels, gaps where no samples were collected, and a hover or arrow-key readout. The state service samples the load every 30 seconds and keeps 24 hours in the host state database, so the history survives restarts.
+- The web host bar's load popover draws the host load history ([#271](https://github.com/VRTFinland/jailbee/issues/271)): the 1-minute load average over the last 12 hours, with a dashed CPU-count reference line, local hour labels, gaps where no samples were collected, and a hover or arrow-key readout. The state service samples the load every 30 seconds while it runs, whether or not a dashboard is active, and keeps 24 hours in the host state database, so the history survives restarts.
 - Web menus share click, keyboard and dismissal behaviour ([#262](https://github.com/VRTFinland/jailbee/issues/262)).
   Container-card rows open action submenus with a pinned full card and keyboard-accessible link; Recent sessions
   lists other live sessions by opening history, then activity.
