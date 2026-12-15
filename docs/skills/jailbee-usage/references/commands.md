@@ -925,10 +925,14 @@ Repository chevrons fold or unfold their rows; container name links open their
 pages. List rows reuse the card actions, context menu, multi-select and bulk bar.
 Switching layouts preserves the filter, selection and folded repositories. Click
 a list row to move the cursor and update open details; double-click the row to
-open the container. Drag the docked pane's left edge or
-focus its resize handle and press Left or Right to resize it. Home and End set
-the minimum and maximum width. Visibility and width are remembered on this
-device. The table keeps every enabled column and scrolls horizontally with the
+open the container. The **Details pane** control next to the layout toggle
+(also in Settings) docks details on the right (default), at the bottom, or
+`auto`: right when the table fits beside the pane, else bottom when the
+workspace is at least 560 px tall, else the drawer; below 600 px wide it is
+always the drawer. Drag the docked pane's table-facing edge or focus its resize
+handle and press Left/Right (right pane) or Up/Down (bottom pane) to resize it.
+Home and End set the minimum and maximum. Side, visibility, width and height
+are remembered on this device. The table keeps every enabled column and scrolls horizontally with the
 container name pinned. The list scrolls inside the viewport, not the page; its
 scrollbar reaches the window's edge when no pane is docked.
 
