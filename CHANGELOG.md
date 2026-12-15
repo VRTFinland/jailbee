@@ -580,13 +580,10 @@ before editing `## Unreleased`.
   the `/` disk, coloured ok, warn or crit with the terminal's thresholds and
   collapsed to percentages on a phone; a session limited to some repositories
   sees only its own containers' pools.
-  Clicking a card opens its details in a side panel docked at the right, full
-  page height, with the cards moved out from under it (a bottom sheet on a
-  phone): per-session tasks, prompt-cache state and model, ten-minute in-memory
-  CPU/memory history, the network mode and every mount and egress entry in
-  full. The open panel is in the address, so a reload or link reopens it and
-  Back closes it, and its header opens the container view; tapping an exception
-  item opens the panel at its section. Clicking a session pill opens that agent
+  Clicking a card opens the container view, whose details show per-session
+  tasks, prompt-cache state and model, ten-minute in-memory CPU/memory history,
+  the network mode and every mount and egress entry in full. The view is in the
+  address, so a reload or link reopens it and Back returns to the cards. Clicking a session pill opens that agent
   session, and "+N" offers a picker of the folded sessions. Card histories are
   bounded without per-card subscriptions. Settings stores separate Card/Panel
   field choices shared by every web user and device. PR state refreshes follow
