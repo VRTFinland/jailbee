@@ -358,7 +358,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         # History plots and notification marks also expose role=img; count the
         # bundled icon catalogue's swatches only. Check every icon's ink below.
         icons = panel.locator(".swatch-item svg.icon").and_(panel.get_by_role("img"))
-        expect(icons).to_have_count(93)
+        expect(icons).to_have_count(95)
         expect(icons.and_(panel.get_by_role("img", name="check", exact=True))).to_have_count(1)
         expect(icons.and_(panel.get_by_role("img", name="cards", exact=True))).to_have_count(1)
         expect(icons.and_(panel.get_by_role("img", name="visibility", exact=True))).to_have_count(1)
