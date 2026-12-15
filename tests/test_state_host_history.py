@@ -178,3 +178,44 @@ def test_the_query_rejects_an_unknown_metric(history_socket):
         assert reply.samples == [] and reply.cpus == []
     finally:
         client.close()
+
+
+def test_a_failed_read_answers_unavailable_and_keeps_serving(history_socket, monkeypatch, caplog):
+    from sqlalchemy.exc import OperationalError
+
+    import jailbee.db.host_history as db_history
+    from jailbee.db import get_engine
+
+    engine = get_engine()
+    record(engine, datetime.now(UTC) - timedelta(minutes=5), {"load1": 1.0, "cpus": 8})
+    original = db_history.read_since
+    failures = [OperationalError("SELECT", {}, Exception("disk I/O error"))]
+
+    def flaky(*args, **kwargs):
+        if failures:
+            raise failures.pop()
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(db_history, "read_since", flaky)
+    Running(Gathered(), history_socket, engine=engine)
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        failed = client.host_history("load1", timeout=5)
+        assert failed.error == "host history unavailable"
+        assert failed.samples == [] and failed.cpus == []
+        assert "Could not read host history" in caplog.text
+        assert [s.value for s in client.host_history("load1", timeout=5).samples] == [1.0]
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize("window", [float("nan"), float("inf"), 0.0, -3600.0])
+def test_a_meaningless_window_reads_the_default_twelve_hours(engine, window):
+    from jailbee.state_service.host_history import read_window
+
+    for hours, load in ((13, 7.0), (11, 3.0), (1, 1.0)):
+        record(engine, T0 - timedelta(hours=hours), {"load1": load, "cpus": 8})
+    samples, cpus = read_window(engine, "load1", window, now=T0)
+    assert [s.value for s in samples] == [3.0, 1.0]
+    assert [s.value for s in cpus] == [8, 8]

@@ -4,17 +4,19 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from jailbee.db import get_engine
 from jailbee.db.host_history import record
+from jailbee.state_service import StateServiceUnavailable
 from jailbee.state_service.client import StateClient
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
 from tests.test_state_server import Running, reap_servers  # noqa: F401
 from tests.test_web_container_details import Ticks
-from tests.web_fakes import wait_until
+from tests.web_fakes import FakeSnapshotSource, FakeSourceFactory, snapshot, wait_until
 
 
 def _reply(ws, request_id: str) -> dict:
@@ -32,6 +34,7 @@ def test_host_history_request_returns_the_stored_window(tmp_path, monkeypatch):
     monkeypatch.setattr("jailbee.state_service.client.socket_path", lambda: path)
     engine = get_engine()
     now = datetime.now(UTC).replace(microsecond=0)
+    record(engine, now - timedelta(hours=26), {"load1": 9.0, "cpus": 4})
     record(engine, now - timedelta(hours=13), {"load1": 7.0, "cpus": 8})
     record(engine, now - timedelta(hours=2), {"load1": 3.25, "cpus": 8})
     record(engine, now - timedelta(minutes=1), {"load1": 1.5, "cpus": 16})
@@ -81,7 +84,10 @@ def test_host_history_request_returns_the_stored_window(tmp_path, monkeypatch):
                     "window_seconds": 30 * 3600,
                 }
             )
-            assert [s["value"] for s in _reply(ws, "h2")["samples"]] == [7.0, 3.25, 1.5]
+            # 30 h asked, 24 h (the retention) served: the 26 h old sample stays out.
+            capped = _reply(ws, "h2")
+            assert [s["value"] for s in capped["samples"]] == [7.0, 3.25, 1.5]
+            assert [s["value"] for s in capped["cpus"]] == [8, 8, 16]
 
             ws.send_json(
                 {
@@ -94,3 +100,25 @@ def test_host_history_request_returns_the_stored_window(tmp_path, monkeypatch):
             refused = _reply(ws, "h3")
             assert refused["type"] == "host_history_error"
             assert "swap" in refused["message"]
+
+
+# The web layer's own failure path: an unreachable state service is a refusal, not silence.
+
+
+@pytest.mark.parametrize(
+    "error", [StateServiceUnavailable("state service disconnected"), OSError("broken pipe")]
+)
+def test_an_unreachable_state_service_answers_history_unavailable(mocker, error):
+    from tests.test_web_light_messages import deps, send, until
+
+    asked = mocker.patch.object(FakeSnapshotSource, "host_history", side_effect=error)
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with TestClient(create_app(deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        wait_until(lambda: factory.made and factory.made[0].started)
+        send(ws, "host_history", request_id="h1", metric="load1")
+        reply = until(ws, "host_history_error")
+    assert reply["request_id"] == "h1"
+    assert reply["message"] == "History unavailable"
+    asked.assert_called_once()
