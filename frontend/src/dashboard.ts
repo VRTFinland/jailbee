@@ -19,6 +19,8 @@ import {
     type ActionMenuEntry,
     type MenuSection,
     type BulkVerb,
+    type RunBulkAction,
+    type RunMerge,
     type ActionEntry,
     type PendingCommandQuestion,
     type QuestionAttention,
@@ -814,13 +816,27 @@ export class Dashboard {
         this.sendBulkAction(verb, targets)
     }
 
+    /** Merge `sources` into `targets`; the CLI's own confirmation arrives as a command question. */
+    runMerge(sources: string[], targets: string[]): void {
+        const request_id = `merge-${crypto.randomUUID()}`
+        const label = this.state.bulkActions.find(action => action.verb === 'merge')?.label ?? 'Merge'
+        this.sendTracked({type: 'run_merge', v: PROTOCOL_VERSION, request_id, sources: [...sources], targets: [...targets]},
+            label, `${sources.join(', ')} into ${targets.join(', ')}`)
+    }
+
     private sendBulkAction(verb: string, targets: string[]): void {
         const request_id = `bulk-${crypto.randomUUID()}`
         const label = this.state.bulkActions.find(action => action.verb === verb)?.label ?? verb
+        this.sendTracked({type: 'run_bulk_action', v: PROTOCOL_VERSION, request_id, verb, targets}, label, `${targets.length} containers`)
+    }
+
+    /** A user request whose reply starts an action: progress and toast until it does. */
+    private sendTracked(message: RunBulkAction | RunMerge, label: string, target: string): void {
+        const request_id = message.request_id
         this.actionRequests.add(request_id)
-        this.startPending(request_id, label, `${targets.length} containers`)
+        this.startPending(request_id, label, target)
         this.toastRequests.set(request_id, label)
-        if (!this.sendUserRequest({type: 'run_bulk_action', v: PROTOCOL_VERSION, request_id, verb, targets})) {
+        if (!this.sendUserRequest(message)) {
             this.actionRequests.delete(request_id)
             this.toastRequests.delete(request_id)
             this.progressStarted.delete(request_id)

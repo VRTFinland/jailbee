@@ -90,12 +90,17 @@ def order_targets(rows: Sequence[MergeRow], targets: Collection[str]) -> list[st
 
 
 def merge_argv(sources: Sequence[str], targets: Sequence[str], *, no_confirm: bool) -> list[str]:
-    """``merge S… --into T…``; ``no_confirm`` when the frontend asked already."""
+    """``merge S… --into T…``.
+
+    ``no_confirm`` when the frontend asked already (the terminal dashboard's
+    picker); otherwise ``--confirm``, so the CLI asks its own "Merge X into Y?"
+    (the web dashboard, through the prompt channel: ADR 0003).
+    """
     return [
         "merge",
         *sources,
         *[a for t in targets for a in ("--into", t)],
-        *(["--no-confirm"] if no_confirm else []),
+        "--no-confirm" if no_confirm else "--confirm",
     ]
 
 

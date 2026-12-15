@@ -100,7 +100,13 @@ def test_argv_lists_sources_then_each_target_after_into():
         "r-d",
         "--no-confirm",
     ]
-    assert merge_argv(("r-a",), ["r-c"], no_confirm=False) == ["merge", "r-a", "--into", "r-c"]
+    assert merge_argv(("r-a",), ["r-c"], no_confirm=False) == [
+        "merge",
+        "r-a",
+        "--into",
+        "r-c",
+        "--confirm",
+    ]
 
 
 def test_question_names_both_ends():

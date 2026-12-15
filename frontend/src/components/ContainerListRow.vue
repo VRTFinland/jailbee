@@ -17,6 +17,8 @@ const props = defineProps<{
     selectionEnabled: boolean; selecting: boolean; selected: boolean; cursor?: boolean; docked?: boolean
     /** The row in the tab order (roving tabindex): the cursor row, or the first row without one. */
     tabStop?: boolean
+    /** Merge-target mode: this row cannot take the merge. */
+    ineligible?: boolean
 }>()
 const warnings = computed(() => props.row.card?.warnings?.map(warning => warning.label).join(' · '))
 const dashboard = useDashboard()
@@ -78,7 +80,7 @@ function rowFocus(event: FocusEvent) {
 </script>
 
 <template>
-    <tr class="container-row" :class="{selected, cursor}" :data-container="row.name" :data-context="context || undefined" :tabindex="tabStop ? 0 : -1"
+    <tr class="container-row" :class="{selected, cursor, ineligible}" :aria-disabled="ineligible || undefined" :data-container="row.name" :data-context="context || undefined" :tabindex="tabStop ? 0 : -1"
         @click.capture="rowClick" @focus="rowFocus" @dblclick="!($event.target as Element).closest('.actions-cell, a:not([data-row-link]), button') && emit('open')" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress"
         @pointercancel="cancelPress" @pointerleave="cancelPress" @contextmenu="contextMenu">
         <td v-for="(column, index) in columns" :key="column.name" :class="{'identity-cell': column.name === 'name', 'dragging-column': draggedColumn === column.name, 'editor-cell': editor(column.name)}">
@@ -122,6 +124,7 @@ td { height: var(--md-space-32); padding-inline: var(--md-space-8); border-botto
 .container-row.cursor td:not(.identity-cell) { position: relative; }
 .container-row.cursor td:first-child::after { border-inline-start: var(--md-focus-ring-width) solid var(--md-primary); }
 .container-row.cursor td:last-child::after { border-inline-end: var(--md-focus-ring-width) solid var(--md-primary); }
+.container-row.ineligible > td { opacity: var(--md-disabled-content-opacity); }
 .container-row.selected, .container-row.selected .identity-cell { background: var(--md-primary-container); }
 .container-row[data-context] td { border-bottom-style: dashed; }
 .name-cell { max-inline-size: calc(var(--md-target-min) * 4); display: flex; align-items: center; gap: var(--md-space-4); padding-inline-start: calc(var(--depth) * var(--md-space-12)); }
