@@ -137,8 +137,16 @@ path, line { fill: none; stroke: currentColor; stroke-width: var(--md-chart-stro
 .load-history-axis { position: relative; flex: none; height: var(--md-type-body-small-line-height); }
 .load-history-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .load-history-cpus-label { position: absolute; left: 0; padding-inline-end: var(--md-space-4); background: var(--md-surface-container); }
-/* E-ink: black on white, no greys or tints; the dash alone tells the CPUs line apart. Nothing here animates. */
+/* E-ink: ink on paper, no greys or tints; the dash alone tells the CPUs line apart. Nothing here animates.
+   The e-ink theme and the e-ink display profile (a dark theme on an e-ink page) both paint in --md-on-surface:
+   the profile alone blacks out the load indicators, which would vanish on a dark surface. */
 @scope ([data-theme="eink"]) to ([data-theme]) {
+    .load-history[aria-busy="true"] { background: none; outline: 1px dashed var(--md-on-surface); outline-offset: calc(-1 * var(--md-space-8)); }
+    .load-history-line, .load-history-dot, .load-history[data-level] :is(.load-history-line, .load-history-dot), .load-history-cpus, .load-history-cursor { stroke: var(--md-on-surface); }
+    .load-history-note, .load-history-cpus-label, .load-history-axis { color: var(--md-on-surface); }
+    .load-history-readout { background: var(--md-surface); outline: 1px solid var(--md-on-surface); }
+}
+@scope ([data-profile="eink"]) to ([data-profile]) {
     .load-history[aria-busy="true"] { background: none; outline: 1px dashed var(--md-on-surface); outline-offset: calc(-1 * var(--md-space-8)); }
     .load-history-line, .load-history-dot, .load-history[data-level] :is(.load-history-line, .load-history-dot), .load-history-cpus, .load-history-cursor { stroke: var(--md-on-surface); }
     .load-history-note, .load-history-cpus-label, .load-history-axis { color: var(--md-on-surface); }
