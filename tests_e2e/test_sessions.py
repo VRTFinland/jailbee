@@ -29,6 +29,7 @@ from tests_e2e.sessions import (
     SESSION_TITLE,
     SUBAGENT_ID,
     append_entry,
+    open_card,
     open_container_view,
     open_session,
     session_path,
@@ -193,14 +194,13 @@ def test_container_rows_search_and_paging_match_the_gallery(
 def test_container_lists_its_sessions_and_the_repository_view_none(session_page: Page) -> None:
     page = session_page
     page.get_by_role("link", name="work", exact=True).click()
-    # Sessions belong to the container view; the repository view shows cards only.
+    # Sessions belong to the container view; the repository view lists none.
     expect(page.locator('[data-container="work-main"]')).to_be_visible()
     expect(page.locator("li.session")).to_have_count(0)
     expect(page.get_by_role("link", name=SESSION_TITLE)).to_have_count(0)
     assert_no_horizontal_scroll(page)
 
-    page.get_by_role("link", name="main", exact=True).click()
-    expect(page.get_by_role("heading", name="main", exact=True)).to_be_visible()
+    open_card(page)
     expect(page.get_by_role("link", name=OTHER_TITLE)).to_have_count(0)
     expect(
         page.get_by_role("listitem").filter(has=page.get_by_role("link", name=SESSION_TITLE))
@@ -591,9 +591,8 @@ def test_a_container_page_lists_a_past_session_the_recorder_never_saw(
     log_in_with_pin(page, server.url, server.pin.current)
 
     page.get_by_role("link", name="work", exact=True).click()
-    page.get_by_role("link", name="main", exact=True).click()
+    open_card(page)
 
-    expect(page.get_by_role("heading", name="main", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name="Tidy the release notes")).to_be_visible()
     expect(page.get_by_role("link", name="Tidy the release notes")).not_to_contain_text("live")
 
