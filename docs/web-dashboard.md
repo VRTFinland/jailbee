@@ -1774,6 +1774,21 @@ while the main agent is working. Open it to see their type, task and elapsed tim
 finished this turn. Each row opens its live transcript. Escape or an outside
 click closes the list.
 
+While Claude shell work runs, a dashed ring sits outside the subagent ring: a
+`run_in_background` Bash command (also one moved to the background when it hit
+its timeout), a Monitor, or a foreground Bash command still waiting for its
+result. The ring also shows for the `shell` agent state, so a session waiting on
+a background job no longer looks idle; the tooltip then says "shell running".
+Otherwise the tooltip and accessible name count subagents and shells
+separately, for example "working · 3m · 2 subagents running · 1 shell running".
+The same menu lists the shells in a **Shells** section: description (or the
+command when there is none), kind (background, monitor or foreground) and how
+long it has run. Shells finished this turn stay, faded, with their outcome
+(completed or failed with the exit code, killed, or stream ended) and duration.
+Shell rows are not links. The list comes from the transcript's start, result,
+task-notification and TaskStop records; a Monitor event does not end a monitor.
+An exited session lists only finished shells.
+
 This list is not the terminal's estimate of recently written subagent files.
 It requires an Agent/Task call linked to a readable child transcript and uses
 recorded launch, result and task-notification events. A recognized turn-end
