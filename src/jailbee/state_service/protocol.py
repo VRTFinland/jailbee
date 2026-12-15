@@ -132,7 +132,8 @@ from jailbee.update_check import UpdateNotice
 # 93 adds per-repository agent state read completeness.
 # 94 adds environment variables to ActionViewQuery.
 # 95 adds HostHistoryQuery and HostHistoryReply (#271).
-PROTOCOL = 95
+# 96 carries the state service's clock in HostHistoryReply.now (#271).
+PROTOCOL = 96
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -271,10 +272,12 @@ class HostHistoryQuery:
 class HostHistoryReply:
     """The metric's samples plus the CPU count for the same window as change
     points (its first count, then each change); ``error`` names a refused
-    query (unknown metric)."""
+    query (unknown metric). ``now`` is the service's clock that chose the
+    window, for a chart to end at."""
 
     request_id: str
     metric: str
+    now: datetime
     samples: list[HostSample] = field(default_factory=list)
     cpus: list[HostSample] = field(default_factory=list)
     error: str | None = None

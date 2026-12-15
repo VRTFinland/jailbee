@@ -623,16 +623,17 @@ class StateServer:
     def _host_history_reply(self, query: HostHistoryQuery) -> HostHistoryReply:
         from jailbee.state_service.host_history import read_window
 
+        now = datetime.now(UTC)
         try:
-            samples, cpus = read_window(self._engine, query.metric, query.window_seconds)
+            samples, cpus = read_window(self._engine, query.metric, query.window_seconds, now)
         except ValueError as exc:
-            return HostHistoryReply(query.request_id, query.metric, error=str(exc))
+            return HostHistoryReply(query.request_id, query.metric, now, error=str(exc))
         except Exception:
             log.exception("Could not read host history")
             return HostHistoryReply(
-                query.request_id, query.metric, error="host history unavailable"
+                query.request_id, query.metric, now, error="host history unavailable"
             )
-        return HostHistoryReply(query.request_id, query.metric, samples, cpus)
+        return HostHistoryReply(query.request_id, query.metric, now, samples, cpus)
 
     def _card_history(self, groups: list[RepoGroup]) -> dict[str, list[ResourceSample]]:
         return {

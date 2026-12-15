@@ -241,8 +241,11 @@ def test_the_query_returns_the_window_capped_at_retention(history_socket):
     client = connect()
     try:
         client.wait_first_snapshot(5)
+        before = datetime.now(UTC)
         default = client.host_history("load1", timeout=5)
         assert default.error is None
+        # The clock the window was chosen by, for the chart to end at.
+        assert default.now is not None and before <= default.now <= datetime.now(UTC)
         assert [(s.at, s.value) for s in default.samples] == [(now - timedelta(hours=1), 1.0)]
         assert [s.value for s in default.cpus] == [8]
 

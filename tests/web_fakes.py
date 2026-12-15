@@ -304,11 +304,14 @@ class FakeSnapshotSource:
     def host_history(
         self, metric: str, window_seconds: float | None = None, timeout: float = 5.0
     ) -> HostHistoryReply:
+        now = datetime.now(UTC)
         if metric != "load1":
             return HostHistoryReply(
-                "fake", metric, error=f"unknown host history metric: {metric!r}"
+                "fake", metric, now, error=f"unknown host history metric: {metric!r}"
             )
-        return HostHistoryReply("fake", metric, list(self.load_history), list(self.cpu_history))
+        return HostHistoryReply(
+            "fake", metric, now, list(self.load_history), list(self.cpu_history)
+        )
 
     def start(self) -> None:
         self.started = True

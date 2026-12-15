@@ -126,3 +126,25 @@ def test_an_unreachable_state_service_answers_history_unavailable(mocker, error)
     assert reply["request_id"] == "h1"
     assert reply["message"] == "History unavailable"
     asked.assert_called_once()
+
+
+def test_the_reply_ends_at_the_state_service_clock_not_the_web_servers(mocker):
+    """`now` is the clock that chose the window, forwarded as the state service sent it."""
+    from jailbee.state_service.protocol import HostHistoryReply, HostSample
+    from tests.test_web_light_messages import deps, send, until
+
+    host_now = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)  # far from the web server's clock
+    sample = HostSample(host_now - timedelta(minutes=1), 1.5)
+    mocker.patch.object(
+        FakeSnapshotSource,
+        "host_history",
+        return_value=HostHistoryReply("fake", "load1", host_now, [sample], [sample]),
+    )
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with TestClient(create_app(deps(factory))) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        wait_until(lambda: factory.made and factory.made[0].started)
+        send(ws, "host_history", request_id="h1", metric="load1")
+        reply = until(ws, "host_history")
+    assert datetime.fromisoformat(reply["now"].replace("Z", "+00:00")) == host_now
