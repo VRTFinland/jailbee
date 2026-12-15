@@ -40,21 +40,26 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+def host_load() -> LoadStatus | None:
+    """The host's load, read from its /proc now; None if unreadable."""
+    return read_load()
+
+
 class HostHistorySampler:
     """At most one sample per `SAMPLE_SECONDS` of ``clock``, however often it
     is asked; the first sample and then one per `PRUNE_SECONDS` prune. The load
-    comes from ``read_load`` (the host's /proc), read only when a sample is due,
-    and is stamped with ``wall``."""
+    comes from ``load`` (by default the host's /proc), read only when a sample
+    is due; None stores nothing. Each sample is stamped with ``wall``."""
 
     def __init__(
         self,
         *,
         clock: Callable[[], float] = time.monotonic,
-        read_load: Callable[[], LoadStatus | None] = read_load,
+        load: Callable[[], LoadStatus | None] = host_load,
         wall: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._clock = clock
-        self._read_load = read_load
+        self._load = load
         self._wall = wall
         self._last_sample: float | None = None
         self._last_prune: float | None = None
@@ -63,7 +68,7 @@ class HostHistorySampler:
         now = self._clock()
         if self._last_sample is not None and now - self._last_sample < SAMPLE_SECONDS:
             return None
-        load = self._read_load()
+        load = self._load()
         if load is None:
             return None
         self._last_sample = now

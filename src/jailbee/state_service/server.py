@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from jailbee import __version__
 from jailbee.prompt_channel import Prompt
+from jailbee.state_service.host_history import host_load as read_host_load
 from jailbee.state_service.paths import ensure_runtime_dir, lock_path, socket_path
 from jailbee.state_service.protocol import (
     DEFAULT_SETTLE_SECONDS,
@@ -154,7 +155,7 @@ class StateServer:
         engine: Engine | None = None,
         view_incus: Incus | None = None,
         archive_expiry: timedelta | None = timedelta(hours=1),
-        host_load: Callable[[], LoadStatus | None] | None = None,
+        host_load: Callable[[], LoadStatus | None] = read_host_load,
     ) -> None:
         from jailbee.db.notifications import load as load_notifications
         from jailbee.state_service.notifications import NotificationProducer
@@ -227,12 +228,8 @@ class StateServer:
         self._history = ResourceHistory()
         from jailbee.state_service.host_history import HostHistorySampler
 
-        # Samples the host itself: history does not wait for an active client.
-        self._host_history = (
-            HostHistorySampler(clock=clock)
-            if host_load is None
-            else HostHistorySampler(clock=clock, read_load=host_load)
-        )
+        # Samples the host itself: history waits for no client and no gather.
+        self._host_history = HostHistorySampler(clock=clock, load=host_load)
         self._latest: Snapshot | None = None
         self._refresh = False
         self._fast_until = 0.0
@@ -252,9 +249,13 @@ class StateServer:
             self._handle, path=str(path), limit=MAX_WIRE_LINE_BYTES
         )
         os.chmod(path, 0o600)
+        sampling = asyncio.create_task(self._sample_host_history())
         try:
             await self._schedule()
         finally:
+            sampling.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await sampling
             server.close()
             for cancellation in self._action_cancellations.values():
                 cancellation.cancel()
@@ -355,8 +356,6 @@ class StateServer:
             if self._notifications_dirty:
                 self._notifications_dirty = False
                 await self.publish_notifications()
-            # Every tick, gathered or not: the sampler keeps its own 30 s pace.
-            await self._store_host_history()
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), TICK_SECONDS)
 
@@ -599,16 +598,25 @@ class StateServer:
         except Exception:
             log.exception("Could not persist recent use")
 
-    async def _store_host_history(self) -> None:
+    async def _sample_host_history(self) -> None:
+        """Offer the sampler a sample every tick, on its own task: a gather
+        that stalls or runs long never leaves a gap in the host history."""
         if self._engine is None:
             return
+        while True:
+            await self._store_host_history()
+            await asyncio.sleep(TICK_SECONDS)
+
+    async def _store_host_history(self) -> None:
+        assert self._engine is not None
         plan = self._host_history.due()
         if plan is None:
             return
         from jailbee.state_service.host_history import store
 
         try:
-            await self._write(store, self._engine, plan)
+            # Shielded: a shutdown cancels the sampling, never a write in flight.
+            await asyncio.shield(self._write(store, self._engine, plan))
         except Exception:
             log.exception("Could not store host history")
 

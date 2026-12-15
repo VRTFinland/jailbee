@@ -3,16 +3,15 @@ whether or not any dashboard is active (#271)."""
 
 from __future__ import annotations
 
+import threading
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine
 
-from jailbee.dashboard.system import SystemStatus
 from jailbee.db import _ensure_schema
 from jailbee.db.host_history import read_since, record
 from jailbee.state_service.host_history import HostHistorySampler, store
-from jailbee.state_service.protocol import Snapshot
 from jailbee.sysstat import LoadStatus
 
 T0 = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
@@ -29,16 +28,11 @@ class Clock:
 LOAD = LoadStatus(2.5, 8)
 
 
-def snapshot(at: datetime, load: LoadStatus | None = LOAD, seq: int = 1) -> Snapshot:
-    system = SystemStatus(memory=None, pools=(), root=None, load=load)
-    return Snapshot(seq, at, True, [], system=system)
-
-
 def sampler_on(clock: Clock, load: LoadStatus | None = LOAD) -> HostHistorySampler:
     """A sampler reading ``load`` from the host, its wall clock following ``clock``."""
     return HostHistorySampler(
         clock=clock,
-        read_load=lambda: load,
+        load=lambda: load,
         wall=lambda: T0 + timedelta(seconds=clock.now - 1000.0),
     )
 
@@ -104,12 +98,6 @@ from tests.test_state_server import sock_path as _socket_fixture  # noqa: E402
 history_socket = _socket_fixture
 
 
-class LoadGathered(Gathered):
-    def push(self, *groups, at=None) -> None:
-        self.seq += 1
-        self.pending.put(snapshot(at or T0 + timedelta(seconds=self.seq), seq=self.seq))
-
-
 class Idle(Gathered):
     """A gatherer that gathers nothing: no client is active (a hidden TUI, or
     only the broker's subscription)."""
@@ -137,20 +125,82 @@ def test_the_server_samples_the_host_with_no_active_client(history_socket):
     wait_until(lambda: loads(engine) == [2.5, 2.5], "the sample 30 s later")
 
 
+class GathersWhileActive(Gathered):
+    """Gathers only while a client is active, as the real gatherer does."""
+
+    def tick(self, *, active, **kwargs):
+        return super().tick(**kwargs) if active else None
+
+
 def test_an_inactive_client_does_not_stop_the_sampling(history_socket):
     from jailbee.db import get_engine
 
     engine = get_engine()
     clock = Clock()
-    Running(Idle(), history_socket, engine=engine, clock=clock, host_load=lambda: LOAD)
+    # The first sample is taken as the server starts, before any client; a
+    # failing host read holds it back until the client has gone inactive.
+    readable = threading.Event()
+    gathered = GathersWhileActive()
+    running = Running(
+        gathered,
+        history_socket,
+        engine=engine,
+        clock=clock,
+        host_load=lambda: LOAD if readable.is_set() else None,
+    )
     client = connect()
     try:
+        client.wait_first_snapshot(5)  # active: the gatherer gathers
         client.set_active(False)
+        clients = running.server._clients
+        wait_until(lambda: clients and not any(c.active for c in clients), "inactive")
+        gathered.push()  # stays ungathered while the client is inactive
+        readable.set()
+        wait_until(lambda: loads(engine) == [2.5], "the first sample")
+        clock.now += 30
+        wait_until(lambda: loads(engine) == [2.5, 2.5], "the sample 30 s later")
+        assert not gathered.pending.empty(), "the inactive client was gathered for"
+    finally:
+        client.close()
+
+
+class Stalled(Gathered):
+    """A gather that does not return until the test lets it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.release = threading.Event()
+
+    def tick(self, **kwargs):
+        self.release.wait(30)
+        return None
+
+
+def test_a_stalled_gather_does_not_stop_the_sampling(history_socket):
+    from jailbee.db import get_engine
+
+    engine = get_engine()
+    clock = Clock()
+    stalled = Stalled()
+    Running(
+        stalled,
+        history_socket,
+        engine=engine,
+        clock=clock,
+        idle_timeout=3600,
+        host_load=lambda: LOAD,
+    )
+    try:
         wait_until(lambda: loads(engine) == [2.5], "the first sample")
         clock.now += 30
         wait_until(lambda: loads(engine) == [2.5, 2.5], "the sample 30 s later")
     finally:
-        client.close()
+        stalled.release.set()
+
+
+def test_tests_never_sample_the_real_host():
+    """The suite's fixtures stand in "no load" for the host's /proc."""
+    assert HostHistorySampler().due() is None
 
 
 def test_a_storage_error_does_not_stop_the_gather_loop(history_socket, monkeypatch, caplog):
@@ -163,7 +213,7 @@ def test_a_storage_error_does_not_stop_the_gather_loop(history_socket, monkeypat
         raise OperationalError("INSERT", {}, Exception("disk I/O error"))
 
     monkeypatch.setattr(db_history, "record", broken)
-    gathered = LoadGathered()
+    gathered = Gathered()
     clock = Clock()
     Running(gathered, history_socket, engine=get_engine(), clock=clock, host_load=lambda: LOAD)
     client = connect()
