@@ -17,7 +17,7 @@ import {useMediaQuery} from '../../composables/usePhoneWidth'
 import {useClock} from '../../composables/useClock'
 
 const props = defineProps<{context: CardContext | null; agent?: string | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; agentState?: string | null; agentAge?: number | null; subagents?: FollowSubagent[]; shells?: FollowShell[]; subagentRoute?: {prefix: string; agent: string; sessionId: string}; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
-const subagentOpen = ref(false)
+const activityOpen = ref(false)
 const quotaOpen = ref(false)
 const runner = ref<HTMLElement>()
 const quotaTrigger = ref<HTMLElement>()
@@ -178,7 +178,8 @@ function runningFirst<T extends {status: 'running' | 'finished'}>(items: T[] | u
 const orderedSubagents = computed(() => runningFirst(props.subagents))
 const orderedShells = computed(() => runningFirst(props.shells))
 const bothSections = computed(() => orderedSubagents.value.length > 0 && orderedShells.value.length > 0)
-watch(() => orderedSubagents.value.length + orderedShells.value.length, count => { if (!count) subagentOpen.value = false })
+const menuLabel = computed(() => bothSections.value ? 'Agent activity' : orderedSubagents.value.length ? 'Subagents' : 'Shells')
+watch(() => orderedSubagents.value.length + orderedShells.value.length, count => { if (!count) activityOpen.value = false })
 const OUTCOMES: Record<ShellOutcome, string> = {completed: 'completed', failed: 'failed', killed: 'killed', ended: 'stream ended'}
 function shellOutcome(shell: FollowShell) { return shell.outcome ? `${OUTCOMES[shell.outcome]}${shell.exit_code == null ? '' : ` (exit ${shell.exit_code})`} ` : '' }
 function duration(item: {started_at: string; status: 'running' | 'finished'; ended_at?: string}) {
@@ -200,7 +201,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
     <div ref="strip" class="context-strip ui-load-track" :data-crowded="crowded || undefined" :data-level="known ? level : undefined" @keydown.esc="closeDetails">
         <div v-if="known" class="context-fill ui-load-fill" aria-hidden="true" :style="{width: `${Math.min(100, percent ?? 0)}%`}" />
         <div ref="left" class="context-facts">
-            <Menu v-if="activity && (subagents?.length || shells?.length)" v-model:open="subagentOpen" :label="orderedSubagents.length ? 'Subagents' : 'Shells'" :items="[]" side="top">
+            <Menu v-if="activity && (subagents?.length || shells?.length)" v-model:open="activityOpen" :label="menuLabel" :items="[]" side="top">
                 <template #trigger><button type="button" class="activity-led ui-load-figure ui-focus-ring" :data-activity="activity.status" :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined" :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined"><span v-if="runningCount" class="subagent-ring" aria-hidden="true" /><span v-if="shellRunning" class="shell-ring" aria-hidden="true" /><span class="activity-dot" aria-hidden="true" /></button></template>
                 <template #leading>
                     <MenuRow heading>{{ activityLabel }}</MenuRow>
@@ -211,11 +212,10 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
                         </MenuRow>
                     </DropdownMenuItem>
                     <MenuRow v-if="bothSections" heading>Shells</MenuRow>
-                    <DropdownMenuItem v-for="item in orderedShells" :key="item.task_id" as-child>
-                        <MenuRow :data-finished="item.status === 'finished' || undefined" class="shell-row">
-                            <span class="shell-title">{{ item.description || item.command }}</span><span>{{ shellOutcome(item) }}{{ duration(item) }}</span><span class="shell-kind">{{ item.kind }}</span><span v-if="item.description && item.command" class="shell-command">{{ item.command }}</span>
-                        </MenuRow>
-                    </DropdownMenuItem>
+                    <!-- Shell rows are informational: plain rows, not menu items with no action. -->
+                    <MenuRow v-for="item in orderedShells" :key="item.task_id" :data-finished="item.status === 'finished' || undefined" class="shell-row">
+                        <span class="shell-title">{{ item.description || item.command }}</span><span>{{ shellOutcome(item) }}{{ duration(item) }}</span><span class="shell-kind">{{ item.kind }}</span><span v-if="item.description && item.command" class="shell-command">{{ item.command }}</span>
+                    </MenuRow>
                 </template>
             </Menu>
             <span v-else-if="activity" class="activity-led ui-load-figure" role="img" :data-activity="activity.status"

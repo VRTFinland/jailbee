@@ -159,6 +159,7 @@ describe('ContextBar subagent popover', () => {
             await wrapper.get('button[aria-label*="working"]').trigger('click')
             await nextTick()
             expect(document.querySelector('[role="menu"]')?.getAttribute('data-side')).toBe('top')
+            expect(document.querySelector('[role="menu"]')?.getAttribute('aria-label')).toBe('Subagents')
         } finally { wrapper.unmount() }
     })
     it('keeps finished-only entries accessible and closes after a link', async () => {
@@ -505,6 +506,9 @@ describe('ContextBar shells', () => {
             const rows = [...document.querySelectorAll<HTMLElement>('.shell-row')]
             expect(rows.map(row => row.querySelector('.shell-title')!.textContent)).toEqual(['wait for suite output', 'git status --short', 'Run the Chrome suite', 'old watch', 'Dev server', 'Lint'])
             expect(rows.every(row => row.tagName !== 'A' && !row.querySelector('a'))).toBe(true)
+            // Informational rows: not announced as menu actions.
+            expect(rows.every(row => !row.closest('[role="menuitem"]'))).toBe(true)
+            expect(document.querySelector('[role="menu"]')!.getAttribute('aria-label')).toBe('Shells')
             expect(rows[0]!.textContent).toContain('monitor')
             expect(rows[0]!.textContent).toContain('1m')
             expect(rows[0]!.querySelector('.shell-command')!.textContent).toContain('until grep -q passed out')
@@ -529,6 +533,7 @@ describe('ContextBar shells', () => {
             await nextTick()
             const headings = [...document.querySelectorAll('.ui-menu-row-heading')].map(row => row.textContent)
             expect(headings).toEqual(['working · 1 subagent running · 1 shell running', 'Subagents', 'Shells'])
+            expect(document.querySelector('[role="menu"]')!.getAttribute('aria-label')).toBe('Agent activity')
             expect(document.querySelector('.subagent-row')?.textContent).toContain('Find files')
             expect(document.querySelector('.shell-row')?.textContent).toContain('Suite')
         } finally { wrapper.unmount() }
