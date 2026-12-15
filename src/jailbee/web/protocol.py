@@ -139,7 +139,9 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    ``agent_state`` pre-existed.
 # 75 (#267) adds ``targets`` to the bulk merge entry and ``hotkey`` to every
 #    bulk entry (the terminal dashboard's letter).
-PROTOCOL_VERSION = 75
+# 76 (#267) adds the ``run_merge`` client message (explicit sources and
+#    targets); ``run_bulk_action`` no longer runs ``merge``.
+PROTOCOL_VERSION = 76
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -343,6 +345,15 @@ class RunBulkAction(_Message):
     request_id: str = Field(min_length=1, max_length=128)
     targets: list[str] = Field(max_length=1000)
     verb: str = Field(min_length=1, max_length=128)
+
+
+class RunMerge(_Message):
+    """Merge ``sources`` into ``targets``: the browser's merge-target mode submits it."""
+
+    type: Literal["run_merge"] = "run_merge"
+    request_id: str = Field(min_length=1, max_length=128)
+    sources: list[str] = Field(min_length=1, max_length=1000)
+    targets: list[str] = Field(min_length=1, max_length=1000)
 
 
 class BulkActions(_Message):
@@ -594,6 +605,7 @@ ClientMessage = Annotated[
     | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
+    | RunMerge
     | RunMenuItem
     | OpenAgentSession
     | CloseAgentSession
@@ -627,6 +639,7 @@ _CLIENT: TypeAdapter[
     | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
+    | RunMerge
     | RunMenuItem
     | OpenAgentSession
     | CloseAgentSession
@@ -661,6 +674,7 @@ def decode_client(
     | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
+    | RunMerge
     | RunMenuItem
     | OpenAgentSession
     | CloseAgentSession

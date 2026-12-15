@@ -152,8 +152,42 @@ const selected = ref<string[]>([])
 let anchor: string | null = null
 const filteredNames = computed(() => repos.value.flatMap(repo => repo.containers.map(row => row.name)))
 const visibleNames = computed(() => repos.value.flatMap(repo => folded.value.has(repo.prefix) ? [] : repo.containers.map(row => row.name)))
-function closeSelection() { selecting.value = false; if (selected.value.length) selected.value = []; anchor = null }
+function closeSelection() { mergePicks.value = null; selecting.value = false; if (selected.value.length) selected.value = []; anchor = null }
+// Merge-target mode, as the terminal dashboard's: the marked containers are the
+// sources and stay parked while clicks and Space pick targets among the rows the
+// server's merge entry offers. Browser-local presentation state only.
+const mergePicks = ref<string[] | null>(null)
+const mergeEligible = computed(() => new Set(mergePicks.value === null ? []
+    : dashboard?.state.bulkActions.find(action => action.verb === 'merge')?.targets ?? []))
+/** The picks still eligible, in listing order (a refresh drops the others). */
+const mergeTargets = computed(() => visibleNames.value.filter(name => mergePicks.value?.includes(name) && mergeEligible.value.has(name)))
+const ineligible = computed(() => new Set(mergePicks.value === null ? []
+    : props.view.repos.flatMap(repo => repo.containers.map(row => row.name)).filter(name => !mergeEligible.value.has(name))))
+/** The rows drawn as picked: the merge targets in the mode, else the marks. */
+const shownSelected = computed(() => mergePicks.value === null ? selected.value : mergeTargets.value)
+function beginMerge() {
+    bulkMenuOpen.value = false
+    if (!dashboard?.state.bulkActions.find(action => action.verb === 'merge')?.targets?.length) {
+        dashboard?.reportActionNotice('No running clone-mode container to merge into')
+        return
+    }
+    mergePicks.value = []
+}
+function submitMerge() {
+    const cursor = currentCursor()
+    const targets = mergeTargets.value.length ? mergeTargets.value
+        : cursor?.kind === 'container' && mergeEligible.value.has(cursor.id) ? [cursor.id] : []
+    if (!targets.length || !dashboard) return
+    dashboard.runMerge([...selected.value], targets)
+    closeSelection()
+}
+watch(selected, names => { if (!names.length) mergePicks.value = null })
 function selectRow(name: string, gesture: RowSelectionGesture) {
+    if (mergePicks.value !== null) {
+        if (!mergeEligible.value.has(name)) return
+        mergePicks.value = mergePicks.value.includes(name) ? mergePicks.value.filter(value => value !== name) : [...mergePicks.value, name]
+        return
+    }
     selecting.value = true
     const names = visibleNames.value
     if (gesture.shiftKey && anchor && names.includes(anchor)) {
@@ -200,7 +234,11 @@ watch([selected, filteredNames, () => props.view.repos, () => dashboard?.state.a
 })
 function escapeSelection(event: KeyboardEvent) {
     if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('[role="menu"], [role="dialog"]'))) return
-    if (event.key === 'Escape' && selecting.value) { event.preventDefault(); closeSelection() }
+    if (event.key !== 'Escape' || !selecting.value) return
+    event.preventDefault()
+    // Esc leaves the merge-target mode first, back to the parked marks.
+    if (mergePicks.value !== null) mergePicks.value = null
+    else closeSelection()
 }
 // The cursor row has a kind, as in the terminal dashboard: a repository heading
 // row or a container row. The page owns the container cursor (its details pane
@@ -229,7 +267,8 @@ function currentCursor(): CursorRow | null {
 const marked = computed(() => selecting.value && selected.value.length > 0)
 const bulkMenuOpen = ref(false)
 function runBulk(verb: string) {
-    dashboard?.runBulkAction(verb, selected.value)
+    if (verb === 'merge') beginMerge()
+    else dashboard?.runBulkAction(verb, selected.value)
 }
 /** The cursor row's menu, from the shared menu contract (what its menu button opens). */
 function rowMenu(row: CursorRow) {
@@ -244,6 +283,10 @@ function rowMenuTrigger(row: CursorRow) {
 }
 /** Enter opens the cursor row's menu, or the bulk menu with marks; a letter is Enter plus that letter. */
 function menuKey(key: string): boolean {
+    if (mergePicks.value !== null) {
+        if (key === 'Enter') submitMerge()
+        return key === 'Enter'
+    }
     if (marked.value) {
         if (key === 'Enter') { bulkMenuOpen.value = true; return true }
         // With marks only bulk letters count.
@@ -312,7 +355,7 @@ onBeforeUnmount(() => {
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
     <ContainerList ref="table" v-if="layout === 'list' && repos.length" :sort-field="sortSettings?.sort_field ?? null" :sort-desc="sortSettings?.sort_desc ?? false" :sortable="sortable" @sort="sortBy" :columns="view.columns" :repos="repos" :folded="folded"
         :context="context" :selection-enabled="dashboard?.state.actionsDisabled === false"
-        :selecting="selecting" :selected="selected" :cursor="repoCursor === null ? cursor : null" :repo-cursor="repoCursor" :docked="docked" @show-details="(name, section) => { repoCursor = null; emit('showDetails', name, section) }" @select="selectRow" @cursor="setCursor({kind: 'container', id: $event})" @repo-cursor="setCursor({kind: 'repository', id: $event})" @open="emit('open', $event)">
+        :selecting="selecting" :selected="shownSelected" :ineligible="ineligible" :cursor="repoCursor === null ? cursor : null" :repo-cursor="repoCursor" :docked="docked" @show-details="(name, section) => { repoCursor = null; emit('showDetails', name, section) }" @select="selectRow" @cursor="setCursor({kind: 'container', id: $event})" @repo-cursor="setCursor({kind: 'repository', id: $event})" @open="emit('open', $event)">
         <template #heading="{repo}"><RepoHeading class="repo-heading table-heading" :repo="repo" :folded="folded.has(repo.prefix)" @fold="toggleFold(repo.prefix)" /></template>
     </ContainerList>
     <template v-else>
@@ -327,10 +370,10 @@ onBeforeUnmount(() => {
                         <li v-if="group.children.length" class="family" :data-family="group.row.name">
                             <div class="family-heading"><span class="family-badge">orchestrator</span><strong :title="group.row.short_name">{{ group.row.short_name }}</strong><span>· {{ group.row.child_count }} {{ group.row.child_count === 1 ? 'child' : 'children' }}</span></div>
                             <ul class="family-rows">
-                                <ContainerCard v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :prefix="repo.prefix" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(c.name)" @select="selectRow(c.name, $event)" />
+                                <ContainerCard v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :prefix="repo.prefix" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="shownSelected.includes(c.name)" :ineligible="ineligible.has(c.name)" @select="selectRow(c.name, $event)" />
                             </ul>
                         </li>
-                        <ContainerCard v-else :row="group.row" :prefix="repo.prefix" :context="context.has(group.row.name)" :child-marker="!!group.row.child && !listed.has(group.row.child.orchestrator ?? '')" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(group.row.name)" @select="selectRow(group.row.name, $event)" />
+                        <ContainerCard v-else :row="group.row" :prefix="repo.prefix" :context="context.has(group.row.name)" :child-marker="!!group.row.child && !listed.has(group.row.child.orchestrator ?? '')" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="shownSelected.includes(group.row.name)" :ineligible="ineligible.has(group.row.name)" @select="selectRow(group.row.name, $event)" />
                     </template>
                 </ul>
                 <Button v-if="!showHeadings && selection && quiet[repo.prefix]?.count" variant="text" :aria-expanded="!!expanded[repo.prefix]" @click="expanded[repo.prefix] = !expanded[repo.prefix]">
@@ -342,7 +385,7 @@ onBeforeUnmount(() => {
     <footer v-if="showHeadings && selection?.aggregate && (selection.aggregate.hidden_repositories || selection.aggregate.quiet_containers)" class="muted">
         <template v-if="selection.aggregate.hidden_repositories">{{ selection.aggregate.hidden_repositories }} {{ selection.aggregate.hidden_repositories === 1 ? 'repository' : 'repositories' }} hidden</template><template v-if="selection.aggregate.quiet_containers"><template v-if="selection.aggregate.hidden_repositories"> · </template>{{ selection.aggregate.quiet_containers }} quiet {{ selection.aggregate.quiet_containers === 1 ? 'container' : 'containers' }}</template><template v-if="selection.aggregate.stopped"> · {{ selection.aggregate.stopped }} stopped</template> · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button>
     </footer>
-    <div v-if="selecting && dashboard && !dashboard.state.actionsDisabled" class="selection-space"><div ref="selectionBar" class="floating-selection" :data-bulk-selection="marked || undefined"><SelectionBar v-model:menu-open="bulkMenuOpen" :count="selected.length" :actions="dashboard.state.bulkActions" :pending="dashboard.state.bulkActionsPending" @close="closeSelection" @select="runBulk" /></div></div>
+    <div v-if="selecting && dashboard && !dashboard.state.actionsDisabled" class="selection-space"><div ref="selectionBar" class="floating-selection" :data-bulk-selection="marked || undefined"><SelectionBar v-model:menu-open="bulkMenuOpen" :count="selected.length" :actions="dashboard.state.bulkActions" :pending="dashboard.state.bulkActionsPending" :merge="mergePicks === null ? undefined : {targets: mergeTargets.length}" @close="mergePicks === null ? closeSelection() : (mergePicks = null)" @select="runBulk" @merge="submitMerge" /></div></div>
 </template>
 
 <style scoped>

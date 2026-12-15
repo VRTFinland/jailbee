@@ -25,6 +25,8 @@ const props = defineProps<{
     context: ReadonlySet<string>; selectionEnabled: boolean; selecting: boolean; selected: string[]; cursor?: string | null; docked?: boolean
     /** The repository whose heading row is the cursor row (then `cursor` names no container). */
     repoCursor?: string | null
+    /** Merge-target mode: the rows that cannot take the merge, drawn dimmed. */
+    ineligible?: ReadonlySet<string>
 }>()
 const emit = defineEmits<{select: [name: string, gesture: RowSelectionGesture]; cursor: [name: string]; repoCursor: [prefix: string]; open: [name: string]; showDetails: [name: string, section?: string]; sort: [name: string]}>()
 // Roving tabindex: exactly one row, a heading or a container, is in the tab order.
@@ -187,7 +189,7 @@ onBeforeUnmount(() => observer?.disconnect())
                     @click="headingClick(repo.prefix, $event)" @focus="headingFocus(repo.prefix, $event)"><th scope="rowgroup" :colspan="columns.length + 2"><div class="repo-heading-sticky"><slot name="heading" :repo="repo" /></div></th></tr>
                 <ContainerListRow v-for="row in folded.has(repo.prefix) ? [] : repo.containers" :key="row.name"
                     :row="row" :prefix="repo.prefix" :columns="columns" :display-modes="displayModes" :dragged-column="draggedColumn" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
-                    :selecting="selecting" :selected="selected.includes(row.name)" :cursor="cursor === row.name" :tab-stop="tabStop === row.name" @select="emit('select', row.name, $event)"
+                    :selecting="selecting" :selected="selected.includes(row.name)" :ineligible="ineligible?.has(row.name)" :cursor="cursor === row.name" :tab-stop="tabStop === row.name" @select="emit('select', row.name, $event)"
                     :docked="docked" @show-details="emit('showDetails', row.name, $event)" @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" @shortcut="shortcut = {name: row.name, kind: $event}" @mounts="openMounts(row.name)" @network="actions.select($event, row.name)" />
             </tbody>
         </table>

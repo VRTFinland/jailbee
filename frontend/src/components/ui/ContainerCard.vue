@@ -46,6 +46,8 @@ type SlotName = typeof SLOTS[number]["name"]
 const props = defineProps<{row: ContainerRow; context?: boolean
     /** The repository prefix, which session links need. */
     prefix?: string; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean
+    /** Merge-target mode: this card cannot take the merge, drawn dimmed. */
+    ineligible?: boolean
     /** Mark the card as a child whose orchestrator is not listed beside it. */
     childMarker?: boolean; compact?: boolean; hideActions?: boolean; breadcrumb?: boolean; current?: boolean; expanded?: boolean
     /** Optional orchestration runner metadata, shown as supporting text. */
@@ -208,7 +210,7 @@ function bytes(value: number | null): string {
         </router-link>
     </div>
     <ListRow v-else ref="rowEl" :selected="selected || current" :action="breadcrumb" :submenu="breadcrumb ? row.name : undefined" :expanded="expanded" @activate="emit('open', $event)" @click.capture="rowClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="breadcrumb ? undefined : containerRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
-        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator && !breadcrumb, compact}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
+        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator && !breadcrumb, compact, ineligible}" :aria-disabled="ineligible || undefined" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="!compact && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerleave="cancelPress">
         <template v-if="selecting || selected" #leading><span class="selection-mark" :data-selection-mark="selected ? 'checked' : 'empty'" aria-hidden="true">{{ selected ? '✓' : '' }}</span></template>
@@ -281,6 +283,7 @@ function bytes(value: number | null): string {
 .helm { color: var(--md-primary); }
 /* The orchestrator stands out with an accent border and a faint accent tint. Children stay neutral. */
 .row.orchestrator { border-color: var(--md-primary); background: color-mix(in srgb, var(--md-primary-container) 35%, var(--md-surface-container-lowest)); }
+.row.ineligible > * { opacity: var(--md-disabled-content-opacity); }
 .row.selected { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: calc(-1 * var(--md-focus-ring-width)); background: var(--md-primary-container); }
 .selection-mark { display: grid; place-items: center; width: var(--md-icon-medium); height: var(--md-icon-medium); border: var(--md-focus-ring-width) solid var(--md-outline); border-radius: var(--md-shape-full); background: var(--md-surface-container-lowest); }
 .selection-mark[data-selection-mark="checked"] { color: var(--md-on-primary); background: var(--md-primary); border-color: var(--md-primary); }

@@ -73,6 +73,7 @@ from jailbee.web.protocol import (
     RestartAgentSession,
     RunBulkAction,
     RunMenuItem,
+    RunMerge,
     ServerHello,
     SetCardSettings,
     SetViewSettings,
@@ -995,6 +996,9 @@ async def _receive(
                     stop_refusal = actions.stop(message)
                     if stop_refusal is not None:
                         await outbox.send(stop_refusal)
+                elif isinstance(message, RunMerge):
+                    actions.choosing()
+                    lanes.submit("bulk", partial(reply, actions.run_merge, message))
                 elif isinstance(message, (GetBulkActions, RunBulkAction)):
                     # Menu resolution policy-checks every leaf of every
                     # container: seconds of CPU on a large dashboard, which
