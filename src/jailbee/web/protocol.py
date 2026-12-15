@@ -137,7 +137,9 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 73 adds checkpoint settings to the orchestration editor.
 # 74 adds optional ``TranscriptAppend.subagents`` to transcript follows;
 #    ``agent_state`` pre-existed.
-PROTOCOL_VERSION = 74
+# 75 (#269) adds optional ``TranscriptAppend.shells`` (``FollowShell``): running
+#    background, monitor and foreground shells and those finished this turn.
+PROTOCOL_VERSION = 75
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -1265,10 +1267,37 @@ class FollowSubagent(BaseModel):
         return data
 
 
+SHELL_COMMAND_LIMIT = 240
+"""Characters of a shell command sent to the browser; longer ones end in "…"."""
+
+
+class FollowShell(BaseModel):
+    """One shell's status in a session-follow update."""
+
+    task_id: str
+    kind: Literal["background", "monitor", "foreground"]
+    description: str
+    command: str
+    started_at: datetime
+    status: Literal["running", "finished"]
+    ended_at: datetime | None = None
+    outcome: Literal["completed", "failed", "killed", "ended"] | None = None
+    exit_code: int | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        for name in ("ended_at", "outcome", "exit_code"):
+            if data.get(name) is None:
+                data.pop(name, None)
+        return data
+
+
 class TranscriptAppend(_Message):
     """Entries or session metadata a followed transcript gained. ``offset`` is
     where the next read starts; a partly written line waits until complete.
-    An omitted ``subagents`` leaves the last list in place; an empty list clears it.
+    An omitted ``subagents`` or ``shells`` leaves the last list in place; an
+    empty list clears it.
     """
 
     type: Literal["append"] = "append"
@@ -1279,12 +1308,15 @@ class TranscriptAppend(_Message):
     agent_state: str | None = None
     context: CardContext | None = None
     subagents: list[FollowSubagent] | None = None
+    shells: list[FollowShell] | None = None
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
         if self.subagents is None:
             data.pop("subagents", None)
+        if self.shells is None:
+            data.pop("shells", None)
         return data
 
 
