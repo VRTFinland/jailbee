@@ -124,7 +124,7 @@ def test_card_part_hover_shows_action_and_dims_body(
     expect(icon).to_have_text("3")
     icon.hover()
     expect(page.get_by_role("tooltip")).to_have_text(
-        "Network loose, 42 min left; mounts attached: docs; extra egress: pypi.org"
+        "Network loose, no expiry; mounts attached: docs; extra egress: pypi.org"
     )
     assert icon.evaluate("el => getComputedStyle(el).cursor") == "pointer"
     assert float(card.evaluate("el => getComputedStyle(el, '::before').opacity")) == 0
