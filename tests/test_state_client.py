@@ -951,7 +951,7 @@ def test_spawn_server_logs_to_the_state_dir_and_detaches(tmp_path, monkeypatch):
     assert log.exists()
 
 
-@pytest.mark.parametrize("call", ["resolve", "dismiss", "details", "view"])
+@pytest.mark.parametrize("call", ["resolve", "dismiss", "details", "view", "history"])
 def test_a_service_disconnect_fails_a_pending_request_at_once(runtime_dir, call):
     """Finding 226/08-14: a waiter is woken on disconnect, not left to time out."""
     import socket as socket_module
@@ -975,6 +975,7 @@ def test_a_service_disconnect_fails_a_pending_request_at_once(runtime_dir, call)
             "dismiss": lambda: client.dismiss_batch([1], [], timeout=10),
             "details": lambda: client.container_details("alpha-one", timeout=10),
             "view": lambda: client.action_view("outbox", "alpha", timeout=10),
+            "history": lambda: client.host_history("load1", timeout=10),
         }
 
         def run():

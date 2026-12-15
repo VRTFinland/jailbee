@@ -44,7 +44,9 @@ from jailbee.state_service.protocol import (
     AnswerActionQuestion,
     CancelAction,
     ContainerDetailsQuery,
+    HostHistoryQuery,
     ContainerDetailsReply,
+    HostHistoryReply,
     DismissAction,
     DismissBatch,
     DismissBatchReply,
@@ -602,6 +604,20 @@ class StateServer:
         except Exception:
             log.exception("Could not store host history")
 
+    def _host_history_reply(self, query: HostHistoryQuery) -> HostHistoryReply:
+        from jailbee.state_service.host_history import read_window
+
+        try:
+            samples, cpus = read_window(self._engine, query.metric, query.window_seconds)
+        except ValueError as exc:
+            return HostHistoryReply(query.request_id, query.metric, error=str(exc))
+        except Exception:
+            log.exception("Could not read host history")
+            return HostHistoryReply(
+                query.request_id, query.metric, error="host history unavailable"
+            )
+        return HostHistoryReply(query.request_id, query.metric, samples, cpus)
+
     def _card_history(self, groups: list[RepoGroup]) -> dict[str, list[ResourceSample]]:
         return {
             info.name: self._history.card_samples(info.name, info.uuid)
@@ -784,6 +800,10 @@ class StateServer:
                             )
                         )
                     )
+                    await writer.drain()
+                elif isinstance(message, HostHistoryQuery):
+                    reply = await asyncio.to_thread(self._host_history_reply, message)
+                    writer.write(encode(reply))
                     await writer.drain()
                 elif isinstance(message, RunActionBatch):
                     self._start_batch(client, message)

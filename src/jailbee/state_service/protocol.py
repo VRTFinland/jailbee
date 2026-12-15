@@ -130,7 +130,8 @@ from jailbee.update_check import UpdateNotice
 # 92 carries repo checkpoint defaults and per-orchestrator overrides.
 # 93 adds per-repository agent state read completeness.
 # 94 adds environment variables to ActionViewQuery.
-PROTOCOL = 94
+# 95 adds HostHistoryQuery and HostHistoryReply (#271).
+PROTOCOL = 95
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -617,6 +618,8 @@ Message = (
     | Drafts
     | ContainerDetailsQuery
     | ContainerDetailsReply
+    | HostHistoryQuery
+    | HostHistoryReply
     | ActionViewQuery
     | ActionViewReply
     | RunAction
@@ -673,6 +676,8 @@ _NAMES: dict[type[Any], str] = {
     Drafts: "drafts",
     ContainerDetailsQuery: "container_details_query",
     ContainerDetailsReply: "container_details_reply",
+    HostHistoryQuery: "host_history_query",
+    HostHistoryReply: "host_history_reply",
     ActionViewQuery: "action_view_query",
     ActionViewReply: "action_view_reply",
     Visit: "visit",

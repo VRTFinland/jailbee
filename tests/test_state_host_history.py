@@ -135,3 +135,45 @@ def test_a_storage_error_does_not_stop_the_gather_loop(history_socket, monkeypat
         wait_until(lambda: client.latest().seq == 2, "the next snapshot")
     finally:
         client.close()
+
+
+# The query: a window of one metric's samples plus the CPU count samples.
+
+
+def test_the_query_returns_the_window_capped_at_retention(history_socket):
+    from jailbee.db import get_engine
+
+    engine = get_engine()
+    now = datetime.now(UTC).replace(microsecond=0)
+    for hours, load in ((30, 9.0), (20, 4.0), (1, 1.0)):
+        record(engine, now - timedelta(hours=hours), {"load1": load, "cpus": 8, "mem": 5.0})
+    Running(Gathered(), history_socket, engine=engine)
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        default = client.host_history("load1", timeout=5)
+        assert default.error is None
+        assert [(s.at, s.value) for s in default.samples] == [(now - timedelta(hours=1), 1.0)]
+        assert [s.value for s in default.cpus] == [8]
+
+        capped = client.host_history("load1", window_seconds=7 * 24 * 3600, timeout=5)
+        assert [s.value for s in capped.samples] == [4.0, 1.0]
+        assert [s.value for s in capped.cpus] == [8, 8]
+    finally:
+        client.close()
+
+
+def test_the_query_rejects_an_unknown_metric(history_socket):
+    from jailbee.db import get_engine
+
+    engine = get_engine()
+    record(engine, datetime.now(UTC) - timedelta(minutes=5), {"mem": 5.0, "load1": 1.0})
+    Running(Gathered(), history_socket, engine=engine)
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        reply = client.host_history("mem", timeout=5)
+        assert reply.error is not None and "mem" in reply.error
+        assert reply.samples == [] and reply.cpus == []
+    finally:
+        client.close()

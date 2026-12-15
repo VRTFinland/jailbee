@@ -6,19 +6,23 @@ through `jailbee.db.host_history` (off the event loop, by the server).
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
 
-    from jailbee.state_service.protocol import Snapshot
+    from jailbee.state_service.protocol import HostSample, Snapshot
 
 SAMPLE_SECONDS = 30.0
 PRUNE_SECONDS = 3600.0
+# The metrics a host history query may ask for; ``cpus`` comes with each reply.
+QUERY_METRICS = ("load1",)
+DEFAULT_WINDOW_SECONDS = 12 * 3600.0
 
 
 @dataclass(frozen=True)
@@ -58,3 +62,24 @@ def store(engine: Engine, plan: SamplePlan) -> None:
     record(engine, plan.at, plan.values)
     if plan.prune:
         prune(engine, plan.at)
+
+
+def read_window(
+    engine: Engine | None,
+    metric: str,
+    window_seconds: float,
+    now: datetime | None = None,
+) -> tuple[list[HostSample], list[HostSample]]:
+    """``metric``'s and the CPU count's samples over the last ``window_seconds``,
+    capped at the store's retention. Raises ValueError for an unknown metric."""
+    from jailbee.db.host_history import RETENTION, read_since
+
+    if metric not in QUERY_METRICS:
+        raise ValueError(f"unknown host history metric: {metric!r}")
+    if engine is None:
+        return [], []
+    if not math.isfinite(window_seconds) or window_seconds <= 0:
+        window_seconds = DEFAULT_WINDOW_SECONDS
+    window = min(timedelta(seconds=window_seconds), RETENTION)
+    since = (now or datetime.now(UTC)) - window
+    return read_since(engine, metric, since), read_since(engine, "cpus", since)
