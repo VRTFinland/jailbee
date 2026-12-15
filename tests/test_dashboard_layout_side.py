@@ -1,0 +1,140 @@
+"""The details panel's side: the auto rule and the right-hand column split."""
+
+from __future__ import annotations
+
+import pytest
+
+
+@pytest.mark.parametrize(
+    ("inner", "expected"),
+    [(90, 40), (120, 40), (150, 50), (240, 80), (300, 80)],
+)
+def test_the_built_in_panel_width_is_a_third_within_forty_and_eighty(inner, expected):
+    from jailbee.dashboard.tui.layout import panel_cols
+
+    assert panel_cols(inner) == expected
+
+
+@pytest.mark.parametrize(("chosen", "expected"), [(10, 40), (55, 55), (200, 80)])
+def test_a_chosen_panel_width_is_kept_within_the_same_bounds(chosen, expected):
+    from jailbee.dashboard.tui.layout import panel_cols
+
+    assert panel_cols(150, chosen) == expected
+
+
+@pytest.mark.parametrize("side", ["bottom", "right"])
+def test_an_explicit_side_is_kept_whatever_the_width(side):
+    from jailbee.dashboard.tui.layout import resolve_details_side
+
+    assert resolve_details_side(side, inner_width=50, table_full_width=500, panel_width=40) == side
+    assert resolve_details_side(side, inner_width=500, table_full_width=10, panel_width=40) == side
+
+
+def test_auto_goes_right_exactly_when_the_full_table_and_the_panel_fit():
+    from jailbee.dashboard.tui.layout import resolve_details_side
+
+    assert (
+        resolve_details_side("auto", inner_width=160, table_full_width=110, panel_width=50)
+        == "right"
+    )
+    assert (
+        resolve_details_side("auto", inner_width=159, table_full_width=110, panel_width=50)
+        == "bottom"
+    )
+
+
+def test_the_right_split_gives_the_panel_its_width_and_the_table_the_rest():
+    from jailbee.dashboard.tui.layout import ColumnSplit, right_split
+
+    assert right_split(inner_width=150, frozen_cols=20) == ColumnSplit(table_cols=100, panel_cols=50)
+    assert right_split(inner_width=150, frozen_cols=20, details_cols=70) == ColumnSplit(80, 70)
+
+
+def test_the_table_keeps_its_frozen_column_and_twenty_more():
+    from jailbee.dashboard.tui.layout import ColumnSplit, right_split
+
+    # 150 // 3 = 50 would leave the table 100; it needs 30 + 20 = 50, the panel may take 100 → 80.
+    assert right_split(inner_width=150, frozen_cols=30, details_cols=80) == ColumnSplit(70, 80)
+    assert right_split(inner_width=150, frozen_cols=60, details_cols=80) == ColumnSplit(80, 70)
+    # Exactly the minimum panel is still a split; one column less is not.
+    assert right_split(inner_width=100, frozen_cols=40) == ColumnSplit(60, 40)
+    assert right_split(inner_width=99, frozen_cols=40) is None
+
+
+def _menu(lines: int):
+    def bottom(list_rows: int, details_rows: int | None) -> int:
+        assert details_rows is None, "a right panel is never in the bottom area"
+        return min(lines, list_rows + 2) if lines else 0
+
+    return bottom
+
+
+def _right(*, height=40, table_lines=10, want=8, shown=True, menu=0, notice=0, hint=0):
+    from jailbee.dashboard.tui.layout import ColumnSplit, frame_layout
+
+    return frame_layout(
+        height=height,
+        table_lines=table_lines,
+        notice_lines=notice,
+        hint_lines=hint,
+        has_bottom=menu > 0,
+        details_cap=want,
+        details_want=want,
+        details_fit=shown,
+        bottom_lines=_menu(menu),
+        details_pref=3,  # a bottom panel's height; the right column ignores it
+        split=ColumnSplit(100, 50),
+    )
+
+
+def test_a_right_panel_takes_no_bottom_rows_and_carries_the_split():
+    from jailbee.dashboard.tui.layout import ColumnSplit
+
+    layout = _right(want=8)
+    assert (layout.table_rows, layout.details_rows) == (10, 8)
+    assert (layout.bottom_rows, layout.gap, layout.crop_top) == (0, False, 0)
+    assert layout.split == ColumnSplit(100, 50)
+    assert layout.details_room == 40 - 2
+
+
+def test_bottom_mode_carries_no_split():
+    from jailbee.dashboard.tui.layout import frame_layout
+
+    layout = frame_layout(
+        height=23,
+        table_lines=10,
+        notice_lines=0,
+        hint_lines=0,
+        has_bottom=False,
+        details_cap=8,
+        details_want=8,
+        details_fit=True,
+        bottom_lines=lambda _l, _d: 0,
+    )
+    assert layout.split is None
+
+
+def test_a_short_table_row_grows_to_the_right_panels_height():
+    layout = _right(table_lines=3, want=12)
+    assert (layout.table_rows, layout.details_rows) == (14, 12)
+
+
+def test_a_right_panel_stops_at_the_column_height():
+    layout = _right(height=20, table_lines=60, want=30, notice=1, hint=1)
+    assert (layout.table_rows, layout.details_rows) == (18, 16)
+
+
+def test_a_bottom_menu_shortens_the_right_column():
+    layout = _right(height=30, table_lines=60, want=30, menu=8)
+    assert (layout.bottom_rows, layout.gap) == (8, True)
+    assert (layout.table_rows, layout.details_rows) == (21, 19)  # 30 - menu 8 - gap 1
+
+
+def test_a_right_panel_with_fewer_than_two_rows_is_dropped():
+    assert _right(height=4, table_lines=60, want=8).details_rows == 2
+    assert _right(height=3, table_lines=60, want=8).details_rows is None
+
+
+def test_a_right_panel_not_drawn_leaves_the_table_its_own_lines():
+    layout = _right(table_lines=3, want=12, shown=False)
+    assert (layout.table_rows, layout.details_rows) == (3, None)

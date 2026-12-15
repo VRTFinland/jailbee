@@ -6,12 +6,18 @@ are omitted. The table then takes every line it has; details grow from their
 guaranteed rows into what is left. Overflow loses the table, notice and gap
 first, then the top of the bottom area, preserving the hint and the frame's
 bottom border.
+
+The details panel sits under the table (``bottom``) or beside it (``right``);
+``auto`` picks ``right`` when the table's full width and the panel both fit.
+On the right the panel is a third of the inner width, 40 to 80 columns, and
+the table keeps its frozen first column plus twenty more.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Literal
 
 from jailbee.dashboard.overlays import MIN_LIST_ROWS
 
@@ -20,6 +26,45 @@ FRAME_INSET_COLS = 4  # the dashboard frame's border and padding, either side
 BOX_INSET_COLS = 4  # an overlay box's border and padding, either side
 OVERLAY_BORDER_ROWS = 2
 MIN_DETAILS_ROWS = 2
+MIN_PANEL_COLS = 40  # one label/value pair (DETAILS_PAIR_WIDTH) plus the box insets
+MAX_PANEL_COLS = 80
+MIN_TABLE_COLS = 20  # what the table keeps beside its frozen first column
+
+DetailsSide = Literal["bottom", "right", "auto"]
+DETAILS_SIDES: tuple[DetailsSide, ...] = ("bottom", "right", "auto")
+
+
+@dataclass(frozen=True)
+class ColumnSplit:
+    """The inner width shared between the table and a right-hand details panel."""
+
+    table_cols: int
+    panel_cols: int
+
+
+def panel_cols(inner_width: int, details_cols: int | None = None) -> int:
+    """The right panel's width: the chosen one, or a third of the inner width, clamped."""
+    wanted = inner_width // 3 if details_cols is None else details_cols
+    return max(MIN_PANEL_COLS, min(wanted, MAX_PANEL_COLS))
+
+
+def resolve_details_side(
+    side: DetailsSide, *, inner_width: int, table_full_width: int, panel_width: int
+) -> Literal["bottom", "right"]:
+    """The side in effect: ``auto`` is ``right`` iff the unscrolled table and the panel fit."""
+    if side != "auto":
+        return side
+    return "right" if table_full_width + panel_width <= inner_width else "bottom"
+
+
+def right_split(
+    *, inner_width: int, frozen_cols: int, details_cols: int | None = None
+) -> ColumnSplit | None:
+    """The columns for a right panel, or None when not even the narrowest one fits."""
+    panel = min(panel_cols(inner_width, details_cols), inner_width - frozen_cols - MIN_TABLE_COLS)
+    if panel < MIN_PANEL_COLS:
+        return None
+    return ColumnSplit(inner_width - panel, panel)
 
 
 @dataclass(frozen=True)
@@ -38,6 +83,8 @@ class FrameLayout:
     """Lines removed from the bottom area's top."""
     details_room: int = 0
     """The most details content rows this frame could give, whatever is asked for."""
+    split: ColumnSplit | None = None
+    """The table/panel columns when the details panel is on the right; None at the bottom."""
 
 
 def frame_layout(
@@ -52,6 +99,7 @@ def frame_layout(
     details_fit: bool,
     bottom_lines: Callable[[int, int | None], int],
     details_pref: int | None = None,
+    split: ColumnSplit | None = None,
 ) -> FrameLayout:
     """Budget the frame's inner height using a bottom-area line counter.
 
@@ -59,7 +107,22 @@ def frame_layout(
     the rows it would use; it gets the difference only from rows the table
     does not need. ``details_pref``, the user's chosen height, replaces both,
     still within what the table's floor leaves.
+
+    With ``split`` the details panel sits right of the table (see
+    :func:`_right_layout`); without it the result is the bottom layout.
     """
+    if split is not None:
+        return _right_layout(
+            height=height,
+            table_lines=table_lines,
+            notice_lines=notice_lines,
+            hint_lines=hint_lines,
+            has_bottom=has_bottom,
+            details_want=details_want,
+            details_shown=details_fit,
+            bottom_lines=bottom_lines,
+            split=split,
+        )
     rest = height - notice_lines - hint_lines
     if not has_bottom:
         table_rows = min(table_lines, max(0, rest))
@@ -90,6 +153,47 @@ def frame_layout(
         hint_lines,
         max(0, room),
     )
+
+
+def _right_layout(
+    *,
+    height: int,
+    table_lines: int,
+    notice_lines: int,
+    hint_lines: int,
+    has_bottom: bool,
+    details_want: int,
+    details_shown: bool,
+    bottom_lines: Callable[[int, int | None], int],
+    split: ColumnSplit,
+) -> FrameLayout:
+    """The table row with the details panel beside it; only an overlay is in the bottom area.
+
+    The panel takes the rows it wants up to the row's full height, which
+    grows past a short table to fit it; ``table_rows`` is then the row's
+    height. ``details_shown`` False leaves the panel out (an overlay covers it).
+    """
+    rest = height - notice_lines - hint_lines
+    list_rows = MIN_LIST_ROWS
+    bottom = 0
+    if has_bottom:
+        floor = min(table_lines, MIN_TABLE_ROWS + 1)
+        list_rows = max(max(0, rest - 1 - floor) - OVERLAY_BORDER_ROWS, MIN_LIST_ROWS)
+        bottom = bottom_lines(list_rows, None)
+    gap = bottom > 0
+    column = max(0, rest - int(gap) - bottom)
+    room = max(0, column - OVERLAY_BORDER_ROWS)
+    details = min(details_want, room) if details_shown else None
+    if details is not None and details < MIN_DETAILS_ROWS:
+        details = None
+    panel = 0 if details is None else details + OVERLAY_BORDER_ROWS
+    table_rows = min(max(table_lines, panel), column)
+    layout = _fit(height, table_rows, notice_lines, gap, details, list_rows, bottom, hint_lines, room)
+    if details is not None and layout.table_rows < panel:
+        # Cropping took rows from the table's row; the panel shrinks with it.
+        kept = layout.table_rows - OVERLAY_BORDER_ROWS
+        details = kept if kept >= MIN_DETAILS_ROWS else None
+    return replace(layout, details_rows=details, split=split)
 
 
 def _fit(
