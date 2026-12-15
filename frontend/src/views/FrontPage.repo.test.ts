@@ -159,6 +159,36 @@ describe("FrontPage scoped to a repository", () => {
         wrapper.unmount()
     })
 
+    it("docks the shared details pane at the bottom when that side is chosen, and a row click opens it", async () => {
+        const original = HTMLElement.prototype.getBoundingClientRect
+        // jsdom has no layout: give the workspace and the dock budget a size.
+        const layout = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            if (this.classList.contains("workspace")) return DOMRect.fromRect({width: 1200, height: 800})
+            if (this.classList.contains("dock-budget")) return DOMRect.fromRect({width: 500, height: 0})
+            return original.call(this)
+        })
+        updateSettings({containerLayout: "list", detailsPaneSide: "bottom", detailsPaneHeight: null, detailsPaneOpen: false})
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = orchestrationView()
+        const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
+        try {
+            const pane = () => wrapper.find('aside[aria-label="Container details"]')
+            expect(pane().exists()).toBe(false)
+            await wrapper.get('tr[data-container="alpha-task-a"]').trigger("click")
+            await flushPromises()
+            expect(wrapper.get(".workspace").classes()).toContain("pane-bottom")
+            const aside = pane().element as HTMLElement
+            expect(aside.style.height).toBe("320px")
+            expect(aside.style.width).toBe("")
+            expect(wrapper.find('[role="dialog"][aria-label="Container details"]').exists()).toBe(false)
+            expect(pane().text()).toContain("task-a")
+        } finally {
+            wrapper.unmount()
+            layout.mockRestore()
+            updateSettings({detailsPaneSide: "right", detailsPaneOpen: false})
+        }
+    })
+
     it("counts only its own repository's quiet containers under a filter", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const view = orchestrationView()
