@@ -752,6 +752,7 @@ class DashboardApp(App[int], inherit_bindings=False):
         self.session.details_shown = self.frame.details_shown
         self.session.details_room = self.frame.details_room
         self.session.details_auto_side = self.frame.details_auto_side
+        self.session.details_right_fits = self.frame.details_right_fits
         self.session.details_cols_shown = self.frame.details_cols_shown
         self.session.details_cols_room = self.frame.details_cols_room
         self._painted = painted

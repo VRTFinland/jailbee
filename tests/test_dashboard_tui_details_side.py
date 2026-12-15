@@ -85,6 +85,12 @@ def test_the_notice_names_the_side_and_what_auto_chose(mocker, tmp_path):
     assert narrow.seen[-1][2] == "Details: bottom (auto)"
 
 
+def test_the_notice_says_when_right_is_too_narrow_and_shown_at_the_bottom(mocker, tmp_path):
+    run = _run(mocker, tmp_path, ["L"], size=(60, 50))
+    assert run.seen[-1][:2] == ("right", "bottom")
+    assert run.seen[-1][2] == "Details: right (too narrow, shown at the bottom)"
+
+
 def test_the_panel_moves_to_the_side_in_effect(mocker, tmp_path):
     run = _run(mocker, tmp_path, ["L", "L", "L"])
     assert [panel for _, panel, _ in run.seen] == ["bottom", "right", "right", "bottom"]

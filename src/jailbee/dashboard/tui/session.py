@@ -619,6 +619,8 @@ class DashboardSession:
         self.details_cols = view_state.details_cols
         # What `auto` resolves to at the last paint's width (the app copies it from the frame).
         self.details_auto_side: str = "bottom"
+        # Whether a chosen `right` fits at that width; if not, the panel shows at the bottom.
+        self.details_right_fits = True
         self.show_system = view_state.show_system
         self.sort = SortSpec(view_state.sort_field, view_state.sort_desc)
         self.column_widths: dict[str, int] | None = None
@@ -5755,9 +5757,11 @@ class DashboardSession:
         """Move the details panel to the next side (bottom, right, auto), say where, persist."""
         index = DETAILS_SIDES.index(self.details_side)
         self.details_side = DETAILS_SIDES[(index + 1) % len(DETAILS_SIDES)]
-        shown = (
-            f"{self.details_auto_side} (auto)" if self.details_side == "auto" else self.details_side
-        )
+        shown: str = self.details_side
+        if shown == "auto":
+            shown = f"{self.details_auto_side} (auto)"
+        elif shown == "right" and not self.details_right_fits:
+            shown = "right (too narrow, shown at the bottom)"
         self.set_notice(f"Details: {shown}")
         self.save_view()
 

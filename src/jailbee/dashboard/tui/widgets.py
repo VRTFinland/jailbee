@@ -581,6 +581,8 @@ class DashboardFrame(Vertical):
         self.details_room = 0
         # What the `auto` side resolves to at this width, whatever side is chosen.
         self.details_auto_side = "bottom"
+        # Whether a chosen `right` fits at this width (else it is drawn at the bottom).
+        self.details_right_fits = True
         # The right panel's width (0: not on the right) and the widest the table allows.
         self.details_cols_shown = 0
         self.details_cols_room = 0
@@ -758,7 +760,7 @@ class DashboardFrame(Vertical):
     def _split(self, view: DashboardView, width: int, menu_width: int = 0) -> ColumnSplit | None:
         """The table/panel columns when the details panel goes right; None at the bottom.
 
-        Also records what ``auto`` resolves to at this width, for the side key's notice.
+        Also records what ``auto`` resolves to and whether ``right`` fits, for the side key's notice.
         """
         full, frozen = fleet.full_width(
             view.groups,
@@ -783,9 +785,13 @@ class DashboardFrame(Vertical):
         self.details_cols_room = width - frozen - MIN_TABLE_COLS
         auto = split("auto")
         self.details_auto_side = "bottom" if auto is None else "right"
+        right = split("right")
+        self.details_right_fits = right is not None
         if not view.show_details:
             return None
-        return auto if view.details_side == "auto" else split(view.details_side)
+        if view.details_side == "auto":
+            return auto
+        return right if view.details_side == "right" else None
 
     def show(self, view: DashboardView) -> None:
         width = max(0, self.app.size.width - FRAME_INSET_COLS)
