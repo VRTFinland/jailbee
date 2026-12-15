@@ -80,7 +80,6 @@ if TYPE_CHECKING:
     from jailbee.dashboard.runner import ActionCancellation, Spawner
     from jailbee.incus import Incus
     from jailbee.state_service.gatherer import Gatherer
-    from jailbee.sysstat import LoadStatus
     from jailbee.state_service.protocol import (
         Draft,
         DraftKey,
@@ -90,6 +89,7 @@ if TYPE_CHECKING:
     )
     from jailbee.state_service.recent_use import Use, UseKey
     from jailbee.state_service.service_probe import ServiceProbe
+    from jailbee.sysstat import LoadStatus
 
 log = logging.getLogger(__name__)
 

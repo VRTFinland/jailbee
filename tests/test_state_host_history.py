@@ -125,7 +125,12 @@ def test_the_server_samples_the_host_with_no_active_client(history_socket):
     clock = Clock()
     # No client at all; the idle exit is pushed past the clock jumps below.
     Running(
-        Idle(), history_socket, engine=engine, clock=clock, idle_timeout=3600, host_load=lambda: LOAD
+        Idle(),
+        history_socket,
+        engine=engine,
+        clock=clock,
+        idle_timeout=3600,
+        host_load=lambda: LOAD,
     )
     wait_until(lambda: loads(engine) == [2.5], "the first sample")
     clock.now += 30
