@@ -1,0 +1,137 @@
+"""Host load sampling: at most one stored sample per 30 s, pruned hourly (#271)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import create_engine
+
+from jailbee.dashboard.system import SystemStatus
+from jailbee.db import _ensure_schema
+from jailbee.db.host_history import read_since, record
+from jailbee.state_service.host_history import HostHistorySampler, store
+from jailbee.state_service.protocol import Snapshot
+from jailbee.sysstat import LoadStatus
+
+T0 = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def snapshot(
+    at: datetime, load: LoadStatus | None = LoadStatus(2.5, 8), seq: int = 1
+) -> Snapshot:
+    system = SystemStatus(memory=None, pools=(), root=None, load=load)
+    return Snapshot(seq, at, True, [], system=system)
+
+
+@pytest.fixture
+def engine(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
+    _ensure_schema(engine)
+    return engine
+
+
+def gather(sampler: HostHistorySampler, engine, clock: Clock, seconds: float) -> None:
+    clock.now += seconds
+    at = T0 + timedelta(seconds=clock.now - 1000.0)
+    plan = sampler.due(snapshot(at))
+    if plan is not None:
+        store(engine, plan)
+
+
+def loads(engine) -> list[float]:
+    return [s.value for s in read_since(engine, "load1", T0 - timedelta(days=2))]
+
+
+def test_gathers_within_30_seconds_store_one_sample(engine):
+    clock = Clock()
+    sampler = HostHistorySampler(clock=clock)
+    gather(sampler, engine, clock, 0)
+    for _ in range(9):
+        gather(sampler, engine, clock, 3)  # 27 s later: still within the interval
+    assert loads(engine) == [2.5]
+    assert [s.value for s in read_since(engine, "cpus", T0 - timedelta(days=1))] == [8]
+
+    gather(sampler, engine, clock, 3)  # 30 s after the first
+    assert loads(engine) == [2.5, 2.5]
+
+
+def test_a_snapshot_without_load_stores_nothing():
+    sampler = HostHistorySampler(clock=Clock())
+    assert sampler.due(snapshot(T0, load=None)) is None
+    assert sampler.due(Snapshot(1, T0, True, [])) is None
+
+
+def test_the_first_sample_and_then_one_per_hour_prune(engine):
+    record(engine, T0 - timedelta(hours=30), {"load1": 9.0})
+    clock = Clock()
+    sampler = HostHistorySampler(clock=clock)
+
+    gather(sampler, engine, clock, 0)  # first sample prunes the stale row
+    assert loads(engine) == [2.5]
+
+    record(engine, T0 - timedelta(hours=30), {"load1": 9.0})
+    gather(sampler, engine, clock, 1800)
+    assert 9.0 in loads(engine)  # half an hour: no prune yet
+    gather(sampler, engine, clock, 1800)
+    assert 9.0 not in loads(engine)
+
+
+# The server stores what its gatherer reads and never lets storage stop it.
+
+from tests.test_state_recent_use import Gathered, connect  # noqa: E402
+from tests.test_state_server import Running, reap_servers, wait_until  # noqa: E402, F401
+from tests.test_state_server import sock_path as _socket_fixture  # noqa: E402
+
+history_socket = _socket_fixture
+
+
+class LoadGathered(Gathered):
+    def push(self, *groups, at=None) -> None:
+        self.seq += 1
+        self.pending.put(snapshot(at or T0 + timedelta(seconds=self.seq), seq=self.seq))
+
+
+def test_the_server_stores_the_gathered_load(history_socket):
+    from jailbee.db import get_engine
+
+    engine = get_engine()
+    Running(LoadGathered(), history_socket, engine=engine)
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        wait_until(lambda: loads(engine) == [2.5], "the stored sample")
+    finally:
+        client.close()
+
+
+def test_a_storage_error_does_not_stop_the_gather_loop(history_socket, monkeypatch, caplog):
+    from sqlalchemy.exc import OperationalError
+
+    import jailbee.db.host_history as db_history
+    from jailbee.db import get_engine
+
+    def broken(*args, **kwargs):
+        raise OperationalError("INSERT", {}, Exception("disk I/O error"))
+
+    monkeypatch.setattr(db_history, "record", broken)
+    gathered = LoadGathered()
+    clock = Clock()
+    Running(gathered, history_socket, engine=get_engine(), clock=clock)
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        wait_until(lambda: "Could not store host history" in caplog.text, "the logged error")
+        clock.now += 60
+        gathered.push()
+        wait_until(lambda: client.latest().seq == 2, "the next snapshot")
+    finally:
+        client.close()

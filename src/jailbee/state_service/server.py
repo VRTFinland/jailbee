@@ -221,6 +221,9 @@ class StateServer:
         from jailbee.state_service.history import ResourceHistory
 
         self._history = ResourceHistory()
+        from jailbee.state_service.host_history import HostHistorySampler
+
+        self._host_history = HostHistorySampler(clock=clock)
         self._latest: Snapshot | None = None
         self._refresh = False
         self._fast_until = 0.0
@@ -328,6 +331,7 @@ class StateServer:
                     if changed or cursors:
                         await self.publish_notifications()
                     self._history.record(result)
+                    await self._store_host_history(result)
                     # Recording happens on the loop; only read-only downsampling
                     # runs in the worker, so concurrent details queries are safe.
                     history = await asyncio.to_thread(self._card_history, result.groups)
@@ -584,6 +588,19 @@ class StateServer:
             await self._write(save, self._engine, changed, removed)
         except Exception:
             log.exception("Could not persist recent use")
+
+    async def _store_host_history(self, snapshot: Snapshot) -> None:
+        if self._engine is None:
+            return
+        plan = self._host_history.due(snapshot)
+        if plan is None:
+            return
+        from jailbee.state_service.host_history import store
+
+        try:
+            await self._write(store, self._engine, plan)
+        except Exception:
+            log.exception("Could not store host history")
 
     def _card_history(self, groups: list[RepoGroup]) -> dict[str, list[ResourceSample]]:
         return {
