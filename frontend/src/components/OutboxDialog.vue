@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from 'vue'
 import {useDashboard} from '../dashboard'
+import {useMediaQuery} from '../composables/usePhoneWidth'
 import type {OutboxKey, OutboxView} from '../protocol'
 import Dialog from './ui/Dialog.vue'
 import Button from './ui/Button.vue'
@@ -72,7 +73,16 @@ const publishLabel = computed(() => {
     const count = view.value?.publish_count ?? 0
     return count ? `Publish ${count} ${count === 1 ? 'proposal' : 'proposals'}` : 'Publish proposal'
 })
-const publishDisabled = computed(() => !!view.value?.busy || (!view.value?.publish_count && !canPublishPreview.value))
+// The phone list view (the rule below hides one pane) must not publish a row the user never opened.
+const phoneLayout = useMediaQuery('(max-width: 699px)')
+const publishDisabled = computed(() => {
+    const v = view.value
+    if (!v || v.busy) return true
+    if (v.publish_count) return false
+    if (v.marked_count) return true  // marks, but none of them a publishable proposal
+    return !canPublishPreview.value || (phoneLayout.value && !preview.value)
+})
+const publishHint = computed(() => publishDisabled.value && !view.value?.busy)
 const orderedQuestionChoices = computed(() => {
     const choices = view.value?.question?.choices ?? []
     const cancel = choices.filter(([, value]) => value === 'cancel' || value === 'no')
@@ -284,6 +294,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                 <Button class="outbox-manifest" variant="text" @click="intent('raw')">{{ view.raw ? 'Preview' : 'Manifest' }}</Button>
                 <span v-if="view.publish_count || !view.abilities.publish && !view.abilities.create_pr" class="outbox-marked">{{ view.marked_count }} marked</span>
                 <div v-if="view.abilities.publish || view.abilities.create_pr" class="outbox-list-publish">
+                    <span v-if="publishHint" class="outbox-publish-hint">Mark proposals to publish</span>
                     <Button variant="primary" :split="draftableSelection ? 'start' : undefined" :disabled="publishDisabled" @click="intent('publish', view.publish_count ? null : view.cursor)">{{ publishLabel }}</Button>
                     <Menu v-if="draftableSelection" label="Publish options" :items="publishModes" @select="mode => intent('publish', null, mode)">
                         <template #trigger><Button variant="primary" split="end" narrow :disabled="!!view.busy" aria-label="More publish options" icon="expand" /></template>
@@ -337,6 +348,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
 .outbox-plan { flex-basis: 100%; }
 .outbox-plan .outbox-question { max-height: min(var(--md-layout-answer-max), 20dvh); }
 .outbox-list-publish { display: inline-flex; margin-left: auto; }
+.outbox-publish-hint { align-self: center; margin-right: var(--md-space-8); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
 .outbox-marked { color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
 .outbox-back, .outbox-phone-delete, .outbox-phone-title, .outbox-phone-preview-label, .outbox-phone-chevron, .outbox-phone-state { display: none; }
 .outbox-question { max-height: var(--md-layout-answer-max); overflow: auto; }

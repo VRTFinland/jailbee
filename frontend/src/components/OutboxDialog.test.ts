@@ -1,5 +1,5 @@
 import {mount} from '@vue/test-utils'
-import {afterEach, expect, it, vi} from 'vitest'
+import {afterEach, describe, expect, it, vi} from 'vitest'
 import {nextTick} from 'vue'
 import {DASHBOARD, Dashboard} from '../dashboard'
 import type {OutboxKey, OutboxView} from '../protocol'
@@ -259,6 +259,64 @@ it.each(['action', 'comment'] as const)('publishes the entire proposal of a prev
     expect(publish.textContent).toBe('Publish proposal')
     publish.click()
     expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'publish', key: keys[1]})
+})
+
+describe('Publish button availability', () => {
+    const hint = 'Mark proposals to publish'
+    const mkRow = (key: OutboxKey, role: string, extra: object = {}) => ({key, role, depth: role === 'proposal' || role === 'header' ? 0 : 1, text: '', kind: 'pr', title: role, target: 'o/r#42', state: 'pending', markable: role !== 'header', marked: false, expanded: false, has_children: false, ...extra})
+    const pa: OutboxKey = ['box', 'pr/a.json', null, null]
+    const act: OutboxKey = ['box', 'pr/a.json', 0, null]
+    async function mountSample(rows: object[], cursor: OutboxKey | null, counts: {marked_count?: number; publish_count?: number} = {}) {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const view = {repo: 'box', container_count: 1, pending_count: 1, sent_count: 0, marked_count: 0, publish_count: 0, busy: null, question: null, rows, cursor, preview: [], structured_preview: null, raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true}, tab: 'outbox', title: 'Outbox', ...counts} as unknown as OutboxView
+        const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
+            receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: view as never})
+            return () => {}
+        })
+        const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+        wrappers.push(wrapper)
+        await wrapper.setProps({open: true})
+        return {views}
+    }
+    const publish = () => document.body.querySelector<HTMLButtonElement>('.outbox-list-publish button')!
+    afterEach(() => { vi.unstubAllGlobals() })
+
+    it('is disabled with the hint when the cursor is on a header row and nothing is marked', async () => {
+        await mountSample([mkRow(['box', null, null, null], 'header'), mkRow(pa, 'proposal')], ['box', null, null, null])
+        expect(publish().disabled).toBe(true)
+        expect(document.body.textContent).toContain(hint)
+    })
+
+    it('is disabled with the hint when the cursor is on a sent row and nothing is marked', async () => {
+        await mountSample([mkRow(pa, 'sent', {markable: false})], pa)
+        expect(publish().disabled).toBe(true)
+        expect(document.body.textContent).toContain(hint)
+    })
+
+    it('is disabled with the hint when only actions are marked, though a proposal is under the cursor', async () => {
+        await mountSample([mkRow(pa, 'proposal', {has_children: true}), mkRow(act, 'action', {marked: true})], pa, {marked_count: 1, publish_count: 0})
+        expect(publish().disabled).toBe(true)
+        expect(publish().textContent).toBe('Publish proposal')
+        expect(document.body.textContent).toContain(hint)
+    })
+
+    it('stays enabled without the hint when a proposal is under the cursor and nothing is marked', async () => {
+        await mountSample([mkRow(pa, 'proposal')], pa)
+        expect(publish().disabled).toBe(false)
+        expect(document.body.textContent).not.toContain(hint)
+    })
+
+    it('on a phone is disabled in the list without marks, and usable once the preview is open', async () => {
+        vi.stubGlobal('matchMedia', (media: string) => ({matches: media === '(max-width: 699px)', media, addEventListener() {}, removeEventListener() {}}))
+        const {views} = await mountSample([mkRow(pa, 'proposal')], pa)
+        expect(publish().disabled).toBe(true)
+        expect(document.body.textContent).toContain(hint)
+        document.body.querySelector<HTMLButtonElement>('.outbox-row-main')!.click()
+        await nextTick()
+        expect(publish().disabled).toBe(false)
+        publish().click()
+        expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'publish', key: pa})
+    })
 })
 
 it('keeps the footer Publish visible in the phone preview', () => {
