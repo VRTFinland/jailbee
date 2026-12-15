@@ -58,6 +58,7 @@ from jailbee.dashboard.tui.layout import (
     FrameLayout,
     details_split,
     frame_layout,
+    right_split,
 )
 from jailbee.dashboard.tui.menu_state import GlobalMenuState, MenuState, RepoMenuState
 from jailbee.dashboard.tui.native import OverlayBox, PickerBox, build_box
@@ -432,6 +433,8 @@ class DetailsPanel(Static):
         self._shown: tuple[DetailsView, int, dhit.Hit | None] | None = None
         # The screen row (column, on the right) and the panel's rows (columns) at the grab.
         self._drag: tuple[int, int] | None = None
+        # On the right, the panel's own width; an open menu may widen the column past it.
+        self.own_cols = 0
 
     def get_line_filters(self) -> Sequence[LineFilter]:
         return _frame_filters(self, super().get_line_filters())
@@ -466,7 +469,7 @@ class DetailsPanel(Static):
             return
         event.stop()
         if self.right:
-            self._drag = (int(event.screen_x), self.size.width)
+            self._drag = (int(event.screen_x), self.own_cols or self.size.width)
         else:
             self._drag = (int(event.screen_y), self._shown[1])
         self.capture_mouse()
@@ -586,6 +589,8 @@ class DashboardFrame(Vertical):
         # The right panel's width (0: not on the right) and the widest the table allows.
         self.details_cols_shown = 0
         self.details_cols_room = 0
+        # The right panel's own width at this frame, without an open menu's widening.
+        self._own_panel_cols = 0
         self._hint_input: object = None
         self.native_box: OverlayBox | None = None
         self._covered_box: OverlayBox | None = None
@@ -787,6 +792,8 @@ class DashboardFrame(Vertical):
         self.details_auto_side = "bottom" if auto is None else "right"
         right = split("right")
         self.details_right_fits = right is not None
+        own = right_split(inner_width=width, frozen_cols=frozen, details_cols=view.details_cols)
+        self._own_panel_cols = 0 if own is None else own.panel_cols
         if not view.show_details:
             return None
         if view.details_side == "auto":
@@ -972,7 +979,8 @@ class DashboardFrame(Vertical):
             panel, hidden = hidden, panel
             beside = False  # the bottom area holds only an overlay
         self.details_shown = layout.details_rows if shown and layout.details_rows else 0
-        self.details_cols_shown = split.panel_cols if split is not None and shown else 0
+        self.details_cols_shown = self._own_panel_cols if split is not None and shown else 0
+        panel.own_cols = self.details_cols_shown
         self.details_room = layout.details_room
         self.details_furthest = (
             measured.furthest(layout.details_rows)

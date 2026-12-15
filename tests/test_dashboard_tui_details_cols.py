@@ -138,3 +138,39 @@ def test_dragging_inside_the_right_panel_does_not_resize_it(mocker, tmp_path):
     seen = _drag(mocker, tmp_path, offset_x=3, distance=6)
     assert seen["pref"] is None
     assert seen["after"] == seen["before"]
+
+
+def test_a_border_drag_with_a_wide_menu_open_resizes_from_the_panel_s_own_width(mocker, tmp_path):
+    # The open menu widens the right column; the drag must not save the menu's width.
+    from jailbee.dashboard.tui import session as tsession
+    from jailbee.dashboard.tui.widgets import DetailsPanel
+
+    saved = mocker.patch.object(tsession, "save_view_state")
+    app = make_app(
+        mocker,
+        [named_rows_group(tmp_path, 3)],
+        view_state=ViewState(details_side="right", details_cols=MIN_PANEL_COLS),
+    )
+    seen: dict[str, int | None] = {}
+
+    async def go():
+        async with app.run_test(size=(200, 50)) as pilot:
+            await pilot.pause()
+            await pilot.press("j", "enter")
+            await pilot.pause()
+            panel = app.query_one("#side-details", DetailsPanel)
+            seen["column"] = app.query_one("#side").region.width
+            seen["shown"] = app.session.details_cols_shown
+            left, y = panel.region.x, panel.region.y + 1
+            await pilot.mouse_down(panel, offset=(0, 1))
+            await pilot.hover(offset=(left - 2, y))
+            await pilot.pause()
+            await pilot.mouse_up(offset=(left - 2, y))
+            await pilot.pause()
+            seen["pref"] = app.session.details_cols
+
+    asyncio.run(go())
+    assert seen["column"] is not None and seen["column"] > MIN_PANEL_COLS + 2  # the premise: a wider menu
+    assert seen["shown"] == MIN_PANEL_COLS
+    assert seen["pref"] == MIN_PANEL_COLS + 2
+    assert saved.call_args_list[-1].args[2].details_cols == MIN_PANEL_COLS + 2
