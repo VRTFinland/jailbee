@@ -222,6 +222,24 @@ describe("FrontPage", () => {
             } finally { wrapper.unmount() }
         })
 
+        it('keeps the details scroll position when the side changes', async () => {
+            stubLayout({width: 1200, height: 800})
+            updateSettings({containerLayout: 'list', detailsPaneOpen: true, detailsPaneSide: 'bottom'})
+            const {wrapper} = setup()
+            try {
+                await nextTick()
+                const body = wrapper.get('#list-details .pane-body').element as HTMLElement
+                body.scrollTop = 120
+                expect(body.scrollTop).toBe(120) // the premise: jsdom keeps a set scrollTop
+                updateSettings({detailsPaneSide: 'right'})
+                await nextTick()
+                expect((pane(wrapper).element as HTMLElement).style.width).toBe('360px')
+                const after = wrapper.get('#list-details .pane-body').element as HTMLElement
+                expect(after).toBe(body)
+                expect(after.scrollTop).toBe(120)
+            } finally { wrapper.unmount() }
+        })
+
         it('offers the side choice next to the layout toggle in the list layout only', async () => {
             updateSettings({containerLayout: 'list', detailsPaneSide: 'bottom'})
             const {wrapper} = setup()
