@@ -53,6 +53,7 @@ from jailbee.dashboard.tui.frame import (
 )
 from jailbee.dashboard.tui.layout import (
     FRAME_INSET_COLS,
+    MIN_TABLE_COLS,
     ColumnSplit,
     FrameLayout,
     details_split,
@@ -424,10 +425,13 @@ class DetailsPanel(Static):
         "DetailsPanel { width: 1fr; height: auto; background: ansi_default; color: ansi_default; }"
     )
 
-    def __init__(self, *, id: str | None = None) -> None:
+    def __init__(self, *, id: str | None = None, right: bool = False) -> None:
         super().__init__(id=id)
+        # Beside the table the left border resizes (columns); under it the top border (rows).
+        self.right = right
         self._shown: tuple[DetailsView, int, dhit.Hit | None] | None = None
-        self._drag: tuple[int, int] | None = None  # screen row and panel rows at the grab
+        # The screen row (column, on the right) and the panel's rows (columns) at the grab.
+        self._drag: tuple[int, int] | None = None
 
     def get_line_filters(self) -> Sequence[LineFilter]:
         return _frame_filters(self, super().get_line_filters())
@@ -446,20 +450,36 @@ class DetailsPanel(Static):
             super().__init__()
             self.rows = rows
 
+    class ResizedCols(Message):
+        """The left border of a right-hand panel was dragged: it should be ``cols`` wide."""
+
+        def __init__(self, cols: int) -> None:
+            super().__init__()
+            self.cols = cols
+
+    def _on_border(self, event: events.MouseEvent) -> bool:
+        return (event.x if self.right else event.y) == 0
+
     def on_mouse_down(self, event: events.MouseDown) -> None:
-        """Grab the top border: dragging it up or down makes the panel taller or shorter."""
-        if event.button != 1 or event.y != 0 or self._shown is None:
+        """Grab the top (or, on the right, left) border: dragging it resizes the panel."""
+        if event.button != 1 or not self._on_border(event) or self._shown is None:
             return
         event.stop()
-        self._drag = (event.screen_y, self._shown[1])
+        if self.right:
+            self._drag = (int(event.screen_x), self.size.width)
+        else:
+            self._drag = (int(event.screen_y), self._shown[1])
         self.capture_mouse()
 
     def on_mouse_move(self, event: events.MouseMove) -> None:
         if self._drag is None:
             return
         event.stop()
-        start_y, start_rows = self._drag
-        self.post_message(self.Resized(start_rows + start_y - event.screen_y))
+        start, size = self._drag
+        if self.right:
+            self.post_message(self.ResizedCols(size + start - int(event.screen_x)))
+        else:
+            self.post_message(self.Resized(size + start - int(event.screen_y)))
 
     def on_mouse_up(self, event: events.MouseUp) -> None:
         if self._drag is None:
@@ -469,7 +489,7 @@ class DetailsPanel(Static):
         self.release_mouse()
 
     def on_click(self, event: events.Click) -> None:
-        if event.y == 0:
+        if self._on_border(event):
             event.stop()  # the end of a border drag is not a click on the table's selection
 
     def _on_mouse_scroll_down(self, event: events.MouseScrollDown) -> None:
@@ -561,6 +581,9 @@ class DashboardFrame(Vertical):
         self.details_room = 0
         # What the `auto` side resolves to at this width, whatever side is chosen.
         self.details_auto_side = "bottom"
+        # The right panel's width (0: not on the right) and the widest the table allows.
+        self.details_cols_shown = 0
+        self.details_cols_room = 0
         self._hint_input: object = None
         self.native_box: OverlayBox | None = None
         self._covered_box: OverlayBox | None = None
@@ -578,7 +601,7 @@ class DashboardFrame(Vertical):
             yield FleetTable(id="fleet", mouse_enabled=self.mouse_enabled)
             # The right-hand column: the details panel when it is on the right.
             with Vertical(id="side"):
-                yield DetailsPanel(id="side-details")
+                yield DetailsPanel(id="side-details", right=True)
         yield _FramePart(id="notice")
         yield _FramePart(id="fill-above", classes="fill")
         with Horizontal(id="bottom"):
@@ -757,6 +780,7 @@ class DashboardFrame(Vertical):
                 menu_width=menu_width,
             )
 
+        self.details_cols_room = width - frozen - MIN_TABLE_COLS
         auto = split("auto")
         self.details_auto_side = "bottom" if auto is None else "right"
         if not view.show_details:
@@ -942,6 +966,7 @@ class DashboardFrame(Vertical):
             panel, hidden = hidden, panel
             beside = False  # the bottom area holds only an overlay
         self.details_shown = layout.details_rows if shown and layout.details_rows else 0
+        self.details_cols_shown = split.panel_cols if split is not None and shown else 0
         self.details_room = layout.details_room
         self.details_furthest = (
             measured.furthest(layout.details_rows)

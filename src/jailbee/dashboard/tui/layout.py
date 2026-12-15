@@ -32,6 +32,7 @@ MIN_DETAILS_ROWS = 2
 MIN_PANEL_COLS = 40  # one label/value pair (DETAILS_PAIR_WIDTH) plus the box insets
 MAX_PANEL_COLS = 80
 MIN_TABLE_COLS = 20  # what the table keeps beside its frozen first column
+DETAILS_COLS_STEP = 4  # columns a `+`/`-` press adds to or takes from a right panel
 
 
 @dataclass(frozen=True)
