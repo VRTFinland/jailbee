@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import anyio.from_thread
 
 from jailbee.dashboard import actions as dact
+from jailbee.dashboard import merge as merge_rules
 from jailbee.dashboard.bulk import (
     BULK_LABELS,
     BULK_VERBS,
@@ -147,7 +148,7 @@ class BrowserActions:
         self.runs: dict[int, str] = {}
         self.awaiting_mount_starts: set[int] = set()
         self._bulk_menu_targets: frozenset[str] = frozenset()
-        self._bulk_menu_actions: list[dict[str, str | bool]] = []
+        self._bulk_menu_actions: list[dict[str, str | bool | list[str]]] = []
         self.rejections: set[int] = set()
         self.last_state: ActionState | None = None
         self.action_generation: int | None = None
@@ -1173,17 +1174,26 @@ class BrowserActions:
         # always calls bulk_plans again and never consults this cache.
         if targets and targets == self._bulk_menu_targets and not targets.issubset(present):
             return BulkActions(request_id=message.request_id, actions=self._bulk_menu_actions)
-        actions: list[dict[str, str | bool]] = [
-            {
+        actions: list[dict[str, str | bool | list[str]]] = []
+        for plan in self.bulk_plans(message.targets):
+            item: dict[str, str | bool | list[str]] = {
                 "verb": plan.verb,
                 "label": BULK_LABELS[plan.verb],
                 "danger": plan.verb == "destroy",
             }
-            for plan in self.bulk_plans(message.targets)
-        ]
+            if plan.verb == "merge" and snapshot is not None:
+                item["targets"] = self._merge_targets(snapshot.groups, plan.eligible)
+            actions.append(item)
         self._bulk_menu_targets = targets
         self._bulk_menu_actions = actions
         return BulkActions(request_id=message.request_id, actions=actions)
+
+    @staticmethod
+    def _merge_targets(groups: Sequence[RepoGroup], sources: Sequence[str]) -> list[str]:
+        """The rows ``sources`` may merge into by the shared rules; none if it cannot start."""
+        rows = merge_rules.rows_of(groups)
+        started = merge_rules.start(rows, sources)
+        return [] if isinstance(started, str) else list(merge_rules.eligible_targets(rows, started))
 
     def run_bulk(self, message: RunBulkAction) -> ActionStarted | ActionRejected:
         try:
