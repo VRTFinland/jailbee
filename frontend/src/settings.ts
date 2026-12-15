@@ -66,6 +66,8 @@ export interface Settings {
     /** The bottom pane's chosen height; null for 40% of the workspace. */
     detailsPaneHeight: number | null
     liveSessionsOnly: boolean
+    /** Show the session's container card in the right gutter of a conversation. */
+    sessionContainerCard: boolean
     hideUnavailableMenuItems: boolean
     /** The order of repositories and containers in the breadcrumb and logo menus. */
     menuOrder: MenuOrder
@@ -126,6 +128,7 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
         serialize: (v) => (v ? "1" : "0"),
         fallback: () => true,
     },
+    sessionContainerCard: {key: "jailbee.sessionContainerCard", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => false},
     containerFilter: {
         key: "jailbee.containerFilter",
         parse: (raw) => (["all", "running", "active"] as const).find(mode => mode === raw),
@@ -268,6 +271,7 @@ function loadAll(): Settings {
         detailsPaneSide: load("detailsPaneSide"),
         detailsPaneHeight: load("detailsPaneHeight"),
         liveSessionsOnly: load("liveSessionsOnly"),
+        sessionContainerCard: load("sessionContainerCard"),
         hideUnavailableMenuItems: load("hideUnavailableMenuItems"),
         menuOrder: load("menuOrder"),
         toastDuration: load("toastDuration"),

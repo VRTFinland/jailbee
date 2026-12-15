@@ -1437,7 +1437,9 @@ entry.main()
     paths.ensure_runtime_dir()
     state = StateServer(cast(RealGatherer, Gatherer()), action_spawn=spawn)
     monkeypatch.setattr(state, "_check_policy", lambda *args, **kwargs: policy)
-    monkeypatch.setattr(state, "_remote_repo", lambda client, root, cwd: (str(tmp_path), "alpha"))
+    monkeypatch.setattr(
+        state, "_remote_repo", lambda client, root, cwd, **_: (str(tmp_path), "alpha")
+    )
     thread = threading.Thread(
         target=lambda: asyncio.run(state.serve(paths.socket_path())), daemon=True
     )

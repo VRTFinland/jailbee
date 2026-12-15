@@ -18,9 +18,11 @@ from jailbee.agent_status import context_level
 from jailbee.web import chat
 from jailbee.web.container_sessions import live_session_state, session_liveness
 from jailbee.web.protocol import (
+    SHELL_COMMAND_LIMIT,
     CardContext,
     ChatAvailability,
     FollowKey,
+    FollowShell,
     FollowSubagent,
     MetaMode,
     RenderedEntry,
@@ -30,10 +32,11 @@ from jailbee.web.protocol import (
     Unsubscribe,
 )
 from jailbee.web.session_file_links import session_link_base
+from jailbee.web.transcript_follow import visible_activity
 from jailbee.web.transcript_render import render_entries
 
 if TYPE_CHECKING:
-    from jailbee.transcripts.base import SubagentActivity
+    from jailbee.transcripts.base import ShellActivity, SubagentActivity
     from jailbee.web.context import WebContext
     from jailbee.web.protocol import _Message
     from jailbee.web.transcript_follow import Follower
@@ -106,6 +109,25 @@ class SessionRef(NamedTuple):
     @classmethod
     def of(cls, key: _InSession) -> SessionRef:
         return cls(key.prefix, key.agent, key.session_id)
+
+
+def _wire_shells(rows: tuple[ShellActivity, ...]) -> list[FollowShell]:
+    return [
+        FollowShell(
+            task_id=row.task_id,
+            kind=row.kind,
+            description=row.description,
+            command=row.command
+            if len(row.command) <= SHELL_COMMAND_LIMIT
+            else row.command[: SHELL_COMMAND_LIMIT - 1] + "…",
+            started_at=row.started_at,
+            status="running" if row.ended_at is None else "finished",
+            ended_at=row.ended_at,
+            outcome=row.outcome,
+            exit_code=row.exit_code,
+        )
+        for row in rows
+    ]
 
 
 def _wire_subagents(rows: tuple[SubagentActivity, ...]) -> list[FollowSubagent]:
@@ -181,6 +203,7 @@ class ConnectionFollows:
             entries: list[RenderedEntry],
             next_offset: int,
             subagents: tuple[SubagentActivity, ...] | None,
+            shells: tuple[ShellActivity, ...] | None,
         ) -> None:
             if not await self._authorized():
                 return  # revoked: the socket is closed, nothing more is sent
@@ -213,12 +236,13 @@ class ConnectionFollows:
                     chat=status,
                     agent_state=self._state(key),
                     context=self._context(key),
-                    subagents=_wire_subagents(
-                        tuple(row for row in subagents if row.ended_at is not None)
-                        if key in self._exited
-                        else subagents
-                    )
-                    if subagents is not None
+                    subagents=_wire_subagents(shown_subagents)
+                    if (shown_subagents := visible_activity(subagents, exited=key in self._exited))
+                    is not None
+                    else None,
+                    shells=_wire_shells(shown_shells)
+                    if (shown_shells := visible_activity(shells, exited=key in self._exited))
+                    is not None
                     else None,
                 )
             )
@@ -264,6 +288,8 @@ class ConnectionFollows:
             self._contexts[key] = context
             rows = follower.visible_subagents(exited=exited)
             previous_rows = follower.visible_subagents(exited=was_exited)
+            shells = follower.visible_shells(exited=exited)
+            previous_shells = follower.visible_shells(exited=was_exited)
             await self._send(
                 TranscriptAppend(
                     key=key,
@@ -273,6 +299,9 @@ class ConnectionFollows:
                     context=context,
                     subagents=_wire_subagents(rows)
                     if rows is not None and rows != previous_rows
+                    else None,
+                    shells=_wire_shells(shells)
+                    if shells is not None and shells != previous_shells
                     else None,
                 )
             )

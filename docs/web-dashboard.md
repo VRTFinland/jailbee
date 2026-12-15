@@ -1676,7 +1676,7 @@ one-tap theme cycling (Auto, Light, Dark) and smaller/larger scale
 controls; E-ink mode remains selectable only in Settings. **Content width** is a
 50-120 character slider in steps of five, with Full width at its far end (80 characters
 by default). It sets the transcript, composer, answer panel and file Markdown width,
-including maximized file readers. Source code remains full-width. The per-device slider is in Settings and changes live. Existing
+including maximized file readers. Source code remains full-width. A per-device **Container card in conversations** switch (off by default) shows the session's full container card, with its menu and a body click that opens the container, sticky at the top of the right gutter beside the transcript. It appears only when that gutter is at least 22rem wide, so it never overlays text; at Full content width, on a phone or when the container is unknown it stays hidden. The per-device slider is in Settings and changes live. Existing
 named widths migrate to character widths. The dashboard keeps its own width. The desktop default scale is
 90% for a fine primary pointer and 100% for a coarse pointer; a saved choice wins.
 Follow edits the preference for the current display profile: on by default for
@@ -1792,6 +1792,23 @@ indicator; the tooltip and accessible name give their count. The core alone puls
 while the main agent is working. Open it to see their type, task and elapsed time, followed by faded subagents
 finished this turn. Each row opens its live transcript. Escape or an outside
 click closes the list.
+
+While Claude shell work runs, a dashed ring sits outside the subagent ring: a
+`run_in_background` Bash command (also one moved to the background when it hit
+its timeout), a Monitor, or a foreground Bash command still waiting for its
+result. The ring also shows for the `shell` agent state, so a session waiting on
+a background job no longer looks idle; the tooltip then says "shell running".
+Otherwise the tooltip and accessible name count subagents and shells
+separately, for example "working · 3m · 2 subagents running · 1 shell running".
+The same menu lists the shells in a **Shells** section: description (or the
+command when there is none), kind (background, monitor or foreground) and how
+long it has run. Shells finished this turn stay, faded, with their outcome
+(completed or failed with the exit code, killed, or stream ended) and duration.
+Shell rows are not links. The list comes from the transcript's start, result,
+task-notification and TaskStop records; a Monitor event does not end a monitor,
+but its expiry notice does, and so does passing its timeout. Shells that a
+resumed session reports as left over from the previous process are listed as
+killed. An exited session lists only finished shells.
 
 This list is not the terminal's estimate of recently written subagent files.
 It requires an Agent/Task call linked to a readable child transcript and uses

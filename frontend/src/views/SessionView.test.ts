@@ -10,6 +10,7 @@ import type {TranscriptView} from "../protocol"
 import {createAppRouter} from "../router"
 import {withDashboardMode} from "../test-http"
 import {reloadSettings, updateSettings} from "../settings"
+import {container, repoGroup, snapshotOf} from "../test-builders"
 import {removeItem} from "../storage"
 import SessionView from "./SessionView.vue"
 import {readerShortcuts} from "../readerShortcuts"
@@ -312,6 +313,22 @@ describe("SessionView", () => {
         handler?.([], undefined, undefined, {context_tokens: 180000, context_window: null, context_level: 'high'})
         await flushPromises()
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
+    })
+    it("shows followed shells on the activity lamp and keeps them until a later append changes them", async () => {
+        let handler: ((entries: never[], chat: undefined, state: string | undefined, context: undefined, subagents: undefined, shells?: unknown[]) => void) | undefined
+        const dashboard = {state: {connected: true, view: {repos: []}}, refreshQuota: () => () => {}, watchDraft: () => () => {}, watchSessionDrafts: () => () => {}, sendDraft: () => true, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, {...transcript, agent_state: "busy"})), dashboard)
+        handler?.([], undefined, undefined, undefined, undefined, [{task_id: "b1", kind: "background", description: "Run the suite", command: "uv run pytest", started_at: "2026-12-11T12:00:00Z", status: "running"}])
+        await flushPromises()
+        const lamp = () => wrapper.get('.agent-composer .activity-led')
+        expect(lamp().attributes('aria-label')).toBe('working · 1 shell running')
+        expect(lamp().find('.shell-ring').exists()).toBe(true)
+        handler?.([], undefined, undefined, undefined, undefined, undefined)
+        await flushPromises()
+        expect(lamp().find('.shell-ring').exists()).toBe(true)
+        handler?.([], undefined, undefined, undefined, undefined, [])
+        await flushPromises()
+        expect(lamp().find('.shell-ring').exists()).toBe(false)
     })
     it("lists a live prompt that is only a paste, or only answers, by its first line or answers, not as empty", async () => {
         let handler: ((entries: unknown[]) => void) | undefined
@@ -1222,5 +1239,40 @@ describe("SessionView", () => {
         await flushPromises()
         expect(router.currentRoute.value.name).toBe("repo")
         expect(router.currentRoute.value.params.prefix).toBe("alpha")
+    })
+
+    describe("container card in the gutter", () => {
+        function cardDashboard() {
+            const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+            dashboard.state.view = snapshotOf([repoGroup("alpha", container("box"))]).view
+            return dashboard
+        }
+        beforeEach(() => {
+            Object.defineProperty(document.documentElement, "clientWidth", {configurable: true, get: () => 1800})
+            vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({right: 900, left: 0, width: 900, top: 0, bottom: 0, height: 0, x: 0, y: 0, toJSON() {}})
+        })
+        afterEach(() => { Reflect.deleteProperty(document.documentElement, "clientWidth") })
+
+        it("is off by default and shows the session's container card once the setting is on", async () => {
+            const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, transcript)), cardDashboard())
+            expect(wrapper.find("[data-session-container-card]").exists()).toBe(false)
+            updateSettings({sessionContainerCard: true})
+            await flushPromises()
+            expect(wrapper.find("[data-session-container-card]").exists()).toBe(true)
+            expect(wrapper.find(".page [data-session-container-card]").exists()).toBe(true)
+        })
+
+        it("also shows on a subagent conversation", async () => {
+            updateSettings({sessionContainerCard: true})
+            const dashboard = cardDashboard()
+            setToken("tok")
+            vi.stubGlobal("fetch", withDashboardMode(async (input) => String(input).endsWith("/summary") ? Response.json({...transcript, container: "box"}) : jsonResponse(200, transcript)))
+            const router = createAppRouter(createMemoryHistory())
+            await router.push("/repos/alpha/sessions/claude/s-1/subagents/a1")
+            await router.isReady()
+            const wrapper = mount(SessionView, {global: {plugins: [router], provide: {[DASHBOARD as symbol]: dashboard}}, attachTo: document.body})
+            await flushPromises()
+            expect(wrapper.find("[data-session-container-card]").exists()).toBe(true)
+        })
     })
 })

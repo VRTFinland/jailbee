@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from 'vue'
 import {DropdownMenuItem} from 'reka-ui'
-import type {FollowSubagent, QuotaRow} from '../../protocol'
+import type {FollowShell, FollowSubagent, QuotaRow, ShellOutcome} from '../../protocol'
 import CompactQuotaList from './CompactQuotaList.vue'
 import Spinner from './Spinner.vue'
 import Tooltip from './Tooltip.vue'
@@ -16,8 +16,8 @@ import {quotaLevel, quotaWindow} from '../../quota'
 import {useMediaQuery} from '../../composables/usePhoneWidth'
 import {useClock} from '../../composables/useClock'
 
-const props = defineProps<{context: CardContext | null; agent?: string | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; agentState?: string | null; agentAge?: number | null; subagents?: FollowSubagent[]; subagentRoute?: {prefix: string; agent: string; sessionId: string}; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
-const subagentOpen = ref(false)
+const props = defineProps<{context: CardContext | null; agent?: string | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; agentState?: string | null; agentAge?: number | null; subagents?: FollowSubagent[]; shells?: FollowShell[]; subagentRoute?: {prefix: string; agent: string; sessionId: string}; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
+const activityOpen = ref(false)
 const quotaOpen = ref(false)
 const runner = ref<HTMLElement>()
 const quotaTrigger = ref<HTMLElement>()
@@ -169,16 +169,25 @@ onMounted(() => {
 })
 onBeforeUnmount(() => fitObserver?.disconnect())
 watch(() => [props.model, props.profile], fitRunner, {flush: 'post'})
-const activity = computed(() => agentStatus(props.agentState ?? null) ?? (props.subagents?.length ? agentStatus('unknown') : null))
+const activity = computed(() => agentStatus(props.agentState ?? null) ?? (props.subagents?.length || props.shells?.length ? agentStatus('unknown') : null))
 const runningCount = computed(() => props.subagents?.filter(agent => agent.status === 'running').length ?? 0)
-const orderedSubagents = computed(() => [...(props.subagents ?? [])].sort((a, b) => Number(a.status === 'finished') - Number(b.status === 'finished')))
-watch(() => orderedSubagents.value.length, count => { if (!count) subagentOpen.value = false })
-function duration(item: FollowSubagent) {
+const runningShells = computed(() => props.shells?.filter(shell => shell.status === 'running').length ?? 0)
+// The process-based `shell` state is authoritative for "something runs", even without parsed rows.
+const shellRunning = computed(() => runningShells.value > 0 || props.agentState === 'shell')
+function runningFirst<T extends {status: 'running' | 'finished'}>(items: T[] | undefined) { return [...(items ?? [])].sort((a, b) => Number(a.status === 'finished') - Number(b.status === 'finished')) }
+const orderedSubagents = computed(() => runningFirst(props.subagents))
+const orderedShells = computed(() => runningFirst(props.shells))
+const bothSections = computed(() => orderedSubagents.value.length > 0 && orderedShells.value.length > 0)
+const menuLabel = computed(() => bothSections.value ? 'Agent activity' : orderedSubagents.value.length ? 'Subagents' : 'Shells')
+watch(() => orderedSubagents.value.length + orderedShells.value.length, count => { if (!count) activityOpen.value = false })
+const OUTCOMES: Record<ShellOutcome, string> = {completed: 'completed', failed: 'failed', killed: 'killed', ended: 'stream ended'}
+function shellOutcome(shell: FollowShell) { return shell.outcome ? `${OUTCOMES[shell.outcome]}${shell.exit_code == null ? '' : ` (exit ${shell.exit_code})`} ` : '' }
+function duration(item: {started_at: string; status: 'running' | 'finished'; ended_at?: string}) {
     const start = Date.parse(item.started_at)
     const end = item.status === 'finished' ? Date.parse(item.ended_at ?? '') : now.value
     return Number.isFinite(start) && Number.isFinite(end) ? exactAge(Math.max(0, Math.floor((end - start) / 1000))) : ''
 }
-const activityLabel = computed(() => activity.value && `${activity.value.label}${props.agentAge == null ? '' : ` · ${compactAge(props.agentAge)}`}${runningCount.value ? ` · ${runningCount.value} subagent${runningCount.value === 1 ? '' : 's'} running` : ''}`)
+const activityLabel = computed(() => activity.value && `${activity.value.label}${props.agentAge == null ? '' : ` · ${compactAge(props.agentAge)}`}${runningCount.value ? ` · ${runningCount.value} subagent${runningCount.value === 1 ? '' : 's'} running` : ''}${runningShells.value ? ` · ${runningShells.value} shell${runningShells.value === 1 ? '' : 's'} running` : shellRunning.value ? ' · shell running' : ''}`)
 const activityText = computed(() => activityLabel.value ? `Agent: ${activityLabel.value}` : '')
 const label = computed(() => [known.value ? contextLabel.value : 'Context usage unknown', activityText.value].filter(Boolean).join('. '))
 const canInspect = computed(() => known.value || !!activity.value)
@@ -192,20 +201,26 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
     <div ref="strip" class="context-strip ui-load-track" :data-crowded="crowded || undefined" :data-level="known ? level : undefined" @keydown.esc="closeDetails">
         <div v-if="known" class="context-fill ui-load-fill" aria-hidden="true" :style="{width: `${Math.min(100, percent ?? 0)}%`}" />
         <div ref="left" class="context-facts">
-            <Menu v-if="activity && subagents?.length" v-model:open="subagentOpen" label="Subagents" :items="[]" side="top">
-                <template #trigger><button type="button" class="activity-led ui-load-figure ui-focus-ring" :data-activity="activity.status" :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined" :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined"><span v-if="runningCount" class="subagent-ring" aria-hidden="true" /><span class="activity-dot" aria-hidden="true" /></button></template>
+            <Menu v-if="activity && (subagents?.length || shells?.length)" v-model:open="activityOpen" :label="menuLabel" :items="[]" side="top">
+                <template #trigger><button type="button" class="activity-led ui-load-figure ui-focus-ring" :data-activity="activity.status" :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined" :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined"><span v-if="runningCount" class="subagent-ring" aria-hidden="true" /><span v-if="shellRunning" class="shell-ring" aria-hidden="true" /><span class="activity-dot" aria-hidden="true" /></button></template>
                 <template #leading>
                     <MenuRow heading>{{ activityLabel }}</MenuRow>
+                    <MenuRow v-if="bothSections" heading>Subagents</MenuRow>
                     <DropdownMenuItem v-for="item in orderedSubagents" :key="item.agent_id" as-child :disabled="!subagentRoute">
                         <MenuRow :to="subagentRoute ? {name: 'subagent', params: {...subagentRoute, agentId: item.agent_id}} : undefined" :data-finished="item.status === 'finished' || undefined" class="subagent-row">
                             <span class="subagent-title">{{ item.agent_type }}</span><span>{{ item.status === 'finished' ? 'done ' : '' }}{{ duration(item) }}</span><span class="subagent-description">{{ item.description }}</span>
                         </MenuRow>
                     </DropdownMenuItem>
+                    <MenuRow v-if="bothSections" heading>Shells</MenuRow>
+                    <!-- Shell rows are informational: plain rows, not menu items with no action. -->
+                    <MenuRow v-for="item in orderedShells" :key="item.task_id" :data-finished="item.status === 'finished' || undefined" class="shell-row">
+                        <span class="shell-title">{{ item.description || item.command }}</span><span>{{ shellOutcome(item) }}{{ duration(item) }}</span><span class="shell-kind">{{ item.kind }}</span><span v-if="item.description && item.command" class="shell-command">{{ item.command }}</span>
+                    </MenuRow>
                 </template>
             </Menu>
             <span v-else-if="activity" class="activity-led ui-load-figure" role="img" :data-activity="activity.status"
                 :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined"
-                :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined" />
+                :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined"><span v-if="shellRunning" class="shell-ring" aria-hidden="true" /></span>
             <div ref="contextTrigger" class="context-bar ui-load-figure ui-focus-ring" :role="known ? 'progressbar' : 'img'"
                 :aria-label="known ? 'Context usage' : label" :aria-valuemin="known ? 0 : undefined" :aria-valuemax="known ? 100 : undefined"
                 :aria-valuenow="known ? Math.min(100, percent ?? 0) : undefined" :aria-valuetext="known ? label : undefined"
@@ -258,10 +273,18 @@ span.activity-led, .activity-dot {
 .subagent-row[data-finished] { opacity: var(--md-context-opacity); }
 .subagent-title { font-weight: var(--md-type-emphasis-weight); }
 .subagent-description { grid-column: 1 / -1; }
+.shell-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--md-space-4) var(--md-space-16); white-space: normal; overflow-wrap: anywhere; }
+.shell-row[data-finished] { opacity: var(--md-context-opacity); }
+.shell-title { font-weight: var(--md-type-emphasis-weight); }
+.shell-command { grid-column: 1 / -1; font-family: var(--md-font-mono); }
 button.activity-led { display: inline-grid; grid-template-rows: var(--md-activity-led-size); padding: 0; border: 0; background: transparent; cursor: pointer; }
 button.activity-led::before { content: ''; position: absolute; bottom: 0; left: 0; width: var(--md-target-min); height: var(--md-target-min); }
-.activity-dot, .subagent-ring { grid-area: 1 / 1; }
+.activity-dot, .subagent-ring, .shell-ring { grid-area: 1 / 1; }
 .subagent-ring { border-radius: inherit; outline: 1px solid var(--md-tertiary); outline-offset: 2px; }
+/* Shells: a static dashed ring, outside the subagent ring when both show. */
+.shell-ring { border-radius: inherit; outline: 1px dashed var(--md-on-surface-variant); outline-offset: 2px; }
+.subagent-ring + .shell-ring { outline-offset: var(--md-space-4); }
+span.activity-led .shell-ring { position: absolute; inset: 0; }
 .activity-led[data-activity="busy"] { color: var(--md-agent-busy); --activity-fill: currentColor; }
 .activity-led[data-activity="waiting"] { color: var(--md-agent-waiting); --activity-fill: currentColor; }
 span.activity-led[data-activity="waiting"], button.activity-led[data-activity="waiting"]:not(:focus-visible) .activity-dot { outline: 1px solid currentColor; outline-offset: 1px; }
@@ -296,19 +319,22 @@ span.activity-led[data-pulse], .activity-led[data-pulse] .activity-dot { animati
 .cache-icon[data-cache="cooling"] { color: var(--md-cache-cooling); }
 .cache-icon[data-cache="cold"] { color: var(--md-cache-cold); }
 @scope ([data-theme="eink"]) to ([data-theme]) {
-    .subagent-row[data-finished] { opacity: 1; text-decoration: underline dashed; }
+    :is(.subagent-row, .shell-row)[data-finished] { opacity: 1; text-decoration: underline dashed; }
+    .shell-ring { outline-color: var(--md-indicator-surface); }
     :is(.quota-value, .cache-icon)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
     .quota-separator { opacity: 1; }
     .activity-led[data-activity] { color: var(--md-indicator-surface); animation: none; }
     .activity-led[data-pulse] .activity-dot { animation: none; }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
-    .subagent-row[data-finished] { opacity: 1; text-decoration: underline dashed; }
+    :is(.subagent-row, .shell-row)[data-finished] { opacity: 1; text-decoration: underline dashed; }
+    .shell-ring { outline-color: var(--md-indicator-surface); }
     :is(.quota-value, .cache-icon)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
     .quota-separator { opacity: 1; }
     .activity-led[data-activity] { color: var(--md-indicator-surface); animation: none; }
     .activity-led[data-pulse] .activity-dot { animation: none; }
 }
 @media (forced-colors: active) { .quota-value[data-level], .cache-icon[data-cache], .activity-led[data-activity] { color: CanvasText; }
-    .activity-led { forced-color-adjust: none; } }
+    .activity-led { forced-color-adjust: none; }
+    .shell-ring { outline-color: CanvasText; } }
 </style>

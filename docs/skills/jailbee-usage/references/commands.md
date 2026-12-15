@@ -710,6 +710,12 @@ activity: an explicit resume counts as activity, and the session transcript supp
 the fallback when the child's last 4 MiB contain no timestamp.
 Interrupted rows without a known completion time are dropped rather than shown as
 finished.
+A dashed ring outside it marks running Claude shells (background or
+timeout-backgrounded Bash, Monitors, foreground Bash awaiting its result) and the
+`shell` agent state; the tooltip counts subagents and shells separately. The same
+menu gains a Shells section (description or command, kind, age; finished-this-turn
+rows show outcome and exit code); shell rows are not links, and an exited session
+lists only finished shells.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has
 a bounded wait and resets on reconnect/reload, without cancelling in-flight sends.
 

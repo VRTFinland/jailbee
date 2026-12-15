@@ -314,6 +314,12 @@ function number(event: Event): number {
                     @update:model-value="updateSettings({liveSessionsOnly: $event})" />
             </label>
             <label class="switch-row">
+                <span>Container card in conversations</span>
+                <Switch label="Container card in conversations" :model-value="settings.sessionContainerCard"
+                    @update:model-value="updateSettings({sessionContainerCard: $event})" />
+            </label>
+            <p class="muted">Shows the session's container card beside the conversation when the page has room for it.</p>
+            <label class="switch-row">
                 <span>Follow new messages (normal display)</span>
                 <Switch label="Follow new messages (normal display)" :model-value="settings.followNewMessages"
                     @update:model-value="updateSettings({followNewMessages: $event})" />

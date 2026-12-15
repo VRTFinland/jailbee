@@ -223,6 +223,17 @@ describe("settings", () => {
         expect(settings.liveSessionsOnly).toBe(true)
     })
 
+    it("keeps the conversation container card off by default and remembers opting in", () => {
+        expect(settings.sessionContainerCard).toBe(false)
+        updateSettings({sessionContainerCard: true})
+        reloadSettings()
+        expect(settings.sessionContainerCard).toBe(true)
+        expect(readItem("jailbee.sessionContainerCard")).toBe("1")
+        localStorage.setItem("jailbee.sessionContainerCard", "garbage")
+        reloadSettings()
+        expect(settings.sessionContainerCard).toBe(false)
+    })
+
     it("keeps e-ink follow off by default and remembers opting in", () => {
         expect(settings.einkFollow).toBe(false)
         updateSettings({einkFollow: true})

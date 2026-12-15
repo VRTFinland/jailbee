@@ -1203,7 +1203,7 @@ def _receive_until(ws: WebSocketTestSession, predicate: Any) -> dict[str, Any]:
             return message
 
 
-def test_exit_requires_consecutive_snapshots(started, subagent_turn, watches) -> None:
+def test_exit_requires_consecutive_snapshots(started, subagent_turn, watches, home) -> None:
     from tests.web_fakes import container, repo_group, snapshot_of
 
     client, token = started
@@ -1239,6 +1239,11 @@ def test_exit_requires_consecutive_snapshots(started, subagent_turn, watches) ->
 
         _receive_until(ws, final)
         assert seen == [["finished"]]
+        # A later change to the subagents is delivered without the live rows.
+        append(subagent_turn, (home / "follow-subagents" / "background-finished.jsonl").read_text())
+        watches.open[0].fire()
+        changed = _receive_until(ws, lambda m: m.get("subagents") is not None)
+        assert [row["status"] for row in changed["subagents"]] == ["finished", "finished"]
 
 
 def test_coalesced_gather_error_interrupts_absence(started, subagent_turn, mocker) -> None:
@@ -1894,3 +1899,261 @@ def test_a_stale_cached_availability_resubscribes_as_checking(started, monkeypat
             release.set()
     finally:
         release.set()
+
+
+SHELL_SESSION = "55555555-5555-4555-8555-555555555555"
+
+
+@pytest.fixture
+def shell_turn(home: Path) -> Path:
+    path = home / "projects" / "-work-repo" / f"{SHELL_SESSION}.jsonl"
+    path.write_text((home / "follow-shells" / "current-turn.jsonl").read_text())
+    return path
+
+
+def test_follow_sends_shells_and_resends_them_only_on_change(
+    started: tuple[TestClient, str], shell_turn: Path, watches: FakeWatchFactory, home: Path
+) -> None:
+    client, token = started
+    with connect(client, token) as ws:
+        subscribe(ws, shell_turn.stat().st_size, session_id=SHELL_SESSION)
+        initial = ws.receive_json()
+        assert initial["type"] == "append"
+        # Shells need no subagent directory.
+        assert initial["subagents"] == []
+        shells = initial["shells"]
+        assert shells[0] == {
+            "task_id": "bzzwbt02g",
+            "kind": "background",
+            "description": "Run the full Python suite",
+            "command": "cd /work/repo; uv run pytest -q 2>&1 | tail -20",
+            "started_at": "2026-11-01T10:00:01Z",
+            "status": "running",
+        }
+        assert shells[4] == {
+            "task_id": "b7fail001",
+            "kind": "background",
+            "description": "Run the Chrome acceptance suite",
+            "command": "make web-e2e",
+            "started_at": "2026-11-01T10:00:11Z",
+            "status": "finished",
+            "ended_at": "2026-11-01T10:00:20.050000Z",
+            "outcome": "failed",
+            "exit_code": 2,
+        }
+        assert [(row["task_id"], row["status"]) for row in shells] == [
+            ("bzzwbt02g", "running"),
+            ("bkmo0qz1r", "running"),
+            ("brkn39jd0", "running"),
+            ("toolu_tests", "running"),
+            ("b7fail001", "finished"),
+            ("bjmjyq882", "finished"),
+            ("toolu_status", "finished"),
+        ]
+
+        append(shell_turn, '{"type":"last-prompt","lastPrompt":"Run the checks"}\n')
+        watches.open[0].fire()
+        unchanged = ws.receive_json()
+        assert unchanged["offset"] == shell_turn.stat().st_size
+        assert "shells" not in unchanged
+
+        append(shell_turn, (home / "follow-shells" / "finished.jsonl").read_text())
+        watches.open[0].fire()
+        finished = ws.receive_json()
+        statuses = {row["task_id"]: row.get("outcome") for row in finished["shells"]}
+        assert statuses["bzzwbt02g"] == "completed"
+        assert statuses["bkmo0qz1r"] == "ended"
+        assert statuses["toolu_tests"] == "failed"
+
+
+def test_follow_sends_shells_that_change_without_new_bytes(
+    shell_turn: Path, watches: FakeWatchFactory, mocker: Any
+) -> None:
+    import asyncio
+    from datetime import UTC, datetime
+
+    from jailbee.transcripts import claude
+    from jailbee.transcripts.claude import ClaudeSource
+    from jailbee.web.protocol import FollowKey
+    from jailbee.web.transcript_follow import TranscriptFollows
+
+    def freeze(second: int) -> None:
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz: Any = None) -> datetime:
+                return datetime(2026, 11, 1, 10, 25, second, tzinfo=UTC)
+
+        mocker.patch.object(claude, "datetime", Clock)
+
+    size = shell_turn.stat().st_size
+    delivered: list[tuple[Any, int, Any]] = []
+
+    async def wait_for(count: int) -> None:
+        try:
+            async with asyncio.timeout(scaled(2)):
+                while len(delivered) < count:
+                    await asyncio.sleep(0.01)
+        except TimeoutError:
+            pass
+
+    async def run() -> None:
+        follows = TranscriptFollows(watches, lambda entries, meta: [])
+
+        async def deliver(entries: object, offset: int, subagents: object, shells: object) -> None:
+            delivered.append((entries, offset, shells))
+
+        key = FollowKey(prefix="alpha", agent="claude", session_id=SHELL_SESSION)
+        follower = follows.follow(key, ClaudeSource(), shell_turn, size, deliver)
+        try:
+            await wait_for(1)
+            # The monitor (timeoutMs 1500000) is due at 10:25:03. No entry
+            # arrives and the offset stays: only the shell rows change.
+            freeze(4)
+            watches.open[0].fire()
+            await wait_for(2)
+        finally:
+            follows.unfollow(follower)
+
+    freeze(2)
+    asyncio.run(run())
+    assert len(delivered) == 2, "a change in shells alone was not sent"
+    [(_, _, first), (entries, offset, shells)] = delivered
+    assert {row.task_id: row.ended_at for row in first}["bkmo0qz1r"] is None
+    assert (entries, offset) == ([], size)
+    monitor = {row.task_id: row for row in shells}["bkmo0qz1r"]
+    assert monitor.outcome == "ended"
+
+
+def test_follow_truncates_long_shell_commands(
+    started: tuple[TestClient, str], shell_turn: Path
+) -> None:
+    long = "echo " + "x" * 2000
+    append(
+        shell_turn,
+        json.dumps(
+            {
+                "type": "assistant",
+                "timestamp": "2026-11-01T10:00:57Z",
+                "message": {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": "toolu_long",
+                            "name": "Bash",
+                            "input": {"command": long, "run_in_background": True},
+                        }
+                    ],
+                },
+            }
+        )
+        + "\n",
+    )
+    client, token = started
+    with connect(client, token) as ws:
+        subscribe(ws, shell_turn.stat().st_size, session_id=SHELL_SESSION)
+        rows = {row["task_id"]: row for row in ws.receive_json()["shells"]}
+        command = rows["toolu_long"]["command"]
+        assert 0 < len(command) <= 300
+        assert command.startswith("echo xxx")
+        assert command.endswith("…")
+
+
+def test_follow_of_an_exited_session_keeps_only_finished_shells(
+    started: tuple[TestClient, str], shell_turn: Path, watches: FakeWatchFactory
+) -> None:
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    client, token = started
+    factory = client.app.state.web.deps.snapshot_source
+    group = repo_group("alpha", container("alpha-one"))
+    group.agent_state_complete = True
+    group.agent_homes = (("alpha-one", "claude", Path("/sessions")),)
+    with connect(client, token) as ws:
+        factory.only.push(snapshot_of(group))
+        _receive_until(ws, lambda m: m["type"] == "front_page")
+        subscribe(ws, shell_turn.stat().st_size, session_id=SHELL_SESSION)
+        first = _receive_until(ws, lambda m: m["type"] == "append")
+        assert "running" in {row["status"] for row in first["shells"]}
+        factory.only.push(snapshot_of(group, seq=2, seconds=5))
+        message = _receive_until(ws, lambda m: m.get("shells") is not None)
+        assert [row["task_id"] for row in message["shells"]] == [
+            "b7fail001",
+            "bjmjyq882",
+            "toolu_status",
+        ]
+        append(shell_turn, '{"type":"last-prompt","lastPrompt":"x"}\n')
+        watches.open[0].fire()
+        later = _receive_until(ws, lambda m: m["type"] == "append")
+        assert "shells" not in later
+        # A new running shell changes the rows: the exited session still shows none live.
+        late = {
+            "type": "assistant",
+            "timestamp": "2026-11-01T10:00:58.000Z",
+            "sessionId": SHELL_SESSION,
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_late",
+                        "name": "Bash",
+                        "input": {"command": "sleep 5", "run_in_background": True},
+                    }
+                ],
+            },
+        }
+        append(shell_turn, json.dumps(late) + "\n")
+        watches.open[0].fire()
+        changed = _receive_until(ws, lambda m: m.get("shells") is not None)
+        assert [row["task_id"] for row in changed["shells"]] == [
+            "b7fail001",
+            "bjmjyq882",
+            "toolu_status",
+        ]
+
+
+def test_a_source_without_shell_activity_sends_no_shells(
+    tmp_path: Path, watches: FakeWatchFactory
+) -> None:
+    import asyncio
+
+    from jailbee.transcripts.base import ReadResult
+    from jailbee.web.protocol import FollowKey
+    from jailbee.web.transcript_follow import TranscriptFollows
+
+    class Plain:
+        def read_from(self, path: Path, offset: int) -> ReadResult:
+            return ReadResult(entries=(), offset=offset)
+
+    delivered: list[object] = []
+
+    async def run() -> None:
+        follows = TranscriptFollows(watches, lambda entries, meta: [])
+
+        async def deliver(entries: object, offset: int, subagents: object, shells: object) -> None:
+            delivered.append((subagents, shells))
+
+        key = FollowKey(prefix="alpha", agent="codex", session_id=SESSION)
+        plain: Any = Plain()
+        follower = follows.follow(key, plain, tmp_path / "t.jsonl", 0, deliver)
+        try:
+            async with asyncio.timeout(scaled(2)):
+                while not delivered:
+                    await asyncio.sleep(0.01)
+        finally:
+            follows.unfollow(follower)
+
+    asyncio.run(run())
+    assert delivered == [(None, None)]
+
+
+def test_a_subagent_transcript_follow_sends_no_shells(
+    started: tuple[TestClient, str], home: Path
+) -> None:
+    client, token = started
+    url = f"/api/repos/alpha/sessions/claude/{FIXTURE_SESSION}/subagents/{SUBAGENT}"
+    offset = rest_offset(client, url)
+    with connect(client, token) as ws:
+        subscribe(ws, offset, session_id=FIXTURE_SESSION, subagent_id=SUBAGENT)
+        assert "shells" not in ws.receive_json()

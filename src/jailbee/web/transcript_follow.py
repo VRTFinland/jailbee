@@ -20,12 +20,19 @@ import contextlib
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
-from jailbee.transcripts.base import SubagentActivitySource
+from jailbee.transcripts.base import ShellActivitySource, SubagentActivitySource
 
 if TYPE_CHECKING:
-    from jailbee.transcripts.base import Entry, SubagentActivity, TranscriptSource
+    from datetime import datetime
+
+    from jailbee.transcripts.base import (
+        Entry,
+        ShellActivity,
+        SubagentActivity,
+        TranscriptSource,
+    )
     from jailbee.web.file_watch import FileWatch, WatchFactory
     from jailbee.web.protocol import FollowKey, MetaMode, RenderedEntry
 
@@ -33,9 +40,35 @@ log = logging.getLogger(__name__)
 
 Render = Callable[[Sequence["Entry"], "MetaMode"], list["RenderedEntry"]]
 Deliver = Callable[
-    [list["RenderedEntry"], int, "tuple[SubagentActivity, ...] | None"], Awaitable[None]
+    [
+        list["RenderedEntry"],
+        int,
+        "tuple[SubagentActivity, ...] | None",
+        "tuple[ShellActivity, ...] | None",
+    ],
+    Awaitable[None],
 ]
-"""Sends one append: rendered entries, their offset, and any changed subagent list."""
+"""Sends one append: rendered entries, their offset, and any changed subagent
+or shell list."""
+
+_Read = tuple[
+    "list[RenderedEntry]",
+    int,
+    "tuple[SubagentActivity, ...] | None",
+    "tuple[ShellActivity, ...] | None",
+]
+
+
+class _Ends(Protocol):
+    @property
+    def ended_at(self) -> datetime | None: ...
+
+
+def visible_activity[R: _Ends](rows: tuple[R, ...] | None, *, exited: bool) -> tuple[R, ...] | None:
+    """An exited session never claims live work: only finished rows."""
+    if rows is None or not exited:
+        return rows
+    return tuple(row for row in rows if row.ended_at is not None)
 
 
 class Follower:
@@ -61,6 +94,9 @@ class Follower:
             if key.subagent_id is None and isinstance(source, SubagentActivitySource)
             else None
         )
+        self._shell_source = (
+            source if key.subagent_id is None and isinstance(source, ShellActivitySource) else None
+        )
         self._deliver = deliver
         self._render = render
         self._task: asyncio.Task[None] | None = None
@@ -68,11 +104,13 @@ class Follower:
         self._read_entries = False
         self._initial = True
         self._subagents: tuple[SubagentActivity, ...] | None = None
+        self._shells: tuple[ShellActivity, ...] | None = None
 
     def visible_subagents(self, *, exited: bool) -> tuple[SubagentActivity, ...] | None:
-        if self._subagents is None or not exited:
-            return self._subagents
-        return tuple(row for row in self._subagents if row.ended_at is not None)
+        return visible_activity(self._subagents, exited=exited)
+
+    def visible_shells(self, *, exited: bool) -> tuple[ShellActivity, ...] | None:
+        return visible_activity(self._shells, exited=exited)
 
     def refresh_subagents(self) -> None:
         # The child can appear before the main transcript changes again.
@@ -101,24 +139,31 @@ class Follower:
             while True:
                 self._again = False
                 read_entries, self._read_entries = self._read_entries, False
-                entries, offset, subagents = await asyncio.to_thread(self._read, read_entries)
+                entries, offset, subagents, shells = await asyncio.to_thread(
+                    self._read, read_entries
+                )
                 changed = subagents != self._subagents
+                shells_changed = shells != self._shells
                 advanced, self.offset = offset != self.offset, offset
                 # A batch the Agent context setting renders to nothing still
                 # moves the browser's offset (an empty append), or a reconnect
                 # would read it again.
-                if entries or advanced or changed or self._initial:
-                    await self._deliver(entries, offset, subagents if changed else None)
+                if entries or advanced or changed or shells_changed or self._initial:
+                    await self._deliver(
+                        entries,
+                        offset,
+                        subagents if changed else None,
+                        shells if shells_changed else None,
+                    )
                     self._subagents = subagents
+                    self._shells = shells
                     self._initial = False
                 if not self._again:
                     return
         except Exception:
             log.exception("following %s failed", self.path)
 
-    def _read(
-        self, read_entries: bool
-    ) -> tuple[list[RenderedEntry], int, tuple[SubagentActivity, ...] | None]:
+    def _read(self, read_entries: bool) -> _Read:
         source = self._subagent_source
         if not read_entries:
             assert source is not None
@@ -134,14 +179,17 @@ class Follower:
                         after.st_size,
                         after.st_mtime_ns,
                     ):
-                        return [], self.offset, refreshed
+                        return [], self.offset, refreshed, self._shells
             except OSError:
                 pass
-            return [], self.offset, self._subagents
+            return [], self.offset, self._subagents, self._shells
         read = self._source.read_from(self.path, self.offset)
         subagents = source.subagent_activity(self.path) if source is not None else None
+        shells = (
+            self._shell_source.shell_activity(self.path) if self._shell_source is not None else None
+        )
         entries = self._render(read.entries, self.meta) if read.entries else []
-        return entries, read.offset, subagents
+        return entries, read.offset, subagents, shells
 
 
 class _Watched:

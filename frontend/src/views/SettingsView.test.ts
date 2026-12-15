@@ -86,6 +86,16 @@ describe("SettingsView", () => {
         wrapper.unmount()
     })
 
+    it("turns the conversation container card on from the Sessions group", async () => {
+        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
+        const toggle = wrapper.get('[role="switch"][aria-label="Container card in conversations"]')
+        expect(toggle.attributes("aria-checked")).toBe("false")
+        await toggle.trigger("click")
+        reloadSettings()
+        expect(settings.sessionContainerCard).toBe(true)
+        wrapper.unmount()
+    })
+
     it("defaults Agent context to hidden and stores the choice", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
         expect((wrapper.get('select[aria-label="Agent context"]').element as HTMLSelectElement).value).toBe("hidden")

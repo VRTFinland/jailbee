@@ -25,7 +25,7 @@ from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 from jailbee.accounts.adapters.claude_activity import (
     PROJECTS_DIRNAME,
@@ -45,6 +45,9 @@ from jailbee.transcripts.base import (
     ReadResult,
     SessionFiles,
     SessionInfo,
+    ShellActivity,
+    ShellKind,
+    ShellOutcome,
     SubagentActivity,
     SubagentRef,
     Thinking,
@@ -62,7 +65,7 @@ from jailbee.transcripts.markup import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterator
+    from collections.abc import Callable, Collection, Iterator
     from pathlib import Path
 
     from jailbee.transcripts.base import SessionInfoCache
@@ -969,15 +972,69 @@ class _AgentCall:
 _ASYNC_AGENT = re.compile(
     r"^\s*Async agent launched\b[^\n]*\n\s*agentId: ([0-9A-Za-z]{1,64})(?=\s|$)"
 )
-_TASK_COMPLETION = re.compile(
-    r"\s*<task-notification>\s*<task-id>([0-9A-Za-z]{1,64})</task-id>\s*"
-    r"(?:<tool-use-id>[^<]+</tool-use-id>\s*)?"
-    r"(?:<output-file>[^<]+</output-file>\s*)?"
-    r"<status>(?:completed|failed|stopped|killed)</status>"
+_TASK_ID = re.compile(r"[0-9A-Za-z]{1,64}")
+_NOTIFICATION_START = re.compile(r"\s*<task-notification>")
+_NOTIFICATION_TAG = re.compile(
+    r"\s*<(task-id|tool-use-id|output-file|status|summary|event)>([^<]*)</\1>"
 )
+_TASK_STATUSES = frozenset({"completed", "failed", "stopped", "killed"})
+_ORPHAN_MARKER = "__orphan_summary"
+"""Resume names the orphaned tasks plus internal scan markers (any id with this prefix)."""
+_UNKNOWN_TAG = re.compile(r"\s*<([a-z][a-z-]*)>[^<]*</\1>")
+_TaskStatus = Literal["completed", "failed", "stopped", "killed"]
+_MONITOR_EXPIRED = "[Monitor expired"
 
 
-def _task_completion(record: dict[str, object]) -> str | None:
+@dataclass(frozen=True)
+class _TaskNotice:
+    """A `<task-notification>`: the tasks it names, its status and text.
+    A Monitor event carries no status."""
+
+    task_ids: tuple[str, ...]
+    tool_use_id: str | None
+    status: _TaskStatus | None
+    summary: str
+    event: str
+
+    @property
+    def monitor_expired(self) -> bool:
+        return self.status is None and self.event.startswith(_MONITOR_EXPIRED)
+
+
+def _task_notice(text: str) -> _TaskNotice | None:
+    start = _NOTIFICATION_START.match(text)
+    if start is None:
+        return None
+    tags: dict[str, list[str]] = {}
+    position = start.end()
+    while True:
+        if tag := _NOTIFICATION_TAG.match(text, position):
+            tags.setdefault(tag[1], []).append(tag[2])
+            position = tag.end()
+        elif unknown := _UNKNOWN_TAG.match(text, position):
+            position = unknown.end()  # a tag added by a newer Claude Code
+        else:
+            break
+    ids = [task for task in tags.get("task-id", ()) if not task.startswith(_ORPHAN_MARKER)]
+    statuses = tags.get("status", [])
+    if not ids or not all(_TASK_ID.fullmatch(task) for task in ids) or len(statuses) > 1:
+        return None
+    status: _TaskStatus | None = None
+    if statuses:
+        if statuses[0] not in _TASK_STATUSES:
+            return None
+        status = cast(_TaskStatus, statuses[0])
+    call = tags.get("tool-use-id")
+    return _TaskNotice(
+        task_ids=tuple(ids),
+        tool_use_id=call[0].strip() if call else None,
+        status=status,
+        summary=(tags.get("summary") or [""])[0],
+        event=(tags.get("event") or [""])[0],
+    )
+
+
+def _task_notification(record: dict[str, object]) -> _TaskNotice | None:
     # The payload is also valid prompt text. A bare user record or an untyped
     # enqueue (also used for human prompts) cannot establish who produced it.
     kind = record.get("type")
@@ -1007,8 +1064,7 @@ def _task_completion(record: dict[str, object]) -> str | None:
         prompt = record.get("content")
     else:
         return None
-    match = _TASK_COMPLETION.match(_result_text(prompt))
-    return match[1] if match else None
+    return _task_notice(_result_text(prompt))
 
 
 # The activity layer exposes aggregate pending counts, not agent identities, so
@@ -1037,13 +1093,15 @@ class _SubagentTurn:
                 if not counts.get("pendingBackgroundAgentCount"):
                     self.last_zero_pending = _timestamp(record) or self.last_zero_pending
         if kind in ("user", "attachment", "queue-operation") and (
-            agent_id := _task_completion(record)
+            notice := _task_notification(record)
         ):
-            if (when := _timestamp(record)) is not None:
-                resumed = self.resumptions.get(agent_id)
-                previous = self.completions.get(agent_id)
-                if previous is None or (resumed is not None and previous < resumed <= when):
-                    self.completions[agent_id] = when
+            # A status-less Monitor event never completes an agent.
+            if notice.status is not None and (when := _timestamp(record)) is not None:
+                for agent_id in notice.task_ids:
+                    resumed = self.resumptions.get(agent_id)
+                    previous = self.completions.get(agent_id)
+                    if previous is None or (resumed is not None and previous < resumed <= when):
+                        self.completions[agent_id] = when
             return
         if kind not in ("assistant", "user", "attachment"):
             return
@@ -1258,6 +1316,252 @@ def _subagent_rows(
     return tuple(sorted(rows, key=lambda row: row.ended_at is not None))
 
 
+_SHELL_TOOLS = ("Bash", "Monitor")
+_STOP_TOOLS = ("TaskStop", "KillShell")  # KillShell is the legacy name
+_SUMMARY_EXIT = re.compile(r"\bexit code (\d{1,3})\b|\(exit (\d{1,3})\)")
+_RESULT_EXIT = re.compile(r"\A\s*Exit code (\d{1,3})\b")
+
+
+@dataclass
+class _Shell:
+    tool_use_id: str
+    kind: ShellKind
+    description: str
+    command: str
+    started_at: datetime
+    task_id: str | None = None
+    answered: bool = False
+    """Its tool result arrived (started in the background, or finished)."""
+    ended_at: datetime | None = None
+    outcome: ShellOutcome | None = None
+    exit_code: int | None = None
+    deadline: datetime | None = None
+    """When a non-persistent monitor times out; set only from its start result."""
+
+    def end(self, when: datetime, outcome: ShellOutcome, exit_code: int | None = None) -> None:
+        if self.ended_at is None:  # the first end wins over a repeated notification
+            self.ended_at, self.outcome, self.exit_code = when, outcome, exit_code
+
+
+def _exit_code(pattern: re.Pattern[str], text: str) -> int | None:
+    match = pattern.search(text)
+    if match is None:
+        return None
+    return int(next(group for group in match.groups() if group is not None))
+
+
+@dataclass
+class _ShellTurn:
+    """Shell starts, results, stops and completions of one main transcript."""
+
+    last_activity: datetime | None = None
+    shells: dict[str, _Shell] = field(default_factory=dict)
+    by_task: dict[str, str] = field(default_factory=dict)
+    stops: dict[str, str] = field(default_factory=dict)
+    latest_user: datetime | None = None
+    last_turn_end: datetime | None = None
+
+    def ingest(self, record: dict[str, object], offset: int) -> None:
+        when = _timestamp(record)
+        if when is not None:
+            self.last_activity = when
+        if record.get("isSidechain") is True:
+            return
+        kind = record.get("type")
+        if kind == "system" and record.get("subtype") == "turn_duration":
+            self.last_turn_end = when or self.last_turn_end
+            return
+        if kind in ("user", "attachment", "queue-operation") and (
+            notice := _task_notification(record)
+        ):
+            if when is not None:
+                for task in notice.task_ids:
+                    self._complete(notice, task, when)
+            return
+        if kind == "assistant":
+            self._calls(record, when)
+        elif kind == "user":
+            self._results(record, offset)
+
+    def _complete(self, notice: _TaskNotice, task: str, when: datetime) -> None:
+        shell = self.shells.get(self.by_task.get(task, ""))
+        call = notice.tool_use_id
+        if shell is None and call is not None and len(notice.task_ids) == 1:
+            # Only a shell call whose task id is not known otherwise; an Agent
+            # call is never in `shells`.
+            candidate = self.shells.get(call)
+            if candidate is not None and candidate.task_id in (None, task):
+                shell = candidate
+        if shell is None:
+            return
+        status = notice.status
+        if status is None and not (shell.kind == "monitor" and notice.monitor_expired):
+            return  # an ordinary Monitor event, or expiry text naming no monitor
+        outcome: ShellOutcome = (
+            "failed"
+            if status == "failed"
+            else "killed"
+            if status in ("killed", "stopped")
+            else "ended"
+            if shell.kind == "monitor"
+            else "completed"
+        )
+        shell.end(when, outcome, _exit_code(_SUMMARY_EXIT, notice.summary))
+
+    def _calls(self, record: dict[str, object], when: datetime | None) -> None:
+        message = record.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, list) or when is None:
+            return
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "tool_use":
+                continue
+            name, call_id, tool_input = block.get("name"), block.get("id"), block.get("input")
+            if not isinstance(call_id, str) or not isinstance(tool_input, dict):
+                continue
+            if name in _SHELL_TOOLS:
+                self.shells.setdefault(
+                    call_id,
+                    _Shell(
+                        tool_use_id=call_id,
+                        kind="monitor"
+                        if name == "Monitor"
+                        else "background"
+                        if tool_input.get("run_in_background") is True
+                        else "foreground",
+                        description=_string(tool_input.get("description")),
+                        command=_string(tool_input.get("command")),
+                        started_at=when,
+                    ),
+                )
+            elif name in _STOP_TOOLS:
+                target = tool_input.get("task_id") or tool_input.get("shell_id")
+                if isinstance(target, str):
+                    self.stops[call_id] = target
+
+    def _results(self, record: dict[str, object], offset: int) -> None:
+        for entry in _entries(record, f"@{offset}", offset):
+            if isinstance(entry, ToolResult):
+                if shell := self.shells.get(entry.call_id):
+                    self._answer(shell, entry, record.get("toolUseResult"))
+                elif (target := self.stops.get(entry.call_id)) is not None:
+                    stopped = self.shells.get(self.by_task.get(target, ""))
+                    if stopped is not None and not entry.is_error and entry.timestamp is not None:
+                        stopped.end(entry.timestamp, "killed")
+            elif isinstance(entry, UserMessage) and (
+                not entry.meta
+                and entry.timestamp is not None
+                and _origin_kind(record) in (None, "human")
+                and (entry.image is not None or not is_meta_wrapper(entry.text))
+            ):
+                self.latest_user = entry.timestamp
+
+    def _answer(self, shell: _Shell, result: ToolResult, outcome: object) -> None:
+        if shell.answered:
+            return
+        shell.answered = True
+        when = result.timestamp or shell.started_at
+        if result.is_error:
+            shell.end(when, "failed", _exit_code(_RESULT_EXIT, result.text))
+            return
+        details = outcome if isinstance(outcome, dict) else {}
+        task = details.get("taskId" if shell.kind == "monitor" else "backgroundTaskId")
+        if isinstance(task, str) and _TASK_ID.fullmatch(task):
+            shell.task_id = task
+            self.by_task[task] = shell.tool_use_id
+            if shell.kind == "foreground":
+                shell.kind = "background"  # moved to the background on its timeout
+            timeout = details.get("timeoutMs")
+            if (
+                shell.kind == "monitor"
+                and details.get("persistent") is False
+                and isinstance(timeout, int)
+                and not isinstance(timeout, bool)
+                and timeout > 0
+            ):
+                shell.deadline = shell.started_at + timedelta(milliseconds=timeout)
+            return
+        shell.end(when, "killed" if details.get("interrupted") is True else "completed")
+
+
+def _shell_rows(turn: _ShellTurn) -> tuple[ShellActivity, ...]:
+    now = datetime.now(UTC)
+    stale = turn.last_activity is not None and now - turn.last_activity > BACKGROUND_STALE_AFTER
+    rows = []
+    for shell in turn.shells.values():
+        ended_at, outcome = shell.ended_at, shell.outcome
+        if shell.deadline is not None and now >= shell.deadline:
+            shell.end(shell.deadline, "ended")  # the first end wins over a later expiry notice
+            ended_at, outcome = shell.ended_at, shell.outcome
+        if ended_at is None:
+            if stale:
+                continue
+            if not shell.answered and any(
+                boundary is not None and shell.started_at < boundary
+                for boundary in (turn.latest_user, turn.last_turn_end)
+            ):
+                continue  # interrupted before its result: nothing runs any more
+        elif turn.latest_user is not None and ended_at <= turn.latest_user:
+            continue
+        rows.append(
+            ShellActivity(
+                task_id=shell.task_id or shell.tool_use_id,
+                tool_use_id=shell.tool_use_id,
+                kind=shell.kind,
+                description=shell.description,
+                command=shell.command,
+                started_at=shell.started_at,
+                ended_at=ended_at,
+                outcome=outcome,
+                exit_code=shell.exit_code,
+            )
+        )
+    return tuple(sorted(rows, key=lambda row: (row.ended_at is not None, row.started_at)))
+
+
+class _Scanned(Protocol):
+    def ingest(self, record: dict[str, object], offset: int) -> None: ...
+
+
+def _scan[S: _Scanned](
+    path: Path,
+    scans: OrderedDict[Path, tuple[os.stat_result, int, S]],
+    fresh: Callable[[], S],
+) -> S | None:
+    """Feed what `path` gained since the cached scan into its state; the
+    caller holds the lock guarding `scans`. None when the file is unreadable."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            return None
+        offset, state = 0, fresh()
+        if cached := scans.get(path):
+            previous, previous_end, held = cached
+            if (info.st_dev, info.st_ino) == (previous.st_dev, previous.st_ino) and (
+                info.st_size > previous.st_size
+                or (info.st_size == previous.st_size and info.st_mtime_ns == previous.st_mtime_ns)
+            ):
+                offset, state = previous_end, held
+        for end, line in _lines(fd, offset, info.st_size, complete_only=True):
+            if (record := _record(line)) is not None:
+                state.ingest(record, offset)
+            offset = end
+        scans[path] = (info, offset, state)
+        scans.move_to_end(path)
+        while len(scans) > 16:
+            scans.popitem(last=False)
+        return state
+    except OSError:
+        scans.pop(path, None)
+        return None
+    finally:
+        os.close(fd)
+
+
 class ClaudeSource:
     """`TranscriptSource` for Claude Code."""
 
@@ -1270,6 +1574,8 @@ class ClaudeSource:
             OrderedDict()
         )
         self._subagent_lock = threading.Lock()
+        self._shell_scans: OrderedDict[Path, tuple[os.stat_result, int, _ShellTurn]] = OrderedDict()
+        self._shell_lock = threading.Lock()
         self._metadata_cache: OrderedDict[
             Path, tuple[tuple[int, int, int, int], dict[str, object]]
         ] = OrderedDict()
@@ -1282,39 +1588,16 @@ class ClaudeSource:
         if directory is None or not directory.is_dir():
             return ()
         with self._subagent_lock:
-            try:
-                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
-            except OSError:
+            turn = _scan(path, self._subagent_scans, _SubagentTurn)
+            if turn is None:
                 return ()
-            try:
-                info = os.fstat(fd)
-                if not stat.S_ISREG(info.st_mode):
-                    return ()
-                offset, turn = 0, _SubagentTurn()
-                if cached := self._subagent_scans.get(path):
-                    previous, previous_end, state = cached
-                    if (info.st_dev, info.st_ino) == (previous.st_dev, previous.st_ino) and (
-                        info.st_size > previous.st_size
-                        or (
-                            info.st_size == previous.st_size
-                            and info.st_mtime_ns == previous.st_mtime_ns
-                        )
-                    ):
-                        offset, turn = previous_end, state
-                for end, line in _lines(fd, offset, info.st_size, complete_only=True):
-                    if (record := _record(line)) is not None:
-                        turn.ingest(record, offset)
-                    offset = end
-                self._subagent_scans[path] = (info, offset, turn)
-                self._subagent_scans.move_to_end(path)
-                while len(self._subagent_scans) > 16:
-                    self._subagent_scans.popitem(last=False)
-            except OSError:
-                self._subagent_scans.pop(path, None)
-                return ()
-            finally:
-                os.close(fd)
             return _subagent_rows(turn, directory, self._metadata_cache, self._time_cache)
+
+    def shell_activity(self, path: Path) -> tuple[ShellActivity, ...]:
+        # Unlike subagents, shells need no `<session>/subagents/` directory.
+        with self._shell_lock:
+            turn = _scan(path, self._shell_scans, _ShellTurn)
+            return () if turn is None else _shell_rows(turn)
 
     def locate(self, config_home: Path, session_id: str) -> SessionFiles | None:
         paths = locate(config_home, session_id)

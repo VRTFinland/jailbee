@@ -27,14 +27,22 @@ def test_subagent_ring_stays_static_while_working_core_obeys_motion(
         name=f"JailBee palette, {theme} theme, {profile} profile",
         exact=True,
     )
-    led = panel.locator('.activity-led[data-activity="busy"]:has(.subagent-ring)')
-    expect(led).to_be_visible()
-    expect(led.locator(".subagent-ring")).to_have_css("animation-name", "none")
-    core = led.locator(".activity-dot")
-    if profile == "normal" and motion == "no-preference":
-        expect(core).to_have_css("animation-name", re.compile(r"^activity-pulse"))
-    else:
-        expect(core).to_have_css("animation-name", "none")
+    subagents_only = panel.locator(
+        '.activity-led[data-activity="busy"]:has(.subagent-ring):not(:has(.shell-ring))'
+    )
+    with_shells = panel.locator(
+        '.activity-led[data-activity="busy"]:has(.subagent-ring):has(.shell-ring)'
+    )
+    for led in (subagents_only, with_shells):
+        expect(led).to_be_visible()
+        for ring in led.locator(".subagent-ring, .shell-ring").all():
+            expect(ring).to_have_css("animation-name", "none")
+            expect(ring).to_have_css("transition-duration", "0s")
+        core = led.locator(".activity-dot")
+        if profile == "normal" and motion == "no-preference":
+            expect(core).to_have_css("animation-name", re.compile(r"^activity-pulse"))
+        else:
+            expect(core).to_have_css("animation-name", "none")
 
 
 @pytest.mark.parametrize("width,height", [(390, 600), (390, 844), (1280, 844)])

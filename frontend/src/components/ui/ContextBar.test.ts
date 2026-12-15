@@ -2,8 +2,9 @@ import {mount} from '@vue/test-utils'
 import {describe, expect, it, vi} from 'vitest'
 import {nextTick} from 'vue'
 import {createMemoryHistory, createRouter} from 'vue-router'
-import type {QuotaRow} from '../../protocol'
+import type {FollowShell, QuotaRow} from '../../protocol'
 import ContextBar from './ContextBar.vue'
+import contextBarSource from './ContextBar.vue?raw'
 
 const inline = {stubs: {Teleport: true}}
 const context = {context_tokens: 124000, context_window: 200000, context_level: 'ok'} as const
@@ -158,6 +159,7 @@ describe('ContextBar subagent popover', () => {
             await wrapper.get('button[aria-label*="working"]').trigger('click')
             await nextTick()
             expect(document.querySelector('[role="menu"]')?.getAttribute('data-side')).toBe('top')
+            expect(document.querySelector('[role="menu"]')?.getAttribute('aria-label')).toBe('Subagents')
         } finally { wrapper.unmount() }
     })
     it('keeps finished-only entries accessible and closes after a link', async () => {
@@ -441,4 +443,111 @@ it('keeps the runner details open on the first touch tap after focus', async () 
         await tap()
         expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
     } finally { wrapper.unmount() }
+})
+
+describe('ContextBar shells', () => {
+    const shell = (fields: Partial<FollowShell> & Pick<FollowShell, 'task_id'>): FollowShell => ({kind: 'background', description: '', command: 'true', started_at: '2026-12-11T12:00:00Z', status: 'running', ...fields})
+    const subagent = {agent_id: 'a', agent_type: 'Explore', description: 'Find files', started_at: '2026-12-11T12:00:00Z', status: 'running' as const}
+
+    it('draws a dashed ring only while a shell runs, and outside the subagent ring', async () => {
+        const wrapper = mount(ContextBar, {global: inline, props: {context, agentState: 'busy', shells: [shell({task_id: 'b1'})]}})
+        try {
+            const led = () => wrapper.get('.activity-led')
+            expect(led().find('.shell-ring').exists()).toBe(true)
+            expect(led().find('.subagent-ring').exists()).toBe(false)
+            await wrapper.setProps({subagents: [subagent]})
+            expect(led().findAll('span[aria-hidden="true"]').map(span => span.classes()[0])).toEqual(['subagent-ring', 'shell-ring', 'activity-dot'])
+            await wrapper.setProps({subagents: [], shells: [shell({task_id: 'b1', status: 'finished', ended_at: '2026-12-11T12:00:20Z', outcome: 'completed', exit_code: 0})]})
+            expect(led().find('.shell-ring').exists()).toBe(false)
+        } finally { wrapper.unmount() }
+    })
+
+    it('gives the shell state its ring without parsed rows', async () => {
+        const wrapper = mount(ContextBar, {global: inline, props: {context, agentState: 'shell'}})
+        try {
+            const led = wrapper.get('.activity-led')
+            expect(led.find('.shell-ring').exists()).toBe(true)
+            expect(led.attributes('aria-label')).toBe('shell · shell running')
+            expect(led.attributes('title')).toBe('shell · shell running')
+            await wrapper.setProps({agentState: 'idle'})
+            expect(wrapper.get('.activity-led').find('.shell-ring').exists()).toBe(false)
+            expect(wrapper.get('.activity-led').attributes('aria-label')).toBe('idle')
+        } finally { wrapper.unmount() }
+    })
+
+    it('counts running subagents and shells in the tooltip and accessible name', () => {
+        const shells = [shell({task_id: 'b1'}), shell({task_id: 'm1', kind: 'monitor'}), shell({task_id: 'b2', status: 'finished', ended_at: '2026-12-11T12:00:20Z', outcome: 'failed', exit_code: 1})]
+        const wrapper = mount(ContextBar, {global: inline, props: {context, agentState: 'busy', agentAge: 180, subagents: [subagent, {...subagent, agent_id: 'b'}], shells}})
+        try {
+            const led = wrapper.get('.activity-led')
+            expect(led.attributes('aria-label')).toBe('working · 3m · 2 subagents running · 2 shells running')
+            expect(led.attributes('title')).toBe('working · 3m · 2 subagents running · 2 shells running')
+        } finally { wrapper.unmount() }
+    })
+
+    it('lists shells in their own menu section, running first, without links', async () => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date('2026-12-11T12:01:00Z'))
+        const shells = [
+            shell({task_id: 'b2', description: 'Run the Chrome suite', status: 'finished', ended_at: '2026-12-11T12:00:20Z', outcome: 'failed', exit_code: 2}),
+            shell({task_id: 'm1', kind: 'monitor', description: 'wait for suite output', command: 'until grep -q passed out; do sleep 20; done'}),
+            shell({task_id: 'toolu_x', kind: 'foreground', command: 'git status --short', started_at: '2026-12-11T12:00:30Z'}),
+            shell({task_id: 'm0', kind: 'monitor', description: 'old watch', status: 'finished', ended_at: '2026-12-11T12:00:10Z', outcome: 'ended'}),
+            shell({task_id: 'b3', description: 'Dev server', status: 'finished', ended_at: '2026-12-11T12:00:05Z', outcome: 'killed'}),
+            shell({task_id: 'b4', description: 'Lint', status: 'finished', ended_at: '2026-12-11T12:00:05Z', outcome: 'completed', exit_code: 0}),
+        ]
+        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, agentState: 'idle', shells}})
+        try {
+            await wrapper.get('button.activity-led').trigger('click')
+            await nextTick()
+            expect(document.querySelector('[role="menu"]')).not.toBeNull()
+            // One section only: no section headings.
+            expect([...document.querySelectorAll('.ui-menu-row-heading')].map(row => row.textContent)).toEqual(['idle · 2 shells running'])
+            const rows = [...document.querySelectorAll<HTMLElement>('.shell-row')]
+            expect(rows.map(row => row.querySelector('.shell-title')!.textContent)).toEqual(['wait for suite output', 'git status --short', 'Run the Chrome suite', 'old watch', 'Dev server', 'Lint'])
+            expect(rows.every(row => row.tagName !== 'A' && !row.querySelector('a'))).toBe(true)
+            // Informational rows: not announced as menu actions.
+            expect(rows.every(row => !row.closest('[role="menuitem"]'))).toBe(true)
+            expect(document.querySelector('[role="menu"]')!.getAttribute('aria-label')).toBe('Shells')
+            expect(rows[0]!.textContent).toContain('monitor')
+            expect(rows[0]!.textContent).toContain('1m')
+            expect(rows[0]!.querySelector('.shell-command')!.textContent).toContain('until grep -q passed out')
+            expect(rows[1]!.textContent).toContain('foreground')
+            expect(rows[1]!.textContent).toContain('30s')
+            expect(rows[1]!.querySelector('.shell-command')).toBeNull()
+            expect(rows[2]!.dataset.finished).toBe('true')
+            expect(rows[2]!.textContent).toContain('background')
+            expect(rows[2]!.textContent).toContain('failed (exit 2) 20s')
+            expect(rows[3]!.textContent).toContain('stream ended 10s')
+            expect(rows[4]!.textContent).toContain('killed 5s')
+            expect(rows[5]!.textContent).toContain('completed (exit 0) 5s')
+            await vi.advanceTimersByTimeAsync(2000)
+            expect(rows[0]!.textContent).toContain('1m 2s')
+        } finally { wrapper.unmount(); vi.useRealTimers() }
+    })
+
+    it('heads both sections when subagents and shells are listed', async () => {
+        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, agentState: 'busy', subagents: [subagent], shells: [shell({task_id: 'b1', description: 'Suite'})]}})
+        try {
+            await wrapper.get('button.activity-led').trigger('click')
+            await nextTick()
+            const headings = [...document.querySelectorAll('.ui-menu-row-heading')].map(row => row.textContent)
+            expect(headings).toEqual(['working · 1 subagent running · 1 shell running', 'Subagents', 'Shells'])
+            expect(document.querySelector('[role="menu"]')!.getAttribute('aria-label')).toBe('Agent activity')
+            expect(document.querySelector('.subagent-row')?.textContent).toContain('Find files')
+            expect(document.querySelector('.shell-row')?.textContent).toContain('Suite')
+        } finally { wrapper.unmount() }
+    })
+
+    it('styles the shell ring for e-ink, forced colours and reduced motion', () => {
+        const css = contextBarSource.slice(contextBarSource.indexOf('<style scoped>'))
+        expect(css).toMatch(/\.shell-ring\s*\{[^}]*outline:\s*1px dashed/)
+        expect(css).not.toMatch(/\.shell-ring[^{]*\{[^}]*animation/)
+        for (const scope of ['@scope ([data-theme="eink"])', '@scope ([data-profile="eink"])']) {
+            const block = css.slice(css.indexOf(scope), css.indexOf('}\n@', css.indexOf(scope)))
+            expect(block).toMatch(/\.shell-ring\s*\{[^}]*outline-color:\s*var\(--md-indicator-surface\)/)
+        }
+        const forced = css.slice(css.indexOf('@media (forced-colors: active)'))
+        expect(forced).toMatch(/\.shell-ring\s*\{[^}]*outline-color:\s*CanvasText/)
+    })
 })
