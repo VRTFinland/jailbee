@@ -5,7 +5,12 @@ export function createCardFocus(root: HTMLElement) {
         if (!cards.length) return false
         const focused = document.activeElement
         const enclosing = focused?.closest<HTMLElement>('[data-container]')
-        if (enclosing && focused !== enclosing) return false
+        const direction = ['j', 'ArrowDown', 'ArrowRight'].includes(key) ? 1 : ['k', 'ArrowUp', 'ArrowLeft'].includes(key) ? -1 : 0
+        // A descendant keeps Enter, Escape and horizontal arrows (an inner widget such
+        // as the agent timeline steps with them), and a closed menu trigger its arrows
+        // (they open the menu); vertical arrows and j/k move on from the enclosing card.
+        const vertical = ['j', 'k', 'ArrowDown', 'ArrowUp'].includes(key)
+        if (enclosing && focused !== enclosing && (!vertical || focused?.closest('[aria-haspopup]'))) return false
         const active = enclosing
         const index = active ? cards.indexOf(active) : -1
         if (key === 'Escape' && active) {
@@ -20,7 +25,6 @@ export function createCardFocus(root: HTMLElement) {
             requestAnimationFrame(() => { if (trigger?.isConnected) trigger.click() })
             return true
         }
-        const direction = ['j', 'ArrowDown', 'ArrowRight'].includes(key) ? 1 : ['k', 'ArrowUp', 'ArrowLeft'].includes(key) ? -1 : 0
         if (!direction) return false
         const next = index < 0 ? (direction > 0 ? 0 : cards.length - 1) : Math.max(0, Math.min(cards.length - 1, index + direction))
         cards.forEach((card, i) => { card.tabIndex = i === next ? 0 : -1; card.toggleAttribute('data-keyboard-focus', i === next) })

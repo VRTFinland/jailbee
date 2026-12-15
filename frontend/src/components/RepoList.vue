@@ -201,7 +201,13 @@ function escapeSelection(event: KeyboardEvent) {
     if (event.key === 'Escape' && selecting.value) { event.preventDefault(); closeSelection() }
 }
 function listKey(event: KeyboardEvent) {
-    if (props.layout !== 'list' || (event.target instanceof Element && event.target.closest('thead [aria-haspopup="menu"], tbody button, tbody a[href], [role="menu"], [role="dialog"]'))) return
+    // Cursor keys reach the list from anywhere in it, inner links and buttons included;
+    // those keep Enter and Space for their own activation. The shared guard yields to
+    // an open menu or dialog and to text entry; a closed column menu keeps its keys.
+    const target = event.target instanceof Element ? event.target : null
+    if (props.layout !== 'list' || target?.closest('thead [aria-haspopup="menu"]')) return
+    const inner = target?.closest('tbody a[href], tbody button, tbody [tabindex]:not(tr)')
+    if (inner && !['j', 'k', 'ArrowDown', 'ArrowUp', '/'].includes(event.key)) return
     handleDashboardKey(event, {menu: () => {}, help: () => {}, move: key => {
         if (key === '/') {
             document.querySelector<HTMLElement>('[aria-label^="Container filter:"]')?.focus()
@@ -214,7 +220,9 @@ function listKey(event: KeyboardEvent) {
             const next = index < 0 ? (direction > 0 ? 0 : names.length - 1) : Math.max(0, Math.min(names.length - 1, index + direction))
             emit('cursor', names[next])
             const rows = document.querySelectorAll<HTMLElement>('tr[data-container]')
-            Array.from(rows).find(row => row.dataset.container === names[next])?.scrollIntoView?.({block: 'nearest'})
+            const row = Array.from(rows).find(row => row.dataset.container === names[next])
+            row?.focus({preventScroll: true})
+            row?.scrollIntoView?.({block: 'nearest'})
             return true
         }
         if (index < 0) return false

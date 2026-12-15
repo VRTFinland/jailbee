@@ -110,7 +110,7 @@ function selectCursor(name: string) {
 function showDetails(name: string, section?: string) {
     selectCursor(name)
     if (section) sectionRequest.value = {name, section}
-    updateSettings({detailsPaneOpen: true})
+    openDetails()
 }
 watch([docked, layout], () => { overlayOpen.value = false })
 const details = ref<ContainerDetailsView | null>(null)

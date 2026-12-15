@@ -327,10 +327,13 @@ columns that do not fit. Right-click a row to open its menu at the pointer; the
 always-visible three-dot button opens the same menu next to the button. Both start with a
 compact container card. Ctrl/Shift and touch long-press still select rows.
 
-A plain row click moves the cursor. Clicking the name opens the docked details
-pane when the list has at least 600 px after interface scaling and both surfaces
-fit side by side. Otherwise the name link opens the container page. The floating
-**Expand details** button opens the panel as a drawer when it cannot dock. Double-click a row
+A plain row click, outside its links, buttons and cell editors, moves the cursor
+and keyboard focus to that row and opens the details: it expands the docked pane,
+or opens the drawer when the pane cannot dock. The pane docks when the list has
+at least 600 px after interface scaling and both surfaces fit side by side.
+Clicking the name opens the docked pane too; when it cannot dock the name link
+opens the container page. The floating **Expand details** button opens the panel
+as a drawer when it cannot dock. Double-click a row
 or choose **Open container** in details to open the full page. Collapse the pane
 or drag its left edge to resize it; with the handle focused, use Left, Right,
 Home or End. Its visibility and width are remembered on this device.
@@ -354,9 +357,13 @@ open the Network menu, even when the cell is empty. A warning icon beside a
 name lists the container's warnings on hover.
 
 In list view, `j`/`k` or Up and Down
-move the cursor and update the pane, Enter opens the container, Space toggles
-its bulk selection, and `/` focuses the container filter. These shortcuts do not
-intercept browser modifier shortcuts or keys entered in fields.
+move the cursor, and with it keyboard focus, from anywhere in the list, including
+a focused link or button in a row; they update the pane only while it is open.
+Enter opens the container, Space toggles its bulk selection, and `/` focuses the
+container filter. Only the cursor row is in the tab order, so Tab leaves the rows
+in one step. These shortcuts do not intercept browser modifier shortcuts, keys
+entered in fields, or an open menu or dialog; a closed menu button keeps Down for
+opening its menu.
 
 Drag headers to reorder columns with a mouse. Name stays first and cannot be
 hidden. Hover or focus a header to reveal its three-dot menu; on touch it is
@@ -1043,8 +1050,9 @@ to fine-pointer devices; touch users choose when to open the keyboard.
 
 Dashboard keyboard shortcuts: **Ctrl+K** (**Cmd+K** on macOS) opens the focused
 card's context menu, or the current view's menu when no card is focused. On
-card pages, arrows and `j`/`k` move focus in visual order, Enter opens that
-card's menu, and Escape clears focus. In a menu, the displayed case-sensitive
+card pages, arrows and `j`/`k` move focus in visual order (Up, Down and `j`/`k`
+also from a focused link or button inside a card), Enter opens that card's menu,
+and Escape clears focus. In a menu, the displayed case-sensitive
 keycaps activate entries; arrows and Enter also work. Inside the quick menu,
 `1`, `2`, `3` and `4` open the logo, repository, container and session breadcrumb
 popups when present. Digits outside the menu remain unbound. `?` opens the shortcuts
