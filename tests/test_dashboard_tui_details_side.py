@@ -126,9 +126,19 @@ def test_auto_follows_a_terminal_resize(mocker, tmp_path):
     assert shown == ["right", "bottom", "right"]
 
 
-def test_v_hides_the_right_panel_too(mocker, tmp_path):
-    run = _run(mocker, tmp_path, ["v"], view_state=ViewState(details_side="right"))
+def test_v_hides_the_right_panel_and_gives_the_table_the_width_back(mocker, tmp_path):
+    from jailbee.dashboard.tui.widgets import FleetTable
+
+    widths = []
+    run = _run(
+        mocker,
+        tmp_path,
+        ["v"],
+        view_state=ViewState(details_side="right"),
+        extra=[lambda app: widths.append(app.query_one(FleetTable).region.width)],
+    )
     assert [panel for _, panel, _ in run.seen] == ["right", None]
+    assert widths == [196]  # the whole inner width
 
 
 @pytest.mark.parametrize("side", ["bottom", "right", "auto"])
