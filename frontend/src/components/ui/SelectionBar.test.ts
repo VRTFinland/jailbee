@@ -3,19 +3,20 @@ import {getAllByRole, getByRole} from '@testing-library/dom'
 import userEvent from '@testing-library/user-event'
 import {afterEach, expect, it} from 'vitest'
 import SelectionBar from './SelectionBar.vue'
+import {menuLabel} from '../../test-data/contextMenus'
 
 const mounted: ReturnType<typeof mount>[] = []
 afterEach(() => { mounted.splice(0).forEach(wrapper => wrapper.unmount()); document.body.innerHTML = '' })
-function render(actions: {verb: string; label: string; danger?: boolean}[]) {
+function render(actions: {verb: string; label: string; danger?: boolean; hotkey?: string}[]) {
     const wrapper = mount(SelectionBar, {props: {count: 2, actions}, attachTo: document.body})
     mounted.push(wrapper)
     return wrapper
 }
 
-it('shows up to two primary verbs by Start, Restart, Stop priority and keeps other actions in More', async () => {
+it('shows up to two primary verbs by Start, Restart, Stop priority and keeps the whole bulk menu in More', async () => {
     const wrapper = render([
         {verb: 'destroy', label: 'Destroy…', danger: true},
-        {verb: 'stop', label: 'Stop'},
+        {verb: 'stop', label: 'Stop', hotkey: 'H'},
         {verb: 'git pull', label: 'Send commits to host'},
         {verb: 'restart', label: 'Restart'},
         {verb: 'start', label: 'Start'},
@@ -31,7 +32,9 @@ it('shows up to two primary verbs by Start, Restart, Stop priority and keeps oth
     await user.keyboard('{Enter}')
     await flushPromises()
     const menu = getByRole(document.body, 'menu', {name: 'More selected container actions'})
-    expect(getAllByRole(menu, 'menuitem').map(item => item.textContent?.trim())).toEqual(['Stop', 'Send commits to host', 'Snapshot', 'Destroy…'])
+    // Primary verbs too, as in the terminal's "N selected" list; each row carries its letter.
+    expect(getAllByRole(menu, 'menuitem').map(menuLabel)).toEqual(['Stop', 'Send commits to host', 'Restart', 'Start', 'Snapshot', 'Destroy…'])
+    expect(getByRole(menu, 'menuitem', {name: 'Stop'}).getAttribute('data-hotkey')).toBe('H')
     const destroy = getByRole(menu, 'menuitem', {name: 'Destroy…'})
     expect(destroy.getAttribute('data-variant')).toBe('danger')
     await user.click(destroy)

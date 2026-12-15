@@ -83,10 +83,17 @@ describe("FrontPage", () => {
                 return event.defaultPrevented
             }
             expect(await press('j')).toBe(true)
+            expect(wrapper.get('tr.cursor').attributes('data-repo-heading')).toBe('alpha')
+            header.focus()
+            expect(await press('j')).toBe(true)
             expect(await press('ArrowRight')).toBe(false)
             expect(await press('ArrowLeft')).toBe(false)
             expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
-            expect(await press('Enter')).toBe(true)
+            // Enter opens the row's menu, not the container page (double-click does that).
+            await press('Enter')
+            await flushPromises()
+            expect(router.currentRoute.value.path).toBe('/')
+            await wrapper.get('tr[data-container="alpha-orch"] td').trigger('dblclick')
             await flushPromises()
             expect(router.currentRoute.value.path).toBe('/containers/alpha-orch')
         } finally { wrapper.unmount() }
@@ -156,6 +163,10 @@ describe("FrontPage", () => {
             await nextTick()
         }
         await key('j')
+        expect(wrapper.get('tr.cursor').attributes('data-repo-heading')).toBe('alpha')
+        await key(' ')
+        expect(wrapper.find('tr.selected').exists()).toBe(false)
+        await key('j')
         expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
         await key('ArrowDown')
         expect(wrapper.get('[aria-label="Container details"]').text()).toContain('task-a')
@@ -166,9 +177,12 @@ describe("FrontPage", () => {
         await key('k')
         await key('ArrowRight', {ctrlKey: true})
         expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
+        await key('k')
+        expect(wrapper.get('tr.cursor').attributes('data-repo-heading')).toBe('alpha')
+        expect(wrapper.find('tr[data-container].cursor').exists()).toBe(false)
         await key('Enter')
         await flushPromises()
-        expect(router.currentRoute.value.path).toBe('/containers/alpha-orch')
+        expect(router.currentRoute.value.path).toBe('/')
         wrapper.unmount()
     })
 
@@ -265,8 +279,10 @@ describe("FrontPage", () => {
         await nextTick()
         const surface = () => wrapper.find(docked ? 'aside[aria-label="Container details"]' : '[role="dialog"]')
         try {
-            window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
-            await nextTick()
+            for (let step = 0; step < 2; step++) {
+                window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
+                await nextTick()
+            }
             expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
             expect(surface().exists()).toBe(false)
             await wrapper.get('tr[data-container="alpha-task-b"]').trigger('click', {ctrlKey: true})
@@ -289,8 +305,12 @@ describe("FrontPage", () => {
         document.body.append(wrapper.element)
         try {
             await nextTick()
-            const tabStops = () => wrapper.findAll('tr[data-container]').filter(row => row.attributes('tabindex') === '0').map(row => row.attributes('data-container'))
-            expect(tabStops()).toEqual(['alpha-orch'])
+            const tabStops = () => wrapper.findAll('tr[data-container], tr[data-repo-heading]').filter(row => row.attributes('tabindex') === '0').map(row => row.attributes('data-container') ?? row.attributes('data-repo-heading'))
+            // Without a cursor the first row, the repository heading, takes the tab stop.
+            expect(tabStops()).toEqual(['alpha'])
+            window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
+            await nextTick()
+            expect(tabStops()).toEqual(['alpha'])
             const press = (target: HTMLElement, key: string) => {
                 const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
                 target.dispatchEvent(event)
@@ -402,8 +422,10 @@ describe("FrontPage", () => {
         push(orchestrationView())
         message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
         await nextTick()
-        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
-        await nextTick()
+        for (let step = 0; step < 2; step++) {
+            window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
+            await nextTick()
+        }
         expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
         window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
         await nextTick()

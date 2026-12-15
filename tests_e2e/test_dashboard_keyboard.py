@@ -26,6 +26,9 @@ def test_card_keys_context_chord_and_global_help(
     expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     page.locator("body").click(position={"x": 1, "y": 100})
     page.keyboard.press("j")
+    # Repository headings are cursor rows too.
+    expect(page.locator('[data-repo-heading="alpha"]')).to_be_focused()
+    page.keyboard.press("j")
     expect(page.locator('[data-container="alpha-one"]')).to_be_focused()
     page.keyboard.press("ArrowDown")
     expect(page.locator('[data-container="alpha-two"]')).to_be_focused()

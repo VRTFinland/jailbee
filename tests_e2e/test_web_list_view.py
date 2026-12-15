@@ -85,17 +85,32 @@ def test_list_geometry_with_notice_and_docked_pane(server: E2EServer, logged_in:
     assert geometry["docHeight"] <= geometry["height"]
 
 
-def test_keyboard_opens_cursor_container(server: E2EServer, logged_in: Page) -> None:
+def test_keyboard_enter_opens_cursor_menu_and_double_click_opens_container(
+    server: E2EServer, logged_in: Page
+) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    row = page.locator('tr[data-container="work-main"]')
+    expect(row.get_by_role("button", name="Actions for main")).to_be_attached()
     header = page.get_by_role("button", name="NAME", exact=True)
     header.click()
     expect(header).to_be_focused()
     page.keyboard.press("j")
-    page.keyboard.press("ArrowRight")
-    expect(page.locator('tr[data-container="work-main"]')).to_have_class(re.compile(r"\bcursor\b"))
+    heading = page.locator('tr[data-repo-heading="work"]')
+    expect(heading).to_have_class(re.compile(r"\bcursor\b"))
     page.keyboard.press("Enter")
+    expect(page.get_by_role("menu", name="Actions for repository work")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("menu")).to_have_count(0)
+    page.keyboard.press("j")
+    page.keyboard.press("ArrowRight")
+    expect(row).to_have_class(re.compile(r"\bcursor\b"))
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("menu", name=re.compile(r"^Actions for main"))).to_be_visible()
+    expect(page).to_have_url(re.compile(r"/#/$"))
+    page.keyboard.press("Escape")
+    row.locator("td").first.dblclick(position={"x": 2, "y": 2})
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
 
 
@@ -145,6 +160,7 @@ def test_cell_click_expands_collapsed_pane_and_keys_follow(
     page.reload()
     pane = page.get_by_role("complementary", name="Container details")
     expect(page.locator('tr[data-container="work-next"]')).to_be_visible()
+    page.keyboard.press("j")
     page.keyboard.press("j")
     expect(page.locator('tr[data-container="work-main"]')).to_have_class(re.compile(r"\bcursor\b"))
     expect(pane).to_have_count(0)
@@ -559,6 +575,7 @@ def test_list_scroll_stays_inside_page(server: E2EServer, logged_in: Page, selec
         # The snapshot can arrive before selection is enabled by the action menus.
         expect(rows.first.get_by_role("button", name="Actions for 00")).to_be_attached()
         page.keyboard.press("j")
+        page.keyboard.press("j")
         page.keyboard.press("Space")
         expect(page.get_by_role("toolbar", name="Selected containers")).to_be_visible()
     viewport = page.locator(".table-scroll")
@@ -725,6 +742,7 @@ def test_keyboard_opens_mounts_and_network_editors_without_opening_cursor_row(
     ]
     expect(row.get_by_role("button", name="Network for one", exact=True)).to_be_visible()
     page.keyboard.press("j")
+    page.keyboard.press("j")
     expect(row).to_have_class(re.compile(r"\bcursor\b"))
     row.get_by_role("button", name="Mounts for one", exact=True).press("Enter")
     mounts = page.get_by_role("dialog", name="Mounts — one")
@@ -736,3 +754,27 @@ def test_keyboard_opens_mounts_and_network_editors_without_opening_cursor_row(
     menu.get_by_role("menuitem", name=re.compile(r"^Egress…")).click()
     expect(page.get_by_role("dialog", name="Egress for one")).to_be_visible()
     assert "/containers/" not in page.url
+
+
+def test_menu_letter_on_heading_row_is_enter_plus_letter(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    heading = page.locator('tr[data-repo-heading="work"]')
+    expect(heading.get_by_role("button", name="Actions for repository work")).to_be_attached()
+    page.locator("body").click(position={"x": 1, "y": 1})
+    page.keyboard.press("j")
+    expect(heading).to_have_class(re.compile(r"\bcursor\b"))
+    page.keyboard.press("Enter")
+    menu = page.get_by_role("menu", name="Actions for repository work")
+    letter = menu.get_by_role("menuitem", name=re.compile(r"^Session history")).get_attribute(
+        "data-hotkey"
+    )
+    assert letter
+    page.keyboard.press("Escape")
+    expect(menu).to_have_count(0)
+    heading.focus()
+    page.keyboard.press(letter)
+    expect(page).to_have_url(f"{server.url}/#/repos/work/sessions")
