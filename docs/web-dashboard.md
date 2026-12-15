@@ -109,9 +109,11 @@ the new session; a refusal is shown without leaving the current one.
 Titles in these menus and Recent sessions wrap to at most two lines with an
 ellipsis and retain their complete text in a tooltip.
 
-The repository page is the front page scoped to one repository: the same
-cards, header and menus (including the repository actions menu), and no session
-list. Sessions are listed on the container page. Session titles stay on one line
+The repository page (`#/repos/<repo>`) is the front page scoped to one
+repository: the same table and card layouts, layout toggle, filter, keys and
+menus (including the repository actions menu), the table's details pane, with the front page's own
+settings, and no session list. The scope is not a filter: it raises no filter
+notice, and a repository with no matching container stays visible. Sessions are listed on the container page. Session titles stay on one line
 with an ellipsis and their complete name in a tooltip, on both session-list pages;
 metadata stays below the title.
 
@@ -191,7 +193,13 @@ the inbox count only for unread messages. PR state refreshes require `pr.autofet
 metadata is available. Conflict and failed-job warnings have labelled error chips;
 loose egress shows as a network warning (strict, the normal mode, leaves no mark). Card bodies stay neutral;
 state and metric indicators carry the colour. Cards no longer repeat the terminal dashboard's column
-headers and cells. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history; context and tokens open the session. These actionable parts highlight on hover or keyboard focus, name their action in a tooltip, and work by touch; hovering a part dims the card body's highlight. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
+headers and cells. A card keeps the same rows whatever data it has: the runner
+line and the metrics row are always drawn, with a dash where a value does not
+apply, and the agent timeline's area is reserved while that card field is on, so
+cards do not jump as data arrives. Baseline exceptions (loose network, attached
+mounts, extra egress) show in the attention slot as an icon with their count,
+whatever card fields are on; its tooltip names them and a click opens their
+links in a popover. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history; context and tokens open the session. These actionable parts highlight on hover or keyboard focus, name their action in a tooltip, and work by touch; hovering a part dims the card body's highlight. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
 accessible name and hover or touch-long-press tooltip. E-ink distinguishes states
 by shape rather than colour. An overflowing state strip scrolls sideways with an
 edge fade; session pills still fold into +N. Running containers precede stopped
@@ -204,8 +212,12 @@ The summaries use waiting-first precedence: waiting for the user,
 error, working, shell, then idle.
 
 Click a card body or name to open the container view directly on desktop
-and touch devices. Nothing opens on hover, and there is no intermediate details
-side panel. Actionable card parts open their corresponding editor or view directly:
+and touch devices. Nothing opens on hover. The card layout has no details pane:
+the docked pane belongs to the table. The cursor and keys work on cards as in
+the table: `j`/`k` or the arrows move between cards and repository headings,
+Enter opens the focused card's or heading's menu, a menu letter is Enter plus
+that letter, and Space toggles the card's selection (a merge target in
+merge-target mode). Actionable card parts open their corresponding editor or view directly:
 mount letters open mounts, egress count and loose-network marker open egress,
 CPU/memory open resource history, and context/tokens open the session. These parts
 are keyboard- and touch-operable, with hover/focus feedback and an action tooltip;
@@ -237,8 +249,8 @@ browser shares a cache and in-flight request per container. Relevant container
 snapshot changes refresh it; card-age-only ticks do not trigger reads.
 
 **Settings > Container cards** has separate **Card** and **Panel** switches for each
-field (**Panel** chooses the inline details in the container view), in a fixed order. A card slot shows while any of its fields is on; the slot
-order never changes. **Sync slot** chooses what the sync slot counts against: the
+field (**Panel** chooses the inline details in the container view), in a fixed order. A card slot shows while any of its fields is on (the attention slot also
+while the card has an exception); the slot order never changes. **Sync slot** chooses what the sync slot counts against: the
 sync target (default) or the host branch ahead/behind. The choices are server-wide: every signed-in web user
 and device shares the same selections, independently of terminal dashboard columns. **Reset to defaults** restores the
 per-surface defaults and the sync target. Newly introduced
@@ -299,8 +311,8 @@ in this browser and follows live snapshot updates (the e-ink display profile
 keeps its normal slow/on-demand refresh). With a filter active, the front page
 omits repositories with no visible containers and shows one footer counting hidden
 repositories, quiet containers and stopped containers. **Show all** switches the
-filter to **All**, restoring every repository and container. Repository pages keep
-their local **N quiet containers** expansion, including the stopped count. Card
+filter to **All**, restoring every repository and container. On a repository page
+the footer counts only that repository's quiet and stopped containers. Card
 ordering stays stable, including when quiet containers return.
 On the front page and repository pages, the title bar's filter icon opens a
 one-tap filter menu (**All**, **Running** or **Active**); its tooltip names the
@@ -323,10 +335,12 @@ and container names stay visible while scrolling, and repository headings stay
 at the left. Every enabled column stays in the table; scroll sideways to see
 columns that do not fit. Right-click a row to open its menu at the pointer; the
 always-visible three-dot button opens the same menu next to the button. Both start with a
-compact container card. Ctrl/Shift and touch long-press still select rows.
+compact container card. Ctrl/Shift and touch long-press still select rows, except on a link: a modified click (Ctrl, Ctrl+Alt, Meta, Shift) on a name, PR or section link is left to the browser, for example to open a new tab.
 
-A plain row click moves the cursor. Clicking the name opens the docked details
-pane when it can dock (see below). Otherwise the name link opens the container
+A plain row click, outside its links, buttons and cell editors, moves the cursor
+and keyboard focus to that row and opens the details: it expands the docked pane,
+or opens the drawer when the pane cannot dock (see below). Clicking the name
+opens the docked pane too; when it cannot dock the name link opens the container
 page. The floating **Expand details** button opens the panel as a drawer when it
 cannot dock. Double-click a row or choose **Open container** in details to open
 the full page.
@@ -371,9 +385,24 @@ open the Network menu, even when the cell is empty. A warning icon beside a
 name lists the container's warnings on hover.
 
 In list view, `j`/`k` or Up and Down
-move the cursor and update the pane, Enter opens the container, Space toggles
-its bulk selection, and `/` focuses the container filter. These shortcuts do not
-intercept browser modifier shortcuts or keys entered in fields.
+move the cursor, and with it keyboard focus, from anywhere in the list, including
+a focused link or button in a row; they update the pane only while it is open.
+The cursor covers repository heading rows as well as container rows, as in the
+terminal dashboard. Enter opens the menu (container or repository) of the row
+holding keyboard focus, or of the cursor row; while containers are marked it
+opens the bulk menu instead, once the menu for the current marks has arrived.
+Keys pressed on a focused control outside the list, such as a title-bar or
+details-pane button, stay with that control. A menu letter typed
+on the list is Enter plus that letter: an entry at the root of that menu runs,
+or its submenu opens; while containers are marked only the bulk menu's letters
+count, and a letter no entry owns does nothing. Double-click a row, click its
+name, or choose the summary card at the top of its menu to open the container
+page. Space toggles a container's bulk selection (a merge target in
+merge-target mode), Escape clears it, and `/`
+focuses the container filter. Only the cursor row is in the tab order, so Tab
+leaves the rows in one step. These shortcuts do not intercept browser modifier shortcuts, keys
+entered in fields, or an open menu or dialog; a closed menu button keeps Down for
+opening its menu.
 
 Drag headers to reorder columns with a mouse. Name stays first and cannot be
 hidden. Hover or focus a header to reveal its three-dot menu; on touch it is
@@ -765,6 +794,20 @@ selection's request, including a request whose reply was lost. A missing selecte
 retained for up to ten seconds; its return refreshes the actions, while a longer
 absence removes it from the selection. Git actions run sequentially once per
 repository; parallel lifecycle actions launch once per container without waiting for another container's question.
+
+**Merge into…** (bulk letter `m`) enters merge-target mode, as in the terminal
+dashboard: the selected containers become the sources (all in one repository)
+and stay parked, rows that cannot take the merge (a source, another repository,
+stopped, mount mode) are dimmed, and the bar reads **Merge N into…**. Click a row
+or press Space on the cursor row to toggle it as a target. Enter or the bar's
+**Merge** button runs `jailbee merge <sources> --into <target>…` over the picked
+targets in listing order (none picked: the cursor row, if it can take the merge).
+Escape, or the bar's close button, leaves the mode and gives the selection back.
+The browser asks nothing itself: the CLI's own **Merge X into Y?** arrives as a
+command question in this tab, as every command question does. The server
+rechecks every target against the same rules and refuses one that has stopped,
+vanished or moved out of reach in the meantime. With no eligible target the
+mode does not start and a notice says why.
 A bulk command has one progress dialog, a command line with `<container>` as the
 target, and one row per target. Select a row to read that target's output.
 For Git commands that run once per repository, **All output** shows the
@@ -1067,8 +1110,11 @@ to fine-pointer devices; touch users choose when to open the keyboard.
 
 Dashboard keyboard shortcuts: **Ctrl+K** (**Cmd+K** on macOS) opens the focused
 card's context menu, or the current view's menu when no card is focused. On
-card pages, arrows and `j`/`k` move focus in visual order, Enter opens that
-card's menu, and Escape clears focus. In a menu, the displayed case-sensitive
+card pages, arrows and `j`/`k` move focus in visual order over cards and
+repository headings (Up, Down and `j`/`k` also from a focused link or button
+inside a card), Enter opens the focused card's or heading's menu (the bulk menu
+while containers are marked), a menu letter runs that menu entry as in list view,
+and Escape clears focus. In a menu, the displayed case-sensitive
 keycaps activate entries; arrows and Enter also work. Inside the quick menu,
 `1`, `2`, `3` and `4` open the logo, repository, container and session breadcrumb
 popups when present. Digits outside the menu remain unbound. `?` opens the shortcuts

@@ -35,15 +35,32 @@ describe('dashboard keyboard', () => {
         move('Escape')
         expect(document.activeElement?.closest('[data-container]')).toBeNull()
     })
-    it('leaves card descendants in control, including the menu trigger', async () => {
-        document.body.innerHTML = '<li data-container="one" tabindex="0"><a href="#one">One</a><button aria-label="Actions for one">Actions</button></li>'
+    it('moves over repository headings with the cards and yields Enter to the list while rows are marked', async () => {
+        document.body.innerHTML = '<h2 data-repo-heading="alpha" tabindex="-1"><button aria-label="Actions for repository alpha"></button></h2><li data-container="one"><button aria-label="Actions for one"></button></li>'
+        const opened = vi.fn()
+        document.querySelector('button')!.addEventListener('click', opened)
+        const move = createCardFocus(document.body)
+        move('j')
+        expect(document.activeElement?.getAttribute('data-repo-heading')).toBe('alpha')
+        move('j')
+        expect(document.activeElement?.getAttribute('data-container')).toBe('one')
+        move('k')
+        expect(move('Enter')).toBe(true)
+        await vi.waitFor(() => expect(opened).toHaveBeenCalledOnce())
+        const bar = document.createElement('div')
+        bar.setAttribute('data-bulk-selection', '')
+        document.body.append(bar)
+        expect(move('Enter')).toBe(false)
+    })
+    it('leaves Enter, Escape, horizontal arrows and a menu trigger\'s arrows to card descendants', async () => {
+        document.body.innerHTML = '<li data-container="one" tabindex="0"><a href="#one">One</a><button aria-label="Actions for one" aria-haspopup="menu">Actions</button></li><li data-container="two"></li>'
         const move = createCardFocus(document.body)
         const trigger = document.querySelector('button')!
         const clicked = vi.fn()
         trigger.addEventListener('click', clicked)
         for (const target of [document.querySelector('a')!, trigger]) {
             target.focus()
-            for (const key of ['Enter', 'ArrowDown', 'Escape']) {
+            for (const key of target === trigger ? ['Enter', 'ArrowDown', 'Escape'] : ['Enter', 'Escape', 'ArrowRight', 'ArrowLeft']) {
                 const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
                 target.dispatchEvent(event)
                 handleDashboardKey(event, {menu: vi.fn(), help: vi.fn(), move})
@@ -52,6 +69,18 @@ describe('dashboard keyboard', () => {
         }
         await new Promise(resolve => requestAnimationFrame(resolve))
         expect(clicked).not.toHaveBeenCalled()
+    })
+    it('moves to the next card with an arrow from a focused card descendant', () => {
+        document.body.innerHTML = '<li data-container="one" tabindex="0"><a href="#one">One</a><button>Part</button></li><li data-container="two" tabindex="-1"><a href="#two">Two</a></li>'
+        const move = createCardFocus(document.body)
+        for (const target of document.querySelectorAll<HTMLElement>('[data-container="one"] a, [data-container="one"] button')) {
+            target.focus()
+            const event = new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true})
+            target.dispatchEvent(event)
+            handleDashboardKey(event, {menu: vi.fn(), help: vi.fn(), move})
+            expect(event.defaultPrevented).toBe(true)
+            expect(document.activeElement?.getAttribute('data-container')).toBe('two')
+        }
     })
     it('does not add a delayed click to native trigger activation', async () => {
         document.body.innerHTML = '<li data-container="one" tabindex="0"><button aria-label="Actions for one">Actions</button></li>'

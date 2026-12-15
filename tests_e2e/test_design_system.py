@@ -395,7 +395,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                 .filter(el => getComputedStyle(el.querySelector('path')).fill === 'rgb(0, 0, 0)')
                 .map(el => {
                     const allowed = !!el.closest(
-                        '.metric[data-load], .exception.loose, .metric.pr, button:disabled, '
+                        '.metric[data-load], .exception.loose, .exceptions-trigger, .metric.pr, button:disabled, '
                         + '[data-merge-warning], [data-group="list-cells"] .pr, '
                         + '[data-group="table-headers"] .name-warning');
                     let white = false;
@@ -518,7 +518,12 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
             for label, token in (
                 ("CPU 42%: normal load", "--md-indicator-load-ok"),
                 ("Memory 1 GiB: moderate load", "--md-indicator-load-mid"),
-                ("Network loose, 2h 13m left", "--md-indicator-network"),
+                # The exceptions icon in the attention slot (#267) takes the network ink.
+                (
+                    "9 exceptions: network loose, 2h 13m left; mounts attached: docs, npm, "
+                    "kube, gh, ssh-agent; extra egress: pypi.org, registry.npmjs.org, crates.io",
+                    "--md-indicator-network",
+                ),
                 # A pull request takes its state's colour (#200): draft is muted.
                 ("Pull request 42: draft", "--md-on-surface-variant"),
             ):
@@ -534,9 +539,10 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
                     assert color == "rgb(0, 0, 0)", label
                 else:
                     assert color == expected, label
-            # Mount letters take the terminal MOUNT column's hues by time left.
+            # Mount letters take the terminal MOUNT column's hues by time left. The card
+            # keeps them in its exceptions popover (#267); the list cells show them inline.
             for level in ("short", "hour", "hours", "long", "unbounded"):
-                letter = card.locator(f'.mount-letter[data-level="{level}"]')
+                letter = panel.locator(f'.mount-letter[data-level="{level}"]').first
                 color = letter.evaluate("el => getComputedStyle(el).color")
                 expected = letter.evaluate(
                     "(el, level) => { const p = document.createElement('span'); "

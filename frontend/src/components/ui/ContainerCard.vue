@@ -17,12 +17,13 @@ import StatusChip from "./StatusChip.vue"
 import BusyPill from "./BusyPill.vue"
 import {fitPills, narrowCard} from "./pillFit"
 import {agentStatus, containerStatus, sortSessions} from "./status"
-import {hasExceptions} from "./exceptions"
+import {exceptionSummary, hasExceptions} from "./exceptions"
 import SyncBadge from './SyncBadge.vue'
 import PrBadge from './PrBadge.vue'
 import ChildCountPill from './ChildCountPill.vue'
 import InboxBadge from './InboxBadge.vue'
 import ExceptionLinks from './ExceptionLinks.vue'
+import Dialog from './Dialog.vue'
 import {containerActions, presentContextActions, useContextActions} from '../../composables/contextActions'
 import {flatMenuItems} from './menuTree'
 import ContextActionViews from '../ContextActionViews.vue'
@@ -45,6 +46,8 @@ type SlotName = typeof SLOTS[number]["name"]
 const props = defineProps<{row: ContainerRow; context?: boolean
     /** The repository prefix, which session links need. */
     prefix?: string; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean
+    /** Merge-target mode: this card cannot take the merge, drawn dimmed. */
+    ineligible?: boolean
     /** Mark the card as a child whose orchestrator is not listed beside it. */
     childMarker?: boolean; compact?: boolean; hideActions?: boolean; breadcrumb?: boolean; current?: boolean; expanded?: boolean
     /** Optional orchestration runner metadata, shown as supporting text. */
@@ -84,13 +87,15 @@ function shows(name: string): boolean {
     if (!prefs) return true
     return prefs.card === null ? !!prefs.fields.find(field => field.name === name)?.card_default : prefs.card.includes(name)
 }
-const visibleSlots = computed(() => SLOTS.filter(slot => slot.fields.some(shows)))
+// The attention slot also holds the exception icon, which no field selection hides.
+const visibleSlots = computed(() => SLOTS.filter(slot => slot.fields.some(shows) || slot.name === "attention" && !!exceptions.value))
 const slotColumns = computed(() => visibleSlots.value.map(slot => slot.width).join(" "))
-function filled(name: SlotName, card: ContainerCardData): boolean {
+function filled(name: SlotName, card: ContainerCardData | undefined): card is ContainerCardData {
+    if (!card) return false
     switch (name) {
         case "context": return !!card.context
         case "tokens": return card.fresh_tokens != null
-        case "attention": return shows("inbox") && !!card.inbox_unread || shows("warnings") && !!card.warnings?.length
+        case "attention": return shows("inbox") && !!card.inbox_unread || shows("warnings") && !!card.warnings?.length || !!exceptions.value
         default: return true
     }
 }
@@ -118,8 +123,22 @@ function navigatePart(route: NonNullable<ReturnType<typeof sessionRoute>> | type
     emit('navigate')
 }
 
-/** The baseline deviations, only when there is one (#200). */
+/** The baseline deviations, only when there is one (#200); shown whatever the field selection, so none is lost. */
 const exceptions = computed(() => hasExceptions(props.row.card?.exceptions) ? props.row.card!.exceptions! : null)
+/** The attention slot's exception icon: its count and the words its tooltip and label use. */
+const exceptionInfo = computed(() => {
+    if (!exceptions.value) return null
+    const {count, parts} = exceptionSummary(exceptions.value)
+    const words = parts.join("; ")
+    return {count, label: `${count} ${count === 1 ? "exception" : "exceptions"}: ${words}`, tip: words.charAt(0).toUpperCase() + words.slice(1)}
+})
+const exceptionsOpen = ref(false)
+function showExceptionsTip(event: Event) { if (exceptionInfo.value) showPartTip(event, exceptionInfo.value.tip) }
+function exceptionPartAction(view: 'mounts' | 'egress') {
+    exceptionsOpen.value = false
+    hidePartTip()
+    partAction(view)
+}
 const rowValue = computed(() => props.metric === 'memory' ? props.row.card?.memory.used_bytes : props.row.card?.cpu.percent)
 const rowScale = computed(() => props.metricScale ?? (props.metric === 'memory' ? props.row.card?.memory.limit_bytes : (props.row.card?.cpu.limit_cores || 1) * 100))
 const loadWords = {ok: "normal load", mid: "moderate load", hi: "high load"} as const
@@ -192,18 +211,19 @@ function bytes(value: number | null): string {
         </router-link>
     </div>
     <ListRow v-else ref="rowEl" :selected="selected || current" :action="breadcrumb" :submenu="breadcrumb ? row.name : undefined" :expanded="expanded" @activate="emit('open', $event)" @click.capture="rowClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="breadcrumb ? undefined : containerRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
-        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator && !breadcrumb, compact}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
-        :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
+        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator && !breadcrumb, compact, ineligible}" :aria-disabled="ineligible || undefined" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
+        :data-timeline="!compact && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerleave="cancelPress">
         <template v-if="selecting || selected" #leading><span class="selection-mark" :data-selection-mark="selected ? 'checked' : 'empty'" aria-hidden="true">{{ selected ? '✓' : '' }}</span></template>
         <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.name">{{ row.short_name }}</span></span></template>
         <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges"><ChildCountPill v-if="row.orchestrator && row.child_count" :row="row" /><BusyPill v-if="busy || row.create_phase" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" /><StatusChip v-else-if="compact && phase" v-bind="phase" /><StatusMenu v-else-if="phase" class="phase" :name="row.name" :status="phase" icon-only @navigate="statusNavigate" /><StatusChip v-else-if="compact && running" status="running" label="running" icon-only /><StatusMenu v-else-if="running && !compact" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><SessionPillStrip v-if="sessions.length" :sessions="sessions" :prefix="prefix" :name="row.cells[0]" :shown="shownPills" :compact="compact" @navigate="emit('navigate')" /></span><Icon v-if="breadcrumb" name="forward" size="small" /><span v-if="!hideActions && !breadcrumb" class="card-actions" @click.stop><ContainerActions :name="row.name" :include-ancestors="compact" v-model:open="actionOpen" @select="emit('navigate')" /></span></div></template>
-        <p v-if="current || compact && row.child || runner" class="runner"><template v-if="current">this container<template v-if="compact && row.child || runner"> · </template></template><template v-if="compact && row.child">State: {{ row.child.state }}</template><template v-if="runner">{{ compact && row.child ? ' · ' : '' }}Runner: {{ runner }}</template></p>
-        <div v-if="row.card && (visibleSlots.length || row.card.pr)" class="metrics">
+        <p class="runner"><span v-if="!(current || compact && row.child || runner)" class="slot-empty" aria-hidden="true">—</span><template v-if="current">this container<template v-if="compact && row.child || runner"> · </template></template><template v-if="compact && row.child">State: {{ row.child.state }}</template><template v-if="runner">{{ compact && row.child ? ' · ' : '' }}Runner: {{ runner }}</template></p>
+        <div class="metrics">
             <div class="metrics-line">
             <div class="slots-box"><div class="slots" :style="{'--slot-columns': slotColumns}">
                 <span v-for="slot in visibleSlots" :key="slot.name" class="slot" :data-slot="slot.name">
                     <span v-if="!filled(slot.name, row.card)" class="slot-empty" aria-hidden="true">—</span>
+                    <template v-else-if="!row.card" />
                     <template v-else-if="slot.name === 'context'">
                         <component :is="sessionRoute(contextSession) ? 'button' : 'span'" v-if="row.card.context" :type="sessionRoute(contextSession) ? 'button' : undefined" :data-session-action="sessionRoute(contextSession) ? 'context' : undefined" :class="sessionRoute(contextSession) ? 'part ui-state-layer ui-focus-ring' : ''" @click.stop="sessionRoute(contextSession) && navigatePart(sessionRoute(contextSession)!)" @mouseenter="sessionRoute(contextSession) && showPartTip($event, 'Open session')" @mouseleave="hidePartTip" @focus="sessionRoute(contextSession) && showPartTip($event, 'Open session')" @blur="hidePartTip" class="metric context" :data-level="row.card.context.context_level" :aria-describedby="tipTrigger?.dataset.sessionAction === 'context' ? tipId : undefined" :aria-label="contextLabel(row.card.context)">ctx {{ contextPercent(row.card.context) !== null ? `${contextPercent(row.card.context)}%` : compactNumber(row.card.context.context_tokens) }}<span v-if="row.card.context.context_level !== 'ok'" class="load-word">{{ row.card.context.context_level === 'warn' ? 'Warn' : 'High' }}</span></component>
                     </template>
@@ -216,18 +236,19 @@ function bytes(value: number | null): string {
                     <template v-else-if="slot.name === 'attention'">
                         <InboxBadge v-if="shows('inbox') && row.card.inbox_unread" :count="row.card.inbox_unread" />
                         <template v-if="shows('warnings')"><span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label"><Icon name="warning" size="small" />{{ warning.label }}</span></template>
+                        <Dialog v-if="exceptions && exceptionInfo" v-model:open="exceptionsOpen" title="Exceptions" placement="popover" close-label="Close exceptions">
+                            <template #trigger><button type="button" class="metric exceptions-trigger part ui-state-layer ui-focus-ring" data-exceptions :aria-label="exceptionInfo.label" :aria-describedby="tipTrigger?.dataset.exceptions !== undefined ? tipId : undefined" @mouseenter="showExceptionsTip" @mouseleave="hidePartTip" @focus="showExceptionsTip" @blur="hidePartTip" @click="hidePartTip"><Icon name="lock-open" size="small" />{{ exceptionInfo.count }}</button></template>
+                            <div class="exceptions"><ExceptionLinks :exceptions="exceptions" :name="row.name" card-parts :mounts-action="availableParts.some(item => item.view === 'mounts' && !item.disabled)" :egress-action="availableParts.some(item => item.view === 'egress' && !item.disabled)" @part-action="exceptionPartAction" /></div>
+                        </Dialog>
                     </template>
                 </span>
             </div></div>
-            <span class="pr-cell"><PrBadge v-if="row.card.pr" :pr="row.card.pr" @navigate="emit('navigate')" /></span>
+            <span class="pr-cell"><PrBadge v-if="row.card?.pr" :pr="row.card.pr" @navigate="emit('navigate')" /></span>
             </div>
-        </div>
-        <div v-if="exceptions" class="exceptions" data-exceptions>
-            <ExceptionLinks :exceptions="exceptions" :name="row.name" card-parts :mounts-action="availableParts.some(item => item.view === 'mounts' && !item.disabled)" :egress-action="availableParts.some(item => item.view === 'egress' && !item.disabled)" @part-action="partAction" />
         </div>
         <ContextActionViews v-if="partActions === ownPartActions" :actions="ownPartActions" />
         <Tooltip :open="!!tip" :passive-escape="tip === 'Open resource history'" :trigger="tipTrigger ?? undefined" :id="tipId" @dismiss="hidePartTip">{{ tip }}</Tooltip>
-        <AgentTimeline v-if="!compact && row.card && shows('agent_timeline')" compact :samples="row.card.history ?? []" />
+        <AgentTimeline v-if="!compact && shows('agent_timeline')" compact :samples="row.card?.history ?? []" />
         <slot />
     </ListRow>
 </template>
@@ -263,6 +284,7 @@ function bytes(value: number | null): string {
 .helm { color: var(--md-primary); }
 /* The orchestrator stands out with an accent border and a faint accent tint. Children stay neutral. */
 .row.orchestrator { border-color: var(--md-primary); background: color-mix(in srgb, var(--md-primary-container) 35%, var(--md-surface-container-lowest)); }
+.row.ineligible > * { opacity: var(--md-disabled-content-opacity); }
 .row.selected { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: calc(-1 * var(--md-focus-ring-width)); background: var(--md-primary-container); }
 .selection-mark { display: grid; place-items: center; width: var(--md-icon-medium); height: var(--md-icon-medium); border: var(--md-focus-ring-width) solid var(--md-outline); border-radius: var(--md-shape-full); background: var(--md-surface-container-lowest); }
 .selection-mark[data-selection-mark="checked"] { color: var(--md-on-primary); background: var(--md-primary); border-color: var(--md-primary); }
@@ -299,7 +321,7 @@ function bytes(value: number | null): string {
 /* The diff wraps under the counts as a whole on a narrow card, cut off only when longer than the slot. */
 .metric.sync { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .git-diff { white-space: nowrap; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.metric[data-load], .git-ahead, .git-behind, .pr, .loose { background: var(--md-indicator-surface); }
+.metric[data-load], .git-ahead, .git-behind, .pr, .loose, .exceptions-trigger { background: var(--md-indicator-surface); }
 .metric[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .metric[data-load="mid"] { color: var(--md-indicator-load-mid); }
 .metric[data-load="hi"] { color: var(--md-indicator-load-hi); }
@@ -320,8 +342,9 @@ a.pr:hover { text-decoration: underline; }
 @scope ([data-profile="eink"]) to ([data-profile]) {
     .pr[data-pr-state="draft"] { color: var(--md-indicator-pr); }
 }
-/* The exception row: compact links into the container details, each with its tooltip. */
-.exceptions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-4) var(--md-space-12); margin-top: var(--md-space-8); font-family: var(--md-font-mono); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+/* The exception popover: compact links into the container details, each with its tooltip. */
+.exceptions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-4) var(--md-space-12); font-family: var(--md-font-mono); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.exceptions-trigger { color: var(--md-indicator-network); }
 .exception { display: inline-flex; align-items: center; gap: var(--md-space-4); border-radius: var(--md-shape-extra-small); color: inherit; text-decoration: none; }
 .loose { color: var(--md-indicator-network); }
 .mount-letter { font-weight: var(--md-type-emphasis-weight); }

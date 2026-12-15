@@ -7,6 +7,7 @@ import os
 import secrets
 import shlex
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
@@ -14,7 +15,9 @@ from typing import TYPE_CHECKING, Any, Literal
 import anyio.from_thread
 
 from jailbee.dashboard import actions as dact
+from jailbee.dashboard import merge as merge_rules
 from jailbee.dashboard.bulk import (
+    BULK_KEYS,
     BULK_LABELS,
     BULK_VERBS,
     TRACKED_VERBS,
@@ -38,6 +41,7 @@ from jailbee.dashboard.menus import (
     repository_action_argv,
     repository_actions_and_refusals,
 )
+from jailbee.dashboard.model import RepoTarget
 from jailbee.dashboard.notifications import NotificationQueue, QueueEntry, new_entry_id
 from jailbee.dashboard.questions import QuestionRouter
 from jailbee.remote_ssh.router import RouteError
@@ -67,6 +71,7 @@ from jailbee.web.protocol import (
     QuestionAttention,
     QuestionRefused,
     RunBulkAction,
+    RunMerge,
 )
 
 if TYPE_CHECKING:
@@ -128,6 +133,25 @@ def _mount_leaf(verb: str) -> bool:
     return verb.startswith(("extra:mount:", "extra:unmount:"))
 
 
+@dataclass(frozen=True)
+class _ResolvedRun:
+    """One command of a web batch, resolved and ready for the policy check."""
+
+    argv: list[str]
+    cwd: str  # the repo root the child runs in
+    prefix: str
+    target: str  # what the notification entry names
+    members: list[str]  # the containers it acts on
+
+
+def _repo_cwd(group: RepoGroup) -> str:
+    """Where a child acting on ``group`` runs, as `RepoTarget` decides; refuses an orphan group."""
+    target = RepoTarget.of(group)
+    if target is None:
+        raise ValueError("Repository unavailable")
+    return str(target.cwd())
+
+
 class BrowserActions:
     """One tab's opaque choices and request/run correlation, never shared by tabs."""
 
@@ -147,7 +171,7 @@ class BrowserActions:
         self.runs: dict[int, str] = {}
         self.awaiting_mount_starts: set[int] = set()
         self._bulk_menu_targets: frozenset[str] = frozenset()
-        self._bulk_menu_actions: list[dict[str, str | bool]] = []
+        self._bulk_menu_actions: list[dict[str, str | bool | list[str]]] = []
         self.rejections: set[int] = set()
         self.last_state: ActionState | None = None
         self.action_generation: int | None = None
@@ -1173,17 +1197,58 @@ class BrowserActions:
         # always calls bulk_plans again and never consults this cache.
         if targets and targets == self._bulk_menu_targets and not targets.issubset(present):
             return BulkActions(request_id=message.request_id, actions=self._bulk_menu_actions)
-        actions: list[dict[str, str | bool]] = [
-            {
+        actions: list[dict[str, str | bool | list[str]]] = []
+        for plan in self.bulk_plans(message.targets):
+            item: dict[str, str | bool | list[str]] = {
                 "verb": plan.verb,
                 "label": BULK_LABELS[plan.verb],
                 "danger": plan.verb == "destroy",
+                "hotkey": BULK_KEYS[plan.verb],
             }
-            for plan in self.bulk_plans(message.targets)
-        ]
+            if plan.verb == "merge" and snapshot is not None:
+                item["targets"] = self._merge_targets(snapshot.groups, plan.eligible)
+            actions.append(item)
         self._bulk_menu_targets = targets
         self._bulk_menu_actions = actions
         return BulkActions(request_id=message.request_id, actions=actions)
+
+    @staticmethod
+    def _merge_targets(groups: Sequence[RepoGroup], sources: Sequence[str]) -> list[str]:
+        """The rows ``sources`` may merge into by the shared rules; none if it cannot start."""
+        rows = merge_rules.rows_of(groups)
+        started = merge_rules.start(rows, sources)
+        return [] if isinstance(started, str) else list(merge_rules.eligible_targets(rows, started))
+
+    def run_merge(self, message: RunMerge) -> ActionStarted | ActionRejected:
+        """Merge ``message.sources`` into ``message.targets`` by the shared rules.
+
+        The argv is rebuilt here, never taken from the browser: every target
+        must still be one the core accepts for these sources. Without
+        ``--no-confirm``: the CLI asks "Merge X into Y?" over the prompt
+        channel, shown by the originating tab (ADR 0003).
+        """
+        try:
+            sources = list(dict.fromkeys(message.sources))
+            if not any(plan.verb == "merge" for plan in self.bulk_plans(sources)):
+                raise ValueError("Selection unavailable or merge no longer allowed")
+            snapshot = self.ctx.hub.latest()
+            assert snapshot is not None
+            rows = merge_rules.rows_of(snapshot.groups)
+            started = merge_rules.start(rows, sources)
+            if isinstance(started, str):
+                raise ValueError(started)
+            rejected = [t for t in message.targets if not merge_rules.is_eligible(rows, started, t)]
+            if rejected:
+                raise ValueError(f"Cannot merge into {', '.join(rejected)}")
+            targets = merge_rules.order_targets(rows, set(message.targets))
+            group = next(g for g in snapshot.groups if g.prefix == started.prefix)
+            argv = merge_rules.merge_argv(started.sources, targets, no_confirm=False)
+            members = list(started.sources)
+            run = _ResolvedRun(argv, _repo_cwd(group), group.prefix, ", ".join(members), members)
+            return self._run_resolved(message.request_id, [run], "sequential")
+        except (ValueError, RouteError, RuntimeError, OSError) as exc:
+            self.audit("action_refused", str(exc))
+            return ActionRejected(request_id=message.request_id, reason=str(exc))
 
     def run_bulk(self, message: RunBulkAction) -> ActionStarted | ActionRejected:
         try:
@@ -1191,17 +1256,18 @@ class BrowserActions:
                 (plan for plan in self.bulk_plans(message.targets) if plan.verb == message.verb),
                 None,
             )
-            if plan is None or message.verb not in BULK_VERBS:
+            # Merge needs its targets: `run_merge`, from the list's merge-target mode.
+            if plan is None or message.verb not in BULK_VERBS or plan.verb == "merge":
                 raise ValueError("Selection unavailable or bulk action no longer allowed")
             snapshot = self.ctx.hub.latest()
             assert snapshot is not None
-            resolved: list[tuple[list[str], str, str, str, list[str]]] = []
+            resolved: list[_ResolvedRun] = []
             if plan.mode == "foreground":
                 for run in foreground_runs(snapshot.groups, plan):
                     # The CLI, not a browser confirmation, owns all questions.
                     argv = [arg for arg in run.argv if arg != "--no-confirm"]
                     resolved.append(
-                        (
+                        _ResolvedRun(
                             argv,
                             str(run.target.cwd()),
                             run.prefix,
@@ -1214,8 +1280,6 @@ class BrowserActions:
                     group = next(
                         g for g in snapshot.groups if any(c.name == name for c in g.containers)
                     )
-                    if group.repo_root is None:
-                        raise ValueError("Repository unavailable")
                     argv = (
                         bulk_argv(plan.verb, name)
                         if plan.verb == "destroy"
@@ -1224,56 +1288,67 @@ class BrowserActions:
                             + (["--background"] if plan.verb in TRACKED_VERBS else [])
                         )
                     )
-                    resolved.append((argv, group.repo_root, group.prefix, name, [name]))
-            requests = []
-            occupied = set(self.ctx.hub.source.action_entries()) | set(self.runs)
-            batch_id = new_entry_id()
-            while batch_id in occupied:
-                batch_id = new_entry_id()
-            occupied.add(batch_id)
-            for argv, root, prefix, name, members in resolved:
-                check_dashboard_command(
-                    argv,
-                    self.ctx.deps.action_policy.policy,
-                    transport="web",
-                    excluded_prefixes=self.ctx.scope.excluded,
-                )
-                entry_id = new_entry_id()
-                while entry_id in occupied:
-                    entry_id = new_entry_id()
-                occupied.add(entry_id)
-                requests.append(
-                    RunAction(
-                        entry_id,
-                        argv,
-                        root,
-                        name,
-                        self.device,
-                        "web",
-                        root,
-                        prefix,
-                        excluded_prefixes=sorted(self.ctx.scope.excluded),
-                        environment=host_environment(),
-                        owner_id=self.ctx.hub.source.dashboard_id,
-                        batch_id=batch_id,
-                        batch_members=members,
+                    resolved.append(
+                        _ResolvedRun(argv, _repo_cwd(group), group.prefix, name, [name])
                     )
-                )
-            if not requests:
-                raise ValueError("Repository unavailable")
-            ids = [request.entry_id for request in requests]
-            batch = RunActionBatch(
-                requests, mode="sequential" if plan.mode == "foreground" else "parallel"
+            return self._run_resolved(
+                message.request_id,
+                resolved,
+                "sequential" if plan.mode == "foreground" else "parallel",
             )
-            self._start(
-                message.request_id, ids, lambda: self.ctx.hub.source.run_action_batch(batch)
-            )
-            for request in requests:
-                self.audit("action_run", " ".join(request.argv))
-            return ActionStarted(request_id=message.request_id, entry_id=ids[0], entry_ids=ids)
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
             self.audit("action_refused", str(exc))
             return ActionRejected(request_id=message.request_id, reason=str(exc))
+
+    def _run_resolved(
+        self,
+        request_id: str,
+        resolved: list[_ResolvedRun],
+        mode: Literal["sequential", "parallel"],
+    ) -> ActionStarted:
+        """Policy-check and start ``resolved`` as one batch."""
+        requests = []
+        occupied = set(self.ctx.hub.source.action_entries()) | set(self.runs)
+        batch_id = new_entry_id()
+        while batch_id in occupied:
+            batch_id = new_entry_id()
+        occupied.add(batch_id)
+        for run in resolved:
+            check_dashboard_command(
+                run.argv,
+                self.ctx.deps.action_policy.policy,
+                transport="web",
+                excluded_prefixes=self.ctx.scope.excluded,
+            )
+            entry_id = new_entry_id()
+            while entry_id in occupied:
+                entry_id = new_entry_id()
+            occupied.add(entry_id)
+            requests.append(
+                RunAction(
+                    entry_id,
+                    run.argv,
+                    run.cwd,
+                    run.target,
+                    self.device,
+                    "web",
+                    run.cwd,
+                    run.prefix,
+                    excluded_prefixes=sorted(self.ctx.scope.excluded),
+                    environment=host_environment(),
+                    owner_id=self.ctx.hub.source.dashboard_id,
+                    batch_id=batch_id,
+                    batch_members=run.members,
+                )
+            )
+        if not requests:
+            raise ValueError("Repository unavailable")
+        ids = [request.entry_id for request in requests]
+        batch = RunActionBatch(requests, mode=mode)
+        self._start(request_id, ids, lambda: self.ctx.hub.source.run_action_batch(batch))
+        for request in requests:
+            self.audit("action_run", " ".join(request.argv))
+        return ActionStarted(request_id=request_id, entry_id=ids[0], entry_ids=ids)
 
     def _check_dismissable(self, entry: ActionEntry) -> None:
         """Raise unless the web policy lets this connection dismiss ``entry`` once finished.

@@ -23,8 +23,31 @@ const props = defineProps<{
     sortField: string | null; sortDesc: boolean; sortable: ReadonlySet<string>
     columns: ColumnHead[]; repos: RepoRow[]; folded: ReadonlySet<string>
     context: ReadonlySet<string>; selectionEnabled: boolean; selecting: boolean; selected: string[]; cursor?: string | null; docked?: boolean
+    /** The repository whose heading row is the cursor row (then `cursor` names no container). */
+    repoCursor?: string | null
+    /** Merge-target mode: the rows that cannot take the merge, drawn dimmed. */
+    ineligible?: ReadonlySet<string>
 }>()
-const emit = defineEmits<{select: [name: string, gesture: RowSelectionGesture]; cursor: [name: string]; open: [name: string]; showDetails: [name: string, section?: string]; sort: [name: string]}>()
+const emit = defineEmits<{select: [name: string, gesture: RowSelectionGesture]; cursor: [name: string]; repoCursor: [prefix: string]; open: [name: string]; showDetails: [name: string, section?: string]; sort: [name: string]}>()
+// Roving tabindex: exactly one row, a heading or a container, is in the tab order.
+const tabStop = computed(() => {
+    const names = props.repos.flatMap(repo => props.folded.has(repo.prefix) ? [] : repo.containers.map(row => row.name))
+    if (props.cursor && names.includes(props.cursor)) return props.cursor
+    const prefix = props.repoCursor && props.repos.some(repo => repo.prefix === props.repoCursor) ? props.repoCursor : props.repos[0]?.prefix
+    return prefix === undefined ? undefined : `repo:${prefix}`
+})
+// A click on a heading row outside its controls, or tabbing onto it, makes it the cursor row.
+function headingClick(prefix: string, event: MouseEvent) {
+    if ((event.target as Element).closest('a, button, input')) return
+    pointerFocus = true
+    ;(event.currentTarget as HTMLElement).focus({preventScroll: true})
+    pointerFocus = false
+    emit('repoCursor', prefix)
+}
+let pointerFocus = false
+function headingFocus(prefix: string, event: FocusEvent) {
+    if (!pointerFocus && event.target === event.currentTarget && props.repoCursor !== prefix) emit('repoCursor', prefix)
+}
 const viewport = ref<HTMLElement>()
 const heading = ref<HTMLTableSectionElement>()
 const headingHeight = ref<number>()
@@ -144,7 +167,7 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-    <div ref="viewport" class="table-scroll" :style="{'--table-heading-height': headingHeight === undefined ? undefined : `${headingHeight}px`, '--pinned-width': pinnedWidth === undefined ? undefined : `${pinnedWidth}px`}">
+    <div ref="viewport" class="table-scroll" data-list-keys :style="{'--table-heading-height': headingHeight === undefined ? undefined : `${headingHeight}px`, '--pinned-width': pinnedWidth === undefined ? undefined : `${pinnedWidth}px`}">
         <table aria-label="Containers">
             <thead ref="heading">
                 <tr>
@@ -162,10 +185,11 @@ onBeforeUnmount(() => observer?.disconnect())
                 </tr>
             </thead>
             <tbody v-for="repo in repos" :key="repo.prefix" :data-repo="repo.prefix">
-                <tr class="repo-row"><th scope="rowgroup" :colspan="columns.length + 2"><div class="repo-heading-sticky"><slot name="heading" :repo="repo" /></div></th></tr>
+                <tr class="repo-row" :class="{cursor: repoCursor === repo.prefix}" :data-repo-heading="repo.prefix" :tabindex="tabStop === `repo:${repo.prefix}` ? 0 : -1"
+                    @click="headingClick(repo.prefix, $event)" @focus="headingFocus(repo.prefix, $event)"><th scope="rowgroup" :colspan="columns.length + 2"><div class="repo-heading-sticky"><slot name="heading" :repo="repo" /></div></th></tr>
                 <ContainerListRow v-for="row in folded.has(repo.prefix) ? [] : repo.containers" :key="row.name"
                     :row="row" :prefix="repo.prefix" :columns="columns" :display-modes="displayModes" :dragged-column="draggedColumn" :context="context.has(row.name)" :selection-enabled="selectionEnabled"
-                    :selecting="selecting" :selected="selected.includes(row.name)" :cursor="cursor === row.name" @select="emit('select', row.name, $event)"
+                    :selecting="selecting" :selected="selected.includes(row.name)" :ineligible="ineligible?.has(row.name)" :cursor="cursor === row.name" :tab-stop="tabStop === row.name" @select="emit('select', row.name, $event)"
                     :docked="docked" @show-details="emit('showDetails', row.name, $event)" @cursor="emit('cursor', row.name)" @open="emit('open', row.name)" @shortcut="shortcut = {name: row.name, kind: $event}" @mounts="openMounts(row.name)" @network="actions.select($event, row.name)" />
             </tbody>
         </table>
@@ -201,5 +225,9 @@ th[data-drop='after']::after { inset-inline-end: 0; }
 .column-heading { display: flex; align-items: center; gap: var(--md-space-4); }
 .column-heading > button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .repo-row th { background: var(--md-surface-container-low); border-color: var(--md-outline); }
+/* A heading cursor row draws the container rows' cursor ring. */
+.repo-row:focus { outline: none; }
+.repo-row.cursor th { position: relative; }
+.repo-row.cursor th::after { content: ''; position: absolute; inset: 0; border: var(--md-focus-ring-width) solid var(--md-primary); pointer-events: none; }
 .repo-heading-sticky { position: sticky; inset-inline-start: var(--list-gutter, var(--md-space-16)); width: fit-content; max-width: 100%; }
 </style>

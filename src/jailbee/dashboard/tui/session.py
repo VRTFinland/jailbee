@@ -30,6 +30,7 @@ from jailbee.config.models_remote import RemotePolicy
 from jailbee.dashboard import accounts as da
 from jailbee.dashboard import actions as dact
 from jailbee.dashboard import advisories as dadv
+from jailbee.dashboard import merge as merge_rules
 from jailbee.dashboard import orchestration_editor
 from jailbee.dashboard import outbox as dob
 from jailbee.dashboard.bulk import (
@@ -318,6 +319,11 @@ class MergePick:
     sources: tuple[str, ...]  # full names, listing order
     targets: frozenset[str] = frozenset()
     saved_marks: frozenset[str] = frozenset()  # bulk marks to restore on Esc
+
+    @property
+    def start(self) -> merge_rules.MergeStart:
+        """The merge this mode picks targets for, as the shared rules take it."""
+        return merge_rules.MergeStart(self.prefix, self.sources)
 
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
@@ -877,11 +883,14 @@ class DashboardSession:
             notice_wraps = True
             marked = pick.targets
             sources = frozenset(pick.sources)
+            eligible = frozenset(
+                merge_rules.eligible_targets(merge_rules.rows_of(self.groups), pick.start)
+            )
             ineligible = frozenset(
                 c.name
                 for g in self.groups
                 for c in g.containers
-                if c.name not in sources and not self._merge_eligible(pick, c.name)
+                if c.name not in sources and c.name not in eligible
             )
         now = _now()
         counts = None if self.queue.empty else self.queue.counts()
@@ -5866,18 +5875,8 @@ class DashboardSession:
         return [c.name for g in self.groups for c in g.containers]
 
     def _merge_eligible(self, pick: MergePick, name: str) -> bool:
-        """Whether ``name`` can be a target of ``pick``.
-
-        The CLI's rule (`cli._eligible_merge_containers`: running, not mount
-        mode), narrowed to the sources' repo and never a source itself.
-        """
-        if name in pick.sources:
-            return False
-        found = self._listed_container(name)
-        if found is None:
-            return False
-        group, info = found
-        return group.prefix == pick.prefix and info.state == "Running" and info.mode != "mount"
+        """`merge_rules.is_eligible` over the listed rows."""
+        return merge_rules.is_eligible(merge_rules.rows_of(self.groups), pick.start, name)
 
     def merge_target_eligible(self, name: str) -> bool:
         """Whether ``name`` can be picked as a merge target now (False outside the mode)."""
@@ -5889,25 +5888,13 @@ class DashboardSession:
         The bulk marks are parked until the mode ends; keep the cursor's
         position, moving to a nearby eligible row only when necessary.
         """
-        found = [self._listed_container(name) for name in sources]
-        infos = [item for item in found if item is not None]
-        if not infos or len(infos) != len(found):
-            self.set_notice("Merge source is gone")
+        rows = merge_rules.rows_of(self.groups)
+        started = merge_rules.start(rows, sources)
+        if isinstance(started, str):
+            self.set_notice(started)
             return
-        prefixes = {group.prefix for group, _info in infos}
-        if len(prefixes) != 1:
-            self.set_notice("Merge sources must be in one repo")
-            return
-        wanted = set(sources)
-        pick = MergePick(
-            prefixes.pop(),
-            tuple(name for name in self._listed_names() if name in wanted),
-            saved_marks=self.marked,
-        )
-        eligible = [name for name in self._listed_names() if self._merge_eligible(pick, name)]
-        if not eligible:
-            self.set_notice("No running clone-mode container to merge into")
-            return
+        pick = MergePick(started.prefix, started.sources, saved_marks=self.marked)
+        eligible = merge_rules.eligible_targets(rows, started)
         on_screen = [name for name in eligible if Row("container", name) in self.rows]
         if not on_screen:
             self.set_notice(f"Unfold '{pick.prefix}' to pick a merge target")
@@ -6030,14 +6017,12 @@ class DashboardSession:
                 self.set_notice("No merge target is highlighted")
                 return
             targets = frozenset({name})
-        ordered = [name for name in self._listed_names() if name in targets]
-        question = f"Merge {self._merge_display(pick.sources)} into {self._merge_display(ordered)}?"
-        argv = [
-            "merge",
-            *pick.sources,
-            *[a for t in ordered for a in ("--into", t)],
-            "--no-confirm",
-        ]
+        ordered = merge_rules.order_targets(merge_rules.rows_of(self.groups), targets)
+        question = merge_rules.merge_question(
+            [self._merge_display([name]) for name in pick.sources],
+            [self._merge_display([name]) for name in ordered],
+        )
+        argv = merge_rules.merge_argv(pick.sources, ordered, no_confirm=True)
         # The mode stays up behind the question, so "No" goes back to picking.
         self.overlay = Picker(
             "merge-confirm",
@@ -6070,15 +6055,12 @@ class DashboardSession:
         pick = self.merge_pick
         if pick is None:
             return
-        sources = tuple(name for name in pick.sources if name in listed)
         saved = pick.saved_marks & listed
-        if not sources:
+        kept = merge_rules.prune(merge_rules.rows_of(self.groups), pick.start, pick.targets)
+        if kept is None:
             self.merge_pick = None
             self.marked = saved
             self.set_notice("Merge cancelled: source is gone")
             return
-        pick = replace(pick, sources=sources, saved_marks=saved)
-        self.merge_pick = replace(
-            pick,
-            targets=frozenset(name for name in pick.targets if self._merge_eligible(pick, name)),
-        )
+        started, targets = kept
+        self.merge_pick = replace(pick, sources=started.sources, targets=targets, saved_marks=saved)

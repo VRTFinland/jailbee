@@ -99,3 +99,17 @@ describe('container prompt-cache details', () => {
         expect(items[2]!.find('[data-cache]').exists()).toBe(false)
     })
 })
+
+describe('container details pull request', () => {
+    const withPr = (pr: {number: number; state: 'open'; slug?: string}) => mount(ContainerDetails, {props: {details: {...details, card: {...details.card, pr}}}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+    it('links the pull request to GitHub when the slug is known', () => {
+        const link = withPr({number: 42, state: 'open', slug: 'acme/widgets'}).get('a.pr')
+        expect(link.attributes('href')).toBe('https://github.com/acme/widgets/pull/42')
+        expect(link.attributes('target')).toBe('_blank')
+    })
+    it('shows a plain number when the slug is unknown', () => {
+        const view = withPr({number: 42, state: 'open'})
+        expect(view.find('a.pr').exists()).toBe(false)
+        expect(view.get('.pr').text()).toContain('#42')
+    })
+})

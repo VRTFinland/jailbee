@@ -45,7 +45,7 @@ function select(value: string) {
             <RepoCounts v-bind="counts" />
         </span>
         <Menu v-if="dashboard" :label="`Actions for repository ${repo.prefix}`" :items="items" @select="select">
-            <template #trigger><IconButton icon="menu" :label="`Actions for repository ${repo.prefix}`" /></template>
+            <template #trigger><IconButton data-row-menu icon="menu" :label="`Actions for repository ${repo.prefix}`" /></template>
         </Menu>
         <ContextActionViews :actions="actions" />
     </span>

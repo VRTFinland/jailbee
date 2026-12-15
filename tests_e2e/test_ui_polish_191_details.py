@@ -96,6 +96,8 @@ def test_loose_network_link_keeps_attention_visible_with_details_closed(
     server.push(snapshot_of(repo_group("work", container("work-main", "work", network="loose"))))
     log_in_with_pin(page, server.url, server.pin.current)
     show_container_cards(page)
+    # The card's exceptions live behind the attention slot's icon (#267).
+    page.get_by_role("button", name=re.compile(r"^1 exception: network loose")).click()
     page.get_by_role("button", name="Open egress settings", exact=True).click()
     expect(page.get_by_role("dialog", name="Egress for main")).to_be_visible()
     expect(page).to_have_url(f"{server.url}/#/")

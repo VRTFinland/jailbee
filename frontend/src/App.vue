@@ -45,8 +45,9 @@ function dashboardKey(event: KeyboardEvent) {
             trigger?.click()
         },
         help: () => { shortcutsOpen.value = true },
-        move: key => route.name === 'front' ? containerLayout.value === 'cards' && moveCards(key)
-            : (route.name === 'repo' || route.name === 'containers') && moveCards(key),
+        // The front page and its repository scope move cards only in the cards layout; the list has its own keys.
+        move: key => route.name === 'front' || route.name === 'repo' ? containerLayout.value === 'cards' && moveCards(key)
+            : route.name === 'containers' && moveCards(key),
     })
 }
 onMounted(() => { moveCards = createCardFocus(document.body); window.addEventListener('keydown', dashboardKey, true) })

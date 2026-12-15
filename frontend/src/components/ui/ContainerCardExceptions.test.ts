@@ -1,5 +1,6 @@
-// The card's exception row (#200): shown only when the container deviates
-// from its baseline, from the server's recorded `exceptions` sample.
+// The card's exceptions (#200): an icon in the attention slot, shown only when
+// the container deviates from its baseline (#267), whose popover holds the
+// links built from the server's recorded `exceptions` sample.
 import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
@@ -31,36 +32,54 @@ async function render(value: ContainerRow, path = "/", dashboard?: Dashboard, op
     await flushPromises()
     return {card, router}
 }
+/** Opens the attention slot's exception popover and returns its body. */
+async function popover(card: Awaited<ReturnType<typeof render>>["card"]) {
+    await card.get('[data-slot="attention"] [data-exceptions]').trigger("click")
+    await flushPromises()
+    return document.body.querySelector<HTMLElement>('[role="dialog"]')!
+}
+const part = (root: HTMLElement, kind: string) => root.querySelector<HTMLElement>(`[data-exception="${kind}"]`)!
 
 afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
-describe("Card exception row", () => {
+describe("Card exceptions", () => {
     it("is absent at the baseline, even with configured mounts that are all off", async () => {
         const {card} = await render(sample("work-base"))
         expect(card.find("[data-exceptions]").exists()).toBe(false)
         card.unmount()
     })
+    it("keeps the icon in the attention slot whatever the field selection", async () => {
+        for (const fields of [["cpu"], ["cpu", "inbox"]]) {
+            const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: () => true}))
+            dashboard.state.cardSettings = {type: "card_settings", v: 1, card: fields, popup: null,
+                fields: ["cpu", "inbox", "warnings", "network"].map(name => ({name, label: name, card_default: true, popup_default: true})), sync: "target"}
+            const {card} = await render(sample("work-loose"), "/", dashboard)
+            expect(card.get('[data-slot="attention"] [data-exceptions]').text()).toBe("1")
+            card.unmount()
+        }
+    })
     it("shows a globe and the remaining time for a bounded loose network", async () => {
         const {card} = await render(sample("work-loose"))
-        const loose = card.get('[data-exceptions] [data-exception="loose"]')
-        expect(loose.text()).toBe("42m")
-        expect(loose.find("svg").exists()).toBe(true)
-        expect(loose.attributes("title")).toBe("Network loose, 42 min left")
+        expect(card.get("[data-exceptions]").text()).toBe("1")
+        const loose = part(await popover(card), "loose")
+        expect(loose.textContent).toBe("42m")
+        expect(loose.querySelector("svg")).not.toBeNull()
+        expect(loose.getAttribute("title")).toBe("Network loose, 42 min left")
         card.unmount()
     })
     it("shows ∞ for a loose network with no expiry", async () => {
         const {card} = await render(sample("work-open"))
-        const loose = card.get('[data-exception="loose"]')
-        expect(loose.text()).toBe("∞")
-        expect(loose.attributes("title")).toBe("Network loose, no expiry")
+        const loose = part(await popover(card), "loose")
+        expect(loose.textContent).toBe("∞")
+        expect(loose.getAttribute("title")).toBe("Network loose, no expiry")
         card.unmount()
     })
     it("shows the server's mount letters, each coloured by its level with its own tooltip", async () => {
         const {card} = await render(sample("work-mounts"))
-        const letters = card.findAll('[data-exception="mounts"] .mount-letter')
-        expect(letters.map(l => l.text()).join("")).toBe("DSNKGL")
-        expect(letters.map(l => l.attributes("data-level"))).toEqual(["hour", "off", "short", "hours", "long", "unbounded"])
-        expect(letters.map(l => l.attributes("title"))).toEqual([
+        const letters = [...part(await popover(card), "mounts").querySelectorAll(".mount-letter")]
+        expect(letters.map(l => l.textContent).join("")).toBe("DSNKGL")
+        expect(letters.map(l => l.getAttribute("data-level"))).toEqual(["hour", "off", "short", "hours", "long", "unbounded"])
+        expect(letters.map(l => l.getAttribute("title"))).toEqual([
             "docs — attached, 42 min left",
             "ssh — off",
             "npm — attached, 5 min left",
@@ -74,17 +93,19 @@ describe("Card exception row", () => {
         const value = sample("work-mounts")
         const mounts = value.card!.exceptions!.mounts.map(m => ({...m, letter: m.letter.toLowerCase()}))
         const {card} = await render({...value, card: {...value.card!, exceptions: {...value.card!.exceptions!, mounts}}})
-        expect(card.findAll(".mount-letter").map(l => l.text()).join("")).toBe("dsnkgl")
+        expect([...(await popover(card)).querySelectorAll(".mount-letter")].map(l => l.textContent).join("")).toBe("dsnkgl")
         card.unmount()
     })
     it("shows a shield and the extra egress count with the entries in its tooltip", async () => {
         const {card} = await render(sample("work-egress"))
-        const egress = card.get('[data-exception="egress"]')
-        expect(egress.text()).toBe("+2")
-        expect(egress.find("svg").exists()).toBe(true)
-        expect(egress.attributes("title")).toBe("Extra egress entries: pypi.org, registry.npmjs.org")
-        expect(card.find('[data-exception="mounts"]').exists()).toBe(false)
-        expect(card.find('[data-exception="loose"]').exists()).toBe(false)
+        expect(card.get("[data-exceptions]").text()).toBe("2")
+        const body = await popover(card)
+        const egress = part(body, "egress")
+        expect(egress.textContent).toBe("+2")
+        expect(egress.querySelector("svg")).not.toBeNull()
+        expect(egress.getAttribute("title")).toBe("Extra egress entries: pypi.org, registry.npmjs.org")
+        expect(body.querySelector('[data-exception="mounts"]')).toBeNull()
+        expect(body.querySelector('[data-exception="loose"]')).toBeNull()
         card.unmount()
     })
     it("does not repeat a loose network in the attention slot", async () => {
@@ -100,8 +121,9 @@ describe("Card part actions", () => {
         dashboard.state.actionMenus = {"work-mounts": [{id: "mounts", label: "Mounts", section: "", danger: false, view: "mounts"}]}
         const openMounts = vi.fn()
         const {card, router} = await render(sample("work-mounts"), "/", dashboard, openMounts)
-        await card.get('[data-exception="mounts"]').trigger("click")
+        part(await popover(card), "mounts").click()
         await flushPromises()
+        expect(document.body.querySelector('[data-exception]')).toBeNull()
         expect(openMounts).toHaveBeenCalledExactlyOnceWith('work-mounts')
         expect(router.currentRoute.value.path).toBe("/")
         card.unmount()
@@ -111,7 +133,7 @@ describe("Card part actions", () => {
 describe("Card part availability", () => {
     it.each([["work-mounts", "mounts"], ["work-loose", "loose"], ["work-egress", "egress"]])("%s has no action without a menu entry", async (name, kind) => {
         const {card} = await render(sample(name))
-        expect(card.get(`[data-exception="${kind}"]`).element.tagName).toBe('SPAN')
+        expect(part(await popover(card), kind).tagName).toBe('SPAN')
         card.unmount()
     })
     it.each([["work-loose", "loose"], ["work-egress", "egress"]])("%s opens egress without opening the card", async (name, kind) => {
@@ -119,7 +141,7 @@ describe("Card part availability", () => {
         dashboard.state.actionMenus = {[name]: [{label: 'Network', items: [{id: 'egress', label: 'Egress', section: '', danger: false, view: 'egress'}]}]}
         const {card, router} = await render(sample(name), '/', dashboard)
         await card.setProps({compact: true, breadcrumb: true})
-        await card.get(`[data-exception="${kind}"]`).trigger('click')
+        part(await popover(card), kind).click()
         await flushPromises()
         expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Egress')
         expect(card.emitted('open')).toBeUndefined()

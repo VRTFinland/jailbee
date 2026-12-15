@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 76
+export const PROTOCOL_VERSION = 78
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -109,9 +109,12 @@ export type ActionMenuEntry = ActionMenuItem | ActionMenuGroup
 /** How a slash-separated item `section` path renders: an inline group (heading, dividers) or a submenu. */
 export interface MenuSection {path: string; label: string; icon: string; kind: "group" | "submenu"}
 export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; containers?: Record<string, ActionMenuEntry[]>; repositories?: Record<string, ActionMenuEntry[]>; global_actions?: ActionMenuEntry[]; own_repositories?: Record<string, ActionMenuEntry[]>; own_sessions?: Record<string, ActionMenuEntry[]>; sections?: MenuSection[]}
-export interface BulkVerb {verb: string; label: string; danger?: boolean}
+/** `targets`: on the merge entry only, the rows its sources may merge into (#267). */
+export interface BulkVerb {verb: string; label: string; danger?: boolean; targets?: string[]; /** The terminal dashboard's letter for the verb. */ hotkey?: string}
 export interface GetBulkActions {type: 'get_bulk_actions'; v: number; request_id: string; targets: string[]}
 export interface RunBulkAction {type: 'run_bulk_action'; v: number; request_id: string; targets: string[]; verb: string}
+/** Merge `sources` into `targets` (the list's merge-target mode); the server checks the targets. */
+export interface RunMerge {type: 'run_merge'; v: number; request_id: string; sources: string[]; targets: string[]}
 export interface BulkActions {type: 'bulk_actions'; v: number; request_id: string; actions: BulkVerb[]}
 /** The first reply to `run_menu_item`: the server accepted the request; `action_started` or `action_rejected` follows (#226). */
 export interface ActionAccepted {type: "action_accepted"; v: number; request_id: string}
@@ -210,7 +213,7 @@ export interface GrantEdit {
 export interface EditOrchestration {type: 'edit_orchestration'; v: number; request_id: string; name: string; edit: GrantEdit}
 /** The user opened a repository, container or session view: recent use, recorded per user on the host. */
 export interface Visit {type: 'visit'; v: number; prefix: string; container?: string | null}
-export type ClientMessage = Visit | GetViewSettings | SetViewSettings | NotificationVisibility | ResolveNotification | DismissNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | ClearFinished | StopAction | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | CloseAgentSession | RestartAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
+export type ClientMessage = Visit | GetViewSettings | SetViewSettings | NotificationVisibility | ResolveNotification | DismissNotification | GetActionView | GetBulkActions | RunBulkAction | RunMerge | GetActionState | DismissActions | ClearFinished | StopAction | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | CloseAgentSession | RestartAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
 
 export interface ColumnHead {
     name: string

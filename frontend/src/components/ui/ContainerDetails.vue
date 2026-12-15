@@ -3,6 +3,7 @@ import type {ContainerDetailsView} from "../../protocol"
 import ResourceSparkline from "./ResourceSparkline.vue"
 import AgentTimeline from "./AgentTimeline.vue"
 import ContextMeter from "./ContextMeter.vue"
+import PrBadge from "./PrBadge.vue"
 import {compactNumber} from "./context"
 import {agentStatus, exactAge} from "./status"
 import {tokenRates} from "./tokenRate"
@@ -45,7 +46,7 @@ const rates = computed(() => tokenRates(props.details.history))
         <section v-if="shows('git') || shows('pr')" :id="sectionId('git')" data-section="git">
             <p v-if="shows('git')">Git: ahead {{ details.card.git.ahead ?? 'unknown' }}, behind {{ details.card.git.behind ?? 'unknown' }}</p>
             <template v-if="shows('pr')">
-                <p v-if="details.card.pr">PR #{{ details.card.pr.number }} · {{ details.card.pr.state ?? 'unknown state' }}</p>
+                <p v-if="details.card.pr">PR <PrBadge :pr="details.card.pr" /> · {{ details.card.pr.state ?? 'unknown state' }}</p>
                 <p v-else>No pull request</p>
             </template>
         </section>

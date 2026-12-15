@@ -119,10 +119,21 @@ def test_card_part_hover_shows_action_and_dims_body(
     log_in_with_pin(page, server.url, server.pin.current)
     show_container_cards(page)
     card = page.locator('[data-container="work-mounted"]')
-    part = card.locator('[data-exception="mounts"]')
+    # The exceptions sit in the attention slot as one icon (#267), itself a card part.
+    icon = card.locator('[data-slot="attention"] [data-exceptions]')
+    expect(icon).to_have_text("3")
+    icon.hover()
+    expect(page.get_by_role("tooltip")).to_have_text(
+        "Network loose, no expiry; mounts attached: docs; extra egress: pypi.org"
+    )
+    assert icon.evaluate("el => getComputedStyle(el).cursor") == "pointer"
+    assert float(card.evaluate("el => getComputedStyle(el, '::before').opacity")) == 0
+    assert float(icon.evaluate("el => getComputedStyle(el, '::before').opacity")) > 0
+    icon.click()
+    popover = page.get_by_role("dialog", name="Exceptions")
+    part = popover.locator('[data-exception="mounts"]')
     expect(part).to_have_attribute("aria-label", "Edit mounts")
     part.hover()
     expect(page.get_by_role("tooltip")).to_have_text("Edit mounts")
     assert part.evaluate("el => getComputedStyle(el).cursor") == "pointer"
-    assert float(card.evaluate("el => getComputedStyle(el, '::before').opacity")) == 0
     assert float(part.evaluate("el => getComputedStyle(el, '::before').opacity")) > 0

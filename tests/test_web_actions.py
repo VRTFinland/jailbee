@@ -2025,7 +2025,7 @@ def test_bulk_git_runs_once_per_repository_and_routes_every_child_question_to_it
         engine=get_engine(),
         pin=pin,
         action_policy=RemoteWebConfig(
-            commands={"mode": "allowlist", "allow": ["git merge", "git push"]}
+            commands={"mode": "allowlist", "allow": ["git pull", "git push"]}
         ),
     )
     with TestClient(create_app(deps)) as client:
@@ -2039,8 +2039,8 @@ def test_bulk_git_runs_once_per_repository_and_routes_every_child_question_to_it
             send(
                 one,
                 "run_bulk_action",
-                request_id="merge-many",
-                verb="merge",
+                request_id="pull-many",
+                verb="git pull",
                 targets=["alpha-two", "beta-one", "alpha-one", "alpha-two"],
             )
             ack = receive(one, "action_started")
@@ -2048,8 +2048,8 @@ def test_bulk_git_runs_once_per_repository_and_routes_every_child_question_to_it
             assert factory.only.batches[0].mode == "sequential"
             requests = factory.only.batches[0].requests
             assert [r.argv for r in requests] == [
-                ["merge", "alpha-two", "alpha-one", "--confirm"],
-                ["merge", "beta-one", "--confirm"],
+                ["git", "pull", "alpha-two", "alpha-one"],
+                ["git", "pull", "beta-one"],
             ]
             assert [r.cwd for r in requests] == ["/repos/alpha", "/repos/beta"]
             assert requests[0].batch_members == ["alpha-two", "alpha-one"]
@@ -2070,7 +2070,7 @@ def test_bulk_git_runs_once_per_repository_and_routes_every_child_question_to_it
                     request.repo_root,
                     request.prefix,
                     state="awaiting",
-                    output="merge progress",
+                    output="pull progress",
                 )
                 factory.only.questions[request.entry_id] = ActionQuestion(
                     request.entry_id, 1, Prompt(1, "text", "Target branch?")
@@ -2689,3 +2689,215 @@ def test_run_checks_only_the_target_containers_leaves(mocker):
         receive(ws, "action_started")
         assert resolved == ["alpha-07"]
         assert factory.only.runs[-1].argv == ["restart", "alpha-07"]
+
+
+def _merge_fixture():
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    return snapshot_of(
+        repo_group(
+            "alpha",
+            container("alpha-one"),
+            container("alpha-two"),
+            container("alpha-stopped", state="Stopped"),
+            container("alpha-mount", mode="mount"),
+            container("alpha-three"),
+        ),
+        repo_group("beta", container("beta-one", repo="beta")),
+    )
+
+
+def _bulk_reply(snapshot, targets):
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snapshot),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(
+            commands={"mode": "allowlist", "allow": ["git merge", "stop"]}
+        ),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_bulk_actions", request_id="sel", targets=targets)
+        return receive(ws, "bulk_actions")["actions"]
+
+
+def test_bulk_merge_entry_carries_the_core_eligible_targets_and_other_verbs_none():
+    actions = _bulk_reply(_merge_fixture(), ["alpha-two"])
+    by_verb = {item["verb"]: item for item in actions}
+    assert by_verb["merge"]["targets"] == ["alpha-one", "alpha-three"]
+    assert "targets" not in by_verb["stop"]
+
+
+def test_bulk_merge_entry_has_no_targets_when_the_merge_cannot_start():
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    lone = snapshot_of(
+        repo_group("alpha", container("alpha-one"), container("alpha-x", state="Stopped"))
+    )
+    by_verb = {item["verb"]: item for item in _bulk_reply(lone, ["alpha-one"])}
+    assert by_verb["merge"]["targets"] == []
+
+
+def test_terminal_merge_mode_and_web_bulk_reply_agree_on_eligible_targets(mocker):
+    from tests.dashboard_pilot import bare_session
+
+    snapshot = _merge_fixture()
+    for sources in (["alpha-two"], ["alpha-one", "alpha-three"]):
+        web = _bulk_reply(snapshot, sources)
+        web_targets = next(item for item in web if item["verb"] == "merge")["targets"]
+        session, _ = bare_session(mocker, [replace(g) for g in snapshot.groups])
+        session.begin_merge_pick(sources)
+        assert session.merge_pick is not None
+        names = [c.name for g in snapshot.groups for c in g.containers]
+        tui_targets = [name for name in names if session.merge_target_eligible(name)]
+        assert web_targets == tui_targets
+        assert tui_targets  # the fixture has eligible targets for both selections
+
+
+def test_bulk_entries_carry_the_terminal_dashboard_letters():
+    by_verb = {item["verb"]: item for item in _bulk_reply(_merge_fixture(), ["alpha-two"])}
+    # The terminal dashboard's "N selected" list letters (dashboard/bulk.py BULK_KEYS).
+    assert by_verb["merge"]["hotkey"] == "m"
+    assert by_verb["stop"]["hotkey"] == "H"
+
+
+def _run_merge(snapshot, sources, targets, *, allow=("git merge",), excluded=(), scope=frozenset()):
+    """Send ``run_merge``; the reply and the batches the state service was asked to run."""
+    factory = FakeSourceFactory(initial=snapshot)
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        repo_scope=RemoteRepoScope(frozenset(scope)),
+        action_policy=RemoteWebConfig(
+            commands={"mode": "allowlist", "allow": list(allow)}, excluded_repos=list(excluded)
+        ),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "run_merge", request_id="m", sources=sources, targets=targets)
+        reply = receive(ws, ("action_started", "action_rejected"))
+        return reply, factory.only.batches
+
+
+def test_run_merge_runs_the_core_argv_in_listing_order_and_lets_the_cli_ask():
+    reply, batches = _run_merge(_merge_fixture(), ["alpha-two"], ["alpha-three", "alpha-one"])
+    assert reply["type"] == "action_started"
+    assert len(batches) == 1
+    (request,) = batches[0].requests
+    # Targets in listing order; `--confirm`, never `--no-confirm`: the CLI's own
+    # "Merge X into Y?" travels to the browser over the prompt channel (ADR 0003).
+    assert request.argv == [
+        "merge",
+        "alpha-two",
+        "--into",
+        "alpha-one",
+        "--into",
+        "alpha-three",
+        "--confirm",
+    ]
+    assert request.cwd == "/repos/alpha"
+    assert request.prefix == "alpha"
+    assert request.batch_members == ["alpha-two"]
+    assert reply["entry_ids"] == [request.entry_id]
+
+
+@pytest.mark.parametrize(
+    "target",
+    ["alpha-stopped", "alpha-mount", "beta-one", "alpha-two", "alpha-gone"],
+    ids=["stopped", "mount-mode", "other-repo", "a-source", "vanished"],
+)
+def test_run_merge_refuses_a_target_the_core_rejects(target):
+    reply, batches = _run_merge(_merge_fixture(), ["alpha-two"], ["alpha-one", target])
+    assert reply["type"] == "action_rejected"
+    assert target in reply["reason"]
+    assert batches == []
+
+
+def test_run_merge_refuses_vanished_sources_and_sources_in_two_repos():
+    reply, batches = _run_merge(_merge_fixture(), ["alpha-gone"], ["alpha-one"])
+    assert reply["type"] == "action_rejected"
+    assert batches == []
+    reply, batches = _run_merge(_merge_fixture(), ["alpha-two", "beta-one"], ["alpha-one"])
+    assert reply["type"] == "action_rejected"
+    assert "one repo" in reply["reason"]
+    assert batches == []
+
+
+def _two_repo_merge_snapshot(**source_fields):
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    return snapshot_of(
+        repo_group("alpha", container("alpha-one"), container("alpha-two")),
+        repo_group(
+            "secret",
+            container("secret-one", repo="secret"),
+            container("secret-two", repo="secret", **source_fields),
+        ),
+    )
+
+
+@pytest.mark.parametrize("hidden_by", ["policy", "scope"])
+def test_run_merge_refuses_a_source_in_a_hidden_repository(hidden_by):
+    hidden = {"excluded": ["secret"]} if hidden_by == "policy" else {"scope": {"secret"}}
+    snap = _two_repo_merge_snapshot()
+    # The same request is accepted for a visible repo, so the refusal is the guard's.
+    reply, batches = _run_merge(snap, ["alpha-two"], ["alpha-one"], **hidden)
+    assert reply["type"] == "action_started"
+    assert len(batches) == 1
+    reply, batches = _run_merge(snap, ["secret-two"], ["secret-one"], **hidden)
+    assert reply["type"] == "action_rejected"
+    assert "unavailable" in reply["reason"]
+    assert batches == []  # nothing launched
+
+
+@pytest.mark.parametrize(
+    "fields", [{"state": "Stopped"}, {"mode": "mount"}], ids=["stopped", "mount"]
+)
+def test_run_merge_refuses_a_source_that_cannot_merge_now(fields):
+    snap = _two_repo_merge_snapshot(**fields)
+    reply, batches = _run_merge(snap, ["secret-two"], ["secret-one"])
+    assert reply["type"] == "action_rejected"
+    assert "unavailable" in reply["reason"]
+    assert batches == []
+
+
+def test_run_merge_refuses_without_a_target_or_merge_permission():
+    import json
+
+    from jailbee.web.protocol import ProtocolError, decode_client
+
+    message = {"type": "run_merge", "v": PROTOCOL_VERSION, "request_id": "m", "sources": ["a"]}
+    assert decode_client(json.dumps({**message, "targets": ["b"]})).type == "run_merge"
+    with pytest.raises(ProtocolError):
+        decode_client(json.dumps({**message, "targets": []}))
+    reply, batches = _run_merge(_merge_fixture(), ["alpha-two"], ["alpha-one"], allow=("stop",))
+    assert reply["type"] == "action_rejected"
+    assert batches == []
+
+
+def test_bulk_merge_without_targets_is_gone():
+    reply, _ = _run_merge(_merge_fixture(), ["alpha-two"], ["alpha-one"])
+    assert reply["type"] == "action_started"
+    factory = FakeSourceFactory(initial=_merge_fixture())
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "run_bulk_action", request_id="b", verb="merge", targets=["alpha-two"])
+        assert receive(ws, ("action_started", "action_rejected"))["type"] == "action_rejected"
+    assert factory.only.batches == []

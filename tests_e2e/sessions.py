@@ -28,8 +28,23 @@ def session_path(home: Path) -> Path:
 def open_container_view(page: Page, repo: str = "work", card: str = "main") -> None:
     """From the front page, open a container's view: the repository view lists no sessions."""
     page.get_by_role("link", name=repo, exact=True).click()
+    open_card(page, card)
+
+
+def open_card(page: Page, card: str = "main") -> None:
+    """Open a container page from its name link on a front or repository page.
+
+    In a table with a docked details pane the link's plain click opens the pane;
+    its Open container button then leads to the page.
+    """
     page.get_by_role("link", name=card, exact=True).click()
-    expect(page.get_by_role("heading", name=card, exact=True)).to_be_visible()
+    heading = page.get_by_role("heading", name=card, exact=True)
+    pane = page.get_by_role("complementary", name="Container details")
+    open_button = pane.get_by_role("button", name="Open container")
+    expect(heading.or_(open_button)).to_be_visible()
+    if open_button.is_visible():
+        open_button.click()
+    expect(heading).to_be_visible()
 
 
 def open_session(page: Page, title: str = SESSION_TITLE) -> None:

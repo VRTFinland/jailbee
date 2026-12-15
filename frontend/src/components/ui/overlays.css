@@ -55,6 +55,9 @@
     width: 16rem;
 }
 .ui-submenu-flyout:has([data-container]), .ui-submenu-flyout:has(.ui-menu-card-header) { width: 22rem; }
+/* A menu headed by its container's card takes the full popup width; shrinking to the
+   card's content would squeeze the card into its narrow layout. */
+.ui-popup.ui-submenus:has(> .ui-submenu-root > .ui-menu-summary-card) { width: min(90vw, 24rem); }
 .ui-menu-card-header {
     position: sticky;
     top: 0;

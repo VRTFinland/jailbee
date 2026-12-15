@@ -26,6 +26,9 @@ export function useContainerRowGestures(
     function selectClick(event: MouseEvent) {
         if (suppressClick) {
             suppressClick = false
+        } else if ((event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) && (event.target as Element | null)?.closest?.('a[href]')) {
+            // Modified link clicks keep native behaviour (new tab, window, download); never claim the click.
+            return false
         } else if (props.selectionEnabled && (props.selecting || event.shiftKey || event.ctrlKey || event.metaKey)) {
             select({shiftKey: event.shiftKey, ctrlKey: event.ctrlKey || event.metaKey})
         } else return false

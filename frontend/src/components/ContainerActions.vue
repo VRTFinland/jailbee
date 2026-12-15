@@ -49,7 +49,7 @@ function select(id: string, childName?: string) {
         :label="[`Actions for ${containerName(dashboard?.state.view, name)}`, mergeLabel].filter(Boolean).join(', ')" :items="items" :pointer="pointer" :viewport-anchor="!!summary" :running="!!busyContainer(dashboard.state, name)" :sections="dashboard.state.menuSections" @select="select">
         <template v-if="$slots.trigger" #trigger="triggerProps"><slot name="trigger" v-bind="triggerProps" /></template>
         <template #leading="{close}">
-            <ContainerCard v-if="summary" :row="summary.row" :prefix="summary.prefix" compact hide-actions @navigate="close" />
+            <ContainerCard v-if="summary" class="ui-menu-summary-card" :row="summary.row" :prefix="summary.prefix" compact hide-actions @navigate="close" />
         </template>
         <template #children="{names, close, enter}">
             <ContainerCard v-for="child in children(names)" :key="child.row.name" :row="child.row" :prefix="child.prefix" compact breadcrumb @open="event => enter(childEntry(child.row), event.currentTarget as HTMLElement)" @navigate="close" />

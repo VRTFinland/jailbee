@@ -144,7 +144,11 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    adds ``blocks[].state`` and ``blocks[].receipt``, ``attachments`` (id, name,
 #    content_type, size, sha256, uses) and ``uploads`` (blob, host,
 #    repository_id, state, url).
-PROTOCOL_VERSION = 76
+# 77 (#267) adds ``targets`` to the bulk merge entry and ``hotkey`` to every
+#    bulk entry (the terminal dashboard's letter).
+# 78 (#267) adds the ``run_merge`` client message (explicit sources and
+#    targets); ``run_bulk_action`` no longer runs ``merge``.
+PROTOCOL_VERSION = 78
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -350,10 +354,20 @@ class RunBulkAction(_Message):
     verb: str = Field(min_length=1, max_length=128)
 
 
+class RunMerge(_Message):
+    """Merge ``sources`` into ``targets``: the browser's merge-target mode submits it."""
+
+    type: Literal["run_merge"] = "run_merge"
+    request_id: str = Field(min_length=1, max_length=128)
+    sources: list[str] = Field(min_length=1, max_length=1000)
+    targets: list[str] = Field(min_length=1, max_length=1000)
+
+
 class BulkActions(_Message):
     type: Literal["bulk_actions"] = "bulk_actions"
     request_id: str
-    actions: list[dict[str, str | bool]]
+    # The merge entry also carries ``targets``: the rows its sources may merge into.
+    actions: list[dict[str, str | bool | list[str]]]
 
 
 class DismissActions(_Message):
@@ -597,6 +611,7 @@ ClientMessage = Annotated[
     | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
+    | RunMerge
     | RunMenuItem
     | OpenAgentSession
     | CloseAgentSession
@@ -630,6 +645,7 @@ _CLIENT: TypeAdapter[
     | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
+    | RunMerge
     | RunMenuItem
     | OpenAgentSession
     | CloseAgentSession
@@ -664,6 +680,7 @@ def decode_client(
     | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
+    | RunMerge
     | RunMenuItem
     | OpenAgentSession
     | CloseAgentSession

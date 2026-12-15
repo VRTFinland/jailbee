@@ -2,13 +2,13 @@ import {CONTEXT_MENU_SECTIONS, menuLabel, repositoryMenuItems, seedContextMenus}
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
 import {flushPromises, mount} from "@vue/test-utils"
-import {afterEach, describe, expect, it, vi} from "vitest"
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory} from "vue-router"
 import {setToken} from "../api"
 import {createAppRouter} from "../router"
 import {withDashboardMode} from "../test-http"
 import {updateSettings} from "../settings"
-import RepoView from "./RepoView.vue"
+import FrontPage from "./FrontPage.vue"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import {orchestrationView} from "../test-fixtures"
 import {PROTOCOL_VERSION, type ClientMessage} from "../protocol"
@@ -51,12 +51,15 @@ async function mountRepo(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, dash
     await router.push(from)
     await router.push(`/repos/${repo}`)
     await router.isReady()
-    const wrapper = mount(RepoView, {global: {plugins: [router], provide: dashboard ? {[DASHBOARD]: dashboard} : {}}})
+    const wrapper = mount(FrontPage, {global: {plugins: [router], provide: dashboard ? {[DASHBOARD]: dashboard} : {}}})
     await flushPromises()
     return {wrapper, router}
 }
 
-describe("RepoView", () => {
+// Cards unless a test asks for the table: the migrated assertions read card rows.
+beforeEach(() => updateSettings({containerLayout: "cards", containerFilter: "all", detailsPaneOpen: false}))
+
+describe("FrontPage scoped to a repository", () => {
     it("keeps the root breadcrumb before the current repository", async () => {
         const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions})))
         expect(wrapper.get('nav button[aria-label="JailBee"]').attributes('aria-haspopup')).toBe('dialog')
@@ -111,8 +114,8 @@ describe("RepoView", () => {
         dashboard.state.view = view
         const {wrapper, router} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
         try {
-            await wrapper.get('[data-container="alpha-orch"] .list-row-link').trigger('click', {ctrlKey: true})
-            await wrapper.get('[data-container="alpha-task-b"] .list-row-link').trigger('click', {shiftKey: true})
+            await wrapper.get('[data-container="alpha-orch"]').trigger('click', {ctrlKey: true})
+            await wrapper.get('[data-container="alpha-task-b"]').trigger('click', {shiftKey: true})
             expect(wrapper.get('[role="toolbar"]').text()).toContain('3 selected')
             expect(router.currentRoute.value.path).toBe('/repos/alpha')
             expect(send.mock.calls.at(-1)![0]).toMatchObject({type: 'get_bulk_actions', targets: ['alpha-orch', 'alpha-task-a', 'alpha-task-b']})
@@ -154,6 +157,36 @@ describe("RepoView", () => {
         expect(wrapper.text()).not.toContain("Sessions")
         expect(fetchMock.mock.calls.map(call => String(call[0]))).not.toContain("/api/repos/alpha/sessions")
         wrapper.unmount()
+    })
+
+    it("docks the shared details pane at the bottom when that side is chosen, and a row click opens it", async () => {
+        const original = HTMLElement.prototype.getBoundingClientRect
+        // jsdom has no layout: give the workspace and the dock budget a size.
+        const layout = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            if (this.classList.contains("workspace")) return DOMRect.fromRect({width: 1200, height: 800})
+            if (this.classList.contains("dock-budget")) return DOMRect.fromRect({width: 500, height: 0})
+            return original.call(this)
+        })
+        updateSettings({containerLayout: "list", detailsPaneSide: "bottom", detailsPaneHeight: null, detailsPaneOpen: false})
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = orchestrationView()
+        const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
+        try {
+            const pane = () => wrapper.find('aside[aria-label="Container details"]')
+            expect(pane().exists()).toBe(false)
+            await wrapper.get('tr[data-container="alpha-task-a"]').trigger("click")
+            await flushPromises()
+            expect(wrapper.get(".workspace").classes()).toContain("pane-bottom")
+            const aside = pane().element as HTMLElement
+            expect(aside.style.height).toBe("320px")
+            expect(aside.style.width).toBe("")
+            expect(wrapper.find('[role="dialog"][aria-label="Container details"]').exists()).toBe(false)
+            expect(pane().text()).toContain("task-a")
+        } finally {
+            wrapper.unmount()
+            layout.mockRestore()
+            updateSettings({detailsPaneSide: "right", detailsPaneOpen: false})
+        }
     })
 
     it("counts only its own repository's quiet containers under a filter", async () => {
@@ -202,7 +235,7 @@ describe("RepoView", () => {
     })
 })
 
-describe("RepoView repository menu", () => {
+describe("FrontPage scoped: repository menu", () => {
     it("draws the server's groups as submenus and runs a nested leaf", async () => {
         let handlers!: SocketHandlers
         const sent: ClientMessage[] = []
@@ -233,7 +266,7 @@ describe("RepoView repository menu", () => {
     })
 })
 
-describe("RepoView Session history entry", () => {
+describe("FrontPage scoped: Session history entry", () => {
     it("is declared by the server even without command items and opens the page", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = orchestrationView()
@@ -251,7 +284,7 @@ describe("RepoView Session history entry", () => {
     })
 })
 
-describe("RepoView reachability of Session history", () => {
+describe("FrontPage scoped: reachability of Session history", () => {
     it("keeps the heading menu for a repository whose containers the filter hides", async () => {
         updateSettings({containerFilter: "running"})
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
@@ -263,5 +296,70 @@ describe("RepoView reachability of Session history", () => {
         expect(wrapper.text()).toContain("No matching containers.")
         wrapper.unmount()
         updateSettings({containerFilter: "all"})
+    })
+})
+
+describe("FrontPage scoped: table layout", () => {
+    function twoRepos(dashboard: Dashboard) {
+        const view = orchestrationView()
+        view.repos.push({prefix: "beta", containers: view.repos[0].containers.map(row => ({...row, name: row.name.replace("alpha", "beta")}))})
+        dashboard.state.view = view
+    }
+
+    it("lists only the route's repository in the table, with the layout toggle and the details pane", async () => {
+        updateSettings({containerLayout: "list", detailsPaneOpen: true})
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        twoRepos(dashboard)
+        const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
+        try {
+            expect(wrapper.findAll("tr[data-container]").map(row => row.attributes("data-container"))).toEqual(["alpha-orch", "alpha-task-a", "alpha-task-b"])
+            expect(wrapper.find('button[aria-label="Actions for repository beta"]').exists()).toBe(false)
+            expect(wrapper.find('header button[aria-label="Show cards"]').exists()).toBe(true)
+            expect(wrapper.find('aside[aria-label="Container details"]').exists()).toBe(true)
+            expect(wrapper.get("nav h1").text()).toBe("alpha")
+        } finally { wrapper.unmount() }
+    })
+
+    it("shares the front page's layout setting: the toggle switches the repository page to cards", async () => {
+        updateSettings({containerLayout: "list"})
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        twoRepos(dashboard)
+        const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
+        try {
+            await wrapper.get('header button[aria-label="Show cards"]').trigger("click")
+            await flushPromises()
+            expect(wrapper.findAll("li.row").map(row => row.attributes("data-container"))).toEqual(["alpha-orch", "alpha-task-a", "alpha-task-b"])
+        } finally { wrapper.unmount() }
+    })
+
+    it("keeps an empty repository in the table without a filter notice", async () => {
+        updateSettings({containerLayout: "list", containerFilter: "running"})
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const view = orchestrationView()
+        view.filters = {active: {visible: [], context: []}, running: {visible: [], context: []}} as typeof view.filters
+        dashboard.state.view = view
+        const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
+        try {
+            expect(wrapper.find('button[aria-label="Actions for repository alpha"]').exists()).toBe(true)
+            expect(wrapper.find(".filter-notice").exists()).toBe(false)
+            expect(wrapper.text()).not.toContain("No matching containers.")
+        } finally { wrapper.unmount() }
+    })
+
+    it("keeps the front page unscoped: every repository, the JailBee title", async () => {
+        updateSettings({containerLayout: "list"})
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        twoRepos(dashboard)
+        setToken("tok")
+        vi.stubGlobal("fetch", withDashboardMode(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []}))))
+        const router = createAppRouter(createMemoryHistory())
+        await router.push("/")
+        await router.isReady()
+        const wrapper = mount(FrontPage, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        await flushPromises()
+        try {
+            expect(wrapper.findAll("tr[data-container]")).toHaveLength(6)
+            expect(wrapper.find('nav h1').text()).toBe("JailBee")
+        } finally { wrapper.unmount() }
     })
 })

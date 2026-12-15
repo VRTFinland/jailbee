@@ -1226,6 +1226,16 @@ describe("Dashboard user-initiated sends", () => {
         expect(dashboard.state.actionNotice).toMatch(/not connected/i)
     })
 
+    it("sends a merge with its sources and targets, and no browser confirmation", () => {
+        const {dashboard, socket} = connected()
+        dashboard.runMerge(["a-two"], ["a-one", "a-three"])
+        expect(socket.sent.at(-1)).toMatchObject({type: "run_merge", sources: ["a-two"], targets: ["a-one", "a-three"]})
+        expect(dashboard.state.destroyConfirmation).toBeNull()
+        socket.accepting = false
+        dashboard.runMerge(["a-two"], ["a-one"])
+        expect(dashboard.state.actionNotice).toMatch(/not connected/i)
+    })
+
     it("sends normally when connected, with no notice", () => {
         const {dashboard, socket} = connected()
         dashboard.runMenuItem("destroy:feat-x")

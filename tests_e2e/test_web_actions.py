@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -10,7 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page, WebSocketRoute, expect
+from playwright.sync_api import Locator, Page, WebSocketRoute, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt, WireOption
@@ -26,6 +27,7 @@ from tests.web_fakes import START, container, repo_group, snapshot, snapshot_of,
 from tests_e2e.flows import (
     choose_row_action,
     log_in_with_pin,
+    long_press_card,
     open_notifications,
     show_container_cards,
     wait_for_browser_event,
@@ -873,10 +875,9 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     show_container_cards(page)
     # The card snapshot arrives before its policy-filtered action menu.
     expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
-    first = page.locator('[data-container="alpha-one"] .list-row-link')
-    second = page.locator('[data-container="alpha-two"] .list-row-link')
-    first.click(modifiers=["Control"])
-    second.click()
+    long_press_card(page, "alpha-one")
+    # While selecting, a plain click on the card's link marks rather than navigates.
+    page.locator('[data-container="alpha-two"] .list-row-link').click()
     bar = page.get_by_role("toolbar", name="Selected containers")
     expect(bar.get_by_role("status")).to_have_attribute("aria-label", "2 selected")
     assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
@@ -915,6 +916,59 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     expect(queue.get_by_text("done · two", exact=True)).to_be_visible()
 
 
+def test_merge_target_mode_picks_in_the_table_and_the_cli_asks_through_the_tab(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["git merge"])
+        )
+    )
+    server.push(snapshot("alpha-one", "alpha-two", "alpha-three"))
+    page.set_viewport_size({"width": 1280, "height": 844})
+    log_in_with_pin(page, server.url, server.pin.current)
+
+    def row(name: str) -> Locator:
+        return page.locator(f'tr[data-container="alpha-{name}"]')
+
+    expect(row("one")).to_be_visible()
+    # A plain cell: the state cell's chip opens a menu of its own.
+    row("one").locator("td").nth(3).click(modifiers=["Control"])
+    bar = page.get_by_role("toolbar", name="Selected containers")
+    bar.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Merge into…").click()
+    expect(page.get_by_role("toolbar", name="Merge targets")).to_be_visible()
+    expect(row("one")).to_have_attribute("aria-disabled", "true")
+    expect(row("three")).not_to_have_attribute("aria-disabled", "true")
+    row("three").locator("td").nth(3).click()
+    expect(row("three")).to_have_class(re.compile(r"\bselected\b"))
+    page.keyboard.press("Enter")
+    source = server.snapshots.only
+    wait_until(lambda: bool(source.batches))
+    (request,) = source.batches[0].requests
+    assert request.argv == ["merge", "alpha-one", "--into", "alpha-three", "--confirm"]
+    expect(page.get_by_role("toolbar", name="Merge targets")).to_have_count(0)
+    # No browser confirmation: the CLI's own question arrives over the prompt channel.
+    source.entries[request.entry_id] = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        state="awaiting",
+    )
+    source.questions[request.entry_id] = ActionQuestion(
+        request.entry_id, 1, Prompt(1, "confirm", "Merge one into three?"), True
+    )
+    server.push(snapshot("alpha-one", "alpha-two", "alpha-three", seq=2))
+    expect(page.locator("[role=dialog][data-command-surface]")).to_contain_text(
+        "Merge one into three?"
+    )
+
+
 def test_phone_selection_more_keeps_destroy_last_and_controls_on_one_line(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
@@ -923,7 +977,8 @@ def test_phone_selection_more_keeps_destroy_last_and_controls_on_one_line(
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
     expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
-    page.locator('[data-container="alpha-one"] .list-row-link').click(modifiers=["Control"])
+    long_press_card(page, "alpha-one")
+    # While selecting, a plain click on the card's link marks rather than navigates.
     page.locator('[data-container="alpha-two"] .list-row-link').click()
     bar = page.get_by_role("toolbar", name="Selected containers")
     expect(bar.get_by_role("button", name="More", exact=True)).to_be_visible()

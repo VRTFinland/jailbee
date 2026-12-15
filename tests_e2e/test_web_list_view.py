@@ -11,6 +11,7 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteMountRoot, R
 from jailbee.git_status import GitStatus
 from tests.load_env import scaled
 from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 
@@ -85,17 +86,32 @@ def test_list_geometry_with_notice_and_docked_pane(server: E2EServer, logged_in:
     assert geometry["docHeight"] <= geometry["height"]
 
 
-def test_keyboard_opens_cursor_container(server: E2EServer, logged_in: Page) -> None:
+def test_keyboard_enter_opens_cursor_menu_and_double_click_opens_container(
+    server: E2EServer, logged_in: Page
+) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    row = page.locator('tr[data-container="work-main"]')
+    expect(row.get_by_role("button", name="Actions for main")).to_be_attached()
     header = page.get_by_role("button", name="NAME", exact=True)
     header.click()
     expect(header).to_be_focused()
     page.keyboard.press("j")
-    page.keyboard.press("ArrowRight")
-    expect(page.locator('tr[data-container="work-main"]')).to_have_class(re.compile(r"\bcursor\b"))
+    heading = page.locator('tr[data-repo-heading="work"]')
+    expect(heading).to_have_class(re.compile(r"\bcursor\b"))
     page.keyboard.press("Enter")
+    expect(page.get_by_role("menu", name="Actions for repository work")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("menu")).to_have_count(0)
+    page.keyboard.press("j")
+    page.keyboard.press("ArrowRight")
+    expect(row).to_have_class(re.compile(r"\bcursor\b"))
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("menu", name=re.compile(r"^Actions for main"))).to_be_visible()
+    expect(page).to_have_url(re.compile(r"/#/$"))
+    page.keyboard.press("Escape")
+    row.locator("td").first.dblclick(position={"x": 2, "y": 2})
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
 
 
@@ -107,6 +123,75 @@ def test_clicked_row_opens_details(server: E2EServer, logged_in: Page) -> None:
     expect(row).to_be_visible()
     row.locator("td").first.click(position={"x": 2, "y": 2})
     expect(page.get_by_role("complementary", name="Container details")).to_contain_text("main")
+
+
+def test_name_link_click_then_arrows_move_the_cursor(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 600})
+    page.evaluate("() => localStorage.setItem('jailbee.detailsPaneOpen', '0')")
+    rows = [container(f"work-item-{i:02}", "work") for i in range(30)]
+    server.push(snapshot_of(repo_group("work", *rows)))
+    page.reload()
+    first = page.locator('tr[data-container="work-item-00"]')
+    first.locator("a[data-row-link]").click()
+    pane = page.get_by_role("complementary", name="Container details")
+    expect(pane).to_contain_text("item-00")
+    expect(first).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    second = page.locator('tr[data-container="work-item-02"]')
+    expect(second).to_have_class(re.compile(r"\bcursor\b"))
+    expect(second).to_be_focused()
+    expect(pane).to_contain_text("item-02")
+    assert page.evaluate("() => document.querySelector('.table-scroll').scrollTop") == 0
+    assert page.evaluate("() => document.scrollingElement.scrollTop") == 0
+
+
+def test_cell_click_expands_collapsed_pane_and_keys_follow(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    page.evaluate("() => localStorage.setItem('jailbee.detailsPaneOpen', '0')")
+    server.push(
+        snapshot_of(
+            repo_group("work", container("work-main", "work"), container("work-next", "work"))
+        )
+    )
+    page.reload()
+    pane = page.get_by_role("complementary", name="Container details")
+    expect(page.locator('tr[data-container="work-next"]')).to_be_visible()
+    page.keyboard.press("j")
+    page.keyboard.press("j")
+    expect(page.locator('tr[data-container="work-main"]')).to_have_class(re.compile(r"\bcursor\b"))
+    expect(pane).to_have_count(0)
+    row = page.locator('tr[data-container="work-next"]')
+    row.locator("td").first.click(position={"x": 2, "y": 2})
+    expect(pane).to_contain_text("next")
+    expect(row).to_be_focused()
+    page.keyboard.press("k")
+    expect(pane).to_contain_text("main")
+
+
+def test_repository_route_is_the_scoped_table_with_details(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    server.push(
+        snapshot_of(
+            repo_group("work", container("work-main", "work")),
+            repo_group("other", container("other-main", "other")),
+        )
+    )
+    page.goto(server.url + "/#/repos/work")
+    row = page.locator('tr[data-container="work-main"]')
+    expect(row).to_be_visible()
+    expect(page.locator('tr[data-container="other-main"]')).to_have_count(0)
+    expect(page.get_by_role("button", name="Show cards")).to_be_visible()
+    row.locator("td").first.click(position={"x": 2, "y": 2})
+    expect(page.get_by_role("complementary", name="Container details")).to_contain_text("main")
+    expect(page).to_have_url(f"{server.url}/#/repos/work")
 
 
 @pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
@@ -224,9 +309,13 @@ def test_list_details_open_as_drawer_without_room_for_both_surfaces(
     page.reload()
     row = page.locator('tr[data-container="work-main"]')
     expect(row).to_be_visible()
+    drawer = page.get_by_role("dialog", name="Container details")
+    expect(drawer).not_to_be_visible()
+    # A plain row click opens the drawer when the pane cannot dock.
     row.locator("td").first.click(position={"x": 2, "y": 2})
     expect(page.get_by_role("complementary", name="Container details")).to_have_count(0)
-    drawer = page.get_by_role("dialog", name="Container details")
+    expect(drawer.get_by_role("link", name="main", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
     expect(drawer).not_to_be_visible()
     page.get_by_role("button", name="Expand details", exact=True).click()
     expect(drawer.get_by_role("link", name="main", exact=True)).to_be_visible()
@@ -368,7 +457,8 @@ def test_floating_details_clears_selection_bar(server: E2EServer, logged_in: Pag
     page.get_by_role("button", name="Collapse details").click()
     row = page.locator('tr[data-container="work-main"]')
     expect(row).to_be_visible()
-    row.locator("td").first.click(modifiers=["Control"])
+    # A plain cell: a modified click on the name link stays the browser's.
+    row.locator("td").nth(3).click(modifiers=["Control"])
     toolbar = page.get_by_role("toolbar")
     button = page.get_by_role("button", name="Expand details")
     expect(toolbar).to_be_visible()
@@ -614,6 +704,7 @@ def test_list_scroll_stays_inside_page(server: E2EServer, logged_in: Page, selec
         # The snapshot can arrive before selection is enabled by the action menus.
         expect(rows.first.get_by_role("button", name="Actions for 00")).to_be_attached()
         page.keyboard.press("j")
+        page.keyboard.press("j")
         page.keyboard.press("Space")
         expect(page.get_by_role("toolbar", name="Selected containers")).to_be_visible()
     viewport = page.locator(".table-scroll")
@@ -780,6 +871,7 @@ def test_keyboard_opens_mounts_and_network_editors_without_opening_cursor_row(
     ]
     expect(row.get_by_role("button", name="Network for one", exact=True)).to_be_visible()
     page.keyboard.press("j")
+    page.keyboard.press("j")
     expect(row).to_have_class(re.compile(r"\bcursor\b"))
     row.get_by_role("button", name="Mounts for one", exact=True).press("Enter")
     mounts = page.get_by_role("dialog", name="Mounts — one")
@@ -791,3 +883,54 @@ def test_keyboard_opens_mounts_and_network_editors_without_opening_cursor_row(
     menu.get_by_role("menuitem", name=re.compile(r"^Egress…")).click()
     expect(page.get_by_role("dialog", name="Egress for one")).to_be_visible()
     assert "/containers/" not in page.url
+
+
+def test_menu_letter_on_heading_row_is_enter_plus_letter(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    heading = page.locator('tr[data-repo-heading="work"]')
+    expect(heading.get_by_role("button", name="Actions for repository work")).to_be_attached()
+    page.locator("body").click(position={"x": 1, "y": 1})
+    page.keyboard.press("j")
+    expect(heading).to_have_class(re.compile(r"\bcursor\b"))
+    page.keyboard.press("Enter")
+    menu = page.get_by_role("menu", name="Actions for repository work")
+    letter = menu.get_by_role("menuitem", name=re.compile(r"^Session history")).get_attribute(
+        "data-hotkey"
+    )
+    assert letter
+    page.keyboard.press("Escape")
+    expect(menu).to_have_count(0)
+    heading.focus()
+    page.keyboard.press(letter)
+    expect(page).to_have_url(f"{server.url}/#/repos/work/sessions")
+
+
+def test_ctrl_click_on_pr_link_opens_a_tab_and_does_not_select(
+    server: E2EServer, logged_in: Page, browser_errors: BrowserErrors
+) -> None:
+    from dataclasses import replace
+
+    # The opened tab tries to reach GitHub from an offline test environment.
+    browser_errors.expect("console", "Failed to load resource", at_least=1)
+
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 800})
+    info = replace(
+        container("work-main", "work", pr_number=42, pr_state="open"), pr_slug="acme/widgets"
+    )
+    server.push(snapshot_of(repo_group("work", info)))
+    page.goto(server.url)
+    page.evaluate("localStorage.setItem('jailbee.containerLayout', 'cards')")
+    page.reload()
+    card = page.locator('[data-container="work-main"]')
+    link = card.locator("a.pr")
+    expect(link).to_be_visible()
+    with page.context.expect_page() as opened:
+        link.click(modifiers=["Control"])
+    assert opened.value.url == "https://github.com/acme/widgets/pull/42"
+    expect(card).not_to_have_class(re.compile(r"\bselected\b"))
+    expect(page.get_by_role("toolbar")).to_have_count(0)
