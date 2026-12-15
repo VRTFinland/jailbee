@@ -37,15 +37,19 @@ Interaction no longer defers a question
 ([#270](https://github.com/VRTFinland/jailbee/issues/270)). A key press or
 click between dispatch and a question sent questions of a long pre-flight (such
 as `pr push` pushing and drafting a description) to the queue while the user was
-waiting for them. The show-now rule now opens a question of an action the
-dashboard started, or whose previous question it answered, whenever the
-dashboard is on top, no other overlay is open (the queue counts as none) and it
-is not suspended. The Outbox origin-surface condition is unchanged. Frontends no
-longer report interaction, and the router keeps no interaction counter.
+waiting for them. A dashboard now *attends* an action it started there or one
+of whose questions it answered there. Choosing **Later** or **Background** on
+one of the action's questions in that dashboard stops attending it, until the
+dashboard answers one of its questions again. The show-now rule opens a question
+of an attended action whenever the dashboard is on top, no other overlay is open
+(the queue counts as none) and it is not suspended; any other question waits in
+the queue. The Outbox origin-surface condition is unchanged. Frontends no longer
+report interaction, and the router keeps no interaction counter; the terminal
+and web dashboards apply the same rule.
 
 Instead, an automatically opened question modal ignores key presses for
 `QUESTION_KEY_GUARD_SECONDS` (0.5 s), so a keystroke meant for the table cannot
 answer it. Mouse and touch need aim and are not guarded, and neither is a modal
 opened from the queue. The constant lives with the show-now function in the
 frontend-agnostic dashboard core, which still decides for every dashboard;
-observers still leave questions pending.
+a dashboard that does not attend the action leaves the question pending.

@@ -461,8 +461,10 @@ never resolves a service-owned question. The show-now rule
 the outbox origin surface) and the key guard interval
 (`QUESTION_KEY_GUARD_SECONDS`, during which an automatically opened question
 modal ignores key presses) stay in the frontend-agnostic `dashboard/` core and
-are applied only by the originating dashboard. User input does not defer a
-question. Other dashboards keep the question pending until explicitly opened.
+are applied by a dashboard only to an action it attends: one it started or one
+of whose questions it answered, until Later/Background there puts the action
+aside. User input does not defer a question. Other dashboards keep the question
+pending until explicitly opened.
 Questions and answers, including secrets, are never written to the action store.
 
 The service also records the user's recent use of repositories and containers

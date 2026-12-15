@@ -1729,9 +1729,10 @@ colour and count. Merge, pull and PR push run as ordinary background actions:
 output stays in the queue, failures show a notice with the last output line and
 a failed entry, and running actions do not block terminal hand-offs. The service
 publishes pending questions to dashboards in scope;
-the originating dashboard opens one at once while it is on top (no other overlay,
-not handed off; user input does not defer it, and the modal ignores key presses
-for its first half second), while other dashboards leave them pending. Answering or aborting from an allowed
+a dashboard that started the action, or answered one of its questions, opens
+one at once while it is on top (no other overlay, not handed off; user input
+does not defer it, and the modal ignores key presses for its first half second)
+until `Later` there puts the action aside; other dashboards leave them pending. Answering or aborting from an allowed
 dashboard settles the current question once; a modal answered elsewhere closes
 with a notice. `Later` remains local and does not answer the command. Neither
 questions nor their answers are persisted. Finished informational history retains the

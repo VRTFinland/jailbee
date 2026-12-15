@@ -181,8 +181,12 @@ before editing `## Unreleased`.
   keep their header, answer controls and actions visible while output and detail
   scroll separately, including on small terminals
   ([#231](https://github.com/VRTFinland/jailbee/issues/231)). In the terminal
-  dashboard, a running action shows in the queue and status line, and its question
-  opens when it arrives. Cancelling a command question records a neutral
+  dashboard, a running action shows in the queue and status line. In both
+  dashboards a question of an action started there, or one of whose questions was
+  answered there, opens when it arrives, even after key presses or clicks, until
+  **Later** puts the action aside; for its first half second it ignores key
+  presses, so a keystroke meant for the table cannot answer it
+  ([#270](https://github.com/VRTFinland/jailbee/issues/270)). Cancelling a command question records a neutral
   cancelled result. The web server acknowledges each action request as soon as
   it reads it, and action menus are built once off the socket's receive loop
   for every tab and pushed only when they change, so starting, dismissing and
@@ -1164,15 +1168,6 @@ before editing `## Unreleased`.
 
 ### Changed
 
-- Dashboard questions open directly ([#270](https://github.com/VRTFinland/jailbee/issues/270)).
-  A question from an action you started in the terminal or web dashboard opens as
-  soon as it arrives while the dashboard is on top, even if you pressed keys or
-  clicked in the meantime; with another overlay open or the terminal handed off it
-  still waits in the queue. The terminal dashboard's **Create/update PR** question
-  no longer lands in the queue after input during the push. A question that opens
-  by itself ignores key presses for its first half second, so a keystroke meant
-  for the table cannot answer it; clicks and questions opened from the queue are
-  not delayed.
 - Terminal dashboard table shortcuts follow the container's root menu
   ([#248](https://github.com/VRTFinland/jailbee/issues/248)). `i` opens **Agent**.
   The old direct table shortcuts `s` (Start), `f` (Fork), `R` (Rename) and `c`

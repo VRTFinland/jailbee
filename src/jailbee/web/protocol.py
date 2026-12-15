@@ -138,7 +138,10 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 74 adds optional ``TranscriptAppend.subagents`` to transcript follows;
 #    ``agent_state`` pre-existed.
 # 75 (#270) removes ``QuestionAttention.interacted``: input no longer defers a
-#    question of an action the tab started.
+#    question of an action the tab started. The Outbox ``structured_preview``
+#    adds ``blocks[].state`` and ``blocks[].receipt``, ``attachments`` (id, name,
+#    content_type, size, sha256, uses) and ``uploads`` (blob, host,
+#    repository_id, state, url).
 PROTOCOL_VERSION = 75
 
 CLOSE_UNAUTHORIZED = 4001

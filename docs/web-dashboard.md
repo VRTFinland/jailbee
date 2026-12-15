@@ -836,7 +836,10 @@ command identities remain unchanged. Toast updates use a polite live region.
 Notification details in the sheet and quick menu are clamped to two lines; their
 tooltips retain the full text. A question opens immediately over its
 originating surface while that surface remains on top, but waits in the queue
-after navigation elsewhere. Input in between does not hold it back; for its first
+after navigation elsewhere. That holds for an action this tab started or one of
+whose questions it answered; **Later** or **Continue in background** on one of
+its questions sends the next ones to the queue until one is answered here.
+Input in between does not hold it back; for its first
 half second it ignores key presses, so typing meant for the page cannot answer it. Publish confirmations include the publication
 plan. Action logs can be maximized; that preference is remembered per browser.
 
