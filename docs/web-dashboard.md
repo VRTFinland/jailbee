@@ -109,9 +109,11 @@ the new session; a refusal is shown without leaving the current one.
 Titles in these menus and Recent sessions wrap to at most two lines with an
 ellipsis and retain their complete text in a tooltip.
 
-The repository page is the front page scoped to one repository: the same
-cards, header and menus (including the repository actions menu), and no session
-list. Sessions are listed on the container page. Session titles stay on one line
+The repository page (`#/repos/<repo>`) is the front page scoped to one
+repository: the same table and card layouts, layout toggle, details pane, filter,
+keys and menus (including the repository actions menu), with the front page's own
+settings, and no session list. The scope is not a filter: it raises no filter
+notice, and a repository with no matching container stays visible. Sessions are listed on the container page. Session titles stay on one line
 with an ellipsis and their complete name in a tooltip, on both session-list pages;
 metadata stays below the title.
 
@@ -299,8 +301,8 @@ in this browser and follows live snapshot updates (the e-ink display profile
 keeps its normal slow/on-demand refresh). With a filter active, the front page
 omits repositories with no visible containers and shows one footer counting hidden
 repositories, quiet containers and stopped containers. **Show all** switches the
-filter to **All**, restoring every repository and container. Repository pages keep
-their local **N quiet containers** expansion, including the stopped count. Card
+filter to **All**, restoring every repository and container. On a repository page
+the footer counts only that repository's quiet and stopped containers. Card
 ordering stays stable, including when quiet containers return.
 On the front page and repository pages, the title bar's filter icon opens a
 one-tap filter menu (**All**, **Running** or **Active**); its tooltip names the

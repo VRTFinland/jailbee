@@ -907,14 +907,16 @@ Incus state and agent filters after creation fails. A bold `idle 5m` label expla
 recent-idle freshness, including on e-ink. The choice is remembered
 per browser and follows snapshots. The filtered front page omits repositories
 without visible containers and has one footer counting hidden repositories, quiet
-containers and stopped containers; Show all switches to All. Repository pages
-retain local quiet-container expansion without changing the filter.
+containers and stopped containers; Show all switches to All. A repository page is
+the front page scoped to one repository (table or cards, details pane, same layout
+and filter settings); it keeps an empty repository visible and counts only its own
+quiet containers.
 Orchestrator context cards retain normal emphasis; nesting
 and connectors explain the tree without dimming. Card order stays stable.
 The front page shows the current filter as an icon and word in the title bar;
 tap it for All / Running /
 Active. The front page has no separate device bar or filter notice, and the menu
-icon has no filter dot. Repository pages keep their `Showing: … · show all` line.
+icon has no filter dot.
 The filter control also works on e-ink. The Settings overlay shows the device name and
 Log out, which returns to login. The terminal dashboard is unchanged.
 On the front page, **Show cards** / **Show list** next to the filter switches
