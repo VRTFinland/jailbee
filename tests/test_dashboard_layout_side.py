@@ -158,3 +158,73 @@ def test_details_split_is_the_right_split_only_for_the_side_in_effect():
     assert details_split("auto", inner_width=80, table_full_width=24, frozen_cols=20) == (
         ColumnSplit(40, 40)
     )
+
+
+def test_an_open_menu_widens_the_right_column_to_its_natural_width():
+    from jailbee.dashboard.tui.layout import ColumnSplit, details_split
+
+    kw = {"inner_width": 150, "table_full_width": 110, "frozen_cols": 20}
+    assert details_split("right", menu_width=70, **kw) == ColumnSplit(80, 70)
+    assert details_split("right", menu_width=51, **kw) == ColumnSplit(99, 51)
+    # A menu narrower than the panel leaves the column as it is.
+    assert details_split("right", menu_width=30, **kw) == ColumnSplit(100, 50)
+    # Past the table's floor the table scrolls; only its frozen column is kept.
+    assert details_split("right", menu_width=120, **kw) == ColumnSplit(30, 120)
+    assert details_split("right", menu_width=140, **kw) == ColumnSplit(20, 130)
+
+
+def test_a_wide_menu_does_not_change_what_auto_resolves_to():
+    from jailbee.dashboard.tui.layout import ColumnSplit, details_split
+
+    kw = {"table_full_width": 110, "frozen_cols": 20, "menu_width": 70}
+    assert details_split("auto", inner_width=164, **kw) == ColumnSplit(94, 70)
+    assert details_split("auto", inner_width=163, **kw) is None
+
+
+def _column(*, height=40, table_lines=10, want=8, content=10, notice=0, hint=0, shown=True):
+    """A right-mode frame with a menu of ``content`` rows (and a two-row border) in the column."""
+    from jailbee.dashboard.tui.layout import ColumnSplit, frame_layout
+
+    def side_box(list_rows: int) -> int:
+        return min(content, list_rows) + 2
+
+    return frame_layout(
+        height=height,
+        table_lines=table_lines,
+        notice_lines=notice,
+        hint_lines=hint,
+        has_bottom=False,
+        details_cap=want,
+        details_want=want,
+        details_fit=shown,
+        bottom_lines=_menu(0),
+        split=ColumnSplit(100, 50),
+        side_box=side_box,
+    )
+
+
+def test_a_menu_stacks_over_the_details_in_the_right_column():
+    layout = _column(height=40, table_lines=10, want=8, content=10)
+    assert (layout.side_box_rows, layout.details_rows) == (12, 8)
+    assert layout.table_rows == 12 + 8 + 2  # the row grows to hold the stack
+    assert (layout.bottom_rows, layout.gap) == (0, False)
+
+
+def test_the_details_shrink_under_a_tall_menu():
+    layout = _column(height=21, table_lines=60, want=8, content=12, notice=1)
+    assert (layout.table_rows, layout.side_box_rows, layout.details_rows) == (20, 14, 4)
+
+
+def test_details_below_two_rows_under_a_menu_are_omitted():
+    assert _column(height=18, table_lines=60, content=12).details_rows == 2
+    assert _column(height=17, table_lines=60, content=12).details_rows is None
+
+
+def test_a_menu_taller_than_the_column_is_held_to_it():
+    layout = _column(height=10, table_lines=60, content=30, hint=1)
+    assert (layout.table_rows, layout.side_box_rows, layout.details_rows) == (9, 9, None)
+    assert layout.list_rows == 7
+
+
+def test_without_a_menu_the_column_has_no_box():
+    assert _right().side_box_rows == 0
