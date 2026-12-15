@@ -2765,7 +2765,7 @@ def test_bulk_entries_carry_the_terminal_dashboard_letters():
     assert by_verb["stop"]["hotkey"] == "H"
 
 
-def _run_merge(snapshot, sources, targets, *, allow=("git merge",)):
+def _run_merge(snapshot, sources, targets, *, allow=("git merge",), excluded=(), scope=frozenset()):
     """Send ``run_merge``; the reply and the batches the state service was asked to run."""
     factory = FakeSourceFactory(initial=snapshot)
     deps = WebDeps(
@@ -2774,7 +2774,10 @@ def _run_merge(snapshot, sources, targets, *, allow=("git merge",)):
         pin=PinHolder(),
         auth_enabled=False,
         allow_unauthenticated_remote=True,
-        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": list(allow)}),
+        repo_scope=RemoteRepoScope(frozenset(scope)),
+        action_policy=RemoteWebConfig(
+            commands={"mode": "allowlist", "allow": list(allow)}, excluded_repos=list(excluded)
+        ),
     )
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
@@ -2828,28 +2831,6 @@ def test_run_merge_refuses_vanished_sources_and_sources_in_two_repos():
     assert batches == []
 
 
-def _run_merge_deps(snapshot, *, excluded=(), scope=frozenset()):
-    factory = FakeSourceFactory(initial=snapshot)
-    deps = WebDeps(
-        snapshot_source=factory,
-        engine=get_engine(),
-        pin=PinHolder(),
-        auth_enabled=False,
-        allow_unauthenticated_remote=True,
-        repo_scope=RemoteRepoScope(frozenset(scope)),
-        action_policy=RemoteWebConfig(commands={"mode": "full"}, excluded_repos=list(excluded)),
-    )
-    return factory, deps
-
-
-def _send_run_merge(deps, sources, targets):
-    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
-        send(ws, "auth", token="")
-        receive(ws, "hello")
-        send(ws, "run_merge", request_id="m", sources=sources, targets=targets)
-        return receive(ws, ("action_started", "action_rejected"))
-
-
 def _two_repo_merge_snapshot(**source_fields):
     from tests.web_fakes import container, repo_group, snapshot_of
 
@@ -2866,14 +2847,15 @@ def _two_repo_merge_snapshot(**source_fields):
 @pytest.mark.parametrize("hidden_by", ["policy", "scope"])
 def test_run_merge_refuses_a_source_in_a_hidden_repository(hidden_by):
     hidden = {"excluded": ["secret"]} if hidden_by == "policy" else {"scope": {"secret"}}
-    factory, deps = _run_merge_deps(_two_repo_merge_snapshot(), **hidden)
+    snap = _two_repo_merge_snapshot()
     # The same request is accepted for a visible repo, so the refusal is the guard's.
-    assert _send_run_merge(deps, ["alpha-two"], ["alpha-one"])["type"] == "action_started"
-    assert sum(len(source.batches) for source in factory.made) == 1
-    reply = _send_run_merge(deps, ["secret-two"], ["secret-one"])
+    reply, batches = _run_merge(snap, ["alpha-two"], ["alpha-one"], **hidden)
+    assert reply["type"] == "action_started"
+    assert len(batches) == 1
+    reply, batches = _run_merge(snap, ["secret-two"], ["secret-one"], **hidden)
     assert reply["type"] == "action_rejected"
     assert "unavailable" in reply["reason"]
-    assert sum(len(source.batches) for source in factory.made) == 1  # nothing new launched
+    assert batches == []  # nothing launched
 
 
 @pytest.mark.parametrize(
@@ -2881,11 +2863,10 @@ def test_run_merge_refuses_a_source_in_a_hidden_repository(hidden_by):
 )
 def test_run_merge_refuses_a_source_that_cannot_merge_now(fields):
     snap = _two_repo_merge_snapshot(**fields)
-    factory, deps = _run_merge_deps(snap)
-    reply = _send_run_merge(deps, ["secret-two"], ["secret-one"])
+    reply, batches = _run_merge(snap, ["secret-two"], ["secret-one"])
     assert reply["type"] == "action_rejected"
     assert "unavailable" in reply["reason"]
-    assert all(source.batches == [] for source in factory.made)
+    assert batches == []
 
 
 def test_run_merge_refuses_without_a_target_or_merge_permission():
