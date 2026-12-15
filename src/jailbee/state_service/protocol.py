@@ -249,6 +249,35 @@ class ContainerDetailsReply:
 
 
 @dataclass(frozen=True)
+class HostSample:
+    """One stored host history value (`jailbee.db.host_history`)."""
+
+    at: datetime
+    value: float
+
+
+@dataclass(frozen=True)
+class HostHistoryQuery:
+    """Ask for one host metric's samples over the last ``window_seconds``."""
+
+    request_id: str
+    metric: str
+    window_seconds: float = 12 * 3600
+
+
+@dataclass(frozen=True)
+class HostHistoryReply:
+    """The metric's samples plus the CPU count samples for the same window;
+    ``error`` names a refused query (unknown metric)."""
+
+    request_id: str
+    metric: str
+    samples: list[HostSample] = field(default_factory=list)
+    cpus: list[HostSample] = field(default_factory=list)
+    error: str | None = None
+
+
+@dataclass(frozen=True)
 class ActionViewQuery:
     request_id: str
     view: Literal["accounts", "egress", "outbox", "mounts", "quota"]

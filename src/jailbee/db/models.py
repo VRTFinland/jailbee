@@ -15,7 +15,17 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import PrivateAttr
-from sqlalchemy import Boolean, Column, DateTime, Dialect, Integer, TypeDecorator, event, text
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Dialect,
+    Index,
+    Integer,
+    TypeDecorator,
+    event,
+    text,
+)
 from sqlalchemy.engine import Connection
 from sqlmodel import Field, SQLModel
 
@@ -94,6 +104,19 @@ class MessageDraftRow(SQLModel, table=True):
 
     key: str = Field(primary_key=True)
     payload: str
+
+
+class HostHistoryRow(SQLModel, table=True):
+    """One host metric sample (`jailbee.db.host_history`). ``ts`` is the
+    sample time in Unix seconds."""
+
+    __tablename__ = "host_history"
+    __table_args__ = (Index("ix_host_history_metric_ts", "metric", "ts"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    metric: str
+    ts: float
+    value: float
 
 
 class RecentUseRow(SQLModel, table=True):
