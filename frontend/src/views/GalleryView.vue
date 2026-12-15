@@ -311,6 +311,13 @@ const HOST_HISTORY_SAMPLES = Array.from({length: 1440}, (_, i) => i)
     .map(i => ({at: new Date(HOST_HISTORY_END - (1439 - i) * 30_000).toISOString(),
         value: Number(Math.max(0.2, 2.6 + 1.8 * Math.sin(i / 110) + 0.6 * Math.sin(i / 13) + (i > 1300 ? (i - 1300) / 139 * 6.6 : 0)).toFixed(2))}))
 HOST_HISTORY_SAMPLES[HOST_HISTORY_SAMPLES.length - 1]!.value = 9.2
+// Shortly after install: one lone sample three hours back (a dot), a gap, then
+// the last hour and a half. The CPUs line starts at the first sample.
+const HOST_HISTORY_LONE_START = new Date(HOST_HISTORY_END - 3 * 3600_000).toISOString()
+const HOST_HISTORY_LONE = [{at: HOST_HISTORY_LONE_START, value: 3.1},
+    ...Array.from({length: 180}, (_, i) => ({at: new Date(HOST_HISTORY_END - (179 - i) * 30_000).toISOString(),
+        value: Number((1.6 + 0.5 * Math.sin(i / 9)).toFixed(2))}))]
+const HOST_HISTORY_LONE_CPUS = [{at: HOST_HISTORY_LONE_START, value: 8}]
 function galleryHostHistory(metric: string, receive: (reply: HostHistory) => void): () => void {
     receive({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'gallery', metric, samples: HOST_HISTORY_SAMPLES, cpus: [{at: HOST_HISTORY_SAMPLES[0]!.at, value: 8}], now: new Date(HOST_HISTORY_END).toISOString()})
     return () => {}
@@ -790,6 +797,8 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <div class="load-history-sample"><LoadHistoryChart :samples="[]" :cpus="[]" level="ok" :now="HOST_HISTORY_END" /></div>
                         <h4 class="sample-title">Unavailable</h4>
                         <div class="load-history-sample"><LoadHistoryChart :samples="[]" :cpus="[]" level="ok" :now="HOST_HISTORY_END" error="Load history unavailable" /></div>
+                        <h4 class="sample-title">Lone sample</h4>
+                        <div class="load-history-sample"><LoadHistoryChart :samples="HOST_HISTORY_LONE" :cpus="HOST_HISTORY_LONE_CPUS" level="ok" :now="HOST_HISTORY_END" /></div>
                     </div>
 
                     <div class="group">
