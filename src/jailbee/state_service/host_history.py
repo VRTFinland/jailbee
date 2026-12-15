@@ -1,7 +1,9 @@
 """When the state service stores a host load sample (#271).
 
-`HostHistorySampler` decides from gathered snapshots; `store` writes its plan
-through `jailbee.db.host_history` (off the event loop, by the server).
+`HostHistorySampler` reads the host's load itself, on the server's own loop,
+so history is recorded whenever the state service runs, whether or not any
+dashboard is active and the gatherer gathers; `store` writes its plan through
+`jailbee.db.host_history` (off the event loop, by the server).
 """
 
 from __future__ import annotations
@@ -13,10 +15,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from jailbee.sysstat import LoadStatus, read_load
+
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
 
-    from jailbee.state_service.protocol import HostSample, Snapshot
+    from jailbee.state_service.protocol import HostSample
 
 SAMPLE_SECONDS = 30.0
 PRUNE_SECONDS = 3600.0
@@ -32,28 +36,42 @@ class SamplePlan:
     prune: bool
 
 
-class HostHistorySampler:
-    """At most one sample per `SAMPLE_SECONDS` of ``clock``, whatever the
-    gather cadence; the first sample and then one per `PRUNE_SECONDS` prune."""
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
 
-    def __init__(self, *, clock: Callable[[], float] = time.monotonic) -> None:
+
+class HostHistorySampler:
+    """At most one sample per `SAMPLE_SECONDS` of ``clock``, however often it
+    is asked; the first sample and then one per `PRUNE_SECONDS` prune. The load
+    comes from ``read_load`` (the host's /proc), read only when a sample is due,
+    and is stamped with ``wall``."""
+
+    def __init__(
+        self,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        read_load: Callable[[], LoadStatus | None] = read_load,
+        wall: Callable[[], datetime] = _utc_now,
+    ) -> None:
         self._clock = clock
+        self._read_load = read_load
+        self._wall = wall
         self._last_sample: float | None = None
         self._last_prune: float | None = None
 
-    def due(self, snapshot: Snapshot) -> SamplePlan | None:
-        load = snapshot.system.load if snapshot.system is not None else None
-        if load is None:
-            return None
+    def due(self) -> SamplePlan | None:
         now = self._clock()
         if self._last_sample is not None and now - self._last_sample < SAMPLE_SECONDS:
+            return None
+        load = self._read_load()
+        if load is None:
             return None
         self._last_sample = now
         prune = self._last_prune is None or now - self._last_prune >= PRUNE_SECONDS
         if prune:
             self._last_prune = now
         values = {"load1": float(load.load1), "cpus": float(load.cpus)}
-        return SamplePlan(at=snapshot.gathered_at, values=values, prune=prune)
+        return SamplePlan(at=self._wall(), values=values, prune=prune)
 
 
 def store(engine: Engine, plan: SamplePlan) -> None:

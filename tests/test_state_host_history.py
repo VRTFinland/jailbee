@@ -1,4 +1,5 @@
-"""Host load sampling: at most one stored sample per 30 s, pruned hourly (#271)."""
+"""Host load sampling: at most one stored sample per 30 s, pruned hourly,
+whether or not any dashboard is active (#271)."""
 
 from __future__ import annotations
 
@@ -33,6 +34,15 @@ def snapshot(at: datetime, load: LoadStatus | None = LOAD, seq: int = 1) -> Snap
     return Snapshot(seq, at, True, [], system=system)
 
 
+def sampler_on(clock: Clock, load: LoadStatus | None = LOAD) -> HostHistorySampler:
+    """A sampler reading ``load`` from the host, its wall clock following ``clock``."""
+    return HostHistorySampler(
+        clock=clock,
+        read_load=lambda: load,
+        wall=lambda: T0 + timedelta(seconds=clock.now - 1000.0),
+    )
+
+
 @pytest.fixture
 def engine(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
@@ -42,8 +52,7 @@ def engine(tmp_path):
 
 def gather(sampler: HostHistorySampler, engine, clock: Clock, seconds: float) -> None:
     clock.now += seconds
-    at = T0 + timedelta(seconds=clock.now - 1000.0)
-    plan = sampler.due(snapshot(at))
+    plan = sampler.due()
     if plan is not None:
         store(engine, plan)
 
@@ -52,9 +61,9 @@ def loads(engine) -> list[float]:
     return [s.value for s in read_since(engine, "load1", T0 - timedelta(days=2))]
 
 
-def test_gathers_within_30_seconds_store_one_sample(engine):
+def test_ticks_within_30_seconds_store_one_sample(engine):
     clock = Clock()
-    sampler = HostHistorySampler(clock=clock)
+    sampler = sampler_on(clock)
     gather(sampler, engine, clock, 0)
     for _ in range(9):
         gather(sampler, engine, clock, 3)  # 27 s later: still within the interval
@@ -63,18 +72,18 @@ def test_gathers_within_30_seconds_store_one_sample(engine):
 
     gather(sampler, engine, clock, 3)  # 30 s after the first
     assert loads(engine) == [2.5, 2.5]
+    stamps = [s.at for s in read_since(engine, "load1", T0 - timedelta(days=1))]
+    assert stamps == [T0, T0 + timedelta(seconds=30)]
 
 
-def test_a_snapshot_without_load_stores_nothing():
-    sampler = HostHistorySampler(clock=Clock())
-    assert sampler.due(snapshot(T0, load=None)) is None
-    assert sampler.due(Snapshot(1, T0, True, [])) is None
+def test_an_unreadable_load_stores_nothing():
+    assert sampler_on(Clock(), load=None).due() is None
 
 
 def test_the_first_sample_and_then_one_per_hour_prune(engine):
     record(engine, T0 - timedelta(hours=30), {"load1": 9.0})
     clock = Clock()
-    sampler = HostHistorySampler(clock=clock)
+    sampler = sampler_on(clock)
 
     gather(sampler, engine, clock, 0)  # first sample prunes the stale row
     assert loads(engine) == [2.5]
@@ -86,7 +95,7 @@ def test_the_first_sample_and_then_one_per_hour_prune(engine):
     assert 9.0 not in loads(engine)
 
 
-# The server stores what its gatherer reads and never lets storage stop it.
+# The server samples the host on its own schedule and never lets storage stop it.
 
 from tests.test_state_recent_use import Gathered, connect  # noqa: E402
 from tests.test_state_server import Running, reap_servers, wait_until  # noqa: E402, F401
@@ -101,15 +110,40 @@ class LoadGathered(Gathered):
         self.pending.put(snapshot(at or T0 + timedelta(seconds=self.seq), seq=self.seq))
 
 
-def test_the_server_stores_the_gathered_load(history_socket):
+class Idle(Gathered):
+    """A gatherer that gathers nothing: no client is active (a hidden TUI, or
+    only the broker's subscription)."""
+
+    def tick(self, **kwargs):
+        return None
+
+
+def test_the_server_samples_the_host_with_no_active_client(history_socket):
     from jailbee.db import get_engine
 
     engine = get_engine()
-    Running(LoadGathered(), history_socket, engine=engine)
+    clock = Clock()
+    # No client at all; the idle exit is pushed past the clock jumps below.
+    Running(
+        Idle(), history_socket, engine=engine, clock=clock, idle_timeout=3600, host_load=lambda: LOAD
+    )
+    wait_until(lambda: loads(engine) == [2.5], "the first sample")
+    clock.now += 30
+    wait_until(lambda: loads(engine) == [2.5, 2.5], "the sample 30 s later")
+
+
+def test_an_inactive_client_does_not_stop_the_sampling(history_socket):
+    from jailbee.db import get_engine
+
+    engine = get_engine()
+    clock = Clock()
+    Running(Idle(), history_socket, engine=engine, clock=clock, host_load=lambda: LOAD)
     client = connect()
     try:
-        client.wait_first_snapshot(5)
-        wait_until(lambda: loads(engine) == [2.5], "the stored sample")
+        client.set_active(False)
+        wait_until(lambda: loads(engine) == [2.5], "the first sample")
+        clock.now += 30
+        wait_until(lambda: loads(engine) == [2.5, 2.5], "the sample 30 s later")
     finally:
         client.close()
 
@@ -126,7 +160,7 @@ def test_a_storage_error_does_not_stop_the_gather_loop(history_socket, monkeypat
     monkeypatch.setattr(db_history, "record", broken)
     gathered = LoadGathered()
     clock = Clock()
-    Running(gathered, history_socket, engine=get_engine(), clock=clock)
+    Running(gathered, history_socket, engine=get_engine(), clock=clock, host_load=lambda: LOAD)
     client = connect()
     try:
         client.wait_first_snapshot(5)
@@ -148,7 +182,7 @@ def test_the_query_returns_the_window_capped_at_retention(history_socket):
     now = datetime.now(UTC).replace(microsecond=0)
     for hours, load, cpus in ((30, 9.0, 4), (20, 4.0, 6), (1, 1.0, 8)):
         record(engine, now - timedelta(hours=hours), {"load1": load, "cpus": cpus, "mem": 5.0})
-    Running(Gathered(), history_socket, engine=engine)
+    Running(Gathered(), history_socket, engine=engine, host_load=lambda: None)
     client = connect()
     try:
         client.wait_first_snapshot(5)
@@ -169,7 +203,7 @@ def test_the_query_rejects_an_unknown_metric(history_socket):
 
     engine = get_engine()
     record(engine, datetime.now(UTC) - timedelta(minutes=5), {"mem": 5.0, "load1": 1.0})
-    Running(Gathered(), history_socket, engine=engine)
+    Running(Gathered(), history_socket, engine=engine, host_load=lambda: None)
     client = connect()
     try:
         client.wait_first_snapshot(5)
@@ -197,7 +231,7 @@ def test_a_failed_read_answers_unavailable_and_keeps_serving(history_socket, mon
         return original(*args, **kwargs)
 
     monkeypatch.setattr(db_history, "read_since", flaky)
-    Running(Gathered(), history_socket, engine=engine)
+    Running(Gathered(), history_socket, engine=engine, host_load=lambda: None)
     client = connect()
     try:
         client.wait_first_snapshot(5)

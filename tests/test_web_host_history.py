@@ -38,7 +38,7 @@ def test_host_history_request_returns_the_stored_window(tmp_path, monkeypatch):
     record(engine, now - timedelta(hours=13), {"load1": 7.0, "cpus": 8})
     record(engine, now - timedelta(hours=2), {"load1": 3.25, "cpus": 8})
     record(engine, now - timedelta(minutes=1), {"load1": 1.5, "cpus": 16})
-    Running(Ticks(), path, engine=engine)
+    Running(Ticks(), path, engine=engine, host_load=lambda: None)
     sources: list[StateClient] = []
 
     def source(on_update):

@@ -80,6 +80,7 @@ if TYPE_CHECKING:
     from jailbee.dashboard.runner import ActionCancellation, Spawner
     from jailbee.incus import Incus
     from jailbee.state_service.gatherer import Gatherer
+    from jailbee.sysstat import LoadStatus
     from jailbee.state_service.protocol import (
         Draft,
         DraftKey,
@@ -153,6 +154,7 @@ class StateServer:
         engine: Engine | None = None,
         view_incus: Incus | None = None,
         archive_expiry: timedelta | None = timedelta(hours=1),
+        host_load: Callable[[], LoadStatus | None] | None = None,
     ) -> None:
         from jailbee.db.notifications import load as load_notifications
         from jailbee.state_service.notifications import NotificationProducer
@@ -225,7 +227,12 @@ class StateServer:
         self._history = ResourceHistory()
         from jailbee.state_service.host_history import HostHistorySampler
 
-        self._host_history = HostHistorySampler(clock=clock)
+        # Samples the host itself: history does not wait for an active client.
+        self._host_history = (
+            HostHistorySampler(clock=clock)
+            if host_load is None
+            else HostHistorySampler(clock=clock, read_load=host_load)
+        )
         self._latest: Snapshot | None = None
         self._refresh = False
         self._fast_until = 0.0
@@ -333,7 +340,6 @@ class StateServer:
                     if changed or cursors:
                         await self.publish_notifications()
                     self._history.record(result)
-                    await self._store_host_history(result)
                     # Recording happens on the loop; only read-only downsampling
                     # runs in the worker, so concurrent details queries are safe.
                     history = await asyncio.to_thread(self._card_history, result.groups)
@@ -349,6 +355,8 @@ class StateServer:
             if self._notifications_dirty:
                 self._notifications_dirty = False
                 await self.publish_notifications()
+            # Every tick, gathered or not: the sampler keeps its own 30 s pace.
+            await self._store_host_history()
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), TICK_SECONDS)
 
@@ -591,10 +599,10 @@ class StateServer:
         except Exception:
             log.exception("Could not persist recent use")
 
-    async def _store_host_history(self, snapshot: Snapshot) -> None:
+    async def _store_host_history(self) -> None:
         if self._engine is None:
             return
-        plan = self._host_history.due(snapshot)
+        plan = self._host_history.due()
         if plan is None:
             return
         from jailbee.state_service.host_history import store
