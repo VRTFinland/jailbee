@@ -263,7 +263,7 @@ it.each(['action', 'comment'] as const)('publishes the entire proposal of a prev
 
 describe('Publish button availability', () => {
     const hint = 'Mark proposals to publish'
-    const mkRow = (key: OutboxKey, role: string, extra: object = {}) => ({key, role, depth: role === 'proposal' || role === 'header' ? 0 : 1, text: '', kind: 'pr', title: role, target: 'o/r#42', state: 'pending', markable: role !== 'header', marked: false, expanded: false, has_children: false, ...extra})
+    const mkRow = (key: OutboxKey | null, role: string, extra: object = {}) => ({key, role, depth: role === 'proposal' || role === 'header' ? 0 : 1, text: '', kind: 'pr', title: role, target: 'o/r#42', state: 'pending', markable: role !== 'header', marked: false, expanded: false, has_children: false, ...extra})
     const pa: OutboxKey = ['box', 'pr/a.json', null, null]
     const act: OutboxKey = ['box', 'pr/a.json', 0, null]
     async function mountSample(rows: object[], cursor: OutboxKey | null, counts: {marked_count?: number; publish_count?: number} = {}) {
@@ -281,8 +281,9 @@ describe('Publish button availability', () => {
     const publish = () => document.body.querySelector<HTMLButtonElement>('.outbox-list-publish button')!
     afterEach(() => { vi.unstubAllGlobals() })
 
-    it('is disabled with the hint when the cursor is on a header row and nothing is marked', async () => {
-        await mountSample([mkRow(['box', null, null, null], 'header'), mkRow(pa, 'proposal')], ['box', null, null, null])
+    it('is disabled with the hint when only a header row is current and nothing is marked', async () => {
+        // Header rows carry no key, so a header-only cursor is null.
+        await mountSample([mkRow(null, 'header'), mkRow(pa, 'proposal')], null)
         expect(publish().disabled).toBe(true)
         expect(document.body.textContent).toContain(hint)
     })
