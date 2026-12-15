@@ -797,10 +797,11 @@ expansion. The tree exposes its cursor, selection and expansion to assistive
 technology. Marks on actions or comments alone cannot be published; a status
 line explains that a whole proposal must be marked instead.
 On a phone the preview replaces the list with a Back bar that preserves the
-cursor. **Publish this** publishes the whole previewed proposal, ignoring other
-marks. In an action or comment preview it reads **Publish proposal…** because
-publication still includes the whole proposal, while **Delete** removes only
-the previewed row and its dependent scope. **Manifest** remains available in
+cursor. The footer keeps its single Publish button in the preview: **Publish
+proposal** (nothing marked) publishes the whole proposal under the cursor, also
+when an action or comment is previewed, and **Publish N proposals** publishes
+the marked ones. **Delete** removes only the previewed row and its dependent
+scope. **Manifest** remains available in
 the phone preview; **Preview** returns to the rendered text.
 Inspect the manifest, or switch to Sent for publication times, publishers,
 published text and HTTPS links; † identifies a destroyed or recreated container
