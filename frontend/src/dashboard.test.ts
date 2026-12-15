@@ -1691,3 +1691,45 @@ describe("details change key", () => {
         dashboard.stop()
     })
 })
+
+describe('Host history', () => {
+    it('sends one request and hands its reply, or its refusal, to the caller', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        const receive = vi.fn()
+        dashboard.hostHistory('load1', receive)
+        const request = socket.sent.at(-1) as {type: string; request_id: string; metric: string}
+        expect(request).toMatchObject({type: 'host_history', v: PROTOCOL_VERSION, metric: 'load1'})
+        const samples = [{at: '2026-12-15T10:00:00Z', value: 1.5}]
+        socket.deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'other', metric: 'load1', samples: [], cpus: []})
+        expect(receive).not.toHaveBeenCalled()
+        socket.deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: request.request_id, metric: 'load1', samples, cpus: samples})
+        expect(receive).toHaveBeenCalledWith(expect.objectContaining({type: 'host_history', samples}))
+
+        const refused = vi.fn()
+        dashboard.hostHistory('swap', refused)
+        const second = socket.sent.at(-1) as {request_id: string}
+        expect(second.request_id).not.toBe(request.request_id)
+        socket.deliver({type: 'host_history_error', v: PROTOCOL_VERSION, request_id: second.request_id, message: 'unknown'})
+        expect(refused).toHaveBeenCalledWith(expect.objectContaining({type: 'host_history_error', message: 'unknown'}))
+        dashboard.stop()
+    })
+    it('fails at once while disconnected and drops a cancelled reply', () => {
+        const {dashboard, sockets} = setup()
+        const offline = vi.fn()
+        dashboard.hostHistory('load1', offline)
+        expect(offline).toHaveBeenCalledWith(expect.objectContaining({type: 'host_history_error'}))
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        const receive = vi.fn()
+        const cancel = dashboard.hostHistory('load1', receive)
+        const request = socket.sent.at(-1) as {request_id: string}
+        cancel()
+        socket.deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: request.request_id, metric: 'load1', samples: [], cpus: []})
+        expect(receive).not.toHaveBeenCalled()
+        dashboard.stop()
+    })
+})

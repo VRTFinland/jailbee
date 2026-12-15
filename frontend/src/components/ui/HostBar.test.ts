@@ -1,7 +1,9 @@
 import {flushPromises, mount} from '@vue/test-utils'
 import {describe, expect, it} from 'vitest'
 import samples from '../../test-data/protocol-samples.json'
-import type {ContainerRow, HostStatus} from '../../protocol'
+import {PROTOCOL_VERSION, type ClientMessage, type ContainerRow, type HostStatus, type ServerMessage} from '../../protocol'
+import {DASHBOARD, Dashboard} from '../../dashboard'
+import type {SocketHandlers} from '../../socket'
 import {createMemoryHistory, createRouter} from 'vue-router'
 import HostBar from './HostBar.vue'
 import {ICON_PATHS, type IconName} from './material-symbols/paths'
@@ -313,5 +315,73 @@ describe('HostBar', () => {
         const segments = host.segments.filter(s => s.kind !== 'swap')
         const wrapper = mount(HostBar, {props: {host: {segments}}})
         expect(wrapper.find('[data-kind="swap"]').exists()).toBe(false)
+    })
+})
+
+describe('HostBar load history', () => {
+    function connected() {
+        const sent: ClientMessage[] = []
+        let handlers!: SocketHandlers
+        const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(message: ClientMessage) { sent.push(message); return true }} })
+        dashboard.start()
+        handlers.onConnectionChange?.(true)
+        handlers.onMessage({type: 'hello', v: PROTOCOL_VERSION, device_name: 'test', view_timeout_seconds: 70})
+        const requests = () => sent.filter((m): m is Extract<ClientMessage, {type: 'host_history'}> => m.type === 'host_history')
+        const deliver = (message: ServerMessage) => handlers.onMessage(message)
+        return {dashboard, requests, deliver}
+    }
+    const at = (minutes: number) => new Date(Date.UTC(2026, 11, 15, 10, minutes)).toISOString()
+
+    it('fetches the history on open, keeps a same-size placeholder, then draws the line', async () => {
+        const {dashboard, requests, deliver} = connected()
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+        expect(requests()).toHaveLength(0)
+        await wrapper.get('[data-kind="load"]').trigger('click')
+        expect(requests()).toEqual([expect.objectContaining({metric: 'load1'})])
+        const box = wrapper.get('.host-popover .load-history')
+        expect(box.attributes('aria-busy')).toBe('true')
+        expect(box.find('path').exists()).toBe(false)
+
+        const samples = [0, 1, 2].map(i => ({at: at(i), value: [1, 4, 2][i]!}))
+        deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: requests()[0]!.request_id, metric: 'load1', samples, cpus: [{at: at(0), value: 8}]})
+        await flushPromises()
+        const drawn = wrapper.get('.host-popover .load-history')
+        expect(drawn.element).toBe(box.element) // the same box: the popover keeps its size
+        expect(drawn.attributes('aria-busy')).toBeUndefined()
+        const d = drawn.get('svg path').attributes('d')!
+        expect(d.match(/[ML]/g)).toEqual(['M', 'L', 'L'])
+        // The highest sample sits highest: y grows downwards.
+        const ys = [...d.matchAll(/[ML][\d.]+,([\d.]+)/g)].map(m => Number(m[1]))
+        expect(ys[1]).toBeLessThan(ys[2]!)
+        expect(ys[2]).toBeLessThan(ys[0]!)
+        // The top five list stays below the chart.
+        const popover = wrapper.get('.host-popover').element
+        expect(popover.querySelector('.load-history')!.compareDocumentPosition(popover.querySelector('.host-summary')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        wrapper.unmount()
+    })
+    it('says history is being collected for an empty reply and fetches again on reopen', async () => {
+        const {dashboard, requests, deliver} = connected()
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+        const load = wrapper.get('[data-kind="load"]')
+        await load.trigger('click')
+        deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: requests()[0]!.request_id, metric: 'load1', samples: [], cpus: []})
+        await flushPromises()
+        expect(wrapper.get('.load-history').text()).toMatch(/collecting history/i)
+        expect(wrapper.find('.load-history path').exists()).toBe(false)
+        await load.trigger('click')
+        expect(wrapper.find('.load-history').exists()).toBe(false)
+        await load.trigger('click')
+        expect(requests()).toHaveLength(2)
+        expect(wrapper.get('.load-history').attributes('aria-busy')).toBe('true')
+        wrapper.unmount()
+    })
+    it('fetches nothing for the memory popover', async () => {
+        const {dashboard, requests} = connected()
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+        await wrapper.get('[data-kind="mem"]').trigger('click')
+        expect(wrapper.find('[role="region"]').exists()).toBe(true)
+        expect(requests()).toHaveLength(0)
+        expect(wrapper.find('.load-history').exists()).toBe(false)
+        wrapper.unmount()
     })
 })

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from 'vue'
-import type {ContainerRow, HostSegment, HostStatus} from '../../protocol'
+import {useDashboard} from '../../dashboard'
+import type {ContainerRow, HostHistorySample, HostSegment, HostStatus} from '../../protocol'
 import ContainerCard from './ContainerCard.vue'
+import LoadHistoryChart from './LoadHistoryChart.vue'
 import Icon from './Icon.vue'
 import type {IconName} from './material-symbols/paths'
 
@@ -75,12 +77,32 @@ async function place() {
     const room = bar.value?.clientWidth ?? 0
     left.value = Math.max(0, Math.min(segmentElement(openKey.value)?.offsetLeft ?? 0, room - width))
 }
+// The load popover fetches the host load history each time it opens; without a
+// dashboard (gallery, isolated tests) there is no chart.
+const dashboard = useDashboard()
+const loadHistory = ref<{samples: HostHistorySample[] | null; cpus: HostHistorySample[]; error: string | null} | null>(null)
+let cancelHistory = () => {}
+function fetchHistory() {
+    cancelHistory()
+    if (!dashboard) return
+    loadHistory.value = {samples: null, cpus: [], error: null}
+    cancelHistory = dashboard.hostHistory('load1', reply => {
+        if (loadHistory.value === null) return
+        loadHistory.value = reply.type === 'host_history'
+            ? {samples: reply.samples, cpus: reply.cpus, error: null}
+            : {samples: [], cpus: [], error: 'Load history unavailable'}
+    })
+}
+function dropHistory() { cancelHistory(); cancelHistory = () => {}; loadHistory.value = null }
 function show(seg: HostSegment, ranked = false) {
+    const opening = ranked && !(hasRankedPopover.value && openKey.value === key(seg))
     hasRankedPopover.value = ranked
     openKey.value = key(seg)
+    if (opening && seg.kind === 'load') fetchHistory()
+    else if (!(ranked && seg.kind === 'load')) dropHistory()
     void place()
 }
-function hide() { hasRankedPopover.value = false; openKey.value = null }
+function hide() { hasRankedPopover.value = false; openKey.value = null; dropHistory() }
 // The metric it named is gone: close; otherwise follow the segment to its new place.
 watch(() => props.host.segments.map(key).join('|'), () => {
     if (openKey.value && !openSegment.value) hide()
@@ -157,6 +179,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     document.removeEventListener('pointerdown', onDocumentPointerdown)
     window.removeEventListener('resize', onResize)
+    cancelHistory()
 })
 </script>
 <template>
@@ -178,6 +201,7 @@ onBeforeUnmount(() => {
             </li>
         </ul>
         <div v-if="hasRankedPopover" :id="popoverId" ref="tooltip" class="host-popover" role="region" :aria-label="tip(openSegment!)" :style="{left: `${left}px`}" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
+            <LoadHistoryChart v-if="openSegment?.kind === 'load' && loadHistory" :samples="loadHistory.samples" :cpus="loadHistory.cpus" :error="loadHistory.error" />
             <div class="host-summary">{{ tip(openSegment!) }}</div>
             <ContainerCard v-for="row in rankedRows" :key="row.name" :row="row" density="row" :metric="rankedMetric" :metric-scale="rankedScale" @navigate="hide" />
         </div>
