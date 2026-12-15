@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 
 from jailbee.dashboard.tui import keys as tkeys
-from jailbee.dashboard.tui.layout import MIN_TABLE_COLS
+from jailbee.dashboard.tui.layout import FRAME_INSET_COLS, MIN_TABLE_COLS
 from jailbee.db.view_prefs import ViewState
 from tests.dashboard_fixtures import named_rows_group
 from tests.dashboard_pilot import Resize, bare_session, drive
@@ -235,7 +235,7 @@ def test_an_open_menu_follows_an_auto_flip(mocker, tmp_path):
 
 
 @pytest.mark.parametrize("side", ["right", "auto"])
-def test_with_no_containers_the_placeholder_gets_the_full_width(mocker, tmp_path, side):
+def test_with_no_containers_the_placeholder_gets_the_full_width(mocker, side):
     from jailbee.dashboard.tui.widgets import FleetTable
 
     seen = []
@@ -247,7 +247,7 @@ def test_with_no_containers_the_placeholder_gets_the_full_width(mocker, tmp_path
     assert seen == [(196, False)]  # no blank right column beside the placeholder
 
 
-def _full_width(mocker, tmp_path, groups):
+def _full_width(mocker, groups):
     from jailbee.dashboard.tui import fleet
 
     got: list[int] = []
@@ -277,6 +277,7 @@ def _all_columns() -> ViewState:
 
 
 _ALL_COLUMNS = _all_columns()
+PANEL_COLS = 50  # the right panel's width in the threshold test
 
 
 @pytest.mark.parametrize(
@@ -285,19 +286,19 @@ _ALL_COLUMNS = _all_columns()
 def test_auto_at_the_threshold_counts_a_tall_table_s_scrollbar(
     mocker, tmp_path, rows, extra, expected
 ):
-    # The table plus a 50-column panel fill the inner width exactly; a table taller
+    # The table plus a PANEL_COLS panel fill the inner width exactly; a table taller
     # than its rows is drawn beside a one-column scrollbar and would scroll sideways.
     # Every column is shown, so the table is wider than the right split's own floor.
     groups = [named_rows_group(tmp_path, rows)]
-    full = _full_width(mocker, tmp_path, groups)
+    full = _full_width(mocker, groups)
     assert full > MIN_TABLE_COLS + 40  # the premise: only the threshold decides
-    width = full + 50 + 4 + extra
+    width = full + PANEL_COLS + FRAME_INSET_COLS + extra
     seen = []
     drive(
         mocker,
         [lambda app: seen.append((_panels(app), app.session.details_auto_side))],
         groups,
-        view_state=replace(_ALL_COLUMNS, details_side="auto", details_cols=50),
+        view_state=replace(_ALL_COLUMNS, details_side="auto", details_cols=PANEL_COLS),
         size=(width, 30),
     )
     assert seen == [(expected, expected)]

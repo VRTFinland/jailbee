@@ -26,6 +26,9 @@ if TYPE_CHECKING:
 
 MIN_TABLE_ROWS = 5
 FRAME_INSET_COLS = 4  # the dashboard frame's border and padding, either side
+# The fleet table's vertical scrollbar width: its `scrollbar-size-vertical: 1`
+# in FleetTable's CSS (widgets.py), drawn beside a table taller than its rows.
+SCROLLBAR_COLS = 1
 BOX_INSET_COLS = 4  # an overlay box's border and padding, either side
 OVERLAY_BORDER_ROWS = 2
 MIN_DETAILS_ROWS = 2
