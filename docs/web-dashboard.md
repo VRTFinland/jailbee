@@ -339,14 +339,32 @@ compact container card. Ctrl/Shift and touch long-press still select rows, excep
 
 A plain row click, outside its links, buttons and cell editors, moves the cursor
 and keyboard focus to that row and opens the details: it expands the docked pane,
-or opens the drawer when the pane cannot dock. The pane docks when the list has
-at least 600 px after interface scaling and both surfaces fit side by side.
-Clicking the name opens the docked pane too; when it cannot dock the name link
-opens the container page. The floating **Expand details** button opens the panel
-as a drawer when it cannot dock. Double-click a row
-or choose **Open container** in details to open the full page. Collapse the pane
-or drag its left edge to resize it; with the handle focused, use Left, Right,
-Home or End. Its visibility and width are remembered on this device.
+or opens the drawer when the pane cannot dock (see below). Clicking the name
+opens the docked pane too; when it cannot dock the name link opens the container
+page. The floating **Expand details** button opens the panel as a drawer when it
+cannot dock. Double-click a row or choose **Open container** in details to open
+the full page.
+
+The details pane docks on the right of the table or under it. Choose the side
+with **Details pane** next to **Show cards**, or in Settings under Display:
+
+- **Right** (the default) docks it beside the table when the list has at least
+  600 px after interface scaling and both surfaces fit side by side. A narrower
+  window shrinks the pane to its minimum width first, then uses the drawer.
+- **Bottom** docks it under the table when the workspace is tall enough for
+  the table's header and five rows plus the pane's minimum height (560 px at
+  the default text size). Otherwise the drawer is used.
+- **Auto** docks on the right when the table fits beside the pane at its full
+  minimum width, otherwise at the bottom when that fits, otherwise in the
+  drawer. It follows the window as you resize it.
+
+Below 600 px the drawer is always used. Collapse the pane with its button; the
+pane stays collapsed or open when it changes side. Drag the right pane's left
+edge, or the bottom pane's top edge, to resize it. With the handle focused, use
+Left and Right (right pane) or Up and Down (bottom pane), and Home or End for
+the minimum and maximum. The bottom pane starts at 40% of the workspace height
+and never leaves the table fewer than five rows. The side, visibility, width
+and height are remembered on this device.
 
 The list scrolls within the viewport rather than scrolling the whole page. Its
 scrollbar sits at the window's edge when the details pane is closed, and beside

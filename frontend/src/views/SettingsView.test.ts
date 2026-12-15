@@ -118,6 +118,17 @@ describe("SettingsView", () => {
         await select.setValue("recent")
     })
 
+    it("puts the details pane on the right by default and stores another side", async () => {
+        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
+        const select = wrapper.get('select[aria-label="Details pane"]')
+        expect(select.findAll("option").map(option => option.text())).toEqual(["Right", "Bottom", "Auto"])
+        expect((select.element as HTMLSelectElement).value).toBe("right")
+        await select.setValue("auto")
+        expect(settings.detailsPaneSide).toBe("auto")
+        expect(readItem("jailbee.detailsPaneSide")).toBe("auto")
+        await select.setValue("right")
+    })
+
     it("offers page step percentages only for e-ink and remembers the selection", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
         expect(wrapper.find('[aria-label="Page step"]').exists()).toBe(false)

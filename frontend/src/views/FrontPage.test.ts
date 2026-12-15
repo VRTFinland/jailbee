@@ -118,6 +118,7 @@ describe("FrontPage", () => {
             expect(saved()).toBe('360')
             pointer(window, 'pointerup', 555)
             expect(saved()).toBe('405')
+            await nextTick()
             await handle.trigger('keydown', {key: 'ArrowLeft'})
             expect(pane.style.width).toBe('421px')
             expect(saved()).toBe('421')
@@ -129,6 +130,136 @@ describe("FrontPage", () => {
             expect(saved()).toBe('421')
         } finally { wrapper.unmount() }
     })
+    describe('details pane side', () => {
+        // jsdom has no layout: give the workspace and the dock budget a size.
+        function stubLayout(size: {width: number; height: number}, tableSpace = 500) {
+            const original = HTMLElement.prototype.getBoundingClientRect
+            vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+                if (this.classList.contains('workspace')) return DOMRect.fromRect(size)
+                if (this.classList.contains('dock-budget')) return DOMRect.fromRect({width: tableSpace, height: 0})
+                return original.call(this)
+            })
+            return (next: {width: number; height: number}) => {
+                Object.assign(size, next)
+                window.dispatchEvent(new Event('resize'))
+                return nextTick()
+            }
+        }
+        const pane = (wrapper: ReturnType<typeof mount>) => wrapper.find('aside[aria-label="Container details"]')
+        afterEach(() => updateSettings({detailsPaneSide: 'right', detailsPaneHeight: null, detailsPaneOpen: true}))
+
+        it('docks a bottom pane at 40% of the workspace and saves its dragged and keyed height', async () => {
+            stubLayout({width: 1200, height: 800})
+            updateSettings({containerLayout: 'list', detailsPaneOpen: true, detailsPaneSide: 'bottom'})
+            const {wrapper} = setup()
+            try {
+                await nextTick()
+                const aside = pane(wrapper).element as HTMLElement
+                expect(aside.style.height).toBe('320px')
+                expect(aside.style.width).toBe('')
+                expect(wrapper.get('.list-layout').classes()).not.toContain('pane-docked')
+                expect(wrapper.get('.workspace').classes()).toContain('pane-bottom')
+                const handle = wrapper.get('[role="separator"][aria-label="Resize container details"]')
+                expect(handle.attributes('aria-valuemax')).toBe('440')
+                const pointer = (target: EventTarget, kind: string, y: number) => {
+                    const event = new MouseEvent(kind, {clientY: y, button: 0, bubbles: true, cancelable: true})
+                    Object.defineProperty(event, 'pointerId', {value: 1})
+                    target.dispatchEvent(event)
+                }
+                pointer(handle.element, 'pointerdown', 500)
+                pointer(window, 'pointermove', 470)
+                await nextTick()
+                expect(aside.style.height).toBe('350px')
+                expect(localStorage.getItem('jailbee.detailsPaneHeight') ?? '').toBe('')
+                pointer(window, 'pointerup', 470)
+                expect(localStorage.getItem('jailbee.detailsPaneHeight')).toBe('350')
+                await nextTick()
+                await handle.trigger('keydown', {key: 'ArrowDown'})
+                expect(aside.style.height).toBe('334px')
+                expect(localStorage.getItem('jailbee.detailsPaneHeight')).toBe('334')
+            } finally { wrapper.unmount() }
+        })
+
+        it('marks only a docked right pane as narrowing the table', async () => {
+            stubLayout({width: 1200, height: 800})
+            updateSettings({containerLayout: 'list', detailsPaneOpen: true, detailsPaneSide: 'right'})
+            const {wrapper} = setup()
+            try {
+                await nextTick()
+                expect(wrapper.get('.list-layout').classes()).toContain('pane-docked')
+                expect(wrapper.get('.workspace').classes()).not.toContain('pane-bottom')
+                expect((pane(wrapper).element as HTMLElement).style.width).toBe('360px')
+            } finally { wrapper.unmount() }
+        })
+
+        it('follows the window under auto: right, bottom, then the drawer', async () => {
+            const resize = stubLayout({width: 860, height: 800})
+            updateSettings({containerLayout: 'list', detailsPaneOpen: true, detailsPaneSide: 'auto', detailsPaneWidth: 360})
+            const {wrapper} = setup()
+            try {
+                await nextTick()
+                expect((pane(wrapper).element as HTMLElement).style.width).toBe('360px')
+                await resize({width: 859, height: 800})
+                expect((pane(wrapper).element as HTMLElement).style.height).toBe('320px')
+                await resize({width: 859, height: 559})
+                expect(pane(wrapper).exists()).toBe(false)
+                await wrapper.get('button[aria-label="Expand details"]').trigger('click')
+                expect(wrapper.get('[role="dialog"]').text()).toContain('Container details')
+                await resize({width: 599, height: 2000})
+                expect(pane(wrapper).exists()).toBe(false)
+            } finally { wrapper.unmount() }
+        })
+
+        it('keeps the pane collapsed when the side changes', async () => {
+            stubLayout({width: 1200, height: 800})
+            updateSettings({containerLayout: 'list', detailsPaneOpen: true, detailsPaneSide: 'bottom'})
+            const {wrapper} = setup()
+            try {
+                await nextTick()
+                await wrapper.get('button[aria-label="Collapse details"]').trigger('click')
+                expect(pane(wrapper).exists()).toBe(false)
+                updateSettings({detailsPaneSide: 'right'})
+                await nextTick()
+                expect(pane(wrapper).exists()).toBe(false)
+                await wrapper.get('button[aria-label="Expand details"]').trigger('click')
+                expect((pane(wrapper).element as HTMLElement).style.width).toBe('360px')
+                updateSettings({detailsPaneSide: 'bottom'})
+                await nextTick()
+                expect((pane(wrapper).element as HTMLElement).style.height).toBe('320px')
+            } finally { wrapper.unmount() }
+        })
+
+        it('keeps the details scroll position when the side changes', async () => {
+            stubLayout({width: 1200, height: 800})
+            updateSettings({containerLayout: 'list', detailsPaneOpen: true, detailsPaneSide: 'bottom'})
+            const {wrapper} = setup()
+            try {
+                await nextTick()
+                const body = wrapper.get('#list-details .pane-body').element as HTMLElement
+                body.scrollTop = 120
+                expect(body.scrollTop).toBe(120) // the premise: jsdom keeps a set scrollTop
+                updateSettings({detailsPaneSide: 'right'})
+                await nextTick()
+                expect((pane(wrapper).element as HTMLElement).style.width).toBe('360px')
+                const after = wrapper.get('#list-details .pane-body').element as HTMLElement
+                expect(after).toBe(body)
+                expect(after.scrollTop).toBe(120)
+            } finally { wrapper.unmount() }
+        })
+
+        it('offers the side choice next to the layout toggle in the list layout only', async () => {
+            updateSettings({containerLayout: 'list', detailsPaneSide: 'bottom'})
+            const {wrapper} = setup()
+            try {
+                const controls = wrapper.findAll('.front-title button').map(button => button.attributes('aria-label'))
+                expect(controls.slice(controls.indexOf('Show cards'), controls.indexOf('Show cards') + 2)).toEqual(['Show cards', 'Details pane: Bottom'])
+                updateSettings({containerLayout: 'cards'})
+                await nextTick()
+                expect(wrapper.find('button[aria-label^="Details pane"]').exists()).toBe(false)
+            } finally { wrapper.unmount() }
+        })
+    })
+
     it('keeps the cursor on the same container after reorder and remembers pane controls', async () => {
         updateSettings({containerLayout: 'list', detailsPaneOpen: true, detailsPaneWidth: 360})
         const {wrapper, push} = setup()

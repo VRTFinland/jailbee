@@ -114,6 +114,35 @@ def line_count(groups: Sequence[RepoGroup], folded: frozenset[str]) -> int:
     return int(has_header) + len(rows)
 
 
+def full_width(
+    groups: Sequence[RepoGroup],
+    *,
+    now: datetime,
+    enabled: Sequence[str] | None,
+    folded: frozenset[str],
+    column_widths: Mapping[str, int] | None,
+    shown_columns: Sequence[str] | None,
+    sort: SortSpec = DEFAULT_SORT,
+) -> tuple[int, int]:
+    """The table's width with every column drawn unscrolled, and its frozen first column's.
+
+    Measured at the columns' own budgets, not at a screen width, so it says
+    what the table needs rather than what a viewport gave it.
+    """
+    _, widths = _frame_columns(
+        list(groups),
+        now=now,
+        enabled=enabled,
+        folded=folded,
+        column_widths=column_widths,
+        shown_columns=shown_columns,
+        sort=sort,
+    )
+    if not widths:
+        return 0, 0
+    return sum(widths) + len(_GAP) * (len(widths) - 1), widths[0]
+
+
 def table_model(
     groups: Sequence[RepoGroup],
     *,
