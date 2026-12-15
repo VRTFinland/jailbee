@@ -450,10 +450,14 @@ def test_gallery_snapshot(
 
             prepare, verify = prepare_host, verify_host
         if title == "Card part hover":
-            target = group.get_by_role("button", name="Edit mounts")
+            # The card's exceptions icon (#267): a part whose tooltip names them.
+            target = group.get_by_role("button", name=re.compile(r"^9 exceptions: "))
 
             def verify_hover(target: Locator = target) -> None:
-                expect(page.get_by_role("tooltip")).to_have_text("Edit mounts")
+                expect(page.get_by_role("tooltip")).to_have_text(
+                    "Network loose, 2h 13m left; mounts attached: docs, npm, kube, gh, "
+                    "ssh-agent; extra egress: pypi.org, registry.npmjs.org, crates.io"
+                )
                 assert target.evaluate("el => el.matches(':hover')")
                 opacity = float(target.evaluate("el => getComputedStyle(el, '::before').opacity"))
                 # The e-ink theme intentionally disables the state layer; the
@@ -1165,14 +1169,16 @@ def test_group_capture_excludes_unrelated_mount_tooltip(
     page.emulate_media(reduced_motion="reduce")
     page.goto(f"{page.url.split('#')[0]}#/ui")
     panel = page.get_by_role("region", name="JailBee palette, E-ink theme, e-ink profile", exact=True)
-    target = gallery_group(panel, "Card part hover").get_by_role("button", name="Edit mounts")
+    target = gallery_group(panel, "Card part hover").get_by_role(
+        "button", name=re.compile(r"^9 exceptions: ")
+    )
     target.hover()
     target_element = target.element_handle()
     assert target_element is not None
     group = gallery_group(panel, "Screen lock settings")
     clean = capture_group(page, group, gallery_cdp)
     target_element.dispatch_event("mouseenter")
-    expect(page.get_by_role("tooltip").filter(has_text="Edit mounts")).to_be_visible()
+    expect(page.get_by_role("tooltip").filter(has_text="Network loose")).to_be_visible()
     contaminated = capture_group(page, group, gallery_cdp)
     from PIL import Image
 
@@ -1187,11 +1193,13 @@ def test_overlay_capture_excludes_unrelated_mount_tooltip(logged_in: Page, width
     page.set_viewport_size({"width": width, "height": 844})
     page.goto(f"{page.url.split('#')[0]}#/ui")
     panel = page.get_by_role("region", name="JailBee palette, E-ink theme, normal profile", exact=True)
-    target = gallery_group(panel, "Card part hover").get_by_role("button", name="Edit mounts")
+    target = gallery_group(panel, "Card part hover").get_by_role(
+        "button", name=re.compile(r"^9 exceptions: ")
+    )
     target.hover()
     target_element = target.element_handle()
     assert target_element is not None
-    tip = page.get_by_role("tooltip").filter(has_text="Edit mounts")
+    tip = page.get_by_role("tooltip").filter(has_text="Network loose")
     expect(tip).to_be_visible()
     trigger = panel.get_by_role("button", name="Open centred dialog", exact=True)
     trigger.focus()

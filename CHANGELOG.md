@@ -1162,6 +1162,13 @@ before editing `## Unreleased`.
 
 ### Changed
 
+- Web container cards keep a stable height
+  ([#267](https://github.com/VRTFinland/jailbee/issues/267)): the runner line and
+  the metrics row are always drawn, with a dash where a value does not apply, and
+  the agent timeline's area is reserved while its card field is enabled. Baseline
+  exceptions move from their own row into the attention slot as an icon with a
+  count; its tooltip names them, and a click opens the exception links in a
+  popover. The icon follows the **Network** card field.
 - Terminal dashboard table shortcuts follow the container's root menu
   ([#248](https://github.com/VRTFinland/jailbee/issues/248)). `i` opens **Agent**.
   The old direct table shortcuts `s` (Start), `f` (Fork), `R` (Rename) and `c`
