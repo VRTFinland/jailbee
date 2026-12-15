@@ -10,6 +10,7 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Optional container card beside web conversations ([#269](https://github.com/VRTFinland/jailbee/issues/269)): a per-device Settings switch, off by default, shows the session's container card sticky at the top of the right gutter of main and subagent conversations. It appears only when the gutter is at least 22rem wide and the content width is not Full, and never overlays the transcript.
 - Web menus share click, keyboard and dismissal behaviour ([#262](https://github.com/VRTFinland/jailbee/issues/262)).
   Container-card rows open action submenus with a pinned full card and keyboard-accessible link; Recent sessions
   lists other live sessions by opening history, then activity.
