@@ -2756,3 +2756,10 @@ def test_terminal_merge_mode_and_web_bulk_reply_agree_on_eligible_targets(mocker
         tui_targets = [name for name in names if session.merge_target_eligible(name)]
         assert web_targets == tui_targets
         assert tui_targets  # the fixture has eligible targets for both selections
+
+
+def test_bulk_entries_carry_the_terminal_dashboard_letters():
+    by_verb = {item["verb"]: item for item in _bulk_reply(_merge_fixture(), ["alpha-two"])}
+    # The terminal dashboard's "N selected" list letters (dashboard/bulk.py BULK_KEYS).
+    assert by_verb["merge"]["hotkey"] == "m"
+    assert by_verb["stop"]["hotkey"] == "H"

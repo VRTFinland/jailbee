@@ -16,6 +16,7 @@ import anyio.from_thread
 from jailbee.dashboard import actions as dact
 from jailbee.dashboard import merge as merge_rules
 from jailbee.dashboard.bulk import (
+    BULK_KEYS,
     BULK_LABELS,
     BULK_VERBS,
     TRACKED_VERBS,
@@ -1180,6 +1181,7 @@ class BrowserActions:
                 "verb": plan.verb,
                 "label": BULK_LABELS[plan.verb],
                 "danger": plan.verb == "destroy",
+                "hotkey": BULK_KEYS[plan.verb],
             }
             if plan.verb == "merge" and snapshot is not None:
                 item["targets"] = self._merge_targets(snapshot.groups, plan.eligible)
