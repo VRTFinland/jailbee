@@ -88,6 +88,14 @@ def show_container_cards(page: Page) -> None:
     expect(show_list).to_be_visible()
 
 
+def long_press_card(page: Page, name: str) -> None:
+    """Mark a card by long press: a modifier click on its covering link stays native."""
+    page.locator(f'[data-container="{name}"] .list-row-link').hover()
+    page.mouse.down()
+    page.wait_for_timeout(800)  # timing-policy: Hold past the long-press threshold to mark the card.
+    page.mouse.up()
+
+
 def pause_reader_follow(page: Page, *, title_visible: bool = True, from_end: bool = True) -> None:
     """Read from the top with real input; question navigation may already have left the end."""
     if from_end:

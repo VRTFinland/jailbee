@@ -27,6 +27,7 @@ from tests.web_fakes import START, container, repo_group, snapshot, snapshot_of,
 from tests_e2e.flows import (
     choose_row_action,
     log_in_with_pin,
+    long_press_card,
     open_notifications,
     show_container_cards,
     wait_for_browser_event,
@@ -857,14 +858,6 @@ def test_expanded_output_follows_real_overflow_after_append(
     server.push(snapshot("alpha-one"))
     expect(output).to_contain_text("appended line 199")
     assert output.evaluate("el => el.scrollTop") < 50
-
-
-def long_press_card(page: Page, name: str) -> None:
-    """Mark a card by long press: a modifier click on its covering link stays native."""
-    page.locator(f'[data-container="{name}"] .list-row-link').hover()
-    page.mouse.down()
-    page.wait_for_timeout(800)  # timing-policy: Hold past the long-press threshold to mark the card.
-    page.mouse.up()
 
 
 def test_card_selection_runs_one_bulk_batch_through_real_socket(

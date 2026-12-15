@@ -8,7 +8,7 @@ from playwright.sync_api import Page, expect
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.orchestration.view import ChildView, GrantView
 from tests.web_fakes import START, container, repo_group, snapshot_of, wait_until
-from tests_e2e.flows import show_container_cards
+from tests_e2e.flows import long_press_card, show_container_cards
 from tests_e2e.server import E2EServer
 
 
@@ -271,7 +271,8 @@ def test_selection_marks_orchestrator_and_child_inside_family(
     expect(parent.get_by_role("button", name="Actions for parent", exact=True)).to_be_visible()
     expect(parent.locator("[data-selection-mark]")).to_have_count(0)
     unselected_background = parent.evaluate("el => getComputedStyle(el).backgroundColor")
-    parent.locator(".list-row-link").click(modifiers=["Control"])
+    # A modifier click on the card's covering link stays native; a long press marks.
+    long_press_card(logged_in, "work-parent")
     expect(parent.locator('[data-selection-mark="checked"]')).to_be_visible()
     expect(child.locator('[data-selection-mark="empty"]')).to_be_visible()
     child.locator(".list-row-link").click()
