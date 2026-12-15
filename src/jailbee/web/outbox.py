@@ -231,8 +231,37 @@ def _structured_preview(state: dob.OutboxState, key: dob.RowKey | None) -> dict[
                 "title": safe_text(action.title or ""),
                 "html": body,
                 "comments": comments,
+                "state": safe_text(action.state),
+                "receipt": safe_text(action.receipt) if action.receipt else None,
             }
         )
+    attachments = [
+        {
+            "id": safe_text(a.id),
+            "name": safe_text(a.name),
+            "content_type": safe_text(a.content_type),
+            "size": a.size,
+            "sha256": safe_text(a.sha256),
+            "uses": [
+                f"action {u.action_index}"
+                + (f" comment {u.comment_index}" if u.comment_index is not None else "")
+                + f" line {u.line}"
+                for u in a.uses
+            ],
+        }
+        for a in proposal.attachments
+        if key[2] is None or any(u.action_index == key[2] for u in a.uses)
+    ]
+    uploads = [
+        {
+            "blob": safe_text(u.blob),
+            "host": safe_text(u.host),
+            "repository_id": u.repository_id,
+            "state": safe_text(u.state),
+            "url": safe_text(u.url) if u.url else None,
+        }
+        for u in proposal.uploads
+    ]
     return {
         "title": safe_text((first.title if first else None) or dob.proposal_summary(proposal)),
         "kind": safe_text(proposal.kind),
@@ -249,6 +278,8 @@ def _structured_preview(state: dob.OutboxState, key: dob.RowKey | None) -> dict[
         "comment_count": sum(len(action.comments) for action in proposal.actions),
         "state": safe_text(proposal.state),
         "blocks": blocks,
+        "attachments": attachments,
+        "uploads": uploads,
     }
 
 
@@ -326,8 +357,6 @@ def _locked_view(
             if not controller.state.busy and controller.state.question is None:
                 controller.load()
         elif message.intent != "state":
-            if message.intent == "publish" and not controller.state.marks:
-                raise ValueError("Mark proposals to publish")
             if message.intent not in {
                 "expand",
                 "collapse",

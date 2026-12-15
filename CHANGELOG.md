@@ -164,8 +164,10 @@ before editing `## Unreleased`.
   repository Outbox dialogs with structured Markdown previews, review-comment
   cards, kind chips, state columns, checkbox marking and keyboard tree navigation.
   Counted tabs, monochrome selection and a phone preview with Manifest keep
-  review usable across devices. Mark whole proposals for revision-pinned
-  publication, or publish one from its preview. The footer checks with GitHub
+  review usable across devices. The preview shows each action's state and
+  receipt and an Attachments block when a proposal has attachments. Mark whole
+  proposals for revision-pinned publication, or publish the previewed one with
+  the footer's single Publish button when nothing is marked. The footer checks with GitHub
   without opening a job, shows the plan in place, and publishes only on the
   second click. Eligible selections can publish as draft reviews. The Publish
   button stays on the right, and rows and previews show relative staging or

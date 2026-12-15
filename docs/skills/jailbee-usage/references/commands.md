@@ -2614,9 +2614,10 @@ Pending/Sent tabs show counts. Space and Enter act on the focused row, and on a
 caret both toggle expansion; the tree announces cursor and expansion changes.
 Marks on actions or comments alone show why publication needs a whole proposal.
 On phones Back preserves the cursor, and Manifest/Preview switches between raw
-and rendered text. **Publish this** selects the whole previewed proposal,
-ignoring other marks; it reads **Publish proposal…** when previewing an action
-or comment, whose Delete still removes only that row and its dependent scope.
+and rendered text. The footer's one Publish button reads **Publish N
+proposals** with marks and **Publish proposal** without, publishing the whole
+proposal under the cursor (also when previewing an action or comment, whose
+Delete still removes only that row and its dependent scope).
 When each marked proposal contains a draftable review comment or reply, the
 Publish menu also offers **Publish as draft review**. GitHub keeps a draft
 review private until you submit it there. The footer checks with GitHub without

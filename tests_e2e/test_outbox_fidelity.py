@@ -204,7 +204,7 @@ def test_outbox_keyboard_triage_and_counted_publication(
     preview = dialog.get_by_label("Outbox preview")
     expect(preview.locator("strong").filter(has_text="Second review")).to_be_visible()
     expect(preview).to_contain_text("src/app.py:42")
-    dialog.get_by_role("button", name="Publish 1", exact=True).click()
+    dialog.get_by_role("button", name="Publish 1 proposal", exact=True).click()
     wait_until(
         lambda: any(q[3] and "--dry-run" in q[3] for q in server.snapshots.only.view_queries)
     )
@@ -254,7 +254,7 @@ def test_quiet_check_cancel_and_publish(make_server: Callable[..., E2EServer], p
     try:
         expect(dialog).to_be_visible()
         dialog.get_by_role("checkbox", name="Mark First review").check()
-        dialog.get_by_role("button", name="Publish 1", exact=True).click()
+        dialog.get_by_role("button", name="Publish 1 proposal", exact=True).click()
         assert started.wait(scaled(3))
         expect(dialog.get_by_text("Checking with GitHub…")).to_be_visible()
         assert not server.snapshots.only.runs
@@ -265,7 +265,7 @@ def test_quiet_check_cancel_and_publish(make_server: Callable[..., E2EServer], p
         dialog.get_by_role("button", name="Cancel", exact=True).click()
         expect(dialog.get_by_role("checkbox", name="Mark First review")).to_be_checked()
         assert not server.snapshots.only.runs
-        dialog.get_by_role("button", name="Publish 1", exact=True).click()
+        dialog.get_by_role("button", name="Publish 1 proposal", exact=True).click()
         expect(dialog.get_by_text("Publish 1 proposal to GitHub?", exact=False)).to_be_visible()
         dialog.get_by_role("button", name="Publish", exact=True).click()
         wait_until(lambda: bool(server.snapshots.only.runs))
@@ -304,7 +304,13 @@ def test_phone_preview_preserves_cursor_and_publishes_only_this_proposal(
     expect(
         dialog.get_by_label("Outbox preview").locator("strong").filter(has_text="Second review")
     ).to_be_visible()
-    dialog.get_by_role("button", name="Publish this", exact=True).click()
+    dialog.get_by_role("button", name="Back to list", exact=True).click()
+    dialog.get_by_role("checkbox", name="Mark First review", exact=True).uncheck()
+    dialog.get_by_role("button", name="Second review", exact=False).filter(
+        has_text="Second review"
+    ).click()
+    expect(dialog.get_by_label("Outbox preview").get_by_role("button")).to_have_count(0)
+    dialog.get_by_role("button", name="Publish proposal", exact=True).click()
     wait_until(
         lambda: any(q[3] and "--dry-run" in q[3] for q in server.snapshots.only.view_queries)
     )
@@ -381,13 +387,12 @@ def test_phone_child_preview_names_publication_scope(
     server = open_outbox(make_server, page, delay=plan)
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Outbox tree"))
     tree = dialog.get_by_label("Outbox tree")
-    dialog.get_by_role("checkbox", name="Mark First review", exact=True).check()
     dialog.get_by_role("button", name="Expand Second review", exact=True).click()
     action = tree.locator('[data-role="action"]')
     action.locator(".outbox-caret").click()
     tree.locator('[data-role="comment"] .outbox-row-main').click()
-    expect(dialog.get_by_role("button", name="Publish this", exact=True)).to_have_count(0)
-    dialog.get_by_role("button", name="Publish proposal…", exact=True).click()
+    expect(dialog.get_by_role("button", name="Publish proposal…", exact=True)).to_have_count(0)
+    dialog.get_by_role("button", name="Publish proposal", exact=True).click()
     expect(dialog.get_by_text("Publish 1 proposal to GitHub?", exact=False)).to_be_visible()
     assert not server.snapshots.only.runs
     assert server.snapshots.only.view_queries[-1][3] == [

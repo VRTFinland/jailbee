@@ -95,25 +95,27 @@ it('resets the preview and highlights a published Sent row on a server tab chang
     expect(document.body.querySelector('a[href="https://github.com/o/r/pull/42"]')?.textContent).toBe('PR #42 ↗')
 })
 
-it('requires explicit marks for footer publishing while keeping preview publishing available', async () => {
-    const {keys} = await openOutbox()
-    const publish = document.body.querySelector<HTMLButtonElement>('.outbox-list-publish button')!
-    expect(publish.disabled).toBe(true)
-    expect(publish.textContent).toBe('Publish')
-    expect(document.body.textContent).toContain('Mark proposals to publish')
-
-    const checkbox = document.body.querySelector<HTMLInputElement>('.outbox-check input')!
-    checkbox.click()
-    await nextTick()
+it('has one Publish button that counts marks or names the previewed proposal', async () => {
+    const {views, keys} = await openOutbox()
+    const publishButtons = () => document.body.querySelectorAll<HTMLButtonElement>('.outbox-list-publish button')
+    expect(document.body.querySelector('.outbox-phone-publish, .outbox-desktop-publish')).toBeNull()
+    expect(document.body.querySelector('.outbox-preview button')).toBeNull()
+    const publish = publishButtons()[0]!
+    expect(publish.textContent).toBe('Publish proposal')
     expect(publish.disabled).toBe(false)
-    expect(publish.textContent).toBe('Publish 1')
+    publish.click()
+    expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'publish', key: keys[0]})
 
-    document.body.querySelectorAll<HTMLButtonElement>('.outbox-row-main')[1]!.click()
+    const checkboxes = document.body.querySelectorAll<HTMLInputElement>('.outbox-check input')
+    checkboxes[0]!.click()
     await nextTick()
-    const previewPublish = document.body.querySelector<HTMLButtonElement>('.outbox-phone-publish')!
-    expect(previewPublish.disabled).toBe(false)
-    expect(previewPublish.textContent).toBe('Publish this')
-    expect(keys).toHaveLength(2)
+    expect(publish.textContent).toBe('Publish 1 proposal')
+    checkboxes[1]!.click()
+    await nextTick()
+    expect(publish.textContent).toBe('Publish 2 proposals')
+    publish.click()
+    expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'publish'})
+    expect(document.body.textContent).not.toContain('Mark proposals to publish')
 })
 
 it('keeps Publish at the trailing edge with and without marked proposals', async () => {
@@ -249,14 +251,19 @@ it.each(['Tab', 'x'])('does not move the cursor for an unhandled %s on a differe
     expect(event.defaultPrevented).toBe(false)
 })
 
-it.each(['action', 'comment'] as const)('names the entire proposal when publishing a previewed %s', async child => {
+it.each(['action', 'comment'] as const)('publishes the entire proposal of a previewed %s from the footer', async child => {
     const {views, keys} = await openOutbox(child)
     document.body.querySelectorAll<HTMLButtonElement>('.outbox-row-main')[1]!.click()
     await nextTick()
-    const publish = document.body.querySelector<HTMLButtonElement>('.outbox-phone-publish')!
-    expect(publish.textContent).toBe('Publish proposal…')
+    const publish = document.body.querySelector<HTMLButtonElement>('.outbox-list-publish button')!
+    expect(publish.textContent).toBe('Publish proposal')
     publish.click()
-    expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'publish-this', key: keys[1]})
+    expect(views.mock.calls.at(-1)?.[3]).toMatchObject({intent: 'publish', key: keys[1]})
+})
+
+it('keeps the footer Publish visible in the phone preview', () => {
+    const css = outboxSource.match(/<style scoped>([\s\S]*?)<\/style>/)![1]!
+    expect(css).not.toMatch(/outbox-footer\[data-preview="true"\][^{}]*outbox-list-publish[^{}]*\{\s*display:\s*none/)
 })
 
 it('announces cursor movement and expansion through the tree accessibility surface', async () => {
@@ -356,4 +363,41 @@ it('offers a split menu only when every marked proposal can be drafted', async (
     refresh.click()
     await nextTick()
     expect(menu()).toBeNull()
+})
+
+const previewWith = (extra: Record<string, unknown>) => ({title: 'T', kind: 'pr', target: 'o/r#42', proposal_id: 'pr/a', source: 'box', action_count: 1, comment_count: 0, state: 'pending', blocks: [{kind: 'comment', label: 'Action 0: comment', title: '', html: '<p>Body</p>', comments: [], state: 'sent', receipt: 'comment 99'}], attachments: [], uploads: [], ...extra})
+
+async function openPreview(structured: unknown) {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const key = ['box', 'pr/a.json', null, null]
+    vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [], cursor: key, preview: ['Plain text'], structured_preview: structured, status: [], abilities: {}, tab: 'outbox'} as never})
+        return () => {}
+    })
+    const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    wrappers.push(wrapper)
+    await wrapper.setProps({open: true})
+    return document.body.querySelector<HTMLElement>('.outbox-preview')!
+}
+
+it('has no details section and shows action state and receipt in the action meta line', async () => {
+    const preview = await openPreview(previewWith({}))
+    expect(preview.querySelector('details')).toBeNull()
+    expect(preview.textContent).not.toContain('Full details')
+    expect(preview.textContent).not.toContain('Plain text')
+    const meta = preview.querySelector('.outbox-block .outbox-meta')!
+    expect(meta.textContent).toContain('sent')
+    expect(meta.textContent).toContain('comment 99')
+})
+
+it('shows an Attachments block only when there are attachments or uploads', async () => {
+    expect((await openPreview(previewWith({}))).textContent).not.toContain('Attachments')
+    wrappers.splice(0).forEach(w => w.unmount()); document.body.innerHTML = ''
+    const preview = await openPreview(previewWith({
+        attachments: [{id: 'img', name: 'chart.png', content_type: 'image/png', size: 123, sha256: 'abc123', uses: ['action 1 line 3']}],
+        uploads: [{blob: 'b1', host: 'github.com', repository_id: 7, state: 'uploaded', url: 'https://example.test/c.png'}],
+    }))
+    const block = preview.querySelector('.outbox-attachments')!
+    expect(block.querySelector('h4, strong')!.textContent).toBe('Attachments')
+    for (const text of ['img', 'chart.png', 'image/png', '123', 'abc123', 'action 1 line 3', 'github.com', '7', 'uploaded', 'https://example.test/c.png']) expect(block.textContent).toContain(text)
 })
