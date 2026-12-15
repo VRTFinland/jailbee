@@ -30,6 +30,7 @@ from jailbee.orchestration.view import ChildView, GrantView
 from jailbee.procstat import ProcessActivity, ProcessMemory
 from jailbee.prompt_channel import Prompt
 from jailbee.quota import AccountQuota
+from jailbee.state_service.host_history import DEFAULT_WINDOW_SECONDS
 from jailbee.sysstat import DiskStatus, LoadStatus, MemoryStatus
 from jailbee.update_check import UpdateNotice
 
@@ -263,7 +264,7 @@ class HostHistoryQuery:
 
     request_id: str
     metric: str
-    window_seconds: float = 12 * 3600
+    window_seconds: float = DEFAULT_WINDOW_SECONDS
 
 
 @dataclass(frozen=True)

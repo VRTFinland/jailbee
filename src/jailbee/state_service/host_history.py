@@ -22,7 +22,7 @@ SAMPLE_SECONDS = 30.0
 PRUNE_SECONDS = 3600.0
 # The metrics a host history query may ask for; ``cpus`` comes with each reply.
 QUERY_METRICS = ("load1",)
-DEFAULT_WINDOW_SECONDS = 12 * 3600.0
+DEFAULT_WINDOW_SECONDS: float = 12 * 3600
 
 
 @dataclass(frozen=True)
@@ -73,6 +73,7 @@ def read_window(
     """``metric``'s and the CPU count's samples over the last ``window_seconds``,
     capped at the store's retention. Raises ValueError for an unknown metric."""
     from jailbee.db.host_history import RETENTION, read_since
+    from jailbee.state_service.protocol import HostSample
 
     if metric not in QUERY_METRICS:
         raise ValueError(f"unknown host history metric: {metric!r}")
@@ -82,4 +83,8 @@ def read_window(
         window_seconds = DEFAULT_WINDOW_SECONDS
     window = min(timedelta(seconds=window_seconds), RETENTION)
     since = (now or datetime.now(UTC)) - window
-    return read_since(engine, metric, since), read_since(engine, "cpus", since)
+
+    def read(name: str) -> list[HostSample]:
+        return [HostSample(at, value) for at, value in read_since(engine, name, since)]
+
+    return read(metric), read("cpus")

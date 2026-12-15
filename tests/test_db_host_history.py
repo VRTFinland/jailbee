@@ -8,7 +8,6 @@ from sqlmodel import SQLModel
 
 from jailbee.db import _ensure_schema
 from jailbee.db.host_history import RETENTION, prune, read_since, record
-from jailbee.state_service.protocol import HostSample
 
 T0 = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
 
@@ -32,8 +31,8 @@ def test_reads_the_window_in_time_order_without_other_metrics(engine):
     record(engine, T0 + timedelta(seconds=30), {"mem": 42.0})
 
     assert read_since(engine, "load1", T0) == [
-        HostSample(at=T0, value=1.5),
-        HostSample(at=T0 + timedelta(seconds=60), value=3.0),
+        (T0, 1.5),
+        (T0 + timedelta(seconds=60), 3.0),
     ]
     assert [s.value for s in read_since(engine, "cpus", T0 - timedelta(days=1))] == [8, 8]
 
@@ -57,7 +56,7 @@ def test_samples_survive_a_reconnect(engine, path):
 
     again = create_engine(f"sqlite:///{path}")
     _ensure_schema(again)
-    assert read_since(again, "load1", T0 - timedelta(minutes=1)) == [HostSample(T0, 0.5)]
+    assert read_since(again, "load1", T0 - timedelta(minutes=1)) == [(T0, 0.5)]
 
 
 def test_invalid_rows_are_skipped_with_a_warning(engine, caplog):
@@ -72,7 +71,7 @@ def test_invalid_rows_are_skipped_with_a_warning(engine, caplog):
             ((T0 + timedelta(seconds=60)).timestamp(),),
         )
 
-    assert read_since(engine, "load1", T0) == [HostSample(T0, 1.0)]
+    assert read_since(engine, "load1", T0) == [(T0, 1.0)]
     assert "Skipping invalid host history" in caplog.text
 
 
@@ -93,7 +92,7 @@ def test_v45_database_gains_the_history_table():
     _ensure_schema(engine)
 
     record(engine, T0, {"load1": 2.0})
-    assert read_since(engine, "load1", T0) == [HostSample(T0, 2.0)]
+    assert read_since(engine, "load1", T0) == [(T0, 2.0)]
     with engine.begin() as conn:
         indexes = [row[1] for row in conn.exec_driver_sql("PRAGMA index_list(host_history)")]
     assert any("metric" in name and "ts" in name for name in indexes)

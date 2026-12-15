@@ -7,17 +7,24 @@ import logging
 import math
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from typing import NamedTuple
 
 from sqlalchemy import delete
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, col, select
 
 from jailbee.db.models import HostHistoryRow
-from jailbee.state_service.protocol import HostSample
 
 log = logging.getLogger(__name__)
 
 RETENTION = timedelta(hours=24)
+
+
+class StoredSample(NamedTuple):
+    """One stored value of a metric at ``at`` (UTC)."""
+
+    at: datetime
+    value: float
 
 
 def record(engine: Engine, at: datetime, values: Mapping[str, float]) -> None:
@@ -29,14 +36,14 @@ def record(engine: Engine, at: datetime, values: Mapping[str, float]) -> None:
         session.commit()
 
 
-def read_since(engine: Engine, metric: str, since: datetime) -> list[HostSample]:
+def read_since(engine: Engine, metric: str, since: datetime) -> list[StoredSample]:
     """``metric``'s samples at or after ``since``, oldest first."""
     statement = (
         select(HostHistoryRow)
         .where(HostHistoryRow.metric == metric, HostHistoryRow.ts >= since.timestamp())
         .order_by(col(HostHistoryRow.ts))
     )
-    samples = []
+    samples: list[StoredSample] = []
     with Session(engine) as session:
         for row in session.exec(statement).all():
             value: object = row.value
@@ -48,7 +55,7 @@ def read_since(engine: Engine, metric: str, since: datetime) -> list[HostSample]
             ):
                 log.warning("Skipping invalid host history sample of %s", metric)
                 continue
-            samples.append(HostSample(at=datetime.fromtimestamp(row.ts, UTC), value=value))
+            samples.append(StoredSample(datetime.fromtimestamp(row.ts, UTC), value))
     return samples
 
 

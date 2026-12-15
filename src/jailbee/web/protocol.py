@@ -250,8 +250,8 @@ class ContainerDetailsRequest(_Message):
 
 
 class HostHistoryRequest(_Message):
-    """Ask for a host metric's stored samples (``window_seconds`` defaults to
-    12 h; the state service caps it at its retention)."""
+    """Ask for a host metric's stored samples (``window_seconds`` None takes
+    the state service's default window; it caps any window at its retention)."""
 
     type: Literal["host_history"] = "host_history"
     request_id: str = Field(min_length=1, max_length=128)

@@ -12,9 +12,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from functools import partial
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
@@ -494,6 +494,20 @@ async def _receive(
     """
     details_tasks: dict[str, set[asyncio.Task[None]]] = {}
     view_tasks: set[asyncio.Task[None]] = set()
+
+    def track_query(request_id: str, reply: Coroutine[Any, Any, None]) -> None:
+        """Run a query reply as a task, held by its request id until done."""
+        task = asyncio.create_task(reply)
+        details_tasks.setdefault(request_id, set()).add(task)
+
+        def forget(done: asyncio.Task[None]) -> None:
+            group = details_tasks.get(request_id)
+            if group is not None:
+                group.discard(done)
+                if not group:
+                    details_tasks.pop(request_id, None)
+
+        task.add_done_callback(forget)
 
     async def close_unanswered() -> None:
         with contextlib.suppress(WebSocketDisconnect, RuntimeError):
@@ -1077,25 +1091,10 @@ async def _receive(
                     lanes.submit("settings", partial(view_settings_reply, message))
                 elif isinstance(message, (GetCardSettings, SetCardSettings)):
                     lanes.submit("settings", partial(card_settings_reply, message))
-                elif isinstance(message, (ContainerDetailsRequest, HostHistoryRequest)):
-                    task = asyncio.create_task(
-                        _details(ctx, message, outbox)
-                        if isinstance(message, ContainerDetailsRequest)
-                        else _host_history(ctx, message, outbox)
-                    )
-                    tasks = details_tasks.setdefault(message.request_id, set())
-                    tasks.add(task)
-
-                    def forget(
-                        done: asyncio.Task[None], request_id: str = message.request_id
-                    ) -> None:
-                        group = details_tasks.get(request_id)
-                        if group is not None:
-                            group.discard(done)
-                            if not group:
-                                details_tasks.pop(request_id, None)
-
-                    task.add_done_callback(forget)
+                elif isinstance(message, ContainerDetailsRequest):
+                    track_query(message.request_id, _details(ctx, message, outbox))
+                elif isinstance(message, HostHistoryRequest):
+                    track_query(message.request_id, _host_history(ctx, message, outbox))
                 elif isinstance(message, DraftUpdate):
                     await drafts.update(message)
                 elif isinstance(message, Visit):
