@@ -51,13 +51,21 @@ from jailbee.dashboard.tui.frame import (
     queue_badge,
     update_line,
 )
-from jailbee.dashboard.tui.layout import FRAME_INSET_COLS, FrameLayout, frame_layout
+from jailbee.dashboard.tui.layout import (
+    FRAME_INSET_COLS,
+    ColumnSplit,
+    FrameLayout,
+    details_split,
+    frame_layout,
+)
 from jailbee.dashboard.tui.menu_state import GlobalMenuState, MenuState, RepoMenuState
 from jailbee.dashboard.tui.native import OverlayBox, PickerBox, build_box
 from jailbee.dashboard.tui.overlay import MenuPicker, NativeState, Overlay, overlay_key
 
 if TYPE_CHECKING:
     from textual.theme import Theme
+
+    from jailbee.db.view_prefs import DetailsSide
 
 _CACHE_MAX = 4096
 
@@ -503,7 +511,8 @@ class DashboardFrame(Vertical):
 
     Title: the summary and clock; subtitle: a short notice, centred as the
     Rich panel drew it. It fills the terminal. Inside, top to bottom: the
-    table, a long notice, the bottom area
+    table (with the details panel in a column to its right when the panel's
+    side is ``right``), a long notice, the bottom area
     (details and/or an overlay) and the hint — sized by
     :func:`jailbee.dashboard.tui.layout.frame_layout`; a blank filler sits above
     the bottom area while the details panel is drawn (the panel ends on the last
@@ -525,6 +534,9 @@ class DashboardFrame(Vertical):
     }
     DashboardFrame > #system { height: 1; background: ansi_default; }
     DashboardFrame > #notice { height: auto; background: ansi_default; }
+    DashboardFrame > #main { height: auto; }
+    DashboardFrame > #main > #fleet { width: 1fr; }
+    DashboardFrame > #main > #side { width: auto; height: auto; display: none; }
     DashboardFrame > #bottom { height: auto; }
     DashboardFrame > #hint { height: auto; background: ansi_default; color: ansi_default; }
     DashboardFrame > .fill { height: 1fr; background: ansi_default; }
@@ -547,6 +559,8 @@ class DashboardFrame(Vertical):
         self.details_furthest = 0
         self.details_shown = 0
         self.details_room = 0
+        # What the `auto` side resolves to at this width, whatever side is chosen.
+        self.details_auto_side = "bottom"
         self._hint_input: object = None
         self.native_box: OverlayBox | None = None
         self._covered_box: OverlayBox | None = None
@@ -558,7 +572,11 @@ class DashboardFrame(Vertical):
 
     def compose(self) -> ComposeResult:
         yield _FramePart(id="system")
-        yield FleetTable(id="fleet", mouse_enabled=self.mouse_enabled)
+        with Horizontal(id="main"):
+            yield FleetTable(id="fleet", mouse_enabled=self.mouse_enabled)
+            # The right-hand column: the details panel when it is on the right.
+            with Vertical(id="side"):
+                yield DetailsPanel(id="side-details")
         yield _FramePart(id="notice")
         yield _FramePart(id="fill-above", classes="fill")
         with Horizontal(id="bottom"):
@@ -691,6 +709,36 @@ class DashboardFrame(Vertical):
         if self._title_view is not None:
             self.show_title(self._title_view)
 
+    def _split(self, view: DashboardView, width: int) -> ColumnSplit | None:
+        """The table/panel columns when the details panel goes right; None at the bottom.
+
+        Also records what ``auto`` resolves to at this width, for the side key's notice.
+        """
+        full, frozen = fleet.full_width(
+            view.groups,
+            now=view.now,
+            enabled=view.enabled,
+            folded=view.folded,
+            column_widths=view.column_widths,
+            shown_columns=view.shown_columns,
+            sort=view.sort,
+        )
+
+        def split(side: DetailsSide) -> ColumnSplit | None:
+            return details_split(
+                side,
+                inner_width=width,
+                table_full_width=full,
+                frozen_cols=frozen,
+                details_cols=view.details_cols,
+            )
+
+        auto = split("auto")
+        self.details_auto_side = "bottom" if auto is None else "right"
+        if not view.show_details:
+            return None
+        return auto if view.details_side == "auto" else split(view.details_side)
+
     def show(self, view: DashboardView) -> None:
         width = max(0, self.app.size.width - FRAME_INSET_COLS)
         height = max(0, self.app.size.height - FRAME_BORDER_ROWS)
@@ -752,16 +800,22 @@ class DashboardFrame(Vertical):
             # What is left of the screen after the entries, the borders and the hint.
             box.fit_detail(height - lines(hint, width) - 2 - len(box.picker.entries))
         menu_width = (box.natural_width() or 0) if box is not None and menu else 0
-        details_fit = not menu or width - menu_width >= DETAILS_PAIR_WIDTH
+        split = self._split(view, width)
+        if split is None:
+            details_fit = not menu or width - menu_width >= DETAILS_PAIR_WIDTH
+            details_width = width - menu_width
+        else:
+            # On the right only a non-menu overlay in the bottom area covers the panel.
+            details_fit = details is not None and (overlay is None or menu or floating)
+            details_width = split.panel_cols
         measured = (
-            None
-            if details is None
-            else measure_details(details, console, max(1, width - menu_width))
+            None if details is None else measure_details(details, console, max(1, details_width))
         )
 
         def bottom_lines(list_rows: int, details_rows: int | None) -> int:
             beside = (
-                details is not None
+                split is None
+                and details is not None
                 and details_rows is not None
                 and (overlay is None or menu or floating)
             )
@@ -782,18 +836,21 @@ class DashboardFrame(Vertical):
                 table_lines=table_lines,
                 notice_lines=lines(inline, width),
                 hint_lines=lines(hint, width),
-                has_bottom=(overlay is not None and not floating) or details is not None,
+                has_bottom=(overlay is not None and not floating)
+                or (details is not None and split is None),
                 details_cap=DETAILS_MAX_ROWS if measured is None else measured.base,
                 details_want=DETAILS_MAX_ROWS if measured is None else measured.want,
                 details_fit=details_fit,
                 bottom_lines=bottom_lines,
                 details_pref=view.details_rows,
+                split=split,
             )
 
         layout = fit(table_lines)
+        table_width = width if split is None else split.table_cols
         scrollbar = 1 if layout.table_rows < table_lines else 0
         if not view.groups and scrollbar:
-            table_lines = len(Text(placeholder).wrap(console, max(1, width - scrollbar)))
+            table_lines = len(Text(placeholder).wrap(console, max(1, table_width - scrollbar)))
             layout = fit(table_lines)
         model = fleet.table_model(
             view.groups,
@@ -804,7 +861,7 @@ class DashboardFrame(Vertical):
             shown_columns=view.shown_columns,
             column_offset=view.column_offset,
             hidden_by_preferences=view.hidden_by_preferences,
-            width=max(0, width - scrollbar),
+            width=max(0, table_width - scrollbar),
             sort=view.sort,
             marked=view.marked,
             running=view.running,
@@ -822,7 +879,11 @@ class DashboardFrame(Vertical):
         table = self.table
         table.display = layout.table_rows > 0
         table.styles.height = layout.table_rows
-        table.show(model, view.selected, view.hover, width=max(1, width - scrollbar))
+        table.show(model, view.selected, view.hover, width=max(1, table_width - scrollbar))
+        side = self.query_one("#side", Vertical)
+        side.display = split is not None and layout.table_rows > 0
+        if split is not None:
+            side.styles.width = split.panel_cols
         notice = self.query_one("#notice", Static)
         notice.display = inline is not None and layout.notice_rows > 0
         if inline is not None:
@@ -840,6 +901,13 @@ class DashboardFrame(Vertical):
             and (overlay is None or menu or floating)
         )
         shown = beside and layout.details_rows is not None
+        panel, hidden = (
+            self.query_one("#details", DetailsPanel),
+            self.query_one("#side-details", DetailsPanel),
+        )
+        if split is not None:
+            panel, hidden = hidden, panel
+            beside = False  # the bottom area holds only an overlay
         self.details_shown = layout.details_rows if shown and layout.details_rows else 0
         self.details_room = layout.details_room
         self.details_furthest = (
@@ -847,7 +915,8 @@ class DashboardFrame(Vertical):
             if shown and measured is not None and layout.details_rows is not None
             else 0
         )
-        self.query_one(DetailsPanel).show(
+        hidden.show(None, None)
+        panel.show(
             replace(details, scroll=view.details_scroll) if details is not None and shown else None,
             layout.details_rows,
             view.hover,

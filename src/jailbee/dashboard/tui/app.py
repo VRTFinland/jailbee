@@ -751,6 +751,7 @@ class DashboardApp(App[int], inherit_bindings=False):
         self.session.details_furthest = self.frame.details_furthest
         self.session.details_shown = self.frame.details_shown
         self.session.details_room = self.frame.details_room
+        self.session.details_auto_side = self.frame.details_auto_side
         self._painted = painted
 
     def _after(self, outcome: Outcome) -> None:

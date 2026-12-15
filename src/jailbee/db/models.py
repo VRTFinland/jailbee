@@ -15,7 +15,17 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import PrivateAttr
-from sqlalchemy import Boolean, Column, DateTime, Dialect, Integer, TypeDecorator, event, text
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Dialect,
+    Integer,
+    String,
+    TypeDecorator,
+    event,
+    text,
+)
 from sqlalchemy.engine import Connection
 from sqlmodel import Field, SQLModel
 
@@ -369,6 +379,10 @@ class ViewPrefs(SQLModel, table=True):
         default=True, sa_column=Column(Boolean, nullable=False, server_default="1")
     )
     details_rows: int | None = None
+    details_side: str = Field(
+        default="bottom", sa_column=Column(String, nullable=False, server_default="bottom")
+    )
+    details_cols: int | None = None
     columns_version: int = Field(
         default=0, sa_column=Column(Integer, nullable=False, server_default="0")
     )

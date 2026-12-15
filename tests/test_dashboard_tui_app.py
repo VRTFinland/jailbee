@@ -52,7 +52,7 @@ _TERMINAL_BYTES = (
     "g",
     "?",
     "!",
-    *"neEAOvMShjkqQ<>I+-=",
+    *"neEAOvMShjkqQ<>I+-=L",
 )
 
 
