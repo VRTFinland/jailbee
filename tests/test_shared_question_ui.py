@@ -404,7 +404,7 @@ def _guarded_pr_push_app(mocker, tmp_path):  # type: ignore[no-untyped-def]
     """A PR push app whose question key guard runs on an injected clock."""
     from jailbee.dashboard.notifications import QUESTION_KEY_GUARD_SECONDS
 
-    app, group, asked = _pr_push_app(mocker, tmp_path)
+    app, group, _asked = _pr_push_app(mocker, tmp_path)
     now = [1000.0]
     app.question_key_guard_seconds = QUESTION_KEY_GUARD_SECONDS
     app.clock = lambda: now[0]
