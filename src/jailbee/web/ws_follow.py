@@ -18,10 +18,10 @@ from jailbee.agent_status import context_level
 from jailbee.web import chat
 from jailbee.web.container_sessions import live_session_state, session_liveness
 from jailbee.web.protocol import (
+    SHELL_COMMAND_LIMIT,
     CardContext,
     ChatAvailability,
     FollowKey,
-    SHELL_COMMAND_LIMIT,
     FollowShell,
     FollowSubagent,
     MetaMode,

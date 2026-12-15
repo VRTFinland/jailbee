@@ -231,7 +231,9 @@ def test_failed_task_stop_leaves_the_shell_running(transcript: Path) -> None:
                     {
                         "type": "tool_result",
                         "tool_use_id": "toolu_stop2",
-                        "content": "<tool_use_error>No task found with ID: bzzwbt02g</tool_use_error>",
+                        "content": (
+                            "<tool_use_error>No task found with ID: bzzwbt02g</tool_use_error>"
+                        ),
                         "is_error": True,
                     }
                 ],
@@ -245,7 +247,13 @@ def test_failed_task_stop_leaves_the_shell_running(transcript: Path) -> None:
 
 def test_monitor_script_failure_and_session_end_stop(transcript: Path) -> None:
     for task, call, status, text, when in (
-        ("bkmo0qz1r", "toolu_monitor", "failed", 'Monitor "wait" script failed (exit 144)', "10:01:00"),
+        (
+            "bkmo0qz1r",
+            "toolu_monitor",
+            "failed",
+            'Monitor "wait" script failed (exit 144)',
+            "10:01:00",
+        ),
         (
             "bzzwbt02g",
             "toolu_suite",
@@ -311,7 +319,7 @@ def test_missing_or_unreadable_transcript_has_no_shells(tmp_path: Path) -> None:
 def _notice(task: str, call: str, when: str) -> str:
     payload = (
         f"<task-notification>\n<task-id>{task}</task-id>\n<tool-use-id>{call}</tool-use-id>\n"
-        f"<status>completed</status>\n<summary>Background command \"x\" completed (exit code 0)"
+        f'<status>completed</status>\n<summary>Background command "x" completed (exit code 0)'
         "</summary>\n</task-notification>"
     )
     record = {

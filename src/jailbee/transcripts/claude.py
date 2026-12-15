@@ -25,7 +25,7 @@ from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Protocol, TypeVar
+from typing import TYPE_CHECKING, Protocol
 
 from jailbee.accounts.adapters.claude_activity import (
     PROJECTS_DIRNAME,
@@ -1457,14 +1457,11 @@ class _Scanned(Protocol):
     def ingest(self, record: dict[str, object], offset: int) -> None: ...
 
 
-_ScanT = TypeVar("_ScanT", bound=_Scanned)
-
-
-def _scan(
+def _scan[S: _Scanned](
     path: Path,
-    scans: OrderedDict[Path, tuple[os.stat_result, int, _ScanT]],
-    fresh: Callable[[], _ScanT],
-) -> _ScanT | None:
+    scans: OrderedDict[Path, tuple[os.stat_result, int, S]],
+    fresh: Callable[[], S],
+) -> S | None:
     """Feed what `path` gained since the cached scan into its state; the
     caller holds the lock guarding `scans`. None when the file is unreadable."""
     try:
@@ -1511,9 +1508,7 @@ class ClaudeSource:
             OrderedDict()
         )
         self._subagent_lock = threading.Lock()
-        self._shell_scans: OrderedDict[Path, tuple[os.stat_result, int, _ShellTurn]] = (
-            OrderedDict()
-        )
+        self._shell_scans: OrderedDict[Path, tuple[os.stat_result, int, _ShellTurn]] = OrderedDict()
         self._shell_lock = threading.Lock()
         self._metadata_cache: OrderedDict[
             Path, tuple[tuple[int, int, int, int], dict[str, object]]
