@@ -444,3 +444,44 @@ def test_tool_use_id_matches_only_a_shell_without_another_task_id(transcript: Pa
     rows = {row.task_id: row for row in ClaudeSource().shell_activity(transcript)}
     assert rows["toolu_quick"].outcome == "completed"
 
+
+def test_sidechain_records_are_skipped(transcript: Path) -> None:
+    sidechain = {"isSidechain": True, "agentId": "ab00000000000009", "sessionId": SESSION}
+    for record in (
+        {
+            "type": "assistant",
+            "timestamp": "2026-11-01T10:01:00.000Z",
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_side",
+                        "name": "Bash",
+                        "input": {"command": "uv run pytest -q", "run_in_background": True},
+                    }
+                ],
+            },
+        },
+        {
+            "type": "user",
+            "timestamp": "2026-11-01T10:01:01.000Z",
+            "message": {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": "toolu_side",
+                        "content": "Command running in background with ID: bside0001.",
+                    }
+                ],
+            },
+            "toolUseResult": {"backgroundTaskId": "bside0001"},
+        },
+    ):
+        append(transcript, json.dumps({**record, **sidechain}) + "\n")
+    completion = json.loads(_notice("bzzwbt02g", "toolu_suite", "10:01:02"))
+    append(transcript, json.dumps({**completion, **sidechain}) + "\n")
+    rows = {row.task_id: row for row in ClaudeSource().shell_activity(transcript)}
+    assert not {"toolu_side", "bside0001"} & set(rows)
+    assert rows["bzzwbt02g"].ended_at is None
