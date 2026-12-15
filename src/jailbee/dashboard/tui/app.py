@@ -285,7 +285,7 @@ class DashboardApp(App[int], inherit_bindings=False):
             self.session.tick()
             self._sync_questions()
             self.session.end_hand_off(attention_before)
-                # `fn` may have set its own OSC 2 title: rewrite ours on the next frame.
+            # `fn` may have set its own OSC 2 title: rewrite ours on the next frame.
             self._last_title = None
             self._painted = None
             self.refresh_frame()
