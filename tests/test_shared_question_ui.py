@@ -12,7 +12,7 @@ from jailbee.dashboard.tui import prompt_modals as pm
 from jailbee.prompt_channel import Prompt
 from jailbee.state_service.protocol import ActionEntry, ActionQuestion, ActionQuestionResolved
 from tests.dashboard_fixtures import ci
-from tests.dashboard_pilot import make_app
+from tests.dashboard_pilot import make_app, pause_until
 
 
 def test_refresh_after_pilot_teardown_is_safe(mocker, tmp_path):
@@ -97,9 +97,9 @@ def test_origin_receives_service_question_and_answers_child(mocker, tmp_path, ve
         async with app.run_test() as pilot:
             try:
                 app.session.run_dashboard_command("alpha-a", "container", [verb, "alpha-a"])
-                async with asyncio.timeout(5):
-                    while not isinstance(app.screen, pm.TextModal):
-                        await pilot.pause(0.01)
+                assert await pause_until(pilot, lambda: isinstance(app.screen, pm.TextModal)), (
+                    "the question did not open at its origin"
+                )
                 assert client.action_questions()
                 await pilot.pause()  # settle the modal's mount before sending answer keys
                 from textual.widgets import Input
@@ -244,6 +244,38 @@ def _pr_push_app(mocker, tmp_path):  # type: ignore[no-untyped-def]
     return app, group, asked
 
 
+async def _await_shared_question(app, pilot, question=None):  # type: ignore[no-untyped-def]
+    """Wait until the state client holds ``question`` (any, if None), then let
+    the dashboard's refreshes route it, as its timer would."""
+    client = app.session.client
+
+    def held() -> bool:
+        return any(
+            question is None or q.prompt.question == question
+            for q in client.action_questions().values()
+        )
+
+    assert await pause_until(pilot, held), f"question {question!r} never reached the client"
+    for _ in range(5):
+        app.refresh_frame()
+        await pilot.pause(0.01)
+
+
+async def _await_confirm(app, pilot) -> None:  # type: ignore[no-untyped-def]
+    """Assert that a confirm question opens by itself as a modal."""
+    assert await pause_until(pilot, lambda: isinstance(app.screen, pm.ConfirmModal), refresh=app), (
+        "the question did not open as a modal"
+    )
+
+
+async def _await_answered(app, pilot) -> None:  # type: ignore[no-untyped-def]
+    """Assert that the open question was answered (none remains pending)."""
+    client = app.session.client
+    assert await pause_until(pilot, lambda: not client.action_questions()), (
+        "the question was not answered"
+    )
+
+
 @pytest.mark.parametrize("letter", [False, True], ids=["menu", "table-letter"])
 def test_pr_push_from_the_table_opens_its_question_as_a_modal(mocker, tmp_path, letter):
     from tests.dashboard_pilot import container_menu_keys
@@ -258,12 +290,7 @@ def test_pr_push_from_the_table_opens_its_question_as_a_modal(mocker, tmp_path, 
                 for key in keys:
                     await pilot.press(key)
                 assert await asyncio.to_thread(asked.wait, 5)
-                async with asyncio.timeout(5):
-                    while not client.action_questions():
-                        await pilot.pause(0.01)
-                for _ in range(5):
-                    app.refresh_frame()
-                    await pilot.pause(0.01)
+                await _await_shared_question(app, pilot)
                 assert client.action_requests[0].argv[:2] == ["pr", "push"]
                 assert "Awaiting answer" not in (app.session.notice or "")
                 assert isinstance(app.screen, pm.ConfirmModal)
@@ -299,12 +326,7 @@ def test_pr_push_clicked_in_the_menu_opens_its_question_as_a_modal(mocker, tmp_p
                 widget, offset = _option_target(app, index)
                 await pilot.click(widget, offset=offset)
                 assert await asyncio.to_thread(asked.wait, 5)
-                async with asyncio.timeout(5):
-                    while not client.action_questions():
-                        await pilot.pause(0.01)
-                for _ in range(5):
-                    app.refresh_frame()
-                    await pilot.pause(0.01)
+                await _await_shared_question(app, pilot)
                 assert client.action_requests[0].argv[:2] == ["pr", "push"]
                 assert "Awaiting answer" not in (app.session.notice or "")
                 assert isinstance(app.screen, pm.ConfirmModal)
@@ -335,22 +357,11 @@ def test_pr_push_second_question_opens_as_a_modal(mocker, tmp_path):
             try:
                 for key in container_menu_keys(group, "pr push"):
                     await pilot.press(key)
-                async with asyncio.timeout(5):
-                    while not isinstance(app.screen, pm.ConfirmModal):
-                        app.refresh_frame()
-                        await pilot.pause(0.01)
+                await _await_confirm(app, pilot)
                 await pilot.pause()
                 await pilot.press("y")
                 assert await asyncio.to_thread(second.wait, 5)
-                async with asyncio.timeout(5):
-                    while not any(
-                        q.prompt.question == "Create the PR?"
-                        for q in client.action_questions().values()
-                    ):
-                        await pilot.pause(0.01)
-                for _ in range(5):
-                    app.refresh_frame()
-                    await pilot.pause(0.01)
+                await _await_shared_question(app, pilot, "Create the PR?")
                 assert "Awaiting answer" not in (app.session.notice or "")
                 assert isinstance(app.screen, pm.ConfirmModal)
             finally:
@@ -385,12 +396,7 @@ def test_pr_push_question_opens_after_input_during_its_preflight(mocker, tmp_pat
                 assert await asyncio.to_thread(started.wait, 5)
                 await pilot.press("k")  # a look elsewhere while the push runs
                 preflight_done.set()
-                async with asyncio.timeout(5):
-                    while not client.action_questions():
-                        await pilot.pause(0.01)
-                for _ in range(5):
-                    app.refresh_frame()
-                    await pilot.pause(0.01)
+                await _await_shared_question(app, pilot)
                 assert "Awaiting answer" not in (app.session.notice or "")
                 assert isinstance(app.screen, pm.ConfirmModal)
             finally:
@@ -423,10 +429,7 @@ def test_auto_opened_question_ignores_keys_within_the_guard(mocker, tmp_path):
             try:
                 for key in container_menu_keys(group, "pr push"):
                     await pilot.press(key)
-                async with asyncio.timeout(5):
-                    while not isinstance(app.screen, pm.ConfirmModal):
-                        app.refresh_frame()
-                        await pilot.pause(0.01)
+                await _await_confirm(app, pilot)
                 await pilot.pause()
                 modal = app.screen
                 # A keystroke meant for the table: still within the guard.
@@ -437,9 +440,7 @@ def test_auto_opened_question_ignores_keys_within_the_guard(mocker, tmp_path):
                 assert client.action_questions(), "no key answered the question"
                 now[0] += 0.01
                 await pilot.press("y")
-                async with asyncio.timeout(5):
-                    while client.action_questions():
-                        await pilot.pause(0.01)
+                await _await_answered(app, pilot)
                 assert app.screen is not modal
             finally:
                 client.release_test_questions()
@@ -459,26 +460,17 @@ def test_question_opened_from_the_queue_takes_keys_at_once(mocker, tmp_path):
             try:
                 for key in container_menu_keys(group, "pr push"):
                     await pilot.press(key)
-                async with asyncio.timeout(5):
-                    while not isinstance(app.screen, pm.ConfirmModal):
-                        app.refresh_frame()
-                        await pilot.pause(0.01)
+                await _await_confirm(app, pilot)
                 await pilot.pause()
                 now[0] += QUESTION_KEY_GUARD_SECONDS
                 await pilot.press("escape")  # Later: the question waits in the queue
-                async with asyncio.timeout(5):
-                    while app.modal_open:
-                        await pilot.pause(0.01)
+                assert await pause_until(pilot, lambda: not app.modal_open), "Later kept the modal"
                 assert client.action_questions()
                 await pilot.press("Q", "enter")
-                async with asyncio.timeout(5):
-                    while not isinstance(app.screen, pm.ConfirmModal):
-                        await pilot.pause(0.01)
+                await _await_confirm(app, pilot)
                 await pilot.pause()
                 await pilot.press("y")  # the clock has not moved since it opened
-                async with asyncio.timeout(5):
-                    while client.action_questions():
-                        await pilot.pause(0.01)
+                await _await_answered(app, pilot)
             finally:
                 client.release_test_questions()
 
@@ -498,10 +490,7 @@ def test_auto_opened_question_takes_clicks_within_the_guard(mocker, tmp_path):
             try:
                 for key in container_menu_keys(group, "pr push"):
                     await pilot.press(key)
-                async with asyncio.timeout(5):
-                    while not isinstance(app.screen, pm.ConfirmModal):
-                        app.refresh_frame()
-                        await pilot.pause(0.01)
+                await _await_confirm(app, pilot)
                 await pilot.pause()
                 from textual.events import Click, MouseDown, MouseUp
                 from textual.pilot import _get_mouse_message_arguments
@@ -514,9 +503,7 @@ def test_auto_opened_question_takes_clicks_within_the_guard(mocker, tmp_path):
                 for event in (MouseDown, MouseUp, Click):
                     app.post_message(event(**where, **({"chain": 1} if event is Click else {})))
                     await pilot.pause()
-                async with asyncio.timeout(5):
-                    while client.action_questions():
-                        await pilot.pause(0.01)
+                await _await_answered(app, pilot)
             finally:
                 client.release_test_questions()
 

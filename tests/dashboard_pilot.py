@@ -574,6 +574,29 @@ def _in_flight(app: App) -> bool:
     )
 
 
+async def pause_until(
+    pilot: Pilot[Any],
+    condition: Callable[[], object],
+    *,
+    refresh: tapp.DashboardApp | None = None,
+    seconds: float = 5,
+) -> bool:
+    """Pause until ``condition()`` holds or ``seconds`` (load-scaled) pass.
+
+    Returns whether it held, for the caller to assert with its own message:
+    a broken behaviour then fails by assertion, not by a timeout. ``refresh``
+    re-reads the shared state on each poll, as the dashboard's timer does.
+    """
+    deadline = asyncio.get_running_loop().time() + scaled(seconds)
+    while not condition():
+        if asyncio.get_running_loop().time() >= deadline:
+            return bool(condition())
+        if refresh is not None:
+            refresh.refresh_frame()
+        await pilot.pause(0.01)
+    return True
+
+
 async def settle_resize(pilot: Pilot[Any], app: App) -> None:
     """Lay the resized screen out before the next step, as a person sees it.
 
