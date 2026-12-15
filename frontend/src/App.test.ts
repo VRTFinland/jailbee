@@ -1094,6 +1094,25 @@ describe("App", () => {
         expect(output.findAll('.ui-output-bold')).toHaveLength(1)
     })
 
+    it("moves the list cursor, not card focus, on the scoped repository page", async () => {
+        setToken("tok")
+        reloadSettings()
+        settings.containerLayout = 'list'
+        settings.containerFilter = 'all'
+        const {wrapper, sockets} = await mountAt("/repos/alpha")
+        const row = {agent: null, state: 'Running', phase: null, depth: 0, orchestrator: false, child_count: 0, child: null}
+        sockets[0].handlers.onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 1, gathered_at: '', columns: [{name: 'name', header: 'NAME'}],
+            repos: [{prefix: 'alpha', containers: ['alpha-1', 'alpha-2'].map(name => ({...row, name, short_name: name, cells: [name]}))}]}})
+        await flushPromises()
+        // The card mover would take horizontal arrows too; the list leaves them alone.
+        // The repository heading row is the first cursor row.
+        for (const key of ['j', 'j', 'ArrowRight']) {
+            ;(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
+            await flushPromises()
+        }
+        expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-1')
+    })
+
     it("opens the dashboard socket on a deep link to a signed-in page", async () => {
         setToken("tok")
         const {sockets} = await mountAt("/repos/alpha")

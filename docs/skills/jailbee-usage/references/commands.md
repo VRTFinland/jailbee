@@ -514,7 +514,9 @@ Outbox (`o`) opens the repository Outbox dialog; container Outbox (`o`) and
 Mounts (`m`) open their dialogs. Credential group uses the
 command's group picker when the remote policy permits it; refused rows keep their
 reason. Ctrl+K (Cmd+K on macOS) opens the focused card's menu or the view context.
-Card pages use arrows/j/k, Enter opens the focused menu, Escape clears focus, and
+Card pages use arrows/j/k over cards and repository headings (Up/Down/j/k also from a link
+or button inside a card), Enter opens the focused menu (the bulk menu while containers are
+marked), a menu letter is Enter plus that letter, Escape clears focus, and
 ? opens shortcut help everywhere. Menu keycaps are case-sensitive terminal keys;
 arrows/Enter work too and Escape steps back then closes. Text entry and dialogs
 suppress dashboard keys. Every breadcrumb level lists siblings, highlights the
@@ -907,14 +909,16 @@ Incus state and agent filters after creation fails. A bold `idle 5m` label expla
 recent-idle freshness, including on e-ink. The choice is remembered
 per browser and follows snapshots. The filtered front page omits repositories
 without visible containers and has one footer counting hidden repositories, quiet
-containers and stopped containers; Show all switches to All. Repository pages
-retain local quiet-container expansion without changing the filter.
+containers and stopped containers; Show all switches to All. A repository page is
+the front page scoped to one repository (table or cards, details pane, same layout
+and filter settings); it keeps an empty repository visible and counts only its own
+quiet containers.
 Orchestrator context cards retain normal emphasis; nesting
 and connectors explain the tree without dimming. Card order stays stable.
 The front page shows the current filter as an icon and word in the title bar;
 tap it for All / Running /
 Active. The front page has no separate device bar or filter notice, and the menu
-icon has no filter dot. Repository pages keep their `Showing: … · show all` line.
+icon has no filter dot.
 The filter control also works on e-ink. The Settings overlay shows the device name and
 Log out, which returns to login. The terminal dashboard is unchanged.
 On the front page, **Show cards** / **Show list** next to the filter switches
@@ -943,9 +947,16 @@ the description on hover. Git and inbox cells link to their matching sections; M
 open the Mounts dialog and Network menu directly, even when empty; outbox and child counts open dialogs. Right-click opens the
 table menu at the pointer; its compact card has live links.
 
-In list view, `j`/`k` and Up/Down move the cursor and update the pane, Enter opens
-it, Space toggles bulk selection, and `/` focuses the filter. Fields and browser
-modifier shortcuts retain their normal keys.
+A plain row click (outside links, buttons and cell editors) moves the cursor and
+focus to the row and opens details: the docked pane, or the drawer when it cannot dock.
+In list view, `j`/`k` and Up/Down move the cursor over repository heading and container
+rows from anywhere in the list, a focused link or button included, and update the pane only
+while it is open. Enter opens the cursor row's menu, or the bulk menu while containers are
+marked; a menu letter is Enter plus that letter (root entries only; with marks only bulk
+letters; unknown letters do nothing). Double-click, the name link or the menu's summary
+card opens the container page. Space toggles bulk selection, and `/` focuses the filter. Only the cursor row is
+in the tab order. Fields, open menus and dialogs and browser modifier shortcuts retain
+their normal keys.
 
 Drag headers to reorder columns with a mouse; Name stays first and cannot be
 hidden. Each header's three-dot menu

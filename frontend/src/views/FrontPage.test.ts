@@ -83,10 +83,17 @@ describe("FrontPage", () => {
                 return event.defaultPrevented
             }
             expect(await press('j')).toBe(true)
+            expect(wrapper.get('tr.cursor').attributes('data-repo-heading')).toBe('alpha')
+            header.focus()
+            expect(await press('j')).toBe(true)
             expect(await press('ArrowRight')).toBe(false)
             expect(await press('ArrowLeft')).toBe(false)
             expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
-            expect(await press('Enter')).toBe(true)
+            // Enter opens the row's menu, not the container page (double-click does that).
+            await press('Enter')
+            await flushPromises()
+            expect(router.currentRoute.value.path).toBe('/')
+            await wrapper.get('tr[data-container="alpha-orch"] td').trigger('dblclick')
             await flushPromises()
             expect(router.currentRoute.value.path).toBe('/containers/alpha-orch')
         } finally { wrapper.unmount() }
@@ -156,6 +163,10 @@ describe("FrontPage", () => {
             await nextTick()
         }
         await key('j')
+        expect(wrapper.get('tr.cursor').attributes('data-repo-heading')).toBe('alpha')
+        await key(' ')
+        expect(wrapper.find('tr.selected').exists()).toBe(false)
+        await key('j')
         expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
         await key('ArrowDown')
         expect(wrapper.get('[aria-label="Container details"]').text()).toContain('task-a')
@@ -166,9 +177,12 @@ describe("FrontPage", () => {
         await key('k')
         await key('ArrowRight', {ctrlKey: true})
         expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
+        await key('k')
+        expect(wrapper.get('tr.cursor').attributes('data-repo-heading')).toBe('alpha')
+        expect(wrapper.find('tr[data-container].cursor').exists()).toBe(false)
         await key('Enter')
         await flushPromises()
-        expect(router.currentRoute.value.path).toBe('/containers/alpha-orch')
+        expect(router.currentRoute.value.path).toBe('/')
         wrapper.unmount()
     })
 
@@ -257,6 +271,91 @@ describe("FrontPage", () => {
         } finally { wrapper.unmount(); Element.prototype.scrollIntoView = original; vi.unstubAllGlobals() }
     })
 
+    it.each([true, false])('opens the collapsed pane on a plain row click, never on a key move (docked: %s)', async docked => {
+        vi.stubGlobal('innerWidth', docked ? 1280 : 390)
+        updateSettings({containerLayout: 'list', detailsPaneOpen: false})
+        const {wrapper, push, router} = setup()
+        push(orchestrationView())
+        await nextTick()
+        const surface = () => wrapper.find(docked ? 'aside[aria-label="Container details"]' : '[role="dialog"]')
+        try {
+            for (let step = 0; step < 2; step++) {
+                window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
+                await nextTick()
+            }
+            expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
+            expect(surface().exists()).toBe(false)
+            await wrapper.get('tr[data-container="alpha-task-b"]').trigger('click', {ctrlKey: true})
+            expect(surface().exists()).toBe(false)
+            await wrapper.get('tr[data-container="alpha-task-a"]').trigger('click')
+            await flushPromises()
+            expect(router.currentRoute.value.path).toBe('/')
+            expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-task-a')
+            expect(surface().text()).toContain('task-a')
+        } finally { wrapper.unmount(); vi.unstubAllGlobals() }
+    })
+
+    it('moves the cursor with arrows from an inner link or button and keeps one row in the tab order', async () => {
+        updateSettings({containerLayout: 'list', detailsPaneOpen: false})
+        const {wrapper, push} = setup()
+        const view = orchestrationView()
+        view.columns.push({name: 'mounts', header: 'MOUNTS'})
+        for (const row of view.repos[0].containers) row.cells.push('—')
+        push(view)
+        document.body.append(wrapper.element)
+        try {
+            await nextTick()
+            const tabStops = () => wrapper.findAll('tr[data-container], tr[data-repo-heading]').filter(row => row.attributes('tabindex') === '0').map(row => row.attributes('data-container') ?? row.attributes('data-repo-heading'))
+            // Without a cursor the first row, the repository heading, takes the tab stop.
+            expect(tabStops()).toEqual(['alpha'])
+            window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
+            await nextTick()
+            expect(tabStops()).toEqual(['alpha'])
+            const press = (target: HTMLElement, key: string) => {
+                const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
+                target.dispatchEvent(event)
+                return event.defaultPrevented
+            }
+            const link = wrapper.get('tr[data-container="alpha-orch"] a[data-row-link]').element as HTMLElement
+            link.focus()
+            expect(press(link, 'ArrowDown')).toBe(true)
+            await nextTick()
+            expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
+            expect(tabStops()).toEqual(['alpha-orch'])
+            const editor = wrapper.get('tr[data-container="alpha-orch"] button[aria-label^="Mounts for"]').element as HTMLElement
+            editor.focus()
+            expect(press(editor, 'ArrowDown')).toBe(true)
+            await nextTick()
+            expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-task-a')
+            expect(tabStops()).toEqual(['alpha-task-a'])
+            expect(document.activeElement).toBe(wrapper.get('tr[data-container="alpha-task-a"]').element)
+            expect(wrapper.find('aside[aria-label="Container details"]').exists()).toBe(false)
+            for (const key of ['Enter', ' ']) {
+                const focusedEditor = wrapper.get('tr[data-container="alpha-task-a"] button[aria-label^="Mounts for"]').element as HTMLElement
+                focusedEditor.focus()
+                expect(press(focusedEditor, key)).toBe(false)
+            }
+        } finally { wrapper.unmount() }
+    })
+
+    it('moves focus to the clicked row so a later arrow starts there', async () => {
+        updateSettings({containerLayout: 'list', detailsPaneOpen: true})
+        const {wrapper, push} = setup()
+        push(orchestrationView())
+        document.body.append(wrapper.element)
+        try {
+            await nextTick()
+            const row = wrapper.get('tr[data-container="alpha-task-a"]')
+            await row.get('td').trigger('click')
+            expect(document.activeElement).toBe(row.element)
+            const event = new KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true, cancelable: true})
+            row.element.dispatchEvent(event)
+            await nextTick()
+            expect(event.defaultPrevented).toBe(true)
+            expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
+        } finally { wrapper.unmount() }
+    })
+
     it('shows details for the clicked row without navigating', async () => {
         updateSettings({containerLayout: 'list'})
         const {wrapper, send, router} = setup()
@@ -323,8 +422,10 @@ describe("FrontPage", () => {
         push(orchestrationView())
         message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
         await nextTick()
-        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
-        await nextTick()
+        for (let step = 0; step < 2; step++) {
+            window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
+            await nextTick()
+        }
         expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
         window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', cancelable: true}))
         await nextTick()

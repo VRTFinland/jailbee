@@ -110,7 +110,7 @@ export type ActionMenuEntry = ActionMenuItem | ActionMenuGroup
 export interface MenuSection {path: string; label: string; icon: string; kind: "group" | "submenu"}
 export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; containers?: Record<string, ActionMenuEntry[]>; repositories?: Record<string, ActionMenuEntry[]>; global_actions?: ActionMenuEntry[]; own_repositories?: Record<string, ActionMenuEntry[]>; own_sessions?: Record<string, ActionMenuEntry[]>; sections?: MenuSection[]}
 /** `targets`: on the merge entry only, the rows its sources may merge into (#267). */
-export interface BulkVerb {verb: string; label: string; danger?: boolean; targets?: string[]}
+export interface BulkVerb {verb: string; label: string; danger?: boolean; targets?: string[]; /** The terminal dashboard's letter for the verb. */ hotkey?: string}
 export interface GetBulkActions {type: 'get_bulk_actions'; v: number; request_id: string; targets: string[]}
 export interface RunBulkAction {type: 'run_bulk_action'; v: number; request_id: string; targets: string[]; verb: string}
 export interface BulkActions {type: 'bulk_actions'; v: number; request_id: string; actions: BulkVerb[]}

@@ -10,7 +10,9 @@ import RepoHeading from "./RepoHeading.vue"
 import type {ContainerRow} from "../protocol"
 import {useDashboard} from "../dashboard"
 import type {RowSelectionGesture} from "../composables/useContainerRowGestures"
-import {handleDashboardKey} from '../dashboardKeyboard'
+import {handleDashboardKey, openMenu, rootHotkey} from '../dashboardKeyboard'
+import {containerActions, presentContextActions} from '../composables/contextActions'
+import {actionMenuEntries} from './ui/menuTree'
 const dashboard = useDashboard()
 const emit = defineEmits<{cursor: [name: string]; open: [name: string]; showDetails: [name: string, section?: string]; selectionHeight: [height: number]}>()
 
@@ -200,28 +202,101 @@ function escapeSelection(event: KeyboardEvent) {
     if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('[role="menu"], [role="dialog"]'))) return
     if (event.key === 'Escape' && selecting.value) { event.preventDefault(); closeSelection() }
 }
+// The cursor row has a kind, as in the terminal dashboard: a repository heading
+// row or a container row. The page owns the container cursor (its details pane
+// follows it); a heading cursor is the list's own and leaves the pane as it was.
+type CursorRow = {kind: 'repository' | 'container'; id: string}
+const repoCursor = ref<string | null>(null)
+watch(() => props.cursor, () => { repoCursor.value = null })
+function setCursor(row: CursorRow) {
+    repoCursor.value = row.kind === 'repository' ? row.id : null
+    if (row.kind === 'container') emit('cursor', row.id)
+}
+const cursorRows = computed<CursorRow[]>(() => repos.value.flatMap(repo => [{kind: 'repository' as const, id: repo.prefix},
+    ...(folded.value.has(repo.prefix) ? [] : repo.containers.map(row => ({kind: 'container' as const, id: row.name})))]))
+function cursorElement(row: CursorRow) {
+    return Array.from(document.querySelectorAll<HTMLElement>(row.kind === 'repository' ? '[data-repo-heading]' : '[data-container]'))
+        .find(element => (row.kind === 'repository' ? element.dataset.repoHeading : element.dataset.container) === row.id)
+}
+/** The table's cursor row, or in the cards layout the focused card or heading. */
+function currentCursor(): CursorRow | null {
+    if (props.layout === 'list') return repoCursor.value !== null ? {kind: 'repository', id: repoCursor.value}
+        : props.cursor ? {kind: 'container', id: props.cursor} : null
+    const focused = document.activeElement?.closest<HTMLElement>('[data-container], [data-repo-heading]')
+    if (focused?.dataset.repoHeading !== undefined) return {kind: 'repository', id: focused.dataset.repoHeading}
+    return focused?.dataset.container ? {kind: 'container', id: focused.dataset.container} : null
+}
+const marked = computed(() => selecting.value && selected.value.length > 0)
+const bulkMenuOpen = ref(false)
+function runBulk(verb: string) {
+    dashboard?.runBulkAction(verb, selected.value)
+}
+/** The cursor row's menu, from the shared menu contract (what its menu button opens). */
+function rowMenu(row: CursorRow) {
+    const sections = dashboard?.state.menuSections
+    return row.kind === 'repository'
+        ? actionMenuEntries(presentContextActions(dashboard?.state.repositoryMenus[row.id] ?? []), sections)
+        : actionMenuEntries(presentContextActions(containerActions(dashboard?.state.actionMenus[row.id] ?? [])), sections)
+}
+function rowMenuTrigger(row: CursorRow) {
+    return cursorElement(row)?.querySelector<HTMLElement>(row.kind === 'repository'
+        ? '[aria-label^="Actions for repository "]' : '.actions-cell [aria-label^="Actions for "], .card-actions [aria-label^="Actions for "]')
+}
+/** Enter opens the cursor row's menu, or the bulk menu with marks; a letter is Enter plus that letter. */
+function menuKey(key: string): boolean {
+    if (marked.value) {
+        if (key === 'Enter') { bulkMenuOpen.value = true; return true }
+        // With marks only bulk letters count.
+        const action = dashboard?.state.bulkActions.find(candidate => candidate.hotkey === key)
+        if (action) runBulk(action.verb)
+        return !!action
+    }
+    const row = currentCursor()
+    if (!row || !dashboard) return false
+    if (key !== 'Enter' && !rootHotkey(rowMenu(row), key)) return false
+    const trigger = rowMenuTrigger(row)
+    if (!trigger) return false
+    openMenu(trigger, key === 'Enter' ? undefined : key)
+    return true
+}
+function moveKey(key: string): boolean {
+    if (key === '/') {
+        document.querySelector<HTMLElement>('[aria-label^="Container filter:"]')?.focus()
+        return true
+    }
+    const rows = cursorRows.value
+    const current = currentCursor()
+    const index = current ? rows.findIndex(row => row.kind === current.kind && row.id === current.id) : -1
+    const direction = key === 'j' || key === 'ArrowDown' ? 1 : key === 'k' || key === 'ArrowUp' ? -1 : 0
+    if (direction && rows.length) {
+        const next = rows[index < 0 ? (direction > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, index + direction))]
+        setCursor(next)
+        const element = cursorElement(next)
+        element?.focus({preventScroll: true})
+        element?.scrollIntoView?.({block: 'nearest'})
+        return true
+    }
+    if (key === ' ' && current?.kind === 'container' && dashboard?.state.actionsDisabled === false) {
+        selectRow(current.id, {shiftKey: false, ctrlKey: false})
+        return true
+    }
+    return false
+}
+const LIST_KEYS = ['j', 'k', 'ArrowDown', 'ArrowUp', '/']
 function listKey(event: KeyboardEvent) {
-    if (props.layout !== 'list' || (event.target instanceof Element && event.target.closest('thead [aria-haspopup="menu"], tbody button, tbody a[href], [role="menu"], [role="dialog"]'))) return
-    handleDashboardKey(event, {menu: () => {}, help: () => {}, move: key => {
-        if (key === '/') {
-            document.querySelector<HTMLElement>('[aria-label^="Container filter:"]')?.focus()
-            return true
-        }
-        const names = visibleNames.value
-        const index = names.indexOf(props.cursor ?? '')
-        const direction = key === 'j' || key === 'ArrowDown' ? 1 : key === 'k' || key === 'ArrowUp' ? -1 : 0
-        if (direction && names.length) {
-            const next = index < 0 ? (direction > 0 ? 0 : names.length - 1) : Math.max(0, Math.min(names.length - 1, index + direction))
-            emit('cursor', names[next])
-            const rows = document.querySelectorAll<HTMLElement>('tr[data-container]')
-            Array.from(rows).find(row => row.dataset.container === names[next])?.scrollIntoView?.({block: 'nearest'})
-            return true
-        }
-        if (index < 0) return false
-        if (key === 'Enter') { emit('open', names[index]); return true }
-        if (key === ' ' && dashboard?.state.actionsDisabled === false) { selectRow(names[index], {shiftKey: false, ctrlKey: false}); return true }
-        return false
-    }})
+    // List keys reach the list from anywhere in it, inner links and buttons included;
+    // those keep Enter and Space for their own activation. The shared guard yields to
+    // an open menu or dialog and to text entry; a closed column menu keeps its keys.
+    // The cards layout moves with the dashboard's card mover; Enter and letters are the list's.
+    const target = event.target instanceof Element ? event.target : null
+    if (target?.closest('thead [aria-haspopup="menu"]')) return
+    const table = props.layout === 'list'
+    const letter = event.key.length === 1 && !LIST_KEYS.includes(event.key) && event.key !== ' '
+    const inner = table ? target?.closest('tbody a[href], tbody button, tbody [tabindex]:not(tr)')
+        : target?.closest(':is([data-container], [data-repo-heading]) :is(a[href], button, [tabindex])')
+    if (inner && !LIST_KEYS.includes(event.key) && !letter) return
+    handleDashboardKey(event, {menu: () => {}, help: () => {}, move: key =>
+        (table && moveKey(key)) || ((key === 'Enter' || letter) && menuKey(key))})
 }
 onMounted(() => { window.addEventListener('keydown', escapeSelection); window.addEventListener('keydown', listKey) })
 onBeforeUnmount(() => {
@@ -237,12 +312,12 @@ onBeforeUnmount(() => {
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
     <ContainerList ref="table" v-if="layout === 'list' && repos.length" :sort-field="sortSettings?.sort_field ?? null" :sort-desc="sortSettings?.sort_desc ?? false" :sortable="sortable" @sort="sortBy" :columns="view.columns" :repos="repos" :folded="folded"
         :context="context" :selection-enabled="dashboard?.state.actionsDisabled === false"
-        :selecting="selecting" :selected="selected" :cursor="cursor" :docked="docked" @show-details="(name, section) => emit('showDetails', name, section)" @select="selectRow" @cursor="emit('cursor', $event)" @open="emit('open', $event)">
+        :selecting="selecting" :selected="selected" :cursor="repoCursor === null ? cursor : null" :repo-cursor="repoCursor" :docked="docked" @show-details="(name, section) => { repoCursor = null; emit('showDetails', name, section) }" @select="selectRow" @cursor="setCursor({kind: 'container', id: $event})" @repo-cursor="setCursor({kind: 'repository', id: $event})" @open="emit('open', $event)">
         <template #heading="{repo}"><RepoHeading class="repo-heading table-heading" :repo="repo" :folded="folded.has(repo.prefix)" @fold="toggleFold(repo.prefix)" /></template>
     </ContainerList>
     <template v-else>
         <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix">
-            <h2 v-if="showHeadings" class="repo-heading" :class="{live: !!dashboard}">
+            <h2 v-if="showHeadings" class="repo-heading" :class="{live: !!dashboard}" :data-repo-heading="repo.prefix" tabindex="-1">
                 <RepoHeading :repo="repo" :folded="layout === undefined ? undefined : folded.has(repo.prefix)" @fold="toggleFold(repo.prefix)" />
             </h2>
             <template v-if="!folded.has(repo.prefix)">
@@ -267,7 +342,7 @@ onBeforeUnmount(() => {
     <footer v-if="showHeadings && selection?.aggregate && (selection.aggregate.hidden_repositories || selection.aggregate.quiet_containers)" class="muted">
         <template v-if="selection.aggregate.hidden_repositories">{{ selection.aggregate.hidden_repositories }} {{ selection.aggregate.hidden_repositories === 1 ? 'repository' : 'repositories' }} hidden</template><template v-if="selection.aggregate.quiet_containers"><template v-if="selection.aggregate.hidden_repositories"> · </template>{{ selection.aggregate.quiet_containers }} quiet {{ selection.aggregate.quiet_containers === 1 ? 'container' : 'containers' }}</template><template v-if="selection.aggregate.stopped"> · {{ selection.aggregate.stopped }} stopped</template> · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button>
     </footer>
-    <div v-if="selecting && dashboard && !dashboard.state.actionsDisabled" class="selection-space"><div ref="selectionBar" class="floating-selection"><SelectionBar :count="selected.length" :actions="dashboard.state.bulkActions" :pending="dashboard.state.bulkActionsPending" @close="closeSelection" @select="dashboard.runBulkAction($event, selected)" /></div></div>
+    <div v-if="selecting && dashboard && !dashboard.state.actionsDisabled" class="selection-space"><div ref="selectionBar" class="floating-selection" :data-bulk-selection="marked || undefined"><SelectionBar v-model:menu-open="bulkMenuOpen" :count="selected.length" :actions="dashboard.state.bulkActions" :pending="dashboard.state.bulkActionsPending" @close="closeSelection" @select="runBulk" /></div></div>
 </template>
 
 <style scoped>
@@ -283,6 +358,9 @@ onBeforeUnmount(() => {
     margin: 0 0 var(--md-space-8);
     color: var(--md-on-surface-variant);
 }
+/* A heading the card mover focuses wears the card focus ring. */
+.repo-heading:focus { outline: none; }
+.repo-heading[data-keyboard-focus]:focus { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
 /* Reserve the actions button's height before menus arrive. */
 .repo-heading.live { min-height: var(--md-target-min); }
 .table-heading { margin: 0; }

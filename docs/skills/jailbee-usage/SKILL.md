@@ -1216,11 +1216,12 @@ preference has been removed. No separate floating jump control is added.
 For disabled reasons, delivery status and auditing,
 see [web messaging](references/commands.md#web-dashboard).
 The filtered web front page hides empty repository groups and offers one quiet-count
-footer with **Show all**; repository pages retain local quiet-container expansion.
+footer with **Show all**; a repository page is the front page scoped to one
+repository (same layouts, details pane and settings) and keeps an empty repository.
 On the front page, **Show cards** / **Show list** next to the filter switches
 layouts and remembers the choice on this device. The default is list from 900 px
 and cards on narrower screens or e-ink. Both layouts keep the same filter,
-selection and folded repositories. In the list, a row click updates open details.
+selection and folded repositories. In the list, a plain row click moves the cursor and opens details (pane or drawer); arrow keys update details only while they are open.
 The details pane docks beside the table from 600 px after interface scaling,
 when both surfaces fit. Otherwise **Expand details** opens a drawer. Pane visibility and width are remembered per
 device. Double-click a row to open the container.

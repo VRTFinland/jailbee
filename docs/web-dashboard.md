@@ -109,9 +109,11 @@ the new session; a refusal is shown without leaving the current one.
 Titles in these menus and Recent sessions wrap to at most two lines with an
 ellipsis and retain their complete text in a tooltip.
 
-The repository page is the front page scoped to one repository: the same
-cards, header and menus (including the repository actions menu), and no session
-list. Sessions are listed on the container page. Session titles stay on one line
+The repository page (`#/repos/<repo>`) is the front page scoped to one
+repository: the same table and card layouts, layout toggle, details pane, filter,
+keys and menus (including the repository actions menu), with the front page's own
+settings, and no session list. The scope is not a filter: it raises no filter
+notice, and a repository with no matching container stays visible. Sessions are listed on the container page. Session titles stay on one line
 with an ellipsis and their complete name in a tooltip, on both session-list pages;
 metadata stays below the title.
 
@@ -305,8 +307,8 @@ in this browser and follows live snapshot updates (the e-ink display profile
 keeps its normal slow/on-demand refresh). With a filter active, the front page
 omits repositories with no visible containers and shows one footer counting hidden
 repositories, quiet containers and stopped containers. **Show all** switches the
-filter to **All**, restoring every repository and container. Repository pages keep
-their local **N quiet containers** expansion, including the stopped count. Card
+filter to **All**, restoring every repository and container. On a repository page
+the footer counts only that repository's quiet and stopped containers. Card
 ordering stays stable, including when quiet containers return.
 On the front page and repository pages, the title bar's filter icon opens a
 one-tap filter menu (**All**, **Running** or **Active**); its tooltip names the
@@ -331,10 +333,13 @@ columns that do not fit. Right-click a row to open its menu at the pointer; the
 always-visible three-dot button opens the same menu next to the button. Both start with a
 compact container card. Ctrl/Shift and touch long-press still select rows.
 
-A plain row click moves the cursor. Clicking the name opens the docked details
-pane when the list has at least 600 px after interface scaling and both surfaces
-fit side by side. Otherwise the name link opens the container page. The floating
-**Expand details** button opens the panel as a drawer when it cannot dock. Double-click a row
+A plain row click, outside its links, buttons and cell editors, moves the cursor
+and keyboard focus to that row and opens the details: it expands the docked pane,
+or opens the drawer when the pane cannot dock. The pane docks when the list has
+at least 600 px after interface scaling and both surfaces fit side by side.
+Clicking the name opens the docked pane too; when it cannot dock the name link
+opens the container page. The floating **Expand details** button opens the panel
+as a drawer when it cannot dock. Double-click a row
 or choose **Open container** in details to open the full page. Collapse the pane
 or drag its left edge to resize it; with the handle focused, use Left, Right,
 Home or End. Its visibility and width are remembered on this device.
@@ -358,9 +363,20 @@ open the Network menu, even when the cell is empty. A warning icon beside a
 name lists the container's warnings on hover.
 
 In list view, `j`/`k` or Up and Down
-move the cursor and update the pane, Enter opens the container, Space toggles
-its bulk selection, and `/` focuses the container filter. These shortcuts do not
-intercept browser modifier shortcuts or keys entered in fields.
+move the cursor, and with it keyboard focus, from anywhere in the list, including
+a focused link or button in a row; they update the pane only while it is open.
+The cursor covers repository heading rows as well as container rows, as in the
+terminal dashboard. Enter opens the cursor row's menu (container or repository);
+while containers are marked it opens the bulk menu instead. A menu letter typed
+on the list is Enter plus that letter: an entry at the root of that menu runs,
+or its submenu opens; while containers are marked only the bulk menu's letters
+count, and a letter no entry owns does nothing. Double-click a row, click its
+name, or choose the summary card at the top of its menu to open the container
+page. Space toggles a container's bulk selection, Escape clears it, and `/`
+focuses the container filter. Only the cursor row is in the tab order, so Tab
+leaves the rows in one step. These shortcuts do not intercept browser modifier shortcuts, keys
+entered in fields, or an open menu or dialog; a closed menu button keeps Down for
+opening its menu.
 
 Drag headers to reorder columns with a mouse. Name stays first and cannot be
 hidden. Hover or focus a header to reveal its three-dot menu; on touch it is
@@ -1047,8 +1063,11 @@ to fine-pointer devices; touch users choose when to open the keyboard.
 
 Dashboard keyboard shortcuts: **Ctrl+K** (**Cmd+K** on macOS) opens the focused
 card's context menu, or the current view's menu when no card is focused. On
-card pages, arrows and `j`/`k` move focus in visual order, Enter opens that
-card's menu, and Escape clears focus. In a menu, the displayed case-sensitive
+card pages, arrows and `j`/`k` move focus in visual order over cards and
+repository headings (Up, Down and `j`/`k` also from a focused link or button
+inside a card), Enter opens the focused card's or heading's menu (the bulk menu
+while containers are marked), a menu letter runs that menu entry as in list view,
+and Escape clears focus. In a menu, the displayed case-sensitive
 keycaps activate entries; arrows and Enter also work. Inside the quick menu,
 `1`, `2`, `3` and `4` open the logo, repository, container and session breadcrumb
 popups when present. Digits outside the menu remain unbound. `?` opens the shortcuts
