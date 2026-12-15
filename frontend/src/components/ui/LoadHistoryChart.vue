@@ -108,11 +108,11 @@ path, line { fill: none; stroke: currentColor; stroke-width: var(--md-chart-stro
 .load-history-cpus { stroke: var(--md-outline); stroke-dasharray: 4 3; }
 .load-history-cursor { stroke: var(--md-outline); }
 .load-history-cpus-label, .load-history-readout, .load-history-axis { font-size: var(--md-type-body-small-size); line-height: var(--md-type-body-small-line-height); color: var(--md-on-surface-variant); }
-.load-history-readout { position: absolute; top: 0; left: 0; padding-inline: var(--md-space-4); background: var(--md-surface-container); color: var(--md-on-surface); font-variant-numeric: tabular-nums; }
+.load-history-readout { position: absolute; top: 0; right: 0; padding-inline: var(--md-space-4); background: var(--md-surface-container); color: var(--md-on-surface); font-variant-numeric: tabular-nums; }
 .load-history-readout:empty { display: none; }
 .load-history-axis { position: relative; flex: none; height: var(--md-type-body-small-line-height); }
 .load-history-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.load-history-cpus-label { position: absolute; right: 0; transform: translateY(-100%); }
+.load-history-cpus-label { position: absolute; left: 0; padding-inline-end: var(--md-space-4); background: var(--md-surface-container); }
 /* E-ink: black on white, no greys or tints; the dash alone tells the CPUs line apart. Nothing here animates. */
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .load-history[aria-busy="true"] { background: none; outline: 1px dashed var(--md-on-surface); outline-offset: calc(-1 * var(--md-space-8)); }
@@ -126,6 +126,7 @@ path, line { fill: none; stroke: currentColor; stroke-width: var(--md-chart-stro
     .load-history-line, .load-history-cpus { stroke: CanvasText; }
     .load-history-cursor { stroke: Highlight; }
     .load-history-note, .load-history-cpus-label, .load-history-axis { color: CanvasText; }
+    .load-history-cpus-label { background: Canvas; }
     .load-history-readout { background: Canvas; color: CanvasText; outline: 1px solid currentColor; }
 }
 </style>
