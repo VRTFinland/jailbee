@@ -229,3 +229,18 @@ def test_an_open_menu_follows_an_auto_flip(mocker, tmp_path):
         extra=["enter", note, Resize(60, 50), note, Resize(200, 50), note, "down", note],
     )
     assert hosts == [("side", 1), ("bottom", 1), ("side", 1), ("side", 1)]
+
+
+@pytest.mark.parametrize("side", ["right", "auto"])
+def test_with_no_containers_the_placeholder_gets_the_full_width(mocker, tmp_path, side):
+    from jailbee.dashboard.tui.widgets import FleetTable
+
+    seen = []
+
+    def measure(app):
+        seen.append(
+            (app.query_one(FleetTable).region.width, app.query_one("#side").display)
+        )
+
+    drive(mocker, [measure], [], view_state=ViewState(details_side=side), size=(200, 50))
+    assert seen == [(196, False)]  # no blank right column beside the placeholder

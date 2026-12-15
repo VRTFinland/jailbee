@@ -765,6 +765,8 @@ class DashboardFrame(Vertical):
     def _split(self, view: DashboardView, width: int, menu_width: int = 0) -> ColumnSplit | None:
         """The table/panel columns when the details panel goes right; None at the bottom.
 
+        An empty view (no groups) has no details to show and keeps the full width.
+
         Also records what ``auto`` resolves to and whether ``right`` fits, for the side notice.
         """
         full, frozen = fleet.full_width(
@@ -794,8 +796,8 @@ class DashboardFrame(Vertical):
         self.details_right_fits = right is not None
         own = right_split(inner_width=width, frozen_cols=frozen, details_cols=view.details_cols)
         self._own_panel_cols = 0 if own is None else own.panel_cols
-        if not view.show_details:
-            return None
+        if not view.show_details or not view.groups:
+            return None  # with nothing to detail, the table (or placeholder) takes the width
         if view.details_side == "auto":
             return auto
         return right if view.details_side == "right" else None
