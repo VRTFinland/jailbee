@@ -320,7 +320,7 @@ function moveKey(key: string): boolean {
         return true
     }
     const rows = cursorRows.value
-    const current = currentCursor()
+    const current = menuRow()
     const index = current ? rows.findIndex(row => row.kind === current.kind && row.id === current.id) : -1
     const direction = key === 'j' || key === 'ArrowDown' ? 1 : key === 'k' || key === 'ArrowUp' ? -1 : 0
     if (direction && rows.length) {
@@ -356,7 +356,9 @@ function listKey(event: KeyboardEvent) {
     const letter = event.key.length === 1 && !LIST_KEYS.includes(event.key) && event.key !== ' '
     const inner = table ? target?.closest('tbody a[href], tbody button, tbody [tabindex]:not(tr)')
         : target?.closest(':is([data-container], [data-repo-heading]) :is(a[href], button, [tabindex])')
-    if (inner && !LIST_KEYS.includes(event.key) && !letter) return
+    // The selection bar's own controls keep Enter and Space in both layouts.
+    const bar = target?.closest('.floating-selection :is(a[href], button, [tabindex])')
+    if ((inner || bar) && !LIST_KEYS.includes(event.key) && !letter) return
     handleDashboardKey(event, {menu: () => {}, help: () => {}, move: key =>
         (table && moveKey(key)) || spaceKey(key) || ((key === 'Enter' || letter) && menuKey(key))})
 }

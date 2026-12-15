@@ -237,4 +237,48 @@ describe("RepoList merge-target mode", () => {
         await flushPromises()
         expect(merges()).toEqual([expect.objectContaining({sources: ["alpha-1"], targets: ["alpha-3"]})])
     })
+
+    it.each(["list", "cards"] as const)("leaves Enter and Space to a focused selection-bar button in the %s layout", async layout => {
+        const {wrapper, rowOf, user} = await setup(layout)
+        await wrapper.setProps({cursor: "alpha-3"})
+        const close = getByRole(document.body, "button", {name: "Close selection"})
+        close.focus()
+        for (const key of [" ", "Enter"]) {
+            const event = new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true})
+            close.dispatchEvent(event)
+            await flushPromises()
+            expect(event.defaultPrevented).toBe(false)
+        }
+        expect(rowOf("alpha-3").classes()).not.toContain("selected")
+        expect(rowOf("alpha-1").classes()).toContain("selected")
+        expect(queryByRole(document.body, "menu")).toBeNull()
+        // Positive control: a letter still reaches the list from the bar.
+        await user.keyboard("m")
+        await flushPromises()
+        expect(getByRole(document.body, "toolbar", {name: "Merge targets"})).toBeTruthy()
+    })
+
+    it.each(["list", "cards"] as const)("does not submit the merge from Enter on Cancel merge in the %s layout", async layout => {
+        const {wrapper, merges, chooseMerge} = await setup(layout)
+        await chooseMerge()
+        await wrapper.setProps({cursor: "alpha-3"})
+        const cancel = getByRole(document.body, "button", {name: "Cancel merge"})
+        cancel.focus()
+        const event = new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true})
+        cancel.dispatchEvent(event)
+        await flushPromises()
+        expect(event.defaultPrevented).toBe(false)
+        expect(merges()).toEqual([])
+        expect(getByRole(document.body, "toolbar", {name: "Merge targets"})).toBeTruthy()
+    })
+
+    it("moves list arrows on from the focused row, not the cursor row", async () => {
+        const {wrapper, rowOf, user} = await setup("list")
+        await wrapper.setProps({cursor: "alpha-4"})
+        const inner = rowOf("alpha-1").element.querySelector<HTMLElement>("a[href], button")!
+        expect(inner).toBeTruthy()
+        inner.focus()
+        await user.keyboard("{ArrowDown}")
+        expect(wrapper.emitted("cursor")!.at(-1)).toEqual(["alpha-2"])
+    })
 })
