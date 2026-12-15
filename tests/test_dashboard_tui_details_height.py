@@ -133,7 +133,7 @@ def test_dragging_the_panels_top_border_up_makes_it_taller(mocker, tmp_path):
             await pilot.pause()
             await pilot.press("j")
             await pilot.pause()
-            panel = app.query_one(DetailsPanel)
+            panel = app.query_one("#details", DetailsPanel)
             seen["before"] = app.session.details_shown
             top = panel.region.y  # screen rows: the panel moves while it is dragged
             await pilot.mouse_down(panel, offset=(5, 0))
@@ -163,7 +163,7 @@ def test_dragging_inside_the_panel_does_not_resize_it(mocker, tmp_path):
             await pilot.pause()
             await pilot.press("j")
             await pilot.pause()
-            panel = app.query_one(DetailsPanel)
+            panel = app.query_one("#details", DetailsPanel)
             await pilot.mouse_down(panel, offset=(5, 2))
             await pilot.hover(panel, offset=(5, -1))
             await pilot.mouse_up(panel, offset=(5, -1))
@@ -188,7 +188,7 @@ def test_dragging_the_top_border_down_makes_it_shorter(mocker, tmp_path):
             await pilot.pause()
             await pilot.press("j")
             await pilot.pause()
-            panel = app.query_one(DetailsPanel)
+            panel = app.query_one("#details", DetailsPanel)
             seen["before"] = app.session.details_shown
             top = panel.region.y
             await pilot.mouse_down(panel, offset=(5, 0))

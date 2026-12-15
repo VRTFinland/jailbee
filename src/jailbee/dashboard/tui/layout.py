@@ -67,6 +67,30 @@ def right_split(
     return ColumnSplit(inner_width - panel, panel)
 
 
+def details_split(
+    side: DetailsSide,
+    *,
+    inner_width: int,
+    table_full_width: int,
+    frozen_cols: int,
+    details_cols: int | None = None,
+) -> ColumnSplit | None:
+    """The column split for the side in effect; None puts the panel at the bottom.
+
+    A ``right`` (chosen or resolved) that cannot keep the table its frozen
+    column plus :data:`MIN_TABLE_COLS` beside the narrowest panel falls back to the bottom.
+    """
+    resolved = resolve_details_side(
+        side,
+        inner_width=inner_width,
+        table_full_width=table_full_width,
+        panel_width=panel_cols(inner_width, details_cols),
+    )
+    if resolved != "right":
+        return None
+    return right_split(inner_width=inner_width, frozen_cols=frozen_cols, details_cols=details_cols)
+
+
 @dataclass(frozen=True)
 class FrameLayout:
     table_rows: int

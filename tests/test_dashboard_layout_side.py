@@ -138,3 +138,21 @@ def test_a_right_panel_with_fewer_than_two_rows_is_dropped():
 def test_a_right_panel_not_drawn_leaves_the_table_its_own_lines():
     layout = _right(table_lines=3, want=12, shown=False)
     assert (layout.table_rows, layout.details_rows) == (3, None)
+
+
+def test_details_split_is_the_right_split_only_for_the_side_in_effect():
+    from jailbee.dashboard.tui.layout import ColumnSplit, details_split
+
+    kw = {"table_full_width": 110, "frozen_cols": 20}
+    assert details_split("bottom", inner_width=160, **kw) is None
+    assert details_split("right", inner_width=120, **kw) == ColumnSplit(80, 40)
+    assert details_split("auto", inner_width=160, details_cols=50, **kw) == ColumnSplit(110, 50)
+    assert details_split("auto", inner_width=159, details_cols=50, **kw) is None
+    # The built-in width counts: a third of 164 is 54, and 110 + 54 fits exactly.
+    assert details_split("auto", inner_width=164, **kw) == ColumnSplit(110, 54)
+    assert details_split("auto", inner_width=163, **kw) is None
+    # A narrow table fits beside the panel, but not with its frozen column plus twenty.
+    assert details_split("auto", inner_width=64, table_full_width=24, frozen_cols=20) is None
+    assert details_split("auto", inner_width=80, table_full_width=24, frozen_cols=20) == (
+        ColumnSplit(40, 40)
+    )

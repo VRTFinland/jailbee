@@ -202,7 +202,13 @@ from jailbee.dashboard.tui.overlay import (
 )
 from jailbee.dashboard.tui.terminal import terminal_title
 from jailbee.dashboard.visibility import visible_repo_groups
-from jailbee.db.view_prefs import FRONTEND_TUI, ViewState, save_view_state
+from jailbee.db.view_prefs import (
+    DETAILS_SIDES,
+    FRONTEND_TUI,
+    DetailsSide,
+    ViewState,
+    save_view_state,
+)
 from jailbee.lifecycle import ContainerInfo
 from jailbee.remote_ssh import router as ssh_router
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
@@ -604,6 +610,10 @@ class DashboardSession:
         self.hidden_repos = view_state.hidden_repos
         self.show_details = view_state.show_details
         self.details_rows = view_state.details_rows
+        self.details_side: DetailsSide = view_state.details_side
+        self.details_cols = view_state.details_cols
+        # What `auto` resolves to at the last paint's width (the app copies it from the frame).
+        self.details_auto_side: str = "bottom"
         self.show_system = view_state.show_system
         self.sort = SortSpec(view_state.sort_field, view_state.sort_desc)
         self.column_widths: dict[str, int] | None = None
@@ -882,6 +892,8 @@ class DashboardSession:
             hidden_by_preferences=bool(self.all_groups) and not self.groups,
             show_details=self.show_details,
             details_rows=self.details_rows,
+            details_side=self.details_side,
+            details_cols=self.details_cols,
             system=self.system,
             show_system=self.show_system,
             details_scroll=self.details_scroll,
@@ -913,6 +925,8 @@ class DashboardSession:
                 hidden_repos=self.hidden_repos,
                 show_details=self.show_details,
                 details_rows=self.details_rows,
+                details_side=self.details_side,
+                details_cols=self.details_cols,
                 show_system=self.show_system,
                 sort_field=self.sort.field,
                 sort_desc=self.sort.desc,
@@ -4990,6 +5004,8 @@ class DashboardSession:
             self.resize_details(1 if key == "details-grow" else -1)
         elif key == "details-reset":
             self.set_details_rows(None)
+        elif key == "details-side":
+            self.cycle_details_side()
         elif key == "mouse":
             return "toggle-mouse"
         elif key in ("sort-prev", "sort-next"):
@@ -5722,6 +5738,16 @@ class DashboardSession:
         if rows == self.details_rows:
             return
         self.details_rows = rows
+        self.save_view()
+
+    def cycle_details_side(self) -> None:
+        """Move the details panel to the next side (bottom, right, auto), say where, persist."""
+        index = DETAILS_SIDES.index(self.details_side)
+        self.details_side = DETAILS_SIDES[(index + 1) % len(DETAILS_SIDES)]
+        shown = (
+            f"{self.details_auto_side} (auto)" if self.details_side == "auto" else self.details_side
+        )
+        self.set_notice(f"Details: {shown}")
         self.save_view()
 
     def resize_details(self, step: int) -> None:
