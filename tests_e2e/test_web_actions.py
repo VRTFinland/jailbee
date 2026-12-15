@@ -860,7 +860,7 @@ def test_expanded_output_follows_real_overflow_after_append(
 
 
 def long_press_card(page: Page, name: str) -> None:
-    """Mark a card by long press: its link covers it, and a modifier click on a link stays native."""
+    """Mark a card by long press: a modifier click on its covering link stays native."""
     page.locator(f'[data-container="{name}"] .list-row-link').hover()
     page.mouse.down()
     page.wait_for_timeout(800)
