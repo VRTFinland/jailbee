@@ -1,0 +1,86 @@
+"""Host load history through the browser WebSocket and the real state service (#271)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+from fastapi.testclient import TestClient
+
+from jailbee.db import get_engine
+from jailbee.db.host_history import record
+from jailbee.state_service.client import StateClient
+from jailbee.web.app import WebDeps, create_app
+from jailbee.web.auth import PinHolder
+from jailbee.web.protocol import PROTOCOL_VERSION
+from tests.test_state_server import Running, reap_servers  # noqa: F401
+from tests.test_web_container_details import Ticks
+from tests.web_fakes import wait_until
+
+
+def _reply(ws, request_id: str) -> dict:
+    while True:
+        frame = ws.receive_json()
+        if frame.get("request_id") == request_id:
+            return frame
+
+
+def test_host_history_request_returns_the_stored_window(tmp_path, monkeypatch):
+    from jailbee.state_service import paths
+
+    path = tmp_path / "state.sock"
+    monkeypatch.setattr(paths, "socket_path", lambda: path)
+    monkeypatch.setattr("jailbee.state_service.client.socket_path", lambda: path)
+    engine = get_engine()
+    now = datetime.now(UTC).replace(microsecond=0)
+    record(engine, now - timedelta(hours=13), {"load1": 7.0, "cpus": 8})
+    record(engine, now - timedelta(hours=2), {"load1": 3.25, "cpus": 8})
+    record(engine, now - timedelta(minutes=1), {"load1": 1.5, "cpus": 16})
+    Running(Ticks(), path, engine=engine)
+    sources: list[StateClient] = []
+
+    def source(on_update):
+        result = StateClient(None, on_update=on_update, version="v1", spawn=lambda: None)
+        sources.append(result)
+        return result
+
+    deps = WebDeps(
+        snapshot_source=source,
+        engine=engine,
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+    )
+    with TestClient(create_app(deps)) as client:
+        with client.websocket_connect("/api/ws") as ws:
+            ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": ""})
+            assert ws.receive_json()["type"] == "hello"
+            wait_until(lambda: sources and sources[0]._sock is not None)
+
+            ws.send_json(
+                {"type": "host_history", "v": PROTOCOL_VERSION, "request_id": "h1", "metric": "load1"}
+            )
+            reply = _reply(ws, "h1")
+            assert reply["type"] == "host_history"
+            assert reply["metric"] == "load1"
+            assert [s["value"] for s in reply["samples"]] == [3.25, 1.5]
+            assert [s["value"] for s in reply["cpus"]] == [8, 16]
+            stamp = datetime.fromisoformat(reply["samples"][-1]["at"].replace("Z", "+00:00"))
+            assert stamp == now - timedelta(minutes=1)
+
+            ws.send_json(
+                {
+                    "type": "host_history",
+                    "v": PROTOCOL_VERSION,
+                    "request_id": "h2",
+                    "metric": "load1",
+                    "window_seconds": 30 * 3600,
+                }
+            )
+            assert [s["value"] for s in _reply(ws, "h2")["samples"]] == [7.0, 3.25, 1.5]
+
+            ws.send_json(
+                {"type": "host_history", "v": PROTOCOL_VERSION, "request_id": "h3", "metric": "swap"}
+            )
+            refused = _reply(ws, "h3")
+            assert refused["type"] == "host_history_error"
+            assert "swap" in refused["message"]

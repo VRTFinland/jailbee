@@ -137,7 +137,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 73 adds checkpoint settings to the orchestration editor.
 # 74 adds optional ``TranscriptAppend.subagents`` to transcript follows;
 #    ``agent_state`` pre-existed.
-PROTOCOL_VERSION = 74
+# 75 (#271) adds the host load history request and its reply.
+PROTOCOL_VERSION = 75
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -246,6 +247,16 @@ class ContainerDetailsRequest(_Message):
     type: Literal["container_details"] = "container_details"
     request_id: str = Field(min_length=1, max_length=128)
     name: str = Field(min_length=1, max_length=256)
+
+
+class HostHistoryRequest(_Message):
+    """Ask for a host metric's stored samples (``window_seconds`` defaults to
+    12 h; the state service caps it at its retention)."""
+
+    type: Literal["host_history"] = "host_history"
+    request_id: str = Field(min_length=1, max_length=128)
+    metric: str = Field(min_length=1, max_length=64)
+    window_seconds: float | None = Field(default=None, gt=0)
 
 
 class GetActionView(_Message):
@@ -574,6 +585,7 @@ ClientMessage = Annotated[
     | Subscribe
     | Unsubscribe
     | ContainerDetailsRequest
+    | HostHistoryRequest
     | GetViewSettings
     | SetViewSettings
     | GetCardSettings
@@ -607,6 +619,7 @@ _CLIENT: TypeAdapter[
     | Subscribe
     | Unsubscribe
     | ContainerDetailsRequest
+    | HostHistoryRequest
     | GetViewSettings
     | SetViewSettings
     | GetCardSettings
@@ -641,6 +654,7 @@ def decode_client(
     | Subscribe
     | Unsubscribe
     | ContainerDetailsRequest
+    | HostHistoryRequest
     | GetViewSettings
     | SetViewSettings
     | GetCardSettings
@@ -855,6 +869,28 @@ class ContainerDetails(_Message):
 
 class ContainerDetailsError(_Message):
     type: Literal["container_details_error"] = "container_details_error"
+    request_id: str
+    message: str
+
+
+class HostHistorySample(BaseModel):
+    at: datetime
+    value: float
+
+
+class HostHistory(_Message):
+    """A host metric's samples, oldest first, plus the CPU count samples of
+    the same window. Gaps are not marked: spacing tells them."""
+
+    type: Literal["host_history"] = "host_history"
+    request_id: str
+    metric: str
+    samples: list[HostHistorySample]
+    cpus: list[HostHistorySample]
+
+
+class HostHistoryError(_Message):
+    type: Literal["host_history_error"] = "host_history_error"
     request_id: str
     message: str
 
@@ -1351,6 +1387,8 @@ ServerMessageType = (
     | DraftAck
     | ContainerDetails
     | ContainerDetailsError
+    | HostHistory
+    | HostHistoryError
     | CardSettings
     | CardSettingsError
     | ViewSettings

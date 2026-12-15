@@ -48,6 +48,10 @@ from jailbee.web.protocol import (
     ContainerDetails,
     ContainerDetailsError,
     ContainerDetailsRequest,
+    HostHistory,
+    HostHistoryError,
+    HostHistoryRequest,
+    HostHistorySample,
     ContainerDetailsView,
     DismissActions,
     DismissResult,
@@ -384,6 +388,29 @@ async def _push(
             if page != last_view:
                 last_view = page
                 await outbox.send(page)
+
+
+async def _host_history(ctx: WebContext, request: HostHistoryRequest, outbox: _Outbox) -> None:
+    from jailbee.state_service import StateServiceUnavailable
+
+    try:
+        reply = await ctx.hub.host_history(request.metric, request.window_seconds)
+    except (StateServiceUnavailable, OSError):
+        await outbox.send(
+            HostHistoryError(request_id=request.request_id, message="History unavailable")
+        )
+        return
+    if reply.error is not None:
+        await outbox.send(HostHistoryError(request_id=request.request_id, message=reply.error))
+        return
+    await outbox.send(
+        HostHistory(
+            request_id=request.request_id,
+            metric=reply.metric,
+            samples=[HostHistorySample(at=s.at, value=s.value) for s in reply.samples],
+            cpus=[HostHistorySample(at=s.at, value=s.value) for s in reply.cpus],
+        )
+    )
 
 
 async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _Outbox) -> None:
@@ -1050,8 +1077,12 @@ async def _receive(
                     lanes.submit("settings", partial(view_settings_reply, message))
                 elif isinstance(message, (GetCardSettings, SetCardSettings)):
                     lanes.submit("settings", partial(card_settings_reply, message))
-                elif isinstance(message, ContainerDetailsRequest):
-                    task = asyncio.create_task(_details(ctx, message, outbox))
+                elif isinstance(message, (ContainerDetailsRequest, HostHistoryRequest)):
+                    task = asyncio.create_task(
+                        _details(ctx, message, outbox)
+                        if isinstance(message, ContainerDetailsRequest)
+                        else _host_history(ctx, message, outbox)
+                    )
                     tasks = details_tasks.setdefault(message.request_id, set())
                     tasks.add(task)
 
