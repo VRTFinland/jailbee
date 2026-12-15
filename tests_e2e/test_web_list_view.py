@@ -109,6 +109,52 @@ def test_clicked_row_opens_details(server: E2EServer, logged_in: Page) -> None:
     expect(page.get_by_role("complementary", name="Container details")).to_contain_text("main")
 
 
+def test_name_link_click_then_arrows_move_the_cursor(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 600})
+    page.evaluate("() => localStorage.setItem('jailbee.detailsPaneOpen', '0')")
+    rows = [container(f"work-item-{i:02}", "work") for i in range(30)]
+    server.push(snapshot_of(repo_group("work", *rows)))
+    page.reload()
+    first = page.locator('tr[data-container="work-item-00"]')
+    first.locator("a[data-row-link]").click()
+    pane = page.get_by_role("complementary", name="Container details")
+    expect(pane).to_contain_text("item-00")
+    expect(first).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    second = page.locator('tr[data-container="work-item-02"]')
+    expect(second).to_have_class(re.compile(r"\bcursor\b"))
+    expect(second).to_be_focused()
+    expect(pane).to_contain_text("item-02")
+    assert page.evaluate("() => document.querySelector('.table-scroll').scrollTop") == 0
+    assert page.evaluate("() => document.scrollingElement.scrollTop") == 0
+
+
+def test_cell_click_expands_collapsed_pane_and_keys_follow(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    page.evaluate("() => localStorage.setItem('jailbee.detailsPaneOpen', '0')")
+    server.push(
+        snapshot_of(
+            repo_group("work", container("work-main", "work"), container("work-next", "work"))
+        )
+    )
+    page.reload()
+    pane = page.get_by_role("complementary", name="Container details")
+    page.keyboard.press("j")
+    expect(page.locator('tr[data-container="work-main"]')).to_have_class(re.compile(r"\bcursor\b"))
+    expect(pane).to_have_count(0)
+    row = page.locator('tr[data-container="work-next"]')
+    row.locator("td").first.click(position={"x": 2, "y": 2})
+    expect(pane).to_contain_text("next")
+    expect(row).to_be_focused()
+    page.keyboard.press("k")
+    expect(pane).to_contain_text("main")
+
+
 def test_repository_route_is_the_scoped_table_with_details(
     server: E2EServer, logged_in: Page
 ) -> None:
