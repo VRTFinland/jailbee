@@ -1716,6 +1716,28 @@ describe('Host history', () => {
         expect(refused).toHaveBeenCalledWith(expect.objectContaining({type: 'host_history_error', message: 'unknown'}))
         dashboard.stop()
     })
+    it('times out after the server view timeout and ignores the late reply', () => {
+        vi.useFakeTimers()
+        try {
+            const {dashboard, sockets} = setup()
+            dashboard.start()
+            const socket = sockets[0]!
+            socket.hello()
+            const receive = vi.fn()
+            dashboard.hostHistory('load1', receive)
+            const request = socket.sent.at(-1) as {request_id: string}
+            vi.advanceTimersByTime(69_999)
+            expect(receive).not.toHaveBeenCalled()
+            vi.advanceTimersByTime(1)
+            expect(receive).toHaveBeenCalledTimes(1)
+            expect(receive).toHaveBeenCalledWith(expect.objectContaining({type: 'host_history_error', request_id: request.request_id, message: 'History request timed out'}))
+            socket.deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: request.request_id, metric: 'load1', samples: [], cpus: []})
+            expect(receive).toHaveBeenCalledTimes(1)
+            dashboard.stop()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
     it('fails at once while disconnected and drops a cancelled reply', () => {
         const {dashboard, sockets} = setup()
         const offline = vi.fn()
