@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
+
+from pytest_mock import MockerFixture
 
 from jailbee.transcripts.claude import ClaudeSource
 
@@ -96,3 +99,50 @@ def test_sidechain_agent_calls_do_not_appear_in_follow_rows(tmp_path: Path) -> N
     _agent(directory, AGENT_A)
 
     assert ClaudeSource().subagent_activity(transcript) == ()
+
+
+def _orphan_notice(*agent_ids: str, timestamp: str) -> str:
+    # Written on resume for background agents with no completion record.
+    ids = "".join(f"<task-id>{agent_id}</task-id>\n" for agent_id in agent_ids)
+    content = (
+        f"<task-notification>\n{ids}<status>stopped</status>\n"
+        f"<summary>{len(agent_ids)} background agents didn't finish before the previous "
+        f'session ended: "Inspect the tests" ({agent_ids[0]}).</summary>\n'
+        "<note>No completion record was found for them in the previous session. Resume any "
+        "of them by sending a message to its id with SendMessage.</note>\n"
+        "</task-notification>"
+    )
+    return _record(
+        "queue-operation", timestamp=timestamp, operation="enqueue", content=content
+    ) + _record(
+        "user",
+        timestamp=timestamp,
+        isSidechain=False,
+        promptSource="system",
+        origin={"kind": "task-notification"},
+        queueSkipAttachments=True,
+        message={"role": "user", "content": content},
+    )
+
+
+def test_resume_orphan_notice_ends_every_named_background_agent(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    from jailbee.transcripts import claude
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> datetime:
+            return datetime(2026, 11, 1, 10, 10, tzinfo=UTC)
+
+    mocker.patch.object(claude, "datetime", Clock)
+    transcript, directory = _setup(tmp_path)
+    _agent(directory, AGENT_A)
+    [running] = ClaudeSource().subagent_activity(transcript)
+    assert running.ended_at is None
+
+    with transcript.open("a") as f:
+        f.write(_orphan_notice("ab00000000000099", AGENT_A, timestamp="2026-11-01T10:07:00Z"))
+    [stopped] = ClaudeSource().subagent_activity(transcript)
+    assert stopped.agent_id == AGENT_A
+    assert stopped.ended_at == datetime(2026, 11, 1, 10, 7, tzinfo=UTC)

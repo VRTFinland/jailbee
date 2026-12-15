@@ -120,15 +120,85 @@ def test_completions_end_background_monitor_and_foreground_shells(transcript: Pa
     assert ClaudeSource().shell_activity(transcript) == source.shell_activity(transcript)
 
 
-def test_monitor_timeout_notification_ends_the_monitor(transcript: Path) -> None:
+def test_monitor_expiry_notification_ends_the_monitor(transcript: Path) -> None:
+    # Claude Code reports expiry as a status-less Monitor event: an untyped
+    # enqueue, its removal and the typed queued_command attachment.
     source = ClaudeSource()
     assert {row.task_id: row for row in source.shell_activity(transcript)}[
         "bkmo0qz1r"
     ].ended_at is None
     append(transcript, (FIXTURES / "monitor-timeout.jsonl").read_text())
-    monitor = {row.task_id: row for row in source.shell_activity(transcript)}["bkmo0qz1r"]
+    rows = {row.task_id: row for row in source.shell_activity(transcript)}
+    monitor = rows["bkmo0qz1r"]
     assert (monitor.kind, monitor.outcome, monitor.exit_code) == ("monitor", "ended", None)
+    # The attachment ends it; the enqueue without an origin is not trusted.
     assert monitor.ended_at == at("10:01:01.050")
+    assert rows["bzzwbt02g"].ended_at is None
+
+
+def test_expiry_text_ends_only_a_monitor(transcript: Path) -> None:
+    expiry = (FIXTURES / "monitor-timeout.jsonl").read_text().replace("bkmo0qz1r", "bzzwbt02g")
+    append(transcript, expiry)
+    rows = {row.task_id: row for row in ClaudeSource().shell_activity(transcript)}
+    assert rows["bzzwbt02g"].ended_at is None
+    assert rows["bkmo0qz1r"].ended_at is None
+
+
+def freeze(mocker: Any, clock: str) -> None:
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return at(clock)
+
+    mocker.patch.object(claude, "datetime", Clock)
+
+
+def test_monitor_past_its_timeout_is_reported_ended_at_the_deadline(
+    transcript: Path, mocker: Any
+) -> None:
+    # Its result carries timeoutMs 1500000: started 10:00:03, due 10:25:03.
+    source = ClaudeSource()
+    freeze(mocker, "10:25:02")
+    assert {row.task_id: row for row in source.shell_activity(transcript)}[
+        "bkmo0qz1r"
+    ].ended_at is None
+    freeze(mocker, "10:25:04")
+    rows = {row.task_id: row for row in source.shell_activity(transcript)}
+    assert (rows["bkmo0qz1r"].outcome, rows["bkmo0qz1r"].ended_at) == ("ended", at("10:25:03"))
+    assert rows["bzzwbt02g"].ended_at is None
+    # A prompt after the deadline drops it like any shell finished before it.
+    append(
+        transcript,
+        json.dumps(
+            {
+                "type": "user",
+                "timestamp": "2026-11-01T10:25:03.500Z",
+                "message": {"role": "user", "content": "Next step"},
+                "origin": {"kind": "human"},
+            }
+        )
+        + "\n",
+    )
+    assert "bkmo0qz1r" not in {row.task_id for row in source.shell_activity(transcript)}
+
+
+def test_persistent_monitor_has_no_deadline(transcript: Path, mocker: Any) -> None:
+    text = transcript.read_text().replace('"persistent": false', '"persistent": true')
+    assert text != transcript.read_text()
+    transcript.write_text(text)
+    freeze(mocker, "11:00:00")
+    rows = {row.task_id: row for row in ClaudeSource().shell_activity(transcript)}
+    assert rows["bkmo0qz1r"].ended_at is None
+
+
+def test_resume_orphan_notice_stops_every_named_shell(transcript: Path) -> None:
+    append(transcript, (FIXTURES / "orphaned.jsonl").read_text())
+    rows = {row.task_id: row for row in ClaudeSource().shell_activity(transcript)}
+    for task in ("bzzwbt02g", "brkn39jd0"):
+        assert (rows[task].outcome, rows[task].ended_at) == ("killed", at("10:02:00.300"))
+    # The internal scan marker is no task, and unnamed shells keep running.
+    assert not any(task.startswith("__orphan") for task in rows)
+    assert rows["bkmo0qz1r"].ended_at is None
 
 
 def test_trailing_partial_line_waits_until_complete(transcript: Path) -> None:
@@ -320,7 +390,14 @@ def test_stale_background_shells_are_dropped(transcript: Path, mocker: Any) -> N
 
     mocker.patch.object(claude, "datetime", Later)
     rows = ClaudeSource().shell_activity(transcript)
-    assert [row.task_id for row in rows] == ["b7fail001", "bjmjyq882", "toolu_status"]
+    # The monitor is not stale but over its timeout: it ended at its deadline.
+    assert [row.task_id for row in rows] == [
+        "bkmo0qz1r",
+        "b7fail001",
+        "bjmjyq882",
+        "toolu_status",
+    ]
+    assert rows[0].outcome == "ended"
 
 
 def test_missing_or_unreadable_transcript_has_no_shells(tmp_path: Path) -> None:
@@ -366,3 +443,4 @@ def test_tool_use_id_matches_only_a_shell_without_another_task_id(transcript: Pa
     append(transcript, json.dumps(late) + "\n" + _notice("bquick001", "toolu_quick", "10:01:03"))
     rows = {row.task_id: row for row in ClaudeSource().shell_activity(transcript)}
     assert rows["toolu_quick"].outcome == "completed"
+

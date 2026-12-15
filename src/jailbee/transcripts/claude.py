@@ -972,23 +972,60 @@ class _AgentCall:
 _ASYNC_AGENT = re.compile(
     r"^\s*Async agent launched\b[^\n]*\n\s*agentId: ([0-9A-Za-z]{1,64})(?=\s|$)"
 )
-_TASK_COMPLETION = re.compile(
-    r"\s*<task-notification>\s*<task-id>([0-9A-Za-z]{1,64})</task-id>\s*"
-    r"(?:<tool-use-id>([^<]+)</tool-use-id>\s*)?"
-    r"(?:<output-file>[^<]+</output-file>\s*)?"
-    r"<status>(completed|failed|stopped|killed)</status>"
-    r"(?:\s*<summary>([^<]*)</summary>)?"
+_TASK_ID = re.compile(r"[0-9A-Za-z]{1,64}")
+_NOTIFICATION_START = re.compile(r"\s*<task-notification>")
+_NOTIFICATION_TAG = re.compile(
+    r"\s*<(task-id|tool-use-id|output-file|status|summary|event)>([^<]*)</\1>"
 )
-"""A finished task's notification: task id, tool-use id, status and summary.
-A Monitor event carries no status, so it never matches."""
+_TASK_STATUSES = frozenset({"completed", "failed", "stopped", "killed"})
+_ORPHAN_MARKER = "__orphan_summary__:"
+"""Resume names the orphaned tasks plus an internal scan marker that is no task."""
+_MONITOR_EXPIRED = "[Monitor expired"
 
 
-def _task_completion(record: dict[str, object]) -> str | None:
-    match = _task_completion_match(record)
-    return match[1] if match else None
+@dataclass(frozen=True)
+class _TaskNotice:
+    """A `<task-notification>`: the tasks it names, its status and text.
+    A Monitor event carries no status."""
+
+    task_ids: tuple[str, ...]
+    tool_use_id: str | None
+    status: str | None
+    summary: str
+    event: str
+
+    @property
+    def monitor_expired(self) -> bool:
+        return self.status is None and self.event.startswith(_MONITOR_EXPIRED)
 
 
-def _task_completion_match(record: dict[str, object]) -> re.Match[str] | None:
+def _task_notice(text: str) -> _TaskNotice | None:
+    start = _NOTIFICATION_START.match(text)
+    if start is None:
+        return None
+    tags: dict[str, list[str]] = {}
+    position = start.end()
+    while tag := _NOTIFICATION_TAG.match(text, position):
+        tags.setdefault(tag[1], []).append(tag[2])
+        position = tag.end()
+    ids = [task for task in tags.get("task-id", ()) if not task.startswith(_ORPHAN_MARKER)]
+    statuses = tags.get("status", [])
+    if not ids or not all(_TASK_ID.fullmatch(task) for task in ids) or len(statuses) > 1:
+        return None
+    status = statuses[0] if statuses else None
+    if status is not None and status not in _TASK_STATUSES:
+        return None
+    call = tags.get("tool-use-id")
+    return _TaskNotice(
+        task_ids=tuple(ids),
+        tool_use_id=call[0].strip() if call else None,
+        status=status,
+        summary=(tags.get("summary") or [""])[0],
+        event=(tags.get("event") or [""])[0],
+    )
+
+
+def _task_notification(record: dict[str, object]) -> _TaskNotice | None:
     # The payload is also valid prompt text. A bare user record or an untyped
     # enqueue (also used for human prompts) cannot establish who produced it.
     kind = record.get("type")
@@ -1018,7 +1055,7 @@ def _task_completion_match(record: dict[str, object]) -> re.Match[str] | None:
         prompt = record.get("content")
     else:
         return None
-    return _TASK_COMPLETION.match(_result_text(prompt))
+    return _task_notice(_result_text(prompt))
 
 
 # The activity layer exposes aggregate pending counts, not agent identities, so
@@ -1047,13 +1084,15 @@ class _SubagentTurn:
                 if not counts.get("pendingBackgroundAgentCount"):
                     self.last_zero_pending = _timestamp(record) or self.last_zero_pending
         if kind in ("user", "attachment", "queue-operation") and (
-            agent_id := _task_completion(record)
+            notice := _task_notification(record)
         ):
-            if (when := _timestamp(record)) is not None:
-                resumed = self.resumptions.get(agent_id)
-                previous = self.completions.get(agent_id)
-                if previous is None or (resumed is not None and previous < resumed <= when):
-                    self.completions[agent_id] = when
+            # A status-less Monitor event never completes an agent.
+            if notice.status is not None and (when := _timestamp(record)) is not None:
+                for agent_id in notice.task_ids:
+                    resumed = self.resumptions.get(agent_id)
+                    previous = self.completions.get(agent_id)
+                    if previous is None or (resumed is not None and previous < resumed <= when):
+                        self.completions[agent_id] = when
             return
         if kind not in ("assistant", "user", "attachment"):
             return
@@ -1270,7 +1309,6 @@ def _subagent_rows(
 
 _SHELL_TOOLS = ("Bash", "Monitor")
 _STOP_TOOLS = ("TaskStop", "KillShell")  # KillShell is the legacy name
-_TASK_ID = re.compile(r"[0-9A-Za-z]{1,64}")
 _SUMMARY_EXIT = re.compile(r"\bexit code (\d{1,3})\b|\(exit (\d{1,3})\)")
 _RESULT_EXIT = re.compile(r"\A\s*Exit code (\d{1,3})\b")
 
@@ -1288,6 +1326,8 @@ class _Shell:
     ended_at: datetime | None = None
     outcome: ShellOutcome | None = None
     exit_code: int | None = None
+    deadline: datetime | None = None
+    """When a non-persistent monitor times out, should its expiry go unrecorded."""
 
     def end(self, when: datetime, outcome: ShellOutcome, exit_code: int | None = None) -> None:
         if self.ended_at is None:  # the first end wins over a repeated notification
@@ -1323,27 +1363,31 @@ class _ShellTurn:
             self.last_turn_end = when or self.last_turn_end
             return
         if kind in ("user", "attachment", "queue-operation") and (
-            match := _task_completion_match(record)
+            notice := _task_notification(record)
         ):
             if when is not None:
-                self._complete(match, when)
+                for task in notice.task_ids:
+                    self._complete(notice, task, when)
             return
         if kind == "assistant":
             self._calls(record, when)
         elif kind == "user":
             self._results(record, offset)
 
-    def _complete(self, match: re.Match[str], when: datetime) -> None:
-        task, call, status, summary = match[1], match[2], match[3], match[4] or ""
+    def _complete(self, notice: _TaskNotice, task: str, when: datetime) -> None:
         shell = self.shells.get(self.by_task.get(task, ""))
-        if shell is None and call is not None:
+        call = notice.tool_use_id
+        if shell is None and call is not None and len(notice.task_ids) == 1:
             # Only a shell call whose task id is not known otherwise; an Agent
             # call is never in `shells`.
-            candidate = self.shells.get(call.strip())
+            candidate = self.shells.get(call)
             if candidate is not None and candidate.task_id in (None, task):
                 shell = candidate
         if shell is None:
             return
+        status = notice.status
+        if status is None and not (shell.kind == "monitor" and notice.monitor_expired):
+            return  # an ordinary Monitor event, or expiry text naming no monitor
         outcome: ShellOutcome = (
             "failed"
             if status == "failed"
@@ -1353,7 +1397,7 @@ class _ShellTurn:
             if shell.kind == "monitor"
             else "completed"
         )
-        shell.end(when, outcome, _exit_code(_SUMMARY_EXIT, summary))
+        shell.end(when, outcome, _exit_code(_SUMMARY_EXIT, notice.summary))
 
     def _calls(self, record: dict[str, object], when: datetime | None) -> None:
         message = record.get("message")
@@ -1418,6 +1462,15 @@ class _ShellTurn:
             self.by_task[task] = shell.tool_use_id
             if shell.kind == "foreground":
                 shell.kind = "background"  # moved to the background on its timeout
+            timeout = details.get("timeoutMs")
+            if (
+                shell.kind == "monitor"
+                and details.get("persistent") is False
+                and isinstance(timeout, int)
+                and not isinstance(timeout, bool)
+                and timeout > 0
+            ):
+                shell.deadline = shell.started_at + timedelta(milliseconds=timeout)
             return
         shell.end(when, "killed" if details.get("interrupted") is True else "completed")
 
@@ -1427,7 +1480,10 @@ def _shell_rows(turn: _ShellTurn) -> tuple[ShellActivity, ...]:
     stale = turn.last_activity is not None and now - turn.last_activity > BACKGROUND_STALE_AFTER
     rows = []
     for shell in turn.shells.values():
-        if shell.ended_at is None:
+        ended_at, outcome = shell.ended_at, shell.outcome
+        if ended_at is None and shell.deadline is not None and now >= shell.deadline:
+            ended_at, outcome = shell.deadline, "ended"
+        if ended_at is None:
             if stale:
                 continue
             if not shell.answered and any(
@@ -1435,7 +1491,7 @@ def _shell_rows(turn: _ShellTurn) -> tuple[ShellActivity, ...]:
                 for boundary in (turn.latest_user, turn.last_turn_end)
             ):
                 continue  # interrupted before its result: nothing runs any more
-        elif turn.latest_user is not None and shell.ended_at <= turn.latest_user:
+        elif turn.latest_user is not None and ended_at <= turn.latest_user:
             continue
         rows.append(
             ShellActivity(
@@ -1445,8 +1501,8 @@ def _shell_rows(turn: _ShellTurn) -> tuple[ShellActivity, ...]:
                 description=shell.description,
                 command=shell.command,
                 started_at=shell.started_at,
-                ended_at=shell.ended_at,
-                outcome=shell.outcome,
+                ended_at=ended_at,
+                outcome=outcome,
                 exit_code=shell.exit_code,
             )
         )
