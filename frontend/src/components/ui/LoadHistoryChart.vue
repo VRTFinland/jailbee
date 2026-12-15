@@ -20,17 +20,21 @@ const cpuPoints = computed(() => parse(props.cpus))
 const ceiling = computed(() => Math.max(1, ...cpuPoints.value.map(p => p.value), ...points.value.map(p => p.value)))
 const x = (time: number) => 100 - (end.value - time) / WINDOW_MS * 100
 const y = (value: number) => 38 - value / ceiling.value * 36
+// One path per run of samples between gaps. A lone sample (the first after
+// install or after a gap) is a zero-length segment with round caps: a dot,
+// since a bare moveto draws nothing. The cap is an attribute, so it holds in
+// every theme and in forced colours.
 const lines = computed(() => {
-    const paths: string[] = []
-    let d = ''
+    const runs: {x: number; y: number}[][] = []
     let previous: number | null = null
     for (const p of points.value) {
-        if (previous !== null && p.time - previous > GAP_MS) { paths.push(d); d = '' }
-        d += `${d ? ' L' : 'M'}${x(p.time)},${y(p.value)}`
+        if (previous === null || p.time - previous > GAP_MS) runs.push([])
+        runs.at(-1)!.push({x: x(p.time), y: y(p.value)})
         previous = p.time
     }
-    if (d) paths.push(d)
-    return paths
+    return runs.map(run => run.length === 1
+        ? {d: `M${run[0]!.x},${run[0]!.y} L${run[0]!.x},${run[0]!.y}`, lone: true}
+        : {d: run.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' '), lone: false})
 })
 // The CPU count as a step line across the window, so a changed count stays correct.
 const reference = computed(() => {
@@ -90,7 +94,7 @@ function step(event: KeyboardEvent) {
             <div class="load-history-plot">
                 <svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" tabindex="0" :aria-label="label"
                     @pointermove="inspect" @pointerleave="active = null" @focus="active = points.length - 1" @blur="active = null" @keydown="step">
-                    <path v-for="(d, i) in lines" :key="i" class="load-history-line" :d="d" />
+                    <path v-for="(line, i) in lines" :key="i" class="load-history-line" :d="line.d" :stroke-linecap="line.lone ? 'round' : undefined" />
                     <path v-if="reference" class="load-history-cpus" :d="reference" />
                     <line v-if="inspected" class="load-history-cursor" :x1="x(inspected.time)" :x2="x(inspected.time)" y1="0" y2="40" />
                 </svg>

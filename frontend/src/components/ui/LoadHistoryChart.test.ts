@@ -49,6 +49,18 @@ describe('LoadHistoryChart', () => {
         const lines = chart.findAll('.load-history-line').map(p => p.attributes('d')!.match(/[ML]/g)!.join(''))
         expect(lines).toEqual(['MLLL', 'ML'])
     })
+    it('draws a lone sample as a round dot, alone or between two gaps', () => {
+        // A zero-length segment with round caps renders as a dot; a bare moveto renders nothing.
+        const dot = (d: string) => /^M(-?[\d.]+),(-?[\d.]+) L\1,\2$/.test(d)
+        const single = chartOf(series([2])).get('.load-history-line')
+        expect(dot(single.attributes('d')!)).toBe(true)
+        expect(single.attributes('stroke-linecap')).toBe('round')
+        // 0 and 30 s joined; 400 s alone between two gaps; 800 and 830 s joined.
+        const samples = [...series([1, 2]), {at: at(400), value: 3}, ...series([1, 2], 800)]
+        const lines = chartOf(samples).findAll('.load-history-line')
+        expect(lines.map(p => dot(p.attributes('d')!))).toEqual([false, true, false])
+        expect(lines.map(p => p.attributes('stroke-linecap'))).toEqual([undefined, 'round', undefined])
+    })
     it('labels the 12-hour axis with local hours', () => {
         // The last sample is at 11:30 UTC, 13:30 in Helsinki: the window runs 01:30 to 13:30.
         const chart = chartOf(series([1, 2], 1.5 * 3600 - 30))
