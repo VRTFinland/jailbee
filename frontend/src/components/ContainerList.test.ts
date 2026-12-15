@@ -159,3 +159,28 @@ it.each(['Mounts', 'Network'])('preserves modifier selection on the %s cell', as
     expect(queryByRole(document.body, 'dialog')).toBeNull()
     expect(queryByRole(document.body, 'menu')).toBeNull()
 })
+
+const prRow: ContainerRow = {...row, cells: ['one', ''], card: {...(row.card ?? {}), pr: {number: 42, state: 'open', slug: 'acme/widgets'}} as ContainerRow['card']}
+const modifiers = [{ctrlKey: true}, {metaKey: true}, {shiftKey: true}, {ctrlKey: true, altKey: true}]
+
+it.each(modifiers)('leaves a %o click on a table PR or name link to the browser', async modifier => {
+    const {wrapper} = table(true, [{prefix: 'work', containers: [prRow]}])
+    await wrapper.setProps({selectionEnabled: true, columns: [{name: 'name', header: 'NAME'}, {name: 'pr', header: 'PR'}]})
+    for (const selector of ['a.pr', 'a[data-row-link]']) {
+        const link = wrapper.get(`tr[data-container="work-one"] ${selector}`).element
+        const event = new MouseEvent('click', {bubbles: true, cancelable: true, ...modifier})
+        link.dispatchEvent(event)
+        expect(event.defaultPrevented, selector).toBe(false)
+    }
+    expect(wrapper.emitted('select')).toBeUndefined()
+})
+
+it.each([{ctrlKey: true}, {metaKey: true}, {shiftKey: true}])('still selects on a %o click outside links in a table row', async modifier => {
+    const {wrapper} = table(true, [{prefix: 'work', containers: [prRow]}])
+    await wrapper.setProps({selectionEnabled: true, columns: [{name: 'name', header: 'NAME'}, {name: 'pr', header: 'PR'}]})
+    const cell = wrapper.get('tr[data-container="work-one"] td:nth-child(2)').element
+    const event = new MouseEvent('click', {bubbles: true, cancelable: true, ...modifier})
+    cell.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    expect(wrapper.emitted('select')).toHaveLength(1)
+})
