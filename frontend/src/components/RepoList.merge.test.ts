@@ -37,7 +37,8 @@ async function setup(layout: "list" | "cards" = "list", targets = ["alpha-3", "a
     const wrapper = mount(RepoList, {attachTo: document.body, props: {view, layout, cursor: null},
         global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
     const rowOf = (name: string) => wrapper.get(`[data-container="${name}"]`)
-    await (layout === "list" ? rowOf("alpha-1").get("[data-row-link]") : rowOf("alpha-1")).trigger("click", {ctrlKey: true})
+    // Ctrl on a non-link area selects (a modifier click on a link stays native).
+    await rowOf("alpha-1").trigger("click", {ctrlKey: true})
     const request = send.mock.calls.map(call => call[0]).filter(m => m.type === "get_bulk_actions").at(-1)!
     handlers.onMessage({type: "bulk_actions", v: PROTOCOL_VERSION, request_id: (request as {request_id: string}).request_id,
         actions: [{verb: "stop", label: "Stop", hotkey: "H"}, {verb: "merge", label: "Merge into…", hotkey: "m", targets}]})
