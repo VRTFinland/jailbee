@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from 'vue'
 import {useDashboard} from '../dashboard'
+import {useMediaQuery} from '../composables/usePhoneWidth'
 import type {OutboxKey, OutboxView} from '../protocol'
 import Dialog from './ui/Dialog.vue'
 import Button from './ui/Button.vue'
@@ -68,7 +69,22 @@ const previewTime = computed(() => {
     return row.created_at ?? view.value?.rows.find(candidate => candidate.role === 'proposal' && candidate.key?.[0] === key?.[0] && candidate.key?.[1] === key?.[1])?.created_at
 })
 const canPublishPreview = computed(() => !!view.value?.cursor && ['proposal', 'action', 'comment'].includes(current.value?.role ?? '') && !!(view.value.abilities.publish || view.value.abilities.create_pr))
-const previewPublishLabel = computed(() => current.value?.role === 'proposal' ? 'Publish this' : 'Publish proposal…')
+const publishLabel = computed(() => {
+    const count = view.value?.publish_count ?? 0
+    return count ? `Publish ${count} ${count === 1 ? 'proposal' : 'proposals'}` : 'Publish proposal'
+})
+// The phone list view (the rule below hides one pane) must not publish a row the user never opened.
+// Must match the `@media (max-width: 699px)` rule in this file's style block.
+const OUTBOX_PHONE_QUERY = '(max-width: 699px)'
+const phoneLayout = useMediaQuery(OUTBOX_PHONE_QUERY)
+const publishDisabled = computed(() => {
+    const v = view.value
+    if (!v || v.busy) return true
+    if (v.publish_count) return false
+    if (v.marked_count) return true  // marks, but none of them a publishable proposal
+    return !canPublishPreview.value || (phoneLayout.value && !preview.value)
+})
+const showPublishHint = computed(() => publishDisabled.value && !view.value?.busy)
 const orderedQuestionChoices = computed(() => {
     const choices = view.value?.question?.choices ?? []
     const cancel = choices.filter(([, value]) => value === 'cancel' || value === 'no')
@@ -233,7 +249,6 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                     </ul>
                 </section>
                 <section class="outbox-preview" aria-label="Outbox preview">
-                    <Button v-if="canPublishPreview && !confirmation" class="outbox-desktop-publish" variant="tonal" :disabled="!!view.busy" @click="intent('publish-this', view.cursor)">{{ previewPublishLabel }}</Button>
                     <NotificationTime :at="previewTime" :now="now" relative-days />
                     <template v-if="view.structured_preview && !view.raw">
                         <h3>{{ view.structured_preview.title }}</h3>
@@ -241,11 +256,16 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                         <p class="outbox-meta">{{ view.structured_preview.proposal_id }} · from {{ view.structured_preview.source }} · {{ view.structured_preview.action_count }} actions · {{ view.structured_preview.comment_count }} comments</p>
                         <section v-for="(block, index) in view.structured_preview.blocks" :key="index" class="outbox-block">
                             <strong>{{ block.label }}</strong>
+                            <p class="outbox-meta">{{ block.state }}<template v-if="block.receipt"> · {{ block.receipt }}</template></p>
                             <p v-if="block.title && block.title !== view.structured_preview.title">{{ block.title }}</p>
                             <div v-if="block.html" class="outbox-markdown" v-html="block.html"></div>
                             <article v-for="(comment, commentIndex) in block.comments" :key="commentIndex" class="outbox-comment"><header class="outbox-target">{{ comment.label }}</header><div class="outbox-markdown" v-html="comment.body"></div></article>
                         </section>
-                        <details><summary>Full details and attachment safety information</summary><pre>{{ view.preview.join('\n') }}</pre></details>
+                        <section v-if="view.structured_preview.attachments?.length || view.structured_preview.uploads?.length" class="outbox-block outbox-attachments">
+                            <strong>Attachments</strong>
+                            <p v-for="attachment in view.structured_preview.attachments" :key="attachment.id" class="outbox-meta">{{ attachment.id }} · {{ attachment.name }} · {{ attachment.content_type }} · {{ attachment.size }} bytes · SHA256 {{ attachment.sha256 }} · used by {{ attachment.uses.join(', ') }}</p>
+                            <p v-for="upload in view.structured_preview.uploads" :key="upload.blob" class="outbox-meta">Upload {{ upload.blob }} to {{ upload.host }}/{{ upload.repository_id }} · {{ upload.state }} · {{ upload.url ?? '-' }}</p>
+                        </section>
                     </template>
                     <pre v-else>{{ view.preview.join('\n') }}</pre>
                 </section>
@@ -275,14 +295,13 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                 <Button v-if="view.abilities.delete && preview" class="outbox-phone-delete" variant="danger" :disabled="!!view.busy || !view.cursor" @click="intent('delete-this', view.cursor)">Delete</Button>
                 <Button class="outbox-manifest" variant="text" @click="intent('raw')">{{ view.raw ? 'Preview' : 'Manifest' }}</Button>
                 <span v-if="view.publish_count || !view.abilities.publish && !view.abilities.create_pr" class="outbox-marked">{{ view.marked_count }} marked</span>
-                <span v-if="(view.abilities.publish || view.abilities.create_pr) && !view.publish_count" class="outbox-publish-hint">Mark proposals to publish</span>
                 <div v-if="view.abilities.publish || view.abilities.create_pr" class="outbox-list-publish">
-                    <Button variant="primary" :split="draftableSelection ? 'start' : undefined" :disabled="!!view.busy || !view.publish_count" @click="intent('publish')">{{ view.publish_count ? `Publish ${view.publish_count}` : 'Publish' }}</Button>
+                    <span v-if="showPublishHint" class="outbox-publish-hint">Mark proposals to publish</span>
+                    <Button variant="primary" :split="draftableSelection ? 'start' : undefined" :disabled="publishDisabled" @click="intent('publish', view.publish_count ? null : view.cursor)">{{ publishLabel }}</Button>
                     <Menu v-if="draftableSelection" label="Publish options" :items="publishModes" @select="mode => intent('publish', null, mode)">
                         <template #trigger><Button variant="primary" split="end" narrow :disabled="!!view.busy" aria-label="More publish options" icon="expand" /></template>
                     </Menu>
                 </div>
-                <Button v-if="preview && canPublishPreview" class="outbox-phone-publish" variant="primary" :disabled="!!view.busy || !view.cursor" @click="intent('publish-this', view.cursor)">{{ previewPublishLabel }}</Button>
                 </template>
             </div>
         </template>
@@ -331,10 +350,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
 .outbox-plan { flex-basis: 100%; }
 .outbox-plan .outbox-question { max-height: min(var(--md-layout-answer-max), 20dvh); }
 .outbox-list-publish { display: inline-flex; margin-left: auto; }
-.outbox-desktop-publish { float: inline-end; margin-inline-start: var(--md-space-8); }
-.outbox-publish-hint { color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
+.outbox-publish-hint { align-self: center; margin-right: var(--md-space-8); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
 .outbox-marked { color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
-.outbox-back, .outbox-phone-delete, .outbox-phone-publish, .outbox-phone-title, .outbox-phone-preview-label, .outbox-phone-chevron, .outbox-phone-state { display: none; }
+.outbox-back, .outbox-phone-delete, .outbox-phone-title, .outbox-phone-preview-label, .outbox-phone-chevron, .outbox-phone-state { display: none; }
 .outbox-question { max-height: var(--md-layout-answer-max); overflow: auto; }
 .outbox-empty { padding: var(--md-space-16); color: var(--md-on-surface-variant); }
 [data-theme="eink"] .outbox-row[data-current="true"], [data-profile="eink"] .outbox-row[data-current="true"] { background: var(--md-surface); outline: 2px solid var(--md-on-surface); outline-offset: -2px; }
@@ -347,16 +365,15 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--md-font
     .outbox-back, .outbox-phone-title, .outbox-phone-preview-label { display: block; }
     .outbox-phone-title { font-size: var(--md-type-title-small-size); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .outbox-phone-state { display: inline; }
-    .outbox-marked, .outbox-manifest, .outbox-desktop-publish { display: none; }
+    .outbox-marked, .outbox-manifest { display: none; }
     .outbox-list-publish { margin-left: auto; }
     .outbox-back { display: inline-flex; }
     .outbox-phone-chevron { display: block; grid-column: 4; grid-row: 1; }
     .outbox-state { display: none; }
     .outbox-footer[data-preview="true"] .outbox-phone-delete { display: inline-flex; }
     .outbox-footer[data-preview="true"] .outbox-list-delete { display: none; }
-    .outbox-footer[data-preview="true"] .outbox-phone-publish { display: inline-flex; margin-left: auto; }
     .outbox-footer[data-preview="true"] .outbox-manifest { display: inline-flex; }
-    .outbox-footer[data-preview="true"] .outbox-list-publish, .outbox-footer[data-preview="true"] .outbox-marked, .outbox-footer[data-preview="true"] .outbox-publish-hint { display: none; }
+    .outbox-footer[data-preview="true"] .outbox-marked { display: none; }
     .outbox-preview-tabs, .outbox-title:has(+ .outbox-phone-title) { display: none; }
     .outbox-content:not([data-preview="true"]) .outbox-preview, .outbox-content[data-preview="true"] .outbox-tree { display: none; }
 }

@@ -106,10 +106,10 @@ def test_outbox_publish_confirms_in_footer_and_renders_sent(
         expect(choice).to_be_focused()
         page.keyboard.press("Enter")
     elif mode == "marked":
-        dialog.get_by_role("button", name="Publish 1", exact=True).click()
+        dialog.get_by_role("button", name="Publish 1 proposal", exact=True).click()
     else:
-        expect(dialog.get_by_role("button", name="Publish", exact=True)).to_be_disabled()
-        dialog.get_by_label("Outbox preview").get_by_role("button", name="Publish this").click()
+        expect(dialog.get_by_label("Outbox preview").get_by_role("button")).to_have_count(0)
+        dialog.get_by_role("button", name="Publish proposal", exact=True).click()
     expect(dialog.get_by_text("Checking with GitHub…")).to_be_visible()
     expect(dialog.get_by_role("button", name="Publish", exact=True)).to_be_disabled()
     assert not source.runs

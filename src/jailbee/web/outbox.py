@@ -231,8 +231,32 @@ def _structured_preview(state: dob.OutboxState, key: dob.RowKey | None) -> dict[
                 "title": safe_text(action.title or ""),
                 "html": body,
                 "comments": comments,
+                "state": safe_text(action.state),
+                "receipt": safe_text(action.receipt) if action.receipt else None,
             }
         )
+    shown_attachments, shown_uploads = dob.preview_attachments(proposal, key[2])
+    attachments = [
+        {
+            "id": safe_text(a.id),
+            "name": safe_text(a.name),
+            "content_type": safe_text(a.content_type),
+            "size": a.size,
+            "sha256": safe_text(a.sha256),
+            "uses": dob.attachment_uses(a),
+        }
+        for a in shown_attachments
+    ]
+    uploads = [
+        {
+            "blob": safe_text(u.blob),
+            "host": safe_text(u.host),
+            "repository_id": u.repository_id,
+            "state": safe_text(u.state),
+            "url": safe_text(u.url) if u.url else None,
+        }
+        for u in shown_uploads
+    ]
     return {
         "title": safe_text((first.title if first else None) or dob.proposal_summary(proposal)),
         "kind": safe_text(proposal.kind),
@@ -249,6 +273,8 @@ def _structured_preview(state: dob.OutboxState, key: dob.RowKey | None) -> dict[
         "comment_count": sum(len(action.comments) for action in proposal.actions),
         "state": safe_text(proposal.state),
         "blocks": blocks,
+        "attachments": attachments,
+        "uploads": uploads,
     }
 
 
@@ -326,8 +352,6 @@ def _locked_view(
             if not controller.state.busy and controller.state.question is None:
                 controller.load()
         elif message.intent != "state":
-            if message.intent == "publish" and not controller.state.marks:
-                raise ValueError("Mark proposals to publish")
             if message.intent not in {
                 "expand",
                 "collapse",
@@ -336,7 +360,6 @@ def _locked_view(
                 "delete",
                 "delete-this",
                 "publish",
-                "publish-this",
                 "preview",
                 "raw",
                 "answer",
@@ -344,7 +367,7 @@ def _locked_view(
                 "tab",
             }:
                 raise ValueError("Unknown Outbox intent")
-            if message.intent in ("publish-this", "delete-this") and message.key is None:
+            if message.intent == "delete-this" and message.key is None:
                 raise ValueError("An Outbox row is required")
             allowed = {row.key for row in dob.visible_rows(controller.state, 2000)}
             if message.key is not None and message.key not in allowed:

@@ -816,10 +816,13 @@ expansion. The tree exposes its cursor, selection and expansion to assistive
 technology. Marks on actions or comments alone cannot be published; a status
 line explains that a whole proposal must be marked instead.
 On a phone the preview replaces the list with a Back bar that preserves the
-cursor. **Publish this** publishes the whole previewed proposal, ignoring other
-marks. In an action or comment preview it reads **Publish proposal…** because
-publication still includes the whole proposal, while **Delete** removes only
-the previewed row and its dependent scope. **Manifest** remains available in
+cursor. The footer keeps its single Publish button in the preview: **Publish
+proposal** (nothing marked) publishes the whole proposal under the cursor, also
+when an action or comment is previewed, and **Publish N proposals** publishes
+the marked ones. With marks that hold no whole proposal, on a row that cannot
+be published, or in the phone list outside the preview with nothing marked,
+Publish is disabled and the footer reads *Mark proposals to publish*.
+**Delete** removes only the previewed row and its dependent scope. **Manifest** remains available in
 the phone preview; **Preview** returns to the rendered text.
 Inspect the manifest, or switch to Sent for publication times, publishers,
 published text and HTTPS links; † identifies a destroyed or recreated container
@@ -854,7 +857,11 @@ command identities remain unchanged. Toast updates use a polite live region.
 Notification details in the sheet and quick menu are clamped to two lines; their
 tooltips retain the full text. A question opens immediately over its
 originating surface while that surface remains on top, but waits in the queue
-after navigation elsewhere. Publish confirmations include the publication
+after navigation elsewhere. That holds for an action this tab started or one of
+whose questions it answered; **Later** or **Continue in background** on one of
+its questions sends the next ones to the queue until one is answered here.
+Input in between does not hold it back; for its first
+half second it ignores key presses, so typing meant for the page cannot answer it. Publish confirmations include the publication
 plan. Action logs can be maximized; that preference is remembered per browser.
 
 The e-ink display profile keeps the queue still: new output raises a notice

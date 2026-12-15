@@ -1040,7 +1040,7 @@ describe("App", () => {
         await flushPromises()
         expect(wrapper.find('[role="dialog"][data-command-surface]').exists()).toBe(false)
         expect(socket.sent.some(m => m.type === 'answer_question')).toBe(false)
-        expect(socket.sent.at(-1)).toMatchObject({type: 'question_attention', interacted: true})
+        expect(socket.sent.at(-1)).toMatchObject({type: 'question_attention', overlay: 'none'})
         // Replayed metadata never reopens a backgrounded action.
         push({type: 'action_state', v: 16, entries: dashboard.state.actionEntries})
         await flushPromises()

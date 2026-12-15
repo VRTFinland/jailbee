@@ -171,8 +171,10 @@ before editing `## Unreleased`.
   repository Outbox dialogs with structured Markdown previews, review-comment
   cards, kind chips, state columns, checkbox marking and keyboard tree navigation.
   Counted tabs, monochrome selection and a phone preview with Manifest keep
-  review usable across devices. Mark whole proposals for revision-pinned
-  publication, or publish one from its preview. The footer checks with GitHub
+  review usable across devices. The preview shows each action's state and
+  receipt and an Attachments block when a proposal has attachments. Mark whole
+  proposals for revision-pinned publication, or publish the previewed one with
+  the footer's single Publish button when nothing is marked. The footer checks with GitHub
   without opening a job, shows the plan in place, and publishes only on the
   second click. Eligible selections can publish as draft reviews. The Publish
   button stays on the right, and rows and previews show relative staging or
@@ -186,8 +188,12 @@ before editing `## Unreleased`.
   keep their header, answer controls and actions visible while output and detail
   scroll separately, including on small terminals
   ([#231](https://github.com/VRTFinland/jailbee/issues/231)). In the terminal
-  dashboard, a running action shows in the queue and status line, and its question
-  opens when it arrives. Cancelling a command question records a neutral
+  dashboard, a running action shows in the queue and status line. In both
+  dashboards a question of an action started there, or one of whose questions was
+  answered there, opens when it arrives, even after key presses or clicks, until
+  **Later** puts the action aside; for its first half second it ignores key
+  presses, so a keystroke meant for the table cannot answer it
+  ([#270](https://github.com/VRTFinland/jailbee/issues/270)). Cancelling a command question records a neutral
   cancelled result. The web server acknowledges each action request as soon as
   it reads it, and action menus are built once off the socket's receive loop
   for every tab and pushed only when they change, so starting, dismissing and

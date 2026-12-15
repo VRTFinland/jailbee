@@ -37,7 +37,8 @@ def test_background_question_waits_in_queue_until_selected(mocker, tmp_path, ans
     async def scenario():
         async with app.run_test() as pilot:
             app.session.run_dashboard_command("alpha-a", "container", ["start", "alpha-a"])
-            await pilot.press("down")
+            await pilot.press("enter")  # a menu is open: the question waits in the queue
+            assert app.session.overlay is not None
             release.set()
             async with asyncio.timeout(5):
                 while not asked.is_set() or not any(
@@ -46,6 +47,8 @@ def test_background_question_waits_in_queue_until_selected(mocker, tmp_path, ans
                     await pilot.pause(0.01)
             await pilot.pause()
             assert len(app.screen_stack) == 1
+            await pilot.press("escape")
+            assert app.session.overlay is None
             entry = next(iter(app.session.queue))
             assert entry.pending_question.question == "Branch name?"
             assert app.session.view().queue.pending == 1
@@ -99,12 +102,15 @@ def test_two_pending_questions_are_answered_independently(mocker, tmp_path, firs
         async with app.run_test() as pilot:
             for verb in ["start", "stop"]:
                 app.session.run_dashboard_command("alpha-a", "container", [verb, "alpha-a"])
-            await pilot.press("down")
+            await pilot.press("enter")  # a menu is open: the questions wait in the queue
+            assert app.session.overlay is not None
             release.set()
             async with asyncio.timeout(5):
                 while sum(e.pending_question is not None for e in app.session.queue) != 2:
                     await pilot.pause(0.01)
             assert len(app.screen_stack) == 1
+            await pilot.press("escape")
+            assert app.session.overlay is None
             for row, verb, value in [
                 (first, ["stop", "start"][first], "one"),
                 (1 - first, ["start", "stop"][first], "two"),

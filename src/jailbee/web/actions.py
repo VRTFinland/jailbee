@@ -1318,8 +1318,6 @@ class BrowserActions:
 
     def set_attention(self, message: QuestionAttention) -> None:
         self.attention = message
-        if message.interacted:
-            self.router.interacted()
 
     def answer(self, message: AnswerQuestion) -> QuestionRefused | None:
         source_id = self.source_id(message.entry_id)
@@ -1356,7 +1354,7 @@ class BrowserActions:
         key = (message.entry_id, message.question_id)
         if message.disposition == "later":
             self.deferred.add(key)
-            self.router.interacted()
+            self.router.deferred(message.entry_id)
             event = "question_later"
         else:
             self.answering[message.entry_id] = message.question_id

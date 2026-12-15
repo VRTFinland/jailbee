@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 75
+export const PROTOCOL_VERSION = 76
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -131,11 +131,11 @@ export interface CommandPrompt {id: number; kind: 'confirm' | 'choose_one' | 'ch
 export interface PendingCommandQuestion {entry_id: number; question_id: number; prompt: CommandPrompt; can_answer: boolean; reason: string | null; show_now: boolean}
 export interface ActionQuestions {type: 'action_questions'; v: number; questions: PendingCommandQuestion[]}
 export interface AnswerQuestion {type: 'answer_question'; v: number; entry_id: number; question_id: number; disposition: 'answer' | 'cancel' | 'later'; value?: boolean | string | string[] | null}
-export interface QuestionAttention {type: 'question_attention'; v: number; interacted: boolean; suspended: boolean; on_top: boolean; overlay: 'none' | 'queue' | 'other'; top_surface?: string}
+export interface QuestionAttention {type: 'question_attention'; v: number; suspended: boolean; on_top: boolean; overlay: 'none' | 'queue' | 'other'; top_surface?: string}
 export interface QuestionResolved {type: 'question_resolved'; v: number; entry_id: number; question_id: number; answered_by: string | null}
 export interface QuestionRefused {type: 'question_refused'; v: number; entry_id: number; question_id: number; reason: string}
 export type OutboxKey = [string, string, number | null, number | null]
-export interface OutboxPreview {title: string; kind: string; target: string; proposal_id: string; source: string; action_count: number; comment_count: number; state: string; blocks: {kind: string; label: string; title: string; html: string; comments: {label: string; body: string}[]}[]}
+export interface OutboxPreview {title: string; kind: string; target: string; proposal_id: string; source: string; action_count: number; comment_count: number; state: string; blocks: {kind: string; label: string; title: string; html: string; comments: {label: string; body: string}[]; state: string; receipt: string | null}[]; attachments: {id: string; name: string; content_type: string; size: number; sha256: string; uses: string[]}[]; uploads: {blob: string; host: string; repository_id: number; state: string; url: string | null}[]}
 export interface OutboxPublishConfirmation {phase: 'planning' | 'confirm'; count: number; breakdown: [string, number][]; lines: string[]; draft?: boolean; draft_fallback?: boolean; answer?: string; held_back?: number}
 export interface OutboxView {publish_confirmation?: OutboxPublishConfirmation | null; structured_preview: OutboxPreview | null; title: string; repo: string; container_count: number; pending_count: number; sent_count: number; published_keys?: OutboxKey[]; marked_count: number; publish_count: number; rows: {key: OutboxKey | null; text: string; role: string; kind: string; title: string; target: string; state: string; state_label?: string; draftable?: boolean; created_at?: string | null; action_count?: number; comment_count?: number; has_children: boolean; depth: number; marked: boolean; markable: boolean; expanded: boolean; url?: string; link_label?: string; sent?: {timestamp: string; publisher: string; kind: string; target: string; summary: string; withdrawn: string | null; uncertain: boolean}}[]; cursor: OutboxKey | null; preview: string[]; raw: boolean; tab: string; busy: string | null; status: string[]; abilities: {delete: boolean; publish: boolean; create_pr: boolean}; question: {title: string; lines: string[]; choices: [string, string][]; default: string} | null}
 export interface GetActionView {type: 'get_action_view'; v: number; request_id: string; view: 'accounts' | 'egress' | 'orchestration' | 'outbox' | 'mounts' | 'quota'; name?: string; dialog_id?: string; intent?: string; key?: OutboxKey | null; value?: string}

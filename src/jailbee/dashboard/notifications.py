@@ -41,30 +41,39 @@ def new_entry_id() -> int:
     return secrets.randbelow(ENTRY_ID_LIMIT - 1) + 1
 
 
+# How long an automatically opened question modal ignores key presses (#270).
+# A question now opens the moment it arrives, so a keystroke meant for the
+# table could otherwise answer it; mouse and touch need aim and are not guarded,
+# nor is a modal the user opened from the queue. The web dashboard mirrors this
+# value as ``QUESTION_KEY_GUARD_MS`` in ``frontend/src/dashboard.ts``.
+QUESTION_KEY_GUARD_SECONDS = 0.5
+
+
 def should_show_question(
     *,
+    attending: bool,
     on_top: bool,
     overlay: Literal["none", "queue", "other"],
-    dispatch_interaction: int | None,
-    answer_interaction: int | None,
-    interaction: int,
     suspended: bool,
     origin_surface: str | None = None,
     top_surface: str | None = None,
 ) -> bool:
     """Whether a question may open now, without changing its queue or UI state.
 
-    ``on_top`` reports whether this action's question surface is unobstructed
-    (the dashboard).
-    Dispatch and the last answer keep attention only until the next input.
+    ``attending`` says this dashboard started the action or answered one of
+    its questions here, and has not since put one aside (Later/Background);
+    otherwise the question only waits in the queue. ``on_top`` reports whether
+    this action's question surface is unobstructed (the dashboard). The queue
+    overlay obstructs nothing; any other overlay does, except that an action
+    started from an outbox asks over that same outbox (``origin_surface``).
+    Input since dispatch does not defer a question: the modal's key guard
+    (:data:`QUESTION_KEY_GUARD_SECONDS`) keeps a stray keystroke from answering it.
     """
-    if suspended or not on_top:
+    if not attending or suspended or not on_top:
         return False
     if origin_surface is not None:
-        return dispatch_interaction is not None and origin_surface == top_surface
-    if overlay == "other":
-        return False
-    return dispatch_interaction == interaction or answer_interaction == interaction
+        return origin_surface == top_surface
+    return overlay != "other"
 
 
 @dataclass(frozen=True)

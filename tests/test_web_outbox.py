@@ -267,10 +267,6 @@ def test_outbox_preview_mark_publish_revision_and_delete_scope():
         question = question_reply["editor"]["question"]
         assert "pr/a.json (whole)" in question["lines"]
         intent("cancel")
-        # The web publish intent without marks refuses before starting a plan.
-        rejected = intent("publish", key)
-        assert "Mark proposals to publish" in rejected["error"]
-        assert not factory.only.runs
         marked = intent("mark", key)["editor"]
         assert marked["rows"][0]["marked"] is True
         assert (marked["marked_count"], marked["publish_count"]) == (1, 1)
@@ -828,7 +824,27 @@ def test_child_only_marks_explain_why_bulk_publish_is_unavailable():
         assert "publishing works on whole proposals: mark the proposal row" not in editor["status"]
 
 
-def test_publish_this_ignores_other_marks():
+def test_publish_this_is_not_a_web_intent():
+    """The browser's one Publish button sends `publish`; `publish-this` is refused."""
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        factory.only.view_rows["outbox"] = [
+            {"listing": json.loads(_listing(_proposal("pr/a.json"), name="alpha-one")), "sent": []}
+        ]
+        a = _intent(ws)["editor"]["rows"][0]["key"]
+        assert "Unknown Outbox intent" in (_intent(ws, "publish-this", a)["error"] or "")
+        assert not any(q[3] and "--dry-run" in q[3] for q in factory.only.view_queries)
+        assert not factory.only.runs
+
+
+def test_publish_without_marks_publishes_the_cursor_proposal():
+    from tests.web_fakes import wait_until
+
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     with (
         TestClient(create_app(_deps(factory))) as client,
@@ -849,27 +865,97 @@ def test_publish_this_ignores_other_marks():
             }
         ]
         rows = _intent(ws)["editor"]["rows"]
-        a, b = rows[0]["key"], rows[1]["key"]
-        assert _intent(ws, "mark", a)["editor"]["rows"][0]["marked"]
-        assert _intent(ws, "publish-this", b)["error"] is None
-        from tests.web_fakes import wait_until
-
+        b = rows[1]["key"]
+        _intent(ws, "toggle", b)
+        action_key = [b[0], b[1], 1, None]
+        # No marks: the footer's single button publishes the proposal under the cursor,
+        # also when the cursor is on one of its actions.
+        reply = _intent(ws, "publish", action_key)
+        assert reply["error"] is None
         wait_until(lambda: any(q[3] and "--dry-run" in q[3] for q in factory.only.view_queries))
         assert not factory.only.runs
-        assert [q[3] for q in factory.only.view_queries if q[3] and "--dry-run" in q[3]] == [
-            [
-                "outbox",
-                "apply",
-                "alpha-one",
-                "pr/b.json",
-                "--dry-run",
-                "--foreign",
-                "--revision",
-                "r2",
-                "-o",
-                "json",
-            ]
+        plans = [q[3] for q in factory.only.view_queries if q[3] and "--dry-run" in q[3]]
+        assert [argv[3] for argv in plans] == ["pr/b.json"]
+
+
+def test_structured_preview_carries_action_state_receipt_and_attachments():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    with (
+        TestClient(create_app(_deps(factory))) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        attachment = {
+            "id": "img",
+            "name": "chart.png",
+            "content_type": "image/png",
+            "size": 123,
+            "sha256": "abc123",
+            "uses": [{"action_index": 1, "line": 3, "comment_index": 0}],
+        }
+        upload = {
+            "digest": "d",
+            "blob": "b1",
+            "host": "github.com",
+            "repository_id": 7,
+            "name": "chart.png",
+            "content_type": "image/png",
+            "size": 123,
+            "sha256": "abc123",
+            "state": "uploaded",
+            "url": "https://example.test/chart.png",
+        }
+        proposal = _proposal(
+            actions=[
+                _action(0, state="sent", receipt="comment 99"),
+                _action(1, state="pending"),
+            ],
+            attachments=[attachment],
+            uploads=[upload],
+        )
+        factory.only.view_rows["outbox"] = [
+            {"listing": json.loads(_listing(proposal, name="alpha-one")), "sent": []}
         ]
+        preview = _intent(ws)["editor"]["structured_preview"]
+        assert [(b["state"], b["receipt"]) for b in preview["blocks"]] == [
+            ("sent", "comment 99"),
+            ("pending", None),
+        ]
+        assert preview["attachments"] == [
+            {
+                "id": "img",
+                "name": "chart.png",
+                "content_type": "image/png",
+                "size": 123,
+                "sha256": "abc123",
+                "uses": ["action 1 comment 0 line 3"],
+            }
+        ]
+        assert preview["uploads"] == [
+            {
+                "blob": "b1",
+                "host": "github.com",
+                "repository_id": 7,
+                "state": "uploaded",
+                "url": "https://example.test/chart.png",
+            }
+        ]
+        # An action row shows only the attachments its action uses.
+        _intent(ws, "toggle", _intent(ws)["editor"]["rows"][0]["key"])
+        first = _intent(ws, "preview", ["alpha-one", "pr/a.json", 0, None], "on")["editor"]
+        assert first["structured_preview"]["attachments"] == []
+        # An upload belongs to the attachment it carries: hidden with it.
+        assert first["structured_preview"]["uploads"] == []
+        second = _intent(ws, "preview", ["alpha-one", "pr/a.json", 1, None], "on")["editor"]
+        assert [a["id"] for a in second["structured_preview"]["attachments"]] == ["img"]
+        assert [u["blob"] for u in second["structured_preview"]["uploads"]] == ["b1"]
+        plain = _proposal(actions=[_action(0)])
+        factory.only.view_rows["outbox"] = [
+            {"listing": json.loads(_listing(plain, name="alpha-one")), "sent": []}
+        ]
+        again = _intent(ws, "refresh")["editor"]["structured_preview"]
+        assert again["attachments"] == [] and again["uploads"] == []
 
 
 def test_delete_this_ignores_other_marks_and_pins_revision():

@@ -10,6 +10,7 @@ import asyncio
 import logging
 import sys
 import threading
+import time
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import replace
@@ -27,6 +28,7 @@ from jailbee.dashboard import runner as drunner
 from jailbee.dashboard import service_actions
 from jailbee.dashboard.commands import Transport
 from jailbee.dashboard.hit import Hit
+from jailbee.dashboard.notifications import QUESTION_KEY_GUARD_SECONDS
 from jailbee.dashboard.questions import AnswerRegistry
 from jailbee.dashboard.runner import ActionOutcome, ActionRun
 from jailbee.dashboard.tui import scrollbar
@@ -63,7 +65,6 @@ from jailbee.dashboard.tui.session import (
 )
 from jailbee.dashboard.tui.terminal import terminal_title_scope, title_sequence
 from jailbee.dashboard.tui.widgets import DashboardFrame, DetailsPanel, FleetTable
-from jailbee.prompt_channel import Prompt
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 
 if TYPE_CHECKING:
@@ -240,13 +241,16 @@ class DashboardApp(App[int], inherit_bindings=False):
         # The fake state client runs inline when this is false.
         self.threaded_actions = True
         self._ui_thread = threading.get_ident()
-        self._pending_prompts: set[asyncio.Future[Any]] = set()
         self._prompts_closed = False
-        self._handoff_epoch = 0  # odd while suspended; detects a hand-off spanning a relay
         self._answers = AnswerRegistry()
         self._shared_questions: dict[int, int] = {}
         self._question_modals: dict[int, Screen[Any]] = {}
         self._output_screen: OutputScreen | None = None  # the one a live entry follows
+        # An automatically opened question ignores keys until this time (on
+        # `clock`), so a keystroke meant for the table cannot answer it.
+        self.clock: Callable[[], float] = time.monotonic
+        self.question_key_guard_seconds = QUESTION_KEY_GUARD_SECONDS
+        self._keys_guarded: tuple[Screen[Any], float] | None = None
 
     # --- Terminal protocol -------------------------------------------------
 
@@ -264,9 +268,6 @@ class DashboardApp(App[int], inherit_bindings=False):
         """Run ``fn`` on the real terminal with the dashboard suspended."""
         client = self.session.client
         attention_before = self.session.queue.attention_items()
-        # A hand-off moves attention away even if a question reaches us later.
-        self.session.user_interacted()
-        self._handoff_epoch += 1
         self.session.begin_hand_off()
         # Nothing of this dashboard is on screen while `fn` runs: let the
         # shared service stop gathering on its behalf.
@@ -284,7 +285,6 @@ class DashboardApp(App[int], inherit_bindings=False):
             self.session.tick()
             self._sync_questions()
             self.session.end_hand_off(attention_before)
-            self._handoff_epoch += 1
             # `fn` may have set its own OSC 2 title: rewrite ours on the next frame.
             self._last_title = None
             self._painted = None
@@ -349,7 +349,6 @@ class DashboardApp(App[int], inherit_bindings=False):
         live: bool = False,
         on_close: Callable[[], None] | None = None,
     ) -> None:
-        self.session.user_interacted()
         screen = OutputScreen(title, text, failed=failed)
         if live:  # only a live screen is ever rewritten; a plain one stacked on top leaves it be
             self._output_screen = screen
@@ -424,13 +423,12 @@ class DashboardApp(App[int], inherit_bindings=False):
             self._shared_questions[entry_id] = question.question_id
             answer = asyncio.get_running_loop().create_future()
             self._answers.register(entry_id, answer)
-            origin = (item.owner_id or item.origin) == client.dashboard_id
-            on_top = origin and not self.modal_open
-            show = self.session.question_arrived(
-                entry_id, question.prompt, on_top=on_top, queue_key="Q"
-            )
-            if show and origin:
-                self.show_question(entry_id)
+            # The router opens it only if this dashboard started the action or
+            # answered one of its questions here (and has not put it aside).
+            if self.session.question_arrived(
+                entry_id, question.prompt, on_top=not self.modal_open, queue_key="Q"
+            ):
+                self.show_question(entry_id, guarded=True)
         if answered_elsewhere:
             self.session.set_notice("answered in another dashboard")
         self.session.queue_changed()
@@ -441,57 +439,16 @@ class DashboardApp(App[int], inherit_bindings=False):
 
         self._on_app_thread(cancel)
 
-    def _ask_from_worker(self, prompt: Prompt, entry_id: int | None = None) -> Any:
-        """Block the worker until the UI answers, possibly later from the queue."""
-        if self._prompts_closed or threading.get_ident() == self._ui_thread:
-            return None
-        try:
-            return self.call_from_thread(self._ask, prompt, entry_id, self._handoff_epoch)
-        except (Exception, asyncio.CancelledError):
-            return None  # the dashboard is closing: cancel the question
-
-    async def _ask(
-        self, prompt: Prompt, entry_id: int | None = None, handoff_epoch: int = 0
-    ) -> Any:
-        handed_off = (
-            self.session.handed_off
-            or bool(handoff_epoch % 2)
-            or handoff_epoch != self._handoff_epoch
-        )
-        if self._prompts_closed or (entry_id is not None and self._answers.disconnected(entry_id)):
-            if entry_id is not None:
-                self._answers.finish(entry_id)
-            return None
-        answer: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
-        self._pending_prompts.add(answer)
-        entry = None if entry_id is None else self.session.queue.get(entry_id)
-        if entry is None:
-            self.push_screen(modal_for(prompt), lambda value: self._resolve_answer(answer, value))
-        else:
-            self._answers.register(entry.id, answer)
-            if self.session.question_arrived(
-                entry.id,
-                prompt,
-                on_top=not handed_off and not self.modal_open,
-                queue_key="Q",
-            ):
-                self.show_question(entry.id)
-            if handed_off and not self.session.handed_off and self.session.overlay is None:
-                self.session.open_queue()
-                self.refresh_frame()
-        try:
-            return await answer
-        finally:
-            self._pending_prompts.discard(answer)
-            if entry is not None:
-                self._answers.finish(entry.id)
-
     @staticmethod
     def _resolve_answer(answer: asyncio.Future[Any], value: Any) -> None:
         AnswerRegistry.resolve_future(answer, value)
 
-    def show_question(self, entry_id: int) -> None:
-        """Answer an entry without unblocking any other command waiting in the queue."""
+    def show_question(self, entry_id: int, *, guarded: bool = False) -> None:
+        """Answer an entry without unblocking any other command waiting in the queue.
+
+        ``guarded``: the question opened by itself, not from the queue, so it
+        ignores key presses for :data:`QUESTION_KEY_GUARD_SECONDS`.
+        """
         entry = self.session.queue.get(entry_id)
         answer = self._answers.get(entry_id)
         if entry is None or entry.pending_question is None or answer is None:
@@ -506,7 +463,9 @@ class DashboardApp(App[int], inherit_bindings=False):
             if self._question_modals.get(entry_id) is modal:
                 self._question_modals.pop(entry_id, None)
                 self._answers.hide(entry_id)
-            if not readonly and value is not LATER:
+            if value is LATER:
+                self.session.question_deferred(entry_id)
+            elif not readonly:
                 if not answer.done():
                     self.session.question_answered(entry_id)
                 question_id = self._shared_questions.get(entry_id)
@@ -541,14 +500,25 @@ class DashboardApp(App[int], inherit_bindings=False):
 
         answer.add_done_callback(close_resolved)
         self._question_modals[entry_id] = modal
+        if guarded:
+            self._keys_guarded = (modal, self.clock() + self.question_key_guard_seconds)
         self.push_screen(modal, resolve)
 
+    def _key_guarded(self) -> bool:
+        """Whether the screen on top is a question still within its key guard."""
+        guard = self._keys_guarded
+        if guard is None:
+            return False
+        modal, until = guard
+        if self.screen is modal and self.clock() < until:
+            return True
+        if self.screen is modal or modal not in self.screen_stack:
+            self._keys_guarded = None  # expired, or the modal is gone
+        return False
+
     def _cancel_pending_prompts(self) -> None:
-        """Answer every open question with a cancel, so no child waits on a dead UI."""
+        """Stop opening questions once the app is exiting."""
         self._prompts_closed = True
-        for answer in list(self._pending_prompts):
-            if not answer.done():
-                answer.set_result(None)
 
     def exit(self, result: int | None = None, return_code: int = 0, message: Any = None) -> None:
         self._cancel_pending_prompts()
@@ -582,12 +552,9 @@ class DashboardApp(App[int], inherit_bindings=False):
         # Keys and pastes are routed here, one at a time, never through the focus chain:
         # Textual would pick a key's widget on arrival, before the keys ahead of it in
         # the same read had opened or closed anything.
-        if (
-            isinstance(event, (events.Key, events.Paste, events.MouseDown))
-            and not event.is_forwarded
-        ):
-            self.session.user_interacted()
         if self.modal_open and isinstance(event, (events.Key, events.Paste)):
+            if self._key_guarded():
+                return  # typed before the question could be read
             # A question or output screen has the keyboard: Textual's own routing.
             await super().on_event(event)
         elif isinstance(event, events.Key) and not event.is_forwarded:
@@ -778,7 +745,6 @@ class DashboardApp(App[int], inherit_bindings=False):
         self.refresh_frame()
 
     def on_click(self, event: events.Click) -> None:
-        self.session.user_interacted()
         if not self.mouse_on or self.modal_open:
             return
         box = self.frame.native_box

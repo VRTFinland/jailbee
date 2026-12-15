@@ -30,3 +30,26 @@ A dashboard runs an action by starting JailBee's own CLI as a child process. Unt
 - A test forbids prompt libraries outside `prompting`. The exceptions are named.
 - The terminal dashboard stops releasing the terminal for non-attach actions. Their output is shown by the dashboard instead.
 - Owning a question includes deciding when to show it. A question from a background action waits in the notification queue as a pending question, while the command's prompt handler stays blocked; answering the entry resolves only that command's question. It opens at once only when the user is with that action. The show-now decision is a pure function in the frontend-agnostic dashboard core, so every dashboard applies it the same way. The session owns question arrival and queue mutation; entry ownership travels with the question, not through frontend state. The frontend reports user interaction, overlay visibility and suspension explicitly. Dispatch or an answer grants immediate follow-up questions only until the next interaction; suspension always defers them. Later leaves the answer future unresolved, explicit abort resolves it with cancellation, and channel EOF removes a dead command's pending question. The originating dashboard applies this routing decision; other dashboards keep the question pending. Any dashboard can answer or abort, and the first answer wins. Later is local to the dashboard that chose it.
+
+## Amendment (2026-12-15)
+
+Interaction no longer defers a question
+([#270](https://github.com/VRTFinland/jailbee/issues/270)). A key press or
+click between dispatch and a question sent questions of a long pre-flight (such
+as `pr push` pushing and drafting a description) to the queue while the user was
+waiting for them. A dashboard now *attends* an action it started there or one
+of whose questions it answered there. Choosing **Later** or **Background** on
+one of the action's questions in that dashboard stops attending it, until the
+dashboard answers one of its questions again. The show-now rule opens a question
+of an attended action whenever the dashboard is on top, no other overlay is open
+(the queue counts as none) and it is not suspended; any other question waits in
+the queue. The Outbox origin-surface condition is unchanged. Frontends no longer
+report interaction, and the router keeps no interaction counter; the terminal
+and web dashboards apply the same rule.
+
+Instead, an automatically opened question modal ignores key presses for
+`QUESTION_KEY_GUARD_SECONDS` (0.5 s), so a keystroke meant for the table cannot
+answer it. Mouse and touch need aim and are not guarded, and neither is a modal
+opened from the queue. The constant lives with the show-now function in the
+frontend-agnostic dashboard core, which still decides for every dashboard;
+a dashboard that does not attend the action leaves the question pending.

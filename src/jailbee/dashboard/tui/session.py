@@ -1154,13 +1154,13 @@ class DashboardSession:
             self._following = None
         self.queue_changed()
 
-    def user_interacted(self) -> None:
-        """Record input without treating refreshes as user activity."""
-        self.questions.interacted()
-
     def question_answered(self, entry_id: int) -> None:
-        """Keep the user's attention on the entry they just answered."""
+        """Attend the follow-up questions of the entry the user just answered."""
         self.questions.answered(entry_id)
+
+    def question_deferred(self, entry_id: int) -> None:
+        """Stop opening the entry's questions by themselves (the user chose Later)."""
+        self.questions.deferred(entry_id)
 
     def question_arrived(
         self, entry_id: int, prompt: Prompt, *, on_top: bool, queue_key: str

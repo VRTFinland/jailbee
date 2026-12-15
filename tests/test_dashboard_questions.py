@@ -22,14 +22,25 @@ def test_first_answer_wins_and_disconnect_cancels() -> None:
     asyncio.run(exercise())
 
 
-def test_router_defers_after_interaction_and_records_question() -> None:
+def test_router_shows_questions_of_attended_actions_and_records_them() -> None:
     queue = NotificationQueue()
-    entry = queue.start("jailbee start", "one")
+    started = queue.start("jailbee start", "one")
+    observed = queue.start("jailbee start", "two")
     router = QuestionRouter(queue)
-    router.dispatched([entry])
-    router.interacted()
+    router.dispatched([started])
     prompt = Prompt(1, "text", "Name?")
-    assert not router.arrived(entry, prompt, on_top=True, overlay="none", suspended=False)
-    assert queue.get(entry).pending_question == prompt
-    router.answered(entry)
-    assert router.arrived(entry, prompt, on_top=True, overlay="none", suspended=False)
+    assert router.arrived(started, prompt, on_top=True, overlay="none", suspended=False)
+    assert queue.get(started).pending_question == prompt
+    # Not started here: queued until answered here, then its follow-ups open.
+    assert not router.arrived(observed, prompt, on_top=True, overlay="none", suspended=False)
+    assert queue.get(observed).pending_question == prompt
+    router.answered(observed)
+    assert router.arrived(observed, prompt, on_top=True, overlay="none", suspended=False)
+    # Later/Background here stops attending: the next question waits in the queue,
+    # until one is answered here again.
+    router.deferred(started)
+    assert not router.arrived(started, prompt, on_top=True, overlay="none", suspended=False)
+    router.answered(started)
+    assert router.arrived(started, prompt, on_top=True, overlay="none", suspended=False)
+    router.finished(started)
+    assert not router.arrived(started, prompt, on_top=True, overlay="none", suspended=False)

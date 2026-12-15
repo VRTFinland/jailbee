@@ -4047,3 +4047,77 @@ def test_merge_target_choice_is_shared_and_replayed(runtime_dir, tmp_path):
         release.set()
         for client in clients:
             client.close()
+
+
+def test_local_dashboard_owns_the_question_of_the_action_it_started(runtime_dir, tmp_path):
+    """The TUI opens a shared question when ``(owner_id or origin) == dashboard_id``.
+
+    A terminal dashboard's action built by ``service_actions.run_actions`` and
+    hosted by the real state service must carry that dashboard's identity, or
+    every question it asks would be queued instead of opened.
+    """
+    from jailbee.dashboard.runner import ActionRun
+    from jailbee.dashboard.service_actions import run_actions
+    from jailbee.prompt_channel import CommandEnd, Prompt
+    from jailbee.state_service import paths
+
+    answers = []
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            def ask():
+                command = CommandEnd(sock)
+                answers.append(command.ask(lambda n: Prompt(n, "confirm", "Create the PR?")))
+                command.close()
+
+            self.thread = threading.Thread(target=ask)
+            self.thread.start()
+
+        def wait(self):
+            self.thread.join(timeout=scaled(3))
+            return 0
+
+        def kill(self):
+            pass
+
+    paths.ensure_runtime_dir()
+    server = StateServer(
+        FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"])
+    )
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(
+        None, dashboard_id="tui-dashboard", version="v1", spawn=lambda: None, backoff=(0.05,)
+    )
+    client.start()
+    outcome = []
+    try:
+        client.wait_first_snapshot(scaled(3))
+        runner = threading.Thread(
+            target=lambda: outcome.append(
+                run_actions(
+                    client,
+                    [ActionRun(["pr", "push", "alpha-a"], tmp_path)],
+                    groups=[],
+                    transport="none",
+                )
+            ),
+            daemon=True,
+        )
+        runner.start()
+        _until(lambda: bool(client.action_questions()))
+        ((entry_id, question),) = client.action_questions().items()
+        item = client.action_entries()[entry_id]
+        assert item.owner_id == client.dashboard_id
+        assert item.origin == client.dashboard_id
+        client.answer_action_question(entry_id, question.question_id, True)
+        runner.join(scaled(5))
+        assert answers and answers[0].value is True
+    finally:
+        client.close()

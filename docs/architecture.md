@@ -456,9 +456,15 @@ originating dashboard.
 The state service arbitrates answers on its event loop: only the first answer
 for the current question identity reaches the child. Dashboards receive pending
 questions and resolution notices through `StateClient`; a dashboard disconnect
-never resolves a service-owned question. Interaction-based question routing stays
-in the frontend-agnostic `dashboard/` core and is applied only by the originating
-dashboard. Other dashboards keep the question pending until explicitly opened.
+never resolves a service-owned question. The show-now rule
+(`notifications.should_show_question`: on top, no other overlay, not suspended,
+the outbox origin surface) and the key guard interval
+(`QUESTION_KEY_GUARD_SECONDS`, during which an automatically opened question
+modal ignores key presses) stay in the frontend-agnostic `dashboard/` core and
+are applied by a dashboard only to an action it attends: one it started or one
+of whose questions it answered, until Later/Background there puts the action
+aside. User input does not defer a question. Other dashboards keep the question
+pending until explicitly opened.
 Questions and answers, including secrets, are never written to the action store.
 
 The service also records the user's recent use of repositories and containers

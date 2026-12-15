@@ -139,7 +139,12 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    ``agent_state`` pre-existed.
 # 75 (#269) adds optional ``TranscriptAppend.shells`` (``FollowShell``): running
 #    background, monitor and foreground shells and those finished this turn.
-PROTOCOL_VERSION = 75
+# 76 (#270) removes ``QuestionAttention.interacted``: input no longer defers a
+#    question of an action the tab started. The Outbox ``structured_preview``
+#    adds ``blocks[].state`` and ``blocks[].receipt``, ``attachments`` (id, name,
+#    content_type, size, sha256, uses) and ``uploads`` (blob, host,
+#    repository_id, state, url).
+PROTOCOL_VERSION = 76
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -457,7 +462,6 @@ class AnswerQuestion(_Message):
 
 class QuestionAttention(_Message):
     type: Literal["question_attention"] = "question_attention"
-    interacted: bool = False
     suspended: bool = False
     on_top: bool = True
     overlay: Literal["none", "queue", "other"] = "none"

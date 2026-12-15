@@ -13,32 +13,32 @@ if TYPE_CHECKING:
 
 
 class QuestionRouter:
-    """Track attention and decide whether arriving questions may be shown."""
+    """Track which actions this dashboard attends and whether their questions may open."""
 
     def __init__(self, queue: NotificationQueue) -> None:
         self.queue = queue
-        self._interaction = 0
-        self._dispatch: dict[int, int] = {}
-        self._answer: dict[int, int] = {}
+        self._attending: set[int] = set()
         self._surface: dict[int, str] = {}
 
     def dispatched(self, ids: Iterable[int], surface: str | None = None) -> None:
         ids = tuple(ids)
-        self._dispatch.update(dict.fromkeys(ids, self._interaction))
+        self._attending.update(ids)
         if surface is not None:
             self._surface.update(dict.fromkeys(ids, surface))
 
     def finished(self, entry_id: int) -> None:
-        self._dispatch.pop(entry_id, None)
-        self._answer.pop(entry_id, None)
+        self._attending.discard(entry_id)
         self._surface.pop(entry_id, None)
 
-    def interacted(self) -> None:
-        self._interaction += 1
-
     def answered(self, entry_id: int) -> None:
+        """An answer given here makes this dashboard attend the action's follow-ups."""
         if self.queue.get(entry_id) is not None:
-            self._answer[entry_id] = self._interaction
+            self._attending.add(entry_id)
+
+    def deferred(self, entry_id: int) -> None:
+        """Later/Background here puts the action aside: its next question waits
+        in the queue until one of its questions is answered here again."""
+        self._attending.discard(entry_id)
 
     def arrived(
         self,
@@ -52,14 +52,13 @@ class QuestionRouter:
     ) -> bool:
         entry = self.queue.get(entry_id)
         if entry is None:
+            self.finished(entry_id)
             return False
         self.queue.set_question(entry_id, prompt)
         return should_show_question(
+            attending=entry_id in self._attending,
             on_top=on_top,
             overlay=overlay,
-            dispatch_interaction=self._dispatch.get(entry_id),
-            answer_interaction=self._answer.get(entry_id),
-            interaction=self._interaction,
             suspended=suspended,
             origin_surface=self._surface.get(entry_id),
             top_surface=top_surface,

@@ -77,9 +77,19 @@ what you are doing. A silent notice names the command and `Q`; select its
 "awaiting answer" entry with Enter or a click to open the question modal.
 Several commands can wait independently, without a timeout. If a command's
 prompt channel closes, its question is removed, even beneath another screen;
-the command's final state stays in the queue. A question opens
-immediately while you are with its action: you have not pressed a key, clicked
-or opened another overlay since starting it or answering its previous question. Refreshes do not count as interaction.
+the command's final state stays in the queue. A question from an action you
+started in this dashboard, or one of whose questions you answered here, opens as
+soon as it arrives, whatever you pressed or clicked meanwhile, as long as the
+dashboard is on top: no other overlay (a menu, picker or the outbox) is open and
+you have not handed the terminal off. An open queue counts as no overlay. A
+question from an action started in the outbox opens only while that outbox is
+on top. Choosing **Later** on one of an action's questions (in the web
+dashboard also **Continue in background** while it asks) stops its next
+questions opening by themselves until you answer one of them here. Otherwise a
+question waits in the queue. A question that opens by itself ignores
+key presses for its first half second, so a keystroke meant for the table
+cannot answer it; clicks are not delayed, nor is a question you open from the
+queue. The web dashboard applies the same rule and the same key guard.
 Each question shows the command, its target and the tail of its output.
 **Later**, also Esc, closes it without answering; reopen it from the queue when
 ready. **Abort command**, also Ctrl-C within the question, cancels the command.
