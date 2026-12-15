@@ -2030,7 +2030,11 @@ without moving the cursor, `Enter` runs
 `jailbee merge <sources> --into <t>…` over the marked targets (none marked: the
 highlighted row), `Esc` cancels and gives the bulk marks back; a successful
 merge unmarks its sources. A line under the table names the sources and targets
-throughout, and a source that disappears in a refresh ends the mode.
+throughout, and a source that disappears in a refresh ends the mode. The web
+dashboard's bulk **Merge into…** has the same mode in its list (dimmed rows,
+click or Space picks, Enter or **Merge** runs, Escape gives the selection back);
+it runs the merge with `--confirm`, so the CLI's own question arrives as a
+command question in that tab.
 
 Mouse (on by default; `M` toggles it for the session, `dashboard.mouse: false` in
 the global config turns it off): click selects a row, double- or right-click opens

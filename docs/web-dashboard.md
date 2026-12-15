@@ -366,7 +366,8 @@ on the list is Enter plus that letter: an entry at the root of that menu runs,
 or its submenu opens; while containers are marked only the bulk menu's letters
 count, and a letter no entry owns does nothing. Double-click a row, click its
 name, or choose the summary card at the top of its menu to open the container
-page. Space toggles a container's bulk selection, Escape clears it, and `/`
+page. Space toggles a container's bulk selection (a merge target in
+merge-target mode), Escape clears it, and `/`
 focuses the container filter. Only the cursor row is in the tab order, so Tab
 leaves the rows in one step. These shortcuts do not intercept browser modifier shortcuts, keys
 entered in fields, or an open menu or dialog; a closed menu button keeps Down for
@@ -762,6 +763,20 @@ selection's request, including a request whose reply was lost. A missing selecte
 retained for up to ten seconds; its return refreshes the actions, while a longer
 absence removes it from the selection. Git actions run sequentially once per
 repository; parallel lifecycle actions launch once per container without waiting for another container's question.
+
+**Merge into…** (bulk letter `m`) enters merge-target mode, as in the terminal
+dashboard: the selected containers become the sources (all in one repository)
+and stay parked, rows that cannot take the merge (a source, another repository,
+stopped, mount mode) are dimmed, and the bar reads **Merge N into…**. Click a row
+or press Space on the cursor row to toggle it as a target. Enter or the bar's
+**Merge** button runs `jailbee merge <sources> --into <target>…` over the picked
+targets in listing order (none picked: the cursor row, if it can take the merge).
+Escape, or the bar's close button, leaves the mode and gives the selection back.
+The browser asks nothing itself: the CLI's own **Merge X into Y?** arrives as a
+command question in this tab, as every command question does. The server
+rechecks every target against the same rules and refuses one that has stopped,
+vanished or moved out of reach in the meantime. With no eligible target the
+mode does not start and a notice says why.
 A bulk command has one progress dialog, a command line with `<container>` as the
 target, and one row per target. Select a row to read that target's output.
 For Git commands that run once per repository, **All output** shows the
