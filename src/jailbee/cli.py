@@ -8828,7 +8828,11 @@ def git_merge(
         )
         raise typer.Exit(2)
 
-    _confirm_batch(f"Merge {', '.join(resolved)} into {', '.join(targets)}?", flag=confirm)
+    # The dashboard core owns the wording, so the web and terminal dashboards
+    # (which run this command with --confirm) show one question.
+    from jailbee.dashboard.merge import merge_question
+
+    _confirm_batch(merge_question(resolved, targets), flag=confirm)
 
     outcomes = [
         _merge_sources_into_target(

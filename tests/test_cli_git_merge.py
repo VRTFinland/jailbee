@@ -1323,6 +1323,20 @@ def test_git_merge_asks_when_several_targets_are_involved(merge_repo, mocker):
     assert "Merge c1 into c3, c4" in ask.call_args.args[0]
 
 
+def test_git_merge_asks_the_question_the_dashboards_share(merge_repo, mocker):
+    """The batch question is the dashboard core's text, so every frontend shows one wording."""
+    mocker.patch("jailbee.prompting.is_interactive", return_value=True)
+    ask = mocker.patch("jailbee.cli.default_confirm", return_value=True)
+    shared = mocker.patch("jailbee.dashboard.merge.merge_question", return_value="SHARED?")
+    mocker.patch("jailbee.sync.merge_container_into_container", return_value=_result())
+
+    result = runner.invoke(app, ["git", "merge", "--confirm", "c1", "c2", "--into", "c4"])
+
+    assert result.exit_code == 0, result.output
+    shared.assert_called_once_with(["c1", "c2"], ["c4"])
+    assert ask.call_args.args[0] == "SHARED?"
+
+
 def test_git_merge_declining_merges_nothing(merge_repo, mocker):
     mocker.patch("jailbee.prompting.is_interactive", return_value=True)
     mocker.patch("jailbee.cli.default_confirm", return_value=False)
