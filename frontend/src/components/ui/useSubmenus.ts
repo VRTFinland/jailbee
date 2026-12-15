@@ -1,5 +1,6 @@
 import {computed, nextTick, onBeforeUnmount, shallowRef, watch, type Ref} from 'vue'
 import {safeAreaBottom} from '../../composables/readableBottom'
+import {rootZoom} from '../../composables/rootZoom'
 import {viewportBounds, viewportListeners} from './viewportPlacement'
 
 const FLYOUT_QUERY = '(pointer: fine) and (min-width: 48rem)'
@@ -196,7 +197,8 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
             const levelPanel = panel(level)
             if (nextRow && levelPanel && header) {
                 const overlap = header.getBoundingClientRect().bottom - nextRow.getBoundingClientRect().top
-                if (overlap > 0) levelPanel.scrollTop -= overlap
+                // Rectangles are in viewport pixels; scrollTop is in the zoomed root's CSS pixels.
+                if (overlap > 0) levelPanel.scrollTop -= Math.ceil(overlap / rootZoom())
             }
         } else {
             const hotkey = rows(level, '[data-hotkey]').find(row => row.dataset.hotkey === event.key && !row.matches(DISABLED))
