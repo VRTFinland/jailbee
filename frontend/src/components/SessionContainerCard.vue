@@ -57,6 +57,8 @@ onBeforeUnmount(() => {
     transform: translateX(100%);
     width: min(26rem, calc((100vw - 100%) / 2));
     pointer-events: none;
+    /* Never a scroll anchor: it spans the page, so Chrome would pin to it and undo end jumps. */
+    overflow-anchor: none;
 }
 .gutter-card {
     position: sticky;
