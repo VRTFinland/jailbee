@@ -15,7 +15,17 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import PrivateAttr
-from sqlalchemy import Boolean, Column, DateTime, Dialect, Integer, String, TypeDecorator, event, text
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Dialect,
+    Integer,
+    String,
+    TypeDecorator,
+    event,
+    text,
+)
 from sqlalchemy.engine import Connection
 from sqlmodel import Field, SQLModel
 

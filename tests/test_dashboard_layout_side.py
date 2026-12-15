@@ -46,7 +46,9 @@ def test_auto_goes_right_exactly_when_the_full_table_and_the_panel_fit():
 def test_the_right_split_gives_the_panel_its_width_and_the_table_the_rest():
     from jailbee.dashboard.tui.layout import ColumnSplit, right_split
 
-    assert right_split(inner_width=150, frozen_cols=20) == ColumnSplit(table_cols=100, panel_cols=50)
+    assert right_split(inner_width=150, frozen_cols=20) == ColumnSplit(
+        table_cols=100, panel_cols=50
+    )
     assert right_split(inner_width=150, frozen_cols=20, details_cols=70) == ColumnSplit(80, 70)
 
 

@@ -212,7 +212,9 @@ def _right_layout(
         details = None
     panel = 0 if details is None else details + OVERLAY_BORDER_ROWS
     table_rows = min(max(table_lines, panel), column)
-    layout = _fit(height, table_rows, notice_lines, gap, details, list_rows, bottom, hint_lines, room)
+    layout = _fit(
+        height, table_rows, notice_lines, gap, details, list_rows, bottom, hint_lines, room
+    )
     if details is not None and layout.table_rows < panel:
         # Cropping took rows from the table's row; the panel shrinks with it.
         kept = layout.table_rows - OVERLAY_BORDER_ROWS

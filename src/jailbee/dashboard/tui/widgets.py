@@ -723,6 +723,7 @@ class DashboardFrame(Vertical):
             shown_columns=view.shown_columns,
             sort=view.sort,
         )
+
         def split(side: DetailsSide) -> ColumnSplit | None:
             return details_split(
                 side,
@@ -900,8 +901,9 @@ class DashboardFrame(Vertical):
             and (overlay is None or menu or floating)
         )
         shown = beside and layout.details_rows is not None
-        panel, hidden = self.query_one("#details", DetailsPanel), self.query_one(
-            "#side-details", DetailsPanel
+        panel, hidden = (
+            self.query_one("#details", DetailsPanel),
+            self.query_one("#side-details", DetailsPanel),
         )
         if split is not None:
             panel, hidden = hidden, panel
