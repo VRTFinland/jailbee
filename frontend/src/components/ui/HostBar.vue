@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from 'vue'
 import {useDashboard} from '../../dashboard'
-import type {ContainerRow, HostHistorySample, HostSegment, HostStatus} from '../../protocol'
+import type {ContainerRow, HostHistory, HostHistoryError, HostHistorySample, HostSegment, HostStatus} from '../../protocol'
 import ContainerCard from './ContainerCard.vue'
 import LoadHistoryChart from './LoadHistoryChart.vue'
 import Icon from './Icon.vue'
 import type {IconName} from './material-symbols/paths'
 
-const props = withDefaults(defineProps<{host: HostStatus; containers?: ContainerRow[]}>(), {containers: () => []})
+// `history` answers a host history request; it defaults to the dashboard's, and the gallery seeds one.
+type HistorySource = (metric: string, receive: (reply: HostHistory | HostHistoryError) => void) => () => void
+const props = withDefaults(defineProps<{host: HostStatus; containers?: ContainerRow[]; history?: HistorySource}>(), {containers: () => [], history: undefined})
 const topCpu = computed(() => props.containers.filter(row => row.state === 'Running' && row.card?.cpu.percent != null).slice().sort((a, b) => (b.card?.cpu.percent ?? -1) - (a.card?.cpu.percent ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
 const topMemory = computed(() => props.containers.filter(row => row.state === 'Running' && row.card?.memory.used_bytes != null).slice().sort((a, b) => (b.card?.memory.used_bytes ?? -1) - (a.card?.memory.used_bytes ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
 const hasRankedPopover = ref(false)
@@ -78,15 +80,17 @@ async function place() {
     left.value = Math.max(0, Math.min(segmentElement(openKey.value)?.offsetLeft ?? 0, room - width))
 }
 // The load popover fetches the host load history each time it opens; without a
-// dashboard (gallery, isolated tests) there is no chart.
+// source (isolated tests) there is no chart.
 const dashboard = useDashboard()
+const historySource = computed<HistorySource | null>(() => props.history ?? (dashboard ? dashboard.hostHistory.bind(dashboard) : null))
 const loadHistory = ref<{samples: HostHistorySample[] | null; cpus: HostHistorySample[]; error: string | null} | null>(null)
 let cancelHistory = () => {}
 function fetchHistory() {
     cancelHistory()
-    if (!dashboard) return
+    const source = historySource.value
+    if (!source) return
     loadHistory.value = {samples: null, cpus: [], error: null}
-    cancelHistory = dashboard.hostHistory('load1', reply => {
+    cancelHistory = source('load1', reply => {
         if (loadHistory.value === null) return
         loadHistory.value = reply.type === 'host_history'
             ? {samples: reply.samples, cpus: reply.cpus, error: null}

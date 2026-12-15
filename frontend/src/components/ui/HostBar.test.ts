@@ -375,6 +375,19 @@ describe('HostBar load history', () => {
         expect(wrapper.get('.load-history').attributes('aria-busy')).toBe('true')
         wrapper.unmount()
     })
+    it('draws the history from a given source without a dashboard', async () => {
+        const metrics: string[] = []
+        const history = (metric: string, receive: (reply: ServerMessage & {type: 'host_history'}) => void) => {
+            metrics.push(metric)
+            receive({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'seed', metric, samples: [{at: at(0), value: 3}, {at: at(1), value: 5}], cpus: [{at: at(0), value: 8}]})
+            return () => {}
+        }
+        const wrapper = mount(HostBar, {props: {host, history}, attachTo: document.body})
+        await wrapper.get('[data-kind="load"]').trigger('click')
+        expect(metrics).toEqual(['load1'])
+        expect(wrapper.get('.load-history .load-history-line').attributes('d')).toMatch(/^M[\d.]+,[\d.]+ L/)
+        wrapper.unmount()
+    })
     it('fetches nothing for the memory popover', async () => {
         const {dashboard, requests} = connected()
         const wrapper = mount(HostBar, {props: {host}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
