@@ -609,12 +609,12 @@ class StateServer:
 
     async def _store_host_history(self) -> None:
         assert self._engine is not None
-        plan = self._host_history.due()
-        if plan is None:
-            return
         from jailbee.state_service.host_history import store
 
         try:
+            plan = self._host_history.due()
+            if plan is None:
+                return
             # Shielded: a shutdown cancels the sampling, never a write in flight.
             await asyncio.shield(self._write(store, self._engine, plan))
         except Exception:

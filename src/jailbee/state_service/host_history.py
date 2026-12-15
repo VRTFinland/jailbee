@@ -46,8 +46,9 @@ def host_load() -> LoadStatus | None:
 
 
 class HostHistorySampler:
-    """At most one sample per `SAMPLE_SECONDS` of ``clock``, however often it
-    is asked; the first sample and then one per `PRUNE_SECONDS` prune. The load
+    """At most one read (and sample) per `SAMPLE_SECONDS` of ``clock``, however
+    often it is asked, whether or not the read succeeds; the first sample and
+    then one per `PRUNE_SECONDS` prune. The load
     comes from ``load`` (by default the host's /proc), read only when a sample
     is due; None stores nothing. Each sample is stamped with ``wall``."""
 
@@ -61,17 +62,17 @@ class HostHistorySampler:
         self._clock = clock
         self._load = load
         self._wall = wall
-        self._last_sample: float | None = None
+        self._last_attempt: float | None = None
         self._last_prune: float | None = None
 
     def due(self) -> SamplePlan | None:
         now = self._clock()
-        if self._last_sample is not None and now - self._last_sample < SAMPLE_SECONDS:
+        if self._last_attempt is not None and now - self._last_attempt < SAMPLE_SECONDS:
             return None
+        self._last_attempt = now  # a failed read is throttled like a sample
         load = self._load()
         if load is None:
             return None
-        self._last_sample = now
         prune = self._last_prune is None or now - self._last_prune >= PRUNE_SECONDS
         if prune:
             self._last_prune = now
