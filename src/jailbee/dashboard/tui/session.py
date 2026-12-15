@@ -309,6 +309,11 @@ class MergePick:
     targets: frozenset[str] = frozenset()
     saved_marks: frozenset[str] = frozenset()  # bulk marks to restore on Esc
 
+    @property
+    def start(self) -> merge_rules.MergeStart:
+        """The merge this mode picks targets for, as the shared rules take it."""
+        return merge_rules.MergeStart(self.prefix, self.sources)
+
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 
@@ -858,11 +863,14 @@ class DashboardSession:
             notice_wraps = True
             marked = pick.targets
             sources = frozenset(pick.sources)
+            eligible = frozenset(
+                merge_rules.eligible_targets(merge_rules.rows_of(self.groups), pick.start)
+            )
             ineligible = frozenset(
                 c.name
                 for g in self.groups
                 for c in g.containers
-                if c.name not in sources and not self._merge_eligible(pick, c.name)
+                if c.name not in sources and c.name not in eligible
             )
         now = _now()
         counts = None if self.queue.empty else self.queue.counts()
@@ -5800,16 +5808,8 @@ class DashboardSession:
         return [c.name for g in self.groups for c in g.containers]
 
     def _merge_eligible(self, pick: MergePick, name: str) -> bool:
-        """Whether ``name`` can be a target of ``pick``.
-
-        The CLI's rule (`cli._eligible_merge_containers`: running, not mount
-        mode), narrowed to the sources' repo and never a source itself.
-        """
-        return merge_rules.is_eligible(
-            merge_rules.rows_of(self.groups),
-            merge_rules.MergeStart(pick.prefix, pick.sources),
-            name,
-        )
+        """`merge_rules.is_eligible` over the listed rows."""
+        return merge_rules.is_eligible(merge_rules.rows_of(self.groups), pick.start, name)
 
     def merge_target_eligible(self, name: str) -> bool:
         """Whether ``name`` can be picked as a merge target now (False outside the mode)."""
@@ -5989,11 +5989,7 @@ class DashboardSession:
         if pick is None:
             return
         saved = pick.saved_marks & listed
-        kept = merge_rules.prune(
-            merge_rules.rows_of(self.groups),
-            merge_rules.MergeStart(pick.prefix, pick.sources),
-            pick.targets,
-        )
+        kept = merge_rules.prune(merge_rules.rows_of(self.groups), pick.start, pick.targets)
         if kept is None:
             self.merge_pick = None
             self.marked = saved

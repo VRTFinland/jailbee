@@ -816,17 +816,22 @@ export class Dashboard {
         this.sendBulkAction(verb, targets)
     }
 
+    /** The bulk entry for `verb` among the actions offered for the current marks. */
+    bulkAction(verb: string): BulkVerb | undefined {
+        return this.state.bulkActions.find(action => action.verb === verb)
+    }
+
     /** Merge `sources` into `targets`; the CLI's own confirmation arrives as a command question. */
     runMerge(sources: string[], targets: string[]): void {
         const request_id = `merge-${crypto.randomUUID()}`
-        const label = this.state.bulkActions.find(action => action.verb === 'merge')?.label ?? 'Merge'
+        const label = this.bulkAction('merge')?.label ?? 'Merge'
         this.sendTracked({type: 'run_merge', v: PROTOCOL_VERSION, request_id, sources: [...sources], targets: [...targets]},
             label, `${sources.join(', ')} into ${targets.join(', ')}`)
     }
 
     private sendBulkAction(verb: string, targets: string[]): void {
         const request_id = `bulk-${crypto.randomUUID()}`
-        const label = this.state.bulkActions.find(action => action.verb === verb)?.label ?? verb
+        const label = this.bulkAction(verb)?.label ?? verb
         this.sendTracked({type: 'run_bulk_action', v: PROTOCOL_VERSION, request_id, verb, targets}, label, `${targets.length} containers`)
     }
 

@@ -7,6 +7,7 @@ import os
 import secrets
 import shlex
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
@@ -130,6 +131,25 @@ def _terminal_only(verb: str) -> bool:
 def _mount_leaf(verb: str) -> bool:
     """A per-kind mount toggle, which the web Mounts dialog lists instead."""
     return verb.startswith(("extra:mount:", "extra:unmount:"))
+
+
+@dataclass(frozen=True)
+class _ResolvedRun:
+    """One command of a web batch, resolved and ready for the policy check."""
+
+    argv: list[str]
+    cwd: str  # the repo root the child runs in
+    prefix: str
+    target: str  # what the notification entry names
+    members: list[str]  # the containers it acts on
+
+
+def _repo_cwd(group: RepoGroup) -> str:
+    """Where a child acting on ``group`` runs, as `RepoTarget` decides; refuses an orphan group."""
+    target = RepoTarget.of(group)
+    if target is None:
+        raise ValueError("Repository unavailable")
+    return str(target.cwd())
 
 
 class BrowserActions:
@@ -1222,16 +1242,10 @@ class BrowserActions:
                 raise ValueError(f"Cannot merge into {', '.join(rejected)}")
             targets = merge_rules.order_targets(rows, set(message.targets))
             group = next(g for g in snapshot.groups if g.prefix == started.prefix)
-            target = RepoTarget.of(group)
-            if target is None:
-                raise ValueError("Repository unavailable")
             argv = merge_rules.merge_argv(started.sources, targets, no_confirm=False)
             members = list(started.sources)
-            return self._run_resolved(
-                message.request_id,
-                [(argv, str(target.cwd()), group.prefix, ", ".join(members), members)],
-                "sequential",
-            )
+            run = _ResolvedRun(argv, _repo_cwd(group), group.prefix, ", ".join(members), members)
+            return self._run_resolved(message.request_id, [run], "sequential")
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
             self.audit("action_refused", str(exc))
             return ActionRejected(request_id=message.request_id, reason=str(exc))
@@ -1247,13 +1261,13 @@ class BrowserActions:
                 raise ValueError("Selection unavailable or bulk action no longer allowed")
             snapshot = self.ctx.hub.latest()
             assert snapshot is not None
-            resolved: list[tuple[list[str], str, str, str, list[str]]] = []
+            resolved: list[_ResolvedRun] = []
             if plan.mode == "foreground":
                 for run in foreground_runs(snapshot.groups, plan):
                     # The CLI, not a browser confirmation, owns all questions.
                     argv = [arg for arg in run.argv if arg != "--no-confirm"]
                     resolved.append(
-                        (
+                        _ResolvedRun(
                             argv,
                             str(run.target.cwd()),
                             run.prefix,
@@ -1266,8 +1280,6 @@ class BrowserActions:
                     group = next(
                         g for g in snapshot.groups if any(c.name == name for c in g.containers)
                     )
-                    if group.repo_root is None:
-                        raise ValueError("Repository unavailable")
                     argv = (
                         bulk_argv(plan.verb, name)
                         if plan.verb == "destroy"
@@ -1276,7 +1288,9 @@ class BrowserActions:
                             + (["--background"] if plan.verb in TRACKED_VERBS else [])
                         )
                     )
-                    resolved.append((argv, group.repo_root, group.prefix, name, [name]))
+                    resolved.append(
+                        _ResolvedRun(argv, _repo_cwd(group), group.prefix, name, [name])
+                    )
             return self._run_resolved(
                 message.request_id,
                 resolved,
@@ -1289,19 +1303,19 @@ class BrowserActions:
     def _run_resolved(
         self,
         request_id: str,
-        resolved: list[tuple[list[str], str, str, str, list[str]]],
+        resolved: list[_ResolvedRun],
         mode: Literal["sequential", "parallel"],
     ) -> ActionStarted:
-        """Policy-check and start ``resolved`` (argv, root, prefix, target, members), one batch."""
+        """Policy-check and start ``resolved`` as one batch."""
         requests = []
         occupied = set(self.ctx.hub.source.action_entries()) | set(self.runs)
         batch_id = new_entry_id()
         while batch_id in occupied:
             batch_id = new_entry_id()
         occupied.add(batch_id)
-        for argv, root, prefix, name, members in resolved:
+        for run in resolved:
             check_dashboard_command(
-                argv,
+                run.argv,
                 self.ctx.deps.action_policy.policy,
                 transport="web",
                 excluded_prefixes=self.ctx.scope.excluded,
@@ -1313,18 +1327,18 @@ class BrowserActions:
             requests.append(
                 RunAction(
                     entry_id,
-                    argv,
-                    root,
-                    name,
+                    run.argv,
+                    run.cwd,
+                    run.target,
                     self.device,
                     "web",
-                    root,
-                    prefix,
+                    run.cwd,
+                    run.prefix,
                     excluded_prefixes=sorted(self.ctx.scope.excluded),
                     environment=host_environment(),
                     owner_id=self.ctx.hub.source.dashboard_id,
                     batch_id=batch_id,
-                    batch_members=members,
+                    batch_members=run.members,
                 )
             )
         if not requests:

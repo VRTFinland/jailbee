@@ -48,6 +48,16 @@ describe("Card exceptions", () => {
         expect(card.find("[data-exceptions]").exists()).toBe(false)
         card.unmount()
     })
+    it("keeps the icon in the attention slot whatever the field selection", async () => {
+        for (const fields of [["cpu"], ["cpu", "inbox"]]) {
+            const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: () => true}))
+            dashboard.state.cardSettings = {type: "card_settings", v: 1, card: fields, popup: null,
+                fields: ["cpu", "inbox", "warnings", "network"].map(name => ({name, label: name, card_default: true, popup_default: true})), sync: "target"}
+            const {card} = await render(sample("work-loose"), "/", dashboard)
+            expect(card.get('[data-slot="attention"] [data-exceptions]').text()).toBe("1")
+            card.unmount()
+        }
+    })
     it("shows a globe and the remaining time for a bounded loose network", async () => {
         const {card} = await render(sample("work-loose"))
         expect(card.get("[data-exceptions]").text()).toBe("1")

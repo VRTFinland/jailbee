@@ -859,6 +859,14 @@ def test_expanded_output_follows_real_overflow_after_append(
     assert output.evaluate("el => el.scrollTop") < 50
 
 
+def long_press_card(page: Page, name: str) -> None:
+    """Mark a card by long press: a modifier click on its covering link stays native."""
+    page.locator(f'[data-container="{name}"] .list-row-link').hover()
+    page.mouse.down()
+    page.wait_for_timeout(800)
+    page.mouse.up()
+
+
 def test_card_selection_runs_one_bulk_batch_through_real_socket(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
@@ -873,10 +881,9 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     show_container_cards(page)
     # The card snapshot arrives before its policy-filtered action menu.
     expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
-    first = page.locator('[data-container="alpha-one"] .list-row-link')
-    second = page.locator('[data-container="alpha-two"] .list-row-link')
-    first.click(modifiers=["Control"])
-    second.click()
+    long_press_card(page, "alpha-one")
+    # While selecting, a plain click on the card's link marks rather than navigates.
+    page.locator('[data-container="alpha-two"] .list-row-link').click()
     bar = page.get_by_role("toolbar", name="Selected containers")
     expect(bar.get_by_role("status")).to_have_attribute("aria-label", "2 selected")
     assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
@@ -976,7 +983,8 @@ def test_phone_selection_more_keeps_destroy_last_and_controls_on_one_line(
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
     expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
-    page.locator('[data-container="alpha-one"] .list-row-link').click(modifiers=["Control"])
+    long_press_card(page, "alpha-one")
+    # While selecting, a plain click on the card's link marks rather than navigates.
     page.locator('[data-container="alpha-two"] .list-row-link').click()
     bar = page.get_by_role("toolbar", name="Selected containers")
     expect(bar.get_by_role("button", name="More", exact=True)).to_be_visible()

@@ -157,8 +157,9 @@ function closeSelection() { mergePicks.value = null; selecting.value = false; if
 // sources and stay parked while clicks and Space pick targets among the rows the
 // server's merge entry offers. Browser-local presentation state only.
 const mergePicks = ref<string[] | null>(null)
-const mergeEligible = computed(() => new Set(mergePicks.value === null ? []
-    : dashboard?.state.bulkActions.find(action => action.verb === 'merge')?.targets ?? []))
+/** The server's bulk merge entry for the marks, with the rows it may merge into. */
+const mergeAction = computed(() => dashboard?.bulkAction('merge'))
+const mergeEligible = computed(() => new Set(mergePicks.value === null ? [] : mergeAction.value?.targets ?? []))
 /** The picks still eligible, in listing order (a refresh drops the others). */
 const mergeTargets = computed(() => visibleNames.value.filter(name => mergePicks.value?.includes(name) && mergeEligible.value.has(name)))
 const ineligible = computed(() => new Set(mergePicks.value === null ? []
@@ -167,7 +168,7 @@ const ineligible = computed(() => new Set(mergePicks.value === null ? []
 const shownSelected = computed(() => mergePicks.value === null ? selected.value : mergeTargets.value)
 function beginMerge() {
     bulkMenuOpen.value = false
-    if (!dashboard?.state.bulkActions.find(action => action.verb === 'merge')?.targets?.length) {
+    if (!mergeAction.value?.targets?.length) {
         dashboard?.reportActionNotice('No running clone-mode container to merge into')
         return
     }
@@ -277,9 +278,9 @@ function rowMenu(row: CursorRow) {
         ? actionMenuEntries(presentContextActions(dashboard?.state.repositoryMenus[row.id] ?? []), sections)
         : actionMenuEntries(presentContextActions(containerActions(dashboard?.state.actionMenus[row.id] ?? [])), sections)
 }
+/** The cursor row's own menu button (a row holds one; the data attribute marks it). */
 function rowMenuTrigger(row: CursorRow) {
-    return cursorElement(row)?.querySelector<HTMLElement>(row.kind === 'repository'
-        ? '[aria-label^="Actions for repository "]' : '.actions-cell [aria-label^="Actions for "], .card-actions [aria-label^="Actions for "]')
+    return cursorElement(row)?.querySelector<HTMLElement>('[data-row-menu]')
 }
 /** Enter opens the cursor row's menu, or the bulk menu with marks; a letter is Enter plus that letter. */
 function menuKey(key: string): boolean {
@@ -319,18 +320,21 @@ function moveKey(key: string): boolean {
         element?.scrollIntoView?.({block: 'nearest'})
         return true
     }
-    if (key === ' ' && current?.kind === 'container' && dashboard?.state.actionsDisabled === false) {
-        selectRow(current.id, {shiftKey: false, ctrlKey: false})
-        return true
-    }
     return false
+}
+/** Space toggles the cursor container's mark, or its target pick in merge-target mode, in both layouts. */
+function spaceKey(key: string): boolean {
+    const current = currentCursor()
+    if (key !== ' ' || current?.kind !== 'container' || dashboard?.state.actionsDisabled !== false) return false
+    selectRow(current.id, {shiftKey: false, ctrlKey: false})
+    return true
 }
 const LIST_KEYS = ['j', 'k', 'ArrowDown', 'ArrowUp', '/']
 function listKey(event: KeyboardEvent) {
     // List keys reach the list from anywhere in it, inner links and buttons included;
     // those keep Enter and Space for their own activation. The shared guard yields to
     // an open menu or dialog and to text entry; a closed column menu keeps its keys.
-    // The cards layout moves with the dashboard's card mover; Enter and letters are the list's.
+    // The cards layout moves with the dashboard's card mover; Enter, Space and letters are the list's.
     const target = event.target instanceof Element ? event.target : null
     if (target?.closest('thead [aria-haspopup="menu"]')) return
     const table = props.layout === 'list'
@@ -339,7 +343,7 @@ function listKey(event: KeyboardEvent) {
         : target?.closest(':is([data-container], [data-repo-heading]) :is(a[href], button, [tabindex])')
     if (inner && !LIST_KEYS.includes(event.key) && !letter) return
     handleDashboardKey(event, {menu: () => {}, help: () => {}, move: key =>
-        (table && moveKey(key)) || ((key === 'Enter' || letter) && menuKey(key))})
+        (table && moveKey(key)) || spaceKey(key) || ((key === 'Enter' || letter) && menuKey(key))})
 }
 onMounted(() => { window.addEventListener('keydown', escapeSelection); window.addEventListener('keydown', listKey) })
 onBeforeUnmount(() => {

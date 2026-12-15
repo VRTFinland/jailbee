@@ -178,6 +178,24 @@ describe("RepoList merge-target mode", () => {
         } finally { vi.useRealTimers() }
     })
 
+    it("toggles the focused card's pick with Space in the cards layout", async () => {
+        const {merges, rowOf, user, chooseMerge} = await setup("cards")
+        await chooseMerge()
+        const card = rowOf("alpha-3").element as HTMLElement
+        card.tabIndex = 0
+        card.focus()
+        await user.keyboard(" ")
+        await flushPromises()
+        expect(rowOf("alpha-3").classes()).toContain("selected")
+        await user.keyboard(" ")
+        await flushPromises()
+        expect(rowOf("alpha-3").classes()).not.toContain("selected")
+        await user.keyboard(" ")
+        await user.click(getByRole(document.body, "button", {name: "Merge"}))
+        await flushPromises()
+        expect(merges()).toEqual([expect.objectContaining({sources: ["alpha-1"], targets: ["alpha-3"]})])
+    })
+
     it("dims and picks cards in the cards layout", async () => {
         const {merges, rowOf, user, chooseMerge} = await setup("cards")
         await chooseMerge()
