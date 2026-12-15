@@ -2,32 +2,130 @@
 // The host load history above the load popover's top five (#271): a plain
 // SVG line over the last 12 hours. `samples` null is still loading; the box
 // keeps one size in every state, so the popover never resizes.
-import {computed} from 'vue'
+import {computed, ref} from 'vue'
 import type {HostHistorySample} from '../../protocol'
 
 const props = defineProps<{samples: HostHistorySample[] | null; cpus: HostHistorySample[]; error?: string | null}>()
 const WINDOW_MS = 12 * 3600_000
-const points = computed(() => (props.samples ?? []).map(s => ({time: Date.parse(s.at), value: s.value})).filter(p => Number.isFinite(p.time) && Number.isFinite(p.value)))
+// Samples are 30 s apart; more than three intervals without one is a gap, not a flat line.
+const GAP_MS = 3 * 30_000
+const parse = (samples: HostHistorySample[]) => samples.map(s => ({time: Date.parse(s.at), value: s.value})).filter(p => Number.isFinite(p.time) && Number.isFinite(p.value))
+const points = computed(() => parse(props.samples ?? []))
+const cpuPoints = computed(() => parse(props.cpus))
 const end = computed(() => points.value.at(-1)?.time ?? 0)
-const ceiling = computed(() => Math.max(1, props.cpus.at(-1)?.value ?? 0, ...points.value.map(p => p.value)))
+const ceiling = computed(() => Math.max(1, ...cpuPoints.value.map(p => p.value), ...points.value.map(p => p.value)))
 const x = (time: number) => 100 - (end.value - time) / WINDOW_MS * 100
 const y = (value: number) => 38 - value / ceiling.value * 36
-const path = computed(() => points.value.map((p, i) => `${i ? 'L' : 'M'}${x(p.time)},${y(p.value)}`).join(' '))
-const label = computed(() => `Host load over the last 12 hours, ${points.value.length} samples`)
+const lines = computed(() => {
+    const paths: string[] = []
+    let d = ''
+    let previous: number | null = null
+    for (const p of points.value) {
+        if (previous !== null && p.time - previous > GAP_MS) { paths.push(d); d = '' }
+        d += `${d ? ' L' : 'M'}${x(p.time)},${y(p.value)}`
+        previous = p.time
+    }
+    if (d) paths.push(d)
+    return paths
+})
+// The CPU count as a step line across the window, so a changed count stays correct.
+const reference = computed(() => {
+    const steps = cpuPoints.value
+    if (!steps.length) return ''
+    let d = `M0,${y(steps[0]!.value)}`
+    for (let i = 1; i < steps.length; i++) {
+        const at = Math.max(0, x(steps[i]!.time))
+        d += ` L${at},${y(steps[i - 1]!.value)} L${at},${y(steps[i]!.value)}`
+    }
+    return `${d} L100,${y(steps.at(-1)!.value)}`
+})
+const cpuLabelTop = computed(() => cpuPoints.value.length ? `${y(cpuPoints.value.at(-1)!.value) / 40 * 100}%` : null)
+const clock = (time: number) => new Date(time).toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit', hour12: false})
+// Local full hours divisible by three, kept clear of the edges so a label never overhangs the popover.
+const ticks = computed(() => {
+    const out: {left: string; text: string}[] = []
+    const hour = new Date(end.value - WINDOW_MS)
+    hour.setMinutes(0, 0, 0)
+    for (let time = hour.getTime() + 3600_000; time <= end.value; time += 3600_000) {
+        const at = x(time)
+        if (new Date(time).getHours() % 3 === 0 && at >= 6 && at <= 94) out.push({left: `${at}%`, text: clock(time)})
+    }
+    return out
+})
+const label = computed(() => {
+    const cpus = cpuPoints.value.at(-1)?.value
+    const peak = Math.max(...points.value.map(p => p.value))
+    return `Host load average, ${clock(end.value - WINDOW_MS)} to ${clock(end.value)}, peak ${peak.toFixed(2)}${cpus === undefined ? '' : `, ${cpus} CPUs`}. Use arrow keys to read values.`
+})
+// The inspected sample (pointer or keys) and its readout.
+const active = ref<number | null>(null)
+const inspected = computed(() => active.value === null ? null : points.value[active.value] ?? null)
+const readout = computed(() => inspected.value ? `${inspected.value.value.toFixed(2)} at ${clock(inspected.value.time)}` : '')
+function inspect(event: PointerEvent) {
+    const box = (event.currentTarget as SVGElement).getBoundingClientRect()
+    if (!box.width || !points.value.length) return
+    const time = end.value - (1 - (event.clientX - box.left) / box.width) * WINDOW_MS
+    let nearest = 0
+    points.value.forEach((p, i) => { if (Math.abs(p.time - time) < Math.abs(points.value[nearest]!.time - time)) nearest = i })
+    active.value = nearest
+}
+function step(event: KeyboardEvent) {
+    const last = points.value.length - 1
+    const current = active.value ?? last
+    const next = {ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: last}[event.key]
+    if (next === undefined || last < 0) return
+    event.preventDefault()
+    active.value = Math.max(0, Math.min(last, next))
+}
 </script>
 <template>
     <div class="load-history" :aria-busy="samples === null ? 'true' : undefined">
         <p v-if="error" class="load-history-note">{{ error }}</p>
         <p v-else-if="samples !== null && !points.length" class="load-history-note">Collecting history…</p>
-        <svg v-else-if="samples !== null" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" :aria-label="label">
-            <path :d="path" />
-        </svg>
+        <template v-else-if="samples !== null">
+            <div class="load-history-plot">
+                <svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" tabindex="0" :aria-label="label"
+                    @pointermove="inspect" @pointerleave="active = null" @focus="active = points.length - 1" @blur="active = null" @keydown="step">
+                    <path v-for="(d, i) in lines" :key="i" class="load-history-line" :d="d" />
+                    <path v-if="reference" class="load-history-cpus" :d="reference" />
+                    <line v-if="inspected" class="load-history-cursor" :x1="x(inspected.time)" :x2="x(inspected.time)" y1="0" y2="40" />
+                </svg>
+                <span v-if="cpuLabelTop" class="load-history-cpus-label" aria-hidden="true" :style="{top: cpuLabelTop}">CPUs</span>
+                <output class="load-history-readout" aria-live="polite">{{ readout }}</output>
+            </div>
+            <div class="load-history-axis" aria-hidden="true"><span v-for="tick in ticks" :key="tick.text" :style="{left: tick.left}">{{ tick.text }}</span></div>
+        </template>
     </div>
 </template>
 <style scoped>
-.load-history { box-sizing: border-box; height: calc(var(--md-chart-height) + 2 * var(--md-space-8)); padding: var(--md-space-8); }
+.load-history { box-sizing: border-box; display: flex; flex-direction: column; height: calc(var(--md-chart-height) + var(--md-type-body-small-line-height) + 2 * var(--md-space-8)); padding: var(--md-space-8); }
 .load-history[aria-busy="true"] { background: var(--md-surface-container-high); background-clip: content-box; }
 .load-history-note { display: flex; align-items: center; justify-content: center; height: 100%; margin: 0; font-size: var(--md-type-body-small-size); color: var(--md-on-surface-variant); }
-svg { display: block; width: 100%; height: 100%; overflow: visible; color: var(--md-on-surface); }
-path { fill: none; stroke: currentColor; stroke-width: var(--md-chart-stroke); vector-effect: non-scaling-stroke; }
+.load-history-plot { position: relative; flex: 1 1 auto; min-height: 0; }
+svg { display: block; width: 100%; height: 100%; overflow: visible; color: var(--md-on-surface); cursor: crosshair; }
+svg:focus-visible { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
+path, line { fill: none; stroke: currentColor; stroke-width: var(--md-chart-stroke); vector-effect: non-scaling-stroke; }
+.load-history-cpus { stroke: var(--md-outline); stroke-dasharray: 4 3; }
+.load-history-cursor { stroke: var(--md-outline); }
+.load-history-cpus-label, .load-history-readout, .load-history-axis { font-size: var(--md-type-body-small-size); line-height: var(--md-type-body-small-line-height); color: var(--md-on-surface-variant); }
+.load-history-readout { position: absolute; top: 0; left: 0; padding-inline: var(--md-space-4); background: var(--md-surface-container); color: var(--md-on-surface); font-variant-numeric: tabular-nums; }
+.load-history-readout:empty { display: none; }
+.load-history-axis { position: relative; flex: none; height: var(--md-type-body-small-line-height); }
+.load-history-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.load-history-cpus-label { position: absolute; right: 0; transform: translateY(-100%); }
+/* E-ink: black on white, no greys or tints; the dash alone tells the CPUs line apart. Nothing here animates. */
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    .load-history[aria-busy="true"] { background: none; outline: 1px dashed var(--md-on-surface); outline-offset: calc(-1 * var(--md-space-8)); }
+    .load-history-cpus, .load-history-cursor { stroke: var(--md-on-surface); }
+    .load-history-note, .load-history-cpus-label, .load-history-axis { color: var(--md-on-surface); }
+    .load-history-readout { background: var(--md-surface); outline: 1px solid var(--md-on-surface); }
+}
+@media (forced-colors: active) {
+    .load-history[aria-busy="true"] { background: Canvas; color: CanvasText; outline: 1px dashed currentColor; outline-offset: calc(-1 * var(--md-space-8)); }
+    svg { forced-color-adjust: none; }
+    .load-history-line, .load-history-cpus { stroke: CanvasText; }
+    .load-history-cursor { stroke: Highlight; }
+    .load-history-note, .load-history-cpus-label, .load-history-axis { color: CanvasText; }
+    .load-history-readout { background: Canvas; color: CanvasText; outline: 1px solid currentColor; }
+}
 </style>
