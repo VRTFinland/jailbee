@@ -1203,7 +1203,7 @@ def _receive_until(ws: WebSocketTestSession, predicate: Any) -> dict[str, Any]:
             return message
 
 
-def test_exit_requires_consecutive_snapshots(started, subagent_turn, watches) -> None:
+def test_exit_requires_consecutive_snapshots(started, subagent_turn, watches, home) -> None:
     from tests.web_fakes import container, repo_group, snapshot_of
 
     client, token = started
@@ -1239,6 +1239,11 @@ def test_exit_requires_consecutive_snapshots(started, subagent_turn, watches) ->
 
         _receive_until(ws, final)
         assert seen == [["finished"]]
+        # A later change to the subagents is delivered without the live rows.
+        append(subagent_turn, (home / "follow-subagents" / "background-finished.jsonl").read_text())
+        watches.open[0].fire()
+        changed = _receive_until(ws, lambda m: m.get("subagents") is not None)
+        assert [row["status"] for row in changed["subagents"]] == ["finished", "finished"]
 
 
 def test_coalesced_gather_error_interrupts_absence(started, subagent_turn, mocker) -> None:
@@ -2023,6 +2028,31 @@ def test_follow_of_an_exited_session_keeps_only_finished_shells(
         watches.open[0].fire()
         later = _receive_until(ws, lambda m: m["type"] == "append")
         assert "shells" not in later
+        # A new running shell changes the rows: the exited session still shows none live.
+        late = {
+            "type": "assistant",
+            "timestamp": "2026-11-01T10:00:58.000Z",
+            "sessionId": SHELL_SESSION,
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_late",
+                        "name": "Bash",
+                        "input": {"command": "sleep 5", "run_in_background": True},
+                    }
+                ],
+            },
+        }
+        append(shell_turn, json.dumps(late) + "\n")
+        watches.open[0].fire()
+        changed = _receive_until(ws, lambda m: m.get("shells") is not None)
+        assert [row["task_id"] for row in changed["shells"]] == [
+            "b7fail001",
+            "bjmjyq882",
+            "toolu_status",
+        ]
 
 
 def test_a_source_without_shell_activity_sends_no_shells(
