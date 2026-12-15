@@ -53,13 +53,14 @@ onBeforeUnmount(() => {
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 100%;
+    right: 0;
+    transform: translateX(100%);
     width: min(26rem, calc((100vw - 100%) / 2));
     pointer-events: none;
 }
 .gutter-card {
     position: sticky;
-    top: calc(var(--session-readable-top, 0px) + var(--md-space-16));
+    top: calc(var(--session-readable-top) + var(--md-space-16));
     z-index: var(--md-layer-sticky);
     margin: var(--md-space-16) var(--md-space-16) 0 0;
     pointer-events: auto;
