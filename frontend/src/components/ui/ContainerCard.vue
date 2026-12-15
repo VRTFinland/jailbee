@@ -87,7 +87,8 @@ function shows(name: string): boolean {
     if (!prefs) return true
     return prefs.card === null ? !!prefs.fields.find(field => field.name === name)?.card_default : prefs.card.includes(name)
 }
-const visibleSlots = computed(() => SLOTS.filter(slot => slot.fields.some(shows)))
+// The attention slot also holds the exception icon, which no field selection hides.
+const visibleSlots = computed(() => SLOTS.filter(slot => slot.fields.some(shows) || slot.name === "attention" && !!exceptions.value))
 const slotColumns = computed(() => visibleSlots.value.map(slot => slot.width).join(" "))
 function filled(name: SlotName, card: ContainerCardData | undefined): card is ContainerCardData {
     if (!card) return false
@@ -122,8 +123,8 @@ function navigatePart(route: NonNullable<ReturnType<typeof sessionRoute>> | type
     emit('navigate')
 }
 
-/** The baseline deviations, only when there is one (#200) and the Network field is shown. */
-const exceptions = computed(() => shows("network") && hasExceptions(props.row.card?.exceptions) ? props.row.card!.exceptions! : null)
+/** The baseline deviations, only when there is one (#200); shown whatever the field selection, so none is lost. */
+const exceptions = computed(() => hasExceptions(props.row.card?.exceptions) ? props.row.card!.exceptions! : null)
 /** The attention slot's exception icon: its count and the words its tooltip and label use. */
 const exceptionInfo = computed(() => {
     if (!exceptions.value) return null

@@ -126,9 +126,9 @@ describe("Exceptions in the attention slot", () => {
         expect(wrapper.get('[data-slot="attention"]').text()).toBe("—")
         wrapper.unmount()
     })
-    it("follows the Network card field", async () => {
+    it("stays without the Network card field, so no information is lost", async () => {
         const {wrapper} = await render(full, ALL.filter(f => f !== "network"))
-        expect(wrapper.find("[data-exceptions]").exists()).toBe(false)
+        expect(wrapper.find('[data-slot="attention"] [data-exceptions]').exists()).toBe(true)
         wrapper.unmount()
     })
 })
