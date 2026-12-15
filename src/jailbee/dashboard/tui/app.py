@@ -241,9 +241,7 @@ class DashboardApp(App[int], inherit_bindings=False):
         # The fake state client runs inline when this is false.
         self.threaded_actions = True
         self._ui_thread = threading.get_ident()
-        self._pending_prompts: set[asyncio.Future[Any]] = set()
         self._prompts_closed = False
-        self._handoff_epoch = 0  # odd while suspended; detects a hand-off spanning a relay
         self._answers = AnswerRegistry()
         self._shared_questions: dict[int, int] = {}
         self._question_modals: dict[int, Screen[Any]] = {}
@@ -270,7 +268,6 @@ class DashboardApp(App[int], inherit_bindings=False):
         """Run ``fn`` on the real terminal with the dashboard suspended."""
         client = self.session.client
         attention_before = self.session.queue.attention_items()
-        self._handoff_epoch += 1
         self.session.begin_hand_off()
         # Nothing of this dashboard is on screen while `fn` runs: let the
         # shared service stop gathering on its behalf.
@@ -288,8 +285,7 @@ class DashboardApp(App[int], inherit_bindings=False):
             self.session.tick()
             self._sync_questions()
             self.session.end_hand_off(attention_before)
-            self._handoff_epoch += 1
-            # `fn` may have set its own OSC 2 title: rewrite ours on the next frame.
+                # `fn` may have set its own OSC 2 title: rewrite ours on the next frame.
             self._last_title = None
             self._painted = None
             self.refresh_frame()
@@ -521,11 +517,8 @@ class DashboardApp(App[int], inherit_bindings=False):
         return False
 
     def _cancel_pending_prompts(self) -> None:
-        """Answer every open question with a cancel, so no child waits on a dead UI."""
+        """Stop opening questions once the app is exiting."""
         self._prompts_closed = True
-        for answer in list(self._pending_prompts):
-            if not answer.done():
-                answer.set_result(None)
 
     def exit(self, result: int | None = None, return_code: int = 0, message: Any = None) -> None:
         self._cancel_pending_prompts()
