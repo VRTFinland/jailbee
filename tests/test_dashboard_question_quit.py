@@ -33,13 +33,13 @@ def test_quit_detaches_without_answering_and_another_dashboard_can_answer(mocker
     async def scenario():
         async with app.run_test() as pilot:
             app.session.run_dashboard_command("alpha-a", "container", ["start", "alpha-a"])
-            await pilot.press("down")
+            await pilot.press("enter")  # a menu is open: the question waits in the queue
             release.set()
             async with asyncio.timeout(5):
                 while not any(e.pending_question for e in app.session.queue):
                     app.refresh_frame()
                     await pilot.pause(0.01)
-            await pilot.press("q")
+            await pilot.press("escape", "q")
             assert app.quit_requested
             assert not answers
             assert client.action_questions()
@@ -79,13 +79,13 @@ def test_shared_confirmation_keeps_first_answer_in_unpaced_burst(mocker, tmp_pat
     async def scenario():
         async with app.run_test() as pilot:
             app.session.run_dashboard_command("alpha-a", "container", ["start", "alpha-a"])
-            await pilot.press("down")
+            await pilot.press("enter")  # a menu is open: the question waits in the queue
             release.set()
             async with asyncio.timeout(5):
                 while not any(e.pending_question for e in app.session.queue):
                     app.refresh_frame()
                     await pilot.pause(0.01)
-            await pilot.press("Q", "enter")
+            await pilot.press("escape", "Q", "enter")
             assert isinstance(app.screen, pm.ConfirmModal)
             burst(*[(key, key) for key in keys])(app)
             assert await asyncio.to_thread(done.wait, 5)

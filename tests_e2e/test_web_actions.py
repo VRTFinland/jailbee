@@ -251,7 +251,6 @@ def test_cancel_question_closes_immediately_and_shows_cancelled(
             if (
                 selected
                 and data["type"] == "question_attention"
-                and not data["interacted"]
                 and data["overlay"] == "none"
                 and not held
             ):
@@ -455,6 +454,8 @@ def test_merge_prepares_then_replaces_dialog_with_question(
         assert normal == preparing == {"x": 0, "y": 0, "width": 390, "height": 844}
         expect(maximize).to_have_count(0)
         return
+    # The question opened by itself: its key guard ends before keys count.
+    expect(dialog.locator("[data-keys-guarded]")).to_have_count(0)
     # The control is in the normal Tab order, not a pointer-only affordance.
     dialog.get_by_role("button", name="Later question").focus()
     page.keyboard.press("Shift+Tab")
@@ -1437,7 +1438,7 @@ entry.main()
     paths.ensure_runtime_dir()
     state = StateServer(cast(RealGatherer, Gatherer()), action_spawn=spawn)
     monkeypatch.setattr(state, "_check_policy", lambda *args, **kwargs: policy)
-    monkeypatch.setattr(state, "_remote_repo", lambda client, root, cwd: (str(tmp_path), "alpha"))
+    monkeypatch.setattr(state, "_remote_repo", lambda client, root, cwd, **_: (str(tmp_path), "alpha"))
     thread = threading.Thread(
         target=lambda: asyncio.run(state.serve(paths.socket_path())), daemon=True
     )

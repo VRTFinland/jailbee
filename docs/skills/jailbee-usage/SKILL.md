@@ -2166,9 +2166,10 @@ clears the container's outbox, `v`/`m` toggle preview and raw manifest, `r`
 refreshes, `q` quits. On a narrow terminal Enter on a leaf row (a description,
 a reply, a comment) shows the preview in the list's place; Esc goes back. Off a terminal it prints the overview table. The
 dashboard's container menu opens the same box for its container. Dashboard
-publication uses the shared action runner, including over SSH. Questions wait
-in Notifications (`Q`) unless the user is still with the action (no interaction
-followed dispatch or the previous answer). Select an awaiting entry to answer;
+publication uses the shared action runner, including over SSH. A question of an
+action the dashboard started opens at once while the dashboard is on top (no
+other overlay, not handed off), even after keys or clicks; it ignores key presses
+for its first half second. Otherwise it waits in Notifications (`Q`). Select an awaiting entry to answer;
 its modal shows the command, target and output tail. `Later` / Esc leaves the command waiting without a
 timeout; `Abort command` / Ctrl-C in the question cancels it. A closed prompt
 channel removes the command's question, even beneath another screen. Returning from

@@ -82,6 +82,10 @@ export interface PendingAction {requestId: string; label: string; target: string
 
 /** How long a run request may go unacknowledged before the progress dialog says it is still waiting. */
 export const STILL_WAITING_MS = 30_000
+/** How long a question that opened by itself ignores key presses, so a keystroke
+ *  meant for the table cannot answer it. Mirrors the dashboard core's
+ *  `QUESTION_KEY_GUARD_SECONDS` (src/jailbee/dashboard/notifications.py). */
+export const QUESTION_KEY_GUARD_MS = 500
 
 export interface DashboardState {
     notifications: UserNotification[]
@@ -108,6 +112,8 @@ export interface DashboardState {
     toasts: ActionToast[]
     commandQuestions: PendingCommandQuestion[]
     activeQuestion: PendingCommandQuestion | null
+    /** The active question opened by itself and still ignores key presses. */
+    questionKeysGuarded: boolean
     /** The quick-settings menu is open at its notifications: set to open it there
      *  (the global Notifications action), cleared to close it. */
     notificationMenuOpen: boolean
@@ -205,6 +211,7 @@ function emptyState(): DashboardState {
         toasts: [],
         commandQuestions: [],
         activeQuestion: null,
+        questionKeysGuarded: false,
         notificationMenuOpen: false,
         seenNotifications: [],
         questionSending: false,
@@ -325,6 +332,7 @@ export class Dashboard {
     private readonly toastEntries = new Map<number, string>()
     private socket: SocketLike | null = null
     private attention: Omit<QuestionAttention, 'type' | 'v'> | null = null
+    private questionKeyGuard: ReturnType<typeof setTimeout> | undefined
     private readonly follows = new Map<string, Follow>()
     private readonly drafts = new Map<string, DraftHandlers>()
     private unkeptWriter: string | undefined
@@ -849,7 +857,7 @@ export class Dashboard {
         const pending = this.state.pendingProgress
         if (pending) this.backgroundRequests.add(pending.requestId)
         this.state.pendingProgress = null
-        this.questionAttention({interacted: true, suspended: document.hidden, on_top: true, overlay: 'none'})
+        this.questionAttention({suspended: document.hidden, on_top: true, overlay: 'none'})
         this.scheduleProgress()
     }
 
@@ -1046,18 +1054,22 @@ export class Dashboard {
     }
 
     questionAttention(attention: Omit<QuestionAttention, 'type' | 'v'>): void {
-        // Coalesce disconnected updates without losing an interaction that revoked follow-up attention.
-        this.attention = {...attention, interacted: attention.interacted || !!this.attention?.interacted}
+        // Disconnected updates coalesce: only the latest state matters.
+        this.attention = attention
         if (this.state.connected) this.sendQuestionAttention()
     }
 
     private sendQuestionAttention(): void {
         if (!this.socket || !this.attention) return
         this.socket.send({type: 'question_attention', v: PROTOCOL_VERSION, ...this.attention})
-        this.attention = {...this.attention, interacted: false}
     }
 
-    openQuestion(question: PendingCommandQuestion): void {
+    /** Show `question`. `guarded`: it opened by itself (not from the queue), so it
+     *  ignores key presses for `QUESTION_KEY_GUARD_MS`; clicks and taps are never guarded. */
+    openQuestion(question: PendingCommandQuestion, {guarded = false}: {guarded?: boolean} = {}): void {
+        clearTimeout(this.questionKeyGuard)
+        this.state.questionKeysGuarded = guarded
+        if (guarded) this.questionKeyGuard = setTimeout(() => { this.state.questionKeysGuarded = false }, QUESTION_KEY_GUARD_MS)
         this.state.activeQuestion = question
         this.state.pendingProgress = null
         this.showProgress(question.entry_id)
@@ -1467,7 +1479,7 @@ export class Dashboard {
                     if (!this.state.activeQuestion) this.state.questionSending = false
                 }
                 const question = message.questions.find(q => q.show_now && !this.cancellingQuestions.has(`${q.entry_id}:${q.question_id}`))
-                if (question && !this.state.activeQuestion) this.openQuestion(question)
+                if (question && !this.state.activeQuestion) this.openQuestion(question, {guarded: true})
                 this.updateToasts()
                 break
             }

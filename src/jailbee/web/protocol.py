@@ -137,7 +137,9 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 73 adds checkpoint settings to the orchestration editor.
 # 74 adds optional ``TranscriptAppend.subagents`` to transcript follows;
 #    ``agent_state`` pre-existed.
-PROTOCOL_VERSION = 74
+# 75 (#270) removes ``QuestionAttention.interacted``: input no longer defers a
+#    question of an action the tab started.
+PROTOCOL_VERSION = 75
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -455,7 +457,6 @@ class AnswerQuestion(_Message):
 
 class QuestionAttention(_Message):
     type: Literal["question_attention"] = "question_attention"
-    interacted: bool = False
     suspended: bool = False
     on_top: bool = True
     overlay: Literal["none", "queue", "other"] = "none"

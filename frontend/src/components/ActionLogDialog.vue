@@ -93,7 +93,7 @@ watch([entries, () => settings.displayProfile], () => {
                 <BulkProgressRows v-if="batchEntries.length && !inlineQuestion" :entries="batchEntries" :selected="active.entry_id" :selected-member="selectedMember" :label="name => containerName(dashboard?.state.view, name, true)" @select="selectBatchEntry" />
             </template>
         </QueueEntry>
-        <CommandQuestion v-if="inlineQuestion" :key="`${inlineQuestion.entry_id}/${inlineQuestion.question_id}`" class="progress-question" :prompt="inlineQuestion.prompt" :can-answer="inlineQuestion.can_answer" :reason="inlineQuestion.reason" :pending="dashboard.state.questionSending"
+        <CommandQuestion v-if="inlineQuestion" :key="`${inlineQuestion.entry_id}/${inlineQuestion.question_id}`" class="progress-question" :data-keys-guarded="dashboard.state.questionKeysGuarded || undefined" :prompt="inlineQuestion.prompt" :can-answer="inlineQuestion.can_answer" :reason="inlineQuestion.reason" :pending="dashboard.state.questionSending"
             @answer="value => dashboard?.answerQuestion('answer', value)" @cancel="dashboard.answerQuestion('cancel')" @later="dashboard.backgroundAction()" />
         <div v-else-if="!active || (!active.finished && !displayedOutput)" class="progress-waiting" role="status">
             <Spinner />{{ pending?.waiting ? 'Still waiting for the server…' : active ? 'Waiting for output…' : 'Waiting for command to start…' }}

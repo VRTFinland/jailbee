@@ -109,7 +109,7 @@ def test_questions_answers_later_and_resolution_fanout():
         assert "never-log-this" not in str(rows)
 
 
-def test_only_dispatching_tab_keeps_attention_until_unrelated_input():
+def test_only_dispatching_tab_opens_questions_even_after_table_input():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(
         snapshot_source=factory,
@@ -159,14 +159,18 @@ def test_only_dispatching_tab_keeps_attention_until_unrelated_input():
         ask(1)
         assert receive(one, "action_questions")["questions"][0]["show_now"] is True
         assert receive(two, "action_questions")["questions"][0]["show_now"] is False
-        send(
-            one, "question_attention", interacted=True, suspended=False, on_top=True, overlay="none"
-        )
+        # The user puts the question away and moves around the table (a menu
+        # opens and closes): the next question of the action this tab started
+        # still opens at once.
+        send(one, "answer_question", entry_id=entry_id, question_id=1, disposition="later")
+        send(one, "question_attention", suspended=False, on_top=True, overlay="other")
+        send(one, "question_attention", suspended=False, on_top=True, overlay="none")
         send(one, "get_action_menus")
         receive(one, "action_menus")
         ask(2)
-        assert receive(one, "action_questions")["questions"][0]["show_now"] is False
-        # Explicit queue answering grants follow-up attention even to an observer.
+        assert receive(one, "action_questions")["questions"][0]["show_now"] is True
+        assert receive(two, "action_questions")["questions"][0]["show_now"] is False
+        # Answering from the queue makes an observer attend the follow-ups too.
         send(
             two,
             "answer_question",
@@ -178,6 +182,7 @@ def test_only_dispatching_tab_keeps_attention_until_unrelated_input():
         send(two, "get_action_menus")
         receive(two, "action_menus")
         ask(3)
+        assert receive(one, "action_questions")["questions"][0]["show_now"] is True
         assert receive(two, "action_questions")["questions"][0]["show_now"] is True
         send(two, "question_attention", suspended=True, on_top=True, overlay="none")
         send(two, "get_action_menus")

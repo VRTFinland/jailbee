@@ -836,7 +836,8 @@ command identities remain unchanged. Toast updates use a polite live region.
 Notification details in the sheet and quick menu are clamped to two lines; their
 tooltips retain the full text. A question opens immediately over its
 originating surface while that surface remains on top, but waits in the queue
-after navigation elsewhere. Publish confirmations include the publication
+after navigation elsewhere. Input in between does not hold it back; for its first
+half second it ignores key presses, so typing meant for the page cannot answer it. Publish confirmations include the publication
 plan. Action logs can be maximized; that preference is remembered per browser.
 
 The e-ink display profile keeps the queue still: new output raises a notice
