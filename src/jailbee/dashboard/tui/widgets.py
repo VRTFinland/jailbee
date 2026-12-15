@@ -54,6 +54,7 @@ from jailbee.dashboard.tui.frame import (
 from jailbee.dashboard.tui.layout import (
     FRAME_INSET_COLS,
     MIN_TABLE_COLS,
+    SCROLLBAR_COLS,
     ColumnSplit,
     FrameLayout,
     details_split,
@@ -762,10 +763,17 @@ class DashboardFrame(Vertical):
         self.app.call_later(self.settle_native)
         return self.native_box
 
-    def _split(self, view: DashboardView, width: int, menu_width: int = 0) -> ColumnSplit | None:
+    def _split(
+        self, view: DashboardView, width: int, menu_width: int = 0, scrollbar_cols: int = 0
+    ) -> ColumnSplit | None:
         """The table/panel columns when the details panel goes right; None at the bottom.
 
+        ``scrollbar_cols`` is the table's vertical scrollbar width when it is taller
+        than the rows it gets, which ``auto`` counts beside the full table.
+
         Also records what ``auto`` resolves to and whether ``right`` fits, for the side notice.
+
+        An empty view (no groups) has no details to show and keeps the full width.
         """
         full, frozen = fleet.full_width(
             view.groups,
@@ -785,6 +793,7 @@ class DashboardFrame(Vertical):
                 frozen_cols=frozen,
                 details_cols=view.details_cols,
                 menu_width=menu_width,
+                scrollbar_cols=scrollbar_cols,
             )
 
         self.details_cols_room = width - frozen - MIN_TABLE_COLS
@@ -794,7 +803,7 @@ class DashboardFrame(Vertical):
         self.details_right_fits = right is not None
         own = right_split(inner_width=width, frozen_cols=frozen, details_cols=view.details_cols)
         self._own_panel_cols = 0 if own is None else own.panel_cols
-        if not view.show_details:
+        if not view.show_details or not view.groups:
             return None
         if view.details_side == "auto":
             return auto
@@ -861,7 +870,12 @@ class DashboardFrame(Vertical):
             # What is left of the screen after the entries, the borders and the hint.
             box.fit_detail(height - lines(hint, width) - 2 - len(box.picker.entries))
         menu_width = (box.natural_width() or 0) if box is not None and menu else 0
-        split = self._split(view, width, menu_width)
+        # On the right the table row gets everything but the notice and hint (a
+        # bottom overlay may take more; the side then stays put rather than flip).
+        tall = fleet.line_count(view.groups, view.folded) > (
+            height - lines(inline, width) - lines(hint, width)
+        )
+        split = self._split(view, width, menu_width, scrollbar_cols=SCROLLBAR_COLS if tall else 0)
         # A menu opens at the top of the right column, over the details.
         column_menu = split is not None and menu and box is not None and not floating
         if overlay is not None and not floating:

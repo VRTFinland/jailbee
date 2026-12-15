@@ -160,6 +160,15 @@ def test_details_split_is_the_right_split_only_for_the_side_in_effect():
     )
 
 
+def test_auto_counts_a_tall_table_s_vertical_scrollbar():
+    from jailbee.dashboard.tui.layout import ColumnSplit, details_split
+
+    kw = {"table_full_width": 110, "frozen_cols": 20, "details_cols": 50}
+    # The table is drawn a column narrower beside its scrollbar: 160 no longer fits.
+    assert details_split("auto", inner_width=160, scrollbar_cols=1, **kw) is None
+    assert details_split("auto", inner_width=161, scrollbar_cols=1, **kw) == ColumnSplit(111, 50)
+
+
 def test_an_open_menu_widens_the_right_column_to_its_natural_width():
     from jailbee.dashboard.tui.layout import ColumnSplit, details_split
 

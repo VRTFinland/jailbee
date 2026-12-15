@@ -5766,10 +5766,21 @@ class DashboardSession:
         self.save_view()
 
     def set_details_cols(self, cols: int | None) -> None:
-        """Choose the right panel's width (``None``: the built-in one), kept in range."""
+        """Choose the right panel's width (``None``: the built-in one), kept in range.
+
+        The saved width is the user's intent; the frame clamps it to the room
+        beside the table only when drawing. ``+``, ``-`` and a border drag ask
+        for a width relative to the drawn one, so a request that reaches the
+        room (``details_cols_room``) keeps a wider saved width, else saves the
+        room: a narrow terminal never lowers a preference by itself. A request
+        below the room is an explicit shrink and is saved as asked; ``=``
+        (``None``) returns to the built-in width.
+        """
         if cols is not None:
             room = max(self.details_cols_room, MIN_PANEL_COLS)
-            cols = max(MIN_PANEL_COLS, min(cols, MAX_PANEL_COLS, room))
+            cols = max(MIN_PANEL_COLS, min(cols, MAX_PANEL_COLS))
+            if cols >= room:
+                cols = max(room, self.details_cols or 0)
         if cols == self.details_cols:
             return
         self.details_cols = cols

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from jailbee.dashboard.tui import keys as tkeys
+from jailbee.dashboard.tui.layout import FRAME_INSET_COLS, MIN_TABLE_COLS
 from jailbee.db.view_prefs import ViewState
 from tests.dashboard_fixtures import named_rows_group
 from tests.dashboard_pilot import Resize, bare_session, drive
@@ -229,3 +232,73 @@ def test_an_open_menu_follows_an_auto_flip(mocker, tmp_path):
         extra=["enter", note, Resize(60, 50), note, Resize(200, 50), note, "down", note],
     )
     assert hosts == [("side", 1), ("bottom", 1), ("side", 1), ("side", 1)]
+
+
+@pytest.mark.parametrize("side", ["right", "auto"])
+def test_with_no_containers_the_placeholder_gets_the_full_width(mocker, side):
+    from jailbee.dashboard.tui.widgets import FleetTable
+
+    seen = []
+
+    def measure(app):
+        seen.append((app.query_one(FleetTable).region.width, app.query_one("#side").display))
+
+    drive(mocker, [measure], [], view_state=ViewState(details_side=side), size=(200, 50))
+    assert seen == [(196, False)]  # no blank right column beside the placeholder
+
+
+def _full_width(mocker, groups):
+    from jailbee.dashboard.tui import fleet
+
+    got: list[int] = []
+
+    def measure(app):
+        view = app.session.view()
+        got.append(
+            fleet.full_width(
+                view.groups,
+                now=view.now,
+                enabled=view.enabled,
+                folded=view.folded,
+                column_widths=view.column_widths,
+                shown_columns=view.shown_columns,
+                sort=view.sort,
+            )[0]
+        )
+
+    drive(mocker, [measure], groups, view_state=_ALL_COLUMNS, size=(200, 50))
+    return got[0]
+
+
+def _all_columns() -> ViewState:
+    from jailbee.dashboard.columns import all_column_names
+
+    return ViewState(columns=all_column_names())
+
+
+_ALL_COLUMNS = _all_columns()
+PANEL_COLS = 50  # the right panel's width in the threshold test
+
+
+@pytest.mark.parametrize(
+    ("rows", "extra", "expected"), [(3, 0, "right"), (60, 0, "bottom"), (60, 1, "right")]
+)
+def test_auto_at_the_threshold_counts_a_tall_table_s_scrollbar(
+    mocker, tmp_path, rows, extra, expected
+):
+    # The table plus a PANEL_COLS panel fill the inner width exactly; a table taller
+    # than its rows is drawn beside a one-column scrollbar and would scroll sideways.
+    # Every column is shown, so the table is wider than the right split's own floor.
+    groups = [named_rows_group(tmp_path, rows)]
+    full = _full_width(mocker, groups)
+    assert full > MIN_TABLE_COLS + 40  # the premise: only the threshold decides
+    width = full + PANEL_COLS + FRAME_INSET_COLS + extra
+    seen = []
+    drive(
+        mocker,
+        [lambda app: seen.append((_panels(app), app.session.details_auto_side))],
+        groups,
+        view_state=replace(_ALL_COLUMNS, details_side="auto", details_cols=PANEL_COLS),
+        size=(width, 30),
+    )
+    assert seen == [(expected, expected)]

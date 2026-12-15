@@ -26,6 +26,9 @@ if TYPE_CHECKING:
 
 MIN_TABLE_ROWS = 5
 FRAME_INSET_COLS = 4  # the dashboard frame's border and padding, either side
+# The fleet table's vertical scrollbar width: its `scrollbar-size-vertical: 1`
+# in FleetTable's CSS (widgets.py), drawn beside a table taller than its rows.
+SCROLLBAR_COLS = 1
 BOX_INSET_COLS = 4  # an overlay box's border and padding, either side
 OVERLAY_BORDER_ROWS = 2
 MIN_DETAILS_ROWS = 2
@@ -50,12 +53,22 @@ def panel_cols(inner_width: int, details_cols: int | None = None) -> int:
 
 
 def resolve_details_side(
-    side: DetailsSide, *, inner_width: int, table_full_width: int, panel_width: int
+    side: DetailsSide,
+    *,
+    inner_width: int,
+    table_full_width: int,
+    panel_width: int,
+    scrollbar_cols: int = 0,
 ) -> Literal["bottom", "right"]:
-    """The side in effect: ``auto`` is ``right`` iff the unscrolled table and the panel fit."""
+    """The side in effect: ``auto`` is ``right`` iff the unscrolled table and the panel fit.
+
+    ``scrollbar_cols`` is the table's vertical scrollbar, drawn beside a table
+    taller than its rows; the table needs its full width besides it.
+    """
     if side != "auto":
         return side
-    return "right" if table_full_width + panel_width <= inner_width else "bottom"
+    fits = table_full_width + scrollbar_cols + panel_width <= inner_width
+    return "right" if fits else "bottom"
 
 
 def right_split(
@@ -81,18 +94,21 @@ def details_split(
     frozen_cols: int,
     details_cols: int | None = None,
     menu_width: int = 0,
+    scrollbar_cols: int = 0,
 ) -> ColumnSplit | None:
     """The column split for the side in effect; None puts the panel at the bottom.
 
     A ``right`` (chosen or resolved) that cannot keep the table its frozen
     column plus :data:`MIN_TABLE_COLS` beside the narrowest panel falls back to the bottom.
-    ``auto`` is resolved at the panel's own width; an open menu only widens the column.
+    ``auto`` is resolved at the panel's own width, counting a tall table's
+    vertical scrollbar (``scrollbar_cols``); an open menu only widens the column.
     """
     resolved = resolve_details_side(
         side,
         inner_width=inner_width,
         table_full_width=table_full_width,
         panel_width=panel_cols(inner_width, details_cols),
+        scrollbar_cols=scrollbar_cols,
     )
     if resolved != "right":
         return None
@@ -241,11 +257,6 @@ def _right_layout(
     layout = _fit(
         height, table_rows, notice_lines, gap, details, list_rows, bottom, hint_lines, room
     )
-    if layout.table_rows < menu + panel:
-        # Cropping took rows from the table's row; the panel, then the menu, shrinks with it.
-        kept = layout.table_rows - menu - OVERLAY_BORDER_ROWS
-        details = kept if details is not None and kept >= MIN_DETAILS_ROWS else None
-        menu = min(menu, layout.table_rows)
     return replace(layout, details_rows=details, split=split, side_box_rows=menu)
 
 

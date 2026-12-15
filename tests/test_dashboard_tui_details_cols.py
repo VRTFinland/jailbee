@@ -114,13 +114,59 @@ def _frozen_cols(mocker, tmp_path, *, size):
     return got[0]
 
 
+def test_a_saved_width_the_terminal_cannot_draw_survives_plus(mocker, tmp_path):
+    # 110 inner columns hold a panel narrower than 80: it is drawn at the room, but
+    # `+` there must not overwrite the saved 80 a wider terminal would show.
+    room = 110 - _frozen_cols(mocker, tmp_path, size=(114, 50)) - MIN_TABLE_COLS
+    assert room < MAX_PANEL_COLS  # the premise: the room clamps the saved width
+    shown, saved = _keys(
+        mocker,
+        tmp_path,
+        ["plus", "plus"],
+        view_state=ViewState(details_side="right", details_cols=MAX_PANEL_COLS),
+        size=(114, 50),
+    )
+    assert [(cols, width) for cols, width, _ in shown] == [(MAX_PANEL_COLS, room)] * 3
+    assert saved == []
+
+
+def test_minus_under_a_clamped_saved_width_shrinks_from_the_drawn_width(mocker, tmp_path):
+    room = 110 - _frozen_cols(mocker, tmp_path, size=(114, 50)) - MIN_TABLE_COLS
+    shown, saved = _keys(
+        mocker,
+        tmp_path,
+        ["minus"],
+        view_state=ViewState(details_side="right", details_cols=MAX_PANEL_COLS),
+        size=(114, 50),
+    )
+    step = DETAILS_COLS_STEP
+    assert [(cols, width) for cols, width, _ in shown] == [
+        (MAX_PANEL_COLS, room),
+        (room - step, room - step),
+    ]
+    assert saved == [(room - step, None)]
+
+
+def test_widening_a_drag_past_the_room_keeps_a_wider_saved_width(mocker, tmp_path):
+    seen = _drag(
+        mocker,
+        tmp_path,
+        offset_x=0,
+        distance=6,
+        view_state=ViewState(details_side="right", details_cols=MAX_PANEL_COLS),
+        size=(114, 50),
+    )
+    assert seen["before"] == seen["after"] < MAX_PANEL_COLS
+    assert seen["pref"] == MAX_PANEL_COLS
+
+
 def test_at_the_bottom_plus_still_changes_rows_not_columns(mocker, tmp_path):
     shown, saved = _keys(mocker, tmp_path, ["plus"], view_state=ViewState(show_details=True))
     assert shown[-1][0] is None and shown[-1][2] is not None
     assert saved[0][0] is None
 
 
-def _drag(mocker, tmp_path, *, offset_x, distance, view_state=None):
+def _drag(mocker, tmp_path, *, offset_x, distance, view_state=None, size=(200, 50)):
     from jailbee.dashboard.tui import session as tsession
     from jailbee.dashboard.tui.widgets import DetailsPanel
 
@@ -133,7 +179,7 @@ def _drag(mocker, tmp_path, *, offset_x, distance, view_state=None):
     seen: dict[str, int | None] = {}
 
     async def go():
-        async with app.run_test(size=(200, 50)) as pilot:
+        async with app.run_test(size=size) as pilot:
             await pilot.pause()
             await pilot.press("j")
             await pilot.pause()
