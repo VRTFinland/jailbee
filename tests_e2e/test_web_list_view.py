@@ -11,6 +11,7 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteMountRoot, R
 from jailbee.git_status import GitStatus
 from tests.load_env import scaled
 from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 
@@ -778,3 +779,30 @@ def test_menu_letter_on_heading_row_is_enter_plus_letter(
     heading.focus()
     page.keyboard.press(letter)
     expect(page).to_have_url(f"{server.url}/#/repos/work/sessions")
+
+
+def test_ctrl_click_on_pr_link_opens_a_tab_and_does_not_select(
+    server: E2EServer, logged_in: Page, browser_errors: BrowserErrors
+) -> None:
+    from dataclasses import replace
+
+    # The opened tab tries to reach GitHub from an offline test environment.
+    browser_errors.expect("console", "Failed to load resource", at_least=1)
+
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 800})
+    info = replace(
+        container("work-main", "work", pr_number=42, pr_state="open"), pr_slug="acme/widgets"
+    )
+    server.push(snapshot_of(repo_group("work", info)))
+    page.goto(server.url)
+    page.evaluate("localStorage.setItem('jailbee.containerLayout', 'cards')")
+    page.reload()
+    card = page.locator('[data-container="work-main"]')
+    link = card.locator("a.pr")
+    expect(link).to_be_visible()
+    with page.context.expect_page() as opened:
+        link.click(modifiers=["Control"])
+    assert opened.value.url == "https://github.com/acme/widgets/pull/42"
+    expect(card).not_to_have_class(re.compile(r"\bselected\b"))
+    expect(page.get_by_role("toolbar")).to_have_count(0)

@@ -114,8 +114,8 @@ describe("FrontPage scoped to a repository", () => {
         dashboard.state.view = view
         const {wrapper, router} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
         try {
-            await wrapper.get('[data-container="alpha-orch"] .list-row-link').trigger('click', {ctrlKey: true})
-            await wrapper.get('[data-container="alpha-task-b"] .list-row-link').trigger('click', {shiftKey: true})
+            await wrapper.get('[data-container="alpha-orch"]').trigger('click', {ctrlKey: true})
+            await wrapper.get('[data-container="alpha-task-b"]').trigger('click', {shiftKey: true})
             expect(wrapper.get('[role="toolbar"]').text()).toContain('3 selected')
             expect(router.currentRoute.value.path).toBe('/repos/alpha')
             expect(send.mock.calls.at(-1)![0]).toMatchObject({type: 'get_bulk_actions', targets: ['alpha-orch', 'alpha-task-a', 'alpha-task-b']})

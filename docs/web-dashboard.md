@@ -331,7 +331,7 @@ and container names stay visible while scrolling, and repository headings stay
 at the left. Every enabled column stays in the table; scroll sideways to see
 columns that do not fit. Right-click a row to open its menu at the pointer; the
 always-visible three-dot button opens the same menu next to the button. Both start with a
-compact container card. Ctrl/Shift and touch long-press still select rows.
+compact container card. Ctrl/Shift and touch long-press still select rows, except on a link: a modified click (Ctrl, Ctrl+Alt, Meta, Shift) on a name, PR or section link is left to the browser, for example to open a new tab.
 
 A plain row click, outside its links, buttons and cell editors, moves the cursor
 and keyboard focus to that row and opens the details: it expands the docked pane,

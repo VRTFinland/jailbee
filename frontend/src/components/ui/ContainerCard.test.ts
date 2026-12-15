@@ -785,6 +785,22 @@ describe("Fixed card slots", () => {
         expect(render(bare).find(".pr").exists()).toBe(false)
     })
 
+    it.each([{ctrlKey: true}, {metaKey: true}, {shiftKey: true}, {ctrlKey: true, altKey: true}])("leaves a %o click on the card PR link to the browser", modifier => {
+        const card = mount(ContainerCard, {props: {row: {...full, card: {...full.card!, pr: {number: 42, state: "open", slug: "acme/widgets"}}}, selectionEnabled: true}, global: {plugins: [createAppRouter(createMemoryHistory())]}, attachTo: document.body})
+        const event = new MouseEvent("click", {bubbles: true, cancelable: true, ...modifier})
+        card.get("a.pr").element.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(false)
+        expect(card.emitted("select")).toBeUndefined()
+    })
+
+    it.each([{ctrlKey: true}, {metaKey: true}, {shiftKey: true}])("still selects on a %o click outside links on a card", modifier => {
+        const card = mount(ContainerCard, {props: {row: {...full, card: {...full.card!, pr: {number: 42, state: "open", slug: "acme/widgets"}}}, selectionEnabled: true}, global: {plugins: [createAppRouter(createMemoryHistory())]}, attachTo: document.body})
+        const event = new MouseEvent("click", {bubbles: true, cancelable: true, ...modifier})
+        card.get(".list-row").element.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(true)
+        expect(card.emitted("select")).toHaveLength(1)
+    })
+
     it("marks an orchestrator and an unlisted orchestrator's child with icons", () => {
         const orchestrator = render(full)
         expect(orchestrator.get('[data-role-icon]').attributes("aria-label")).toBe("Orchestrator")
