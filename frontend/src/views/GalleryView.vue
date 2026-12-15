@@ -98,6 +98,7 @@ import HostBar from "../components/ui/HostBar.vue"
 import AnswerCard from "../components/ui/AnswerCard.vue"
 import AgentTimeline from "../components/ui/AgentTimeline.vue"
 import ScreenLockSettings from "../components/ScreenLockSettings.vue"
+import LoadHistoryChart from "../components/ui/LoadHistoryChart.vue"
 import LockedView from "./LockedView.vue"
 import type {ContainerDetailsView, HostHistory, HostStatus} from "../protocol"
 import {menuRows, type MenuEntry} from "../components/ui/menuTree"
@@ -310,6 +311,7 @@ const HOST_HISTORY_SAMPLES = Array.from({length: 1440}, (_, i) => i)
     .map(i => ({at: new Date(HOST_HISTORY_END - (1439 - i) * 30_000).toISOString(),
         value: Number(Math.max(0.2, 2.6 + 1.8 * Math.sin(i / 110) + 0.6 * Math.sin(i / 13) + (i > 1300 ? (i - 1300) / 139 * 6.6 : 0)).toFixed(2))}))
 HOST_HISTORY_SAMPLES[HOST_HISTORY_SAMPLES.length - 1]!.value = 9.2
+const galleryHostClock = () => HOST_HISTORY_END
 function galleryHostHistory(metric: string, receive: (reply: HostHistory) => void): () => void {
     receive({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'gallery', metric, samples: HOST_HISTORY_SAMPLES, cpus: [{at: HOST_HISTORY_SAMPLES[0]!.at, value: 8}]})
     return () => {}
@@ -778,7 +780,17 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                     <div class="group" data-group="host-popover">
                         <h3 class="group-title">Host popover</h3>
                         <p>Activate the load segment to see the busiest containers.</p>
-                        <HostBar :host="HOST_SAMPLE" :containers="CARD_SAMPLES" :history="galleryHostHistory" />
+                        <HostBar :host="HOST_SAMPLE" :containers="CARD_SAMPLES" :history="galleryHostHistory" :clock="galleryHostClock" />
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Load history states</h3>
+                        <h4 class="sample-title">Loading</h4>
+                        <div class="load-history-sample"><LoadHistoryChart :samples="null" :cpus="[]" level="ok" :now="HOST_HISTORY_END" /></div>
+                        <h4 class="sample-title">Collecting</h4>
+                        <div class="load-history-sample"><LoadHistoryChart :samples="[]" :cpus="[]" level="ok" :now="HOST_HISTORY_END" /></div>
+                        <h4 class="sample-title">Unavailable</h4>
+                        <div class="load-history-sample"><LoadHistoryChart :samples="[]" :cpus="[]" level="ok" :now="HOST_HISTORY_END" error="Load history unavailable" /></div>
                     </div>
 
                     <div class="group">
@@ -1097,6 +1109,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 .group + .group {
     margin-top: var(--md-space-16);
 }
+.load-history-sample { max-width: var(--md-layout-details-width); background: var(--md-surface-container); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-extra-small); }
 .sample-title { margin: var(--md-space-8) 0; font-size: var(--md-type-label-large-size); line-height: var(--md-type-label-large-line-height); }
 /* Keep the queued label on the gallery's whole-pixel grid. */
 .reader-sample :deep(.queued-label) { line-height: var(--md-type-label-small-line-height); }
