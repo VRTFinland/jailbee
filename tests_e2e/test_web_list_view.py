@@ -330,7 +330,8 @@ def test_floating_details_clears_selection_bar(server: E2EServer, logged_in: Pag
     page.get_by_role("button", name="Collapse details").click()
     row = page.locator('tr[data-container="work-main"]')
     expect(row).to_be_visible()
-    row.locator("td").first.click(modifiers=["Control"])
+    # A plain cell: a modified click on the name link stays the browser's.
+    row.locator("td").nth(3).click(modifiers=["Control"])
     toolbar = page.get_by_role("toolbar")
     button = page.get_by_role("button", name="Expand details")
     expect(toolbar).to_be_visible()
