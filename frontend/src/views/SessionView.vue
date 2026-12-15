@@ -19,6 +19,7 @@ import TranscriptHtml from "../components/TranscriptHtml.vue"
 import TranscriptHeader from "../components/TranscriptHeader.vue"
 import type {CardContext, FollowSubagent, ImageRef} from "../protocol"
 import ContextBar from "../components/ui/ContextBar.vue"
+import SessionContainerCard from "../components/SessionContainerCard.vue"
 import {quotaForContext, sessionQuotaAgent} from '../quota'
 import {sessionCache} from "../components/ui/sessionCache"
 import TitleBar from "../components/TitleBar.vue"
@@ -1072,6 +1073,7 @@ watch(
             </span>
         </TitleBar>
         <div class="page">
+            <SessionContainerCard :container="sessionContainer" />
             <p v-if="dashboard && !dashboard.state.connected" class="notice ui-notice">Connecting…</p>
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
             <p v-else-if="transcript === null" class="muted">Loading…</p>
@@ -1205,6 +1207,7 @@ watch(
 <style scoped>
 .transcript :deep([data-answer-option]) { cursor: pointer; }
 .page {
+    position: relative;
     max-width: var(--content-width, var(--md-layout-content-max));
     margin: 0 auto;
     padding: 0 var(--md-space-16);
