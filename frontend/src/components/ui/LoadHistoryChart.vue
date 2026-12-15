@@ -1,18 +1,21 @@
 <script setup lang="ts">
 // The host load history above the load popover's top five (#271): a plain
-// SVG line over the last 12 hours. `samples` null is still loading; the box
-// keeps one size in every state, so the popover never resizes.
+// SVG line over the 12 hours up to `now` (ms), in the load segment's `level`
+// colour. `samples` null is still loading; the box keeps one size in every
+// state, so the popover never resizes.
 import {computed, ref} from 'vue'
-import type {HostHistorySample} from '../../protocol'
+import type {HostHistorySample, HostLevel} from '../../protocol'
 
-const props = defineProps<{samples: HostHistorySample[] | null; cpus: HostHistorySample[]; error?: string | null}>()
+const props = defineProps<{samples: HostHistorySample[] | null; cpus: HostHistorySample[]; level: HostLevel; now: number; error?: string | null}>()
 const WINDOW_MS = 12 * 3600_000
-// Samples are 30 s apart; more than three intervals without one is a gap, not a flat line.
-const GAP_MS = 3 * 30_000
+// The state service stores one sample per interval; more than three intervals
+// without one is a gap, not a flat line.
+const SAMPLE_INTERVAL_MS = 30_000
+const GAP_MS = 3 * SAMPLE_INTERVAL_MS
 const parse = (samples: HostHistorySample[]) => samples.map(s => ({time: Date.parse(s.at), value: s.value})).filter(p => Number.isFinite(p.time) && Number.isFinite(p.value))
 const points = computed(() => parse(props.samples ?? []))
 const cpuPoints = computed(() => parse(props.cpus))
-const end = computed(() => points.value.at(-1)?.time ?? 0)
+const end = computed(() => props.now)
 const ceiling = computed(() => Math.max(1, ...cpuPoints.value.map(p => p.value), ...points.value.map(p => p.value)))
 const x = (time: number) => 100 - (end.value - time) / WINDOW_MS * 100
 const y = (value: number) => 38 - value / ceiling.value * 36
@@ -79,7 +82,7 @@ function step(event: KeyboardEvent) {
 }
 </script>
 <template>
-    <div class="load-history" :aria-busy="samples === null ? 'true' : undefined">
+    <div class="load-history" :data-level="level" :aria-busy="samples === null ? 'true' : undefined">
         <p v-if="error" class="load-history-note">{{ error }}</p>
         <p v-else-if="samples !== null && !points.length" class="load-history-note">Collecting history…</p>
         <template v-else-if="samples !== null">
@@ -105,6 +108,9 @@ function step(event: KeyboardEvent) {
 svg { display: block; width: 100%; height: 100%; overflow: visible; color: var(--md-on-surface); cursor: crosshair; }
 svg:focus-visible { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
 path, line { fill: none; stroke: currentColor; stroke-width: var(--md-chart-stroke); vector-effect: non-scaling-stroke; }
+.load-history-line { stroke: var(--md-indicator-load-ok); }
+.load-history[data-level="warn"] .load-history-line { stroke: var(--md-indicator-load-mid); }
+.load-history[data-level="crit"] .load-history-line { stroke: var(--md-indicator-load-hi); }
 .load-history-cpus { stroke: var(--md-outline); stroke-dasharray: 4 3; }
 .load-history-cursor { stroke: var(--md-outline); }
 .load-history-cpus-label, .load-history-readout, .load-history-axis { font-size: var(--md-type-body-small-size); line-height: var(--md-type-body-small-line-height); color: var(--md-on-surface-variant); }
@@ -116,14 +122,14 @@ path, line { fill: none; stroke: currentColor; stroke-width: var(--md-chart-stro
 /* E-ink: black on white, no greys or tints; the dash alone tells the CPUs line apart. Nothing here animates. */
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .load-history[aria-busy="true"] { background: none; outline: 1px dashed var(--md-on-surface); outline-offset: calc(-1 * var(--md-space-8)); }
-    .load-history-cpus, .load-history-cursor { stroke: var(--md-on-surface); }
+    .load-history-line, .load-history[data-level] .load-history-line, .load-history-cpus, .load-history-cursor { stroke: var(--md-on-surface); }
     .load-history-note, .load-history-cpus-label, .load-history-axis { color: var(--md-on-surface); }
     .load-history-readout { background: var(--md-surface); outline: 1px solid var(--md-on-surface); }
 }
 @media (forced-colors: active) {
     .load-history[aria-busy="true"] { background: Canvas; color: CanvasText; outline: 1px dashed currentColor; outline-offset: calc(-1 * var(--md-space-8)); }
     svg { forced-color-adjust: none; }
-    .load-history-line, .load-history-cpus { stroke: CanvasText; }
+    .load-history-line, .load-history[data-level] .load-history-line, .load-history-cpus { stroke: CanvasText; }
     .load-history-cursor { stroke: Highlight; }
     .load-history-note, .load-history-cpus-label, .load-history-axis { color: CanvasText; }
     .load-history-cpus-label { background: Canvas; }

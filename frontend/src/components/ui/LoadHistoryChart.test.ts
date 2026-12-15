@@ -11,12 +11,16 @@ const T0 = Date.UTC(2026, 11, 15, 10, 0)
 const at = (seconds: number) => new Date(T0 + seconds * 1000).toISOString()
 /** Samples every 30 s from `start` seconds, one per value. */
 const series = (values: number[], start = 0) => values.map((value, i) => ({at: at(start + i * 30), value}))
+/** The chart as HostBar mounts it: `now` defaults to the last sample's time. */
+type Sample = {at: string; value: number}
+const chartOf = (samples: Sample[], extra: Record<string, unknown> = {}) =>
+    mount(LoadHistoryChart, {props: {samples, cpus: series([8]), level: 'ok' as const, now: Date.parse(samples.at(-1)!.at), ...extra}})
 const yOf = (d: string) => [...d.matchAll(/[ML]-?[\d.]+,(-?[\d.]+)/g)].map(m => Number(m[1]))
 
 describe('LoadHistoryChart', () => {
     it('draws a dashed CPUs reference line at the CPU count, inside a range that includes it', () => {
         // Load stayed at 2 on an 8-CPU host: the axis still reaches 8, so 2 sits a quarter of the way up.
-        const chart = mount(LoadHistoryChart, {props: {samples: series([2, 2, 2]), cpus: series([8])}})
+        const chart = chartOf(series([2, 2, 2]))
         const reference = chart.get('.load-history-cpus')
         const [refY] = yOf(reference.attributes('d')!)
         const [lineY] = yOf(chart.get('.load-history-line').attributes('d')!)
@@ -26,31 +30,52 @@ describe('LoadHistoryChart', () => {
         expect(chart.get('.load-history-cpus-label').text()).toBe('CPUs')
     })
     it('lets a load above the CPU count set the top and keeps the reference line below it', () => {
-        const chart = mount(LoadHistoryChart, {props: {samples: series([4, 16]), cpus: series([8])}})
+        const chart = chartOf(series([4, 16]))
         const [refY] = yOf(chart.get('.load-history-cpus').attributes('d')!)
         expect(refY).toBeCloseTo(20, 5) // 8 of 16: half way between 38 and 2
     })
     it('breaks the line where samples are more than three intervals apart', () => {
         // 0, 30, 60 s; then 150 s (90 s later: exactly three intervals, still joined); then 400 s (a gap).
         const samples = [...series([1, 2, 3]), {at: at(150), value: 2}, {at: at(400), value: 1}, {at: at(430), value: 1}]
-        const chart = mount(LoadHistoryChart, {props: {samples, cpus: series([8])}})
+        const chart = chartOf(samples)
         const lines = chart.findAll('.load-history-line').map(p => p.attributes('d')!.match(/[ML]/g)!.join(''))
         expect(lines).toEqual(['MLLL', 'ML'])
     })
     it('labels the 12-hour axis with local hours', () => {
         // The last sample is at 11:30 UTC, 13:30 in Helsinki: the window runs 01:30 to 13:30.
-        const chart = mount(LoadHistoryChart, {props: {samples: series([1, 2], 1.5 * 3600 - 30), cpus: series([8])}})
+        const chart = chartOf(series([1, 2], 1.5 * 3600 - 30))
         const ticks = chart.findAll('.load-history-axis span')
         expect(ticks.map(t => t.text())).toEqual(['03:00', '06:00', '09:00', '12:00'])
         expect(ticks.map(t => t.attributes('style'))).toEqual(['left: 12.5%;', 'left: 37.5%;', 'left: 62.5%;', 'left: 87.5%;'])
     })
     it('names the chart by its content and range', () => {
-        const chart = mount(LoadHistoryChart, {props: {samples: series([1, 2.5, 2]), cpus: series([8])}})
+        const chart = chartOf(series([1, 2.5, 2]))
         // The last sample is 10:01 UTC, 12:01 local.
         expect(chart.get('svg').attributes('aria-label')).toBe('Host load average, 00:01 to 12:01, peak 2.50, 8 CPUs. Use arrow keys to read values.')
     })
+    it('ends the axis at now, so a trailing stretch without samples stays empty', () => {
+        // Samples 10:00 to 10:01 UTC; now is 13:01 UTC (15:01 local), three hours later.
+        const now = T0 + (3 * 3600 + 60) * 1000
+        const chart = chartOf(series([1, 2.5, 2]), {now})
+        const xs = [...chart.get('.load-history-line').attributes('d')!.matchAll(/[ML](-?[\d.]+),/g)].map(m => Number(m[1]))
+        expect(xs.at(-1)).toBeCloseTo(75, 5) // three of twelve hours before the right edge
+        expect(chart.get('svg').attributes('aria-label')).toBe('Host load average, 03:01 to 15:01, peak 2.50, 8 CPUs. Use arrow keys to read values.')
+        expect(chart.findAll('.load-history-axis span').map(t => t.text())).toEqual(['06:00', '09:00', '12:00'])
+    })
+    it('marks the line with the load segment level', () => {
+        expect(chartOf(series([1, 2]), {level: 'crit'}).get('.load-history').attributes('data-level')).toBe('crit')
+        expect(chartOf(series([1, 2]), {level: 'warn'}).get('.load-history').attributes('data-level')).toBe('warn')
+    })
+    it('shows an error in the same box instead of a chart', () => {
+        const chart = mount(LoadHistoryChart, {props: {samples: [], cpus: [], level: 'ok', now: T0, error: 'Load history unavailable'}})
+        const box = chart.get('.load-history')
+        expect(box.text()).toBe('Load history unavailable')
+        expect(box.attributes('aria-busy')).toBeUndefined()
+        expect(box.find('svg').exists()).toBe(false)
+        expect(box.text()).not.toMatch(/collecting/i)
+    })
     it('moves a live readout along the samples with the arrow keys', async () => {
-        const chart = mount(LoadHistoryChart, {props: {samples: series([1, 2.314, 3]), cpus: series([8])}})
+        const chart = chartOf(series([1, 2.314, 3]))
         const readout = chart.get('output')
         expect(readout.attributes('aria-live')).toBe('polite')
         expect(readout.text()).toBe('')
@@ -73,7 +98,7 @@ describe('LoadHistoryChart', () => {
     it('reads the sample nearest the pointer and clears when it leaves', async () => {
         // Samples at the window's start, middle and end: 12:00, 18:00 and 00:00 local.
         const samples = [{at: at(0), value: 1}, {at: at(6 * 3600), value: 4.5}, {at: at(12 * 3600), value: 2}]
-        const chart = mount(LoadHistoryChart, {props: {samples, cpus: series([8])}})
+        const chart = chartOf(samples)
         const svg = chart.get('svg')
         svg.element.getBoundingClientRect = () => ({left: 100, width: 400, top: 0, height: 40, right: 500, bottom: 40, x: 100, y: 0, toJSON() {}})
         await svg.trigger('pointermove', {clientX: 310})

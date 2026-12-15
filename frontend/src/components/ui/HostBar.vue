@@ -8,8 +8,9 @@ import Icon from './Icon.vue'
 import type {IconName} from './material-symbols/paths'
 
 // `history` answers a host history request; it defaults to the dashboard's, and the gallery seeds one.
+// `clock` (ms) is "now" for the chart's right edge, read when a reply arrives.
 type HistorySource = (metric: string, receive: (reply: HostHistory | HostHistoryError) => void) => () => void
-const props = withDefaults(defineProps<{host: HostStatus; containers?: ContainerRow[]; history?: HistorySource}>(), {containers: () => [], history: undefined})
+const props = withDefaults(defineProps<{host: HostStatus; containers?: ContainerRow[]; history?: HistorySource; clock?: () => number}>(), {containers: () => [], history: undefined, clock: () => Date.now()})
 const topCpu = computed(() => props.containers.filter(row => row.state === 'Running' && row.card?.cpu.percent != null).slice().sort((a, b) => (b.card?.cpu.percent ?? -1) - (a.card?.cpu.percent ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
 const topMemory = computed(() => props.containers.filter(row => row.state === 'Running' && row.card?.memory.used_bytes != null).slice().sort((a, b) => (b.card?.memory.used_bytes ?? -1) - (a.card?.memory.used_bytes ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
 const hasRankedPopover = ref(false)
@@ -83,27 +84,32 @@ async function place() {
 // source (isolated tests) there is no chart.
 const dashboard = useDashboard()
 const historySource = computed<HistorySource | null>(() => props.history ?? (dashboard ? dashboard.hostHistory.bind(dashboard) : null))
-const loadHistory = ref<{samples: HostHistorySample[] | null; cpus: HostHistorySample[]; error: string | null} | null>(null)
+const loadHistory = ref<{samples: HostHistorySample[] | null; cpus: HostHistorySample[]; error: string | null; now: number} | null>(null)
 let cancelHistory = () => {}
+// Only the latest request's reply is shown: a source that cannot cancel may still answer an earlier one.
+let historyRequest: object | null = null
 function fetchHistory() {
     cancelHistory()
     const source = historySource.value
     if (!source) return
-    loadHistory.value = {samples: null, cpus: [], error: null}
+    const request = {}
+    historyRequest = request
+    loadHistory.value = {samples: null, cpus: [], error: null, now: props.clock()}
     cancelHistory = source('load1', reply => {
-        if (loadHistory.value === null) return
+        if (historyRequest !== request) return
         loadHistory.value = reply.type === 'host_history'
-            ? {samples: reply.samples, cpus: reply.cpus, error: null}
-            : {samples: [], cpus: [], error: 'Load history unavailable'}
+            ? {samples: reply.samples, cpus: reply.cpus, error: null, now: props.clock()}
+            : {samples: [], cpus: [], error: 'Load history unavailable', now: props.clock()}
     })
 }
-function dropHistory() { cancelHistory(); cancelHistory = () => {}; loadHistory.value = null }
+function dropHistory() { cancelHistory(); cancelHistory = () => {}; historyRequest = null; loadHistory.value = null }
 function show(seg: HostSegment, ranked = false) {
-    const opening = ranked && !(hasRankedPopover.value && openKey.value === key(seg))
+    const alreadyOpen = hasRankedPopover.value && openKey.value === key(seg)
+    const loadPopover = ranked && seg.kind === 'load'
     hasRankedPopover.value = ranked
     openKey.value = key(seg)
-    if (opening && seg.kind === 'load') fetchHistory()
-    else if (!(ranked && seg.kind === 'load')) dropHistory()
+    if (loadPopover && !alreadyOpen) fetchHistory()
+    else if (!loadPopover) dropHistory()
     void place()
 }
 function hide() { hasRankedPopover.value = false; openKey.value = null; dropHistory() }
@@ -205,7 +211,7 @@ onBeforeUnmount(() => {
             </li>
         </ul>
         <div v-if="hasRankedPopover" :id="popoverId" ref="tooltip" class="host-popover" role="region" :aria-label="tip(openSegment!)" :style="{left: `${left}px`}" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
-            <LoadHistoryChart v-if="openSegment?.kind === 'load' && loadHistory" :samples="loadHistory.samples" :cpus="loadHistory.cpus" :error="loadHistory.error" />
+            <LoadHistoryChart v-if="openSegment?.kind === 'load' && loadHistory" :samples="loadHistory.samples" :cpus="loadHistory.cpus" :level="openSegment.level" :now="loadHistory.now" :error="loadHistory.error" />
             <div class="host-summary">{{ tip(openSegment!) }}</div>
             <ContainerCard v-for="row in rankedRows" :key="row.name" :row="row" density="row" :metric="rankedMetric" :metric-scale="rankedScale" @navigate="hide" />
         </div>

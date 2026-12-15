@@ -388,6 +388,56 @@ describe('HostBar load history', () => {
         expect(wrapper.get('.load-history .load-history-line').attributes('d')).toMatch(/^M[\d.]+,[\d.]+ L/)
         wrapper.unmount()
     })
+    it('says the load history is unavailable when the request is refused', async () => {
+        const {dashboard, requests, deliver} = connected()
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+        await wrapper.get('[data-kind="load"]').trigger('click')
+        deliver({type: 'host_history_error', v: PROTOCOL_VERSION, request_id: requests()[0]!.request_id, message: 'History unavailable'})
+        await flushPromises()
+        const box = wrapper.get('.host-popover .load-history')
+        expect(box.text()).toBe('Load history unavailable')
+        expect(box.attributes('aria-busy')).toBeUndefined()
+        expect(box.find('svg').exists()).toBe(false)
+        wrapper.unmount()
+    })
+    it('ignores a reply to an earlier opening of the popover', async () => {
+        // A source that cannot cancel: its late replies still arrive.
+        const receivers: ((reply: ServerMessage & {type: 'host_history'}) => void)[] = []
+        const history = (_metric: string, receive: (reply: ServerMessage & {type: 'host_history'}) => void) => { receivers.push(receive); return () => {} }
+        const reply = (value: number) => ({type: 'host_history' as const, v: PROTOCOL_VERSION, request_id: 'r', metric: 'load1', samples: [{at: at(0), value}, {at: at(1), value}], cpus: []})
+        const wrapper = mount(HostBar, {props: {host, history}, attachTo: document.body})
+        const load = wrapper.get('[data-kind="load"]')
+        await load.trigger('click')
+        await load.trigger('click')
+        receivers[0]!(reply(3))
+        await flushPromises()
+        expect(wrapper.find('.load-history').exists()).toBe(false)
+        await load.trigger('click')
+        expect(receivers).toHaveLength(2)
+        receivers[0]!(reply(3))
+        await flushPromises()
+        expect(wrapper.get('.load-history').attributes('aria-busy')).toBe('true')
+        receivers[1]!(reply(5))
+        await flushPromises()
+        expect(wrapper.get('.load-history').attributes('aria-busy')).toBeUndefined()
+        expect(wrapper.find('.load-history-line').exists()).toBe(true)
+        wrapper.unmount()
+    })
+    it('ends the chart at the clock when the reply arrives and colours it by the load level', async () => {
+        const busy: HostStatus = {segments: host.segments.map(seg => seg.kind === 'load' ? {...seg, level: 'crit'} : seg)}
+        const history = (metric: string, receive: (reply: ServerMessage & {type: 'host_history'}) => void) => {
+            receive({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'r', metric, samples: [{at: at(0), value: 1}, {at: at(1), value: 2}], cpus: []})
+            return () => {}
+        }
+        // The last sample is at 10:01 UTC; the clock reads 12:01, two of the twelve hours later.
+        const clock = () => Date.UTC(2026, 11, 15, 12, 1)
+        const wrapper = mount(HostBar, {props: {host: busy, history, clock}, attachTo: document.body})
+        await wrapper.get('[data-kind="load"]').trigger('click')
+        const xs = [...wrapper.get('.load-history-line').attributes('d')!.matchAll(/[ML](-?[\d.]+),/g)].map(m => Number(m[1]))
+        expect(xs.at(-1)).toBeCloseTo(100 - 100 / 6, 5)
+        expect(wrapper.get('.load-history').attributes('data-level')).toBe('crit')
+        wrapper.unmount()
+    })
     it('fetches nothing for the memory popover', async () => {
         const {dashboard, requests} = connected()
         const wrapper = mount(HostBar, {props: {host}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
