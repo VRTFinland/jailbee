@@ -1738,6 +1738,28 @@ describe('Host history', () => {
             vi.useRealTimers()
         }
     })
+    it('fails a pending request at once when the socket drops, not at the timeout', () => {
+        vi.useFakeTimers()
+        try {
+            const {dashboard, sockets} = setup()
+            dashboard.start()
+            const socket = sockets[0]!
+            socket.hello()
+            const receive = vi.fn()
+            dashboard.hostHistory('load1', receive)
+            const request = socket.sent.at(-1) as {request_id: string}
+            socket.drop()
+            expect(receive).toHaveBeenCalledTimes(1)
+            expect(receive).toHaveBeenCalledWith(expect.objectContaining({type: 'host_history_error', request_id: request.request_id}))
+            // Neither the timer nor a reply on the next connection answers it again.
+            vi.advanceTimersByTime(70_000)
+            socket.deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: request.request_id, metric: 'load1', samples: [], cpus: [], now: '2026-12-15T10:00:00Z'})
+            expect(receive).toHaveBeenCalledTimes(1)
+            dashboard.stop()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
     it('fails at once while disconnected and drops a cancelled reply', () => {
         const {dashboard, sockets} = setup()
         const offline = vi.fn()

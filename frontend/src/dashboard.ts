@@ -420,6 +420,12 @@ export class Dashboard {
                         } else settle({reason: "The connection dropped before the server answered; check the sessions list and try again."})
                     }
                 }
+                if (!connected) {
+                    // Each stored receiver clears its own timeout, so the drop answers it once.
+                    const pending = [...this.hostHistories]
+                    this.hostHistories.clear()
+                    for (const [request_id, receive] of pending) receive({type: 'host_history_error', v: PROTOCOL_VERSION, request_id, message: 'History unavailable while disconnected'})
+                }
                 if (!connected && this.state.viewSettingsPending) {
                     this.clearViewSettingsPending()
                     this.state.viewSettingsError = "View settings could not be saved: disconnected."
