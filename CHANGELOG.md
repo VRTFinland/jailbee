@@ -1162,6 +1162,15 @@ before editing `## Unreleased`.
 
 ### Changed
 
+- Dashboard questions open directly ([#270](https://github.com/VRTFinland/jailbee/issues/270)).
+  A question from an action you started in the terminal or web dashboard opens as
+  soon as it arrives while the dashboard is on top, even if you pressed keys or
+  clicked in the meantime; with another overlay open or the terminal handed off it
+  still waits in the queue. The terminal dashboard's **Create/update PR** question
+  no longer lands in the queue after input during the push. A question that opens
+  by itself ignores key presses for its first half second, so a keystroke meant
+  for the table cannot answer it; clicks and questions opened from the queue are
+  not delayed.
 - Terminal dashboard table shortcuts follow the container's root menu
   ([#248](https://github.com/VRTFinland/jailbee/issues/248)). `i` opens **Agent**.
   The old direct table shortcuts `s` (Start), `f` (Fork), `R` (Rename) and `c`
