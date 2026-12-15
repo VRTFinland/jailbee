@@ -139,7 +139,7 @@ export interface DashboardState {
 
 export interface FollowHandlers {
     /** New entries, in transcript order. */
-    onAppend(entries: RenderedEntry[], chat?: ChatAvailability | null, agentState?: string | null, context?: import('./protocol').CardContext | null, subagents?: import('./protocol').FollowSubagent[]): void
+    onAppend(entries: RenderedEntry[], chat?: ChatAvailability | null, agentState?: string | null, context?: import('./protocol').CardContext | null, subagents?: import('./protocol').FollowSubagent[], shells?: import('./protocol').FollowShell[]): void
     /** The server refused the subscription; nothing more arrives. */
     onError?(message: string): void
 }
@@ -1763,7 +1763,7 @@ export class Dashboard {
                 const entry = this.follows.get(keyId(message.key))
                 if (entry === undefined) return
                 entry.offset = message.offset
-                entry.handlers.onAppend(message.entries, message.chat, message.agent_state, message.context, message.subagents)
+                entry.handlers.onAppend(message.entries, message.chat, message.agent_state, message.context, message.subagents, message.shells)
                 break
             }
             case "draft": {

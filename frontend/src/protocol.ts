@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 74
+export const PROTOCOL_VERSION = 75
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -407,6 +407,23 @@ export interface FollowSubagent {
     ended_at?: string
 }
 
+export type ShellKind = 'background' | 'monitor' | 'foreground'
+export type ShellOutcome = 'completed' | 'failed' | 'killed' | 'ended'
+
+/** A shell the main agent runs, or finished this turn. Not a link: shells
+ *  have no transcript of their own. */
+export interface FollowShell {
+    task_id: string
+    kind: ShellKind
+    description: string
+    command: string
+    started_at: string
+    status: 'running' | 'finished'
+    ended_at?: string
+    outcome?: ShellOutcome
+    exit_code?: number
+}
+
 export interface TranscriptAppend {
     type: "append"
     v: number
@@ -417,6 +434,7 @@ export interface TranscriptAppend {
     agent_state?: string | null
     context?: CardContext | null
     subagents?: FollowSubagent[]
+    shells?: FollowShell[]
 }
 
 /** A subscription refused (unknown or hidden session): nothing follows. */

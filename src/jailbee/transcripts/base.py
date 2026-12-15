@@ -157,6 +157,34 @@ class SubagentActivitySource(Protocol):
     def subagent_activity(self, path: Path) -> tuple[SubagentActivity, ...]: ...
 
 
+ShellKind = Literal["background", "monitor", "foreground"]
+ShellOutcome = Literal["completed", "failed", "killed", "ended"]
+
+
+@dataclass(frozen=True, kw_only=True)
+class ShellActivity:
+    """A shell running now or finished in the current turn: a background
+    command, a monitor, or a foreground command still waiting for its result."""
+
+    task_id: str
+    """The background task id when there is one, otherwise the tool-use id."""
+    tool_use_id: str
+    kind: ShellKind
+    description: str
+    command: str
+    started_at: datetime
+    ended_at: datetime | None = None
+    outcome: ShellOutcome | None = None
+    exit_code: int | None = None
+
+
+@runtime_checkable
+class ShellActivitySource(Protocol):
+    """An optional transcript source capability, for main transcripts only."""
+
+    def shell_activity(self, path: Path) -> tuple[ShellActivity, ...]: ...
+
+
 @dataclass(frozen=True, kw_only=True)
 class Compaction:
     """A context boundary, not the synthetic prompt that follows it."""

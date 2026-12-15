@@ -314,6 +314,22 @@ describe("SessionView", () => {
         await flushPromises()
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
     })
+    it("shows followed shells on the activity lamp and keeps them until a later append changes them", async () => {
+        let handler: ((entries: never[], chat: undefined, state: string | undefined, context: undefined, subagents: undefined, shells?: unknown[]) => void) | undefined
+        const dashboard = {state: {connected: true, view: {repos: []}}, refreshQuota: () => () => {}, watchDraft: () => () => {}, watchSessionDrafts: () => () => {}, sendDraft: () => true, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, {...transcript, agent_state: "busy"})), dashboard)
+        handler?.([], undefined, undefined, undefined, undefined, [{task_id: "b1", kind: "background", description: "Run the suite", command: "uv run pytest", started_at: "2026-12-11T12:00:00Z", status: "running"}])
+        await flushPromises()
+        const lamp = () => wrapper.get('.agent-composer .activity-led')
+        expect(lamp().attributes('aria-label')).toBe('working · 1 shell running')
+        expect(lamp().find('.shell-ring').exists()).toBe(true)
+        handler?.([], undefined, undefined, undefined, undefined, undefined)
+        await flushPromises()
+        expect(lamp().find('.shell-ring').exists()).toBe(true)
+        handler?.([], undefined, undefined, undefined, undefined, [])
+        await flushPromises()
+        expect(lamp().find('.shell-ring').exists()).toBe(false)
+    })
     it("lists a live prompt that is only a paste, or only answers, by its first line or answers, not as empty", async () => {
         let handler: ((entries: unknown[]) => void) | undefined
         const dashboard = {state: {connected: true, view: {repos: []}}, refreshQuota: () => () => {}, watchDraft: () => () => {}, watchSessionDrafts: () => () => {}, sendDraft: () => true, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard

@@ -968,10 +968,13 @@ describe("Dashboard", () => {
         const subagents = [{agent_id: "a1", agent_type: "Explore", description: "Find files", started_at: "2026-12-11T12:00:00Z", status: "running" as const}]
         sockets[0].deliver({type: "append", v: PROTOCOL_VERSION, key, entries: [], offset: 200, subagents})
         sockets[0].deliver({type: "append", v: PROTOCOL_VERSION, key, entries: [], offset: 200, subagents: []})
+        const shells = [{task_id: "b1", kind: "background" as const, description: "Run the suite", command: "uv run pytest", started_at: "2026-12-11T12:00:00Z", status: "running" as const}]
+        sockets[0].deliver({type: "append", v: PROTOCOL_VERSION, key, entries: [], offset: 200, shells})
         expect(onAppend.mock.calls).toEqual([
-            [[entry], chat, "busy", context, undefined],
-            [[], undefined, undefined, undefined, subagents],
-            [[], undefined, undefined, undefined, []],
+            [[entry], chat, "busy", context, undefined, undefined],
+            [[], undefined, undefined, undefined, subagents, undefined],
+            [[], undefined, undefined, undefined, [], undefined],
+            [[], undefined, undefined, undefined, undefined, shells],
         ])
     })
 
