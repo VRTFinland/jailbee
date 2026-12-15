@@ -54,11 +54,13 @@ def is_eligible(rows: Sequence[MergeRow], pick: MergeStart, name: str) -> bool:
     The CLI's rule (`cli._eligible_merge_containers`: running, not mount
     mode), narrowed to the sources' repo and never a source itself.
     """
-    if name in pick.sources:
-        return False
     row = next((r for r in rows if r.name == name), None)
+    return row is not None and _takes(row, pick)
+
+
+def _takes(row: MergeRow, pick: MergeStart) -> bool:
     return (
-        row is not None
+        row.name not in pick.sources
         and row.prefix == pick.prefix
         and row.state == "Running"
         and row.mode != "mount"
@@ -67,7 +69,7 @@ def is_eligible(rows: Sequence[MergeRow], pick: MergeStart, name: str) -> bool:
 
 def eligible_targets(rows: Sequence[MergeRow], pick: MergeStart) -> tuple[str, ...]:
     """Every row ``pick`` can merge into, in listing order."""
-    return tuple(r.name for r in rows if is_eligible(rows, pick, r.name))
+    return tuple(r.name for r in rows if _takes(r, pick))
 
 
 def start(rows: Sequence[MergeRow], sources: Sequence[str]) -> MergeStart | str:
