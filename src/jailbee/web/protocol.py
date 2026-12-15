@@ -137,7 +137,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 73 adds checkpoint settings to the orchestration editor.
 # 74 adds optional ``TranscriptAppend.subagents`` to transcript follows;
 #    ``agent_state`` pre-existed.
-# 75 (#271) adds the host load history request and its reply.
+# 75 (#271) adds the host load history request and its reply (with the
+#    host clock's ``now``).
 PROTOCOL_VERSION = 75
 
 CLOSE_UNAUTHORIZED = 4001
@@ -881,13 +882,15 @@ class HostHistorySample(BaseModel):
 class HostHistory(_Message):
     """A host metric's samples, oldest first, plus the CPU count of the same
     window as change points (its first count, then each change). Gaps are not
-    marked: spacing tells them."""
+    marked: spacing tells them. ``now`` is the host's clock at the reply, so
+    the browser ends the window there whatever its own clock reads."""
 
     type: Literal["host_history"] = "host_history"
     request_id: str
     metric: str
     samples: list[HostHistorySample]
     cpus: list[HostHistorySample]
+    now: datetime
 
 
 class HostHistoryError(_Message):

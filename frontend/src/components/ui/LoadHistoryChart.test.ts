@@ -70,6 +70,18 @@ describe('LoadHistoryChart', () => {
         expect(chart.get('svg').attributes('aria-label')).toBe('Host load average, 03:01 to 15:01, peak 2.50, 8 CPUs. Use arrow keys to read values.')
         expect(chart.findAll('.load-history-axis span').map(t => t.text())).toEqual(['06:00', '09:00', '12:00'])
     })
+    it('draws nothing outside the window, so no sample overhangs either edge', () => {
+        // now is 12:00 UTC; one sample 13 h before it, three inside, one 10 min after it.
+        const now = T0 + 2 * 3600_000
+        const samples = [{at: at(-11 * 3600), value: 9}, ...series([1, 2, 3], 3600), {at: at(2 * 3600 + 600), value: 7}]
+        const chart = chartOf(samples, {now, cpus: [{at: at(-11 * 3600), value: 8}, {at: at(2 * 3600 + 600), value: 4}]})
+        const xsOf = (d: string) => [...d.matchAll(/[ML](-?[\d.]+),/g)].map(m => Number(m[1]))
+        const xs = chart.findAll('.load-history-line').flatMap(p => xsOf(p.attributes('d')!))
+        expect(xs).toHaveLength(3)
+        expect(xs.every(x => x >= 0 && x <= 100)).toBe(true)
+        expect(xsOf(chart.get('.load-history-cpus').attributes('d')!).every(x => x >= 0 && x <= 100)).toBe(true)
+        expect(chart.get('svg').attributes('aria-label')).toContain('peak 3.00')
+    })
     it('marks the line with the load segment level', () => {
         expect(chartOf(series([1, 2]), {level: 'crit'}).get('.load-history').attributes('data-level')).toBe('crit')
         expect(chartOf(series([1, 2]), {level: 'warn'}).get('.load-history').attributes('data-level')).toBe('warn')

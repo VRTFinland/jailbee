@@ -311,9 +311,8 @@ const HOST_HISTORY_SAMPLES = Array.from({length: 1440}, (_, i) => i)
     .map(i => ({at: new Date(HOST_HISTORY_END - (1439 - i) * 30_000).toISOString(),
         value: Number(Math.max(0.2, 2.6 + 1.8 * Math.sin(i / 110) + 0.6 * Math.sin(i / 13) + (i > 1300 ? (i - 1300) / 139 * 6.6 : 0)).toFixed(2))}))
 HOST_HISTORY_SAMPLES[HOST_HISTORY_SAMPLES.length - 1]!.value = 9.2
-const galleryHostClock = () => HOST_HISTORY_END
 function galleryHostHistory(metric: string, receive: (reply: HostHistory) => void): () => void {
-    receive({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'gallery', metric, samples: HOST_HISTORY_SAMPLES, cpus: [{at: HOST_HISTORY_SAMPLES[0]!.at, value: 8}]})
+    receive({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'gallery', metric, samples: HOST_HISTORY_SAMPLES, cpus: [{at: HOST_HISTORY_SAMPLES[0]!.at, value: 8}], now: new Date(HOST_HISTORY_END).toISOString()})
     return () => {}
 }
 const GALLERY_VIEW: FrontPageView = {seq: 1, gathered_at: '2026-12-01', repos: BREADCRUMB_FAMILY_REPOS, columns: TABLE_COLUMNS, host: HOST_SAMPLE}
@@ -780,7 +779,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                     <div class="group" data-group="host-popover">
                         <h3 class="group-title">Host popover</h3>
                         <p>Activate the load segment to see the busiest containers.</p>
-                        <HostBar :host="HOST_SAMPLE" :containers="CARD_SAMPLES" :history="galleryHostHistory" :clock="galleryHostClock" />
+                        <HostBar :host="HOST_SAMPLE" :containers="CARD_SAMPLES" :history="galleryHostHistory" />
                     </div>
 
                     <div class="group">

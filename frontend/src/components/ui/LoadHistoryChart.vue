@@ -13,9 +13,10 @@ const WINDOW_MS = 12 * 3600_000
 const SAMPLE_INTERVAL_MS = 30_000
 const GAP_MS = 3 * SAMPLE_INTERVAL_MS
 const parse = (samples: HostHistorySample[]) => samples.map(s => ({time: Date.parse(s.at), value: s.value})).filter(p => Number.isFinite(p.time) && Number.isFinite(p.value))
-const points = computed(() => parse(props.samples ?? []))
-const cpuPoints = computed(() => parse(props.cpus))
 const end = computed(() => props.now)
+// Only the window is drawn: the svg overflows visibly, so a sample past either edge would overhang.
+const points = computed(() => parse(props.samples ?? []).filter(p => p.time >= end.value - WINDOW_MS && p.time <= end.value))
+const cpuPoints = computed(() => parse(props.cpus))
 const ceiling = computed(() => Math.max(1, ...cpuPoints.value.map(p => p.value), ...points.value.map(p => p.value)))
 const x = (time: number) => 100 - (end.value - time) / WINDOW_MS * 100
 const y = (value: number) => 38 - value / ceiling.value * 36
@@ -37,7 +38,7 @@ const reference = computed(() => {
     if (!steps.length) return ''
     let d = `M0,${y(steps[0]!.value)}`
     for (let i = 1; i < steps.length; i++) {
-        const at = Math.max(0, x(steps[i]!.time))
+        const at = Math.min(100, Math.max(0, x(steps[i]!.time)))
         d += ` L${at},${y(steps[i - 1]!.value)} L${at},${y(steps[i]!.value)}`
     }
     return `${d} L100,${y(steps.at(-1)!.value)}`

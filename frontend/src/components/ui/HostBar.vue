@@ -8,9 +8,8 @@ import Icon from './Icon.vue'
 import type {IconName} from './material-symbols/paths'
 
 // `history` answers a host history request; it defaults to the dashboard's, and the gallery seeds one.
-// `clock` (ms) is "now" for the chart's right edge, read when a reply arrives.
 type HistorySource = (metric: string, receive: (reply: HostHistory | HostHistoryError) => void) => () => void
-const props = withDefaults(defineProps<{host: HostStatus; containers?: ContainerRow[]; history?: HistorySource; clock?: () => number}>(), {containers: () => [], history: undefined, clock: () => Date.now()})
+const props = withDefaults(defineProps<{host: HostStatus; containers?: ContainerRow[]; history?: HistorySource}>(), {containers: () => [], history: undefined})
 const topCpu = computed(() => props.containers.filter(row => row.state === 'Running' && row.card?.cpu.percent != null).slice().sort((a, b) => (b.card?.cpu.percent ?? -1) - (a.card?.cpu.percent ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
 const topMemory = computed(() => props.containers.filter(row => row.state === 'Running' && row.card?.memory.used_bytes != null).slice().sort((a, b) => (b.card?.memory.used_bytes ?? -1) - (a.card?.memory.used_bytes ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
 const hasRankedPopover = ref(false)
@@ -94,12 +93,14 @@ function fetchHistory() {
     if (!source) return
     const request = {}
     historyRequest = request
-    loadHistory.value = {samples: null, cpus: [], error: null, now: props.clock()}
+    loadHistory.value = {samples: null, cpus: [], error: null, now: Date.now()}
     cancelHistory = source('load1', reply => {
         if (historyRequest !== request) return
+        // The chart ends at the host's clock, which stamped the samples, not at the browser's.
+        const hostNow = reply.type === 'host_history' ? Date.parse(reply.now) : NaN
         loadHistory.value = reply.type === 'host_history'
-            ? {samples: reply.samples, cpus: reply.cpus, error: null, now: props.clock()}
-            : {samples: [], cpus: [], error: 'Load history unavailable', now: props.clock()}
+            ? {samples: reply.samples, cpus: reply.cpus, error: null, now: Number.isFinite(hostNow) ? hostNow : Date.now()}
+            : {samples: [], cpus: [], error: 'Load history unavailable', now: Date.now()}
     })
 }
 function dropHistory() { cancelHistory(); cancelHistory = () => {}; historyRequest = null; loadHistory.value = null }

@@ -67,7 +67,11 @@ def test_host_history_request_returns_the_stored_window(tmp_path, monkeypatch):
                     "metric": "load1",
                 }
             )
+            before = datetime.now(UTC)
             reply = _reply(ws, "h1")
+            # The host's clock, for the browser to end the chart at whatever its own reads.
+            host_now = datetime.fromisoformat(reply["now"].replace("Z", "+00:00"))
+            assert before - timedelta(seconds=1) <= host_now <= datetime.now(UTC)
             assert reply["type"] == "host_history"
             assert reply["metric"] == "load1"
             assert [s["value"] for s in reply["samples"]] == [3.25, 1.5]

@@ -1703,9 +1703,9 @@ describe('Host history', () => {
         const request = socket.sent.at(-1) as {type: string; request_id: string; metric: string}
         expect(request).toMatchObject({type: 'host_history', v: PROTOCOL_VERSION, metric: 'load1'})
         const samples = [{at: '2026-12-15T10:00:00Z', value: 1.5}]
-        socket.deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'other', metric: 'load1', samples: [], cpus: []})
+        socket.deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'other', metric: 'load1', samples: [], cpus: [], now: '2026-12-15T10:00:00Z'})
         expect(receive).not.toHaveBeenCalled()
-        socket.deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: request.request_id, metric: 'load1', samples, cpus: samples})
+        socket.deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: request.request_id, metric: 'load1', samples, cpus: samples, now: '2026-12-15T10:00:00Z'})
         expect(receive).toHaveBeenCalledWith(expect.objectContaining({type: 'host_history', samples}))
 
         const refused = vi.fn()
@@ -1731,7 +1731,7 @@ describe('Host history', () => {
             vi.advanceTimersByTime(1)
             expect(receive).toHaveBeenCalledTimes(1)
             expect(receive).toHaveBeenCalledWith(expect.objectContaining({type: 'host_history_error', request_id: request.request_id, message: 'History request timed out'}))
-            socket.deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: request.request_id, metric: 'load1', samples: [], cpus: []})
+            socket.deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: request.request_id, metric: 'load1', samples: [], cpus: [], now: '2026-12-15T10:00:00Z'})
             expect(receive).toHaveBeenCalledTimes(1)
             dashboard.stop()
         } finally {
@@ -1750,7 +1750,7 @@ describe('Host history', () => {
         const cancel = dashboard.hostHistory('load1', receive)
         const request = socket.sent.at(-1) as {request_id: string}
         cancel()
-        socket.deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: request.request_id, metric: 'load1', samples: [], cpus: []})
+        socket.deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: request.request_id, metric: 'load1', samples: [], cpus: [], now: '2026-12-15T10:00:00Z'})
         expect(receive).not.toHaveBeenCalled()
         dashboard.stop()
     })

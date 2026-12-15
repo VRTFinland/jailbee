@@ -82,7 +82,7 @@ export interface HostHistoryRequest {type: "host_history"; v: number; request_id
 export interface HostHistorySample {at: string; value: number}
 /** Oldest first; gaps are not marked, spacing tells them. `cpus` covers the same window
  * as change points: its first count, then each sample where the count changed. */
-export interface HostHistory {type: "host_history"; v: number; request_id: string; metric: string; samples: HostHistorySample[]; cpus: HostHistorySample[]}
+export interface HostHistory {type: "host_history"; v: number; request_id: string; metric: string; samples: HostHistorySample[]; cpus: HostHistorySample[]; now: string}
 export interface HostHistoryError {type: "host_history_error"; v: number; request_id: string; message: string}
 export interface ViewField {name: string; label: string; sortable: boolean; sort_desc_first: boolean; resource_display?: boolean}
 export type DisplayMode = "number" | "bar" | "both"

@@ -391,6 +391,8 @@ async def _push(
 
 
 async def _host_history(ctx: WebContext, request: HostHistoryRequest, outbox: _Outbox) -> None:
+    from datetime import UTC, datetime
+
     from jailbee.state_service import StateServiceUnavailable
 
     try:
@@ -409,6 +411,8 @@ async def _host_history(ctx: WebContext, request: HostHistoryRequest, outbox: _O
             metric=reply.metric,
             samples=[HostHistorySample(at=s.at, value=s.value) for s in reply.samples],
             cpus=[HostHistorySample(at=s.at, value=s.value) for s in reply.cpus],
+            # The web server runs on the host, so its clock is the samples' clock.
+            now=datetime.now(UTC),
         )
     )
 
