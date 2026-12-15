@@ -241,9 +241,7 @@ def test_with_no_containers_the_placeholder_gets_the_full_width(mocker, tmp_path
     seen = []
 
     def measure(app):
-        seen.append(
-            (app.query_one(FleetTable).region.width, app.query_one("#side").display)
-        )
+        seen.append((app.query_one(FleetTable).region.width, app.query_one("#side").display))
 
     drive(mocker, [measure], [], view_state=ViewState(details_side=side), size=(200, 50))
     assert seen == [(196, False)]  # no blank right column beside the placeholder
@@ -281,7 +279,9 @@ def _all_columns() -> ViewState:
 _ALL_COLUMNS = _all_columns()
 
 
-@pytest.mark.parametrize(("rows", "extra", "expected"), [(3, 0, "right"), (60, 0, "bottom"), (60, 1, "right")])
+@pytest.mark.parametrize(
+    ("rows", "extra", "expected"), [(3, 0, "right"), (60, 0, "bottom"), (60, 1, "right")]
+)
 def test_auto_at_the_threshold_counts_a_tall_table_s_scrollbar(
     mocker, tmp_path, rows, extra, expected
 ):
