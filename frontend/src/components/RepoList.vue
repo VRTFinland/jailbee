@@ -319,18 +319,21 @@ function moveKey(key: string): boolean {
         element?.scrollIntoView?.({block: 'nearest'})
         return true
     }
-    if (key === ' ' && current?.kind === 'container' && dashboard?.state.actionsDisabled === false) {
-        selectRow(current.id, {shiftKey: false, ctrlKey: false})
-        return true
-    }
     return false
+}
+/** Space toggles the cursor container's mark, or its target pick in merge-target mode, in both layouts. */
+function spaceKey(key: string): boolean {
+    const current = currentCursor()
+    if (key !== ' ' || current?.kind !== 'container' || dashboard?.state.actionsDisabled !== false) return false
+    selectRow(current.id, {shiftKey: false, ctrlKey: false})
+    return true
 }
 const LIST_KEYS = ['j', 'k', 'ArrowDown', 'ArrowUp', '/']
 function listKey(event: KeyboardEvent) {
     // List keys reach the list from anywhere in it, inner links and buttons included;
     // those keep Enter and Space for their own activation. The shared guard yields to
     // an open menu or dialog and to text entry; a closed column menu keeps its keys.
-    // The cards layout moves with the dashboard's card mover; Enter and letters are the list's.
+    // The cards layout moves with the dashboard's card mover; Enter, Space and letters are the list's.
     const target = event.target instanceof Element ? event.target : null
     if (target?.closest('thead [aria-haspopup="menu"]')) return
     const table = props.layout === 'list'
@@ -339,7 +342,7 @@ function listKey(event: KeyboardEvent) {
         : target?.closest(':is([data-container], [data-repo-heading]) :is(a[href], button, [tabindex])')
     if (inner && !LIST_KEYS.includes(event.key) && !letter) return
     handleDashboardKey(event, {menu: () => {}, help: () => {}, move: key =>
-        (table && moveKey(key)) || ((key === 'Enter' || letter) && menuKey(key))})
+        (table && moveKey(key)) || spaceKey(key) || ((key === 'Enter' || letter) && menuKey(key))})
 }
 onMounted(() => { window.addEventListener('keydown', escapeSelection); window.addEventListener('keydown', listKey) })
 onBeforeUnmount(() => {
