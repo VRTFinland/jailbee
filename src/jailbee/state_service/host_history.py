@@ -70,8 +70,10 @@ def read_window(
     window_seconds: float,
     now: datetime | None = None,
 ) -> tuple[list[HostSample], list[HostSample]]:
-    """``metric``'s and the CPU count's samples over the last ``window_seconds``,
-    capped at the store's retention. Raises ValueError for an unknown metric."""
+    """``metric``'s samples over the last ``window_seconds``, capped at the
+    store's retention, and the CPU count where it changes: the window's first
+    count, then each sample that differs from the one before. Raises ValueError
+    for an unknown metric."""
     from jailbee.db.host_history import RETENTION, read_since
     from jailbee.state_service.protocol import HostSample
 
@@ -87,4 +89,9 @@ def read_window(
     def read(name: str) -> list[HostSample]:
         return [HostSample(at, value) for at, value in read_since(engine, name, since)]
 
-    return read(metric), read("cpus")
+    return read(metric), _changes(read("cpus"))
+
+
+def _changes(samples: list[HostSample]) -> list[HostSample]:
+    """The first sample and each one whose value differs from its predecessor."""
+    return [s for i, s in enumerate(samples) if i == 0 or s.value != samples[i - 1].value]

@@ -269,8 +269,9 @@ class HostHistoryQuery:
 
 @dataclass(frozen=True)
 class HostHistoryReply:
-    """The metric's samples plus the CPU count samples for the same window;
-    ``error`` names a refused query (unknown metric)."""
+    """The metric's samples plus the CPU count for the same window as change
+    points (its first count, then each change); ``error`` names a refused
+    query (unknown metric)."""
 
     request_id: str
     metric: str

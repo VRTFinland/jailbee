@@ -146,8 +146,8 @@ def test_the_query_returns_the_window_capped_at_retention(history_socket):
 
     engine = get_engine()
     now = datetime.now(UTC).replace(microsecond=0)
-    for hours, load in ((30, 9.0), (20, 4.0), (1, 1.0)):
-        record(engine, now - timedelta(hours=hours), {"load1": load, "cpus": 8, "mem": 5.0})
+    for hours, load, cpus in ((30, 9.0, 4), (20, 4.0, 6), (1, 1.0, 8)):
+        record(engine, now - timedelta(hours=hours), {"load1": load, "cpus": cpus, "mem": 5.0})
     Running(Gathered(), history_socket, engine=engine)
     client = connect()
     try:
@@ -159,7 +159,7 @@ def test_the_query_returns_the_window_capped_at_retention(history_socket):
 
         capped = client.host_history("load1", window_seconds=7 * 24 * 3600, timeout=5)
         assert [s.value for s in capped.samples] == [4.0, 1.0]
-        assert [s.value for s in capped.cpus] == [8, 8]
+        assert [s.value for s in capped.cpus] == [6, 8]
     finally:
         client.close()
 
@@ -214,8 +214,24 @@ def test_a_failed_read_answers_unavailable_and_keeps_serving(history_socket, mon
 def test_a_meaningless_window_reads_the_default_twelve_hours(engine, window):
     from jailbee.state_service.host_history import read_window
 
-    for hours, load in ((13, 7.0), (11, 3.0), (1, 1.0)):
-        record(engine, T0 - timedelta(hours=hours), {"load1": load, "cpus": 8})
+    for hours, load, count in ((13, 7.0, 4), (11, 3.0, 6), (1, 1.0, 8)):
+        record(engine, T0 - timedelta(hours=hours), {"load1": load, "cpus": count})
     samples, cpus = read_window(engine, "load1", window, now=T0)
     assert [s.value for s in samples] == [3.0, 1.0]
-    assert [s.value for s in cpus] == [8, 8]
+    assert [s.value for s in cpus] == [6, 8]
+
+
+def test_the_cpu_count_is_sent_only_where_it_changes(engine):
+    from jailbee.state_service.host_history import read_window
+
+    counts = (8, 8, 8, 16, 16, 8, 8)
+    for minutes, count in zip(range(70, 0, -10), counts, strict=True):
+        record(engine, T0 - timedelta(minutes=minutes), {"load1": 1.0, "cpus": count})
+    samples, cpus = read_window(engine, "load1", 3600 * 2, now=T0)
+
+    assert len(samples) == len(counts)  # load1 stays raw
+    assert [(s.at, s.value) for s in cpus] == [
+        (T0 - timedelta(minutes=70), 8),
+        (T0 - timedelta(minutes=40), 16),
+        (T0 - timedelta(minutes=20), 8),
+    ]

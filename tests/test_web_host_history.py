@@ -87,7 +87,7 @@ def test_host_history_request_returns_the_stored_window(tmp_path, monkeypatch):
             # 30 h asked, 24 h (the retention) served: the 26 h old sample stays out.
             capped = _reply(ws, "h2")
             assert [s["value"] for s in capped["samples"]] == [7.0, 3.25, 1.5]
-            assert [s["value"] for s in capped["cpus"]] == [8, 8, 16]
+            assert [s["value"] for s in capped["cpus"]] == [8, 16]  # changes only
 
             ws.send_json(
                 {

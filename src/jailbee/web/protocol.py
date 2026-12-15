@@ -879,8 +879,9 @@ class HostHistorySample(BaseModel):
 
 
 class HostHistory(_Message):
-    """A host metric's samples, oldest first, plus the CPU count samples of
-    the same window. Gaps are not marked: spacing tells them."""
+    """A host metric's samples, oldest first, plus the CPU count of the same
+    window as change points (its first count, then each change). Gaps are not
+    marked: spacing tells them."""
 
     type: Literal["host_history"] = "host_history"
     request_id: str

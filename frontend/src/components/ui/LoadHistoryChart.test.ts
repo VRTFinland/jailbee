@@ -34,6 +34,14 @@ describe('LoadHistoryChart', () => {
         const [refY] = yOf(chart.get('.load-history-cpus').attributes('d')!)
         expect(refY).toBeCloseTo(20, 5) // 8 of 16: half way between 38 and 2
     })
+    it('draws the CPUs line as steps from the change points alone, edge to edge', () => {
+        // The reply carries the window's first count and each change: 8 from the start, 16 from 6 h.
+        const samples = [{at: at(0), value: 1}, {at: at(12 * 3600), value: 2}]
+        const chart = chartOf(samples, {cpus: [{at: at(0), value: 8}, {at: at(6 * 3600), value: 16}]})
+        const d = chart.get('.load-history-cpus').attributes('d')!
+        const top = 2, eight = 20 // 16 is the top; 8 is half way between 38 and 2
+        expect(d).toBe(`M0,${eight} L50,${eight} L50,${top} L100,${top}`)
+    })
     it('breaks the line where samples are more than three intervals apart', () => {
         // 0, 30, 60 s; then 150 s (90 s later: exactly three intervals, still joined); then 400 s (a gap).
         const samples = [...series([1, 2, 3]), {at: at(150), value: 2}, {at: at(400), value: 1}, {at: at(430), value: 1}]
