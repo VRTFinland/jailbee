@@ -138,7 +138,7 @@ def test_load_popover_draws_history_above_top_five_and_escape_closes(
     end = datetime.now(UTC).replace(microsecond=0)
     source = server.snapshots.only
     # An hour of samples, a gap of ten minutes, then the last five minutes.
-    times = [end - timedelta(seconds=30 * i) for i in range(130, 10, -1)]
+    times = [end - timedelta(seconds=30 * i) for i in range(130, 30, -1)]
     times += [end - timedelta(seconds=30 * i) for i in range(10, -1, -1)]
     source.load_history = [HostSample(t, 2.31 if t == end else 6.0) for t in times]
     source.cpu_history = [HostSample(times[0], 8.0)]
