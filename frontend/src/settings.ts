@@ -9,7 +9,9 @@ import {reactive, ref, watch} from "vue"
 import type {ContainerFilter, MetaMode} from "./protocol"
 import {readItem, writeItem} from "./storage"
 import {MENU_ORDERS, type MenuOrder} from "./menuOrder"
-import {DETAILS_PANE_SIDES, type DetailsPaneSide} from "./detailsPaneSide"
+import {
+    DETAILS_PANE_SIDES, MAX_PANE_WIDTH, MIN_PANE_HEIGHT, MIN_PANE_WIDTH, type DetailsPaneSide,
+} from "./detailsPaneSide"
 
 export type Theme = "auto" | "light" | "dark" | "eink"
 export const THEMES: readonly Theme[] = ["auto", "light", "dark", "eink"]
@@ -131,11 +133,11 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
         fallback: () => "all",
     },
     detailsPaneOpen: {key: "jailbee.detailsPaneOpen", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => true},
-    detailsPaneWidth: {key: "jailbee.detailsPaneWidth", parse: raw => { const n = Number(raw); return raw !== null && Number.isFinite(n) && n >= 280 && n <= 800 ? n : undefined }, serialize: String, fallback: () => 360},
+    detailsPaneWidth: {key: "jailbee.detailsPaneWidth", parse: raw => { const n = Number(raw); return raw !== null && Number.isFinite(n) && n >= MIN_PANE_WIDTH && n <= MAX_PANE_WIDTH ? n : undefined }, serialize: String, fallback: () => 360},
     detailsPaneSide: {key: "jailbee.detailsPaneSide", parse: raw => DETAILS_PANE_SIDES.find(side => side === raw), serialize: String, fallback: () => "right"},
     detailsPaneHeight: {
         key: "jailbee.detailsPaneHeight",
-        parse: raw => { const n = Number(raw); return raw !== null && Number.isFinite(n) && n >= 200 ? n : undefined },
+        parse: raw => { const n = Number(raw); return raw !== null && Number.isFinite(n) && n >= MIN_PANE_HEIGHT ? n : undefined },
         serialize: value => value === null ? "" : String(value),
         fallback: () => null,
     },

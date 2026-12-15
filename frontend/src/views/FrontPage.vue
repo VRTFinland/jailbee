@@ -18,7 +18,7 @@ import {useSlowView} from "../composables/useSlowView"
 import {useDashboard} from "../dashboard"
 import {settings, updateSettings} from "../settings"
 import {
-    MIN_PANE_WIDTH, bottomPaneLimit, defaultPaneHeight, resolvePaneSide, rightPaneLimit,
+    MIN_PANE_HEIGHT, MIN_PANE_WIDTH, bottomPaneLimit, defaultPaneHeight, resolvePaneSide, rightPaneLimit,
 } from "../detailsPaneSide"
 
 const props = withDefaults(defineProps<{refreshMs?: number}>(), {refreshMs: 60_000})
@@ -48,7 +48,6 @@ const router = useRouter()
 const cursor = ref<string | null>(null)
 // Fallbacks for the token-sized budgets where nothing is laid out (jsdom).
 const TABLE_MIN_HEIGHT = 360
-const PANE_MIN_HEIGHT = 200
 const viewportWidth = ref(window.innerWidth / rootZoom())
 const workspaceHeight = ref(window.innerHeight / rootZoom())
 const workspace = ref<HTMLElement>()
@@ -57,7 +56,7 @@ const heightBudget = ref<HTMLElement>()
 const paneMinBudget = ref<HTMLElement>()
 const tableSpace = ref(0)
 const tableMinHeight = ref(TABLE_MIN_HEIGHT)
-const paneMinHeight = ref(PANE_MIN_HEIGHT)
+const paneMinHeight = ref(MIN_PANE_HEIGHT)
 const compact = computed(() => viewportWidth.value < 900)
 const paneLimit = computed(() => rightPaneLimit({workspaceWidth: viewportWidth.value, tableSpace: tableSpace.value}))
 const paneSide = computed(() => resolvePaneSide(settings.detailsPaneSide, {
@@ -72,7 +71,7 @@ function measureWorkspace() {
     workspaceHeight.value = (box?.height || window.innerHeight) / zoom
     tableSpace.value = (dockBudget.value?.getBoundingClientRect().width ?? 0) / zoom
     tableMinHeight.value = (heightBudget.value?.getBoundingClientRect().height || TABLE_MIN_HEIGHT * zoom) / zoom
-    paneMinHeight.value = (paneMinBudget.value?.getBoundingClientRect().height || PANE_MIN_HEIGHT * zoom) / zoom
+    paneMinHeight.value = (paneMinBudget.value?.getBoundingClientRect().height || MIN_PANE_HEIGHT * zoom) / zoom
 }
 let workspaceObserver: ResizeObserver | undefined
 onMounted(() => {

@@ -10,6 +10,8 @@ export type ResolvedPaneSide = "right" | "bottom" | "drawer"
 export const DRAWER_BELOW = 600
 export const MIN_PANE_WIDTH = 280
 export const MAX_PANE_WIDTH = 800
+/** The bottom pane's smallest height; the token --md-layout-details-min-height matches it. */
+export const MIN_PANE_HEIGHT = 200
 
 /** Lengths in CSS pixels inside the zoomed root. */
 export interface PaneSpace {
