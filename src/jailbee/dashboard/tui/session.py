@@ -618,7 +618,7 @@ class DashboardSession:
         self.details_side: DetailsSide = view_state.details_side
         self.details_cols = view_state.details_cols
         # What `auto` resolves to at the last paint's width (the app copies it from the frame).
-        self.details_auto_side: str = "bottom"
+        self.details_auto_side: Literal["bottom", "right"] = "bottom"
         # Whether a chosen `right` fits at that width; if not, the panel shows at the bottom.
         self.details_right_fits = True
         self.show_system = view_state.show_system

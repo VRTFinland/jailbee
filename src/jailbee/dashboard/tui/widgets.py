@@ -7,7 +7,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from functools import cached_property
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from rich.console import Console, ConsoleOptions, RenderableType, RenderResult
 from rich.segment import Segment
@@ -583,7 +583,7 @@ class DashboardFrame(Vertical):
         self.details_shown = 0
         self.details_room = 0
         # What the `auto` side resolves to at this width, whatever side is chosen.
-        self.details_auto_side = "bottom"
+        self.details_auto_side: Literal["bottom", "right"] = "bottom"
         # Whether a chosen `right` fits at this width (else it is drawn at the bottom).
         self.details_right_fits = True
         # The right panel's width (0: not on the right) and the widest the table allows.
@@ -598,7 +598,7 @@ class DashboardFrame(Vertical):
         self.behind_dialog = False
         self._native_overlay_key: tuple[object, ...] | None = None
         # Where the shown box goes: `#side` for a menu in the right column, else `#bottom`.
-        self._box_host = "bottom"
+        self._box_host: Literal["bottom", "side"] = "bottom"
         # Mounting and removing are awaited one after the other, never interleaved.
         self._settle_lock = asyncio.Lock()
 
@@ -747,7 +747,7 @@ class DashboardFrame(Vertical):
         if self._title_view is not None:
             self.show_title(self._title_view)
 
-    def _rehost(self, overlay: Overlay, host: str) -> OverlayBox | None:
+    def _rehost(self, overlay: Overlay, host: Literal["bottom", "side"]) -> OverlayBox | None:
         """A fresh box for ``overlay`` when the shown one sits in the other host.
 
         Textual cannot move a widget between parents; the settle removes the old box.
