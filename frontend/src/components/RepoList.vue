@@ -157,8 +157,9 @@ function closeSelection() { mergePicks.value = null; selecting.value = false; if
 // sources and stay parked while clicks and Space pick targets among the rows the
 // server's merge entry offers. Browser-local presentation state only.
 const mergePicks = ref<string[] | null>(null)
-const mergeEligible = computed(() => new Set(mergePicks.value === null ? []
-    : dashboard?.state.bulkActions.find(action => action.verb === 'merge')?.targets ?? []))
+/** The server's bulk merge entry for the marks, with the rows it may merge into. */
+const mergeAction = computed(() => dashboard?.bulkAction('merge'))
+const mergeEligible = computed(() => new Set(mergePicks.value === null ? [] : mergeAction.value?.targets ?? []))
 /** The picks still eligible, in listing order (a refresh drops the others). */
 const mergeTargets = computed(() => visibleNames.value.filter(name => mergePicks.value?.includes(name) && mergeEligible.value.has(name)))
 const ineligible = computed(() => new Set(mergePicks.value === null ? []
@@ -167,7 +168,7 @@ const ineligible = computed(() => new Set(mergePicks.value === null ? []
 const shownSelected = computed(() => mergePicks.value === null ? selected.value : mergeTargets.value)
 function beginMerge() {
     bulkMenuOpen.value = false
-    if (!dashboard?.state.bulkActions.find(action => action.verb === 'merge')?.targets?.length) {
+    if (!mergeAction.value?.targets?.length) {
         dashboard?.reportActionNotice('No running clone-mode container to merge into')
         return
     }
@@ -277,9 +278,9 @@ function rowMenu(row: CursorRow) {
         ? actionMenuEntries(presentContextActions(dashboard?.state.repositoryMenus[row.id] ?? []), sections)
         : actionMenuEntries(presentContextActions(containerActions(dashboard?.state.actionMenus[row.id] ?? [])), sections)
 }
+/** The cursor row's own menu button (a row holds one; the data attribute marks it). */
 function rowMenuTrigger(row: CursorRow) {
-    return cursorElement(row)?.querySelector<HTMLElement>(row.kind === 'repository'
-        ? '[aria-label^="Actions for repository "]' : '.actions-cell [aria-label^="Actions for "], .card-actions [aria-label^="Actions for "]')
+    return cursorElement(row)?.querySelector<HTMLElement>('[data-row-menu]')
 }
 /** Enter opens the cursor row's menu, or the bulk menu with marks; a letter is Enter plus that letter. */
 function menuKey(key: string): boolean {
