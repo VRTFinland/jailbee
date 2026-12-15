@@ -25,9 +25,10 @@ class Clock:
         return self.now
 
 
-def snapshot(
-    at: datetime, load: LoadStatus | None = LoadStatus(2.5, 8), seq: int = 1
-) -> Snapshot:
+LOAD = LoadStatus(2.5, 8)
+
+
+def snapshot(at: datetime, load: LoadStatus | None = LOAD, seq: int = 1) -> Snapshot:
     system = SystemStatus(memory=None, pools=(), root=None, load=load)
     return Snapshot(seq, at, True, [], system=system)
 

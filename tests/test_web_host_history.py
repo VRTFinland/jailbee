@@ -57,7 +57,12 @@ def test_host_history_request_returns_the_stored_window(tmp_path, monkeypatch):
             wait_until(lambda: sources and sources[0]._sock is not None)
 
             ws.send_json(
-                {"type": "host_history", "v": PROTOCOL_VERSION, "request_id": "h1", "metric": "load1"}
+                {
+                    "type": "host_history",
+                    "v": PROTOCOL_VERSION,
+                    "request_id": "h1",
+                    "metric": "load1",
+                }
             )
             reply = _reply(ws, "h1")
             assert reply["type"] == "host_history"
@@ -79,7 +84,12 @@ def test_host_history_request_returns_the_stored_window(tmp_path, monkeypatch):
             assert [s["value"] for s in _reply(ws, "h2")["samples"]] == [7.0, 3.25, 1.5]
 
             ws.send_json(
-                {"type": "host_history", "v": PROTOCOL_VERSION, "request_id": "h3", "metric": "swap"}
+                {
+                    "type": "host_history",
+                    "v": PROTOCOL_VERSION,
+                    "request_id": "h3",
+                    "metric": "swap",
+                }
             )
             refused = _reply(ws, "h3")
             assert refused["type"] == "host_history_error"
