@@ -263,6 +263,7 @@ it.each(['action', 'comment'] as const)('publishes the entire proposal of a prev
 
 describe('Publish button availability', () => {
     const hint = 'Mark proposals to publish'
+    const hintEl = () => document.body.querySelector('.outbox-publish-hint')
     const mkRow = (key: OutboxKey | null, role: string, extra: object = {}) => ({key, role, depth: role === 'proposal' || role === 'header' ? 0 : 1, text: '', kind: 'pr', title: role, target: 'o/r#42', state: 'pending', markable: role !== 'header', marked: false, expanded: false, has_children: false, ...extra})
     const pa: OutboxKey = ['box', 'pr/a.json', null, null]
     const act: OutboxKey = ['box', 'pr/a.json', 0, null]
@@ -285,33 +286,33 @@ describe('Publish button availability', () => {
         // Header rows carry no key, so a header-only cursor is null.
         await mountSample([mkRow(null, 'header'), mkRow(pa, 'proposal')], null)
         expect(publish().disabled).toBe(true)
-        expect(document.body.textContent).toContain(hint)
+        expect(hintEl()?.textContent).toBe(hint)
     })
 
     it('is disabled with the hint when the cursor is on a sent row and nothing is marked', async () => {
         await mountSample([mkRow(pa, 'sent', {markable: false})], pa)
         expect(publish().disabled).toBe(true)
-        expect(document.body.textContent).toContain(hint)
+        expect(hintEl()?.textContent).toBe(hint)
     })
 
     it('is disabled with the hint when only actions are marked, though a proposal is under the cursor', async () => {
         await mountSample([mkRow(pa, 'proposal', {has_children: true}), mkRow(act, 'action', {marked: true})], pa, {marked_count: 1, publish_count: 0})
         expect(publish().disabled).toBe(true)
         expect(publish().textContent).toBe('Publish proposal')
-        expect(document.body.textContent).toContain(hint)
+        expect(hintEl()?.textContent).toBe(hint)
     })
 
     it('stays enabled without the hint when a proposal is under the cursor and nothing is marked', async () => {
         await mountSample([mkRow(pa, 'proposal')], pa)
         expect(publish().disabled).toBe(false)
-        expect(document.body.textContent).not.toContain(hint)
+        expect(hintEl()).toBeNull()
     })
 
     it('on a phone is disabled in the list without marks, and usable once the preview is open', async () => {
         vi.stubGlobal('matchMedia', (media: string) => ({matches: media === '(max-width: 699px)', media, addEventListener() {}, removeEventListener() {}}))
         const {views} = await mountSample([mkRow(pa, 'proposal')], pa)
         expect(publish().disabled).toBe(true)
-        expect(document.body.textContent).toContain(hint)
+        expect(hintEl()?.textContent).toBe(hint)
         document.body.querySelector<HTMLButtonElement>('.outbox-row-main')!.click()
         await nextTick()
         expect(publish().disabled).toBe(false)
