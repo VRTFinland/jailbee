@@ -122,7 +122,9 @@ def test_completions_end_background_monitor_and_foreground_shells(transcript: Pa
 
 def test_monitor_timeout_notification_ends_the_monitor(transcript: Path) -> None:
     source = ClaudeSource()
-    assert {row.task_id: row for row in source.shell_activity(transcript)}["bkmo0qz1r"].ended_at is None
+    assert {row.task_id: row for row in source.shell_activity(transcript)}[
+        "bkmo0qz1r"
+    ].ended_at is None
     append(transcript, (FIXTURES / "monitor-timeout.jsonl").read_text())
     monitor = {row.task_id: row for row in source.shell_activity(transcript)}["bkmo0qz1r"]
     assert (monitor.kind, monitor.outcome, monitor.exit_code) == ("monitor", "ended", None)
