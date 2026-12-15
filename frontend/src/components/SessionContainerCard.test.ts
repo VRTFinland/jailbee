@@ -47,8 +47,10 @@ describe("SessionContainerCard", () => {
     it("shows the session's container card in a wide gutter when the setting is on", async () => {
         const wrapper = await mountCard()
         expect(card(wrapper).exists()).toBe(true)
-        expect(card(wrapper).text()).toContain("1")
-        expect(wrapper.find("[data-session-container-card] .list-row-link, [data-session-container-card] a").exists()).toBe(true)
+        // The full card (fixed slots, not the compact row density) linking to this container.
+        expect(card(wrapper).find(".slots").exists()).toBe(true)
+        expect(card(wrapper).find("[data-row-density]").exists()).toBe(false)
+        expect(card(wrapper).find('a[href="/c/alpha-1"]').exists()).toBe(true)
     })
 
     it("is absent while the setting is off and appears when it is turned on", async () => {
