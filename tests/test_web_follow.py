@@ -1966,6 +1966,64 @@ def test_follow_sends_shells_and_resends_them_only_on_change(
         assert statuses["toolu_tests"] == "failed"
 
 
+def test_follow_sends_shells_that_change_without_new_bytes(
+    shell_turn: Path, watches: FakeWatchFactory, mocker: Any
+) -> None:
+    import asyncio
+    from datetime import UTC, datetime
+
+    from jailbee.transcripts import claude
+    from jailbee.transcripts.claude import ClaudeSource
+    from jailbee.web.protocol import FollowKey
+    from jailbee.web.transcript_follow import TranscriptFollows
+
+    def freeze(second: int) -> None:
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz: Any = None) -> datetime:
+                return datetime(2026, 11, 1, 10, 25, second, tzinfo=UTC)
+
+        mocker.patch.object(claude, "datetime", Clock)
+
+    size = shell_turn.stat().st_size
+    delivered: list[tuple[Any, int, Any]] = []
+
+    async def wait_for(count: int) -> None:
+        try:
+            async with asyncio.timeout(scaled(2)):
+                while len(delivered) < count:
+                    await asyncio.sleep(0.01)
+        except TimeoutError:
+            pass
+
+    async def run() -> None:
+        follows = TranscriptFollows(watches, lambda entries, meta: [])
+
+        async def deliver(entries: object, offset: int, subagents: object, shells: object) -> None:
+            delivered.append((entries, offset, shells))
+
+        key = FollowKey(prefix="alpha", agent="claude", session_id=SHELL_SESSION)
+        follower = follows.follow(key, ClaudeSource(), shell_turn, size, deliver)
+        try:
+            await wait_for(1)
+            # The monitor (timeoutMs 1500000) is due at 10:25:03. No entry
+            # arrives and the offset stays: only the shell rows change.
+            freeze(4)
+            watches.open[0].fire()
+            await wait_for(2)
+        finally:
+            follows.unfollow(follower)
+
+    freeze(2)
+    asyncio.run(run())
+    assert len(delivered) == 2, "a change in shells alone was not sent"
+    [(_, _, first), (entries, offset, shells)] = delivered
+    assert {row.task_id: row.ended_at for row in first}["bkmo0qz1r"] is None
+    assert (entries, offset) == ([], size)
+    monitor = {row.task_id: row for row in shells}["bkmo0qz1r"]
+    assert monitor.outcome == "ended"
+
+
 def test_follow_truncates_long_shell_commands(
     started: tuple[TestClient, str], shell_turn: Path
 ) -> None:
