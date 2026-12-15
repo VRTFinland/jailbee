@@ -106,6 +106,8 @@ The `theme-toggle` glyph is in-house, not Material Symbols.
 | warning | warning |
 | swap-horiz | swap_horiz |
 | speed | speed |
+| pane-right | dock_to_left |
+| pane-bottom | dock_to_bottom |
 
 ## Component API
 

@@ -234,6 +234,133 @@ def test_list_details_open_as_drawer_without_room_for_both_surfaces(
     expect(drawer).not_to_be_visible()
 
 
+def _pane_space(page: Page) -> dict[str, float]:
+    space: dict[str, float] = page.evaluate("""() => {
+        const rect = el => document.querySelector(el).getBoundingClientRect();
+        const table = rect('.table-scroll'), pane = rect('.details-pane');
+        const work = rect('.workspace');
+        return {tableRight: table.right, tableBottom: table.bottom, tableTop: table.top,
+            paneLeft: pane.left, paneTop: pane.top, paneWidth: pane.width, paneHeight: pane.height,
+            workWidth: work.width, workHeight: work.height,
+            docHeight: document.documentElement.scrollHeight, height: innerHeight};
+    }""")
+    return space
+
+
+def test_bottom_pane_switches_side_drags_and_keeps_its_height(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.evaluate("""() => {
+        localStorage.setItem('jailbee.containerLayout', 'list');
+        localStorage.setItem('jailbee.interfaceScale', '100');
+    }""")
+    rows = [container(f"work-item-{i}", "work") for i in range(30)]
+    server.push(snapshot_of(repo_group("work", *rows)))
+    page.reload()
+    expect(page.get_by_role("table", name="Containers")).to_be_visible()
+    pane = page.get_by_role("complementary", name="Container details")
+    handle = pane.get_by_role("separator", name="Resize container details")
+    expect(handle).to_have_attribute("aria-orientation", "vertical")
+    page.locator('tr[data-container="work-item-0"] td').first.click(position={"x": 2, "y": 2})
+    expect(pane.get_by_role("button", name="Open container", exact=True)).to_be_visible()
+
+    page.get_by_role("button", name="Details pane: Right", exact=True).click()
+    page.get_by_role("menuitemradio", name="Bottom", exact=True).click()
+    expect(handle).to_have_attribute("aria-orientation", "horizontal")
+    space = _pane_space(page)
+    assert space["tableBottom"] <= space["paneTop"] + 1
+    assert space["paneWidth"] == pytest.approx(space["workWidth"], abs=1)
+    start = int(handle.get_attribute("aria-valuenow") or "0")
+    assert start == pytest.approx(space["workHeight"] * 0.4, abs=1)
+    assert space["paneHeight"] == pytest.approx(start, abs=1)
+    assert space["docHeight"] <= space["height"]
+
+    box = handle.bounding_box()
+    assert box is not None
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y - 60, steps=4)
+    page.mouse.up()
+    expect(handle).to_have_attribute("aria-valuenow", str(start + 60))
+    assert page.evaluate("localStorage.getItem('jailbee.detailsPaneHeight')") == str(start + 60)
+
+    page.reload()
+    expect(page.get_by_role("table", name="Containers")).to_be_visible()
+    expect(handle).to_have_attribute("aria-valuenow", str(start + 60))
+    assert pane.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(
+        start + 60, abs=1
+    )
+    handle.press("End")
+    tallest = int(handle.get_attribute("aria-valuemax") or "0")
+    expect(handle).to_have_attribute("aria-valuenow", str(tallest))
+    space = _pane_space(page)
+    # The table keeps its minimum: a header and five rows (22.5rem at the 16px root).
+    assert space["paneTop"] - space["tableTop"] >= 360 - 1
+    handle.press("ArrowDown")
+    expect(handle).to_have_attribute("aria-valuenow", str(tallest - 16))
+    # The handle stays on the pane's edge while its details scroll.
+    page.locator('tr[data-container="work-item-0"] td').first.click(position={"x": 2, "y": 2})
+    expect(pane.get_by_role("button", name="Open container", exact=True)).to_be_visible()
+    handle.press("Home")
+    expect(handle).to_have_attribute("aria-valuenow", "200")
+    scrolled = pane.locator(".pane-body").evaluate(
+        "el => { el.scrollTop = el.scrollHeight; return el.scrollTop }"
+    )
+    assert scrolled > 0
+    handle_box = handle.bounding_box()
+    pane_box = pane.bounding_box()
+    assert handle_box is not None and pane_box is not None
+    assert handle_box["y"] == pytest.approx(pane_box["y"], abs=2)
+
+
+def test_auto_side_follows_the_window_and_narrow_windows_use_the_drawer(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.evaluate("""() => {
+        localStorage.setItem('jailbee.containerLayout', 'list');
+        localStorage.setItem('jailbee.detailsPaneSide', 'auto');
+        localStorage.setItem('jailbee.detailsPaneWidth', '800');
+        localStorage.setItem('jailbee.interfaceScale', '100');
+    }""")
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    page.reload()
+    row = page.locator('tr[data-container="work-main"]')
+    row.locator("td").first.click(position={"x": 2, "y": 2})
+    pane = page.get_by_role("complementary", name="Container details")
+    handle = pane.get_by_role("separator", name="Resize container details")
+    expect(handle).to_have_attribute("aria-orientation", "vertical")
+    space = _pane_space(page)
+    assert space["tableRight"] <= space["paneLeft"] + 1
+
+    # The table minimum plus the chosen 800px pane no longer fits.
+    page.set_viewport_size({"width": 1000, "height": 900})
+    expect(handle).to_have_attribute("aria-orientation", "horizontal")
+    space = _pane_space(page)
+    assert space["tableBottom"] <= space["paneTop"] + 1
+    expect(page.get_by_role("button", name="Details pane: Auto", exact=True)).to_be_visible()
+
+    page.set_viewport_size({"width": 1000, "height": 480})
+    expect(pane).to_have_count(0)
+    page.get_by_role("button", name="Expand details", exact=True).click()
+    drawer = page.get_by_role("dialog", name="Container details")
+    expect(drawer.get_by_role("link", name="main", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+
+    page.set_viewport_size({"width": 1440, "height": 900})
+    expect(handle).to_have_attribute("aria-orientation", "vertical")
+    page.evaluate("localStorage.setItem('jailbee.detailsPaneSide', 'bottom')")
+    page.set_viewport_size({"width": 599, "height": 900})
+    page.reload()
+    expect(page.get_by_role("table", name="Containers")).to_be_visible()
+    expect(pane).to_have_count(0)
+    expect(page.get_by_role("button", name="Expand details", exact=True)).to_be_visible()
+
+
 def test_floating_details_clears_selection_bar(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1000, "height": 844})

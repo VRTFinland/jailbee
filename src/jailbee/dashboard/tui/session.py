@@ -179,7 +179,12 @@ from jailbee.dashboard.sorting import (
     sort_notice,
 )
 from jailbee.dashboard.tui.frame import DashboardView
-from jailbee.dashboard.tui.layout import MIN_DETAILS_ROWS
+from jailbee.dashboard.tui.layout import (
+    DETAILS_COLS_STEP,
+    MAX_PANEL_COLS,
+    MIN_DETAILS_ROWS,
+    MIN_PANEL_COLS,
+)
 from jailbee.dashboard.tui.menu_state import (
     GlobalMenuState,
     MenuState,
@@ -202,7 +207,13 @@ from jailbee.dashboard.tui.overlay import (
 )
 from jailbee.dashboard.tui.terminal import terminal_title
 from jailbee.dashboard.visibility import visible_repo_groups
-from jailbee.db.view_prefs import FRONTEND_TUI, ViewState, save_view_state
+from jailbee.db.view_prefs import (
+    DETAILS_SIDES,
+    FRONTEND_TUI,
+    DetailsSide,
+    ViewState,
+    save_view_state,
+)
 from jailbee.lifecycle import ContainerInfo
 from jailbee.remote_ssh import router as ssh_router
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
@@ -604,6 +615,12 @@ class DashboardSession:
         self.hidden_repos = view_state.hidden_repos
         self.show_details = view_state.show_details
         self.details_rows = view_state.details_rows
+        self.details_side: DetailsSide = view_state.details_side
+        self.details_cols = view_state.details_cols
+        # What `auto` resolves to at the last paint's width (the app copies it from the frame).
+        self.details_auto_side: Literal["bottom", "right"] = "bottom"
+        # Whether a chosen `right` fits at that width; if not, the panel shows at the bottom.
+        self.details_right_fits = True
         self.show_system = view_state.show_system
         self.sort = SortSpec(view_state.sort_field, view_state.sort_desc)
         self.column_widths: dict[str, int] | None = None
@@ -665,6 +682,9 @@ class DashboardSession:
         # What the frame last drew: the panel's rows (0: none) and the most it could have had.
         self.details_shown = 0
         self.details_room = 0
+        # The right panel's width as drawn (0: not on the right) and the widest it may be.
+        self.details_cols_shown = 0
+        self.details_cols_room = 0
         self._details_row: Row | None = None
         self.presented: list[RepoGroup] = present(snapshot.groups, cwd_root, scope)
         self.all_groups: list[RepoGroup] = list(self.presented)
@@ -882,6 +902,8 @@ class DashboardSession:
             hidden_by_preferences=bool(self.all_groups) and not self.groups,
             show_details=self.show_details,
             details_rows=self.details_rows,
+            details_side=self.details_side,
+            details_cols=self.details_cols,
             system=self.system,
             show_system=self.show_system,
             details_scroll=self.details_scroll,
@@ -913,6 +935,8 @@ class DashboardSession:
                 hidden_repos=self.hidden_repos,
                 show_details=self.show_details,
                 details_rows=self.details_rows,
+                details_side=self.details_side,
+                details_cols=self.details_cols,
                 show_system=self.show_system,
                 sort_field=self.sort.field,
                 sort_desc=self.sort.desc,
@@ -4989,7 +5013,12 @@ class DashboardSession:
         elif key in ("details-grow", "details-shrink"):
             self.resize_details(1 if key == "details-grow" else -1)
         elif key == "details-reset":
-            self.set_details_rows(None)
+            if self.details_cols_shown:
+                self.set_details_cols(None)
+            else:
+                self.set_details_rows(None)
+        elif key == "details-side":
+            self.cycle_details_side()
         elif key == "mouse":
             return "toggle-mouse"
         elif key in ("sort-prev", "sort-next"):
@@ -5724,9 +5753,36 @@ class DashboardSession:
         self.details_rows = rows
         self.save_view()
 
+    def cycle_details_side(self) -> None:
+        """Move the details panel to the next side (bottom, right, auto), say where, persist."""
+        index = DETAILS_SIDES.index(self.details_side)
+        self.details_side = DETAILS_SIDES[(index + 1) % len(DETAILS_SIDES)]
+        shown: str = self.details_side
+        if shown == "auto":
+            shown = f"{self.details_auto_side} (auto)"
+        elif shown == "right" and not self.details_right_fits:
+            shown = "right (too narrow, shown at the bottom)"
+        self.set_notice(f"Details: {shown}")
+        self.save_view()
+
+    def set_details_cols(self, cols: int | None) -> None:
+        """Choose the right panel's width (``None``: the built-in one), kept in range."""
+        if cols is not None:
+            room = max(self.details_cols_room, MIN_PANEL_COLS)
+            cols = max(MIN_PANEL_COLS, min(cols, MAX_PANEL_COLS, room))
+        if cols == self.details_cols:
+            return
+        self.details_cols = cols
+        self.save_view()
+
     def resize_details(self, step: int) -> None:
-        """Make the panel ``step`` rows taller, from the rows it shows now; no panel, no change."""
-        if self.details_shown:
+        """Make the panel ``step`` bigger, from what it shows now; no panel, no change.
+
+        On the right a step is :data:`DETAILS_COLS_STEP` columns, at the bottom a row.
+        """
+        if self.details_cols_shown:
+            self.set_details_cols(self.details_cols_shown + step * DETAILS_COLS_STEP)
+        elif self.details_shown:
             self.set_details_rows(self.details_shown + step)
 
     def scroll_details(self, step: int, *, absolute: bool = False) -> None:

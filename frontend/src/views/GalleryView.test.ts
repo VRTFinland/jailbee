@@ -51,7 +51,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
             "difference", "fork", "commit", "edit", "key", "smart-toy", "shield", "lock-open", "restart", "history", "article", "content-copy",
             "save", "photo-camera", "dns", "hard-drive", "eject", "hub", "more-horiz", "build", "stethoscope", "data-usage",
             "layers", "group", "notifications", "help", "logout", "keyboard", "deployed-code", "folder-open",
-            "call-split", "filter", "refresh", "folder", "code", "child", "mail", "warning", "swap-horiz", "speed"]
+            "call-split", "filter", "refresh", "folder", "code", "child", "mail", "warning", "swap-horiz", "speed", "pane-right", "pane-bottom"]
         const wrapper = mountGallery()
         for (const panel of wrapper.findAll("section[data-palette][aria-label]")) {
             const icons = panel.findAll('.group').find(group => group.get('.group-title').text() === 'Icons')!.findAll('[role="img"]').map((icon) => icon.attributes("aria-label"))

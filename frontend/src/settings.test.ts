@@ -45,6 +45,40 @@ describe("settings", () => {
         expect(readItem("jailbee.menuOrder")).toBe("name")
     })
 
+    it("keeps the details pane on the right by default and persists another side", () => {
+        expect(settings.detailsPaneSide).toBe("right")
+        for (const side of ["bottom", "auto", "right"] as const) {
+            updateSettings({detailsPaneSide: side})
+            reloadSettings()
+            expect(settings.detailsPaneSide).toBe(side)
+            expect(readItem("jailbee.detailsPaneSide")).toBe(side)
+        }
+        for (const garbage of ["left", "", "Bottom"]) {
+            localStorage.setItem("jailbee.detailsPaneSide", garbage)
+            reloadSettings()
+            expect(settings.detailsPaneSide).toBe("right")
+        }
+    })
+
+    it("has no bottom pane height until one is chosen and keeps only usable stored heights", () => {
+        expect(settings.detailsPaneHeight).toBeNull()
+        updateSettings({detailsPaneHeight: 312})
+        reloadSettings()
+        expect(settings.detailsPaneHeight).toBe(312)
+        expect(readItem("jailbee.detailsPaneHeight")).toBe("312")
+        localStorage.setItem("jailbee.detailsPaneHeight", "200")
+        reloadSettings()
+        expect(settings.detailsPaneHeight).toBe(200)
+        for (const garbage of ["199", "tall", "", "Infinity"]) {
+            localStorage.setItem("jailbee.detailsPaneHeight", garbage)
+            reloadSettings()
+            expect(settings.detailsPaneHeight).toBeNull()
+        }
+        updateSettings({detailsPaneHeight: null})
+        reloadSettings()
+        expect(settings.detailsPaneHeight).toBeNull()
+    })
+
     it("restores the previous theme after e-ink mode and reload", () => {
         updateSettings({theme: "dark"})
         updateSettings({einkMode: true})

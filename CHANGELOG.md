@@ -10,6 +10,7 @@ before editing `## Unreleased`.
 
 ### Added
 
+- The terminal dashboard's details panel can sit right of the table ([#268](https://github.com/VRTFinland/jailbee/issues/268)): `L` cycles its side between bottom (the default), right and auto, which picks right when the unscrolled table and the panel both fit the terminal. On the right the action menu opens at the top of the column above the details, and `+`/`-`/`=` and dragging the panel's left border change its width. The side and width persist with the other view settings.
 - Web menus share click, keyboard and dismissal behaviour ([#262](https://github.com/VRTFinland/jailbee/issues/262)).
   Container-card rows open action submenus with a pinned full card and keyboard-accessible link; Recent sessions
   lists other live sessions by opening history, then activity.
@@ -121,6 +122,10 @@ before editing `## Unreleased`.
   docks from 600 px of available width after interface scaling when both
   surfaces fit, and opens as a drawer otherwise. The web dashboard uses
   thin, themed scrollbars ([#244](https://github.com/VRTFinland/jailbee/issues/244)).
+  A Details pane setting, next to the layout toggle and in Settings, docks the
+  pane on the right, under the table, or automatically by window shape; the
+  bottom pane resizes by drag or keyboard and remembers its height
+  ([#268](https://github.com/VRTFinland/jailbee/issues/268)).
 - Transcript reader fidelity
   ([#234](https://github.com/VRTFinland/jailbee/issues/234)): human messages sent
   mid-turn appear where Claude absorbs them, with a faded queued bubble while

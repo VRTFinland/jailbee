@@ -35,7 +35,7 @@ container row or the Agent picker on a repo row. F10 or the title's ☰ opens Gl
 
 ![A container's menu](images/dashboard/dashboard-menu.png)
 
-The details panel under the table (`v` shows or hides it) holds everything
+The details panel, under the table by default (`v` shows or hides it, `L` cycles its side: bottom, right, auto) holds everything
 known about the highlighted container or repo. A repo header's card also lists
 notices, such as an upgrade that owes `jailbee apply`:
 
@@ -155,7 +155,8 @@ list. (Source of truth: `KEY_BINDINGS` in
 | `O` | optimize the column widths once |
 | `v` | show/hide the details panel |
 | `PgUp`/`PgDn` | scroll the details panel |
-| `+` / `-` / `=` | make the details panel taller/shorter, reset its height |
+| `+` / `-` / `=` | make the details panel bigger/smaller, reset its size |
+| `L` | cycle the details panel side: bottom, right, auto |
 | `M` | mouse on/off (off: select text with the terminal) |
 | `F5` / `Ctrl-R` | force a full refresh |
 | `h` / `?` | help |
@@ -336,8 +337,9 @@ Live, auto-refreshing TUI of containers across all repos; the Outbox box has a S
 ### The details panel
 
 - A running container's card has a `services` line: each service and its `jailbee service ls` state (`unknown` when the probe failed). While a dashboard is connected, the state service runs each running container's service health/status checks (`jailbee service ls`) in the background at most every 30 seconds, without delaying the rest of the snapshot; a probe that fails or hangs reads `unknown`. A stopped container, or one without an in-container jailbee, shows no `services` line; a container without one is re-checked every two minutes, so the line appears shortly after `jb apply` makes jailbee available. After a same-version (editable) code change the long-running state service keeps its old code hash, so probes read `unknown` until the state service is restarted.
-- `v` shows/hides the details panel under the table — everything known about the highlighted container (or repo), with the action menu drawn to its right while open; the choice persists.
-- `+`/`-` make the panel taller/shorter, `=` resets its height, and dragging its top border does the same with the mouse; the height persists too.
+- `v` shows/hides the details panel under the table — everything known about the highlighted container (or repo), with the action menu drawn to its right while open (above it when the panel is on the right); the choice persists.
+- `+`/`-` make the panel bigger/smaller and `=` resets its size: at the bottom they change its height, on the right its width (four columns a step, within 40 to 80 and the table's floor). Dragging its top border (at the bottom) or its left border (on the right) does the same with the mouse; height and width persist separately.
+- `L` cycles the panel's side: `bottom` (the default), `right` and `auto`, and the notice line confirms it (`Details: right (auto)` names what `auto` chose). On the right the panel is a column beside the table, a third of the inner width (40 to 80 columns); the table keeps its frozen first column plus 20 columns and scrolls sideways for the rest. A terminal too narrow for that keeps the panel at the bottom, and the notice says so (`Details: right (too narrow, shown at the bottom)`). `auto` puts the panel on the right when the table's full width (every shown column, unscrolled) plus the panel's width fits the terminal, otherwise at the bottom, and follows terminal resizes. On the right an open menu sits at the top of the column, above the details, which shrink under it and are left out below two rows; a menu wider than the column widens it (the table scrolls sideways). The side persists with the other view settings.
 - The dashboard fills the terminal: the table takes the rows it needs, and the details panel grows from the bottom into what is left — for a busy agent, its last message in full and its recent tool calls and messages, newest first.
 - Spare width lets the JOB column show text it would otherwise cut.
 - A table taller than the screen scrolls with the cursor and shows a scrollbar; the wheel scrolls it without moving the selection.

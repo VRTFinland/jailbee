@@ -5,6 +5,8 @@ import IconButton from "../components/ui/IconButton.vue"
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import {useRouter} from "vue-router"
 import ListDetails from "../components/ListDetails.vue"
+import DetailsPane from "../components/DetailsPane.vue"
+import DetailsSideMenu from "../components/DetailsSideMenu.vue"
 import Dialog from "../components/ui/Dialog.vue"
 import type {ContainerDetailsView} from "../protocol"
 import RepoList from "../components/RepoList.vue"
@@ -15,6 +17,9 @@ import {rootZoom} from "../composables/rootZoom"
 import {useSlowView} from "../composables/useSlowView"
 import {useDashboard} from "../dashboard"
 import {settings, updateSettings} from "../settings"
+import {
+    MIN_PANE_HEIGHT, MIN_PANE_WIDTH, bottomPaneLimit, defaultPaneHeight, resolvePaneSide, rightPaneLimit,
+} from "../detailsPaneSide"
 
 const props = withDefaults(defineProps<{refreshMs?: number}>(), {refreshMs: 60_000})
 
@@ -41,19 +46,32 @@ const {shown: view, refresh} = useSlowView(
 )
 const router = useRouter()
 const cursor = ref<string | null>(null)
-const minPaneWidth = 280
-const maxPaneWidth = 800
+// Fallbacks for the token-sized budgets where nothing is laid out (jsdom).
+const TABLE_MIN_HEIGHT = 360
 const viewportWidth = ref(window.innerWidth / rootZoom())
+const workspaceHeight = ref(window.innerHeight / rootZoom())
 const workspace = ref<HTMLElement>()
 const dockBudget = ref<HTMLElement>()
+const heightBudget = ref<HTMLElement>()
+const paneMinBudget = ref<HTMLElement>()
 const tableSpace = ref(0)
+const tableMinHeight = ref(TABLE_MIN_HEIGHT)
+const paneMinHeight = ref(MIN_PANE_HEIGHT)
 const compact = computed(() => viewportWidth.value < 900)
-const paneLimit = computed(() => Math.min(maxPaneWidth, Math.floor(viewportWidth.value - tableSpace.value)))
-const docked = computed(() => viewportWidth.value >= 600 && paneLimit.value >= minPaneWidth)
+const paneLimit = computed(() => rightPaneLimit({workspaceWidth: viewportWidth.value, tableSpace: tableSpace.value}))
+const paneSide = computed(() => resolvePaneSide(settings.detailsPaneSide, {
+    workspaceWidth: viewportWidth.value, workspaceHeight: workspaceHeight.value, tableSpace: tableSpace.value,
+    paneWidth: settings.detailsPaneWidth, tableMinHeight: tableMinHeight.value, paneMinHeight: paneMinHeight.value,
+}))
+const docked = computed(() => paneSide.value !== "drawer")
 function measureWorkspace() {
     const zoom = rootZoom()
-    viewportWidth.value = (workspace.value?.getBoundingClientRect().width || window.innerWidth) / zoom
+    const box = workspace.value?.getBoundingClientRect()
+    viewportWidth.value = (box?.width || window.innerWidth) / zoom
+    workspaceHeight.value = (box?.height || window.innerHeight) / zoom
     tableSpace.value = (dockBudget.value?.getBoundingClientRect().width ?? 0) / zoom
+    tableMinHeight.value = (heightBudget.value?.getBoundingClientRect().height || TABLE_MIN_HEIGHT * zoom) / zoom
+    paneMinHeight.value = (paneMinBudget.value?.getBoundingClientRect().height || MIN_PANE_HEIGHT * zoom) / zoom
 }
 let workspaceObserver: ResizeObserver | undefined
 onMounted(() => {
@@ -91,7 +109,8 @@ function showDetails(name: string, section?: string) {
 watch([docked, layout], () => { overlayOpen.value = false })
 const details = ref<ContainerDetailsView | null>(null)
 const detailsError = ref('')
-const pane = ref<HTMLElement>()
+const detailsPane = ref<InstanceType<typeof DetailsPane>>()
+const pane = computed(() => detailsPane.value?.element)
 watch([sectionRequest, details, pane], ([request, loaded, surface]) => {
     if (!request || loaded?.name !== request.name || !surface) return
     const target = Array.from(surface.querySelectorAll<HTMLElement>('[data-section]'))
@@ -114,52 +133,12 @@ watch([cursor, paneOpen, layout], ([name, open, currentLayout], _old, onCleanup)
     onCleanup(() => cancel?.())
 })
 function openContainer(name: string) { void router.push({name: 'container', params: {name}}) }
-const draftPaneWidth = ref<number | null>(null)
-const clampPaneWidth = (width: number) => Math.round(Math.max(minPaneWidth, Math.min(paneLimit.value, width)))
-const paneWidth = computed(() => clampPaneWidth(draftPaneWidth.value ?? settings.detailsPaneWidth))
-let stopResize: (() => void) | undefined
-onBeforeUnmount(() => stopResize?.())
-watch([docked, paneOpen, layout], () => stopResize?.())
-function resizePane(event: PointerEvent) {
-    if (event.button !== 0) return
-    stopResize?.()
-    const start = event.clientX
-    const width = (event.currentTarget as HTMLElement).parentElement?.getBoundingClientRect().width
-    const zoom = rootZoom()
-    const initial = width ? width / zoom : settings.detailsPaneWidth
-    const proposed = (e: PointerEvent) => clampPaneWidth(initial + (start - e.clientX) / zoom)
-    const move = (e: PointerEvent) => {
-        if (e.pointerId === event.pointerId) draftPaneWidth.value = proposed(e)
-    }
-    const release = (e: PointerEvent) => {
-        if (e.pointerId !== event.pointerId) return
-        if (draftPaneWidth.value !== null) updateSettings({detailsPaneWidth: proposed(e)})
-        stopResize?.()
-    }
-    const cancel = (e: PointerEvent) => {
-        if (e.pointerId === event.pointerId) stopResize?.()
-    }
-    stopResize = () => {
-        draftPaneWidth.value = null
-        window.removeEventListener('pointermove', move)
-        window.removeEventListener('pointerup', release)
-        window.removeEventListener('pointercancel', cancel)
-        stopResize = undefined
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', release)
-    window.addEventListener('pointercancel', cancel)
-}
-function resizePaneKey(event: KeyboardEvent) {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
-    const widths: Record<string, number> = {
-        ArrowLeft: paneWidth.value + 16, ArrowRight: paneWidth.value - 16,
-        Home: minPaneWidth, End: maxPaneWidth,
-    }
-    if (!Object.hasOwn(widths, event.key)) return
-    event.preventDefault()
-    stopResize?.()
-    updateSettings({detailsPaneWidth: clampPaneWidth(widths[event.key])})
+const paneSize = computed(() => paneSide.value === "bottom"
+    ? {size: settings.detailsPaneHeight ?? defaultPaneHeight(workspaceHeight.value), min: paneMinHeight.value,
+        max: bottomPaneLimit({workspaceHeight: workspaceHeight.value, tableMinHeight: tableMinHeight.value, paneMinHeight: paneMinHeight.value})}
+    : {size: settings.detailsPaneWidth, min: MIN_PANE_WIDTH, max: paneLimit.value})
+function savePaneSize(size: number) {
+    updateSettings(paneSide.value === "bottom" ? {detailsPaneHeight: size} : {detailsPaneWidth: size})
 }
 const status = computed(() => dashboard?.state.status ?? null)
 const connected = computed(() => dashboard?.state.connected ?? false)
@@ -170,29 +149,31 @@ const connected = computed(() => dashboard?.state.connected ?? false)
         <TitleBar class="front-title" @readable-top="readableTop = $event" title="JailBee" context="containers">
             <IconButton :icon="alternateLayout === 'cards' ? 'cards' : 'all'" :label="`Show ${alternateLayout}`"
                 @click="updateSettings({containerLayout: alternateLayout})" />
+            <DetailsSideMenu v-if="layout === 'list'" :resolved="paneSide" />
             <ContainerFilter />
         </TitleBar>
-        <div :class="layout === 'list' ? ['list-layout', {compact, eink, 'pane-docked': docked && paneOpen}] : 'page'">
+        <div :class="layout === 'list' ? ['list-layout', {compact, eink, 'pane-docked': paneSide === 'right' && paneOpen}] : 'page'">
             <IconButton v-if="eink" class="refresh" icon="refresh" label="Refresh" @click="refresh" />
 
             <p v-if="!connected" class="notice">Connecting…</p>
             <p v-else-if="status" class="notice">{{ status }}</p>
 
-            <main ref="workspace" class="workspace">
+            <main ref="workspace" class="workspace" :class="{'pane-bottom': layout === 'list' && paneSide === 'bottom'}">
                 <span v-if="layout === 'list'" ref="dockBudget" class="dock-budget" aria-hidden="true" />
+                <span v-if="layout === 'list'" class="height-budgets" aria-hidden="true">
+                    <span ref="heightBudget" class="table-min-height" />
+                    <span ref="paneMinBudget" class="pane-min-height" />
+                </span>
                 <div class="list-area">
                     <p v-if="view === null" class="muted waiting">Waiting for the first update…</p>
                     <RepoList v-else ref="repoList" :view="view" :layout="layout" :cursor="cursor" :docked="docked" :show-filter-notice="false" @selection-height="selectionHeight = $event" @show-details="showDetails" @cursor="selectCursor" @open="openContainer" />
                 </div>
                 <template v-if="layout === 'list'">
-                    <aside v-if="docked && paneOpen" id="list-details" ref="pane" class="details-pane" aria-label="Container details" :style="{width: `${paneWidth}px`}">
-                        <div class="resize ui-focus-ring" role="separator" tabindex="0" aria-orientation="vertical"
-                            aria-label="Resize container details" aria-controls="list-details" :aria-valuemin="minPaneWidth"
-                            :aria-valuemax="paneLimit" :aria-valuenow="paneWidth" :aria-valuetext="`${paneWidth} pixels`"
-                            @pointerdown.prevent="resizePane" @keydown="resizePaneKey" />
-                        <IconButton class="pane-toggle" icon="collapse-content" label="Collapse details" @click="updateSettings({detailsPaneOpen: false})" />
+                    <DetailsPane v-if="docked && paneOpen" ref="detailsPane" id="list-details" label="Container details"
+                        :side="paneSide === 'bottom' ? 'bottom' : 'right'" :size="paneSize.size" :min="paneSize.min" :max="paneSize.max"
+                        @resize="savePaneSize" @collapse="updateSettings({detailsPaneOpen: false})">
                         <ListDetails :name="cursor" :row="cursorRow" :prefix="cursorRepo?.prefix" :details="details" :error="detailsError" @open="openContainer" />
-                    </aside>
+                    </DetailsPane>
                     <IconButton v-if="!paneOpen" class="floating-details" :class="{'clear-page-nav': eink}" :style="{'--selection-height': `${selectionHeight}px`, '--page-nav-inset': `${pageNavInset}px`}" variant="tonal" icon="expand-content" label="Expand details" @click="openDetails" />
                     <Dialog v-if="!docked" v-model:open="overlayOpen" placement="drawer" title="Container details" close-label="Close details">
                         <ListDetails :name="cursor" :row="cursorRow" :prefix="cursorRepo?.prefix" :details="details" :error="detailsError" @open="openContainer" />
@@ -231,9 +212,12 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 .dock-budget { position: absolute; width: calc(var(--docked-table-min) + var(--list-gutter) * 2 + var(--md-scrollbar-size) + var(--pane-gap)); max-width: 100%; height: 0; visibility: hidden; contain: strict; }
 .list-layout .notice, .list-layout .waiting, .list-layout .refresh { margin-inline: var(--list-gutter); }
 .list-layout .refresh { align-self: flex-start; }
-.details-pane { position: relative; flex: none; min-height: 0; margin-inline-start: var(--pane-gap); overflow-y: auto; padding: var(--md-space-16); border: 1px solid var(--md-outline); background: var(--md-surface-container-low); }
-.resize { position: absolute; inset: 0 auto 0 0; width: var(--md-space-8); cursor: col-resize; touch-action: none; }
-.pane-toggle { float: right; }
+.list-layout .workspace.pane-bottom { flex-direction: column; }
+/* Measure the bottom pane's budgets in the current zoom: clipped to nothing, still sized. */
+.height-budgets { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+.height-budgets > span { display: block; width: 0; }
+.table-min-height { height: var(--md-layout-list-table-min-height); }
+.pane-min-height { height: var(--md-layout-details-min-height); }
 .floating-details { position: fixed; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: calc(max(var(--md-space-16), var(--safe-area-bottom)) + var(--selection-height) + var(--md-space-16)); z-index: var(--md-layer-sticky); }
 .floating-details.clear-page-nav { right: calc(max(var(--md-space-16), env(safe-area-inset-right)) + var(--page-nav-inset) + var(--md-layout-page-tap-zone)); }
 /* No content cap: the card grid fills the width, inside the page gutters. */

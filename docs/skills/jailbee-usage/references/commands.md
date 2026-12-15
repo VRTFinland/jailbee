@@ -925,10 +925,14 @@ Repository chevrons fold or unfold their rows; container name links open their
 pages. List rows reuse the card actions, context menu, multi-select and bulk bar.
 Switching layouts preserves the filter, selection and folded repositories. Click
 a list row to move the cursor and update open details; double-click the row to
-open the container. Drag the docked pane's left edge or
-focus its resize handle and press Left or Right to resize it. Home and End set
-the minimum and maximum width. Visibility and width are remembered on this
-device. The table keeps every enabled column and scrolls horizontally with the
+open the container. The **Details pane** control next to the layout toggle
+(also in Settings) docks details on the right (default), at the bottom, or
+`auto`: right when the table fits beside the pane, else bottom when the
+workspace is at least 560 px tall, else the drawer; below 600 px wide it is
+always the drawer. Drag the docked pane's table-facing edge or focus its resize
+handle and press Left/Right (right pane) or Up/Down (bottom pane) to resize it.
+Home and End set the minimum and maximum. Side, visibility, width and height
+are remembered on this device. The table keeps every enabled column and scrolls horizontally with the
 container name pinned. The list scrolls inside the viewport, not the page; its
 scrollbar reaches the window's edge when no pane is docked.
 
@@ -1676,7 +1680,7 @@ only offer Fold/Unfold; on a container, its action menu),
 `Space` on a container marks it (and moves down), on a repo header it folds/unfolds
 (in the settings overlay: toggle the selected setting); Shift+↑/↓ marks while moving,
 Esc clears the marks, `v` show/hide the details panel (the highlighted row's full
-details at the bottom of the full-screen frame, growing into spare rows with a busy agent's full last message and recent steps; the action menu opens to its right; persisted; long lines wrap, and a card taller than its room scrolls with the wheel, `PgUp`/`PgDn` or its scrollbar; `+`/`-` make it taller/shorter, `=` resets the height, and dragging its top border resizes it with the mouse; the height persists),
+details at the bottom of the full-screen frame, growing into spare rows with a busy agent's full last message and recent steps; the action menu opens to its right; persisted; long lines wrap, and a card taller than its room scrolls with the wheel, `PgUp`/`PgDn` or its scrollbar; `+`/`-` make it bigger/smaller and `=` resets its size (height at the bottom, width on the right), and dragging its top border (bottom) or left border (right) resizes it with the mouse; height and width persist; `L` cycles its side bottom → right → auto (persisted; right: a column beside the table, a third of the width within 40–80 columns, the table keeping its first column plus 20 and scrolling sideways; auto: right when the unscrolled table plus the panel fits the terminal, else bottom; on the right an open menu sits above the details at the top of the column, widening it if needed)),
 `F2`/`S` settings overlay (Fields, Repos, Visibility and Notifications tabs: columns, folding, which repos show; on Fields, `Shift+↑`/`Shift+↓` moves an enabled column — never across `name`, which is always first and cannot be turned off; newly enabled columns are appended), `<`/`>` sort the rows by the previous/next shown column (with a "default order" stop: newest first), `I` reverses the sort, and a click on a column header sorts by it (the first click uses the column's first direction — most numeric columns (`created` (AGE), `cpu`, memory, git diffs and counts) largest first, text columns, `pr`, `ttl` and `loose_until` ascending, and `state`, `network`, `job` and `agent` by rank rather than alphabetically — running first, loose first, live jobs first, the agent most in need of you first — a second click flips); the sort column's header carries `▲`/`▼`, rows with no value go last in either direction, and rows sort inside each repo group (groups never move); forks (`jailbee fork`) are then listed directly under the container they were forked from, indented with `└` whatever the sort, and a fork whose source is gone is marked `⑂`; a sort column that is not enabled, or not shown because every value in it is empty, sorts by the default order (the sort is kept and applies again when the column is shown); sort and column order are remembered per front-end. `o` optimize the column widths once
 from unfolded visible data (widths are also fitted on opening and once more on the
 first refresh; settings changes restore the default widths; session-only; retained on refresh and resize; press again to recompute — which selected columns show is recomputed on every refresh: a column with content appears, an all-empty one goes),
@@ -1841,7 +1845,7 @@ them; a letter nothing owns does nothing. With marks, the letters are those of
 the *N selected* list (`m` merge, `u` push, `l` pull, `s` start, `r` restart,
 `H` stop, `n`/`w` network strict/loose, `R` clear name, `o` mounts, `D` destroy). The
 dashboard keeps only the keys no menu has: movement, `Space`, `n` new container,
-`e`/`E` config, `A` accounts, `O` optimize, `F5`/`Ctrl-R` refresh, `v`, `M`,
+`e`/`E` config, `A` accounts, `O` optimize, `F5`/`Ctrl-R` refresh, `v`, `L`, `M`,
 `S`/`F2`, `<`/`>`/`I`, `h`/`?`, `!`, `q`. Letters that would clash move in the
 menu (`N` snapshots, `T` autostart status, `X` prune stale containers, `H`
 stop).

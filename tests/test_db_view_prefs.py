@@ -341,3 +341,25 @@ def test_card_sync_variant_migrates_additively_and_unknown_values_read_as_defaul
     with engine.begin() as conn:
         conn.exec_driver_sql("UPDATE view_prefs SET card_sync = 'future' WHERE frontend = 'web'")
     assert load_sync(engine) == "target"
+
+
+def test_details_side_defaults_to_bottom_and_round_trips_with_the_width() -> None:
+    from jailbee.db.view_prefs import FRONTEND_TUI, ViewState, load_view_state, save_view_state
+
+    engine = _engine()
+    stored = load_view_state(engine, FRONTEND_TUI)
+    assert (stored.details_side, stored.details_cols) == ("bottom", None)
+    for side, cols in (("right", 55), ("auto", None), ("bottom", 70)):
+        save_view_state(engine, FRONTEND_TUI, ViewState(details_side=side, details_cols=cols))
+        stored = load_view_state(engine, FRONTEND_TUI)
+        assert (stored.details_side, stored.details_cols) == (side, cols)
+
+
+def test_an_unknown_stored_details_side_reads_as_bottom() -> None:
+    from jailbee.db.view_prefs import FRONTEND_TUI, ViewState, load_view_state, save_view_state
+
+    engine = _engine()
+    save_view_state(engine, FRONTEND_TUI, ViewState(details_side="right"))
+    with engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE view_prefs SET details_side = 'left'")
+    assert load_view_state(engine, FRONTEND_TUI).details_side == "bottom"
