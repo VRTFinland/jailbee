@@ -109,6 +109,27 @@ def test_clicked_row_opens_details(server: E2EServer, logged_in: Page) -> None:
     expect(page.get_by_role("complementary", name="Container details")).to_contain_text("main")
 
 
+def test_repository_route_is_the_scoped_table_with_details(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    server.push(
+        snapshot_of(
+            repo_group("work", container("work-main", "work")),
+            repo_group("other", container("other-main", "other")),
+        )
+    )
+    page.goto(server.url + "/#/repos/work")
+    row = page.locator('tr[data-container="work-main"]')
+    expect(row).to_be_visible()
+    expect(page.locator('tr[data-container="other-main"]')).to_have_count(0)
+    expect(page.get_by_role("button", name="Show cards")).to_be_visible()
+    row.locator("td").first.click(position={"x": 2, "y": 2})
+    expect(page.get_by_role("complementary", name="Container details")).to_contain_text("main")
+    expect(page).to_have_url(f"{server.url}/#/repos/work")
+
+
 @pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
 def test_front_page_chooses_layout_for_viewport(
     server: E2EServer, logged_in: Page, width: int
