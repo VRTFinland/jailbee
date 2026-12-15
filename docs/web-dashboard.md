@@ -359,9 +359,16 @@ name lists the container's warnings on hover.
 In list view, `j`/`k` or Up and Down
 move the cursor, and with it keyboard focus, from anywhere in the list, including
 a focused link or button in a row; they update the pane only while it is open.
-Enter opens the container, Space toggles its bulk selection, and `/` focuses the
-container filter. Only the cursor row is in the tab order, so Tab leaves the rows
-in one step. These shortcuts do not intercept browser modifier shortcuts, keys
+The cursor covers repository heading rows as well as container rows, as in the
+terminal dashboard. Enter opens the cursor row's menu (container or repository);
+while containers are marked it opens the bulk menu instead. A menu letter typed
+on the list is Enter plus that letter: an entry at the root of that menu runs,
+or its submenu opens; while containers are marked only the bulk menu's letters
+count, and a letter no entry owns does nothing. Double-click a row, click its
+name, or choose the summary card at the top of its menu to open the container
+page. Space toggles a container's bulk selection, Escape clears it, and `/`
+focuses the container filter. Only the cursor row is in the tab order, so Tab
+leaves the rows in one step. These shortcuts do not intercept browser modifier shortcuts, keys
 entered in fields, or an open menu or dialog; a closed menu button keeps Down for
 opening its menu.
 
@@ -1050,8 +1057,10 @@ to fine-pointer devices; touch users choose when to open the keyboard.
 
 Dashboard keyboard shortcuts: **Ctrl+K** (**Cmd+K** on macOS) opens the focused
 card's context menu, or the current view's menu when no card is focused. On
-card pages, arrows and `j`/`k` move focus in visual order (Up, Down and `j`/`k`
-also from a focused link or button inside a card), Enter opens that card's menu,
+card pages, arrows and `j`/`k` move focus in visual order over cards and
+repository headings (Up, Down and `j`/`k` also from a focused link or button
+inside a card), Enter opens the focused card's or heading's menu (the bulk menu
+while containers are marked), a menu letter runs that menu entry as in list view,
 and Escape clears focus. In a menu, the displayed case-sensitive
 keycaps activate entries; arrows and Enter also work. Inside the quick menu,
 `1`, `2`, `3` and `4` open the logo, repository, container and session breadcrumb

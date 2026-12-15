@@ -137,7 +137,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 73 adds checkpoint settings to the orchestration editor.
 # 74 adds optional ``TranscriptAppend.subagents`` to transcript follows;
 #    ``agent_state`` pre-existed.
-# 75 (#267) adds ``targets`` to the bulk merge entry.
+# 75 (#267) adds ``targets`` to the bulk merge entry and ``hotkey`` to every
+#    bulk entry (the terminal dashboard's letter).
 PROTOCOL_VERSION = 75
 
 CLOSE_UNAUTHORIZED = 4001

@@ -1105,7 +1105,8 @@ describe("App", () => {
             repos: [{prefix: 'alpha', containers: ['alpha-1', 'alpha-2'].map(name => ({...row, name, short_name: name, cells: [name]}))}]}})
         await flushPromises()
         // The card mover would take horizontal arrows too; the list leaves them alone.
-        for (const key of ['j', 'ArrowRight']) {
+        // The repository heading row is the first cursor row.
+        for (const key of ['j', 'j', 'ArrowRight']) {
             ;(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))
             await flushPromises()
         }
