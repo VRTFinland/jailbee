@@ -169,15 +169,17 @@ describe("Question key guard", () => {
         expect(sent.filter(m => m.type === 'answer_question')).toEqual([expect.objectContaining({disposition: 'answer', value: true})])
     })
 
-    it("opens a question of an action this tab started after table input", async () => {
-        const {sent, deliver} = connected()
+    it("reports table input as surface state only, never as an interaction", async () => {
+        const {sent} = connected()
+        await flushPromises()
+        sent.length = 0
         document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}))
         document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}))
         await flushPromises()
-        deliver(true)
-        await flushPromises()
-        expect(dialog()?.textContent).toContain('Continue?')
-        // Input is no longer reported as attention moving away.
-        expect(sent.filter(m => m.type === 'question_attention').every(m => !('interacted' in m))).toBe(true)
+        const reports = sent.filter(m => m.type === 'question_attention')
+        // Each input still refreshes the surface state, without an `interacted` flag
+        // that would defer the question of an action this tab started.
+        expect(reports).toHaveLength(2)
+        for (const report of reports) expect(Object.keys(report).sort()).toEqual(['on_top', 'overlay', 'suspended', 'top_surface', 'type', 'v'])
     })
 })
