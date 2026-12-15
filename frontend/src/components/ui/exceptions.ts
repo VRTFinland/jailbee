@@ -34,3 +34,14 @@ export function mountLabel(mount: CardMount): string {
 export function hasExceptions(exceptions: CardExceptions | undefined): exceptions is CardExceptions {
     return !!exceptions && (exceptions.loose || exceptions.mounts.some(m => m.attached) || exceptions.egress.length > 0)
 }
+
+/** The card's exception icon: how many deviations, and each named in words. */
+export function exceptionSummary(exceptions: CardExceptions): {count: number; parts: string[]} {
+    const attached = exceptions.mounts.filter(m => m.attached)
+    const parts = [
+        ...exceptions.loose ? [`network loose, ${looseLabel(exceptions)}`] : [],
+        ...attached.length ? [`mounts attached: ${attached.map(m => m.kind).join(", ")}`] : [],
+        ...exceptions.egress.length ? [`extra egress: ${exceptions.egress.join(", ")}`] : [],
+    ]
+    return {count: (exceptions.loose ? 1 : 0) + attached.length + exceptions.egress.length, parts}
+}

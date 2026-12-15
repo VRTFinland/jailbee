@@ -480,7 +480,8 @@ describe('breadcrumb sibling switcher', () => {
         const updatedRepo = {...repo, containers: [row, updated]}
         await wrapper.setProps({repo: updatedRepo, repos: [updatedRepo]})
         await user.click(getByRole(dialog, 'button', {name: sibling.cells[0]}))
-        await user.click(getByRole(dialog, 'button', {name: kind === 'mounts' ? 'Edit mounts' : 'Open egress settings'}))
+        await user.click(getByRole(document.body, 'button', {name: /^2 exceptions: /}))
+        await user.click(getByRole(document.body, 'button', {name: kind === 'mounts' ? 'Edit mounts' : 'Open egress settings'}))
         await flushPromises()
         expect(dialog.isConnected).toBe(false)
         if (kind === 'mounts') expect(openMounts).toHaveBeenCalledExactlyOnceWith(sibling.name)

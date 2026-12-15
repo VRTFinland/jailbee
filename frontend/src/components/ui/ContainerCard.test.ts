@@ -87,15 +87,18 @@ it.each(['context', 'tokens'])('describes the %s session action with its tooltip
     card.unmount()
 })
 
-it('does not offer disabled mount and egress actions', () => {
+it('does not offer disabled mount and egress actions', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.actionMenus = {alpha: [
         {id: 'mounts', label: 'Mounts', view: 'mounts', section: '', danger: false, disabled: true},
         {id: 'egress', label: 'Egress', view: 'egress', section: '', danger: false, disabled: true},
     ]}
     const exceptions = {loose: true, loose_seconds_left: null, egress: ['example.org'], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour' as const, seconds_left: 100}]}
-    const card = mount(ContainerCard, {props: {row: {...row, card: {...row.card!, exceptions}}}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
-    expect(card.find('[data-exceptions] button').exists()).toBe(false)
+    const card = mount(ContainerCard, {attachTo: document.body, props: {row: {...row, card: {...row.card!, exceptions}}}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
+    await card.get('[data-exceptions]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelectorAll('[data-exception]')).toHaveLength(3)
+    expect(document.body.querySelector('[data-exception] button, button[data-exception]')).toBeNull()
     card.unmount()
 })
 
@@ -106,10 +109,12 @@ it('hands mounts to the shared owner before its exception disappears in a live u
     const exceptions = {loose: false, loose_seconds_left: null, egress: [], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour' as const, seconds_left: 100}]}
     const openMounts = vi.fn()
     const card = mount(ContainerCard, {attachTo: document.body, props: {row: {...row, card: {...row.card!, exceptions}}}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard, 'open-mounts': openMounts}}})
-    await card.get('[data-exceptions] button').trigger('click')
+    await card.get('[data-exceptions]').trigger('click')
+    await flushPromises()
+    document.body.querySelector<HTMLButtonElement>('button[data-exception="mounts"]')!.click()
     expect(openMounts).toHaveBeenCalledExactlyOnceWith('alpha')
     await card.setProps({row: {...row, card: {...row.card!, exceptions: {...exceptions, mounts: []}}}})
-    expect(card.find('[data-exceptions] button').exists()).toBe(false)
+    expect(card.find('[data-exceptions]').exists()).toBe(false)
     expect(openMounts).toHaveBeenCalledTimes(1)
     card.unmount()
 })
@@ -778,6 +783,22 @@ describe("Fixed card slots", () => {
         expect(unlinked.find("a.pr").exists()).toBe(false)
         expect(unlinked.get(".pr").text()).toContain("#42")
         expect(render(bare).find(".pr").exists()).toBe(false)
+    })
+
+    it.each([{ctrlKey: true}, {metaKey: true}, {shiftKey: true}, {ctrlKey: true, altKey: true}])("leaves a %o click on the card PR link to the browser", modifier => {
+        const card = mount(ContainerCard, {props: {row: {...full, card: {...full.card!, pr: {number: 42, state: "open", slug: "acme/widgets"}}}, selectionEnabled: true}, global: {plugins: [createAppRouter(createMemoryHistory())]}, attachTo: document.body})
+        const event = new MouseEvent("click", {bubbles: true, cancelable: true, ...modifier})
+        card.get("a.pr").element.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(false)
+        expect(card.emitted("select")).toBeUndefined()
+    })
+
+    it.each([{ctrlKey: true}, {metaKey: true}, {shiftKey: true}])("still selects on a %o click outside links on a card", modifier => {
+        const card = mount(ContainerCard, {props: {row: {...full, card: {...full.card!, pr: {number: 42, state: "open", slug: "acme/widgets"}}}, selectionEnabled: true}, global: {plugins: [createAppRouter(createMemoryHistory())]}, attachTo: document.body})
+        const event = new MouseEvent("click", {bubbles: true, cancelable: true, ...modifier})
+        card.get(".list-row").element.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(true)
+        expect(card.emitted("select")).toHaveLength(1)
     })
 
     it("marks an orchestrator and an unlisted orchestrator's child with icons", () => {

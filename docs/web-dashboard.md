@@ -193,7 +193,13 @@ the inbox count only for unread messages. PR state refreshes require `pr.autofet
 metadata is available. Conflict and failed-job warnings have labelled error chips;
 loose egress shows as a network warning (strict, the normal mode, leaves no mark). Card bodies stay neutral;
 state and metric indicators carry the colour. Cards no longer repeat the terminal dashboard's column
-headers and cells. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history; context and tokens open the session. These actionable parts highlight on hover or keyboard focus, name their action in a tooltip, and work by touch; hovering a part dims the card body's highlight. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
+headers and cells. A card keeps the same rows whatever data it has: the runner
+line and the metrics row are always drawn, with a dash where a value does not
+apply, and the agent timeline's area is reserved while that card field is on, so
+cards do not jump as data arrives. Baseline exceptions (loose network, attached
+mounts, extra egress) show in the attention slot as an icon with their count,
+following the Network card field; its tooltip names them and a click opens their
+links in a popover. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history; context and tokens open the session. These actionable parts highlight on hover or keyboard focus, name their action in a tooltip, and work by touch; hovering a part dims the card body's highlight. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
 accessible name and hover or touch-long-press tooltip. E-ink distinguishes states
 by shape rather than colour. An overflowing state strip scrolls sideways with an
 edge fade; session pills still fold into +N. Running containers precede stopped
@@ -325,7 +331,7 @@ and container names stay visible while scrolling, and repository headings stay
 at the left. Every enabled column stays in the table; scroll sideways to see
 columns that do not fit. Right-click a row to open its menu at the pointer; the
 always-visible three-dot button opens the same menu next to the button. Both start with a
-compact container card. Ctrl/Shift and touch long-press still select rows.
+compact container card. Ctrl/Shift and touch long-press still select rows, except on a link: a modified click (Ctrl, Ctrl+Alt, Meta, Shift) on a name, PR or section link is left to the browser, for example to open a new tab.
 
 A plain row click, outside its links, buttons and cell editors, moves the cursor
 and keyboard focus to that row and opens the details: it expands the docked pane,
