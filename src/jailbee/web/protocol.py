@@ -148,7 +148,9 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    bulk entry (the terminal dashboard's letter).
 # 78 (#267) adds the ``run_merge`` client message (explicit sources and
 #    targets); ``run_bulk_action`` no longer runs ``merge``.
-PROTOCOL_VERSION = 78
+# 79 (#271) adds the host load history request and its reply (with the
+#    host clock's ``now``).
+PROTOCOL_VERSION = 79
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -257,6 +259,16 @@ class ContainerDetailsRequest(_Message):
     type: Literal["container_details"] = "container_details"
     request_id: str = Field(min_length=1, max_length=128)
     name: str = Field(min_length=1, max_length=256)
+
+
+class HostHistoryRequest(_Message):
+    """Ask for a host metric's stored samples (``window_seconds`` None takes
+    the state service's default window; it caps any window at its retention)."""
+
+    type: Literal["host_history"] = "host_history"
+    request_id: str = Field(min_length=1, max_length=128)
+    metric: str = Field(min_length=1, max_length=64)
+    window_seconds: float | None = Field(default=None, gt=0)
 
 
 class GetActionView(_Message):
@@ -594,6 +606,7 @@ ClientMessage = Annotated[
     | Subscribe
     | Unsubscribe
     | ContainerDetailsRequest
+    | HostHistoryRequest
     | GetViewSettings
     | SetViewSettings
     | GetCardSettings
@@ -628,6 +641,7 @@ _CLIENT: TypeAdapter[
     | Subscribe
     | Unsubscribe
     | ContainerDetailsRequest
+    | HostHistoryRequest
     | GetViewSettings
     | SetViewSettings
     | GetCardSettings
@@ -663,6 +677,7 @@ def decode_client(
     | Subscribe
     | Unsubscribe
     | ContainerDetailsRequest
+    | HostHistoryRequest
     | GetViewSettings
     | SetViewSettings
     | GetCardSettings
@@ -878,6 +893,31 @@ class ContainerDetails(_Message):
 
 class ContainerDetailsError(_Message):
     type: Literal["container_details_error"] = "container_details_error"
+    request_id: str
+    message: str
+
+
+class HostHistorySample(BaseModel):
+    at: datetime
+    value: float
+
+
+class HostHistory(_Message):
+    """A host metric's samples, oldest first, plus the CPU count of the same
+    window as change points (its first count, then each change). Gaps are not
+    marked: spacing tells them. ``now`` is the host's clock at the reply, so
+    the browser ends the window there whatever its own clock reads."""
+
+    type: Literal["host_history"] = "host_history"
+    request_id: str
+    metric: str
+    samples: list[HostHistorySample]
+    cpus: list[HostHistorySample]
+    now: datetime
+
+
+class HostHistoryError(_Message):
+    type: Literal["host_history_error"] = "host_history_error"
     request_id: str
     message: str
 
@@ -1404,6 +1444,8 @@ ServerMessageType = (
     | DraftAck
     | ContainerDetails
     | ContainerDetailsError
+    | HostHistory
+    | HostHistoryError
     | CardSettings
     | CardSettingsError
     | ViewSettings

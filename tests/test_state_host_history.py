@@ -1,0 +1,329 @@
+"""Host load sampling: at most one stored sample per 30 s, pruned hourly,
+whether or not any dashboard is active (#271)."""
+
+from __future__ import annotations
+
+import threading
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import create_engine
+
+from jailbee.db import _ensure_schema
+from jailbee.db.host_history import read_since, record
+from jailbee.state_service.host_history import HostHistorySampler, store
+from jailbee.sysstat import LoadStatus
+
+T0 = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+LOAD = LoadStatus(2.5, 8)
+
+
+def sampler_on(clock: Clock, load: LoadStatus | None = LOAD) -> HostHistorySampler:
+    """A sampler reading ``load`` from the host, its wall clock following ``clock``."""
+    return HostHistorySampler(
+        clock=clock,
+        load=lambda: load,
+        wall=lambda: T0 + timedelta(seconds=clock.now - 1000.0),
+    )
+
+
+@pytest.fixture
+def engine(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
+    _ensure_schema(engine)
+    return engine
+
+
+def gather(sampler: HostHistorySampler, engine, clock: Clock, seconds: float) -> None:
+    clock.now += seconds
+    plan = sampler.due()
+    if plan is not None:
+        store(engine, plan)
+
+
+def loads(engine) -> list[float]:
+    return [s.value for s in read_since(engine, "load1", T0 - timedelta(days=2))]
+
+
+def test_ticks_within_30_seconds_store_one_sample(engine):
+    clock = Clock()
+    sampler = sampler_on(clock)
+    gather(sampler, engine, clock, 0)
+    for _ in range(9):
+        gather(sampler, engine, clock, 3)  # 27 s later: still within the interval
+    assert loads(engine) == [2.5]
+    assert [s.value for s in read_since(engine, "cpus", T0 - timedelta(days=1))] == [8]
+
+    gather(sampler, engine, clock, 3)  # 30 s after the first
+    assert loads(engine) == [2.5, 2.5]
+    stamps = [s.at for s in read_since(engine, "load1", T0 - timedelta(days=1))]
+    assert stamps == [T0, T0 + timedelta(seconds=30)]
+
+
+def test_an_unreadable_load_stores_nothing():
+    assert sampler_on(Clock(), load=None).due() is None
+
+
+def test_the_first_sample_and_then_one_per_hour_prune(engine):
+    record(engine, T0 - timedelta(hours=30), {"load1": 9.0})
+    clock = Clock()
+    sampler = sampler_on(clock)
+
+    gather(sampler, engine, clock, 0)  # first sample prunes the stale row
+    assert loads(engine) == [2.5]
+
+    record(engine, T0 - timedelta(hours=30), {"load1": 9.0})
+    gather(sampler, engine, clock, 1800)
+    assert 9.0 in loads(engine)  # half an hour: no prune yet
+    gather(sampler, engine, clock, 1800)
+    assert 9.0 not in loads(engine)
+
+
+# The server samples the host on its own schedule and never lets storage stop it.
+
+from tests.test_state_recent_use import Gathered, connect  # noqa: E402
+from tests.test_state_server import Running, reap_servers, wait_until  # noqa: E402, F401
+from tests.test_state_server import sock_path as _socket_fixture  # noqa: E402
+
+history_socket = _socket_fixture
+
+
+class Idle(Gathered):
+    """A gatherer that gathers nothing: no client is active (a hidden TUI, or
+    only the broker's subscription)."""
+
+    def tick(self, **kwargs):
+        return None
+
+
+def test_the_server_samples_the_host_with_no_active_client(history_socket):
+    from jailbee.db import get_engine
+
+    engine = get_engine()
+    clock = Clock()
+    # No client at all; the idle exit is pushed past the clock jumps below.
+    Running(
+        Idle(),
+        history_socket,
+        engine=engine,
+        clock=clock,
+        idle_timeout=3600,
+        host_load=lambda: LOAD,
+    )
+    wait_until(lambda: loads(engine) == [2.5], "the first sample")
+    clock.now += 30
+    wait_until(lambda: loads(engine) == [2.5, 2.5], "the sample 30 s later")
+
+
+class GathersWhileActive(Gathered):
+    """Gathers only while a client is active, as the real gatherer does."""
+
+    def tick(self, *, active, **kwargs):
+        return super().tick(**kwargs) if active else None
+
+
+def test_an_inactive_client_does_not_stop_the_sampling(history_socket):
+    from jailbee.db import get_engine
+
+    engine = get_engine()
+    clock = Clock()
+    # The first sample is taken as the server starts, before any client; a
+    # failing host read holds it back until the client has gone inactive.
+    readable = threading.Event()
+    gathered = GathersWhileActive()
+    running = Running(
+        gathered,
+        history_socket,
+        engine=engine,
+        clock=clock,
+        host_load=lambda: LOAD if readable.is_set() else None,
+    )
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)  # active: the gatherer gathers
+        client.set_active(False)
+        clients = running.server._clients
+        wait_until(lambda: clients and not any(c.active for c in clients), "inactive")
+        gathered.push()  # stays ungathered while the client is inactive
+        readable.set()
+        wait_until(lambda: loads(engine) == [2.5], "the first sample")
+        clock.now += 30
+        wait_until(lambda: loads(engine) == [2.5, 2.5], "the sample 30 s later")
+        assert not gathered.pending.empty(), "the inactive client was gathered for"
+    finally:
+        client.close()
+
+
+class Stalled(Gathered):
+    """A gather that does not return until the test lets it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.release = threading.Event()
+
+    def tick(self, **kwargs):
+        self.release.wait(30)
+        return None
+
+
+def test_a_stalled_gather_does_not_stop_the_sampling(history_socket):
+    from jailbee.db import get_engine
+
+    engine = get_engine()
+    clock = Clock()
+    stalled = Stalled()
+    Running(
+        stalled,
+        history_socket,
+        engine=engine,
+        clock=clock,
+        idle_timeout=3600,
+        host_load=lambda: LOAD,
+    )
+    try:
+        wait_until(lambda: loads(engine) == [2.5], "the first sample")
+        clock.now += 30
+        wait_until(lambda: loads(engine) == [2.5, 2.5], "the sample 30 s later")
+    finally:
+        stalled.release.set()
+
+
+def test_tests_never_sample_the_real_host():
+    """The suite's fixtures stand in "no load" for the host's /proc."""
+    assert HostHistorySampler().due() is None
+
+
+def test_a_storage_error_does_not_stop_the_gather_loop(history_socket, monkeypatch, caplog):
+    from sqlalchemy.exc import OperationalError
+
+    import jailbee.db.host_history as db_history
+    from jailbee.db import get_engine
+
+    def broken(*args, **kwargs):
+        raise OperationalError("INSERT", {}, Exception("disk I/O error"))
+
+    monkeypatch.setattr(db_history, "record", broken)
+    gathered = Gathered()
+    clock = Clock()
+    Running(gathered, history_socket, engine=get_engine(), clock=clock, host_load=lambda: LOAD)
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        wait_until(lambda: "Could not store host history" in caplog.text, "the logged error")
+        clock.now += 60
+        gathered.push()
+        wait_until(lambda: client.latest().seq == 2, "the next snapshot")
+    finally:
+        client.close()
+
+
+# The query: a window of one metric's samples plus the CPU count samples.
+
+
+def test_the_query_returns_the_window_capped_at_retention(history_socket):
+    from jailbee.db import get_engine
+
+    engine = get_engine()
+    now = datetime.now(UTC).replace(microsecond=0)
+    for hours, load, cpus in ((30, 9.0, 4), (20, 4.0, 6), (1, 1.0, 8)):
+        record(engine, now - timedelta(hours=hours), {"load1": load, "cpus": cpus, "mem": 5.0})
+    Running(Gathered(), history_socket, engine=engine, host_load=lambda: None)
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        before = datetime.now(UTC)
+        default = client.host_history("load1", timeout=5)
+        assert default.error is None
+        # The clock the window was chosen by, for the chart to end at.
+        assert default.now is not None and before <= default.now <= datetime.now(UTC)
+        assert [(s.at, s.value) for s in default.samples] == [(now - timedelta(hours=1), 1.0)]
+        assert [s.value for s in default.cpus] == [8]
+
+        capped = client.host_history("load1", window_seconds=7 * 24 * 3600, timeout=5)
+        assert [s.value for s in capped.samples] == [4.0, 1.0]
+        assert [s.value for s in capped.cpus] == [6, 8]
+    finally:
+        client.close()
+
+
+def test_the_query_rejects_an_unknown_metric(history_socket):
+    from jailbee.db import get_engine
+
+    engine = get_engine()
+    record(engine, datetime.now(UTC) - timedelta(minutes=5), {"mem": 5.0, "load1": 1.0})
+    Running(Gathered(), history_socket, engine=engine, host_load=lambda: None)
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        reply = client.host_history("mem", timeout=5)
+        assert reply.error is not None and "mem" in reply.error
+        assert reply.samples == [] and reply.cpus == []
+    finally:
+        client.close()
+
+
+def test_a_failed_read_answers_unavailable_and_keeps_serving(history_socket, monkeypatch, caplog):
+    from sqlalchemy.exc import OperationalError
+
+    import jailbee.db.host_history as db_history
+    from jailbee.db import get_engine
+
+    engine = get_engine()
+    record(engine, datetime.now(UTC) - timedelta(minutes=5), {"load1": 1.0, "cpus": 8})
+    original = db_history.read_since
+    failures = [OperationalError("SELECT", {}, Exception("disk I/O error"))]
+
+    def flaky(*args, **kwargs):
+        if failures:
+            raise failures.pop()
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(db_history, "read_since", flaky)
+    Running(Gathered(), history_socket, engine=engine, host_load=lambda: None)
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        failed = client.host_history("load1", timeout=5)
+        assert failed.error == "host history unavailable"
+        assert failed.samples == [] and failed.cpus == []
+        assert "Could not read host history" in caplog.text
+        assert [s.value for s in client.host_history("load1", timeout=5).samples] == [1.0]
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize("window", [float("nan"), float("inf"), 0.0, -3600.0])
+def test_a_meaningless_window_reads_the_default_twelve_hours(engine, window):
+    from jailbee.state_service.host_history import read_window
+
+    for hours, load, count in ((13, 7.0, 4), (11, 3.0, 6), (1, 1.0, 8)):
+        record(engine, T0 - timedelta(hours=hours), {"load1": load, "cpus": count})
+    samples, cpus = read_window(engine, "load1", window, now=T0)
+    assert [s.value for s in samples] == [3.0, 1.0]
+    assert [s.value for s in cpus] == [6, 8]
+
+
+def test_the_cpu_count_is_sent_only_where_it_changes(engine):
+    from jailbee.state_service.host_history import read_window
+
+    counts = (8, 8, 8, 16, 16, 8, 8)
+    for minutes, count in zip(range(70, 0, -10), counts, strict=True):
+        record(engine, T0 - timedelta(minutes=minutes), {"load1": 1.0, "cpus": count})
+    samples, cpus = read_window(engine, "load1", 3600 * 2, now=T0)
+
+    assert len(samples) == len(counts)  # load1 stays raw
+    assert [(s.at, s.value) for s in cpus] == [
+        (T0 - timedelta(minutes=70), 8),
+        (T0 - timedelta(minutes=40), 16),
+        (T0 - timedelta(minutes=20), 8),
+    ]

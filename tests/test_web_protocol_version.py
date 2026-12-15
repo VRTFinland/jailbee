@@ -8,5 +8,5 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_websocket_protocol_version_and_browser_mirror_are_pinned() -> None:
     browser_protocol = (ROOT / "frontend" / "src" / "protocol.ts").read_text()
 
-    assert PROTOCOL_VERSION == 78
-    assert "export const PROTOCOL_VERSION = 78" in browser_protocol
+    assert PROTOCOL_VERSION == 79
+    assert "export const PROTOCOL_VERSION = 79" in browser_protocol

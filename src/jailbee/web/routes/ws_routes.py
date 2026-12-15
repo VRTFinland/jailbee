@@ -12,9 +12,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from functools import partial
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
@@ -62,6 +62,10 @@ from jailbee.web.protocol import (
     GetCardSettings,
     GetViewSettings,
     HistorySample,
+    HostHistory,
+    HostHistoryError,
+    HostHistoryRequest,
+    HostHistorySample,
     Locked,
     NotificationVisibility,
     OpenAgentSession,
@@ -387,6 +391,31 @@ async def _push(
                 await outbox.send(page)
 
 
+async def _host_history(ctx: WebContext, request: HostHistoryRequest, outbox: _Outbox) -> None:
+    from jailbee.state_service import StateServiceUnavailable
+
+    try:
+        reply = await ctx.hub.host_history(request.metric, request.window_seconds)
+    except (StateServiceUnavailable, OSError):
+        await outbox.send(
+            HostHistoryError(request_id=request.request_id, message="History unavailable")
+        )
+        return
+    if reply.error is not None:
+        await outbox.send(HostHistoryError(request_id=request.request_id, message=reply.error))
+        return
+    await outbox.send(
+        HostHistory(
+            request_id=request.request_id,
+            metric=reply.metric,
+            samples=[HostHistorySample(at=s.at, value=s.value) for s in reply.samples],
+            cpus=[HostHistorySample(at=s.at, value=s.value) for s in reply.cpus],
+            # The state service's clock, which chose the window.
+            now=reply.now,
+        )
+    )
+
+
 async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _Outbox) -> None:
     from datetime import datetime
 
@@ -468,6 +497,20 @@ async def _receive(
     """
     details_tasks: dict[str, set[asyncio.Task[None]]] = {}
     view_tasks: set[asyncio.Task[None]] = set()
+
+    def track_query(request_id: str, reply: Coroutine[Any, Any, None]) -> None:
+        """Run a query reply as a task, held by its request id until done."""
+        task = asyncio.create_task(reply)
+        details_tasks.setdefault(request_id, set()).add(task)
+
+        def forget(done: asyncio.Task[None]) -> None:
+            group = details_tasks.get(request_id)
+            if group is not None:
+                group.discard(done)
+                if not group:
+                    details_tasks.pop(request_id, None)
+
+        task.add_done_callback(forget)
 
     async def close_unanswered() -> None:
         with contextlib.suppress(WebSocketDisconnect, RuntimeError):
@@ -1055,20 +1098,9 @@ async def _receive(
                 elif isinstance(message, (GetCardSettings, SetCardSettings)):
                     lanes.submit("settings", partial(card_settings_reply, message))
                 elif isinstance(message, ContainerDetailsRequest):
-                    task = asyncio.create_task(_details(ctx, message, outbox))
-                    tasks = details_tasks.setdefault(message.request_id, set())
-                    tasks.add(task)
-
-                    def forget(
-                        done: asyncio.Task[None], request_id: str = message.request_id
-                    ) -> None:
-                        group = details_tasks.get(request_id)
-                        if group is not None:
-                            group.discard(done)
-                            if not group:
-                                details_tasks.pop(request_id, None)
-
-                    task.add_done_callback(forget)
+                    track_query(message.request_id, _details(ctx, message, outbox))
+                elif isinstance(message, HostHistoryRequest):
+                    track_query(message.request_id, _host_history(ctx, message, outbox))
                 elif isinstance(message, DraftUpdate):
                     await drafts.update(message)
                 elif isinstance(message, Visit):

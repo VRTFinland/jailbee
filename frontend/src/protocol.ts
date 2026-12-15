@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 78
+export const PROTOCOL_VERSION = 79
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -77,6 +77,13 @@ export interface ContainerDetailsView {
 }
 export interface ContainerDetails {type: "container_details"; v: number; request_id: string; details: ContainerDetailsView}
 export interface ContainerDetailsError {type: "container_details_error"; v: number; request_id: string; message: string}
+/** Ask for a host metric's stored samples; the window defaults to 12 h, capped at 24 h (#271). */
+export interface HostHistoryRequest {type: "host_history"; v: number; request_id: string; metric: string; window_seconds?: number | null}
+export interface HostHistorySample {at: string; value: number}
+/** Oldest first; gaps are not marked, spacing tells them. `cpus` covers the same window
+ * as change points: its first count, then each sample where the count changed. */
+export interface HostHistory {type: "host_history"; v: number; request_id: string; metric: string; samples: HostHistorySample[]; cpus: HostHistorySample[]; now: string}
+export interface HostHistoryError {type: "host_history_error"; v: number; request_id: string; message: string}
 export interface ViewField {name: string; label: string; sortable: boolean; sort_desc_first: boolean; resource_display?: boolean}
 export type DisplayMode = "number" | "bar" | "both"
 export interface ViewSettings {type: "view_settings"; v: number; columns: string[]; sort_field: string | null; sort_desc: boolean; display_modes?: Record<string, DisplayMode>; fields: ViewField[]; request_id?: string | null}
@@ -213,7 +220,7 @@ export interface GrantEdit {
 export interface EditOrchestration {type: 'edit_orchestration'; v: number; request_id: string; name: string; edit: GrantEdit}
 /** The user opened a repository, container or session view: recent use, recorded per user on the host. */
 export interface Visit {type: 'visit'; v: number; prefix: string; container?: string | null}
-export type ClientMessage = Visit | GetViewSettings | SetViewSettings | NotificationVisibility | ResolveNotification | DismissNotification | GetActionView | GetBulkActions | RunBulkAction | RunMerge | GetActionState | DismissActions | ClearFinished | StopAction | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | CloseAgentSession | RestartAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
+export type ClientMessage = Visit | GetViewSettings | SetViewSettings | NotificationVisibility | ResolveNotification | DismissNotification | GetActionView | GetBulkActions | RunBulkAction | RunMerge | GetActionState | DismissActions | ClearFinished | StopAction | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | CloseAgentSession | RestartAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | HostHistoryRequest | GetCardSettings | SetCardSettings | DraftUpdate
 
 export interface ColumnHead {
     name: string
@@ -448,7 +455,7 @@ export interface SubscribeError {
     message: string
 }
 
-export type ServerMessage = ViewSettings | ViewSettingsError | DismissResult | ResolveResult | ClearFinishedResult | UserNotifications | ActionView | BulkActions | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused | ActionMenus | ActionAccepted | ActionStarted | ActionRejected | ActionState | ServerHello | FrontPage | Status | Locked | Unlocked | TranscriptAppend | SubscribeError | DraftState | DraftAck | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
+export type ServerMessage = ViewSettings | ViewSettingsError | DismissResult | ResolveResult | ClearFinishedResult | UserNotifications | ActionView | BulkActions | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused | ActionMenus | ActionAccepted | ActionStarted | ActionRejected | ActionState | ServerHello | FrontPage | Status | Locked | Unlocked | TranscriptAppend | SubscribeError | DraftState | DraftAck | ContainerDetails | ContainerDetailsError | HostHistory | HostHistoryError | CardSettings | CardSettingsError
 
 /** One row of `GET /api/repos/{prefix}/sessions` (REST, not the WebSocket). */
 export interface SessionSummary {

@@ -98,8 +98,9 @@ import HostBar from "../components/ui/HostBar.vue"
 import AnswerCard from "../components/ui/AnswerCard.vue"
 import AgentTimeline from "../components/ui/AgentTimeline.vue"
 import ScreenLockSettings from "../components/ScreenLockSettings.vue"
+import LoadHistoryChart from "../components/ui/LoadHistoryChart.vue"
 import LockedView from "./LockedView.vue"
-import type {ContainerDetailsView, HostStatus} from "../protocol"
+import type {ContainerDetailsView, HostHistory, HostStatus} from "../protocol"
 import {menuRows, type MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
 import type {CardExceptions, ContainerRow, HistorySample} from "../protocol"
@@ -301,6 +302,26 @@ const HOST_SAMPLE: HostStatus = {segments: [
     {kind: 'pool', label: 'Pool', text: '45.0G/100.0G', short: '45%', fraction: 0.45, level: 'ok'},
     {kind: 'root', label: '/', text: '195.0G/200.0G', short: '98%', fraction: 0.975, level: 'crit'},
 ]}
+// Twelve hours of 30 s load samples on an 8-CPU host, ending at 14:05 UTC: a quiet
+// morning, an hour with no samples (the service was down) and a climb past the
+// CPU count to the bar's 9.20. The gallery has no dashboard, so HostBar gets it as its history source.
+const HOST_HISTORY_END = Date.UTC(2026, 11, 1, 14, 5)
+const HOST_HISTORY_SAMPLES = Array.from({length: 1440}, (_, i) => i)
+    .filter(i => i < 600 || i >= 720)
+    .map(i => ({at: new Date(HOST_HISTORY_END - (1439 - i) * 30_000).toISOString(),
+        value: Number(Math.max(0.2, 2.6 + 1.8 * Math.sin(i / 110) + 0.6 * Math.sin(i / 13) + (i > 1300 ? (i - 1300) / 139 * 6.6 : 0)).toFixed(2))}))
+HOST_HISTORY_SAMPLES[HOST_HISTORY_SAMPLES.length - 1]!.value = 9.2
+// Shortly after install: one lone sample three hours back (a dot), a gap, then
+// the last hour and a half. The CPUs line starts at the first sample.
+const HOST_HISTORY_LONE_START = new Date(HOST_HISTORY_END - 3 * 3600_000).toISOString()
+const HOST_HISTORY_LONE = [{at: HOST_HISTORY_LONE_START, value: 3.1},
+    ...Array.from({length: 180}, (_, i) => ({at: new Date(HOST_HISTORY_END - (179 - i) * 30_000).toISOString(),
+        value: Number((1.6 + 0.5 * Math.sin(i / 9)).toFixed(2))}))]
+const HOST_HISTORY_LONE_CPUS = [{at: HOST_HISTORY_LONE_START, value: 8}]
+function galleryHostHistory(metric: string, receive: (reply: HostHistory) => void): () => void {
+    receive({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'gallery', metric, samples: HOST_HISTORY_SAMPLES, cpus: [{at: HOST_HISTORY_SAMPLES[0]!.at, value: 8}], now: new Date(HOST_HISTORY_END).toISOString()})
+    return () => {}
+}
 const GALLERY_VIEW: FrontPageView = {seq: 1, gathered_at: '2026-12-01', repos: BREADCRUMB_FAMILY_REPOS, columns: TABLE_COLUMNS, host: HOST_SAMPLE}
 const EMPTY_DETAILS: ContainerDetailsView = {...DETAILS_SAMPLE, name: 'sample-stopped', base_image: null, uptime_seconds: null,
     card: {...DETAILS_SAMPLE.card, fresh_tokens: null, cache_read_tokens: null, sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'},
@@ -767,7 +788,19 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                     <div class="group" data-group="host-popover">
                         <h3 class="group-title">Host popover</h3>
                         <p>Activate the load segment to see the busiest containers.</p>
-                        <HostBar :host="HOST_SAMPLE" :containers="CARD_SAMPLES" />
+                        <HostBar :host="HOST_SAMPLE" :containers="CARD_SAMPLES" :history="galleryHostHistory" />
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Load history states</h3>
+                        <h4 class="sample-title">Loading</h4>
+                        <div class="load-history-sample"><LoadHistoryChart :samples="null" :cpus="[]" level="ok" :now="HOST_HISTORY_END" /></div>
+                        <h4 class="sample-title">Collecting</h4>
+                        <div class="load-history-sample"><LoadHistoryChart :samples="[]" :cpus="[]" level="ok" :now="HOST_HISTORY_END" /></div>
+                        <h4 class="sample-title">Unavailable</h4>
+                        <div class="load-history-sample"><LoadHistoryChart :samples="[]" :cpus="[]" level="ok" :now="HOST_HISTORY_END" error="Load history unavailable" /></div>
+                        <h4 class="sample-title">Lone sample</h4>
+                        <div class="load-history-sample"><LoadHistoryChart :samples="HOST_HISTORY_LONE" :cpus="HOST_HISTORY_LONE_CPUS" level="ok" :now="HOST_HISTORY_END" /></div>
                     </div>
 
                     <div class="group">
@@ -1086,6 +1119,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 .group + .group {
     margin-top: var(--md-space-16);
 }
+.load-history-sample { max-width: var(--md-layout-details-width); background: var(--md-surface-container); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-extra-small); }
 .sample-title { margin: var(--md-space-8) 0; font-size: var(--md-type-label-large-size); line-height: var(--md-type-label-large-line-height); }
 /* Keep the queued label on the gallery's whole-pixel grid. */
 .reader-sample :deep(.queued-label) { line-height: var(--md-type-label-small-line-height); }

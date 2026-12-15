@@ -59,6 +59,8 @@ from jailbee.state_service.protocol import (
     Drain,
     GatherError,
     Hello,
+    HostHistoryQuery,
+    HostHistoryReply,
     Message,
     Notifications,
     ProtocolError,
@@ -166,10 +168,12 @@ class StateClient:
         self._backoff = backoff
         self._allow_replacement = allow_replacement
         self._details: dict[str, tuple[threading.Event, list[ContainerDetailsReply]]] = {}
+        self._host_histories: dict[str, tuple[threading.Event, list[HostHistoryReply]]] = {}
         self._dismissals: dict[str, tuple[threading.Event, list[DismissBatchReply]]] = {}
         self._resolutions: dict[str, tuple[threading.Event, list[ResolveNotificationReply]]] = {}
         self._views: dict[str, tuple[threading.Event, list[ActionViewReply]]] = {}
-        self._details_serial = 0
+        # One serial for every correlated request, whatever its kind.
+        self._request_serial = 0
         self._lock = threading.Lock()
         self._sock: socket.socket | None = None
         self._latest: Snapshot | None = None
@@ -276,8 +280,8 @@ class StateClient:
         with self._lock:
             if self._sock is None:
                 raise StateServiceUnavailable("state service disconnected")
-            self._details_serial += 1
-            request_id = f"resolve-{self._details_serial}"
+            self._request_serial += 1
+            request_id = f"resolve-{self._request_serial}"
             self._resolutions[request_id] = (event, replies)
         try:
             self._send(message(request_id))
@@ -345,8 +349,8 @@ class StateClient:
         with self._lock:
             if self._sock is None:
                 raise StateServiceUnavailable("state service disconnected")
-            self._details_serial += 1
-            request_id = str(self._details_serial)
+            self._request_serial += 1
+            request_id = str(self._request_serial)
             self._details[request_id] = (event, replies)
             try:
                 self._sock.sendall(encode(ContainerDetailsQuery(request_id, name)))
@@ -363,6 +367,38 @@ class StateClient:
             with self._lock:
                 self._details.pop(request_id, None)
 
+    def host_history(
+        self, metric: str, window_seconds: float | None = None, timeout: float = 5.0
+    ) -> HostHistoryReply:
+        """One correlated host history query, like `container_details`."""
+        event = threading.Event()
+        replies: list[HostHistoryReply] = []
+        with self._lock:
+            if self._sock is None:
+                raise StateServiceUnavailable("state service disconnected")
+            self._request_serial += 1
+            request_id = f"history-{self._request_serial}"
+            self._host_histories[request_id] = (event, replies)
+            query = (
+                HostHistoryQuery(request_id, metric)
+                if window_seconds is None
+                else HostHistoryQuery(request_id, metric, window_seconds)
+            )
+            try:
+                self._sock.sendall(encode(query))
+            except OSError:
+                self._host_histories.pop(request_id, None)
+                raise
+        try:
+            if not event.wait(timeout):
+                raise StateServiceUnavailable("host history timed out")
+            if not replies:
+                raise StateServiceUnavailable("state service disconnected")
+            return replies[0]
+        finally:
+            with self._lock:
+                self._host_histories.pop(request_id, None)
+
     def action_view(
         self,
         view: Literal["accounts", "egress", "outbox", "mounts", "quota"],
@@ -377,8 +413,8 @@ class StateClient:
         with self._lock:
             if self._sock is None:
                 raise StateServiceUnavailable("state service disconnected")
-            self._details_serial += 1
-            request_id = f"view-{self._details_serial}"
+            self._request_serial += 1
+            request_id = f"view-{self._request_serial}"
             self._views[request_id] = (event, replies)
         try:
             self._send(
@@ -479,8 +515,8 @@ class StateClient:
         with self._lock:
             if self._sock is None:
                 raise StateServiceUnavailable("state service disconnected")
-            self._details_serial += 1
-            request_id = f"dismiss-{self._details_serial}"
+            self._request_serial += 1
+            request_id = f"dismiss-{self._request_serial}"
             self._dismissals[request_id] = (event, replies)
         try:
             self._send(
@@ -598,6 +634,7 @@ class StateClient:
                         self._resolutions,
                         self._dismissals,
                         self._details,
+                        self._host_histories,
                         self._views,
                     ):
                         for event, _ in pending.values():
@@ -688,6 +725,13 @@ class StateClient:
                 if pending:
                     pending[1].append(message)
                     pending[0].set()
+            return False
+        if isinstance(message, HostHistoryReply):
+            with self._lock:
+                pending_history = self._host_histories.get(message.request_id)
+                if pending_history:
+                    pending_history[1].append(message)
+                    pending_history[0].set()
             return False
         if isinstance(message, ActionSyncStart):
             with self._lock:

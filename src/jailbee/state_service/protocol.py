@@ -30,6 +30,7 @@ from jailbee.orchestration.view import ChildView, GrantView
 from jailbee.procstat import ProcessActivity, ProcessMemory
 from jailbee.prompt_channel import Prompt
 from jailbee.quota import AccountQuota
+from jailbee.state_service.host_history import DEFAULT_WINDOW_SECONDS
 from jailbee.sysstat import DiskStatus, LoadStatus, MemoryStatus
 from jailbee.update_check import UpdateNotice
 
@@ -130,7 +131,9 @@ from jailbee.update_check import UpdateNotice
 # 92 carries repo checkpoint defaults and per-orchestrator overrides.
 # 93 adds per-repository agent state read completeness.
 # 94 adds environment variables to ActionViewQuery.
-PROTOCOL = 94
+# 95 adds HostHistoryQuery and HostHistoryReply (#271).
+# 96 carries the state service's clock in HostHistoryReply.now (#271).
+PROTOCOL = 96
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -246,6 +249,38 @@ class ContainerDetailsReply:
     container: ContainerInfo | None
     samples: list[ResourceSample] = field(default_factory=list)
     snapshot: Snapshot | None = None
+
+
+@dataclass(frozen=True)
+class HostSample:
+    """One stored host history value (`jailbee.db.host_history`)."""
+
+    at: datetime
+    value: float
+
+
+@dataclass(frozen=True)
+class HostHistoryQuery:
+    """Ask for one host metric's samples over the last ``window_seconds``."""
+
+    request_id: str
+    metric: str
+    window_seconds: float = DEFAULT_WINDOW_SECONDS
+
+
+@dataclass(frozen=True)
+class HostHistoryReply:
+    """The metric's samples plus the CPU count for the same window as change
+    points (its first count, then each change); ``error`` names a refused
+    query (unknown metric). ``now`` is the service's clock that chose the
+    window, for a chart to end at."""
+
+    request_id: str
+    metric: str
+    now: datetime
+    samples: list[HostSample] = field(default_factory=list)
+    cpus: list[HostSample] = field(default_factory=list)
+    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -588,6 +623,8 @@ Message = (
     | Drafts
     | ContainerDetailsQuery
     | ContainerDetailsReply
+    | HostHistoryQuery
+    | HostHistoryReply
     | ActionViewQuery
     | ActionViewReply
     | RunAction
@@ -644,6 +681,8 @@ _NAMES: dict[type[Any], str] = {
     Drafts: "drafts",
     ContainerDetailsQuery: "container_details_query",
     ContainerDetailsReply: "container_details_reply",
+    HostHistoryQuery: "host_history_query",
+    HostHistoryReply: "host_history_reply",
     ActionViewQuery: "action_view_query",
     ActionViewReply: "action_view_reply",
     Visit: "visit",

@@ -317,6 +317,8 @@ def browser_context_args(browser_context_args: dict[str, object], width: int) ->
         **browser_context_args,
         "device_scale_factor": 1,
         "locale": "en-US",
+        # The host load chart labels its axis with local hours.
+        "timezone_id": "UTC",
         "has_touch": width == 390,
         "is_mobile": width == 390,
     }
@@ -446,6 +448,9 @@ def test_gallery_snapshot(
             def verify_host(segment: Locator = segment, popover: Locator = popover) -> None:
                 expect(popover).to_be_visible()
                 expect(popover.locator("[data-row-density]")).to_have_count(5)
+                # The seeded history: two runs either side of its gap, the CPUs line, hours.
+                expect(popover.locator(".load-history-line")).to_have_count(2)
+                expect(popover.locator(".load-history-axis span").first).to_have_text("03:00")
                 expect(segment).to_be_focused()
 
             prepare, verify = prepare_host, verify_host

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from playwright.sync_api import Page, expect
 
 from jailbee.dashboard.system import PoolStatus, SystemStatus
+from jailbee.state_service.protocol import HostSample
 from jailbee.sysstat import DiskStatus, LoadStatus, MemoryStatus
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
@@ -127,6 +130,44 @@ def test_load_popover_click_and_navigation(server: E2EServer, logged_in: Page) -
     expect(popover).to_be_visible()
     row.click()
     expect(logged_in).to_have_url(f"{server.url}/#/containers/work-a")
+
+
+def test_load_popover_draws_history_above_top_five_and_escape_closes(
+    server: E2EServer, logged_in: Page
+) -> None:
+    end = datetime.now(UTC).replace(microsecond=0)
+    source = server.snapshots.only
+    # An hour of samples, a gap of ten minutes, then the last five minutes.
+    times = [end - timedelta(seconds=30 * i) for i in range(130, 30, -1)]
+    times += [end - timedelta(seconds=30 * i) for i in range(10, -1, -1)]
+    source.load_history = [HostSample(t, 2.31 if t == end else 6.0) for t in times]
+    source.cpu_history = [HostSample(times[0], 8.0)]
+    server.push(
+        replace(
+            snapshot_of(repo_group("work", container("work-a", cpu_percent=42))), system=_system()
+        )
+    )
+    logged_in.goto(server.url)
+    load = logged_in.locator(".host-bar [data-kind=load]")
+    load.click()
+    popover = logged_in.get_by_role("region", name=re.compile(r"^Load over CPU cores"))
+    chart = popover.get_by_role("img", name=re.compile(r"^Host load average, .* 8 CPUs"))
+    expect(chart).to_be_visible()
+    expect(popover.locator(".load-history-line")).to_have_count(2)
+    expect(popover.locator(".load-history-cpus")).to_have_count(1)
+    expect(popover.locator("[data-container=work-a]")).to_be_visible()
+    chart_box, row_box = (
+        chart.bounding_box(),
+        popover.locator("[data-container=work-a]").bounding_box(),
+    )
+    assert chart_box and row_box and chart_box["y"] + chart_box["height"] <= row_box["y"]
+    chart.focus()
+    expect(popover.locator("output")).to_have_text(re.compile(r"^2\.31 at \d\d:\d\d$"))
+    logged_in.keyboard.press("ArrowLeft")
+    expect(popover.locator("output")).to_have_text(re.compile(r"^6\.00 at "))
+    logged_in.keyboard.press("Escape")
+    expect(popover).to_have_count(0)
+    expect(load).to_be_focused()
 
 
 MEM_TIP = "Memory 88 % · 14.0 / 16.0 GiB · low free memory"

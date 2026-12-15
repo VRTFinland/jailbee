@@ -14,6 +14,8 @@ import {
     PROTOCOL_VERSION,
     type ChatAvailability,
     type ActionView,
+    type HostHistory,
+    type HostHistoryError,
     type QuotaRow,
     type GrantEdit,
     type ActionMenuEntry,
@@ -313,6 +315,7 @@ export class Dashboard {
 
     private clearBatch: {request: string; rows: string[]; entryIds: number[]; noticeKeys: string[]; jobTargets: string[]; jobIdentities: Record<string, string>} | null = null
     private readonly views = new Map<string, (reply: ActionView) => void>()
+    private readonly hostHistories = new Map<string, (reply: HostHistory | HostHistoryError) => void>()
     private viewTimeoutSeconds = 0
     private bulkRequest: string | null = null
     private bulkTargets: string[] = []
@@ -426,6 +429,12 @@ export class Dashboard {
                             restart.timer ??= setTimeout(() => settle({reason: "Restart status could not be recovered; check the container's sessions."}), 60_000)
                         } else settle({reason: "The connection dropped before the server answered; check the sessions list and try again."})
                     }
+                }
+                if (!connected) {
+                    // Each stored receiver clears its own timeout, so the drop answers it once.
+                    const pending = [...this.hostHistories]
+                    this.hostHistories.clear()
+                    for (const [request_id, receive] of pending) receive({type: 'host_history_error', v: PROTOCOL_VERSION, request_id, message: 'History unavailable while disconnected'})
                 }
                 if (!connected && this.state.viewSettingsPending) {
                     this.clearViewSettingsPending()
@@ -611,6 +620,20 @@ export class Dashboard {
         this.views.set(request_id, reply => { clearTimeout(timeout); receive(reply) })
         this.socket.send({type: 'get_action_view', v: PROTOCOL_VERSION, request_id, view, ...(name ? {name} : {}), ...options})
         return () => { clearTimeout(timeout); this.views.delete(request_id) }
+    }
+
+    /** One host history request (#271); the returned function drops its reply. */
+    hostHistory(metric: string, receive: (reply: HostHistory | HostHistoryError) => void): () => void {
+        const request_id = `history-${++this.actionSerial}`
+        const fail = (message: string) => receive({type: 'host_history_error', v: PROTOCOL_VERSION, request_id, message})
+        if (!this.socket || !this.state.connected || !this.viewTimeoutSeconds) {
+            fail('History unavailable while disconnected')
+            return () => {}
+        }
+        const timeout = setTimeout(() => { this.hostHistories.delete(request_id); fail('History request timed out') }, this.viewTimeoutSeconds * 1000)
+        this.hostHistories.set(request_id, reply => { clearTimeout(timeout); receive(reply) })
+        this.socket.send({type: 'host_history', v: PROTOCOL_VERSION, request_id, metric})
+        return () => { clearTimeout(timeout); this.hostHistories.delete(request_id) }
     }
 
     /** Record a refusal and show it on every activation, including repeated identical refusals. */
@@ -1481,6 +1504,13 @@ export class Dashboard {
                 this.noticesListed = true
                 this.pruneSettled()
                 break
+            case 'host_history':
+            case 'host_history_error': {
+                const receive = this.hostHistories.get(message.request_id)
+                this.hostHistories.delete(message.request_id)
+                receive?.(message)
+                break
+            }
             case 'action_view': {
                 const receive = this.views.get(message.request_id)
                 this.views.delete(message.request_id)

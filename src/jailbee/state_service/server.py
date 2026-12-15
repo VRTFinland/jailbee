@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from jailbee import __version__
 from jailbee.prompt_channel import Prompt
+from jailbee.state_service.host_history import host_load as read_host_load
 from jailbee.state_service.paths import ensure_runtime_dir, lock_path, socket_path
 from jailbee.state_service.protocol import (
     DEFAULT_SETTLE_SECONDS,
@@ -54,6 +55,8 @@ from jailbee.state_service.protocol import (
     DraftUpdate,
     Drain,
     Hello,
+    HostHistoryQuery,
+    HostHistoryReply,
     MemberProgress,
     Notifications,
     ProtocolError,
@@ -87,6 +90,7 @@ if TYPE_CHECKING:
     )
     from jailbee.state_service.recent_use import Use, UseKey
     from jailbee.state_service.service_probe import ServiceProbe
+    from jailbee.sysstat import LoadStatus
 
 log = logging.getLogger(__name__)
 
@@ -151,6 +155,7 @@ class StateServer:
         engine: Engine | None = None,
         view_incus: Incus | None = None,
         archive_expiry: timedelta | None = timedelta(hours=1),
+        host_load: Callable[[], LoadStatus | None] = read_host_load,
     ) -> None:
         from jailbee.db.notifications import load as load_notifications
         from jailbee.state_service.notifications import NotificationProducer
@@ -221,6 +226,10 @@ class StateServer:
         from jailbee.state_service.history import ResourceHistory
 
         self._history = ResourceHistory()
+        from jailbee.state_service.host_history import HostHistorySampler
+
+        # Samples the host itself: history waits for no client and no gather.
+        self._host_history = HostHistorySampler(clock=clock, load=host_load)
         self._latest: Snapshot | None = None
         self._refresh = False
         self._fast_until = 0.0
@@ -240,9 +249,13 @@ class StateServer:
             self._handle, path=str(path), limit=MAX_WIRE_LINE_BYTES
         )
         os.chmod(path, 0o600)
+        sampling = asyncio.create_task(self._sample_host_history())
         try:
             await self._schedule()
         finally:
+            sampling.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await sampling
             server.close()
             for cancellation in self._action_cancellations.values():
                 cancellation.cancel()
@@ -585,6 +598,43 @@ class StateServer:
         except Exception:
             log.exception("Could not persist recent use")
 
+    async def _sample_host_history(self) -> None:
+        """Offer the sampler a sample every tick, on its own task: a gather
+        that stalls or runs long never leaves a gap in the host history."""
+        if self._engine is None:
+            return
+        while True:
+            await self._store_host_history()
+            await asyncio.sleep(TICK_SECONDS)
+
+    async def _store_host_history(self) -> None:
+        assert self._engine is not None
+        plan = self._host_history.due()
+        if plan is None:
+            return
+        from jailbee.state_service.host_history import store
+
+        try:
+            # Shielded: a shutdown cancels the sampling, never a write in flight.
+            await asyncio.shield(self._write(store, self._engine, plan))
+        except Exception:
+            log.exception("Could not store host history")
+
+    def _host_history_reply(self, query: HostHistoryQuery) -> HostHistoryReply:
+        from jailbee.state_service.host_history import read_window
+
+        now = datetime.now(UTC)
+        try:
+            samples, cpus = read_window(self._engine, query.metric, query.window_seconds, now)
+        except ValueError as exc:
+            return HostHistoryReply(query.request_id, query.metric, now, error=str(exc))
+        except Exception:
+            log.exception("Could not read host history")
+            return HostHistoryReply(
+                query.request_id, query.metric, now, error="host history unavailable"
+            )
+        return HostHistoryReply(query.request_id, query.metric, now, samples, cpus)
+
     def _card_history(self, groups: list[RepoGroup]) -> dict[str, list[ResourceSample]]:
         return {
             info.name: self._history.card_samples(info.name, info.uuid)
@@ -767,6 +817,10 @@ class StateServer:
                             )
                         )
                     )
+                    await writer.drain()
+                elif isinstance(message, HostHistoryQuery):
+                    reply = await asyncio.to_thread(self._host_history_reply, message)
+                    writer.write(encode(reply))
                     await writer.drain()
                 elif isinstance(message, RunActionBatch):
                     self._start_batch(client, message)

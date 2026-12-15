@@ -20,6 +20,8 @@ from jailbee.state_service.protocol import (
     ActionViewReply,
     ContainerDetailsReply,
     DismissBatchReply,
+    HostHistoryReply,
+    HostSample,
     Snapshot,
 )
 from jailbee.state_service.recent_use import RecentUse
@@ -101,6 +103,9 @@ class FakeSnapshotSource:
     answers: list[Any] = field(default_factory=list)
     user_notifications: dict[str, Any] = field(default_factory=dict)
     history: ResourceHistory = field(default_factory=ResourceHistory)
+    # What `host_history("load1")` replies: seeded by a test, empty by default.
+    load_history: list[HostSample] = field(default_factory=list)
+    cpu_history: list[HostSample] = field(default_factory=list)
 
     # None until a test simulates the state service's notification replay.
     notification_generation: int | None = None
@@ -294,6 +299,18 @@ class FakeSnapshotSource:
         )
         return ContainerDetailsReply(
             "fake", info, self.history.samples(name, info.uuid) if info else [], self._latest
+        )
+
+    def host_history(
+        self, metric: str, window_seconds: float | None = None, timeout: float = 5.0
+    ) -> HostHistoryReply:
+        now = datetime.now(UTC)
+        if metric != "load1":
+            return HostHistoryReply(
+                "fake", metric, now, error=f"unknown host history metric: {metric!r}"
+            )
+        return HostHistoryReply(
+            "fake", metric, now, list(self.load_history), list(self.cpu_history)
         )
 
     def start(self) -> None:

@@ -29,6 +29,7 @@ if TYPE_CHECKING:
         ContainerDetailsReply,
         DismissBatchReply,
         DraftUpdate,
+        HostHistoryReply,
         RunAction,
         RunActionBatch,
         Snapshot,
@@ -98,6 +99,10 @@ class SnapshotSource(Protocol):
     def status(self) -> str | None: ...
 
     def container_details(self, name: str, timeout: float = 5.0) -> ContainerDetailsReply: ...
+
+    def host_history(
+        self, metric: str, window_seconds: float | None = None, timeout: float = 5.0
+    ) -> HostHistoryReply: ...
 
     def action_view(
         self,
@@ -202,6 +207,13 @@ class StateHub:
 
             raise StateServiceUnavailable("state service disconnected")
         return await asyncio.to_thread(self._source.container_details, name)
+
+    async def host_history(self, metric: str, window_seconds: float | None) -> HostHistoryReply:
+        if self._source is None:
+            from jailbee.state_service import StateServiceUnavailable
+
+            raise StateServiceUnavailable("state service disconnected")
+        return await asyncio.to_thread(self._source.host_history, metric, window_seconds)
 
     def attach(self) -> Subscriber:
         if self._closer is not None:

@@ -1648,7 +1648,7 @@ def test_v45_db_gains_the_details_side_as_bottom_and_no_chosen_width() -> None:
     assert row is not None
     assert (row.details_side, row.details_cols) == ("bottom", None)
     assert row.columns == '["name"]' and row.details_rows == 7
-    assert meta is not None and meta.version == CURRENT_SCHEMA_VERSION == 46
+    assert meta is not None and meta.version == CURRENT_SCHEMA_VERSION == 47
 
 
 def test_migrate_to_v46_is_idempotent() -> None:
