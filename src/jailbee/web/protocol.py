@@ -137,7 +137,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 73 adds checkpoint settings to the orchestration editor.
 # 74 adds optional ``TranscriptAppend.subagents`` to transcript follows;
 #    ``agent_state`` pre-existed.
-PROTOCOL_VERSION = 74
+# 75 (#267) adds ``targets`` to the bulk merge entry.
+PROTOCOL_VERSION = 75
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -346,7 +347,8 @@ class RunBulkAction(_Message):
 class BulkActions(_Message):
     type: Literal["bulk_actions"] = "bulk_actions"
     request_id: str
-    actions: list[dict[str, str | bool]]
+    # The merge entry also carries ``targets``: the rows its sources may merge into.
+    actions: list[dict[str, str | bool | list[str]]]
 
 
 class DismissActions(_Message):
