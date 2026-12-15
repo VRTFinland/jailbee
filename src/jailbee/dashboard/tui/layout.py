@@ -254,11 +254,6 @@ def _right_layout(
     layout = _fit(
         height, table_rows, notice_lines, gap, details, list_rows, bottom, hint_lines, room
     )
-    if layout.table_rows < menu + panel:
-        # Cropping took rows from the table's row; the panel, then the menu, shrinks with it.
-        kept = layout.table_rows - menu - OVERLAY_BORDER_ROWS
-        details = kept if details is not None and kept >= MIN_DETAILS_ROWS else None
-        menu = min(menu, layout.table_rows)
     return replace(layout, details_rows=details, split=split, side_box_rows=menu)
 
 
