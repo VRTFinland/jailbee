@@ -25,14 +25,15 @@ function attention(event?: Event) {
 }
 // A question that opened by itself ignores key presses for a moment (see
 // `QUESTION_KEY_GUARD_MS`): a keystroke meant for the table must not answer it.
+// Android virtual keyboards deliver text as `beforeinput`/`input`, so that is cancelled too.
 // Window capture runs before the dialog's own Escape handling and the form.
-function guardKeys(event: KeyboardEvent) {
+function guardKeys(event: Event) {
     if (!dashboard?.state.questionKeysGuarded || !dashboard.state.activeQuestion) return
     event.preventDefault()
     event.stopImmediatePropagation()
 }
 onMounted(() => {
-    for (const type of ['keydown', 'keypress', 'keyup'] as const) window.addEventListener(type, guardKeys, true)
+    for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput'] as const) window.addEventListener(type, guardKeys, true)
     document.addEventListener('pointerdown', attention, true)
     document.addEventListener('keydown', attention, true)
     document.addEventListener('input', attention, true)
@@ -42,7 +43,7 @@ onMounted(() => {
     attention()
 })
 onBeforeUnmount(() => {
-    for (const type of ['keydown', 'keypress', 'keyup'] as const) window.removeEventListener(type, guardKeys, true)
+    for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput'] as const) window.removeEventListener(type, guardKeys, true)
     observer?.disconnect()
     document.removeEventListener('pointerdown', attention, true)
     document.removeEventListener('keydown', attention, true)

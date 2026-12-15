@@ -145,6 +145,18 @@ describe("Question key guard", () => {
         expect(dialog()).toBeNull()
     })
 
+    it("cancels virtual-keyboard text input during the guard, then lets it through", async () => {
+        vi.useFakeTimers()
+        const {deliver} = connected()
+        deliver(true)
+        await flushPromises()
+        const typeText = () => (document.activeElement ?? document.body).dispatchEvent(new InputEvent('beforeinput', {data: 'y', inputType: 'insertText', bubbles: true, cancelable: true}))
+        await vi.advanceTimersByTimeAsync(QUESTION_KEY_GUARD_MS - 1)
+        expect(typeText()).toBe(false)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(typeText()).toBe(true)
+    })
+
     it("takes keys at once in a question opened from the queue", async () => {
         vi.useFakeTimers()
         const {dashboard, deliver, later} = connected()
