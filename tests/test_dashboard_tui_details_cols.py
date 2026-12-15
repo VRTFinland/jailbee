@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import asyncio
 
-from jailbee.dashboard.tui.layout import DETAILS_COLS_STEP, MAX_PANEL_COLS, MIN_PANEL_COLS
+from jailbee.dashboard.tui.layout import (
+    DETAILS_COLS_STEP,
+    MAX_PANEL_COLS,
+    MIN_PANEL_COLS,
+    MIN_TABLE_COLS,
+)
 from jailbee.db.view_prefs import ViewState
 from tests.dashboard_fixtures import named_rows_group
 from tests.dashboard_pilot import drive, make_app
@@ -80,6 +85,33 @@ def test_the_width_keys_stop_where_the_table_keeps_its_floor(mocker, tmp_path):
     cols, width, _ = shown[-1]
     assert cols == width < MAX_PANEL_COLS
     assert shown[-2][:2] == shown[-1][:2]  # settled
+    frozen = _frozen_cols(mocker, tmp_path, size=(114, 50))
+    assert width == 110 - frozen - MIN_TABLE_COLS
+
+
+def _frozen_cols(mocker, tmp_path, *, size):
+    """The frozen first column's width, as the table measures it unscrolled."""
+    from jailbee.dashboard.tui import fleet
+
+    got: list[int] = []
+
+    def measure(app):
+        view = app.session.view()
+        got.append(
+            fleet.full_width(
+                view.groups,
+                now=view.now,
+                enabled=view.enabled,
+                folded=view.folded,
+                column_widths=view.column_widths,
+                shown_columns=view.shown_columns,
+                sort=view.sort,
+            )[1]
+        )
+
+    drive(mocker, [measure], [named_rows_group(tmp_path, 3)], size=size)
+    assert got and got[0] > 0
+    return got[0]
 
 
 def test_at_the_bottom_plus_still_changes_rows_not_columns(mocker, tmp_path):
