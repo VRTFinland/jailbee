@@ -235,6 +235,7 @@ def _structured_preview(state: dob.OutboxState, key: dob.RowKey | None) -> dict[
                 "receipt": safe_text(action.receipt) if action.receipt else None,
             }
         )
+    shown_attachments, shown_uploads = dob.preview_attachments(proposal, key[2])
     attachments = [
         {
             "id": safe_text(a.id),
@@ -242,15 +243,9 @@ def _structured_preview(state: dob.OutboxState, key: dob.RowKey | None) -> dict[
             "content_type": safe_text(a.content_type),
             "size": a.size,
             "sha256": safe_text(a.sha256),
-            "uses": [
-                f"action {u.action_index}"
-                + (f" comment {u.comment_index}" if u.comment_index is not None else "")
-                + f" line {u.line}"
-                for u in a.uses
-            ],
+            "uses": dob.attachment_uses(a),
         }
-        for a in proposal.attachments
-        if key[2] is None or any(u.action_index == key[2] for u in a.uses)
+        for a in shown_attachments
     ]
     uploads = [
         {
@@ -260,7 +255,7 @@ def _structured_preview(state: dob.OutboxState, key: dob.RowKey | None) -> dict[
             "state": safe_text(u.state),
             "url": safe_text(u.url) if u.url else None,
         }
-        for u in proposal.uploads
+        for u in shown_uploads
     ]
     return {
         "title": safe_text((first.title if first else None) or dob.proposal_summary(proposal)),

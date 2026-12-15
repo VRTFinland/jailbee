@@ -971,6 +971,11 @@ def test_structured_preview_carries_action_state_receipt_and_attachments():
         _intent(ws, "toggle", _intent(ws)["editor"]["rows"][0]["key"])
         first = _intent(ws, "preview", ["alpha-one", "pr/a.json", 0, None], "on")["editor"]
         assert first["structured_preview"]["attachments"] == []
+        # An upload belongs to the attachment it carries: hidden with it.
+        assert first["structured_preview"]["uploads"] == []
+        second = _intent(ws, "preview", ["alpha-one", "pr/a.json", 1, None], "on")["editor"]
+        assert [a["id"] for a in second["structured_preview"]["attachments"]] == ["img"]
+        assert [u["blob"] for u in second["structured_preview"]["uploads"]] == ["b1"]
         plain = _proposal(actions=[_action(0)])
         factory.only.view_rows["outbox"] = [
             {"listing": json.loads(_listing(plain, name="alpha-one")), "sent": []}

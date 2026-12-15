@@ -87,6 +87,20 @@ def test_listing_and_preview_include_relevant_attachment_metadata():
         "revision": "r1",
         "actions": actions,
         "attachments": [attachment],
+        "uploads": [
+            {
+                "digest": "d",
+                "blob": "b1",
+                "host": "github.com",
+                "repository_id": 7,
+                "name": "chart.png",
+                "content_type": "image/png",
+                "size": 123,
+                "sha256": "abc123",
+                "state": "uploaded",
+                "url": None,
+            }
+        ],
     }
     listing = {"containers": [{"name": "box", "proposals": [proposal]}]}
     containers = outbox.parse_outbox_listing(json.dumps(listing))
@@ -106,9 +120,12 @@ def test_listing_and_preview_include_relevant_attachment_metadata():
             "abc123",
             "action 1",
             "line 3",
+            "Upload b1 to github.com/7",
         ):
             assert expected in text
     other = "\n".join(
         line.plain for line in outbox.preview_lines(state, ("box", "issue/a.json", 0, None), 80)
     )
     assert "chart.png" not in other
+    # An upload belongs to the attachment it carries: hidden with it.
+    assert "Upload b1" not in other

@@ -728,6 +728,34 @@ def _comment_preview(comment: CommentItem, width: int) -> list[Text]:
     ]
 
 
+def attachment_uses(attachment: AttachmentView) -> list[str]:
+    """Where ``attachment`` is placed, one ``action N [comment M] line L`` per use."""
+    return [
+        f"action {u.action_index}"
+        + (f" comment {u.comment_index}" if u.comment_index is not None else "")
+        + f" line {u.line}"
+        for u in attachment.uses
+    ]
+
+
+def preview_attachments(
+    proposal: ProposalItem, action_index: int | None
+) -> tuple[tuple[AttachmentView, ...], tuple[AttachmentUploadView, ...]]:
+    """The attachments and uploads a preview of ``proposal`` shows.
+
+    The whole proposal (``action_index`` None) shows all of them; an action
+    shows only the attachments it uses, and only the uploads of those
+    attachments (matched by content hash). Both dashboards preview through this.
+    """
+    if action_index is None:
+        return proposal.attachments, proposal.uploads
+    attachments = tuple(
+        a for a in proposal.attachments if any(u.action_index == action_index for u in a.uses)
+    )
+    shown = {a.sha256 for a in attachments}
+    return attachments, tuple(u for u in proposal.uploads if u.sha256 in shown)
+
+
 def preview_lines(state: OutboxState, key: RowKey | None, width: int) -> tuple[Text, ...]:
     lines: list[Text] = []
     if state.tab == "sent" and state.question is None:
@@ -759,15 +787,9 @@ def preview_lines(state: OutboxState, key: RowKey | None, width: int) -> tuple[T
                 if comment is not None:
                     lines.extend(_comment_preview(comment, width))
     if found is not None and key is not None and state.question is None and not state.raw:
-        for attachment in found[1].attachments:
-            if key[2] is not None and not any(u.action_index == key[2] for u in attachment.uses):
-                continue
-            uses = ", ".join(
-                f"action {u.action_index}"
-                + (f" comment {u.comment_index}" if u.comment_index is not None else "")
-                + f" line {u.line}"
-                for u in attachment.uses
-            )
+        attachments, uploads = preview_attachments(found[1], key[2])
+        for attachment in attachments:
+            uses = ", ".join(attachment_uses(attachment))
             lines.append(
                 Text(
                     f"Attachment {_clean(attachment.id)}: {_clean(attachment.name)} "
@@ -775,7 +797,7 @@ def preview_lines(state: OutboxState, key: RowKey | None, width: int) -> tuple[T
                 )
             )
             lines.append(Text(f"SHA256: {_clean(attachment.sha256)}; uses: {uses}"))
-        for upload in found[1].uploads:
+        for upload in uploads:
             lines.append(
                 Text(
                     f"Upload {_clean(upload.blob)} to "
