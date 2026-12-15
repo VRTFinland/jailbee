@@ -2618,7 +2618,9 @@ On phones Back preserves the cursor, and Manifest/Preview switches between raw
 and rendered text. The footer's one Publish button reads **Publish N
 proposals** with marks and **Publish proposal** without, publishing the whole
 proposal under the cursor (also when previewing an action or comment, whose
-Delete still removes only that row and its dependent scope).
+Delete still removes only that row and its dependent scope). It is disabled,
+with *Mark proposals to publish*, when marks hold no whole proposal, on an
+unpublishable row, and in the phone list outside the preview with nothing marked.
 When each marked proposal contains a draftable review comment or reply, the
 Publish menu also offers **Publish as draft review**. GitHub keeps a draft
 review private until you submit it there. The footer checks with GitHub without

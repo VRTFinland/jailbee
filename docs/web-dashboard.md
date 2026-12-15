@@ -800,8 +800,10 @@ On a phone the preview replaces the list with a Back bar that preserves the
 cursor. The footer keeps its single Publish button in the preview: **Publish
 proposal** (nothing marked) publishes the whole proposal under the cursor, also
 when an action or comment is previewed, and **Publish N proposals** publishes
-the marked ones. **Delete** removes only the previewed row and its dependent
-scope. **Manifest** remains available in
+the marked ones. With marks that hold no whole proposal, on a row that cannot
+be published, or in the phone list outside the preview with nothing marked,
+Publish is disabled and the footer reads *Mark proposals to publish*.
+**Delete** removes only the previewed row and its dependent scope. **Manifest** remains available in
 the phone preview; **Preview** returns to the rendered text.
 Inspect the manifest, or switch to Sent for publication times, publishers,
 published text and HTTPS links; † identifies a destroyed or recreated container
