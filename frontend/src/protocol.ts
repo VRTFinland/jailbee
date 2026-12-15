@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 74
+export const PROTOCOL_VERSION = 75
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -131,7 +131,7 @@ export interface CommandPrompt {id: number; kind: 'confirm' | 'choose_one' | 'ch
 export interface PendingCommandQuestion {entry_id: number; question_id: number; prompt: CommandPrompt; can_answer: boolean; reason: string | null; show_now: boolean}
 export interface ActionQuestions {type: 'action_questions'; v: number; questions: PendingCommandQuestion[]}
 export interface AnswerQuestion {type: 'answer_question'; v: number; entry_id: number; question_id: number; disposition: 'answer' | 'cancel' | 'later'; value?: boolean | string | string[] | null}
-export interface QuestionAttention {type: 'question_attention'; v: number; interacted: boolean; suspended: boolean; on_top: boolean; overlay: 'none' | 'queue' | 'other'; top_surface?: string}
+export interface QuestionAttention {type: 'question_attention'; v: number; suspended: boolean; on_top: boolean; overlay: 'none' | 'queue' | 'other'; top_surface?: string}
 export interface QuestionResolved {type: 'question_resolved'; v: number; entry_id: number; question_id: number; answered_by: string | null}
 export interface QuestionRefused {type: 'question_refused'; v: number; entry_id: number; question_id: number; reason: string}
 export type OutboxKey = [string, string, number | null, number | null]

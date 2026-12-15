@@ -709,6 +709,9 @@ def make_app(  # type: ignore[no-untyped-def]
     # asserts on `["jailbee", *argv]` as it always did; real runner behaviour
     # (prompts, threads) is covered by tests/test_dashboard_tui_runner.py.
     app.threaded_actions = False
+    # Pilots press keys the moment a question opens; the key guard has its own
+    # tests (`tests/test_shared_question_ui.py`), which turn it back on.
+    app.question_key_guard_seconds = 0.0
     client.app = app
     # Detach the test client on shutdown; the fake host and its prompts survive.
     exit_app = app.exit

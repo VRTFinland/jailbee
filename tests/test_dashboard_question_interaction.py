@@ -1,4 +1,4 @@
-"""Questions follow the action until the user moves on."""
+"""Questions of an action this dashboard started open as they arrive."""
 
 import asyncio
 from threading import Event
@@ -55,7 +55,7 @@ def test_question_opens_after_dispatch_without_interaction(mocker, tmp_path, arg
         ["git", "push", "alpha-a", "--merge"],
     ],
 )
-def test_key_after_dispatch_defers_question(mocker, tmp_path, argv):
+def test_key_after_dispatch_still_opens_question(mocker, tmp_path, argv):
     release = Event()
 
     def run(argv, *, on_prompt, **kwargs):
@@ -74,9 +74,8 @@ def test_key_after_dispatch_defers_question(mocker, tmp_path, argv):
                 await pilot.press("down")
                 release.set()
                 async with asyncio.timeout(5):
-                    while not any(e.pending_question for e in app.session.queue):
+                    while not isinstance(app.screen, pm.TextModal):
                         await pilot.pause(0.01)
-                assert len(app.screen_stack) == 1
             finally:
                 release.set()
 
@@ -122,7 +121,7 @@ def test_outbox_publication_question_opens_over_origin(mocker, tmp_path):
 
 
 @pytest.mark.parametrize("user_moves_on", [False, True])
-def test_followup_opens_only_without_interaction_after_answer(mocker, tmp_path, user_moves_on):
+def test_followup_opens_after_answer_even_after_input(mocker, tmp_path, user_moves_on):
     release = Event()
     first_answered = Event()
     release_followup = Event()
@@ -165,9 +164,6 @@ def test_followup_opens_only_without_interaction_after_answer(mocker, tmp_path, 
                         for e in app.session.queue
                     ):
                         await pilot.pause(0.01)
-                if user_moves_on:
-                    assert not app.modal_open
-                    await pilot.press("Q", "enter")
                 async with asyncio.timeout(5):
                     while not isinstance(app.screen, pm.TextModal):
                         await pilot.pause(0.01)
@@ -261,45 +257,30 @@ def test_question_arriving_during_blocking_handoff_opens_queue_not_modal(
     ("changes", "expected"),
     [
         ({}, True),
-        ({"dispatch_interaction": None}, False),
-        ({"dispatch_interaction": 6}, False),
-        ({"interaction": 8}, False),
-        ({"dispatch_interaction": 6, "answer_interaction": 7}, True),
-        ({"dispatch_interaction": None, "answer_interaction": 6}, False),
+        ({"attending": False}, False),
         ({"overlay": "queue"}, True),
         ({"overlay": "other"}, False),
         ({"on_top": False}, False),
+        ({"on_top": False, "overlay": "queue"}, False),
         ({"suspended": True}, False),
-        ({"interaction": 0, "dispatch_interaction": 0}, True),
-        (
-            {
-                "origin_surface": "outbox:1",
-                "top_surface": "outbox:1",
-                "overlay": "other",
-                "interaction": 9,
-            },
-            True,
-        ),
+        ({"suspended": True, "overlay": "queue"}, False),
+        ({"origin_surface": "outbox:1", "top_surface": "outbox:1", "overlay": "other"}, True),
         ({"origin_surface": "outbox:1", "top_surface": "outbox:2", "overlay": "other"}, False),
+        ({"origin_surface": "outbox:1", "top_surface": None}, False),
         ({"origin_surface": "outbox:1", "top_surface": "outbox:1", "suspended": True}, False),
-        ({"origin_surface": None, "top_surface": "outbox:1", "dispatch_interaction": None}, False),
+        ({"origin_surface": "outbox:1", "top_surface": "outbox:1", "on_top": False}, False),
+        ({"origin_surface": "outbox:1", "top_surface": "outbox:1", "attending": False}, False),
+        ({"top_surface": "outbox:1", "overlay": "other"}, False),
     ],
 )
-def test_routing_uses_visibility_suspension_and_interaction_epochs(changes, expected):
+def test_routing_uses_visibility_overlay_suspension_and_origin_surface(changes, expected):
     from jailbee.dashboard.notifications import should_show_question
 
-    inputs = dict(
-        on_top=True,
-        overlay="none",
-        dispatch_interaction=7,
-        answer_interaction=None,
-        interaction=7,
-        suspended=False,
-    )
+    inputs = dict(on_top=True, overlay="none", attending=True, suspended=False)
     assert should_show_question(**(inputs | changes)) is expected
 
 
-def test_click_on_dashboard_disarms_action(mocker, tmp_path):
+def test_click_on_dashboard_keeps_question_opening(mocker, tmp_path):
     release = Event()
 
     def run(argv, *, on_prompt, **kwargs):
@@ -318,10 +299,21 @@ def test_click_on_dashboard_disarms_action(mocker, tmp_path):
                 await pilot.click("#frame", offset=(2, 2))
                 release.set()
                 async with asyncio.timeout(5):
-                    while not any(e.pending_question for e in app.session.queue):
+                    while not isinstance(app.screen, pm.TextModal):
                         await pilot.pause(0.01)
-                assert not app.modal_open
             finally:
                 release.set()
 
     asyncio.run(scenario())
+
+
+def test_web_key_guard_mirrors_the_core_constant():
+    import re
+    from pathlib import Path
+
+    from jailbee.dashboard.notifications import QUESTION_KEY_GUARD_SECONDS
+
+    source = (Path(__file__).parents[1] / "frontend/src/dashboard.ts").read_text()
+    found = re.search(r"export const QUESTION_KEY_GUARD_MS = (\d+)\b", source)
+    assert found is not None
+    assert int(found.group(1)) == round(QUESTION_KEY_GUARD_SECONDS * 1000)

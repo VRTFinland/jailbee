@@ -61,7 +61,7 @@ let lastQuestion: number | undefined
 watch(question, value => {
     if (value && value.question_id !== lastQuestion && !dashboard?.state.activeQuestion) {
         lastQuestion = value.question_id
-        dashboard?.openQuestion(value)
+        dashboard?.openQuestion(value, {guarded: true})
     }
 })
 const entry = computed(() => dashboard?.state.actionEntries.find(row => row.entry_id === entryId.value))
