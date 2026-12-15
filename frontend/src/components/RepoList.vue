@@ -168,6 +168,8 @@ const ineligible = computed(() => new Set(mergePicks.value === null ? []
 const shownSelected = computed(() => mergePicks.value === null ? selected.value : mergeTargets.value)
 function beginMerge() {
     bulkMenuOpen.value = false
+    // The entry and its targets belong to the previous marks until the reply arrives.
+    if (dashboard?.state.bulkActionsPending) return
     if (!mergeAction.value?.targets?.length) {
         dashboard?.reportActionNotice('No running clone-mode container to merge into')
         return
@@ -261,7 +263,16 @@ function cursorElement(row: CursorRow) {
 function currentCursor(): CursorRow | null {
     if (props.layout === 'list') return repoCursor.value !== null ? {kind: 'repository', id: repoCursor.value}
         : props.cursor ? {kind: 'container', id: props.cursor} : null
-    const focused = document.activeElement?.closest<HTMLElement>('[data-container], [data-repo-heading]')
+    return rowOf(document.activeElement?.closest<HTMLElement>('[data-container], [data-repo-heading]'))
+}
+/** The row a menu key acts on: in the table, the row holding a focused inner link or
+ *  button (tabbing to or clicking one does not move the cursor), else the cursor row. */
+function menuRow(): CursorRow | null {
+    const active = document.activeElement
+    const row = props.layout === 'list' ? active?.closest<HTMLElement>('tr[data-container], tr[data-repo-heading]') : null
+    return row && row !== active ? rowOf(row) : currentCursor()
+}
+function rowOf(focused: HTMLElement | null | undefined): CursorRow | null {
     if (focused?.dataset.repoHeading !== undefined) return {kind: 'repository', id: focused.dataset.repoHeading}
     return focused?.dataset.container ? {kind: 'container', id: focused.dataset.container} : null
 }
@@ -290,12 +301,13 @@ function menuKey(key: string): boolean {
     }
     if (marked.value) {
         if (key === 'Enter') { bulkMenuOpen.value = true; return true }
-        // With marks only bulk letters count.
+        // With marks only bulk letters count, and only once the current marks' actions arrived.
+        if (dashboard?.state.bulkActionsPending) return false
         const action = dashboard?.state.bulkActions.find(candidate => candidate.hotkey === key)
         if (action) runBulk(action.verb)
         return !!action
     }
-    const row = currentCursor()
+    const row = menuRow()
     if (!row || !dashboard) return false
     if (key !== 'Enter' && !rootHotkey(rowMenu(row), key)) return false
     const trigger = rowMenuTrigger(row)
@@ -330,12 +342,16 @@ function spaceKey(key: string): boolean {
     return true
 }
 const LIST_KEYS = ['j', 'k', 'ArrowDown', 'ArrowUp', '/']
+/** The list's own areas: the table (ContainerList's scroller), the repository sections of the cards layout and the selection bar. */
+const LIST_AREAS = '.table-scroll, section[data-repo], .floating-selection'
 function listKey(event: KeyboardEvent) {
     // List keys reach the list from anywhere in it, inner links and buttons included;
     // those keep Enter and Space for their own activation. The shared guard yields to
     // an open menu or dialog and to text entry; a closed column menu keeps its keys.
     // The cards layout moves with the dashboard's card mover; Enter, Space and letters are the list's.
     const target = event.target instanceof Element ? event.target : null
+    // A focused control elsewhere on the page (title bar, details pane) keeps its keys.
+    if (target && target !== document.body && target !== document.documentElement && !target.closest(LIST_AREAS)) return
     if (target?.closest('thead [aria-haspopup="menu"]')) return
     const table = props.layout === 'list'
     const letter = event.key.length === 1 && !LIST_KEYS.includes(event.key) && event.key !== ' '

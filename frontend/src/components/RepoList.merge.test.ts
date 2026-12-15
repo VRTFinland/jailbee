@@ -143,6 +143,20 @@ describe("RepoList merge-target mode", () => {
         expect(getByRole(document.body, "toolbar", {name: "Merge targets"})).toBeTruthy()
     })
 
+    it("ignores bulk letters and Merge while the changed marks' actions are pending", async () => {
+        const {send, rowOf, user, chooseMerge} = await setup()
+        await rowOf("alpha-3").trigger("click", {ctrlKey: true})
+        await flushPromises()
+        await user.keyboard("H")
+        await user.keyboard("m")
+        await flushPromises()
+        expect(send.mock.calls.map(call => call[0]).filter(m => m.type === "run_bulk_action")).toEqual([])
+        expect(queryByRole(document.body, "toolbar", {name: "Merge targets"})).toBeNull()
+        // The bulk menu still lists the previous marks' Merge; choosing it waits too.
+        await chooseMerge()
+        expect(queryByRole(document.body, "toolbar", {name: "Merge targets"})).toBeNull()
+    })
+
     it("does not enter the mode when the merge has no target, and says why", async () => {
         const {dashboard, chooseMerge} = await setup("list", [])
         await chooseMerge()

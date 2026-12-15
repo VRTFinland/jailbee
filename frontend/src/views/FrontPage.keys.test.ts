@@ -34,6 +34,7 @@ function setup() {
         leaf("orch-shell", "Open shell", "x"),
         leaf("orch-off", "Unavailable", "y", {disabled: true, reason: "No"}),
     ], globalMenuItems())
+    menus.containers!["alpha-task-a"] = containerMenuItems("alpha-task-a", "alpha", [leaf("task-shell", "Open shell", "x")], globalMenuItems())
     handlers.onMessage(menus)
     const router = createRouter({history: createMemoryHistory(), routes: [
         {path: "/", component: FrontPage},
@@ -219,6 +220,46 @@ describe("FrontPage list keys", () => {
             await settle()
             expect(router.currentRoute.value.path).toBe("/repos/alpha/sessions")
         } finally { wrapper.unmount() }
+    })
+
+    it.each(["list", "cards"] as const)("acts on the row holding focus, not the cursor row, in the %s layout", async layout => {
+        updateSettings({containerLayout: layout})
+        const {wrapper, send} = setup()
+        try {
+            await nextTick()
+            if (layout === "list") { press("j", window); press("j"); await nextTick() }
+            else (wrapper.get('[data-container="alpha-orch"]').element as HTMLElement).focus()
+            const row = wrapper.get('[data-container="alpha-task-a"]').element
+            for (const inner of [row.querySelector<HTMLElement>("a[href]")!, row.querySelector<HTMLElement>("[data-row-menu]")!]) {
+                send.mockClear()
+                inner.focus()
+                expect(press("x").defaultPrevented).toBe(true)
+                await settle()
+                expect(sent(send, "run_menu_item").map(item => (item as {item_id: string}).item_id)).toEqual(["task-shell"])
+            }
+        } finally { wrapper.unmount() }
+    })
+
+    it("leaves Enter, Space and letters to a focused control outside the list", async () => {
+        const {wrapper, send} = setup()
+        const titleButton = document.createElement("button")
+        titleButton.textContent = "Notifications"
+        document.body.prepend(titleButton)
+        try {
+            await nextTick()
+            press("j", window); press("j"); await nextTick()
+            expect(wrapper.get("tr.cursor").attributes("data-container")).toBe("alpha-orch")
+            titleButton.focus()
+            send.mockClear()
+            for (const key of ["Enter", " ", "x"]) {
+                expect(press(key).defaultPrevented).toBe(false)
+                await settle()
+            }
+            expect(queryByRole(document.body, "menu")).toBeNull()
+            expect(sent(send, "run_menu_item")).toEqual([])
+            expect(sent(send, "get_bulk_actions")).toEqual([])
+            expect(wrapper.find("[data-bulk-selection]").exists()).toBe(false)
+        } finally { wrapper.unmount(); titleButton.remove() }
     })
 
     it("lists the list keys and the letter rule in the keyboard help", () => {
