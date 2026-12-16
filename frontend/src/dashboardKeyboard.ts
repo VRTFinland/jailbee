@@ -36,7 +36,7 @@ export function createCardFocus(root: HTMLElement) {
 }
 
 export function keyboardOwned(target: EventTarget | null): boolean {
-    return target instanceof Element && !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="menu"]')
+    return target instanceof Element && !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="menu"], [data-host-history-plot]')
 }
 export function handleDashboardKey(event: KeyboardEvent, actions: {menu: () => void; help: () => void; move?: (key: string) => boolean}) {
     if (event.defaultPrevented || event.isComposing || keyboardOwned(event.target) || keyboardOwned(document.activeElement)

@@ -12,7 +12,7 @@ from playwright.sync_api import Page, expect
 from jailbee.dashboard.system import PoolStatus, SystemStatus
 from jailbee.state_service.protocol import HostSample
 from jailbee.sysstat import DiskStatus, LoadStatus, MemoryStatus
-from tests.web_fakes import container, repo_group, snapshot_of
+from tests.web_fakes import container, repo_group, snapshot_of, wait_until
 from tests_e2e.server import E2EServer
 
 GIB = 1024**3
@@ -135,6 +135,7 @@ def test_load_popover_click_and_navigation(server: E2EServer, logged_in: Page) -
 def test_load_popover_draws_history_above_top_five_and_escape_closes(
     server: E2EServer, logged_in: Page
 ) -> None:
+    wait_until(lambda: bool(server.snapshots.made))
     end = datetime.now(UTC).replace(microsecond=0)
     source = server.snapshots.only
     # An hour of samples, a gap of ten minutes, then the last five minutes.
@@ -168,6 +169,47 @@ def test_load_popover_draws_history_above_top_five_and_escape_closes(
     logged_in.keyboard.press("Escape")
     expect(popover).to_have_count(0)
     expect(load).to_be_focused()
+
+
+def test_opening_both_host_history_popovers_on_a_phone(server: E2EServer, logged_in: Page) -> None:
+    wait_until(lambda: bool(server.snapshots.made))
+    end = datetime.now(UTC).replace(microsecond=0)
+    first = end - timedelta(seconds=30)
+    source = server.snapshots.only
+    source.load_history = [HostSample(end, 2.31)]
+    source.cpu_history = [HostSample(end, 8)]
+    source.memory_history = [HostSample(first, 6 * GIB), HostSample(end, 8 * GIB)]
+    source.capacity_history = [HostSample(first, 16 * GIB), HostSample(end, 32 * GIB)]
+    server.push(replace(snapshot_of(repo_group(
+        "work", container("work-a", memory_usage=2 * GIB, memory_limit="16G")
+    )), system=_system()))
+    logged_in.set_viewport_size({"width": 390, "height": 600})
+    logged_in.goto(server.url)
+    load = logged_in.get_by_role("button", name=re.compile(r"^Load over CPU cores"))
+    memory = logged_in.get_by_role("button", name=re.compile(r"^Memory"))
+    load.click()
+    expect(logged_in.get_by_role("img", name=re.compile(r"^Host load average, .*peak 2\.31"))).to_be_visible()
+    memory.focus()
+    memory.press("Enter")
+    popover = logged_in.get_by_role("region", name=re.compile(r"^Memory"))
+    chart = popover.get_by_role("img", name=re.compile(r"^Host memory use, .*peak 8\.0 GiB.*32\.0 GiB total"))
+    expect(chart).to_be_visible()
+    expect(popover.get_by_text("Total memory", exact=True)).to_be_visible()
+    panel = popover.bounding_box()
+    assert panel and 0 <= panel["x"] and panel["x"] + panel["width"] <= 390
+    chart.hover(position={"x": 16, "y": 20})
+    expect(popover.locator("output")).to_have_text(re.compile(r"^6\.0 GiB \(38%\) at "))
+    memory.press("Tab")
+    expect(chart).to_be_focused()
+    expect(popover.locator("output")).to_have_text(re.compile(r"^8\.0 GiB \(25%\) at "))
+    logged_in.keyboard.press("ArrowLeft")
+    expect(popover.locator("output")).to_have_text(re.compile(r"^6\.0 GiB \(38%\) at "))
+    logged_in.keyboard.press("Escape")
+    expect(popover).to_have_count(0)
+    expect(memory).to_be_focused()
+    memory.click()
+    popover.get_by_role("link", name=re.compile("work-a")).click()
+    expect(logged_in).to_have_url(f"{server.url}/#/containers/work-a")
 
 
 MEM_TIP = "Memory 88 % · 14.0 / 16.0 GiB · low free memory"

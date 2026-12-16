@@ -341,15 +341,10 @@ def private_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture(autouse=True)
-def _no_host_load(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep the host's real load out of every state service in the suite.
-
-    A `StateServer` samples the host load into its host history store
-    (`state_service.host_history.host_load`, reading /proc). A test about
-    sampling passes its own ``host_load``; every other server sees "no load"
-    and so writes no host history rows.
-    """
+def _no_host_history_readings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the host's real readings out of every state service in the suite."""
     monkeypatch.setattr("jailbee.state_service.host_history.read_load", lambda: None)
+    monkeypatch.setattr("jailbee.state_service.host_history.read_memory", lambda: None)
 
 
 @pytest.fixture(autouse=True)

@@ -318,8 +318,16 @@ const HOST_HISTORY_LONE = [{at: HOST_HISTORY_LONE_START, value: 3.1},
     ...Array.from({length: 180}, (_, i) => ({at: new Date(HOST_HISTORY_END - (179 - i) * 30_000).toISOString(),
         value: Number((1.6 + 0.5 * Math.sin(i / 9)).toFixed(2))}))]
 const HOST_HISTORY_LONE_CPUS = [{at: HOST_HISTORY_LONE_START, value: 8}]
+// Illustrative memory readings on the same timeline; capacity changes after the gap.
+const HOST_MEMORY_GIB = 2 ** 30
+const HOST_MEMORY_SAMPLES = HOST_HISTORY_SAMPLES.map((sample, i) => ({...sample, value: (4 + sample.value + i / 320) * HOST_MEMORY_GIB}))
+const HOST_MEMORY_CAPACITY = [{at: HOST_MEMORY_SAMPLES[0]!.at, value: 16 * HOST_MEMORY_GIB},
+    {at: HOST_MEMORY_SAMPLES[600]!.at, value: 32 * HOST_MEMORY_GIB}]
 function galleryHostHistory(metric: string, receive: (reply: HostHistory) => void): () => void {
-    receive({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'gallery', metric, samples: HOST_HISTORY_SAMPLES, cpus: [{at: HOST_HISTORY_SAMPLES[0]!.at, value: 8}], now: new Date(HOST_HISTORY_END).toISOString()})
+    const base = {type: 'host_history' as const, v: PROTOCOL_VERSION, request_id: 'gallery', metric, now: new Date(HOST_HISTORY_END).toISOString()}
+    receive(metric === 'memory'
+        ? {...base, samples: HOST_MEMORY_SAMPLES, cpus: [], capacity_bytes: HOST_MEMORY_CAPACITY}
+        : {...base, samples: HOST_HISTORY_SAMPLES, cpus: [{at: HOST_HISTORY_SAMPLES[0]!.at, value: 8}]})
     return () => {}
 }
 const GALLERY_VIEW: FrontPageView = {seq: 1, gathered_at: '2026-12-01', repos: BREADCRUMB_FAMILY_REPOS, columns: TABLE_COLUMNS, host: HOST_SAMPLE}

@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from jailbee import __version__
 from jailbee.prompt_channel import Prompt
 from jailbee.state_service.host_history import host_load as read_host_load
+from jailbee.state_service.host_history import host_memory as read_host_memory
 from jailbee.state_service.paths import ensure_runtime_dir, lock_path, socket_path
 from jailbee.state_service.protocol import (
     DEFAULT_SETTLE_SECONDS,
@@ -90,7 +91,7 @@ if TYPE_CHECKING:
     )
     from jailbee.state_service.recent_use import Use, UseKey
     from jailbee.state_service.service_probe import ServiceProbe
-    from jailbee.sysstat import LoadStatus
+    from jailbee.sysstat import LoadStatus, MemoryStatus
 
 log = logging.getLogger(__name__)
 
@@ -156,6 +157,7 @@ class StateServer:
         view_incus: Incus | None = None,
         archive_expiry: timedelta | None = timedelta(hours=1),
         host_load: Callable[[], LoadStatus | None] = read_host_load,
+        host_memory: Callable[[], MemoryStatus | None] = read_host_memory,
     ) -> None:
         from jailbee.db.notifications import load as load_notifications
         from jailbee.state_service.notifications import NotificationProducer
@@ -229,7 +231,7 @@ class StateServer:
         from jailbee.state_service.host_history import HostHistorySampler
 
         # Samples the host itself: history waits for no client and no gather.
-        self._host_history = HostHistorySampler(clock=clock, load=host_load)
+        self._host_history = HostHistorySampler(clock=clock, load=host_load, memory=host_memory)
         self._latest: Snapshot | None = None
         self._refresh = False
         self._fast_until = 0.0
@@ -625,7 +627,7 @@ class StateServer:
 
         now = datetime.now(UTC)
         try:
-            samples, cpus = read_window(self._engine, query.metric, query.window_seconds, now)
+            samples, reference = read_window(self._engine, query.metric, query.window_seconds, now)
         except ValueError as exc:
             return HostHistoryReply(query.request_id, query.metric, now, error=str(exc))
         except Exception:
@@ -633,7 +635,11 @@ class StateServer:
             return HostHistoryReply(
                 query.request_id, query.metric, now, error="host history unavailable"
             )
-        return HostHistoryReply(query.request_id, query.metric, now, samples, cpus)
+        if query.metric == "memory":
+            return HostHistoryReply(
+                query.request_id, query.metric, now, samples, capacity_bytes=reference
+            )
+        return HostHistoryReply(query.request_id, query.metric, now, samples, cpus=reference)
 
     def _card_history(self, groups: list[RepoGroup]) -> dict[str, list[ResourceSample]]:
         return {

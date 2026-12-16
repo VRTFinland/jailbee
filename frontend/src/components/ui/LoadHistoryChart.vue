@@ -1,12 +1,12 @@
 <script setup lang="ts">
-// The host load history above the load popover's top five (#271): a plain
-// SVG line over the 12 hours up to `now` (ms), in the load segment's `level`
-// colour. `samples` null is still loading; the box keeps one size in every
-// state, so the popover never resizes.
+// Shared host history plot, over the 12 hours up to `now` (ms).
+// `samples` null is still loading; the box keeps one size in every state.
 import {computed, ref} from 'vue'
 import type {HostHistorySample, HostLevel} from '../../protocol'
 
-const props = defineProps<{samples: HostHistorySample[] | null; cpus: HostHistorySample[]; level: HostLevel; now: number; error?: string | null}>()
+const props = defineProps<{samples: HostHistorySample[] | null; cpus: HostHistorySample[]; capacity?: HostHistorySample[]; level: HostLevel; now: number; error?: string | null}>()
+const isMemory = computed(() => props.capacity !== undefined)
+const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`
 const WINDOW_MS = 12 * 3600_000
 // The state service stores one sample per interval; more than three intervals
 // without one is a gap, not a flat line.
@@ -16,16 +16,16 @@ const parse = (samples: HostHistorySample[]) => samples.map(s => ({time: Date.pa
 const end = computed(() => props.now)
 // Only the window is drawn: the svg overflows visibly, so a sample past either edge would overhang.
 const points = computed(() => parse(props.samples ?? []).filter(p => p.time >= end.value - WINDOW_MS && p.time <= end.value))
-// The CPU counts in effect within the window: the last change at or before its
+// The reference in effect within the window: the last change at or before its
 // start (if any), then each change up to `now`.
-const cpuPoints = computed(() => {
+const referencePoints = computed(() => {
     const start = end.value - WINDOW_MS
-    const known = parse(props.cpus).filter(p => p.time <= end.value)
+    const known = parse(props.capacity ?? props.cpus).filter(p => p.time <= end.value && p.value > 0)
     let first = 0
     known.forEach((p, i) => { if (p.time <= start) first = i })
     return known.slice(first)
 })
-const ceiling = computed(() => Math.max(1, ...cpuPoints.value.map(p => p.value), ...points.value.map(p => p.value)))
+const ceiling = computed(() => Math.max(1, ...referencePoints.value.map(p => p.value), ...points.value.map(p => p.value)))
 const x = (time: number) => 100 - (end.value - time) / WINDOW_MS * 100
 const y = (value: number) => 38 - value / ceiling.value * 36
 // One path per run of samples between gaps. A lone sample (the first after
@@ -46,11 +46,10 @@ const lines = computed(() => {
         ? {d: `M${run[0]!.x},${run[0]!.y} L${run[0]!.x},${run[0]!.y}`, lone: true}
         : {d: run.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' '), lone: false})
 })
-// The CPU count as a step line from the first count known (or the left edge)
-// to `now`, so a changed count stays correct.
+// Step from the first known reference (or the left edge) to `now`.
 const clampX = (time: number) => Math.min(100, Math.max(0, x(time)))
 const reference = computed(() => {
-    const steps = cpuPoints.value
+    const steps = referencePoints.value
     if (!steps.length) return ''
     let d = `M${clampX(steps[0]!.time)},${y(steps[0]!.value)}`
     for (let i = 1; i < steps.length; i++) {
@@ -59,7 +58,7 @@ const reference = computed(() => {
     }
     return `${d} L100,${y(steps.at(-1)!.value)}`
 })
-const cpuLabelTop = computed(() => cpuPoints.value.length ? `${y(cpuPoints.value.at(-1)!.value) / 40 * 100}%` : null)
+const referenceLabelTop = computed(() => referencePoints.value.length ? `${y(referencePoints.value.at(-1)!.value) / 40 * 100}%` : null)
 const clock = (time: number) => new Date(time).toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit', hour12: false})
 // Local full hours divisible by three, kept clear of the edges so a label never overhangs the popover.
 const ticks = computed(() => {
@@ -73,14 +72,28 @@ const ticks = computed(() => {
     return out
 })
 const label = computed(() => {
-    const cpus = cpuPoints.value.at(-1)?.value
+    const lastReference = referencePoints.value.at(-1)?.value
     const peak = Math.max(...points.value.map(p => p.value))
-    return `Host load average, ${clock(end.value - WINDOW_MS)} to ${clock(end.value)}, peak ${peak.toFixed(2)}${cpus === undefined ? '' : `, ${cpus} CPUs`}. Use arrow keys to read values.`
+    const range = `${clock(end.value - WINDOW_MS)} to ${clock(end.value)}`
+    if (isMemory.value) return `Host memory use, ${range}, peak ${gib(peak)}${lastReference === undefined ? '' : `, ${gib(lastReference)} total`}. Use arrow keys to read values.`
+    return `Host load average, ${range}, peak ${peak.toFixed(2)}${lastReference === undefined ? '' : `, ${lastReference} CPUs`}. Use arrow keys to read values.`
 })
 // The inspected sample (pointer or keys) and its readout.
 const active = ref<number | null>(null)
 const inspected = computed(() => active.value === null ? null : points.value[active.value] ?? null)
-const readout = computed(() => inspected.value ? `${inspected.value.value.toFixed(2)} at ${clock(inspected.value.time)}` : '')
+const readout = computed(() => {
+    const sample = inspected.value
+    if (!sample) return ''
+    const time = clock(sample.time)
+    if (!isMemory.value) return `${sample.value.toFixed(2)} at ${time}`
+    let capacity: number | undefined
+    for (const point of referencePoints.value) {
+        if (point.time > sample.time) break
+        capacity = point.value
+    }
+    const share = capacity === undefined ? 'percentage unknown' : `${Math.round(sample.value / capacity * 100)}%`
+    return `${gib(sample.value)} (${share}) at ${time}`
+})
 function inspect(event: PointerEvent) {
     const box = (event.currentTarget as SVGElement).getBoundingClientRect()
     if (!box.width || !points.value.length) return
@@ -105,13 +118,13 @@ function step(event: KeyboardEvent) {
         <div v-else-if="samples === null" class="load-history-placeholder" />
         <template v-else>
             <div class="load-history-plot">
-                <svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" tabindex="0" :aria-label="label"
+                <svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" tabindex="0" :aria-label="label" data-host-history-plot
                     @pointermove="inspect" @pointerleave="active = null" @focus="active = points.length - 1" @blur="active = null" @keydown="step">
                     <path v-for="(line, i) in lines" :key="i" :class="line.lone ? 'load-history-dot' : 'load-history-line'" :d="line.d" :stroke-linecap="line.lone ? 'round' : undefined" />
                     <path v-if="reference" class="load-history-cpus" :d="reference" />
                     <line v-if="inspected" class="load-history-cursor" :x1="x(inspected.time)" :x2="x(inspected.time)" y1="0" y2="40" />
                 </svg>
-                <span v-if="cpuLabelTop" class="load-history-cpus-label" aria-hidden="true" :style="{top: cpuLabelTop}">CPUs</span>
+                <span v-if="referenceLabelTop" class="load-history-cpus-label" aria-hidden="true" :style="{top: referenceLabelTop}">{{ isMemory ? 'Total memory' : 'CPUs' }}</span>
                 <output class="load-history-readout" aria-live="polite">{{ readout }}</output>
             </div>
             <div class="load-history-axis" aria-hidden="true"><span v-for="tick in ticks" :key="tick.text" :style="{left: tick.left}">{{ tick.text }}</span></div>

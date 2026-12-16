@@ -458,13 +458,25 @@ describe('HostBar load history', () => {
             vi.useRealTimers()
         }
     })
-    it('fetches nothing for the memory popover', async () => {
-        const {dashboard, requests} = connected()
+    it('requests memory on demand and inspects values against the capacity at the time', async () => {
+        const {dashboard, requests, deliver} = connected()
         const wrapper = mount(HostBar, {props: {host}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
-        await wrapper.get('[data-kind="mem"]').trigger('click')
-        expect(wrapper.find('[role="region"]').exists()).toBe(true)
         expect(requests()).toHaveLength(0)
-        expect(wrapper.find('.load-history').exists()).toBe(false)
+        await wrapper.get('[data-kind="mem"]').trigger('click')
+        expect(requests()).toEqual([expect.objectContaining({metric: 'memory'})])
+        expect(wrapper.get('.load-history').attributes('aria-busy')).toBe('true')
+        const gib = 2 ** 30
+        deliver({type: 'host_history', v: PROTOCOL_VERSION, request_id: requests()[0]!.request_id, metric: 'memory',
+            samples: [{at: at(0), value: 6 * gib}, {at: at(1), value: 8 * gib}], cpus: [],
+            capacity_bytes: [{at: at(0), value: 16 * gib}, {at: at(1), value: 32 * gib}], now: at(1)})
+        await flushPromises()
+        const chart = wrapper.get('svg[role="img"]')
+        expect(chart.attributes('aria-label')).toMatch(/^Host memory use, .*peak 8\.0 GiB.*32\.0 GiB total/)
+        expect(wrapper.get('.load-history-cpus-label').text()).toBe('Total memory')
+        await chart.trigger('focus')
+        expect(wrapper.get('output').text()).toMatch(/^8\.0 GiB \(25%\) at /)
+        await chart.trigger('keydown', {key: 'ArrowLeft'})
+        expect(wrapper.get('output').text()).toMatch(/^6\.0 GiB \(38%\) at /)
         wrapper.unmount()
     })
 })

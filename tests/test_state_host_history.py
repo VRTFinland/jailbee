@@ -239,14 +239,27 @@ def test_a_storage_error_does_not_stop_the_gather_loop(history_socket, monkeypat
         client.close()
 
 
-def test_the_servers_default_reader_is_the_hosts_load(history_socket, monkeypatch):
-    """A server built without ``host_load`` records what the host reader returns."""
+def test_the_server_samples_both_default_host_readers(history_socket, monkeypatch):
     from jailbee.db import get_engine
+    from jailbee.sysstat import MemoryStatus
 
     monkeypatch.setattr("jailbee.state_service.host_history.read_load", lambda: LOAD)
+    monkeypatch.setattr(
+        "jailbee.state_service.host_history.read_memory", lambda: MemoryStatus(8192, 4096, 1024)
+    )
     engine = get_engine()
-    Running(Idle(), history_socket, engine=engine, clock=Clock(), idle_timeout=3600)
+    Running(Gathered(), history_socket, engine=engine, clock=Clock(), idle_timeout=3600)
     wait_until(lambda: loads(engine) == [2.5], "the first sample")
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        memory = client.host_history("memory", timeout=5)
+        assert memory.error is None
+        assert [point.value for point in memory.samples] == [4096]
+        assert [point.value for point in memory.capacity_bytes] == [8192]
+        assert memory.samples[0].at == memory.capacity_bytes[0].at
+    finally:
+        client.close()
 
 
 def test_sampling_continues_after_a_failed_write(history_socket, monkeypatch, caplog):

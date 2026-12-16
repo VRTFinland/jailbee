@@ -410,9 +410,15 @@ async def _host_history(ctx: WebContext, request: HostHistoryRequest, outbox: _O
             metric=reply.metric,
             samples=[HostHistorySample(at=s.at, value=s.value) for s in reply.samples],
             cpus=[HostHistorySample(at=s.at, value=s.value) for s in reply.cpus],
+            capacity_bytes=(
+                [HostHistorySample(at=s.at, value=s.value) for s in reply.capacity_bytes]
+                if reply.metric == "memory"
+                else None
+            ),
             # The state service's clock, which chose the window.
             now=reply.now,
-        )
+        ),
+        exclude_none=True,
     )
 
 
