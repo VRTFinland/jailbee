@@ -150,6 +150,40 @@ def test_bare_model_opens_picker_without_sending_to_terminal(
     assert len(posts) == 1 and posts[0].endswith("/model-change")
 
 
+def test_context_model_button_is_separate_and_restores_focus_on_phone(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jailbee.web.protocol import ChatAvailability
+
+    monkeypatch.setattr(
+        "jailbee.web.chat.availability",
+        lambda *args: ChatAvailability(available=True, code="available", message="Available"),
+    )
+    page.set_viewport_size({"width": 340, "height": 680})
+    page.add_init_script('localStorage.setItem("jailbee.composerExpanded", "1")')
+    page.add_init_script(TRACK_CHAT_READY)
+    open_transcript(page, make_server, tmp_path)
+    wait_for_chat_ready(page)
+    field = page.get_by_role("textbox", name="Message agent")
+    field.fill("Keep this draft")
+    quota = page.get_by_role("button", name="Account quota")
+    quota.click()
+    expect(page.get_by_role("tooltip").filter(has_text="Quota")).to_be_visible()
+    quota.press("Escape")
+    change = page.get_by_role("button", name=re.compile("^Change model"))
+    expect(change).to_be_in_viewport(timeout=3000)
+    change.press("Enter")
+    dialog = page.get_by_role("dialog", name="Change model")
+    expect(dialog).to_be_visible()
+    dialog.get_by_role("textbox", name="Model identifier").press("Escape")
+    expect(dialog).not_to_be_visible()
+    expect(change).to_be_focused()
+    expect(field).to_have_value("Keep this draft")
+
+
 def test_model_confirmation_blocks_send_but_not_drafting(
     page: Page,
     make_server: Callable[..., E2EServer],
