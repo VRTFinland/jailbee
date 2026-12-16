@@ -855,8 +855,8 @@ def test_gallery_snapshot(
                 expect(overlay).not_to_be_visible()
             else:
                 dismiss_captured_popup(page, overlay)
-        # The metric popover opens on keyboard focus of its figure.
-        figure = panel.locator("[data-metric-trigger]").last
+        # Only the standalone metric sample opens its popover on keyboard focus.
+        figure = gallery_group(panel, "Metric popover").locator("[data-metric-trigger]")
         figure.evaluate("el => el.scrollIntoView({block: 'center'})")
         figure.focus()
         popover = page.locator("[data-metric-popover]")
