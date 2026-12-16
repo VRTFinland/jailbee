@@ -198,8 +198,8 @@ line and the metrics row are always drawn, with a dash where a value does not
 apply, and the agent timeline's area is reserved while that card field is on, so
 cards do not jump as data arrives. Baseline exceptions (loose network, attached
 mounts, extra egress) show in the attention slot as an icon with their count,
-whatever card fields are on; its tooltip names them and a click opens their
-links in a popover. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history; context and tokens open the session. These actionable parts highlight on hover or keyboard focus, name their action in a tooltip, and work by touch; hovering a part dims the card body's highlight. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
+whatever card fields are on. Activate the icon by click, tap or keyboard to open
+its popover. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history directly; context and tokens open the session. Actionable parts highlight on hover or keyboard focus with a short action tooltip. Hovering over a card does not open a detail panel. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
 accessible name and hover or touch-long-press tooltip. E-ink distinguishes states
 by shape rather than colour. An overflowing state strip scrolls sideways with an
 edge fade; session pills still fold into +N. Running containers precede stopped
@@ -761,8 +761,9 @@ action row already stands for (waiting agents, question sets, agent messages,
 child reports, and action notices whose entry is gone; a waiting session with a
 waiting question set is one row). A waiting agent clears when the agent stops
 waiting.
-Other running container actions show a ring on their menu button and a busy pill
-on the card, cleared on completion, rejection or the first question. With a
+An expanded container card shows one descriptive busy pill per running action,
+without a second indicator on its menu button. Separate actions keep separate
+pills; global notifications and command dialogs remain available. With a
 container or transcript open, other containers in the same repository offer
 **Merge ‹context› into ‹other›** and the reverse direction under Git & PR. The
 explicit endpoints leave only the merge confirmation; both must be running
