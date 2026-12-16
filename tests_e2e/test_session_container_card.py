@@ -12,10 +12,10 @@ from playwright.sync_api import Page, expect
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import container, repo_group, snapshot_of, wait_until
-from tests_e2e.flows import open_settings
+from tests_e2e.flows import hold_reader_frames, open_settings
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
-from tests_e2e.test_session_reading import SESSION, open_transcript, wait_for_scroll_settled
+from tests_e2e.test_session_reading import SESSION, open_transcript, record, wait_for_scroll_settled
 
 CARD = "[data-session-container-card]"
 
@@ -151,6 +151,32 @@ def test_card_menu_executes_for_the_current_container(
     assert server.snapshots.only.runs[-1].argv == ["restart", "work-1"]
 
 
+@pytest.mark.parametrize("card_enabled", [True, False], ids=["minimized", "card-off"])
+def test_context_chord_opens_the_reader_container_actions(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, card_enabled: bool
+) -> None:
+    server = open_with_container(page, make_server, tmp_path, width=390, setting=card_enabled)
+    card = page.locator(CARD)
+    title_trigger = page.get_by_role("button", name="Container actions for work-1", exact=True)
+    if card_enabled:
+        origin = card.get_by_role("button", name=re.compile("^Restore container card"))
+        trigger = card.locator("[data-row-menu]")
+        expect(title_trigger).to_have_count(0)
+    else:
+        origin = page.get_by_role("button", name="Jump to end", exact=True)
+        trigger = title_trigger
+        expect(card).to_have_count(0)
+    expect(trigger).to_be_enabled()
+    origin.focus()
+    page.keyboard.press("Control+k")
+    menu = page.get_by_role("menu", name="Actions for work-1", exact=True)
+    expect(menu).to_be_visible(timeout=5000)
+    menu.get_by_role("menuitem", name="Lifecycle", exact=True).press("Enter")
+    menu.get_by_role("menuitem", name="Restart", exact=True).press("Enter")
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    assert [run.argv for run in server.snapshots.only.runs] == [["restart", "work-1"]]
+
+
 def test_drag_snaps_and_reset_from_the_keyboard_is_local(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
 ) -> None:
@@ -200,6 +226,41 @@ def test_drag_snaps_and_reset_from_the_keyboard_is_local(
     page.reload()
     expect(trigger).to_be_visible()
     assert card.bounding_box() == start
+
+
+def test_wheeling_over_the_minimized_card_interrupts_transcript_follow(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    page.emulate_media(reduced_motion="no-preference")
+    server = open_with_container(page, make_server, tmp_path, width=390)
+    card = page.locator(CARD)
+    expect(card).to_be_visible()
+    following = page.get_by_role("button", name="Jump to end", exact=True)
+    expect(following).to_have_attribute("data-variant", "text")
+    wait_for_scroll_settled(page)
+    transcript = server.watches.open[-1].path
+    card.get_by_role("button", name=re.compile("^Restore container card")).hover()
+
+    with hold_reader_frames(page):
+        start = page.evaluate("window.scrollY")
+        with transcript.open("a") as stream:
+            stream.write(record(25, "assistant", "A few more lines.\n\n" * 4 + "New live output."))
+        server.watches.open[-1].fire()
+        expect(page.get_by_text("New live output.", exact=True)).to_be_attached()
+        assert page.evaluate("window.scrollY") == start
+        page.evaluate("""() => {
+            window.cardWheelScroll = new Promise(resolve => {
+                const signal = AbortSignal.timeout(5000);
+                signal.addEventListener('abort', () => resolve(null));
+                addEventListener('scroll', () => resolve(window.scrollY), {once: true, signal});
+            });
+        }""")
+        page.mouse.wheel(0, -600)
+        manual_position = page.evaluate("window.cardWheelScroll")
+        assert manual_position is not None and manual_position < start
+        page.clock.run_for(1000)
+        assert page.evaluate("window.scrollY") == manual_position
+        assert page.get_by_role("button", name=re.compile("^Jump to end, following paused")).is_visible()
 
 
 @pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
