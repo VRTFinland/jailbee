@@ -176,8 +176,11 @@ CPU is a top-style percentage (380% means 3.8 cores); memory shows bytes in use.
 Both values use green below 50% of their container limit, yellow from 50%
 through 90%, and red above 90%, with load words in the e-ink profile. Without a
 limit, the host capacity from the shared snapshot is used; unavailable readings
-remain neutral. The CPU/memory slot has a mini CPU history plot when samples
-are available, with the current values still visible when history is empty.
+remain neutral. Cards show the current values even when history is empty.
+Hold Shift and hover over CPU or memory to preview that metric's history.
+Release Shift or move off the metric to close the preview. With the metric
+focused, press Shift to open the preview and Escape to close it. Click, tap
+or press Enter to go straight to the container's resource history.
 The smaller status ring keeps a full-size touch target. The sync slot
 matches the terminal dashboard's SYNC column: an icon naming the
 [sync target](git-bridge.md#sync-target) (host branch, orchestrator, PR head),
@@ -198,8 +201,8 @@ line and the metrics row are always drawn, with a dash where a value does not
 apply, and the agent timeline's area is reserved while that card field is on, so
 cards do not jump as data arrives. Baseline exceptions (loose network, attached
 mounts, extra egress) show in the attention slot as an icon with their count,
-whatever card fields are on; its tooltip names them and a click opens their
-links in a popover. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history; context and tokens open the session. These actionable parts highlight on hover or keyboard focus, name their action in a tooltip, and work by touch; hovering a part dims the card body's highlight. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
+whatever card fields are on. Activate the icon by click, tap or keyboard to open
+its popover. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history directly; context and tokens open the session. Actionable parts highlight on hover or keyboard focus with a short action tooltip. Hovering over a card does not open a detail panel. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
 accessible name and hover or touch-long-press tooltip. E-ink distinguishes states
 by shape rather than colour. An overflowing state strip scrolls sideways with an
 edge fade; session pills still fold into +N. Running containers precede stopped
@@ -638,10 +641,10 @@ hybrid touch/mouse devices. Unavailable items remain keyboard-focusable with an
 accessible reason; Enter or Space shows the same toast, while hotkeys skip them. **Settings →
 Hide unavailable menu items** (off by default) hides these actions and empty groups
 in this browser across every menu. The terminal dashboard is unchanged.
-The three-dot menu starts with display controls and a Settings shortcut, followed by
-the current container's compact card when available, up to five important
-notifications (questions, waiting agents and refusals first, then newest failures), an All
-notifications link and quota. Container actions live in the breadcrumb and card menus.
+The title bar's **Quick settings** menu includes display controls, a Settings
+shortcut, account quota and notifications. It does not contain a container card.
+Container actions live in the breadcrumb and card menus and, on container-scoped
+pages without a floating card, in the **Container actions for …** title-bar menu.
 Legacy `?details=<name>` links redirect to that container view, preserving the
 section when supplied. The container page also uses compact cards for its Children section, with their own
 state and action menus. Both dashboards name the merge action **Merge this container into…**.
@@ -763,8 +766,9 @@ action row already stands for (waiting agents, question sets, agent messages,
 child reports, and action notices whose entry is gone; a waiting session with a
 waiting question set is one row). A waiting agent clears when the agent stops
 waiting.
-Other running container actions show a ring on their menu button and a busy pill
-on the card, cleared on completion, rejection or the first question. With a
+An expanded container card shows one descriptive busy pill per running action,
+without a second indicator on its menu button. Separate actions keep separate
+pills; global notifications and command dialogs remain available. With a
 container or transcript open, other containers in the same repository offer
 **Merge ‹context› into ‹other›** and the reverse direction under Git & PR. The
 explicit endpoints leave only the merge confirmation; both must be running
@@ -1114,18 +1118,20 @@ during a send, expanding again shows its result only while it is still fresh
 to fine-pointer devices; touch users choose when to open the keyboard.
 
 
-Dashboard keyboard shortcuts: **Ctrl+K** (**Cmd+K** on macOS) opens the focused
-card's context menu, or the current view's menu when no card is focused. On
+Dashboard keyboard shortcuts: **Ctrl+K** (**Cmd+K** on macOS) opens the current
+container's context menu in conversations (even from a draft), subagent
+transcripts, container details, files and commits. On the main screen it opens
+the focused container's menu when no bulk selection is active. Without a unique
+target it opens Quick settings. Escape backs out of submenus before dismissing
+the menu and restoring the draft's focus and selection. On
 card pages, arrows and `j`/`k` move focus in visual order over cards and
 repository headings (Up, Down and `j`/`k` also from a focused link or button
 inside a card), Enter opens the focused card's or heading's menu (the bulk menu
 while containers are marked), a menu letter runs that menu entry as in list view,
 and Escape clears focus. In a menu, the displayed case-sensitive
-keycaps activate entries; arrows and Enter also work. Inside the quick menu,
-`1`, `2`, `3` and `4` open the logo, repository, container and session breadcrumb
-popups when present. Digits outside the menu remain unbound. `?` opens the shortcuts
-dialog in every view. Text fields, editable content and dialogs own their keys;
-no dashboard shortcut runs behind them. Reader shortcuts apply only while no
+keycaps activate entries; arrows and Enter also work. `?` opens the shortcuts
+dialog in every view. Text fields and editable content own other keys; dialogs
+and menus own their keys. Reader shortcuts apply only while no
 menu is open.
 
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer
@@ -1792,7 +1798,29 @@ one-tap theme cycling (Auto, Light, Dark) and smaller/larger scale
 controls; E-ink mode remains selectable only in Settings. **Content width** is a
 50-120 character slider in steps of five, with Full width at its far end (80 characters
 by default). It sets the transcript, composer, answer panel and file Markdown width,
-including maximized file readers. Source code remains full-width. A per-device **Container card in conversations** switch (off by default) shows the session's full container card, with its menu and a body click that opens the container, sticky at the top of the right gutter beside the transcript. It appears only when that gutter is at least 22rem wide, so it never overlays text; at Full content width, on a phone or when the container is unknown it stays hidden. The per-device slider is in Settings and changes live. Existing
+including maximized file readers. Source code remains full-width. **Horizontal position**
+moves the transcript, composer and answer panel together from left (0%) to right
+(100%) without changing their width; it defaults to 50%. Full width disables the
+control while retaining its browser-local preference. These settings change live.
+
+The per-device **Container card in conversations** switch is on by default. The
+card floats at the top right of the transcript, including at Full width. Click
+its background or the three-dot button to open container actions; links and
+other controls still work independently. Collapse it beside the menu or restore
+it using the status icon. Drag the background or the minimized card's grip to
+move it; on touchscreens, hold briefly before dragging. It snaps near edges
+and corners. **Reset card position** in the card menu returns it to the upper
+right. Phones start minimized; the browser remembers placement and collapse state
+separately for phone and larger layouts. A growing composer or answer panel
+constrains the card temporarily without changing its saved placement.
+**Container card opacity** adjusts the idle card from 30% to 100% (the default).
+The card is opaque on hover, during use or with its menu open; e-ink stays opaque.
+When the card is turned off or there is not enough room above the composer,
+**Container actions for …** in the title bar opens the same container actions.
+The card returns with its saved position and collapse state when space allows.
+An unknown container has no card.
+
+Existing
 named widths migrate to character widths. The dashboard keeps its own width. The desktop default scale is
 90% for a fine primary pointer and 100% for a coarse pointer; a saved choice wins.
 Follow edits the preference for the current display profile: on by default for

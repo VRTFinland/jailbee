@@ -25,6 +25,7 @@ export const AGENT_CONTEXT_MODES: readonly MetaMode[] = ["hidden", "collapsed", 
 export const INTERFACE_SCALES = [80, 90, 100, 110, 120] as const
 export type InterfaceScale = (typeof INTERFACE_SCALES)[number]
 export const FONT_SIZE_RANGE = {min: 12, max: 28} as const
+export const READER_CARD_OPACITY_RANGE = {min: 30, max: 100} as const
 export const PAGE_STEPS = [100, 90, 75, 66, 50] as const
 export type PageStep = (typeof PAGE_STEPS)[number]
 
@@ -49,6 +50,7 @@ export interface Settings {
     readerSpeed: ReaderSpeed
     toastDuration: ToastDuration
     contentWidth: ContentWidth
+    contentPosition: number
     einkMode: boolean
     previousTheme: Theme
     theme: Theme
@@ -70,8 +72,9 @@ export interface Settings {
     /** The bottom pane's chosen height; null for 40% of the workspace. */
     detailsPaneHeight: number | null
     liveSessionsOnly: boolean
-    /** Show the session's container card in the right gutter of a conversation. */
+    /** Show the session's floating container card in the transcript reader. */
     sessionContainerCard: boolean
+    readerCardOpacity: number
     hideUnavailableMenuItems: boolean
     /** The order of repositories and containers in the breadcrumb and logo menus. */
     menuOrder: MenuOrder
@@ -133,7 +136,16 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
         serialize: (v) => (v ? "1" : "0"),
         fallback: () => true,
     },
-    sessionContainerCard: {key: "jailbee.sessionContainerCard", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => false},
+    sessionContainerCard: {key: "jailbee.sessionContainerCard", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => true},
+    readerCardOpacity: {
+        key: "jailbee.readerCardOpacity",
+        parse: raw => {
+            const n = Number(raw)
+            return Number.isInteger(n) && n >= READER_CARD_OPACITY_RANGE.min && n <= READER_CARD_OPACITY_RANGE.max ? n : undefined
+        },
+        serialize: String,
+        fallback: () => READER_CARD_OPACITY_RANGE.max,
+    },
     containerFilter: {
         key: "jailbee.containerFilter",
         parse: (raw) => (["all", "running", "active"] as const).find(mode => mode === raw),
@@ -175,6 +187,12 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
             try { return window.matchMedia("(pointer: coarse)").matches ? 100 : 90 }
             catch { return 90 }
         },
+    },
+    contentPosition: {
+        key: "jailbee.contentPosition",
+        parse: raw => { const n = Number(raw); return raw !== null && raw.trim() !== "" && Number.isInteger(n) && n >= 0 && n <= 100 ? n : undefined },
+        serialize: String,
+        fallback: () => 50,
     },
     contentWidth: {
         key: "jailbee.contentWidth",
@@ -262,6 +280,7 @@ function loadAll(): Settings {
         theme: einkMode ? "eink" : (oldTheme === "eink" ? previousTheme : oldTheme),
         displayProfile: einkMode ? "eink" : "normal",
         contentWidth: load("contentWidth"),
+        contentPosition: load("contentPosition"),
         pageStep: load("pageStep"),
         interfaceScale: load("interfaceScale"),
         bodyFontSize: load("bodyFontSize"),
@@ -278,6 +297,7 @@ function loadAll(): Settings {
         detailsPaneHeight: load("detailsPaneHeight"),
         liveSessionsOnly: load("liveSessionsOnly"),
         sessionContainerCard: load("sessionContainerCard"),
+        readerCardOpacity: load("readerCardOpacity"),
         hideUnavailableMenuItems: load("hideUnavailableMenuItems"),
         menuOrder: load("menuOrder"),
         toastDuration: load("toastDuration"),
@@ -331,6 +351,8 @@ export function startSettings(root: HTMLElement = document.documentElement): voi
             applyTheme()
             root.dataset.profile = s.displayProfile
             root.style.setProperty("--content-width", s.contentWidth === "full" ? "none" : `${s.contentWidth}ch`)
+            root.style.setProperty("--content-position", String(s.contentPosition / 100))
+            root.style.setProperty("--reader-width", s.contentWidth === "full" ? "100%" : `${s.contentWidth}ch`)
             root.style.setProperty("--interface-scale", String(s.interfaceScale / 100))
             root.style.setProperty("--font-size-body", `${s.bodyFontSize}px`)
             root.style.setProperty("--font-size-code", `${s.codeFontSize}px`)

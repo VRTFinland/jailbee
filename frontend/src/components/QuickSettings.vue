@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {restoreShortcutMenuOrigin, shortcutMenuOrigin} from '../dashboardKeyboard'
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import {useAgentSessionStart} from "../composables/useAgentSessionStart"
@@ -274,11 +275,29 @@ const trigger = computed<HTMLButtonElement | null>(() => triggerButton.value?.$e
 const panelId = `quick-settings-${useId()}`
 function panel() { return document.getElementById(panelId) }
 let restoreOnClose = true
+let shortcutOrigin: HTMLElement | undefined
+let shortcutDismissed = false
+function setOpen(value: boolean) {
+    if (value) {
+        shortcutOrigin = shortcutMenuOrigin(trigger.value)
+        shortcutDismissed = false
+    }
+    open.value = value
+}
+function escape(event: KeyboardEvent) {
+    onEscape(event)
+    if (!event.defaultPrevented) shortcutDismissed = true
+}
 function returnFocus(event: Event) {
     event.preventDefault()
     const origin = openingOrigin ?? trigger.value
-    if (restoreOnClose) requestAnimationFrame(() => { origin?.focus({preventScroll: true}) })
+    const shortcut = shortcutOrigin
+    shortcutOrigin = undefined
     openingOrigin = null
+    if (!restoreOnClose) return
+    if (shortcut && shortcutDismissed) {
+        void nextTick(() => restoreShortcutMenuOrigin(shortcut, trigger.value))
+    } else requestAnimationFrame(() => { origin?.focus({preventScroll: true}) })
 }
 let cancelQuotaRefresh: (() => void) | undefined
 watch(open, async value => {
@@ -328,13 +347,7 @@ function showNotifications() {
     const first = group.querySelector<HTMLElement>('.notification-heading button:not(:disabled), .notification-row .list-row-link, .notification-row button:not(:disabled), button.disclosure')
     ;(first ?? heading)?.focus({preventScroll: true})
 }
-const openBreadcrumb = inject<(level: string) => boolean>("open-breadcrumb", () => false)
 function menuShortcut(event: KeyboardEvent) {
-    const level = ({"1": "global", "2": "repository", "3": "container", "4": "session"} as Record<string, string>)[event.key]
-    if (level && !event.shiftKey && openBreadcrumb(level)) {
-        void close(false)
-        return true
-    }
     if (settings.displayProfile === "eink" && ["PageDown", "PageUp", "n", "m"].includes(event.key)) {
         turn(["PageDown", "m"].includes(event.key) ? 1 : -1)
         return true
@@ -355,8 +368,8 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="quick-settings">
-        <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
-            :id="panelId" class="quick-panel ui-submenus" aria-label="Quick settings" :data-command-surface="atNotifications || undefined" @close-auto-focus="returnFocus" @positioned="paginate" @keydown.capture="onKey" @escape-key-down="onEscape">
+        <Dialog :open="open" @update:open="setOpen" title="Quick settings" placement="popover" preserve-scroll hide-header
+            :id="panelId" class="quick-panel ui-submenus" aria-label="Quick settings" :data-command-surface="atNotifications || undefined" @close-auto-focus="returnFocus" @positioned="paginate" @keydown.capture="onKey" @escape-key-down="escape">
         <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" title="Context menu (Ctrl+K / Cmd+K)" :severity="notificationState.severity || (quotaHigh ? 'attention' : undefined)" :running="notifications.some(row => row.kind === 'running')"
             variant="text" aria-haspopup="dialog" :aria-expanded="open" /></template>
 

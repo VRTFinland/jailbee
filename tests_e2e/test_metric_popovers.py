@@ -39,29 +39,85 @@ def _card(page: Page):  # type: ignore[no-untyped-def]
     return card
 
 
-def test_hover_and_focus_open_only_that_metric(server: E2EServer, logged_in: Page) -> None:
+@pytest.mark.parametrize("mode", ["expanded", "compact"])
+def test_card_metrics_preview_only_with_shift_and_activate_directly(
+    server: E2EServer, logged_in: Page, mode: str
+) -> None:
+    page = logged_in
     _push_history(server)
-    logged_in.set_viewport_size({"width": 1280, "height": 800})
-    logged_in.goto(server.url)
-    show_container_cards(logged_in)
-    card = _card(logged_in)
-    triggers = card.locator("[data-metric-trigger]")
-    expect(triggers).to_have_count(2)
-    triggers.nth(0).hover()
-    popover = logged_in.locator("[data-metric-popover]")
-    expect(popover).to_have_attribute("data-metric-popover", "cpu")
-    expect(popover).to_contain_text("CPU")
-    expect(popover).not_to_contain_text("MEM")
-    logged_in.mouse.move(5, 5)
-    expect(popover).to_have_count(0)
-    card.locator('[data-resource-action="memory"]').focus()
-    expect(popover).to_have_attribute("data-metric-popover", "memory")
-    expect(popover).to_contain_text("MEM")
-    logged_in.keyboard.press("Escape")
-    expect(popover).to_have_count(0)
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(server.url if mode == "expanded" else f"{server.url}/#/containers/work-main")
+    if mode == "expanded":
+        show_container_cards(page)
+    card = _card(page)
+    cpu = card.get_by_role("link", name="CPU", exact=False)
+    memory = card.get_by_role("link", name="Memory", exact=False)
+    preview = page.locator("[data-metric-popover]")
+    cpu.hover()
+    expect(page.get_by_role("tooltip")).to_have_text("Open resource history")
+    expect(preview).to_have_count(0)
+
+    memory.focus()
+    page.keyboard.down("Shift")
+    try:
+        # The pointer's CPU preview takes precedence over the focused memory link.
+        expect(preview).to_have_attribute("data-metric-popover", "cpu")
+        memory.hover()
+        expect(preview).to_have_attribute("data-metric-popover", "memory")
+        expect(page.get_by_role("tooltip")).to_have_count(1)
+        page.mouse.move(1, 1)
+        expect(preview).to_have_count(0)
+        cpu.hover()
+        expect(preview).to_have_attribute("data-metric-popover", "cpu")
+    finally:
+        page.keyboard.up("Shift")
+    expect(preview).to_have_count(0)
+
+    page.mouse.move(1, 1)
+    memory.focus()
+    expect(preview).to_have_count(0)
+    page.keyboard.press("Shift")
+    expect(preview).to_have_attribute("data-metric-popover", "memory")
+    page.keyboard.press("Escape")
+    expect(preview).to_have_count(0)
+    expect(memory).to_be_focused()
+    memory.click()
+    expect(page).to_have_url(f"{server.url}/#/containers/work-main?section=activity")
 
 
-def test_long_press_opens_on_touch(server: E2EServer, browser: Browser) -> None:
+def test_escape_dismisses_hover_preview_before_card_selection(
+    logged_in: Page, make_server: Callable[..., E2EServer]
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    _push_history(server)
+    page = logged_in
+    log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
+    card = _card(page)
+    page.keyboard.press("j")
+    page.keyboard.press("j")
+    expect(card).to_be_focused()
+    page.keyboard.press("Space")
+    selection = page.get_by_role("toolbar", name="Selected containers")
+    expect(selection).to_be_visible()
+    # With no focused card, Escape would clear selection through the list handler.
+    card.evaluate("element => element.blur()")
+    cpu = card.get_by_role("link", name="CPU", exact=False)
+    cpu.hover()
+    preview = page.locator('[data-metric-popover="cpu"]')
+    page.keyboard.down("Shift")
+    try:
+        expect(preview).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(preview).to_have_count(0)
+        expect(selection).to_be_visible()
+    finally:
+        page.keyboard.up("Shift")
+    page.keyboard.press("Escape")
+    expect(selection).to_have_count(0)
+
+
+def test_tap_navigates_without_opening_a_preview(server: E2EServer, browser: Browser) -> None:
     context = browser.new_context(has_touch=True, viewport={"width": 390, "height": 844})
     try:
         page = context.new_page()
@@ -75,18 +131,9 @@ def test_long_press_opens_on_touch(server: E2EServer, browser: Browser) -> None:
         cdp = context.new_cdp_session(page)
         point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
         cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
-        # The long-press fires after 500 ms; the expectation polls until then.
-        expect(page.locator("[data-metric-popover]")).to_have_attribute(
-            "data-metric-popover", "cpu"
-        )
-        url = page.url
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-        page.wait_for_timeout(
-            400
-        )  # timing-policy: Observe that the synthetic click does not navigate or close.
-        # The click after the release must not navigate to the container view or close the popover.
-        expect(page.locator("[data-metric-popover]")).to_have_count(1)
-        assert page.url == url
+        expect(page.locator("[data-metric-popover]")).to_have_count(0)
+        expect(page).to_have_url(f"{server.url}/#/containers/work-main?section=activity")
     finally:
         context.close()
 
@@ -203,14 +250,3 @@ def test_plain_status_keeps_card_click_and_mouse_context_menu(
     page.keyboard.press("Escape")
     chip.click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
-
-
-@pytest.mark.parametrize("width", [1280, 390])
-def test_popover_stays_inside_viewport(server: E2EServer, logged_in: Page, width: int) -> None:
-    _push_history(server)
-    logged_in.set_viewport_size({"width": width, "height": 800})
-    logged_in.goto(server.url)
-    show_container_cards(logged_in)
-    _card(logged_in).locator('[data-resource-action="memory"]').focus()
-    box = logged_in.locator("[data-metric-popover]").bounding_box()
-    assert box and box["x"] >= 0 and box["x"] + box["width"] <= width

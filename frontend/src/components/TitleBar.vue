@@ -14,7 +14,7 @@ import {menuRepositories} from "../menuOrder"
 import {settings} from "../settings"
 import type {ActionMenuEntry, ContainerRow, RepoRow} from '../protocol'
 
-const props = defineProps<{container?: string | null; title: string; fallbackTitle?: boolean; crumbs?: {label: string; to: RouteLocationRaw | null}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number}>()
+const props = defineProps<{container?: string | null; cardConstrained?: boolean; title: string; fallbackTitle?: boolean; crumbs?: {label: string; to: RouteLocationRaw | null}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number}>()
 const emit = defineEmits<{"readable-top": [bottom: number]; "jump-to-end": []}>()
 // The host status comes from the shared dashboard state, so every view shows it.
 const dashboard = useDashboard()
@@ -97,7 +97,6 @@ provide('open-breadcrumb', (level: string) => {
     void nextTick(() => { popupOpen[level] = true })
     return true
 })
-const shortcut = (level: string) => ({global: '1', repository: '2', container: '3', session: '4'} as Record<string, string>)[level]
 const titleTooltip = computed(() => props.session ? `${props.title}\nAgent: ${props.session.agent}\nModels: ${props.session.models.join(', ')}\nSession ID: ${props.session.id}` : props.title)
 function sessionAction(id: string) { quickSettings.value?.openContext(id) }
 let observer: ResizeObserver | null = null
@@ -135,27 +134,27 @@ onBeforeUnmount(() => {
         <div class="title-row">
         <nav aria-label="Breadcrumb" class="breadcrumbs">
             <span class="logo-wrap"><BreadcrumbPopup v-model:open="popupOpen.global" label="JailBee" level="global" :repos="recentRepos" :repo="activeRepo" :items="dashboard?.state.globalActions" :sections="dashboard?.state.menuSections">
-                <button type="button" class="logo ui-focus-ring" title="JailBee (Ctrl+K, 1)" aria-label="JailBee"><img :src="logo" alt="" width="28" height="28" draggable="false"><span class="visually-hidden">JailBee</span></button>
+                <button type="button" class="logo ui-focus-ring" title="JailBee" aria-label="JailBee"><img :src="logo" alt="" width="28" height="28" draggable="false"><span class="visually-hidden">JailBee</span></button>
             </BreadcrumbPopup></span>
             <h1 v-if="home" class="visually-hidden">{{ title }}</h1>
             <template v-else>
                 <span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
                 <template v-for="(crumb, index) in trail" :key="index">
                     <span v-if="crumb.popup?.repo" class="crumb-dialog" :data-level="crumb.level"><BreadcrumbPopup v-model:open="popupOpen[crumb.popup.level]" :label="crumb.label" v-bind="crumb.popup" :repos="recentRepos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
-                        <button type="button" class="crumb-trigger ui-focus-ring" :title="`${crumb.label} (Ctrl+K, ${shortcut(crumb.popup.level)})`" :aria-label="crumb.label"><Icon v-if="crumb.level" :name="iconFor(crumb.level)" size="small" /><span class="crumb-label">{{ crumb.label }}</span></button>
+                        <button type="button" class="crumb-trigger ui-focus-ring" :title="crumb.label" :aria-label="crumb.label"><Icon v-if="crumb.level" :name="iconFor(crumb.level)" size="small" /><span class="crumb-label">{{ crumb.label }}</span></button>
                     </BreadcrumbPopup></span>
                     <router-link v-else-if="crumb.to" :to="crumb.to" :title="crumb.label" :aria-label="crumb.label" :data-level="crumb.level"><Icon v-if="crumb.level" :name="iconFor(crumb.level)" size="small" /><span class="crumb-label">{{ crumb.label }}</span></router-link><span v-else class="crumb-placeholder" data-level="container"><Icon name="deployed-code" size="small" /><span class="crumb-label">{{ crumb.label }}</span></span><span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
                 </template>
                 <h1 v-if="currentPopup" :class="{'fallback-title': fallbackTitle}" :data-level="currentLevel" :title="titleTooltip" :aria-label="title" aria-current="page"><BreadcrumbPopup v-model:open="popupOpen[currentPopup.level]" :label="title" v-bind="currentPopup" :repos="recentRepos" :sections="dashboard?.state.menuSections" @session-action="sessionAction">
-                    <button type="button" class="crumb-trigger ui-focus-ring" :title="`${titleTooltip}\nCtrl+K, ${shortcut(currentPopup.level)}`" :aria-label="title"><Icon v-if="currentLevel" :name="iconFor(currentLevel)" size="small" /><span class="crumb-label">{{ title }}</span></button>
+                    <button type="button" class="crumb-trigger ui-focus-ring" :title="titleTooltip" :aria-label="title"><Icon v-if="currentLevel" :name="iconFor(currentLevel)" size="small" /><span class="crumb-label">{{ title }}</span></button>
                 </BreadcrumbPopup></h1>
                 <h1 v-else :class="{'fallback-title': fallbackTitle}" :data-level="currentLevel" :title="titleTooltip" :aria-label="title" aria-current="page"><Icon v-if="currentLevel" :name="iconFor(currentLevel)" size="small" /><span class="crumb-label">{{ title }}</span></h1>
             </template>
         </nav>
         <slot />
-        <template v-if="context === 'session' || context === 'container' || container">
-            <ContainerActions v-if="containerSummary && container && dashboard?.state.actionMenus?.[container]?.length" :name="container" :summary="containerSummary">
-                <template #trigger><ContainerActionTrigger :label="`Container actions for ${containerSummary.row.short_name}`" /></template>
+        <template v-if="(context === 'session' || context === 'container' || container) && (context !== 'session' || !settings.sessionContainerCard || cardConstrained)">
+            <ContainerActions v-if="containerSummary && container && (context !== 'session' || dashboard?.state.connected) && dashboard?.state.actionMenus?.[container]?.length" :key="container" :name="container" :summary="containerSummary">
+                <template #trigger><ContainerActionTrigger data-container-menu :label="`Container actions for ${containerSummary.row.short_name}`" /></template>
             </ContainerActions>
             <ContainerActionTrigger v-else label="Container actions" disabled />
         </template>

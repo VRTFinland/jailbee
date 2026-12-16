@@ -798,7 +798,7 @@ it.each(['containers', 'session'] as const)('keeps Lock now in the logo/context 
     expect(wrapper.text()).not.toContain('Lock now')
 })
 
-it.each([["1", "global"], ["2", "repository"], ["3", "container"], ["4", "session"]])("opens breadcrumb %s while the menu is open", async (digit, level) => {
+it.each(["1", "2", "3", "4"])("does not open a breadcrumb for %s in quick settings", async digit => {
     const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
     await router.push("/")
     const openBreadcrumb = vi.fn(() => true)
@@ -808,6 +808,6 @@ it.each([["1", "global"], ["2", "repository"], ["3", "container"], ["4", "sessio
     await flushPromises()
     wrapper.get('[role="dialog"]').element.dispatchEvent(new KeyboardEvent("keydown", {key: digit, bubbles: true}))
     await flushPromises()
-    expect(openBreadcrumb).toHaveBeenCalledWith(level)
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(openBreadcrumb).not.toHaveBeenCalled()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
 })

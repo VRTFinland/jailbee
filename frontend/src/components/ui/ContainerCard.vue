@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
 import type {ContainerCardData, ContainerRow} from "../../protocol"
-import {busyContainer, useDashboard} from "../../dashboard"
+import {containerProgress, useDashboard} from "../../dashboard"
 import {useRouter} from "vue-router"
 import AgentTimeline from "./AgentTimeline.vue"
 import {compactNumber, contextLabel, contextPercent} from "./context"
@@ -51,11 +51,29 @@ const props = defineProps<{row: ContainerRow; context?: boolean
     /** Mark the card as a child whose orchestrator is not listed beside it. */
     childMarker?: boolean; compact?: boolean; hideActions?: boolean; breadcrumb?: boolean; current?: boolean; expanded?: boolean
     /** Optional orchestration runner metadata, shown as supporting text. */
-    runner?: string | null; density?: 'row'; metric?: 'cpu' | 'memory'; metricScale?: number}>()
+    runner?: string | null; density?: 'row'; metric?: 'cpu' | 'memory'; metricScale?: number; reader?: boolean; resetPosition?: () => void}>()
 const emit = defineEmits<{select: [gesture: RowSelectionGesture]; navigate: []; open: [event: MouseEvent]}>()
-const {actionOpen, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit('select', gesture))
+const menuOpen = defineModel<boolean>('menuOpen', {default: false})
+const gestures = useContainerRowGestures(props, gesture => emit('select', gesture))
+const {selectClick, beginPress, movePress, cancelPress} = gestures
+const actionOpen = computed({
+    get: () => props.reader ? menuOpen.value : gestures.actionOpen.value,
+    set: value => { if (props.reader) menuOpen.value = value; else gestures.actionOpen.value = value },
+})
+const surfaceMenu = computed(() => props.breadcrumb || props.reader && !props.hideActions)
+function activate(event: MouseEvent) {
+    if (props.reader) actionOpen.value = true
+    else emit('open', event)
+}
+function contextMenu(event: MouseEvent) {
+    if (!props.reader) gestures.contextMenu(event)
+    else if (!props.hideActions && !(event.target as Element).closest('a, [data-resource-action]')) {
+        event.preventDefault()
+        actionOpen.value = true
+    }
+}
 function rowClick(event: MouseEvent) {
-    if (!props.breadcrumb && (event.target as HTMLElement).closest('.list-row-link')) emit('navigate')
+    if (!props.breadcrumb && !props.reader && (event.target as HTMLElement).closest('.list-row-link')) emit('navigate')
     if (selectClick(event)) return
     const target = event.target as HTMLElement
     if (target.closest('[data-resource-action], [data-session-action]')) return
@@ -80,7 +98,7 @@ function partAction(view: 'mounts' | 'egress') {
     partActions.select(item, props.row.name)
     emit('navigate')
 }
-const busy = computed(() => dashboard ? busyContainer(dashboard.state, props.row.name) : null)
+const progress = computed(() => dashboard ? containerProgress(dashboard.state, props.row.name, !!props.row.create_phase) : [])
 const router = useRouter()
 function shows(name: string): boolean {
     const prefs = dashboard?.state.cardSettings
@@ -118,6 +136,9 @@ const tipTrigger = ref<HTMLElement | null>(null)
 const tipId = useId()
 function showPartTip(event: Event, label: string) { tipTrigger.value = event.currentTarget as HTMLElement; tip.value = label }
 function hidePartTip() { tip.value = ''; tipTrigger.value = null }
+function showResourceTip(event: MouseEvent | FocusEvent) {
+    if (!(event instanceof MouseEvent && event.shiftKey)) showPartTip(event, 'Open resource history')
+}
 function navigatePart(route: NonNullable<ReturnType<typeof sessionRoute>> | typeof resourceRoute.value) {
     void router.push(route)
     emit('navigate')
@@ -133,7 +154,7 @@ const exceptionInfo = computed(() => {
     return {count, label: `${count} ${count === 1 ? "exception" : "exceptions"}: ${words}`, tip: words.charAt(0).toUpperCase() + words.slice(1)}
 })
 const exceptionsOpen = ref(false)
-function showExceptionsTip(event: Event) { if (exceptionInfo.value) showPartTip(event, exceptionInfo.value.tip) }
+function showExceptionsTip(event: Event) { showPartTip(event, 'Show exceptions') }
 function exceptionPartAction(view: 'mounts' | 'egress') {
     exceptionsOpen.value = false
     hidePartTip()
@@ -210,13 +231,13 @@ function bytes(value: number | null): string {
             <span v-if="row.card && rowValue != null && rowScale != null && rowScale > 0" class="density-bar ui-load-track" :data-level="(metric === 'memory' ? row.card.memory.load_level : row.card.cpu.load_level) === 'hi' ? 'crit' : (metric === 'memory' ? row.card.memory.load_level : row.card.cpu.load_level) === 'mid' ? 'warn' : 'ok'" aria-hidden="true"><span class="ui-load-fill" :style="{width: `${Math.min(100, Math.max(0, 100 * rowValue! / rowScale!))}%`}" /></span>
         </router-link>
     </div>
-    <ListRow v-else ref="rowEl" :selected="selected || current" :action="breadcrumb" :submenu="breadcrumb ? row.name : undefined" :expanded="expanded" @activate="emit('open', $event)" @click.capture="rowClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="breadcrumb ? undefined : containerRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
-        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator && !breadcrumb, compact, ineligible}" :aria-disabled="ineligible || undefined" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
+    <ListRow v-else ref="rowEl" :selected="selected || current" :action="surfaceMenu" :direct-surface="reader" :submenu="surfaceMenu ? row.name : undefined" :expanded="reader ? actionOpen : expanded" @activate="activate" @click.capture="rowClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="breadcrumb || reader ? undefined : containerRoute" :link-label="reader ? `Actions for ${row.short_name}` : row.cells[0]" :link-description="descriptionId" :context="false"
+        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator && !breadcrumb, compact, ineligible, reader}" :aria-disabled="ineligible || undefined" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="!compact && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerleave="cancelPress">
         <template v-if="selecting || selected" #leading><span class="selection-mark" :data-selection-mark="selected ? 'checked' : 'empty'" aria-hidden="true">{{ selected ? '✓' : '' }}</span></template>
         <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.name">{{ row.short_name }}</span></span></template>
-        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges"><ChildCountPill v-if="row.orchestrator && row.child_count" :row="row" /><BusyPill v-if="busy || row.create_phase" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" /><StatusChip v-else-if="compact && phase" v-bind="phase" /><StatusMenu v-else-if="phase" class="phase" :name="row.name" :status="phase" icon-only @navigate="statusNavigate" /><StatusChip v-else-if="compact && running" status="running" label="running" icon-only /><StatusMenu v-else-if="running && !compact" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><SessionPillStrip v-if="sessions.length" :sessions="sessions" :prefix="prefix" :name="row.cells[0]" :shown="shownPills" :compact="compact" @navigate="emit('navigate')" /></span><Icon v-if="breadcrumb" name="forward" size="small" /><span v-if="!hideActions && !breadcrumb" class="card-actions" @click.stop><ContainerActions :name="row.name" :include-ancestors="compact" v-model:open="actionOpen" @select="emit('navigate')" /></span></div></template>
+        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges"><ChildCountPill v-if="row.orchestrator && row.child_count" :row="row" /><template v-if="progress.length || row.create_phase"><BusyPill v-if="row.create_phase" :label="`Creating · ${row.create_phase}`" /><BusyPill v-for="(label, index) in progress" :key="index" :label="label" /></template><StatusChip v-else-if="compact && phase" v-bind="phase" /><StatusMenu v-else-if="phase" class="phase" :name="row.name" :status="phase" icon-only @navigate="statusNavigate" /><StatusChip v-else-if="compact && running" status="running" label="running" icon-only /><StatusMenu v-else-if="running && !compact" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><SessionPillStrip v-if="sessions.length" :sessions="sessions" :prefix="prefix" :name="row.cells[0]" :shown="shownPills" :compact="compact" @navigate="emit('navigate')" /></span><Icon v-if="breadcrumb" name="forward" size="small" /><slot name="controls" /><span v-if="!hideActions && !breadcrumb" class="card-actions" @click.stop><ContainerActions :name="row.name" hide-progress :include-ancestors="compact" :viewport-anchor="reader" :reset-position="resetPosition" v-model:open="actionOpen" @select="emit('navigate')" /></span></div></template>
         <p class="runner"><span v-if="!(current || compact && row.child || runner)" class="slot-empty" aria-hidden="true">—</span><template v-if="current">this container<template v-if="compact && row.child || runner"> · </template></template><template v-if="compact && row.child">State: {{ row.child.state }}</template><template v-if="runner">{{ compact && row.child ? ' · ' : '' }}Runner: {{ runner }}</template></p>
         <div class="metrics">
             <div class="metrics-line">
@@ -229,8 +250,20 @@ function bytes(value: number | null): string {
                     </template>
                     <component :is="sessionRoute(tokenSession) ? 'button' : 'span'" :type="sessionRoute(tokenSession) ? 'button' : undefined" :data-session-action="sessionRoute(tokenSession) ? 'tokens' : undefined" :class="sessionRoute(tokenSession) ? 'part ui-state-layer ui-focus-ring' : ''" @click.stop="sessionRoute(tokenSession) && navigatePart(sessionRoute(tokenSession)!)" @mouseenter="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @mouseleave="hidePartTip" @focus="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @blur="hidePartTip" v-else-if="slot.name === 'tokens'" class="metric" :aria-describedby="tipTrigger?.dataset.sessionAction === 'tokens' ? tipId : undefined" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`">{{ compactNumber(row.card.fresh_tokens!) }} tok</component>
                     <template v-else-if="slot.name === 'resources'">
-                        <span v-if="shows('cpu')" class="metric part ui-state-layer ui-focus-ring" role="link" tabindex="0" data-resource-action="cpu" @click.stop="navigatePart(resourceRoute)" @keydown.enter.stop.prevent="navigatePart(resourceRoute)" @mouseenter="showPartTip($event, 'Open resource history')" @mouseleave="hidePartTip" @focus="showPartTip($event, 'Open resource history')" @blur="hidePartTip" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}. Open resource history`"><span v-if="compact" class="compact-figure"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}</span><MetricPopover v-else parent-trigger metric="cpu" :history="row.card.history ?? []" :percent="row.card.cpu.percent" :limit-cores="row.card.cpu.limit_cores"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}</MetricPopover><span class="load-word">{{ cpuLoad }}</span></span>
-                        <span v-if="shows('memory')" class="metric part ui-state-layer ui-focus-ring" role="link" tabindex="0" data-resource-action="memory" @click.stop="navigatePart(resourceRoute)" @keydown.enter.stop.prevent="navigatePart(resourceRoute)" @mouseenter="showPartTip($event, 'Open resource history')" @mouseleave="hidePartTip" @focus="showPartTip($event, 'Open resource history')" @blur="hidePartTip" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}. Open resource history`"><span v-if="compact" class="compact-figure"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}</span><MetricPopover v-else parent-trigger metric="memory" :history="row.card.history ?? []" :used-bytes="row.card.memory.used_bytes" :limit-bytes="row.card.memory.limit_bytes"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}</MetricPopover><span class="load-word">{{ memoryLoad }}</span></span>
+                        <MetricPopover v-if="shows('cpu')" shift-preview metric="cpu" :history="row.card.history ?? []" :percent="row.card.cpu.percent" :limit-cores="row.card.cpu.limit_cores"
+                            class="metric part ui-state-layer ui-focus-ring" role="link" data-resource-action="cpu" :data-load="row.card.cpu.load_level"
+                            :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}. Open resource history`"
+                            @click.stop="navigatePart(resourceRoute)" @keydown.enter.stop.prevent="navigatePart(resourceRoute)"
+                            @mouseenter="showResourceTip" @mouseleave="hidePartTip" @focus="showResourceTip" @blur="hidePartTip" @preview="hidePartTip">
+                            <span class="metric-figure"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}</span><span class="load-word">{{ cpuLoad }}</span>
+                        </MetricPopover>
+                        <MetricPopover v-if="shows('memory')" shift-preview metric="memory" :history="row.card.history ?? []" :used-bytes="row.card.memory.used_bytes" :limit-bytes="row.card.memory.limit_bytes"
+                            class="metric part ui-state-layer ui-focus-ring" role="link" data-resource-action="memory" :data-load="row.card.memory.load_level"
+                            :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}. Open resource history`"
+                            @click.stop="navigatePart(resourceRoute)" @keydown.enter.stop.prevent="navigatePart(resourceRoute)"
+                            @mouseenter="showResourceTip" @mouseleave="hidePartTip" @focus="showResourceTip" @blur="hidePartTip" @preview="hidePartTip">
+                            <span class="metric-figure"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}</span><span class="load-word">{{ memoryLoad }}</span>
+                        </MetricPopover>
                     </template>
                     <SyncBadge v-else-if="slot.name === 'sync'" :git="row.card.git" :variant="dashboard?.state.cardSettings?.sync ?? 'target'" />
                     <template v-else-if="slot.name === 'attention'">
@@ -248,7 +281,7 @@ function bytes(value: number | null): string {
         </div>
         <ContextActionViews v-if="partActions === ownPartActions" :actions="ownPartActions" />
         <Tooltip :open="!!tip" :passive-escape="tip === 'Open resource history'" :trigger="tipTrigger ?? undefined" :id="tipId" @dismiss="hidePartTip">{{ tip }}</Tooltip>
-        <AgentTimeline v-if="!compact && shows('agent_timeline')" compact :samples="row.card?.history ?? []" />
+        <AgentTimeline v-if="!compact && shows('agent_timeline')" compact activate-to-inspect :samples="row.card?.history ?? []" />
         <slot />
     </ListRow>
 </template>
@@ -262,6 +295,7 @@ function bytes(value: number | null): string {
 .density-value { font-family: var(--md-font-mono); }
 .density-bar { width: var(--md-target-min); flex: none; }
 .row[data-timeline] { padding-bottom: var(--md-target-min); }
+.reader :deep(.list-row-trailing) { max-width: 100%; }
 .runner { flex-basis: 100%; margin: 0; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); overflow-wrap: anywhere; }
 .part { cursor: pointer; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; border-radius: var(--md-shape-extra-small); }
 .heading, .statuses, .metric { display: inline-flex; align-items: center; gap: var(--md-space-4); }
@@ -298,7 +332,7 @@ function bytes(value: number | null): string {
 }
 /* Fixed slots: one column per shown slot in a fixed order and width (--slot-columns),
    wrapping onto further rows of the same equal columns when the card is narrow. */
-.compact-figure { display: inline-flex; align-items: center; gap: var(--md-space-4); }
+.metric-figure { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .compact .metrics { margin-top: 0; }
 .compact .slots { gap: var(--md-space-4); }
 .metrics { margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }

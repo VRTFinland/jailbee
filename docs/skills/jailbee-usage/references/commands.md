@@ -508,18 +508,17 @@ and Lifecycle after quick-access chips. Ordinary card menus omit ancestors;
 title-bar and compact-card nested menus retain Repository and Global below a
 separator; the reader has a separate session action list without ancestors. Repository menus end with Global.
 Accounts and Notifications occur only at global level, as do Stop all and Resume. Quick settings
-stay above the hierarchy; the reader includes a compact container card there.
+stay above the hierarchy. The conversation reader keeps the current container's actions on its floating card, or in the title bar when the card is disabled.
 Repository Egress opens a read-only scoped rules panel. Repository Configure →
 Outbox (`o`) opens the repository Outbox dialog; container Outbox (`o`) and
 Mounts (`m`) open their dialogs. Credential group uses the
 command's group picker when the remote policy permits it; refused rows keep their
-reason. Ctrl+K (Cmd+K on macOS) opens the focused card's menu or the view context.
+reason. Ctrl+K (Cmd+K on macOS) opens the current container's menu when the target is unambiguous. In the reader, it works from the draft and restores the draft selection on dismissal. With no unique container, it opens Quick settings.
 Card pages use arrows/j/k over cards and repository headings (Up/Down/j/k also from a link
 or button inside a card), Enter opens the focused menu (the bulk menu while containers are
 marked), a menu letter is Enter plus that letter, Escape clears focus, and
 ? opens shortcut help everywhere. Menu keycaps are case-sensitive terminal keys;
-arrows/Enter work too and Escape steps back then closes. Text entry and dialogs
-suppress dashboard keys. Every breadcrumb level lists siblings, highlights the
+arrows/Enter work too and Escape steps back then closes. Dialogs retain keyboard ownership. Every breadcrumb level lists siblings, highlights the
 current destination and shows its own menu without ancestors. Repository and
 container popups start with Open view; legacy `?details=<name>` links redirect
 to the container view, preserving the section when supplied; the container popup then shows its current
@@ -3240,7 +3239,7 @@ the current account grant. Unchanged renders keep their observation time; sessio
 without windows do not hide known readings for the same grant. Absent windows
 are unknown and expired ones omitted.
 
-Web Quick settings (Ctrl+K / Cmd+K) lists all visible Claude and codex accounts
+Web Quick settings (Ctrl+K / Cmd+K when there is no unique container target) lists all visible Claude and codex accounts
 directly beneath its shortcuts, without a heading, with the current context's account first and highlighted. The menu starts with theme, scale
 and Settings controls (Settings opens the existing overlay; tooltip Settings · F2),
 then quota, then the notifications. It has no container card.

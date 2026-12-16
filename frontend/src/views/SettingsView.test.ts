@@ -28,6 +28,20 @@ describe("SettingsView", () => {
         wrapper.unmount()
     })
 
+    it("remembers horizontal position while full width disables its control", async () => {
+        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
+        const position = wrapper.get('input[aria-label="Horizontal position"]')
+        expect((position.element as HTMLInputElement).value).toBe("50")
+        await position.setValue("0")
+        reloadSettings()
+        expect(settings.contentPosition).toBe(0)
+        await wrapper.get('input[aria-label="Content width"]').setValue("125")
+        expect((position.element as HTMLInputElement).disabled).toBe(true)
+        await wrapper.get('input[aria-label="Content width"]').setValue("80")
+        expect((position.element as HTMLInputElement).value).toBe("0")
+        wrapper.unmount()
+    })
+
     it("lets the user select and remember an interface scale", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
         await wrapper.get('select[aria-label="Interface scale"]').setValue("120")
@@ -86,13 +100,13 @@ describe("SettingsView", () => {
         wrapper.unmount()
     })
 
-    it("turns the conversation container card on from the Sessions group", async () => {
+    it("turns the default conversation container card off from the Sessions group", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
         const toggle = wrapper.get('[role="switch"][aria-label="Container card in conversations"]')
-        expect(toggle.attributes("aria-checked")).toBe("false")
+        expect(toggle.attributes("aria-checked")).toBe("true")
         await toggle.trigger("click")
         reloadSettings()
-        expect(settings.sessionContainerCard).toBe(true)
+        expect(settings.sessionContainerCard).toBe(false)
         wrapper.unmount()
     })
 

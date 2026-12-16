@@ -123,9 +123,8 @@ def test_card_part_hover_shows_action_and_dims_body(
     icon = card.locator('[data-slot="attention"] [data-exceptions]')
     expect(icon).to_have_text("3")
     icon.hover()
-    expect(page.get_by_role("tooltip")).to_have_text(
-        "Network loose, no expiry; mounts attached: docs; extra egress: pypi.org"
-    )
+    expect(page.get_by_role("tooltip")).to_have_text("Show exceptions")
+    expect(page.get_by_role("dialog", name="Exceptions")).to_have_count(0)
     assert icon.evaluate("el => getComputedStyle(el).cursor") == "pointer"
     assert float(card.evaluate("el => getComputedStyle(el, '::before').opacity")) == 0
     assert float(icon.evaluate("el => getComputedStyle(el, '::before').opacity")) > 0

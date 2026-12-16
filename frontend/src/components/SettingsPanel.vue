@@ -24,6 +24,7 @@ import {
     INTERFACE_SCALES,
     type InterfaceScale,
     PAGE_STEPS,
+    READER_CARD_OPACITY_RANGE,
     type PageStep,
     settings,
     availableThemes,
@@ -266,6 +267,12 @@ function number(event: Event): number {
                     @input="updateSettings({contentWidth: number($event) === CONTENT_WIDTH_RANGE.max ? 'full' : number($event)})" />
             </label>
             <p class="muted">Applies to prose in transcripts and files.</p>
+            <label class="slider">Horizontal position: {{ settings.contentPosition }} %
+                <input type="range" aria-label="Horizontal position" min="0" max="100" step="1"
+                    :value="settings.contentPosition" :disabled="settings.contentWidth === 'full'"
+                    @input="updateSettings({contentPosition: number($event)})" />
+            </label>
+            <p class="muted">Moves the transcript and composer without changing their width.</p>
         </fieldset>
 
         <fieldset>
@@ -323,7 +330,12 @@ function number(event: Event): number {
                 <Switch label="Container card in conversations" :model-value="settings.sessionContainerCard"
                     @update:model-value="updateSettings({sessionContainerCard: $event})" />
             </label>
-            <p class="muted">Shows the session's container card beside the conversation when the page has room for it.</p>
+            <label class="slider">Container card opacity: {{ settings.readerCardOpacity }} %
+                <input type="range" aria-label="Container card opacity" :min="READER_CARD_OPACITY_RANGE.min" :max="READER_CARD_OPACITY_RANGE.max"
+                    :value="settings.readerCardOpacity" :disabled="!settings.sessionContainerCard || settings.displayProfile === 'eink'"
+                    @input="updateSettings({readerCardOpacity: number($event)})" />
+            </label>
+            <p class="muted">Applies while the floating card is idle. E-ink keeps the card opaque.</p>
             <label class="switch-row">
                 <span>Follow new messages (normal display)</span>
                 <Switch label="Follow new messages (normal display)" :model-value="settings.followNewMessages"

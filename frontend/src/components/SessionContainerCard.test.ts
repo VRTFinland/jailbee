@@ -9,27 +9,17 @@ import SessionContainerCard from "./SessionContainerCard.vue"
 
 enableAutoUnmount(afterEach)
 
-const REM = 16
-let viewport = 1600
-let pageRight = 900
-let resizeCallbacks: (() => void)[] = []
-
 beforeEach(() => {
-    viewport = 1600
-    pageRight = 900
-    resizeCallbacks = []
-    updateSettings({sessionContainerCard: true, contentWidth: 100})
-    Object.defineProperty(document.documentElement, "clientWidth", {configurable: true, get: () => viewport})
-    vi.stubGlobal("ResizeObserver", class {
-        constructor(callback: () => void) { resizeCallbacks.push(callback) }
-        observe() {}
-        disconnect() {}
-    })
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({right: pageRight, left: 0, width: pageRight, top: 0, bottom: 0, height: 0, x: 0, y: 0, toJSON() {}}))
+    updateSettings({sessionContainerCard: true})
+    localStorage.removeItem('jailbee.readerCardCollapsed.large')
+    vi.stubGlobal('matchMedia', () => ({matches: false, addEventListener() {}, removeEventListener() {}}))
 })
+afterEach(() => vi.unstubAllGlobals())
 
 function dashboardWith(...names: string[]): Dashboard {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
+    dashboard.state.actionMenus = Object.fromEntries(names.map(name => [name, [{id: 'files', label: 'Files', section: '', danger: false}]]))
     dashboard.state.view = snapshotOf([repoGroup("alpha", ...names.map(name => container(name)))]).view
     return dashboard
 }
@@ -44,13 +34,10 @@ async function mountCard(containerName: string | null = "alpha-1", dashboard: Da
 const card = (wrapper: Awaited<ReturnType<typeof mountCard>>) => wrapper.find("[data-session-container-card]")
 
 describe("SessionContainerCard", () => {
-    it("shows the session's container card in a wide gutter when the setting is on", async () => {
+    it("shows an expanded card for the session's live container", async () => {
         const wrapper = await mountCard()
-        expect(card(wrapper).exists()).toBe(true)
-        // The full card (fixed slots, not the compact row density) linking to this container.
-        expect(card(wrapper).find(".slots").exists()).toBe(true)
-        expect(card(wrapper).find("[data-row-density]").exists()).toBe(false)
-        expect(card(wrapper).find('a[href="/c/alpha-1"]').exists()).toBe(true)
+        expect(card(wrapper).find('button[aria-label="Collapse container card"]').exists()).toBe(true)
+        expect(card(wrapper).get('button[data-row-menu]').attributes('aria-label')).toBe('Actions for 1')
     })
 
     it("is absent while the setting is off and appears when it is turned on", async () => {
@@ -63,20 +50,22 @@ describe("SessionContainerCard", () => {
         expect(settings.sessionContainerCard).toBe(true)
     })
 
-    it("is hidden when the gutter is narrower than 22rem and returns when it widens", async () => {
-        viewport = 900 + 22 * REM - 1
+    it("remains available at full content width", async () => {
+        updateSettings({contentWidth: "full"})
         const wrapper = await mountCard()
-        expect(card(wrapper).exists()).toBe(false)
-        viewport = 900 + 22 * REM
-        resizeCallbacks.forEach(callback => callback())
-        await flushPromises()
         expect(card(wrapper).exists()).toBe(true)
     })
 
-    it("is hidden at full content width", async () => {
-        updateSettings({contentWidth: "full"})
+    it("collapses and restores the card across mounts", async () => {
+        localStorage.removeItem('jailbee.readerCardCollapsed.large')
         const wrapper = await mountCard()
-        expect(card(wrapper).exists()).toBe(false)
+        await card(wrapper).get('button[aria-label="Collapse container card"]').trigger('click')
+        expect(card(wrapper).find('button[aria-label^="Restore container card"]').exists()).toBe(true)
+        wrapper.unmount()
+        const next = await mountCard()
+        expect(card(next).find('button[aria-label^="Restore container card"]').exists()).toBe(true)
+        await card(next).get('button[aria-label^="Restore container card"]').trigger('click')
+        expect(card(next).find('button[aria-label="Collapse container card"]').exists()).toBe(true)
     })
 
     it("is hidden when the container is unknown or the session has none", async () => {

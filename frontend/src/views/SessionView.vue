@@ -67,17 +67,23 @@ const readableTop = ref(0)
 const transcriptEl = ref<HTMLElement | null>(null)
 const composerEl = ref<InstanceType<typeof AgentComposer> | null>(null)
 const composerHeight = ref(0)
+const readerControlsBottom = ref(0)
+const cardConstrained = ref(false)
+const agentStrip = ref<HTMLElement | null>(null)
 const answerJumpSpace = ref(false)
 /** The question last placed against the composer, until the reader scrolls or interacts, or another scroll starts. */
 let placedQuestionKey: string | null = null
 const questionKey = (question: {sourceId: string; number: string}) => `${question.sourceId}:${question.number}`
 function measureComposer() {
     const previous = composerHeight.value
-    const composer = composerEl.value?.$el?.getBoundingClientRect() as DOMRect | undefined
+    const panel = composerEl.value?.$el as HTMLElement | undefined
+    const composer = panel?.getBoundingClientRect()
+    const edit = panel?.querySelector('.floating-button button')?.getBoundingClientRect()
     // Body padding already reserves the safe area beneath the fixed composer.
     const bodyPadding = (parseFloat(getComputedStyle(document.body).paddingBottom) || 0) * rootZoom()
-    composerHeight.value = composer?.height ? Math.max(0, composer.height - bodyPadding)
-        : composerEl.value?.$el?.querySelector('.floating-button button')?.getBoundingClientRect().height || 0
+    composerHeight.value = composer?.height ? Math.max(0, composer.height - bodyPadding) : edit?.height ?? 0
+    const bottom = edit ?? (composer?.height ? composer : agentStrip.value?.getBoundingClientRect())
+    readerControlsBottom.value = bottom ? Math.max(bodyPadding, window.innerHeight - bottom.top) : bodyPadding
     // A placed question ends at the composer's top edge; the composer can resize
     // after placement (the question's rendered body arrives later), so place it again.
     const key = placedQuestionKey
@@ -827,11 +833,13 @@ function scrollProgrammatically(scroll: () => void, followAtDestination = false,
 }
 
 function markScrollIntent(event: Event) {
-    // File content has its own scroll; it must not interrupt transcript follow.
-    if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return
+    const target = event.target instanceof Element ? event.target : null
+    if (target?.closest('[role="dialog"], [role="menu"]')) return
+    // A card press can open a control or start a drag; unclaimed pans can scroll the page.
+    if (target?.closest('[data-session-container-card]') && (event.defaultPrevented || ["pointerdown", "click"].includes(event.type))) return
     // Working in the bottom panel (focusing or typing in the note) is not reading:
     // the placed question keeps following the panel's height.
-    if (event.target instanceof Element && event.target.closest('.agent-composer') && ["pointerdown", "click", "keydown"].includes(event.type)) return
+    if (target?.closest('.agent-composer') && ["pointerdown", "click", "keydown"].includes(event.type)) return
     // Real input interrupts a pending jump; every later momentum frame remains
     // a user scroll too, without needing another wheel/touch/key event.
     invalidateJump()
@@ -886,6 +894,7 @@ onMounted(() => {
     window.addEventListener("keydown", markScrollKey)
     window.addEventListener("keydown", jumpKey)
     window.addEventListener("resize", measureVisibility)
+    window.addEventListener("resize", measureComposer)
     if (typeof ResizeObserver !== "undefined") {
         layoutObserver = new ResizeObserver(() => {
             measureComposer()
@@ -910,6 +919,7 @@ onBeforeUnmount(() => {
     window.removeEventListener("keydown", markScrollKey)
     window.removeEventListener("keydown", jumpKey)
     window.removeEventListener("resize", measureVisibility)
+    window.removeEventListener("resize", measureComposer)
     layoutObserver?.disconnect()
 })
 
@@ -1247,7 +1257,8 @@ async function load() {
         startFollowing(view)
         await nextTick()
         if (!sameView()) return
-        if (composerEl.value?.$el) layoutObserver?.observe(composerEl.value.$el as Element)
+        const bottomPanel = (composerEl.value?.$el as HTMLElement | undefined) ?? agentStrip.value
+        if (bottomPanel) layoutObserver?.observe(bottomPanel)
         measureComposer()
         await nextTick()
         if (!sameView()) return
@@ -1336,15 +1347,15 @@ watch(
 </script>
 
 <template>
-    <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop / rootZoom()}px`, '--composer-height': `${composerHeight / rootZoom()}px`, '--session-root-zoom': rootZoom()}">
-        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :fallback-title="!transcript || transcript.title_is_fallback" :crumbs="crumbs" context="session" :container="sessionContainer" :session="transcript ? {agent: transcript.agent, profile: transcript.profile, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount">
+    <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop / rootZoom()}px`, '--composer-height': `${composerHeight / rootZoom()}px`, '--session-root-zoom': rootZoom(), '--reader-controls-bottom': `${readerControlsBottom / rootZoom()}px`}">
+        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :fallback-title="!transcript || transcript.title_is_fallback" :crumbs="crumbs" context="session" :container="sessionContainer" :card-constrained="cardConstrained" :session="transcript ? {agent: transcript.agent, profile: transcript.profile, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount">
             <span v-if="transcript" class="follow-indicator">
                 <IconButton icon="page-down" :label="followLabel" :variant="!following || !atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>
             </span>
         </TitleBar>
+        <SessionContainerCard :container="sessionContainer" @constrained="cardConstrained = $event" />
         <div class="page">
-            <SessionContainerCard :container="sessionContainer" />
             <p v-if="dashboard && !dashboard.state.connected" class="notice ui-notice">Connecting…</p>
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
             <p v-else-if="transcript === null" class="muted">Loading…</p>
@@ -1469,7 +1480,7 @@ watch(
                     </template>
                     <template #strip><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="modelOutcome?.last_confirmed_model ?? latestModel" :model-label-kind="modelOutcome?.last_confirmed_model ? 'last-confirmed' : 'transcript'" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" :change-model="modelPickerEligible" @change-model="openModelPicker" /></template>
                 </AgentComposer>
-                <div v-else class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
+                <div v-else ref="agentStrip" class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
             </template>
             <FileDrawer :container="fileContainer || sessionContainer || ''" />
             <ModelPicker v-model:open="modelPickerOpen" :choices="modelChoices" :loading="loadingModelChoices" :pending="modelDeferred" :last-confirmed="modelOutcome?.last_confirmed_model" @select="selectModelFromPicker" @close-auto-focus="restoreModelPickerFocus" />
@@ -1484,8 +1495,9 @@ watch(
 .transcript :deep([data-answer-option]) { cursor: pointer; }
 .page {
     position: relative;
-    max-width: var(--content-width, var(--md-layout-content-max));
-    margin: 0 auto;
+    width: min(100%, var(--reader-width, var(--md-layout-content-max)));
+    margin-left: calc((var(--md-layout-full) - min(var(--md-layout-full), var(--reader-width, var(--md-layout-content-max)))) * var(--content-position, var(--md-layout-center)));
+    margin-right: 0;
     padding: 0 var(--md-space-16);
 }
 .page::after {
@@ -1499,6 +1511,8 @@ watch(
 .answer-jump-space .page::after {
     height: max(var(--composer-height), calc(100dvh / var(--session-root-zoom) - var(--session-readable-top)));
 }
+/* On short screens the quota strip's extended target can reach the title bar. */
+.title-bar { z-index: var(--md-layer-reader-header); }
 .agent-composer {
     position: fixed;
     left: 0;
@@ -1507,6 +1521,14 @@ watch(
     /* The panel is flush with the screen bottom, including the safe-area inset. */
     z-index: var(--md-layer-panel);
 }
+.agent-composer:not(.collapsed) {
+    /* Scroll the input on short screens without clipping the strip's hit targets. */
+    max-height: calc(100dvh / var(--session-root-zoom) - var(--session-readable-top));
+    display: flex;
+    flex-direction: column;
+}
+.agent-composer:not(.collapsed) :deep(.composer-strip) { flex-shrink: 0; }
+.agent-composer:not(.collapsed) :deep(.composer-input) { overflow-y: auto; }
 .agent-composer.collapsed { bottom: 0; }
 /* A subagent view has no composer; the context strip stays as the bottom panel's thin edge. */
 .agent-strip { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--md-layer-panel); background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }

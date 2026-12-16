@@ -68,4 +68,5 @@ def test_keyboard_answer_round_and_shortcut_help(
     expect(dialog).to_have_count(0)
     menu.focus()
     page.keyboard.press("Control+k")
-    expect(quick).to_be_visible()
+    expect(page.get_by_role("menu", name="Actions for work-1", exact=True)).to_be_visible()
+    expect(quick).to_have_count(0)

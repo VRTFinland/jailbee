@@ -112,13 +112,21 @@ describe('dashboard keyboard', () => {
         expect(event.defaultPrevented).toBe(false)
         expect(menu).not.toHaveBeenCalled()
     })
+    it('opens the context menu from a draft', () => {
+        document.body.innerHTML = '<textarea></textarea>'
+        const draft = document.querySelector('textarea')!
+        draft.focus()
+        const {event, menu} = press('k', {ctrlKey: true}, draft)
+        expect(menu).toHaveBeenCalledOnce()
+        expect(event.defaultPrevented).toBe(true)
+    })
     it('does not steal text, dialog, menu or already-handled keys', () => {
         for (const html of ['<input>', '<textarea></textarea>', '<div contenteditable="true"><span></span></div>', '<div role="dialog"><button></button></div>', '<div role="menu"><button></button></div>']) {
             document.body.innerHTML = html
             const target = document.body.querySelector<HTMLElement>('span, input, textarea, button')!
             target.focus()
-            for (const key of ['k', '?', 'j', 'Enter']) {
-                const {event, menu, help} = press(key, {ctrlKey: key === 'k'}, target)
+            for (const key of ['?', 'j', 'Enter']) {
+                const {event, menu, help} = press(key, {}, target)
                 expect(menu).not.toHaveBeenCalled()
                 expect(help).not.toHaveBeenCalled()
                 expect(event.defaultPrevented).toBe(false)

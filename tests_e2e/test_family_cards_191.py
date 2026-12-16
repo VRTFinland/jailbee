@@ -295,7 +295,7 @@ def test_selection_marks_orchestrator_and_child_inside_family(
     expect(family.locator("[data-selection-mark]")).to_have_count(0)
 
 
-@pytest.mark.parametrize("width", [390, 1440])
+@pytest.mark.parametrize("width", [390, 550, 1440])
 def test_family_card_width_and_long_name(server: E2EServer, logged_in: Page, width: int) -> None:
     show_container_cards(logged_in)
     long_name = "work-" + "extraordinary-container-name-" * 8
@@ -325,6 +325,7 @@ def test_family_card_width_and_long_name(server: E2EServer, logged_in: Page, wid
     assert all(box is not None for box in boxes)
     widths = [box["width"] for box in boxes if box]
     assert max(widths) - min(widths) < 1
+    assert max(widths) <= 26 * 16 + 1
     if width == 390:
         assert len({round(box["x"]) for box in boxes if box}) == 1
     else:

@@ -450,6 +450,33 @@ def test_auto_side_follows_the_window_and_narrow_windows_use_the_drawer(
     expect(page.get_by_role("button", name="Expand details", exact=True)).to_be_visible()
 
 
+@pytest.mark.parametrize("side,width", [("bottom", 1440), ("right", 1440), ("bottom", 390)])
+def test_details_card_is_capped(server: E2EServer, logged_in: Page, side: str, width: int) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 900})
+    page.evaluate("""side => {
+        localStorage.setItem('jailbee.containerLayout', 'list');
+        localStorage.setItem('jailbee.detailsPaneSide', side);
+        localStorage.setItem('jailbee.interfaceScale', '100');
+    }""", side)
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    page.reload()
+    page.locator('tr[data-container="work-main"] td').first.click(position={"x": 2, "y": 2})
+    if width < 600:
+        pane = page.get_by_role("dialog", name="Container details")
+    else:
+        pane = page.get_by_role("complementary", name="Container details")
+    card = pane.locator('[data-container="work-main"]')
+    expect(card).to_be_visible()
+    box = card.bounding_box()
+    assert box is not None and box["width"] <= 417
+    assert card.get_by_role("link", name="main", exact=True).is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if side == "bottom" and width > 600:
+        pane_box = pane.bounding_box()
+        assert pane_box is not None and box["x"] - pane_box["x"] < 32
+
+
 def test_floating_details_clears_selection_bar(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1000, "height": 844})

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref} from 'vue'
-const props = defineProps<{samples: {at: string; agent_state?: string | null}[]; compact?: boolean}>()
+const props = defineProps<{samples: {at: string; agent_state?: string | null}[]; compact?: boolean; activateToInspect?: boolean}>()
 const inspected = ref<{at: string; agent_state?: string | null} | null>(null)
 function select(index: number | null) { inspected.value = index === null ? null : points.value[index] ?? null }
 const open = ref(false)
@@ -19,25 +19,31 @@ const segments = computed(() => points.value.flatMap((point, index) => {
     return [{x: x(point.time), width: x(next.time) - x(point.time), state: point.agent_state}]
 }))
 const summary = computed(() => [...new Set(props.samples.map(s => label(s.agent_state)))].join(', ') || 'No history')
+const canInspect = computed(() => !props.activateToInspect || open.value)
 function inspect(event: PointerEvent) {
-    if (!points.value.length) return
+    if (!canInspect.value || !points.value.length) return
     const box = (event.currentTarget as SVGElement).getBoundingClientRect()
     const time = start.value + (event.clientX - box.left) / box.width * (end.value - start.value)
     select(points.value.reduce((best, p, i) => Math.abs(p.time - time) < Math.abs(points.value[best].time - time) ? i : best, 0))
 }
 function step(event: KeyboardEvent) {
     if (props.compact && (event.key === 'Enter' || event.key === ' ')) {
-        event.preventDefault(); open.value = !open.value; return
+        event.preventDefault(); toggleSamples(); return
     }
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    if (!canInspect.value || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
     event.preventDefault()
     const index = inspected.value ? points.value.findIndex(point => point.at === inspected.value?.at) : -1
     if (points.value.length) select(Math.max(0, Math.min(points.value.length - 1, Math.max(0, index) + (event.key === 'ArrowRight' ? 1 : -1))))
 }
-function outside(event: PointerEvent) { if (props.compact && !figure.value?.contains(event.target as Node)) open.value = false }
+function setSamplesOpen(value: boolean) {
+    open.value = value
+    if (props.activateToInspect) select(value && points.value.length ? 0 : null)
+}
+function toggleSamples() { if (props.compact) setSamplesOpen(!open.value) }
+function outside(event: PointerEvent) { if (props.compact && !figure.value?.contains(event.target as Node)) setSamplesOpen(false) }
 function escape(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !props.compact || !open.value) return
-    event.preventDefault(); event.stopPropagation(); open.value = false; chart.value?.focus()
+    event.preventDefault(); event.stopPropagation(); setSamplesOpen(false); chart.value?.focus()
 }
 onMounted(() => { document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape, true) })
 onBeforeUnmount(() => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape, true) })
@@ -45,7 +51,7 @@ onBeforeUnmount(() => { document.removeEventListener('pointerdown', outside); do
 <template>
     <figure ref="figure" :class="{compact}" @click.stop>
         <figcaption v-if="!compact">Agent timeline</figcaption>
-        <svg ref="chart" viewBox="0 0 100 4" preserveAspectRatio="none" tabindex="0" :role="compact ? 'button' : 'img'" :aria-expanded="compact ? open : undefined" :aria-label="`Agent timeline: ${summary}. Use arrow keys to inspect.${compact ? ' Press Enter to show samples.' : ''}`" @pointermove="inspect" @pointerleave="select(null)" @focus="select(samples.length ? 0 : null)" @keydown="step" @click.stop="compact && (open = !open)">
+        <svg ref="chart" viewBox="0 0 100 4" preserveAspectRatio="none" tabindex="0" :role="compact ? 'button' : 'img'" :aria-expanded="compact ? open : undefined" :aria-label="`Agent timeline: ${summary}. Use arrow keys to inspect.${compact ? ' Press Enter to show samples.' : ''}`" @pointermove="inspect" @pointerleave="select(null)" @focus="canInspect && select(samples.length ? 0 : null)" @keydown="step" @click.stop="toggleSamples">
             <rect v-for="(segment, i) in segments" :key="i" :x="segment.x" y="0" :width="segment.width" height="4" :data-state="segment.state" />
             <line v-for="(segment, i) in segments" :key="`ink-${i}`" :x1="segment.x" :x2="segment.x + segment.width" y1="2" y2="2" :stroke-dasharray="dashes[segment.state] ?? '1 2'" />
         </svg>

@@ -16,7 +16,11 @@ import userEvent from "@testing-library/user-event"
 
 config.global.stubs.BreadcrumbPopup = false
 const mounted: {unmount(): void}[] = []
-afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount() })
+afterEach(() => {
+    for (const wrapper of mounted.splice(0)) wrapper.unmount()
+    localStorage.removeItem('jailbee.sessionContainerCard')
+    reloadSettings()
+})
 
 async function titleBar() {
     const router = createRouter({history: createMemoryHistory(), routes: [
@@ -85,7 +89,9 @@ it("reserves container actions while loading and opens the resolved container me
         {path: '/containers/:name', name: 'container', component: {template: '<div />'}},
     ]})
     await router.push('/containers/work-one')
+    updateSettings({sessionContainerCard: false})
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     dashboard.state.view = view
     seedContextMenus(dashboard, {prefix: 'work', names: ['work-one']})
     const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'Reader', context: 'session', container: null}, global: {plugins: [router], stubs: {QuickSettings: true}, provide: {[DASHBOARD]: dashboard}}})
@@ -120,7 +126,7 @@ describe("TitleBar breadcrumbs", () => {
         }
         expect(getByRole(wrapper.element, 'heading', {name: 'Current'}).querySelector('svg[aria-hidden="true"] path')?.getAttribute('d')).toBe(ICON_PATHS.chat)
     })
-    it('ignores a digit for a missing popup without closing Quick settings', async () => {
+    it('does not open breadcrumb popups from Quick settings with number keys', async () => {
         reloadSettings()
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', name: 'front', component: {template: '<div />'}}]})
         await router.push('/')
@@ -130,15 +136,14 @@ describe("TitleBar breadcrumbs", () => {
         const user = userEvent.setup()
         await user.click(getByRole(wrapper.element, 'button', {name: 'Quick settings'}))
         const menu = getByRole(document.body, 'dialog', {name: 'Quick settings'})
-        const missing = new KeyboardEvent('keydown', {key: '4', bubbles: true, cancelable: true})
-        menu.dispatchEvent(missing)
-        await flushPromises()
-        expect(missing.defaultPrevented).toBe(false)
-        expect(getByRole(document.body, 'dialog', {name: 'Quick settings'})).toBe(menu)
-        menu.dispatchEvent(new KeyboardEvent('keydown', {key: '1', bubbles: true, cancelable: true}))
-        await flushPromises()
-        expect(menu.isConnected).toBe(false)
-        expect(getByRole(document.body, 'dialog', {name: 'JailBee'})).toBeTruthy()
+        for (const key of ['4', '1']) {
+            const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
+            menu.dispatchEvent(event)
+            await flushPromises()
+            expect(event.defaultPrevented).toBe(false)
+            expect(getByRole(document.body, 'dialog', {name: 'Quick settings'})).toBe(menu)
+        }
+        expect(document.querySelector('[role="dialog"][aria-label="JailBee"]')).toBeNull()
     })
     it('uses the server activity order for the logo on the front page', async () => {
         const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView

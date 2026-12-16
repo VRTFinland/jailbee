@@ -360,7 +360,7 @@ function keydown(event: KeyboardEvent) {
 .composer.collapsed.with-notice .composer-body { top: 0; bottom: auto; transform: translateY(-100%); }
 .floating-button, .question-button { position: relative; flex: none; }
 .badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-24); text-align: center; border-radius: var(--md-shape-full); border: 1px solid var(--md-on-primary); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
-.composer-input { box-sizing: border-box; width: 100%; max-width: var(--content-width, var(--md-layout-content-max)); min-width: 0; margin: 0 auto; padding-inline: var(--pad-start) var(--pad-end); }
+.composer-input { box-sizing: border-box; width: min(100%, var(--reader-width, var(--md-layout-content-max))); min-width: 0; margin-left: calc((var(--md-layout-full) - min(var(--md-layout-full), var(--reader-width, var(--md-layout-content-max)))) * var(--content-position, var(--md-layout-center))); padding-inline: var(--pad-start) var(--pad-end); }
 .attachment-chip { display: flex; align-items: center; gap: var(--md-space-8); padding: 0 var(--md-space-8); background: var(--md-surface-container); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-small); overflow-wrap: anywhere; }
 [data-theme="eink"] .attachment-chip { background: transparent; }
 .attachment-preview { width: var(--md-target-min); height: var(--md-target-min); object-fit: contain; }

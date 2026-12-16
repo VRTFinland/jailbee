@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import {computed, ref} from "vue"
+import {computed, nextTick, ref} from "vue"
 import {DropdownMenuRoot, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenuContent, DropdownMenuItem} from "reka-ui"
 import {useOverlayScope} from "./overlayScope"
 import {rootZoom} from "../../composables/rootZoom"
+import {restoreShortcutMenuOrigin, shortcutMenuOrigin} from "../../dashboardKeyboard"
 import MenuEntries from "./MenuEntries.vue"
 import SubmenuLevels from "./SubmenuLevels.vue"
 import SubmenuBack from "./SubmenuBack.vue"
@@ -30,6 +31,26 @@ const reference = computed(() => {
 const scope = useOverlayScope(anchor, open)
 const navigation = useSubmenus<MenuSubmenu>(open, {mode: () => props.submenuMode})
 const {path, enter, back, onKey, onEscape} = navigation
+let shortcutOrigin: HTMLElement | undefined
+let shortcutDismissed = false
+function setOpen(value: boolean) {
+    if (value) {
+        shortcutOrigin = shortcutMenuOrigin(anchor.value?.querySelector('button'))
+        shortcutDismissed = false
+    }
+    open.value = value
+}
+function escape(event: KeyboardEvent) {
+    onEscape(event)
+    if (!event.defaultPrevented) shortcutDismissed = true
+}
+function closeAutoFocus(event: Event) {
+    const origin = shortcutOrigin
+    shortcutOrigin = undefined
+    if (!origin || !shortcutDismissed || event.defaultPrevented) return
+    event.preventDefault()
+    void nextTick(() => restoreShortcutMenuOrigin(origin, anchor.value?.querySelector('button')))
+}
 function highlightOnly(event: PointerEvent) {
     // Reka's item hover handlers move keyboard focus. Leave the visual
     // highlight to the row's CSS, without intercepting card part events.
@@ -41,11 +62,11 @@ function highlightOnly(event: PointerEvent) {
 
 <template>
     <span ref="anchor">
-        <DropdownMenuRoot v-model:open="open">
+        <DropdownMenuRoot :open="open" @update:open="setOpen">
             <DropdownMenuTrigger as-child><slot name="trigger" /></DropdownMenuTrigger>
             <DropdownMenuPortal>
                 <div v-if="open" v-bind="scope" class="ui-overlay-scope">
-                    <DropdownMenuContent :aria-label="label" :aria-labelledby="undefined" class="ui-popup ui-submenus" :reference="reference" :side-offset="pointer ? 0 : 4" :side="side" :align="side === 'top' || pointer ? 'start' : 'end'" loop @keydown.capture="onKey" @pointermove.capture="highlightOnly" @pointerleave.capture="highlightOnly" @escape-key-down="onEscape">
+                    <DropdownMenuContent :aria-label="label" :aria-labelledby="undefined" class="ui-popup ui-submenus" :reference="reference" :side-offset="pointer ? 0 : 4" :side="side" :align="side === 'top' || pointer ? 'start' : 'end'" loop @keydown.capture="onKey" @pointermove.capture="highlightOnly" @pointerleave.capture="highlightOnly" @escape-key-down="escape" @close-auto-focus="closeAutoFocus">
                         <SubmenuLevels :label="label" :navigation="navigation" menu v-slot="{entry, title, replace, level}">
                             <DropdownMenuItem v-if="replace" as-child @select.prevent="back"><SubmenuBack :title="title" /></DropdownMenuItem>
                             <slot v-if="entry?.childContainers" name="children" :names="entry.childContainers" :close="() => open = false" :enter="(child: MenuSubmenu, origin: HTMLElement) => enter(child, child.label, origin)" />

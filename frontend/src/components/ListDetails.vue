@@ -13,11 +13,15 @@ const emit = defineEmits<{open: [name: string]}>()
 
 <template>
     <template v-if="name">
-        <ContainerCard v-if="row" :row="row" :prefix="prefix" compact />
+        <ContainerCard v-if="row" class="details-card" :row="row" :prefix="prefix" compact />
         <Button variant="text" @click="emit('open', name)">Open container</Button>
         <ContainerDetails v-if="shownDetails" :details="shownDetails" />
         <p v-else role="status">{{ error || 'Loading details…' }}</p>
     </template>
     <p v-else>Select a container to see its details.</p>
 </template>
+
+<style scoped>
+.details-card { width: min(100%, var(--md-layout-card-max)); }
+</style>
 

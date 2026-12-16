@@ -25,7 +25,7 @@ import {closePushNotifications, restorePush} from './pushNotifications'
 import {attentionCount, dashboardNotificationRows} from './actionNotifications'
 import {bindSessionLock, sessionLock} from './sessionLock'
 import {useActivityReporter} from './composables/useActivityReporter'
-import {createCardFocus, handleDashboardKey} from './dashboardKeyboard'
+import {createCardFocus, handleDashboardKey, openShortcutMenu} from './dashboardKeyboard'
 import ReaderShortcuts from './components/ReaderShortcuts.vue'
 import {attentionToasts} from './toastPolicy'
 import type {UserNotification} from './protocol'
@@ -39,10 +39,17 @@ function dashboardKey(event: KeyboardEvent) {
     if (route.meta.public) return
     handleDashboardKey(event, {
         menu: () => {
+            const reader = route.name === 'session' || route.name === 'subagent'
+            const scoped = reader || route.name === 'container' || route.name === 'container-files' || route.name === 'container-commit'
             const card = document.activeElement?.closest('[data-container]')
-            const trigger = card?.querySelector<HTMLElement>('[aria-label^="Actions for "]')
-                ?? document.querySelector<HTMLElement>('.quick-trigger')
-            trigger?.click()
+            const focusedMenu = card?.querySelector<HTMLButtonElement>('[data-row-menu]:not(:disabled)')
+            const bulk = document.querySelector('[data-bulk-selection]')
+            const contextual = scoped
+                ? focusedMenu
+                    ?? (reader ? document.querySelector<HTMLButtonElement>('[data-session-container-card] [data-row-menu]:not(:disabled)') : null)
+                    ?? document.querySelector<HTMLButtonElement>('.title-bar [data-container-menu]:not(:disabled)')
+                : !bulk ? focusedMenu : null
+            openShortcutMenu(contextual ?? document.querySelector<HTMLElement>('.quick-trigger'))
         },
         help: () => { shortcutsOpen.value = true },
         // The front page and its repository scope move cards only in the cards layout; the list has its own keys.
