@@ -778,7 +778,9 @@ an in-memory draft. Older questions remain answerable by number in free text.
 The reader opens at the transcript bottom (the last e-ink page), or at the current
 question when answers are visible. Explicit message anchors take precedence.
 It does not pull the reader away
-when scrolled up; e-ink follow remains opt-in.
+when scrolled up; e-ink follow remains opt-in. Settings offers Reader motion
+Off, Fast (default), Normal and Slow for nearby explicit jumps. Long jumps,
+reduced motion and e-ink are immediate; manual scrolling interrupts movement.
 
 Session lists prefer a custom name set with `/rename`, then an AI title, then
 the first typed prompt, then the agent or profile label. Agent wrappers and

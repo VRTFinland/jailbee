@@ -33,6 +33,7 @@ import ToolCall from "../components/ToolCall.vue"
 import Disclosure from "../components/ui/Disclosure.vue"
 import {useEntryDetails} from "../composables/useEntryDetails"
 import {readableBottom} from "../composables/readableBottom"
+import {createReaderMovement} from "../composables/readerMovement"
 import {rootZoom} from "../composables/rootZoom"
 import {questionBlocks} from "../composables/questionBlocks"
 import {answerMessages} from "../composables/answerSources"
@@ -484,7 +485,7 @@ async function showQuestion(index: number, place = true): Promise<boolean> {
     answerJumpSpace.value = destination > document.documentElement.scrollHeight - window.innerHeight + 1
     await nextTick()
     if (highlighted !== blocks) return false
-    scrollProgrammatically(() => eink.value ? pager.goToPosition(destination) : window.scrollTo(0, destination))
+    scrollProgrammatically(() => eink.value ? pager.goToPosition(destination) : window.scrollTo(0, destination), false, destination)
     placedQuestionKey = questionKey(question)
     return true
 }
@@ -569,7 +570,16 @@ function onScroll() {
     lastScrollY = window.scrollY
 }
 
+const readerMovement = createReaderMovement({
+    read: () => window.scrollY,
+    write: y => window.scrollTo(0, y),
+    request: callback => requestAnimationFrame(callback),
+    cancel: id => cancelAnimationFrame(id),
+    now: () => performance.now(),
+})
+
 function finishProgrammaticScroll() {
+    readerMovement.cancel()
     if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame)
     scrollFrame = undefined
     programmaticScroll = false
@@ -577,7 +587,7 @@ function finishProgrammaticScroll() {
 }
 
 /** Scroll events are asynchronous, and smooth scrolling can span many frames. */
-function scrollProgrammatically(scroll: () => void, followAtDestination = false) {
+function scrollProgrammatically(scroll: () => void, followAtDestination = false, target?: number) {
     finishProgrammaticScroll()
     programmaticScroll = true
     placedQuestionKey = null
@@ -593,8 +603,17 @@ function scrollProgrammatically(scroll: () => void, followAtDestination = false)
             if (followAtDestination) following.value = atTranscriptEnd.value
         } else scrollFrame = requestAnimationFrame(settle)
     }
-    scroll()
-    scrollFrame = requestAnimationFrame(settle)
+    const settleAfterMove = () => { scrollFrame = requestAnimationFrame(settle) }
+    if (target === undefined || eink.value) {
+        scroll()
+        settleAfterMove()
+    } else {
+        const viewport = window.visualViewport
+        const top = Math.max(readableTop.value, viewport?.offsetTop ?? 0)
+        const bottom = Math.min(readableBottom(), viewport ? viewport.offsetTop + viewport.height : window.innerHeight)
+        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+        readerMovement.move(target, bottom - top, settings.readerSpeed, reduced, settleAfterMove)
+    }
     measureVisibility()
 }
 
@@ -696,15 +715,17 @@ let unmounted = false
 let appendQueue = Promise.resolve()
 
 /** Scroll to the transcript, not the blank space reserved for answer jumps. */
-function scrollToEnd() {
+function scrollToEnd(explicit = false) {
     answerJumpSpace.value = false
+    const bottom = transcriptEl.value?.getBoundingClientRect().bottom
+    const target = explicit && bottom !== undefined ? Math.max(0, Math.ceil(bottom + window.scrollY - readableBottom())) : undefined
     scrollProgrammatically(() => {
         if (eink.value) pager.end()
         else if (transcriptEl.value) {
             const bottom = transcriptEl.value.getBoundingClientRect().bottom + window.scrollY
             window.scrollTo(0, Math.max(0, Math.ceil(bottom - readableBottom())))
         }
-    })
+    }, false, target)
     scrollingToEnd = true
 }
 
@@ -810,7 +831,7 @@ async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${
     }
     if (destination === "start") {
         if (await loadOlder({all: true}, false)) await nextTick()
-        scrollProgrammatically(() => eink.value ? pager.goToElement(transcriptEl.value!) : window.scrollTo(0, 0))
+        scrollProgrammatically(() => eink.value ? pager.goToElement(transcriptEl.value!) : window.scrollTo(0, 0), false, 0)
         return
     }
     let loaded = destination.startsWith("entry:") && await loadOlder({until: destination.slice(6)}, false)
@@ -835,10 +856,10 @@ async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${
         scrollProgrammatically(() => {
             if (eink.value) pager.goToElement(el)
             else el.scrollIntoView({block: "start"})
-        }, true)
+        }, true, destinationY)
     } else {
         following.value = true
-        scrollToEnd()
+        scrollToEnd(true)
     }
 }
 
@@ -1055,7 +1076,7 @@ onBeforeUnmount(() => { summaryGeneration++ })
 watch(() => dashboard?.state.connected, (connected, previous) => {
     if (connected !== previous) chat.reset()
 })
-watch([prefix, agent, sessionId, agentId], () => { fileContainer.value = null; attachments.value = []; positionReady = false; queuedQuestion = null; answerJumpSpace.value = false; chat.reset({sessionChanged: true}); void load() })
+watch([prefix, agent, sessionId, agentId], () => { finishProgrammaticScroll(); fileContainer.value = null; attachments.value = []; positionReady = false; queuedQuestion = null; answerJumpSpace.value = false; chat.reset({sessionChanged: true}); void load() })
 // Changing Agent context re-reads the transcript and resubscribes with the new mode.
 watch(
     () => settings.agentContext,

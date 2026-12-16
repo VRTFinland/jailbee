@@ -42,7 +42,11 @@ export function toastDurationMs(value: ToastDuration): number {
     return value === "until-dismissed" ? Infinity : value * 1000
 }
 
+export const READER_SPEEDS = ['off', 'fast', 'normal', 'slow'] as const
+export type ReaderSpeed = (typeof READER_SPEEDS)[number]
+
 export interface Settings {
+    readerSpeed: ReaderSpeed
     toastDuration: ToastDuration
     contentWidth: ContentWidth
     einkMode: boolean
@@ -117,6 +121,7 @@ export function effectiveTheme(theme: Theme): Exclude<Theme, "auto"> {
 }
 
 const FIELDS: {[K in keyof Settings]: Field<K>} = {
+    readerSpeed: {key: 'jailbee.readerSpeed', parse: raw => READER_SPEEDS.find(speed => speed === raw), serialize: String, fallback: () => 'fast'},
     toastDuration: {key: "jailbee.toastDuration", parse: raw => TOAST_DURATIONS.find(value => String(value) === raw), serialize: String, fallback: () => 10},
     menuOrder: {key: "jailbee.menuOrder", parse: raw => MENU_ORDERS.find(order => order === raw), serialize: String, fallback: () => "recent"},
     hideUnavailableMenuItems: {key: "jailbee.hideUnavailableMenuItems", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => false},
@@ -251,6 +256,7 @@ function loadAll(): Settings {
         writeItem("jailbee.previousTheme", previousTheme)
     }
     return {
+        readerSpeed: load('readerSpeed'),
         einkMode,
         previousTheme,
         theme: einkMode ? "eink" : (oldTheme === "eink" ? previousTheme : oldTheme),
