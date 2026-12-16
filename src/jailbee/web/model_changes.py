@@ -90,7 +90,8 @@ def receipt(baseline: TranscriptBaseline | None, session_id: str, model: str) ->
         with os.fdopen(_open(baseline.path), "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or (info.st_dev, info.st_ino) != (
-                baseline.device, baseline.inode
+                baseline.device,
+                baseline.inode,
             ):
                 return None
             stream.seek(baseline.offset)
@@ -109,7 +110,11 @@ def receipt(baseline: TranscriptBaseline | None, session_id: str, model: str) ->
             row = json.loads(line)
         except (ValueError, RecursionError):
             continue
-        if not isinstance(row, dict) or row.get("sessionId") != session_id or row.get("isSidechain"):
+        if (
+            not isinstance(row, dict)
+            or row.get("sessionId") != session_id
+            or row.get("isSidechain")
+        ):
             continue
         kind = row.get("type")
         if (
@@ -131,14 +136,18 @@ def receipt(baseline: TranscriptBaseline | None, session_id: str, model: str) ->
             continue
         if not isinstance(parent, str) or echoes.get(parent) != kind:
             continue
-        output = re.fullmatch(r"<local-command-stdout>(.*?)</local-command-stdout>", body.strip(), re.S)
+        output = re.fullmatch(
+            r"<local-command-stdout>(.*?)</local-command-stdout>", body.strip(), re.S
+        )
         if output is None:
             continue
         text = output[1].strip()
         if kind == "user" and text.startswith("Set model to "):
             return Outcome("model_confirmed", f"Model change to {model} confirmed.")
-        if kind == "system" and isinstance(row.get("commandRun"), dict) and (
-            text.startswith("API error: 400") and "model not changed" in text.lower()
+        if (
+            kind == "system"
+            and isinstance(row.get("commandRun"), dict)
+            and (text.startswith("API error: 400") and "model not changed" in text.lower())
         ):
             return Outcome("model_rejected", f"The agent rejected the model {model}.")
     return None

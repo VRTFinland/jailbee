@@ -350,10 +350,15 @@ async def change_model(
         await ctx.snapshot()
 
     def authorize() -> bool:
-        return ctx.deps.agent_chat and ctx.scope.allows(prefix) and (
-            not ctx.deps.auth_enabled or (
-                ctx.sessions.validate(auth.token) is not None
-                and ctx.session_lock.state(auth.token) != "locked"
+        return (
+            ctx.deps.agent_chat
+            and ctx.scope.allows(prefix)
+            and (
+                not ctx.deps.auth_enabled
+                or (
+                    ctx.sessions.validate(auth.token) is not None
+                    and ctx.session_lock.state(auth.token) != "locked"
+                )
             )
         )
 
@@ -365,7 +370,11 @@ async def change_model(
 
 @router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/model-change")
 async def model_change_status(
-    prefix: str, agent: str, session_id: str, ctx: Context, _auth: RequireSession,
+    prefix: str,
+    agent: str,
+    session_id: str,
+    ctx: Context,
+    _auth: RequireSession,
 ) -> ModelChangeResponse:
     if not ctx.scope.allows(prefix):
         raise HTTPException(status_code=404, detail="Unknown session")
@@ -376,9 +385,7 @@ async def model_change_status(
 
 
 def _refuse_direct_model_message(text: str) -> None:
-    if re.fullmatch(
-        r"/model[ \t]+[^\r\n\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}]+", text.strip()
-    ):
+    if re.fullmatch(r"/model[ \t]+[^\r\n\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}]+", text.strip()):
         raise HTTPException(status_code=422, detail="Use the live model-change operation")
 
 
@@ -415,6 +422,7 @@ async def send_message(
                     raise HTTPException(status_code=422, detail="Invalid message text")
                 if not files:
                     _refuse_direct_model_message(text)
+
                 def deliver() -> Outcome:
                     nonlocal attachments
                     if isinstance(current := chat.target(ctx, prefix, agent, session_id), Outcome):
@@ -444,7 +452,10 @@ async def send_message(
         _refuse_direct_model_message(text)
         outcome = await run_in_threadpool(
             chat.guarded_send,
-            ctx, prefix, agent, session_id,
+            ctx,
+            prefix,
+            agent,
+            session_id,
             lambda: chat.send(ctx, prefix, agent, session_id, text),
         )
     await run_in_threadpool(

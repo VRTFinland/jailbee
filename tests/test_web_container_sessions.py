@@ -485,9 +485,7 @@ def test_web_model_switch_rejects_non_identifier(home, model):
         ("denied", "permission_denied"),
     ],
 )
-def test_web_model_switch_delivery_and_resolution(
-    home, tmp_path, monkeypatch, state, expected
-):
+def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, state, expected):
     from unittest.mock import Mock
 
     from jailbee.accounts.adapters.base import get_adapter
@@ -512,9 +510,11 @@ def test_web_model_switch_delivery_and_resolution(
     monkeypatch.setattr(type(get_adapter("claude")), "config_home", lambda *args: tmp_path)
 
     def record_receipt(kind, ident, target):
-        match = {"type": "user"} if kind == "confirmed" else {
-            "type": "system", "subtype": "local_command"
-        }
+        match = (
+            {"type": "user"}
+            if kind == "confirmed"
+            else {"type": "system", "subtype": "local_command"}
+        )
         command = (
             f"<command-name>/model</command-name><command-message>model</command-message>"
             f"<command-args>{target}</command-args>"
@@ -525,9 +525,11 @@ def test_web_model_switch_delivery_and_resolution(
         base = {**match, "sessionId": SESSION_A}
 
         def line(content):
-            return {"message": {"role": "user", "content": content}} if kind == "confirmed" else {
-                "content": content
-            }
+            return (
+                {"message": {"role": "user", "content": content}}
+                if kind == "confirmed"
+                else {"content": content}
+            )
 
         output = line(f"<local-command-stdout>{result}</local-command-stdout>")
         if kind == "rejected":
@@ -578,8 +580,15 @@ def test_web_model_switch_delivery_and_resolution(
                 "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "other"}
             ).json()["token"]
             other = {"Authorization": f"Bearer {other_token}"}
-            assert client.get(f"{session_path}/model-change", headers=other).json()["code"] == expected
-            assert client.post(f"{session_path}/model-change", json={"model": "opus"}, headers=other).json()["model"] == "custom.vendor:123"
+            assert (
+                client.get(f"{session_path}/model-change", headers=other).json()["code"] == expected
+            )
+            assert (
+                client.post(
+                    f"{session_path}/model-change", json={"model": "opus"}, headers=other
+                ).json()["model"]
+                == "custom.vendor:123"
+            )
             for body in ({"json": {"text": "Q1: a"}}, {"files": {"files": ("a.txt", b"abc")}}):
                 blocked = client.post(f"{session_path}/messages", headers=other, **body)
                 assert blocked.json()["code"] == "model_awaiting"
@@ -593,17 +602,23 @@ def test_web_model_switch_delivery_and_resolution(
                 record["procStart"] = proc_start
                 (sessions / "42.json").write_text(json.dumps(record))
                 record_receipt("confirmed", "replacement", "custom.vendor:123")
-                assert client.get(f"{session_path}/model-change").json()["code"] == "model_invalidated"
+                assert (
+                    client.get(f"{session_path}/model-change").json()["code"] == "model_invalidated"
+                )
             else:
                 clock.advance(timedelta(seconds=31))
-                assert client.get(f"{session_path}/model-change").json()["code"] == "model_unverified"
+                assert (
+                    client.get(f"{session_path}/model-change").json()["code"] == "model_unverified"
+                )
             incus.exec_bytes.assert_not_called()
             assert incus.exec_with_input.call_count == 1
             ordinary = client.post(f"{session_path}/messages", json={"text": "next task"})
             assert ordinary.json()["code"] == "delivered"
     assert response.status_code == 200
     assert response.json()["code"] == expected
-    keys = [args.args[1][-1] for args in incus.exec.call_args_list if "send-keys" in args.args[1][-1]]
+    keys = [
+        args.args[1][-1] for args in incus.exec.call_args_list if "send-keys" in args.args[1][-1]
+    ]
     if expected == "model_awaiting":
         payloads = [call.args[2] for call in incus.exec_with_input.call_args_list]
         assert payloads == ["/model custom.vendor:123", "next task"]

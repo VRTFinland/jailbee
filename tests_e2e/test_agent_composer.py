@@ -133,7 +133,9 @@ def test_model_confirmation_blocks_send_but_not_drafting(
 
     def model_state(route: Route) -> None:
         if route.request.method == "POST":
-            state.update(code="model_awaiting", message="Waiting for model confirmation", model="opus")
+            state.update(
+                code="model_awaiting", message="Waiting for model confirmation", model="opus"
+            )
         route.fulfill(json=state)
 
     def ordinary(route: Route) -> None:
@@ -155,7 +157,9 @@ def test_model_confirmation_blocks_send_but_not_drafting(
     field.press("Enter")
     assert delivered == []
     state.update(code="model_unverified", message="Model change could not be verified")
-    expect(page.get_by_role("status").filter(has_text="Model change could not be verified")).to_be_visible()
+    expect(
+        page.get_by_role("status").filter(has_text="Model change could not be verified")
+    ).to_be_visible()
     expect(field).to_have_value("Next task")
     assert delivered == []
     with page.expect_response("**/messages"):

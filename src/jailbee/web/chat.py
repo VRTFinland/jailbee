@@ -79,9 +79,7 @@ def availability(ctx: WebContext, prefix: str, agent: str, session_id: str) -> C
     )
 
 
-def _current(
-    ctx: WebContext, key: tuple[str, str, str], change: ModelChange
-) -> ModelChangeResult:
+def _current(ctx: WebContext, key: tuple[str, str, str], change: ModelChange) -> ModelChangeResult:
     if change.outcome != WAITING:
         return ModelChangeResult(change.outcome.code, change.outcome.message, change.model)
     if ctx.deps.monotonic() >= change.deadline:
@@ -99,9 +97,11 @@ def _current(
             except (OSError, IncusError):
                 return ModelChangeResult(WAITING.code, WAITING.message, change.model)
             matches = [s for s in live if s.session_id == key[2]]
-            if owner != change.owner or len(matches) != 1 or (
-                matches[0].pid, matches[0].proc_start
-            ) != change.process:
+            if (
+                owner != change.owner
+                or len(matches) != 1
+                or (matches[0].pid, matches[0].proc_start) != change.process
+            ):
                 change.outcome = Outcome("model_invalidated", "The live agent session changed.")
             elif evidence := receipt(change.baseline, key[2], change.model):
                 change.outcome = evidence
@@ -120,8 +120,13 @@ def model_status(ctx: WebContext, prefix: str, agent: str, session_id: str) -> M
 
 
 def change_model(
-    ctx: WebContext, prefix: str, agent: str, session_id: str, model: str,
-    *, authorize: Callable[[], bool],
+    ctx: WebContext,
+    prefix: str,
+    agent: str,
+    session_id: str,
+    model: str,
+    *,
+    authorize: Callable[[], bool],
 ) -> ModelChangeResult:
     key = (prefix, agent, session_id)
     stripe = ctx.model_changes.stripe(key)
@@ -137,8 +142,11 @@ def change_model(
             return ModelChangeResult(resolved.code, resolved.message)
         cfg, incus, owner = resolved
         try:
-            matches = [s for s in agent_input.live_sessions(cfg, incus, owner)
-                       if s.session_id == session_id and s.agent == agent]
+            matches = [
+                s
+                for s in agent_input.live_sessions(cfg, incus, owner)
+                if s.session_id == session_id and s.agent == agent
+            ]
         except agent_input.ContainerNotRunningError:
             return ModelChangeResult("container_not_running", "Container not running")
         except (OSError, IncusError):
@@ -166,8 +174,13 @@ def change_model(
             return None
 
         delivered = agent_input.send(
-            cfg, incus, owner, session_id, f"/model {model}",
-            before_submit=before_submit, expected_process=process,
+            cfg,
+            incus,
+            owner,
+            session_id,
+            f"/model {model}",
+            before_submit=before_submit,
+            expected_process=process,
         )
         if delivered.code != "delivered" and not (
             submission_started and delivered.code == "delivery_error"
