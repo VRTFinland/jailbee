@@ -146,21 +146,21 @@ path, line { fill: none; stroke: currentColor; stroke-width: var(--md-chart-stro
    the profile alone blacks out the load indicators, which would vanish on a dark surface. */
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .load-history[aria-busy="true"] { background: none; }
-    .load-history-placeholder { margin: -1px; border: 1px dashed var(--md-on-surface); }
+    .load-history-placeholder { margin: calc(-1 * var(--md-load-history-frame)); border: var(--md-load-history-frame) dashed var(--md-on-surface); }
     .load-history-line, .load-history-dot, .load-history[data-level] :is(.load-history-line, .load-history-dot), .load-history-cpus, .load-history-cursor { stroke: var(--md-on-surface); }
     .load-history-note, .load-history-cpus-label, .load-history-axis { color: var(--md-on-surface); }
     .load-history-readout { background: var(--md-surface); outline: 1px solid var(--md-on-surface); }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
     .load-history[aria-busy="true"] { background: none; }
-    .load-history-placeholder { margin: -1px; border: 1px dashed var(--md-on-surface); }
+    .load-history-placeholder { margin: calc(-1 * var(--md-load-history-frame)); border: var(--md-load-history-frame) dashed var(--md-on-surface); }
     .load-history-line, .load-history-dot, .load-history[data-level] :is(.load-history-line, .load-history-dot), .load-history-cpus, .load-history-cursor { stroke: var(--md-on-surface); }
     .load-history-note, .load-history-cpus-label, .load-history-axis { color: var(--md-on-surface); }
     .load-history-readout { background: var(--md-surface); outline: 1px solid var(--md-on-surface); }
 }
 @media (forced-colors: active) {
     .load-history[aria-busy="true"] { background: Canvas; color: CanvasText; }
-    .load-history-placeholder { margin: -1px; border: 1px dashed currentColor; }
+    .load-history-placeholder { margin: calc(-1 * var(--md-load-history-frame)); border: var(--md-load-history-frame) dashed currentColor; }
     svg { forced-color-adjust: none; }
     .load-history-line, .load-history-dot, .load-history[data-level] :is(.load-history-line, .load-history-dot), .load-history-cpus { stroke: CanvasText; }
     .load-history-cursor { stroke: Highlight; }

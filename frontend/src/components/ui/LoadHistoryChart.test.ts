@@ -131,8 +131,8 @@ describe('LoadHistoryChart', () => {
         const source = readFileSync(path.join(import.meta.dirname, 'LoadHistoryChart.vue'), 'utf8')
         for (const scope of ['@scope ([data-theme="eink"])', '@scope ([data-profile="eink"])']) {
             const block = source.slice(source.indexOf(scope), source.indexOf('\n}', source.indexOf(scope)))
-            expect(block).toMatch(/\.load-history-placeholder \{[^}]*border: 1px dashed var\(--md-on-surface\)/)
-            expect(block).not.toMatch(/\.load-history\[aria-busy="true"\] \{[^}]*(outline|position)/)
+            expect(block).toMatch(/\.load-history-placeholder \{[^}]*border: var\(--md-load-history-frame\) dashed var\(--md-on-surface\)/)
+            expect(block).not.toMatch(/\.load-history(\[aria-busy="true"\]|-placeholder) \{[^}]*(outline|position)/)
         }
     })
     it('shows an error in the same box instead of a chart', () => {
