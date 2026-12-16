@@ -993,8 +993,12 @@ excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
 following those links. Their Children section uses compact cards with live state
 and each child's own action menu. Activate host load or memory by click, tap,
-Enter or Space to open a summary and top five running containers by CPU or memory.
-Rows open the container; hover or focus shows only a text tip. Pointer departure
+Enter or Space to open a 12-hour history chart above the top five running
+containers by CPU or memory. Hover over the chart or focus it and use Left,
+Right, Home or End to inspect samples. Memory shows used GiB and the percentage
+of total capacity at that time, if known. The state service samples while it
+runs and retains up to 24 hours of history. Rows open the container; hovering or
+focusing the host reading alone shows only a text tip. Pointer departure
 keeps the popover open; a second activation, outside click, Escape or focus leaving
 closes it. Swap is not clickable and shows a used/size tooltip; pool and root also
 retain text tips rather than container rankings.

@@ -117,7 +117,9 @@ def read_window(
     """Samples over the requested window (capped at retention) and reference changes.
 
     The reference is CPU count for load and total bytes for memory (whose
-    samples are used bytes). Raises ValueError for an unknown metric.
+    samples are used bytes). Memory can include the last retained reference
+    before the window, unless a reading at the edge already establishes it.
+    Raises ValueError for an unknown metric.
     """
     from jailbee.db.host_history import RETENTION, read_since
     from jailbee.state_service.protocol import HostSample
@@ -136,11 +138,20 @@ def read_window(
         return [HostSample(at, value) for at, value in read_since(engine, name, since)]
 
     name, reference = _QUERY_SERIES[metric]
-    samples, references = read(name), read(reference)
-    if metric == "memory":
-        samples = [s for s in samples if s.at <= end]
-        references = [s for s in references if s.at <= end]
-    return samples, _changes(references)
+    samples = read(name)
+    if metric != "memory":
+        return samples, _changes(read(reference))
+
+    samples = [s for s in samples if s.at <= end]
+    retained = [
+        HostSample(at, value)
+        for at, value in read_since(engine, reference, end - RETENTION)
+        if at <= end and value > 0
+    ]
+    start = next((i for i, sample in enumerate(retained) if sample.at >= since), len(retained))
+    if start > 0 and (start == len(retained) or retained[start].at > since):
+        start -= 1
+    return samples, _changes(retained[start:])
 
 
 def _changes(samples: list[HostSample]) -> list[HostSample]:

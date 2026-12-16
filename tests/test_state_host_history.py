@@ -13,7 +13,7 @@ from sqlalchemy import create_engine
 from jailbee.db import _ensure_schema
 from jailbee.db.host_history import read_since, record
 from jailbee.state_service.host_history import HostHistorySampler, store
-from jailbee.sysstat import LoadStatus
+from jailbee.sysstat import LoadStatus, MemoryStatus
 
 T0 = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
 
@@ -29,12 +29,15 @@ class Clock:
 LOAD = LoadStatus(2.5, 8)
 
 
-def sampler_on(clock: Clock, load: LoadStatus | None = LOAD) -> HostHistorySampler:
-    """A sampler reading ``load`` from the host, its wall clock following ``clock``."""
+def sampler_on(
+    clock: Clock, load: LoadStatus | None = LOAD, memory: MemoryStatus | None = None
+) -> HostHistorySampler:
+    """A sampler with fixed host readings and a wall clock following ``clock``."""
     return HostHistorySampler(
         clock=clock,
         load=lambda: load,
         wall=lambda: T0 + timedelta(seconds=clock.now - 1000.0),
+        memory=lambda: memory,
     )
 
 
@@ -58,36 +61,50 @@ def loads(engine) -> list[float]:
 
 def test_ticks_within_30_seconds_store_one_sample(engine):
     clock = Clock()
-    sampler = sampler_on(clock)
+    sampler = sampler_on(clock, memory=MemoryStatus(8192, 4096, 1024))
     gather(sampler, engine, clock, 0)
     for _ in range(9):
         gather(sampler, engine, clock, 3)  # 27 s later: still within the interval
     assert loads(engine) == [2.5]
     assert [s.value for s in read_since(engine, "cpus", T0 - timedelta(days=1))] == [8]
+    assert [s.value for s in read_since(engine, "memory_used_bytes", T0)] == [4096]
+    assert [s.value for s in read_since(engine, "memory_total_bytes", T0)] == [8192]
 
     gather(sampler, engine, clock, 3)  # 30 s after the first
     assert loads(engine) == [2.5, 2.5]
-    stamps = [s.at for s in read_since(engine, "load1", T0 - timedelta(days=1))]
-    assert stamps == [T0, T0 + timedelta(seconds=30)]
+    stamps = [T0, T0 + timedelta(seconds=30)]
+    assert [s.at for s in read_since(engine, "load1", T0)] == stamps
+    assert read_since(engine, "memory_used_bytes", T0) == [(at, 4096) for at in stamps]
+    assert read_since(engine, "memory_total_bytes", T0) == [(at, 8192) for at in stamps]
 
 
 def test_an_unreadable_load_stores_nothing():
     assert sampler_on(Clock(), load=None).due() is None
 
 
-def test_the_first_sample_and_then_one_per_hour_prune(engine):
-    record(engine, T0 - timedelta(hours=30), {"load1": 9.0})
+def test_memory_only_sampling_prunes_both_series_on_schedule(engine):
+    stale_at = T0 - timedelta(hours=30)
+    stale = {"memory_used_bytes": 2048, "memory_total_bytes": 16384}
+    record(engine, stale_at, stale)
     clock = Clock()
-    sampler = sampler_on(clock)
+    sampler = sampler_on(clock, load=None, memory=MemoryStatus(8192, 4096, 1024))
 
-    gather(sampler, engine, clock, 0)  # first sample prunes the stale row
-    assert loads(engine) == [2.5]
+    def series(metric):
+        # Read deliberately beyond the public query's 24-hour limit: that limit
+        # must not hide a failure to physically prune the old rows.
+        return [s.value for s in read_since(engine, metric, stale_at)]
 
-    record(engine, T0 - timedelta(hours=30), {"load1": 9.0})
+    gather(sampler, engine, clock, 0)
+    assert series("memory_used_bytes") == [4096]
+    assert series("memory_total_bytes") == [8192]
+
+    record(engine, stale_at, stale)
     gather(sampler, engine, clock, 1800)
-    assert 9.0 in loads(engine)  # half an hour: no prune yet
+    assert series("memory_used_bytes") == [2048, 4096, 4096]
+    assert series("memory_total_bytes") == [16384, 8192, 8192]
     gather(sampler, engine, clock, 1800)
-    assert 9.0 not in loads(engine)
+    assert series("memory_used_bytes") == [4096, 4096, 4096]
+    assert series("memory_total_bytes") == [8192, 8192, 8192]
 
 
 # The server samples the host on its own schedule and never lets storage stop it.
@@ -120,10 +137,19 @@ def test_the_server_samples_the_host_with_no_active_client(history_socket):
         clock=clock,
         idle_timeout=3600,
         host_load=lambda: LOAD,
+        host_memory=lambda: MemoryStatus(8192, 4096, 1024),
     )
-    wait_until(lambda: loads(engine) == [2.5], "the first sample")
+
+    def series(metric):
+        return [s.value for s in read_since(engine, metric, datetime.now(UTC) - timedelta(days=1))]
+
+    wait_until(lambda: loads(engine) == [2.5], "the first idle sample")
+    assert series("memory_used_bytes") == [4096]
+    assert series("memory_total_bytes") == [8192]
     clock.now += 30
-    wait_until(lambda: loads(engine) == [2.5, 2.5], "the sample 30 s later")
+    wait_until(lambda: loads(engine) == [2.5, 2.5], "the idle sample 30 s later")
+    assert series("memory_used_bytes") == [4096, 4096]
+    assert series("memory_total_bytes") == [8192, 8192]
 
 
 class GathersWhileActive(Gathered):
@@ -241,7 +267,6 @@ def test_a_storage_error_does_not_stop_the_gather_loop(history_socket, monkeypat
 
 def test_the_server_samples_both_default_host_readers(history_socket, monkeypatch):
     from jailbee.db import get_engine
-    from jailbee.sysstat import MemoryStatus
 
     monkeypatch.setattr("jailbee.state_service.host_history.read_load", lambda: LOAD)
     monkeypatch.setattr(

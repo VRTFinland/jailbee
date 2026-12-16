@@ -115,7 +115,14 @@ def test_memory_samples_reach_the_browser_from_persistent_storage(tmp_path, monk
     monkeypatch.setattr(paths, "socket_path", lambda: path)
     monkeypatch.setattr("jailbee.state_service.client.socket_path", lambda: path)
     engine = get_engine()
-    now = datetime.now(UTC).replace(microsecond=0)
+    now = datetime(2026, 12, 16, 14, 5, tzinfo=UTC)
+
+    class QueryClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now
+
+    monkeypatch.setattr("jailbee.state_service.server.datetime", QueryClock)
     at = now - timedelta(hours=25)
     clock = 0.0
     gib = 2**30
@@ -145,6 +152,7 @@ def test_memory_samples_reach_the_browser_from_persistent_storage(tmp_path, monk
         store(engine, plan)
 
     sample(at)
+    sample(now - timedelta(hours=12, seconds=15))
     sample(now - timedelta(seconds=300))
     memory = MemoryStatus(16 * gib, 9 * gib, 4 * gib)
     sample(now - timedelta(seconds=270))
@@ -183,14 +191,26 @@ def test_memory_samples_reach_the_browser_from_persistent_storage(tmp_path, monk
         assert reply["type"] == "host_history"
         assert reply["metric"] == "memory"
         assert reply["cpus"] == []
-        assert datetime.fromisoformat(reply["now"]) >= now
+        assert datetime.fromisoformat(reply["now"]) == now
 
         def series(key):
             return [(datetime.fromisoformat(s["at"]), s["value"]) for s in reply[key]]
 
+        predecessor = now - timedelta(hours=12, seconds=15)
         first, second, last = (now - timedelta(seconds=s) for s in (300, 270, 30))
-        assert series("samples") == [(first, 6 * gib), (second, 7 * gib), (last, 8 * gib)]
-        assert series("capacity_bytes") == [(first, 16 * gib), (last, 32 * gib)]
+        in_window = [(first, 6 * gib), (second, 7 * gib), (last, 8 * gib)]
+        assert series("samples") == [(predecessor, 6 * gib), *in_window]
+        assert series("capacity_bytes") == [(predecessor, 16 * gib), (last, 32 * gib)]
+
+        send(ws, "host_history", request_id="edge", metric="memory")
+        reply = _reply(ws, "edge")
+        assert series("samples") == in_window  # do not extend the used series back to the edge
+        assert series("capacity_bytes") == [(predecessor, 16 * gib), (last, 32 * gib)]
+
+        send(ws, "host_history", request_id="exact", metric="memory", window_seconds=30)
+        reply = _reply(ws, "exact")
+        assert series("samples") == [(last, 8 * gib)]
+        assert series("capacity_bytes") == [(last, 32 * gib)]  # already known at the edge
         send(ws, "host_history", request_id="load", metric="load1")
         reply = _reply(ws, "load")
         assert [s["value"] for s in reply["samples"]] == [1.25, 1.25, 1.25, 1.25]

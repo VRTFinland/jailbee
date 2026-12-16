@@ -259,8 +259,9 @@ def test_opening_both_host_history_popovers_on_a_phone(server: E2EServer, logged
 
 
 @pytest.mark.parametrize("first_metric", ["load1", "memory"])
-def test_host_history_ignores_the_late_reply_to_the_previous_metric(
-    server: E2EServer, logged_in: Page, first_metric: str
+@pytest.mark.parametrize("stale_first", [False, True], ids=["current-first", "stale-first"])
+def test_host_history_ignores_replies_to_the_previous_metric(
+    server: E2EServer, logged_in: Page, first_metric: str, stale_first: bool
 ) -> None:
     server.push(replace(snapshot_of(repo_group("work", container("work-a"))), system=_system()))
     requests = []
@@ -268,9 +269,9 @@ def test_host_history_ignores_the_late_reply_to_the_previous_metric(
     def reply(route: WebSocketRoute, request: dict[str, Any]) -> None:
         requests.append(request)
         if len(requests) == 2:
-            # Both queries are in flight. Deliver the current reply, then the old one,
-            # then a new snapshot so the test can observe that both frames were processed.
-            for queued in reversed(requests):
+            # Both queries are in flight. Follow both replies with a snapshot so
+            # the assertions run after the browser has processed both frames.
+            for queued in requests if stale_first else reversed(requests):
                 is_memory = queued["metric"] == "memory"
                 route.send(
                     _history_reply(
@@ -311,9 +312,44 @@ def test_host_history_ignores_the_late_reply_to_the_previous_metric(
     ).to_be_visible()
 
 
-@pytest.mark.parametrize("state", ["empty", "unavailable", "single", "gap"])
+@pytest.mark.parametrize(
+    ("chord", "dialog"), [("?", "Keyboard shortcuts"), ("Control+k", "Quick settings")]
+)
+def test_memory_chart_keeps_global_shortcuts_usable(
+    server: E2EServer, logged_in: Page, chord: str, dialog: str
+) -> None:
+    server.push(replace(snapshot_of(repo_group("work", container("work-a"))), system=_system()))
+
+    def reply(route: WebSocketRoute, request: dict[str, Any]) -> None:
+        route.send(
+            _history_reply(
+                request,
+                samples=[
+                    {"at": "2026-12-16T14:04:30Z", "value": 6 * GIB},
+                    {"at": HISTORY_END, "value": 8 * GIB},
+                ],
+            )
+        )
+
+    _route_host_history(logged_in, reply)
+    logged_in.reload()
+    logged_in.get_by_role("button", name="Show cards", exact=True).click()
+    logged_in.get_by_role("button", name=re.compile(r"^Memory")).click()
+    popover = logged_in.get_by_role("region", name=re.compile(r"^Memory"))
+    chart = popover.get_by_role("img", name=re.compile(r"^Host memory use"))
+    chart.focus()
+    logged_in.keyboard.press("ArrowLeft")
+    expect(chart).to_be_focused()
+    expect(popover.get_by_role("status")).to_have_text("6.0 GiB (percentage unknown) at 14:04")
+    logged_in.keyboard.press(chord)
+    expect(logged_in.get_by_role("dialog", name=dialog, exact=True)).to_be_visible()
+
+
+@pytest.mark.parametrize(
+    ("state", "height"), [("empty", 600), ("unavailable", 600), ("single", 600), ("gap", 600), ("gap", 360)]
+)
 def test_memory_history_states_keep_phone_rankings_usable(
-    server: E2EServer, logged_in: Page, state: str
+    server: E2EServer, logged_in: Page, state: str, height: int
 ) -> None:
     rows = [container(f"mem-{i}", memory_usage=i * GIB, memory_limit="16G") for i in range(1, 7)]
     server.push(replace(snapshot_of(repo_group("work", *rows)), system=_system()))
@@ -353,7 +389,7 @@ def test_memory_history_states_keep_phone_rankings_usable(
         )
 
     _route_host_history(logged_in, reply)
-    logged_in.set_viewport_size({"width": 390, "height": 600})
+    logged_in.set_viewport_size({"width": 390, "height": height})
     logged_in.reload()
     memory = logged_in.get_by_role("button", name=re.compile(r"^Memory"))
     memory.click()
@@ -382,6 +418,12 @@ def test_memory_history_states_keep_phone_rankings_usable(
     links = popover.get_by_role("link")
     expect(links).to_have_text([re.compile(rf"mem-{i}.*{i} GiB") for i in range(6, 1, -1)])
     last = links.last
+    if height == 360:
+        panel = popover.bounding_box()
+        assert panel and panel["y"] + panel["height"] <= height, panel
+        expect(last).not_to_be_in_viewport(ratio=1)
+        popover.hover(position={"x": 12, "y": 12})
+        logged_in.mouse.wheel(0, 360)
     expect(last).to_be_in_viewport(ratio=1)
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
     last.click()
