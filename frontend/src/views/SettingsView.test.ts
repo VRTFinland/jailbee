@@ -100,13 +100,13 @@ describe("SettingsView", () => {
         wrapper.unmount()
     })
 
-    it("turns the conversation container card on from the Sessions group", async () => {
+    it("turns the default conversation container card off from the Sessions group", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
         const toggle = wrapper.get('[role="switch"][aria-label="Container card in conversations"]')
-        expect(toggle.attributes("aria-checked")).toBe("false")
+        expect(toggle.attributes("aria-checked")).toBe("true")
         await toggle.trigger("click")
         reloadSettings()
-        expect(settings.sessionContainerCard).toBe(true)
+        expect(settings.sessionContainerCard).toBe(false)
         wrapper.unmount()
     })
 

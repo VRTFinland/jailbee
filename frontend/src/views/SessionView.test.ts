@@ -1245,21 +1245,20 @@ describe("SessionView", () => {
         function cardDashboard() {
             const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
             dashboard.state.view = snapshotOf([repoGroup("alpha", container("box"))]).view
+            dashboard.state.connected = true
             return dashboard
         }
-        beforeEach(() => {
-            Object.defineProperty(document.documentElement, "clientWidth", {configurable: true, get: () => 1800})
-            vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({right: 900, left: 0, width: 900, top: 0, bottom: 0, height: 0, x: 0, y: 0, toJSON() {}})
-        })
-        afterEach(() => { Reflect.deleteProperty(document.documentElement, "clientWidth") })
 
-        it("is off by default and shows the session's container card once the setting is on", async () => {
+        it("shows the session's container card outside the transcript until opted out", async () => {
+            reloadSettings()
             const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, transcript)), cardDashboard())
+            expect(wrapper.find("[data-session-container-card]").exists()).toBe(true)
+            expect(wrapper.find(".page [data-session-container-card]").exists()).toBe(false)
+            updateSettings({sessionContainerCard: false})
+            await flushPromises()
             expect(wrapper.find("[data-session-container-card]").exists()).toBe(false)
             updateSettings({sessionContainerCard: true})
-            await flushPromises()
-            expect(wrapper.find("[data-session-container-card]").exists()).toBe(true)
-            expect(wrapper.find(".page [data-session-container-card]").exists()).toBe(true)
+            wrapper.unmount()
         })
 
         it("also shows on a subagent conversation", async () => {

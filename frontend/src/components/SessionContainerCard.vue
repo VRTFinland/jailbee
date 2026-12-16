@@ -61,9 +61,9 @@ let compact: MediaQueryList | undefined
 let observer: ResizeObserver | undefined
 onMounted(() => {
     if (props.preview) return
-    compact = window.matchMedia('(width < 600px)')
-    load(compact.matches)
-    compact.addEventListener('change', onCompactChange)
+    compact = window.matchMedia?.('(width < 600px)')
+    load(compact?.matches ?? false)
+    compact?.addEventListener('change', onCompactChange)
     updateViewport()
     viewportListeners(updateViewport, true)
     if (typeof ResizeObserver !== 'undefined') observer = new ResizeObserver(measureBounds)
