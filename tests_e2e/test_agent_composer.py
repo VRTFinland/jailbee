@@ -263,13 +263,13 @@ def test_historical_reader_does_not_offer_model_switching(
     expect(field).to_have_value("/model")
 
 
-@pytest.mark.parametrize("known_profile", [True, False])
+@pytest.mark.parametrize("profile", ["confirmed", "historical", "unknown"])
 def test_model_picker_distinguishes_live_choices_from_history(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    known_profile: bool,
+    profile: str,
 ) -> None:
     from jailbee.web.protocol import ChatAvailability
 
@@ -288,8 +288,10 @@ def test_model_picker_distinguishes_live_choices_from_history(
                     {"tier": "sonnet", "model": "jb.limited.standard", "label": "public-model"},
                     {"tier": "haiku", "model": "jb.limited.cheap", "label": "test-model"},
                 ]
-                if known_profile
+                if profile == "confirmed"
                 else [{"tier": "haiku", "model": "test-model", "label": None}]
+                if profile == "historical"
+                else []
             }
         ),
     )
@@ -301,7 +303,7 @@ def test_model_picker_distinguishes_live_choices_from_history(
                 "code": "model_idle",
                 "message": "",
                 "model": None,
-                "last_confirmed_model": "jb.limited.standard" if known_profile else None,
+                "last_confirmed_model": "jb.limited.standard" if profile == "confirmed" else None,
             }
         )
 
@@ -310,18 +312,18 @@ def test_model_picker_distinguishes_live_choices_from_history(
         page.get_by_role("textbox", name="Message agent").fill("/model")
     page.get_by_role("textbox", name="Message agent").press("Enter")
     dialog = page.get_by_role("dialog", name="Change model")
-    if known_profile:
+    if profile == "confirmed":
         expect(
             dialog.get_by_text("Last dashboard-confirmed model: jb.limited.standard")
         ).to_be_visible()
-        expect(
-            dialog.get_by_role("button", name="Sonnet: public-model (current)", exact=True)
-        ).to_be_disabled()
+        expect(dialog.get_by_role("button", name="Sonnet: public-model", exact=True)).to_be_enabled()
         expect(dialog.get_by_role("button", name="Haiku: test-model")).to_be_enabled()
-    else:
+    elif profile == "historical":
         expect(dialog.get_by_role("button", name="Haiku", exact=True)).to_be_enabled()
-        expect(dialog.get_by_role("textbox", name="Model identifier")).to_be_enabled()
-        expect(dialog.get_by_role("button", name=re.compile("current"))).to_have_count(0)
+    else:
+        expect(dialog.get_by_text("Model choices are unavailable for this session.")).to_be_visible()
+    expect(dialog.get_by_role("textbox", name="Model identifier")).to_be_enabled()
+    expect(dialog.get_by_role("button", name=re.compile("current"))).to_have_count(0)
 
 
 def test_model_confirmation_blocks_send_but_not_drafting(
@@ -524,7 +526,7 @@ def test_selecting_current_model_cancels_pending_change(
     field.fill("/model")
     field.press("Enter")
     dialog = page.get_by_role("dialog", name="Change model")
-    dialog.get_by_role("button", name="Sonnet (current)").click()
+    dialog.get_by_role("button", name="Sonnet (cancel pending change)").click()
     expect(dialog).not_to_be_visible()
     expect(
         page.get_by_role("status").filter(has_text="Pending model change cancelled")

@@ -32,7 +32,7 @@ function tierName(tier: string) { return tier.charAt(0).toUpperCase() + tier.sli
         <ul v-else class="model-choices">
             <li v-for="choice in choices" :key="choice.model">
                 <Button variant="text" :disabled="choice.model === current && !pending" @click="select(choice.model)">
-                    {{ tierName(choice.tier) }}{{ choice.label ? `: ${choice.label}` : '' }}{{ choice.model === current ? ' (current)' : '' }}
+                    {{ tierName(choice.tier) }}{{ choice.label ? `: ${choice.label}` : '' }}{{ choice.model === current ? ' (current)' : pending && choice.model === lastConfirmed ? ' (cancel pending change)' : '' }}
                 </Button>
             </li>
         </ul>
