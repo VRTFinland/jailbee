@@ -186,6 +186,30 @@ def test_context_model_button_is_separate_and_restores_focus_on_phone(
     expect(field).to_have_value("Keep this draft")
 
 
+def test_historical_reader_does_not_offer_model_switching(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jailbee.web.protocol import ChatAvailability
+
+    monkeypatch.setattr(
+        "jailbee.web.chat.availability",
+        lambda *args: ChatAvailability(
+            available=False, code="no_live_session", message="No live session"
+        ),
+    )
+    open_transcript(page, make_server, tmp_path)
+    field = page.get_by_role("textbox", name="Message agent")
+    expect(page.get_by_role("button", name="Runner test-model")).to_be_visible()
+    field.fill("/model")
+    field.press("Enter")
+    expect(page.get_by_role("dialog", name="Change model")).to_have_count(0)
+    expect(page.get_by_role("button", name=re.compile("^Change model"))).to_have_count(0)
+    expect(field).to_have_value("/model")
+
+
 @pytest.mark.parametrize("known_profile", [True, False])
 def test_model_picker_distinguishes_live_choices_from_history(
     page: Page,
