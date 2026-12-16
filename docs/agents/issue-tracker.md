@@ -61,6 +61,11 @@ the host see one database. `.jailbee/install.d/50-beads.sh` installs a pinned
 `bd`, and `container.env` sets `BEADS_DIR` (the database, from any cwd) and
 `BD_DISABLE_METRICS=1`. On the host, export both yourself, with `BEADS_DIR`
 pointing at `<host checkout>/.local/beads/.beads`.
+The tickets and their history live in the embedded Dolt database
+(`.beads/embeddeddolt/`, backups in `.beads/backup/`). `.local/beads/.git` is
+an empty repository that `bd init` created only to hold `beads.role` in its
+config; `no-git-ops: true` keeps `bd` from committing there, so having no
+commits is expected.
 
 - **Model**: a spec is an `epic` bead whose external ref is `gh-<N>`, the
   spec issue. Its tickets are `parent-child` children; a blocker is a
