@@ -1,10 +1,9 @@
 export const readerShortcuts = [
-    {key: "Ctrl+K / Cmd+K", description: "Open the focused card or current view context menu"},
+    {key: "Ctrl+K / Cmd+K", description: "Open the current container or focused card menu; otherwise quick settings"},
     {key: "j / k / Arrow keys", description: "Move the list cursor or card focus over containers and repository headings; Escape clears focus"},
     {key: "Enter on the list", description: "Open the cursor row's menu, or the bulk menu while containers are marked"},
     {key: "Menu letters on the list", description: "Enter plus that letter: run a root menu entry or open its submenu; with marks, bulk letters only"},
     {key: "Space / Escape on the list", description: "Mark or unmark the container; clear the marks"},
-    {key: "1 / 2 / 3 / 4", description: "In the context menu: open the logo / repository / container / session popup"},
     {key: "Menu letters / arrows / Enter", description: "Activate menu entries; Escape goes back or closes"},
     {key: "j", description: "Open Jump to menu", action: "jump"},
     {key: "/", description: "Focus message", action: "message"},

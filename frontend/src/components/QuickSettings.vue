@@ -328,13 +328,7 @@ function showNotifications() {
     const first = group.querySelector<HTMLElement>('.notification-heading button:not(:disabled), .notification-row .list-row-link, .notification-row button:not(:disabled), button.disclosure')
     ;(first ?? heading)?.focus({preventScroll: true})
 }
-const openBreadcrumb = inject<(level: string) => boolean>("open-breadcrumb", () => false)
 function menuShortcut(event: KeyboardEvent) {
-    const level = ({"1": "global", "2": "repository", "3": "container", "4": "session"} as Record<string, string>)[event.key]
-    if (level && !event.shiftKey && openBreadcrumb(level)) {
-        void close(false)
-        return true
-    }
     if (settings.displayProfile === "eink" && ["PageDown", "PageUp", "n", "m"].includes(event.key)) {
         turn(["PageDown", "m"].includes(event.key) ? 1 : -1)
         return true

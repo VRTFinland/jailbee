@@ -1112,18 +1112,17 @@ during a send, expanding again shows its result only while it is still fresh
 to fine-pointer devices; touch users choose when to open the keyboard.
 
 
-Dashboard keyboard shortcuts: **Ctrl+K** (**Cmd+K** on macOS) opens the focused
-card's context menu, or the current view's menu when no card is focused. On
+Dashboard keyboard shortcuts: **Ctrl+K** (**Cmd+K** on macOS) opens the current
+container's context menu in the reader, even from a draft, or the focused card's
+menu on the main screen. Without a unique target it opens quick settings. On
 card pages, arrows and `j`/`k` move focus in visual order over cards and
 repository headings (Up, Down and `j`/`k` also from a focused link or button
 inside a card), Enter opens the focused card's or heading's menu (the bulk menu
 while containers are marked), a menu letter runs that menu entry as in list view,
 and Escape clears focus. In a menu, the displayed case-sensitive
-keycaps activate entries; arrows and Enter also work. Inside the quick menu,
-`1`, `2`, `3` and `4` open the logo, repository, container and session breadcrumb
-popups when present. Digits outside the menu remain unbound. `?` opens the shortcuts
-dialog in every view. Text fields, editable content and dialogs own their keys;
-no dashboard shortcut runs behind them. Reader shortcuts apply only while no
+keycaps activate entries; arrows and Enter also work. `?` opens the shortcuts
+dialog in every view. Text fields and editable content own other keys; dialogs
+and menus own their keys. Reader shortcuts apply only while no
 menu is open.
 
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer

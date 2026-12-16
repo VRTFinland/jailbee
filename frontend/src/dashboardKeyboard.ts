@@ -39,12 +39,11 @@ export function keyboardOwned(target: EventTarget | null): boolean {
     return target instanceof Element && !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="menu"]')
 }
 export function handleDashboardKey(event: KeyboardEvent, actions: {menu: () => void; help: () => void; move?: (key: string) => boolean}) {
-    if (event.defaultPrevented || event.isComposing || keyboardOwned(event.target) || keyboardOwned(document.activeElement)
-        || document.querySelector('[role="dialog"], [role="menu"]')) return
+    if (event.defaultPrevented || event.isComposing || document.querySelector('[role="dialog"], [role="menu"]')) return
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
         event.preventDefault(); actions.menu(); return
     }
-    if (event.ctrlKey || event.metaKey || event.altKey) return
+    if (keyboardOwned(event.target) || keyboardOwned(document.activeElement) || event.ctrlKey || event.metaKey || event.altKey) return
     if (event.key === '?') { event.preventDefault(); actions.help(); return }
     if (actions.move?.(event.key)) event.preventDefault()
 }
