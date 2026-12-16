@@ -398,13 +398,15 @@ def test_session_switch_cancels_the_old_reply_movement(
         assert 2 < _reply_offset(page) < before
         page.goto(other_url)
         wait_for_browser_event(page, lambda: bool(held), "new session transcript request")
-        # The old transcript is still mounted while the new route loads.
-        position = page.evaluate("scrollY")
-        page.clock.run_for(500)
-        assert page.evaluate("scrollY") == position
         held[0].continue_()
         expect(page.get_by_role("heading", name=next_title, exact=True)).to_be_visible()
-        assert page.get_by_role("button", name="Jump to end", exact=True).is_visible()
+        expect(page.get_by_role("button", name="Jump to end", exact=True)).to_be_visible()
+        # Read partway up the second transcript, where an old scroll write cannot
+        # be hidden by clamping to the new document's end.
+        position = page.evaluate("() => { scrollTo(0, 300); return scrollY; }")
+        assert position == 300
+        page.clock.run_for(500)
+        assert page.evaluate("scrollY") == position
 
 
 @pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
