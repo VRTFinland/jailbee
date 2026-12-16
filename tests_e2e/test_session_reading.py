@@ -18,7 +18,9 @@ from tests_e2e.flows import (
     open_settings,
     pause_reader_follow,
     wait_for_browser_event,
-    wait_for_scroll_settled,
+)
+from tests_e2e.flows import (
+    wait_for_scroll_settled as wait_for_scroll_settled,
 )
 from tests_e2e.server import E2EServer
 
