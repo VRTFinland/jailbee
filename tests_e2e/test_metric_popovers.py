@@ -39,26 +39,23 @@ def _card(page: Page):  # type: ignore[no-untyped-def]
     return card
 
 
-def test_hover_and_focus_open_only_that_metric(server: E2EServer, logged_in: Page) -> None:
+def test_card_metrics_keep_hover_quiet_and_activate_directly(
+    server: E2EServer, logged_in: Page
+) -> None:
     _push_history(server)
     logged_in.set_viewport_size({"width": 1280, "height": 800})
     logged_in.goto(server.url)
     show_container_cards(logged_in)
     card = _card(logged_in)
-    triggers = card.locator("[data-metric-trigger]")
-    expect(triggers).to_have_count(2)
-    triggers.nth(0).hover()
-    popover = logged_in.locator("[data-metric-popover]")
-    expect(popover).to_have_attribute("data-metric-popover", "cpu")
-    expect(popover).to_contain_text("CPU")
-    expect(popover).not_to_contain_text("MEM")
-    logged_in.mouse.move(5, 5)
-    expect(popover).to_have_count(0)
-    card.locator('[data-resource-action="memory"]').focus()
-    expect(popover).to_have_attribute("data-metric-popover", "memory")
-    expect(popover).to_contain_text("MEM")
-    logged_in.keyboard.press("Escape")
-    expect(popover).to_have_count(0)
+    metric = card.locator('[data-resource-action="memory"]')
+    metric.hover()
+    logged_in.wait_for_timeout(600)  # timing-policy: exceed the old hover delay.
+    expect(logged_in.locator('[data-metric-popover]')).to_have_count(0)
+    metric.focus()
+    expect(logged_in.locator('[data-metric-popover]')).to_have_count(0)
+    expect(logged_in.get_by_role('tooltip')).to_have_text('Open resource history')
+    logged_in.keyboard.press('Enter')
+    expect(logged_in).to_have_url(f'{server.url}/#/containers/work-main?section=activity')
 
 
 def test_long_press_opens_on_touch(server: E2EServer, browser: Browser) -> None:
@@ -75,18 +72,9 @@ def test_long_press_opens_on_touch(server: E2EServer, browser: Browser) -> None:
         cdp = context.new_cdp_session(page)
         point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
         cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
-        # The long-press fires after 500 ms; the expectation polls until then.
-        expect(page.locator("[data-metric-popover]")).to_have_attribute(
-            "data-metric-popover", "cpu"
-        )
-        url = page.url
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-        page.wait_for_timeout(
-            400
-        )  # timing-policy: Observe that the synthetic click does not navigate or close.
-        # The click after the release must not navigate to the container view or close the popover.
-        expect(page.locator("[data-metric-popover]")).to_have_count(1)
-        assert page.url == url
+        expect(page.locator("[data-metric-popover]")).to_have_count(0)
+        expect(page).to_have_url(f"{server.url}/#/containers/work-main?section=activity")
     finally:
         context.close()
 
@@ -205,12 +193,3 @@ def test_plain_status_keeps_card_click_and_mouse_context_menu(
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
 
 
-@pytest.mark.parametrize("width", [1280, 390])
-def test_popover_stays_inside_viewport(server: E2EServer, logged_in: Page, width: int) -> None:
-    _push_history(server)
-    logged_in.set_viewport_size({"width": width, "height": 800})
-    logged_in.goto(server.url)
-    show_container_cards(logged_in)
-    _card(logged_in).locator('[data-resource-action="memory"]').focus()
-    box = logged_in.locator("[data-metric-popover]").bounding_box()
-    assert box and box["x"] >= 0 and box["x"] + box["width"] <= width

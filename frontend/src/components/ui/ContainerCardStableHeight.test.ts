@@ -104,7 +104,7 @@ describe("Exceptions in the attention slot", () => {
         expect(trigger.attributes("aria-label")).toBe("3 exceptions: network loose, 10 min left; mounts attached: docs; extra egress: pypi.org")
         await trigger.trigger("mouseenter")
         await flushPromises()
-        expect(document.body.querySelector('[role="tooltip"]')?.textContent).toBe("Network loose, 10 min left; mounts attached: docs; extra egress: pypi.org")
+        expect(document.body.querySelector('[role="tooltip"]')?.textContent).toBe("Show exceptions")
         wrapper.unmount()
     })
     it("opens the exception links in a popover on click, without opening the card", async () => {

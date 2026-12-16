@@ -133,7 +133,7 @@ const exceptionInfo = computed(() => {
     return {count, label: `${count} ${count === 1 ? "exception" : "exceptions"}: ${words}`, tip: words.charAt(0).toUpperCase() + words.slice(1)}
 })
 const exceptionsOpen = ref(false)
-function showExceptionsTip(event: Event) { if (exceptionInfo.value) showPartTip(event, exceptionInfo.value.tip) }
+function showExceptionsTip(event: Event) { showPartTip(event, 'Show exceptions') }
 function exceptionPartAction(view: 'mounts' | 'egress') {
     exceptionsOpen.value = false
     hidePartTip()

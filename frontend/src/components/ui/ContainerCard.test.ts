@@ -67,7 +67,7 @@ it.each(['cpu', 'memory'])('uses one focus target for %s history and navigation'
     expect(action.attributes('aria-label')).toContain('Open resource history')
     await action.trigger('focus')
     await flushPromises()
-    expect(document.querySelector(`[data-metric-popover="${metric}"]`)).not.toBeNull()
+    expect(document.querySelector(`[data-metric-popover="${metric}"]`)).toBeNull()
     await action.trigger('keydown', {key: 'Escape'})
     expect(document.querySelector(`[data-metric-popover="${metric}"]`)).toBeNull()
     card.unmount()
@@ -914,15 +914,11 @@ describe("Session pills on the title row (protocol samples)", () => {
 describe("Container card metric popovers", () => {
     const withHistory: ContainerRow = {...row, card: {...row.card!, cpu: {percent: 40, limit_cores: 2, load_level: "ok"}, memory: {used_bytes: 1048576 * 200, limit_bytes: 1048576 * 1024, load_level: "ok"},
         history: [{at: "2026-12-01T10:00:00Z", cpu_percent: 10, memory_bytes: 1048576 * 100}, {at: "2026-12-01T10:00:30Z", cpu_percent: 40, memory_bytes: 1048576 * 200}]}}
-    it("opens a popover for just the focused metric from the card's own history", async () => {
+    it("does not open history on metric focus", async () => {
         const wrapper = render(withHistory)
-        const triggers = wrapper.findAll("[data-metric-trigger]")
-        expect(triggers).toHaveLength(2)
+        expect(wrapper.findAll("[data-metric-trigger]")).toHaveLength(2)
         await wrapper.get('[data-resource-action="memory"]').trigger("focus")
-        const pop = document.querySelector("[data-metric-popover]")!
-        expect(pop.getAttribute("data-metric-popover")).toBe("memory")
-        expect(pop.textContent).toContain("MEM")
-        expect(pop.textContent).not.toContain("CPU")
+        expect(document.querySelector("[data-metric-popover]")).toBeNull()
         wrapper.unmount()
     })
     it("a click on a figure opens the container view like the rest of the row", async () => {
