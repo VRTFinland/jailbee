@@ -3970,7 +3970,7 @@ def test_clear_finished_stays_dismissed_after_concurrent_notice_publish_and_rest
     from jailbee.state_service import dismissed_jobs, paths
     from jailbee.state_service.action_notifications import action_notification
     from jailbee.state_service.protocol import ActionEntry, UserNotification
-    from tests.test_state_server import Running
+    from tests.test_state_server import Running, wait_until
 
     now = datetime.now(UTC)
     root = str(tmp_path)
@@ -4032,7 +4032,8 @@ def test_clear_finished_stays_dismissed_after_concurrent_notice_publish_and_rest
     running = Running(Gatherer(), socket_path, engine=engine)
     client = connect()
     try:
-        client.wait_first_snapshot(scaled(5))
+        assert client.wait_first_snapshot(scaled(5))
+        wait_until(lambda: client.notification_connection() is not None, "notice replay")
         assert client.action_entries()[action.entry_id].state == "failed"
         assert _unresolved(client) == {failure.key}
 
@@ -4050,7 +4051,8 @@ def test_clear_finished_stays_dismissed_after_concurrent_notice_publish_and_rest
     Running(FakeGatherer(), socket_path, engine=engine)
     restarted = connect()
     try:
-        restarted.wait_first_snapshot(scaled(5))
+        assert restarted.wait_first_snapshot(scaled(5))
+        wait_until(lambda: restarted.notification_connection() is not None, "notice replay")
         assert action.entry_id not in restarted.action_entries()
         assert _unresolved(restarted) == {unrelated.key}
     finally:
