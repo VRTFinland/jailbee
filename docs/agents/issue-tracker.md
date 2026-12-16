@@ -68,7 +68,9 @@ container of the repo, so the tickets are shared across containers.
   same directory.
 - **Status**: the `**Status:**` line is `ready-for-agent`,
   `in-progress (<container>)` or `done (<commit>)`, where `<commit>` is the
-  jailbee commit that completes it.
+  jailbee commit that completes it, and nothing else. Test counts,
+  integration commits and other report text go on a `**Status notes:**`
+  line below it.
 - **Frontier**: every `ready-for-agent` ticket whose blockers are all `done`.
 - **Claim / finish**: edit the status line, then commit inside
   `.local/tickets/` with `git commit -- <path>`. Several containers share the

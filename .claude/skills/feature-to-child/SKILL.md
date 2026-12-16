@@ -64,6 +64,10 @@ Spawn a fork child with `--file <brief> --wait --until done`, branch
 `feat/issue-N-<slug>`, and the runner selected from current model policy. Use
 the default destroy policy unless the user asks to keep it. Arm the inbox waiter.
 
+With several children in parallel, reserve each child's version numbers in its
+brief (next web protocol, schema and state protocol numbers, in planned merge
+order) so parallel bumps do not collide; the numbering points are listed in step 6.
+
 **Done when** the spawn reads `is ready; agent is alive` and the waiter is armed.
 
 If the child asks why it cannot run the command, the brief is wrong. Fix line 1 and relaunch:
@@ -84,6 +88,19 @@ spec path, without your conclusions. Ask for verified failure scenarios and
 whether tests fail under mutations of the behaviour, especially security and safety checks. Resolve accepted findings
 in a fresh-session child from the imported ref, review its corrected import,
 then merge; avoid redundant equivalent code-review. Clean up any child kept on purpose.
+
+Version numbers that parallel children bump, and what follows each one when a
+merge renumbers it:
+
+- Web protocol: `PROTOCOL_VERSION` in `src/jailbee/web/protocol.py` and
+  `frontend/src/protocol.ts` (keep both history comments), the assertion in
+  `tests/test_web_protocol_version.py`; then regenerate
+  `frontend/src/test-data/protocol-samples.json` with `uv run python -m tests.web_samples`.
+- Database: `CURRENT_SCHEMA_VERSION` and the `_MIGRATIONS` map in
+  `src/jailbee/db/__init__.py` (one `_migrate_to_vN` per step, each keeping its
+  own child's changes); grep `tests/` for the literal number.
+- State service: `PROTOCOL` in `src/jailbee/state_service/protocol.py` and
+  `tests/test_state_protocol.py`.
 
 **Done when** every finding is accepted, rejected with a reason, or turned into a follow-up issue, and the user has decided any finding that changes the design.
 
