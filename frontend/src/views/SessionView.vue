@@ -305,7 +305,7 @@ async function requestModelChange(model: string): Promise<boolean> {
             return false
         }
         modelOutcome.value = result
-        return ['model_deferred', 'model_awaiting', 'model_confirmed'].includes(result.code)
+        return ['model_deferred', 'model_awaiting', 'model_confirmed', 'model_cancelled'].includes(result.code)
     } catch {
         if (generation === modelGeneration) {
             retryModelAttempt = attempt
@@ -345,7 +345,12 @@ watch([answerSessionKey, () => transcript.value?.chat?.code, () => dashboard?.st
         try {
             if (!requestingModel.value) {
                 const result = await apiFetch<ModelChangeOutcome>(modelChangeUrl(), {cache: 'no-store'})
-                if (!stopped && generation === modelGeneration && !requestingModel.value) modelOutcome.value = result
+                if (!stopped && generation === modelGeneration && !requestingModel.value) {
+                    if (result.code === 'model_idle' && ['model_deferred', 'model_awaiting'].includes(modelOutcome.value?.code ?? '')) {
+                        modelNotice.value = 'The model change request was lost. Check the terminal before retrying; the change may already have been sent.'
+                    }
+                    modelOutcome.value = result
+                }
             }
         } catch { /* The host still enforces the send gate while disconnected. */ }
         if (!stopped) timer = setTimeout(poll, 2000)
@@ -1362,7 +1367,7 @@ watch(
                 <div v-else class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
             </template>
             <FileDrawer :container="fileContainer || sessionContainer || ''" />
-            <ModelPicker v-model:open="modelPickerOpen" :choices="modelChoices" :loading="loadingModelChoices" :last-confirmed="modelOutcome?.last_confirmed_model" @select="selectModelFromPicker" @close-auto-focus="restoreModelPickerFocus" />
+            <ModelPicker v-model:open="modelPickerOpen" :choices="modelChoices" :loading="loadingModelChoices" :current="modelOutcome?.last_confirmed_model" :pending="modelDeferred" :last-confirmed="modelOutcome?.last_confirmed_model" @select="selectModelFromPicker" @close-auto-focus="restoreModelPickerFocus" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
             <PageNav :pager="pager" />
         </div>

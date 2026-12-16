@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Annotated
 
@@ -388,6 +387,15 @@ async def change_model(
             return outcome
 
         outcome = await run_in_threadpool(request_change)
+        await run_in_threadpool(
+            auth_admin.record_event,
+            ctx.deps.engine,
+            "agent_model_change",
+            clock=ctx.deps.clock,
+            method=outcome.code,
+            device_name=auth.session.device_name,
+            source=json.dumps({"prefix": prefix, "agent": agent, "session_id": session_id, **body.model_dump()}),
+        )
         return ModelChangeResponse.model_validate(outcome, from_attributes=True)
     finally:
         if subscriber is not None:
@@ -424,13 +432,25 @@ async def cancel_model_change(
     outcome = await run_in_threadpool(
         chat.cancel_model, ctx, (prefix, agent, session_id), request_id, auth.token
     )
+    await run_in_threadpool(
+        auth_admin.record_event,
+        ctx.deps.engine,
+        "agent_model_cancel",
+        clock=ctx.deps.clock,
+        method=outcome.code,
+        device_name=auth.session.device_name,
+        source=json.dumps({
+            "prefix": prefix, "agent": agent, "session_id": session_id, "request_id": request_id
+        }),
+    )
     return ModelChangeResponse.model_validate(outcome, from_attributes=True)
 
 
 def _refuse_direct_model_message(text: str) -> None:
-    if re.fullmatch(
-        r"/model(?:[ \t]+[^\r\n\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}]+)?", text.strip()
-    ):
+    lines = text.strip().splitlines()
+    if lines and (lines[0].strip() == "/model" or (
+        len(lines) == 1 and lines[0].split(maxsplit=1)[:1] == ["/model"]
+    )):
         raise HTTPException(status_code=422, detail="Use the live model-change operation")
 
 

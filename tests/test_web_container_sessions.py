@@ -448,6 +448,7 @@ def test_a_session_two_containers_saw_belongs_to_the_one_that_saw_it_last(
         "no_pane",
     ],
 )
+@pytest.mark.usefixtures("runtime_dir")
 def test_web_chat_delivers_and_audits_exact_message(home, tmp_path, monkeypatch, refusal):
     from unittest.mock import Mock
 
@@ -574,7 +575,10 @@ def test_web_model_switch_rejects_non_identifier(home, model):
         ("waiting-without-detail", "model_deferred"),
         ("waiting-at-submit", "model_deferred"),
         ("ordinary-contention", "model_deferred"),
+        ("same-session-contention", "model_deferred"),
+        ("pane-busy", "model_deferred"),
         ("revoked", "model_deferred"),
+        ("locked", "model_deferred"),
         ("expired", "model_deferred"),
         ("pane-reused", "model_deferred"),
         ("pane-moved", "model_deferred"),
@@ -587,6 +591,7 @@ def test_web_model_switch_rejects_non_identifier(home, model):
         ("denied", "permission_denied"),
     ],
 )
+@pytest.mark.usefixtures("runtime_dir")
 def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, state, expected):
     from unittest.mock import Mock
 
@@ -598,7 +603,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
     record = {"pid": 42, "procStart": 123, "status": "working", "sessionId": SESSION_A}
     if state == "idle":
         record["status"] = "idle"
-    if expected == "model_deferred" and state != "waiting-at-submit":
+    if expected == "model_deferred" and state not in {"waiting-at-submit", "pane-busy", "same-session-contention"}:
         record.update(status="waiting")
         if state != "waiting-without-detail":
             record["waitingFor"] = "permission"
@@ -609,7 +614,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
     if contended:
         while (
             hash(("alpha", "claude", ordinary_session_id)) % 32
-            == hash(("alpha", "claude", SESSION_A)) % 32
+            != hash(("alpha", "claude", SESSION_A)) % 32
         ):
             ordinary_session_id = str(uuid4())
         (sessions / "43.json").write_text(
@@ -690,7 +695,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
     pane_reads = 0
 
     def loaded(*args, **kwargs):
-        if contended and args[2] == "unrelated slow turn":
+        if args[2] == "slow ordinary turn":
             ordinary_started.set()
             assert release_ordinary.wait(scaled(10)), "test did not release ordinary input"
             return
@@ -720,9 +725,10 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
     pin = PinHolder(generate=pin_sequence())
     clock = FakeClock()
     source = FakeSourceFactory(initial=snap)
+    engine = get_engine()
     deps = WebDeps(
         snapshot_source=source,
-        engine=get_engine(),
+        engine=engine,
         pin=pin,
         incus_factory=lambda: incus,
         clock=clock,
@@ -746,6 +752,52 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             }
 
         original = request_body("custom.vendor:123")
+        if state == "same-session-contention":
+            from concurrent.futures import ThreadPoolExecutor
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                ordinary = pool.submit(client.post, f"{session_path}/messages", json={"text": "slow ordinary turn"})
+                try:
+                    assert ordinary_started.wait(scaled(5)), "ordinary send did not start"
+                    posted = Event()
+
+                    def request_change():
+                        result = client.post(f"{session_path}/model-change", json=original).json()
+                        posted.set()
+                        return result
+
+                    switch = pool.submit(request_change)
+                    assert posted.wait(scaled(4)), "model request waited for ordinary delivery"
+                    assert switch.result()["code"] == "model_deferred"
+                    assert not attempted.is_set()
+                    blocked = client.post(f"{session_path}/messages", json={"text": "next task"})
+                    assert blocked.json()["code"] == "model_deferred"
+                finally:
+                    release_ordinary.set()
+                assert ordinary.result(timeout=scaled(5)).json()["code"] == "delivered"
+            source.push(snap)
+            assert attempted.wait(scaled(5)), "model change did not retry after ordinary delivery"
+            assert client.get(f"{session_path}/model-change").json()["code"] == "model_awaiting"
+            assert [call.args[2] for call in incus.exec_with_input.call_args_list] == [
+                "slow ordinary turn", "/model custom.vendor:123"
+            ]
+            return
+        if state == "pane-busy":
+            from jailbee.agent_input import _pane_lock
+
+            # A CLI send in this pane can hold the cross-process lock independently.
+            with _pane_lock("alpha-1", "%1"):
+                response = client.post(f"{session_path}/model-change", json=original)
+                assert response.json()["code"] == "model_deferred"
+                assert "another turn" in response.json()["message"].lower()
+                incus.exec_with_input.assert_not_called()
+            source.push(snap)
+            assert attempted.wait(scaled(5)), "model change did not retry after pane unlocked"
+            assert client.get(f"{session_path}/model-change").json()["code"] == "model_awaiting"
+            assert [call.args[2] for call in incus.exec_with_input.call_args_list] == [
+                "/model custom.vendor:123"
+            ]
+            return
         response = client.post(f"{session_path}/model-change", json=original)
         if expected == "model_deferred" and state != "waiting":
             pending = response.json()
@@ -763,7 +815,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                     ordinary = pool.submit(
                         client.post,
                         f"/api/repos/alpha/sessions/claude/{ordinary_session_id}/messages",
-                        json={"text": "unrelated slow turn"},
+                        json={"text": "slow ordinary turn"},
                     )
                     try:
                         assert ordinary_started.wait(scaled(5)), (
@@ -778,7 +830,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                         release_ordinary.set()
                     assert ordinary.result(timeout=scaled(5)).json()["code"] == "delivered"
                 assert [call.args[2] for call in incus.exec_with_input.call_args_list] == [
-                    "unrelated slow turn",
+                    "slow ordinary turn",
                     "/model custom.vendor:123",
                 ]
                 return
@@ -788,6 +840,15 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                     "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "other"}
                 ).json()["token"]
                 client.headers["Authorization"] = f"Bearer {token}"
+            elif state == "locked":
+                assert client.post(
+                    "/api/session/lock", json={"pin": "123456", "idle_seconds": 60}
+                ).status_code == 200
+                assert client.post("/api/session/lock/now").status_code == 200
+                other_token = client.post(
+                    "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "other"}
+                ).json()["token"]
+                client.headers["Authorization"] = f"Bearer {other_token}"
             elif state == "expired":
                 clock.advance(timedelta(minutes=6))
             elif state == "pane-reused":
@@ -820,6 +881,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                     outcome["code"]
                     == {
                         "revoked": "permission_denied",
+                        "locked": "permission_denied",
                         "expired": "model_expired",
                         "pane-reused": "model_invalidated",
                         "pane-moved": "model_invalidated",
@@ -861,6 +923,37 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             ).json()
             assert cancelled["code"] == "model_cancelled"
             assert client.get(f"{session_path}/model-change", headers=other).json() == cancelled
+            from sqlmodel import select
+
+            from jailbee.db.models import WebAuthEvent
+
+            with Session(engine) as db:
+                events = db.exec(
+                    select(WebAuthEvent)
+                    .where(WebAuthEvent.event.in_(["agent_model_change", "agent_model_cancel"]))
+                    .order_by(WebAuthEvent.id)
+                ).all()
+            assert [(e.event, e.device_name, e.method) for e in events] == [
+                ("agent_model_change", "reader", "model_deferred"),
+                ("agent_model_change", "other", "model_deferred"),
+                ("agent_model_cancel", "reader", "model_conflict"),
+                ("agent_model_change", "reader", "model_conflict"),
+                ("agent_model_cancel", "reader", "model_cancelled"),
+            ]
+            assert json.loads(events[1].source) == {
+                "prefix": "alpha",
+                "agent": "claude",
+                "session_id": SESSION_A,
+                "model": "opus",
+                "request_id": replacement["request_id"],
+                "replaces": pending["request_id"],
+            }
+            assert json.loads(events[-1].source) == {
+                "prefix": "alpha",
+                "agent": "claude",
+                "session_id": SESSION_A,
+                "request_id": replacement["request_id"],
+            }
             incus.exec_bytes.assert_not_called()
             incus.exec_with_input.assert_not_called()
         if expected == "model_awaiting":
@@ -900,20 +993,16 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                 ).json()
                 assert deferred["code"] == "model_deferred"
                 assert deferred["last_confirmed_model"] == "custom.vendor:123"
-                replacement = client.post(
-                    f"{session_path}/model-change",
-                    headers=other,
-                    json=request_body("custom.vendor:123", deferred["request_id"]),
-                ).json()
-                assert replacement["code"] == "model_deferred"
-                assert replacement["model"] == "custom.vendor:123"
-                cancelled = client.delete(
-                    f"{session_path}/model-change",
-                    headers=other,
-                    params={"request_id": replacement["request_id"]},
+                cancel = request_body("custom.vendor:123", deferred["request_id"])
+                cancelled = client.post(
+                    f"{session_path}/model-change", headers=other, json=cancel
                 ).json()
                 assert cancelled["code"] == "model_cancelled"
+                assert cancelled["request_id"] == cancel["request_id"]
                 assert cancelled["last_confirmed_model"] == "custom.vendor:123"
+                assert client.post(
+                    f"{session_path}/model-change", headers=other, json=cancel
+                ).json() == cancelled
                 unblock()
             elif state == "idempotent":
                 duplicate = client.post(f"{session_path}/model-change", json=original).json()
@@ -976,7 +1065,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
 
 @pytest.mark.parametrize("multipart", [False, True])
 @pytest.mark.parametrize(
-    "text", ["/model", "/model opus", " /mo\x1bdel opus ", "/model opus extra"]
+    "text", ["/model", "/model opus", " /mo\x1bdel opus ", "/model opus extra", "/model\nfoo", "/model\u00a0opus"]
 )
 def test_web_messages_cannot_bypass_model_switch_checks(client, text, multipart):
     request = {"files": {"text": (None, text)}} if multipart else {"json": {"text": text}}

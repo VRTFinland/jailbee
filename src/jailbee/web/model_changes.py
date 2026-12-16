@@ -26,6 +26,7 @@ ATTEMPTS_PER_STRIPE = 256
 DEFERRED = Outcome(
     "model_deferred", "Waiting for the terminal dialog to close. Answer it in the terminal."
 )
+DEFERRED_BUSY = Outcome("model_deferred", "Waiting for another turn to finish submitting.")
 WAITING = Outcome(
     "model_awaiting", "Waiting for model confirmation. Check the terminal for any prompt."
 )
@@ -84,7 +85,11 @@ class ModelChange:
 
     @property
     def pending(self) -> bool:
-        return self.outcome in (DEFERRED, WAITING)
+        return self.deferred or self.outcome == WAITING
+
+    @property
+    def deferred(self) -> bool:
+        return self.outcome.code == DEFERRED.code
 
     def finish(self, outcome: Outcome, now: float) -> None:
         self.outcome = outcome
@@ -95,6 +100,7 @@ class ModelChange:
 @dataclass
 class ModelChangeStripe:
     lock: Lock = field(default_factory=Lock)
+    sending: dict[SessionKey, int] = field(default_factory=dict)
     changes: dict[SessionKey, ModelChange] = field(default_factory=dict)
     confirmed: dict[SessionKey, tuple[LiveTarget, str]] = field(default_factory=dict)
     attempts: dict[tuple[SessionKey, str], int] = field(default_factory=dict)

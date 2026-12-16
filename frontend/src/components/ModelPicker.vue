@@ -7,7 +7,7 @@ import {isModelIdentifier} from "../modelCommand"
 
 export interface ModelChoice {tier: string; model: string; label: string | null}
 
-const props = defineProps<{choices?: ModelChoice[]; loading?: boolean; current?: string | null; lastConfirmed?: string | null}>()
+const props = defineProps<{choices?: ModelChoice[]; loading?: boolean; current?: string | null; lastConfirmed?: string | null; pending?: boolean}>()
 const open = defineModel<boolean>("open", {default: false})
 const emit = defineEmits<{select: [model: string]; "close-auto-focus": [event: Event]}>()
 const identifier = ref("")
@@ -17,7 +17,7 @@ const valid = computed(() => isModelIdentifier(model.value))
 watch(open, value => { if (value) identifier.value = "" })
 
 function select(target: string) {
-    if (target === props.current) return
+    if (target === props.current && !props.pending) return
     emit("select", target)
     open.value = false
 }
@@ -31,7 +31,7 @@ function tierName(tier: string) { return tier.charAt(0).toUpperCase() + tier.sli
         <p v-else-if="!choices?.length">Model choices are unavailable for this session.</p>
         <ul v-else class="model-choices">
             <li v-for="choice in choices" :key="choice.model">
-                <Button variant="text" :disabled="choice.model === current" @click="select(choice.model)">
+                <Button variant="text" :disabled="choice.model === current && !pending" @click="select(choice.model)">
                     {{ tierName(choice.tier) }}{{ choice.label ? `: ${choice.label}` : '' }}{{ choice.model === current ? ' (current)' : '' }}
                 </Button>
             </li>

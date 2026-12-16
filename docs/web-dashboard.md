@@ -1187,12 +1187,14 @@ A standalone `/model <identifier>` without files or included answers skips the
 picker and requests the same native change. **Leave the terminal
 input empty.** The dashboard sends to the live foreground session, including
 while it is working. If Claude reports a terminal dialog, the host waits up to
-five minutes for it to close, even if you leave the reader or disconnect. From
-any authorized reader you can replace the unsent choice or select **Cancel
-pending model change**, even with the composer collapsed. An out-of-date
-replacement or cancellation reports a conflict rather than acting on the
-newer request. The last dashboard-confirmed model is historical, not proof
-of the current selection; use **Cancel pending model change** to cancel.
+five minutes for it to close, even if you leave the reader or disconnect. The
+same time limit applies if another send is holding the pane lock. From any
+authorized reader you can replace the unsent choice, select the last
+dashboard-confirmed model to cancel it, or use **Cancel pending model change**
+even with the composer collapsed. A transcript model alone is not treated as
+current, and a manual terminal switch can make the last dashboard confirmation
+stale. An out-of-date replacement or cancellation reports a conflict rather
+than acting on the newer request.
 Closing or restarting the agent drops the request; it never carries over to a
 replacement session. The dashboard does not inspect terminal
 drafts or prevent concurrent terminal typing. The native command can also change
@@ -1211,11 +1213,12 @@ send your draft.
 
 Retries of the same request are deduplicated for the life of the web server.
 Request IDs expire after ten minutes and assume a reasonably synchronized device
-clock. Restarting the web server drops request and receipt state; check the
-terminal before manually requesting another switch. An ordinary message already
-being sent to the same session finishes before a web model request can proceed.
-Pane lock contention can also return a busy response; it does not bypass input
-serialization or block the model worker from checking unrelated free stripes.
+clock. Restarting the web server drops request and receipt state. If the reader
+sees a pending change disappear, it reports that the request was lost; check the
+terminal before requesting another switch. An ordinary message already being
+sent to the same session finishes before the model command is submitted, without
+holding up unrelated sessions. The web audit log records model requests and
+cancellations with the acting device and outcome.
 
 In a disposable probe with Claude Code 2.1.348 and tmux 3.6, the idle and busy
 prompts had the same cursor coordinates as a draft after pressing Home. A screen

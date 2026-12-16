@@ -21,6 +21,7 @@ from jailbee.web.model_changes import (
     CONFLICT,
     DEFER_SECONDS,
     DEFERRED,
+    DEFERRED_BUSY,
     DENIED,
     EXPIRED,
     IDLE,
@@ -137,8 +138,14 @@ def _live_target(
 
 
 def _submit(
-    ctx: WebContext, key: SessionKey, change: ModelChange, resolved: tuple[Config, Incus, str]
+    ctx: WebContext,
+    key: SessionKey,
+    stripe: ModelChangeStripe,
+    change: ModelChange,
+    resolved: tuple[Config, Incus, str],
 ) -> Outcome:
+    if key in stripe.sending:
+        return DEFERRED_BUSY
     cfg, incus, owner = resolved
     submission_started = False
 
@@ -201,6 +208,8 @@ def _submit(
         return WAITING
     if delivered == DEFERRED or delivered.code == "waiting_at_dialog":
         return DEFERRED
+    if delivered.code == "pane_busy":
+        return DEFERRED_BUSY
     if delivered.code in {"no_live_session", "no_pane", "container_not_running"}:
         return INVALIDATED
     return delivered
@@ -217,11 +226,11 @@ def _advance(
     if not change.pending:
         return
     now = ctx.deps.monotonic()
-    if change.outcome == DEFERRED and not _authorized(ctx, key[0], change.token):
+    if change.deferred and not _authorized(ctx, key[0], change.token):
         change.finish(DENIED, now)
         return
     if now >= change.deadline:
-        change.finish(EXPIRED if change.outcome == DEFERRED else UNVERIFIED, now)
+        change.finish(EXPIRED if change.deferred else UNVERIFIED, now)
         return
     if ctx.hub.latest() is None:
         return
@@ -240,11 +249,12 @@ def _advance(
                 return
             if not retry:
                 return
-            current = _submit(ctx, key, change, resolved)
+            current = _submit(ctx, key, stripe, change, resolved)
             if current == WAITING:
                 change.outcome = current
                 return
-            if current == DEFERRED or current.code == "pane_busy":
+            if current.code == DEFERRED.code:
+                change.outcome = current
                 return
         elif current.code == "delivery_error":
             return  # No delivery attempted; the process check can be retried.
@@ -334,7 +344,7 @@ def change_model(
         if (
             replaces is not None
             and (
-                previous is None or previous.request_id != replaces or previous.outcome != DEFERRED
+                previous is None or previous.request_id != replaces or not previous.deferred
             )
         ) or (previous is not None and previous.pending and replaces is None):
             return ModelChangeResult(CONFLICT.code, CONFLICT.message)
@@ -343,12 +353,16 @@ def change_model(
         if isinstance(live, Outcome):
             return ModelChangeResult(live.code, live.message)
         confirmed = _confirmed(stripe, key, live)
-        if previous is not None and previous.outcome == DEFERRED and previous.target != live:
+        if previous is not None and previous.deferred and previous.target != live:
             previous.finish(INVALIDATED, ctx.deps.monotonic())
             return _result(previous, confirmed)
         assert not isinstance(resolved, Outcome)
         change = ModelChange(live, model, now + DEFER_SECONDS, token, request_id, replaces)
-        change.outcome = _submit(ctx, key, change, resolved)
+        change.outcome = (
+            CANCELLED
+            if previous is not None and previous.deferred and model == confirmed
+            else _submit(ctx, key, stripe, change, resolved)
+        )
         if not change.pending:
             change.finish(change.outcome, ctx.deps.monotonic())
         stripe.changes[key] = change
@@ -367,7 +381,7 @@ def cancel_model(
         if change is None or change.request_id != request_id:
             return ModelChangeResult(CONFLICT.code, CONFLICT.message)
         _advance(ctx, key, stripe, change)
-        if change.outcome == DEFERRED:
+        if change.deferred:
             change.finish(CANCELLED, ctx.deps.monotonic())
         return _status(ctx, key, stripe, change)
 
@@ -442,7 +456,16 @@ def guarded_send(
             _advance(ctx, key, stripe, previous)
             if previous.pending:
                 return previous.outcome
+        # Reserve this session before releasing the stripe: uploads and pane I/O
+        # must not stall other sessions or let a model change overtake this send.
+        stripe.sending[key] = stripe.sending.get(key, 0) + 1
+    try:
         return deliver()
+    finally:
+        with stripe.lock:
+            stripe.sending[key] -= 1
+            if not stripe.sending[key]:
+                del stripe.sending[key]
 
 
 def send_to_target(target: tuple[Config, Incus, str], session_id: str, text: str) -> Outcome:
