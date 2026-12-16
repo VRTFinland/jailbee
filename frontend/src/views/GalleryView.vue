@@ -795,7 +795,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 
                     <div class="group" data-group="host-popover">
                         <h3 class="group-title">Host popover</h3>
-                        <p>Activate the load segment to see the busiest containers.</p>
+                        <p>Activate load or memory to see history and the busiest containers.</p>
                         <HostBar :host="HOST_SAMPLE" :containers="CARD_SAMPLES" :history="galleryHostHistory" />
                     </div>
 

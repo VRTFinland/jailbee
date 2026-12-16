@@ -136,6 +136,36 @@ def focus_host_sample(page: Page, group: Locator, segment: Locator, popover: Loc
     )
 
 
+def host_capture_actions(
+    page: Page, group: Locator, *, memory: bool
+) -> tuple[Callable[[], None], Callable[[], None]]:
+    segment = group.locator('[data-kind="mem"]' if memory else '[data-kind="load"]')
+    popover = group.get_by_role(
+        "region", name=re.compile(r"^Memory" if memory else r"^Load over CPU cores")
+    )
+    chart = popover.get_by_role("img", name=re.compile(r"^Host memory use"))
+
+    def prepare() -> None:
+        focus_host_sample(page, group, segment, popover)
+        if memory:
+            chart.focus()
+
+    def verify() -> None:
+        expect(popover).to_be_visible()
+        expect(popover.get_by_role("link")).to_have_count(5)
+        # Both seeded histories have two runs on either side of a gap.
+        expect(popover.locator(".load-history-line")).to_have_count(2)
+        expect(popover.locator(".load-history-axis span").first).to_have_text("03:00")
+        if memory:
+            expect(chart).to_be_focused()
+            expect(popover.get_by_text("Total memory", exact=True)).to_be_visible()
+            expect(popover.get_by_role("status")).to_have_text("17.3 GiB (54%) at 14:05")
+        else:
+            expect(segment).to_be_focused()
+
+    return prepare, verify
+
+
 @pytest.fixture
 def gallery_cdp(logged_in: Page) -> Iterator[CDPSession]:
     # Touch overrides belong to their CDP session, so retain it between captures.
@@ -317,7 +347,7 @@ def browser_context_args(browser_context_args: dict[str, object], width: int) ->
         **browser_context_args,
         "device_scale_factor": 1,
         "locale": "en-US",
-        # The host load chart labels its axis with local hours.
+        # The host history charts label their axes with local hours.
         "timezone_id": "UTC",
         "has_touch": width == 390,
         "is_mobile": width == 390,
@@ -371,8 +401,9 @@ def test_gallery_snapshot(
     assert len(titles) >= 10 and len(set(titles)) == len(titles), titles
     if pytestconfig.getoption("--list-gallery-groups"):
         slugs = [re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") for title in titles]
-        # These portal captures are selectable separately from the in-panel group.
-        print(f"GALLERY_GROUPS={','.join([*slugs, 'repository-menus', 'recent-sessions'])}")
+        # Additional interaction states are selectable independently of their group.
+        extras = ["host-memory-popover", "repository-menus", "recent-sessions"]
+        print(f"GALLERY_GROUPS={','.join([*slugs, *extras])}")
         return
     raw_groups = pytestconfig.getoption("--gallery-groups")
     selected = (
@@ -419,8 +450,13 @@ def test_gallery_snapshot(
     expected: set[Path] = set()
     prepare: Callable[[], None] | None
     verify: Callable[[], None] | None
-    for index, title in enumerate(titles):
-        slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    captures = [
+        (index, title, re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-"))
+        for index, title in enumerate(titles)
+    ]
+    host_index = titles.index("Host popover")
+    captures.insert(host_index + 1, (host_index, "Host popover", "host-memory-popover"))
+    for index, title, slug in captures:
         if selected is not None and slug not in selected:
             continue
         reference = references / f"{stem}-{slug}.png"
@@ -437,23 +473,9 @@ def test_gallery_snapshot(
         group = groups.nth(index)
         prepare = verify = None
         if title == "Host popover":
-            segment = group.locator('[data-kind="load"]')
-            popover = group.get_by_role("region", name=re.compile(r"^Load over CPU cores"))
-
-            def prepare_host(
-                segment: Locator = segment, popover: Locator = popover, group: Locator = group
-            ) -> None:
-                focus_host_sample(page, group, segment, popover)
-
-            def verify_host(segment: Locator = segment, popover: Locator = popover) -> None:
-                expect(popover).to_be_visible()
-                expect(popover.locator("[data-row-density]")).to_have_count(5)
-                # The seeded history: two runs either side of its gap, the CPUs line, hours.
-                expect(popover.locator(".load-history-line")).to_have_count(2)
-                expect(popover.locator(".load-history-axis span").first).to_have_text("03:00")
-                expect(segment).to_be_focused()
-
-            prepare, verify = prepare_host, verify_host
+            prepare, verify = host_capture_actions(
+                page, group, memory=slug == "host-memory-popover"
+            )
         if title == "Card part hover":
             # The card's exceptions icon (#267): a part whose tooltip names them.
             target = group.get_by_role("button", name=re.compile(r"^9 exceptions: "))
