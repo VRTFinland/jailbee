@@ -1733,7 +1733,7 @@ one-tap theme cycling (Auto, Light, Dark) and smaller/larger scale
 controls; E-ink mode remains selectable only in Settings. **Content width** is a
 50-120 character slider in steps of five, with Full width at its far end (80 characters
 by default). It sets the transcript, composer, answer panel and file Markdown width,
-including maximized file readers. Source code remains full-width. A per-device **Container card in conversations** switch (off by default) shows the session's full container card, with its menu and a body click that opens the container, sticky at the top of the right gutter beside the transcript. It appears only when that gutter is at least 22rem wide, so it never overlays text; at Full content width, on a phone or when the container is unknown it stays hidden. The per-device slider is in Settings and changes live. Existing
+including maximized file readers. Source code remains full-width. The per-device **Container card in conversations** switch is on by default. The card floats above the transcript, including at Full width; its background opens container actions while its links remain independent. Collapse and restore it using the card controls. Phones start collapsed, and the choice is remembered separately for phone and larger layouts. When disabled, the title bar provides container actions instead. An unknown container has no card. Existing
 named widths migrate to character widths. The dashboard keeps its own width. The desktop default scale is
 90% for a fine primary pointer and 100% for a coarse pointer; a saved choice wins.
 Follow edits the preference for the current display profile: on by default for

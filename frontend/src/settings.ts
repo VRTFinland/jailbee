@@ -128,7 +128,7 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
         serialize: (v) => (v ? "1" : "0"),
         fallback: () => true,
     },
-    sessionContainerCard: {key: "jailbee.sessionContainerCard", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => false},
+    sessionContainerCard: {key: "jailbee.sessionContainerCard", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => true},
     containerFilter: {
         key: "jailbee.containerFilter",
         parse: (raw) => (["all", "running", "active"] as const).find(mode => mode === raw),

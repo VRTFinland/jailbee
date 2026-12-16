@@ -64,15 +64,21 @@ def test_card_sits_sticky_beside_the_transcript_and_opens_the_container(
     moved = card.bounding_box()
     assert moved and abs(moved["y"] - top) < 2
     expect(card).to_be_visible()
-    card.get_by_role("link").first.click()
-    expect(page).to_have_url(f"{page.url.split('#')[0]}#/containers/work-1")
+    url = page.url
+    card.get_by_role("button", name="Collapse container card").click()
+    expect(card.get_by_role("button", name="Restore container card", exact=False)).to_be_visible()
+    assert page.url == url
+    page.reload()
+    expect(card.get_by_role("button", name="Restore container card", exact=False)).to_be_visible()
+    card.get_by_role("button", name="Restore container card", exact=False).click()
+    expect(card.get_by_role("button", name="Collapse container card")).to_be_visible()
 
 
 def test_card_is_absent_on_a_phone_with_the_setting_off_and_at_full_width(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
 ) -> None:
     open_with_container(page, make_server, tmp_path, width=390)
-    expect(page.locator(CARD)).to_have_count(0)
+    expect(page.locator(CARD).get_by_role("button", name="Restore container card", exact=False)).to_be_visible()
     page.set_viewport_size({"width": 1800, "height": 800})
     expect(page.locator(CARD)).to_be_visible()
     page.evaluate("localStorage.setItem('jailbee.sessionContainerCard', '0')")
@@ -85,4 +91,4 @@ def test_card_is_absent_on_a_phone_with_the_setting_off_and_at_full_width(
     )
     page.reload()
     expect(page.locator(".page")).to_be_visible()
-    expect(page.locator(CARD)).to_have_count(0)
+    expect(page.locator(CARD)).to_be_visible()

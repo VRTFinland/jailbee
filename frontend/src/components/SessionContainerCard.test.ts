@@ -50,7 +50,7 @@ describe("SessionContainerCard", () => {
         // The full card (fixed slots, not the compact row density) linking to this container.
         expect(card(wrapper).find(".slots").exists()).toBe(true)
         expect(card(wrapper).find("[data-row-density]").exists()).toBe(false)
-        expect(card(wrapper).find('a[href="/c/alpha-1"]').exists()).toBe(true)
+        expect(card(wrapper).find('button.list-row-link').exists()).toBe(true)
     })
 
     it("is absent while the setting is off and appears when it is turned on", async () => {
@@ -63,20 +63,28 @@ describe("SessionContainerCard", () => {
         expect(settings.sessionContainerCard).toBe(true)
     })
 
-    it("is hidden when the gutter is narrower than 22rem and returns when it widens", async () => {
+    it("remains available when the gutter is narrow", async () => {
         viewport = 900 + 22 * REM - 1
         const wrapper = await mountCard()
-        expect(card(wrapper).exists()).toBe(false)
-        viewport = 900 + 22 * REM
-        resizeCallbacks.forEach(callback => callback())
-        await flushPromises()
         expect(card(wrapper).exists()).toBe(true)
     })
 
-    it("is hidden at full content width", async () => {
+    it("remains available at full content width", async () => {
         updateSettings({contentWidth: "full"})
         const wrapper = await mountCard()
-        expect(card(wrapper).exists()).toBe(false)
+        expect(card(wrapper).exists()).toBe(true)
+    })
+
+    it("collapses and restores the card across mounts", async () => {
+        localStorage.removeItem('jailbee.readerCardCollapsed.large')
+        const wrapper = await mountCard()
+        await card(wrapper).get('button[aria-label="Collapse container card"]').trigger('click')
+        expect(card(wrapper).find('button[aria-label^="Restore container card"]').exists()).toBe(true)
+        wrapper.unmount()
+        const next = await mountCard()
+        expect(card(next).find('button[aria-label^="Restore container card"]').exists()).toBe(true)
+        await card(next).get('button[aria-label^="Restore container card"]').trigger('click')
+        expect(card(next).find('button[aria-label="Collapse container card"]').exists()).toBe(true)
     })
 
     it("is hidden when the container is unknown or the session has none", async () => {
