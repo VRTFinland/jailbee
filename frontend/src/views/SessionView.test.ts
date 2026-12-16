@@ -1015,18 +1015,30 @@ describe("SessionView", () => {
         vi.spyOn(window, 'scrollY', 'get').mockReturnValue(0)
         const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
         vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-            if (this.id === 'entry-u1') return new DOMRect(0, 100, 400, 60)
+            if (this.id === 'entry-u1') return new DOMRect(0, 100.4, 400, 60)
             if (this.classList.contains('transcript')) return new DOMRect(0, 0, 400, 4000)
             return new DOMRect()
         })
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
+        const frames = new Map<number, FrameRequestCallback>()
+        let nextFrame = 0
+        vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.set(++nextFrame, callback); return nextFrame })
+        vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
         scroll.mockClear()
         window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j'}))
         await wrapper.vm.$nextTick()
         await flushPromises()
         getByRole(getByRole(document.body, 'dialog', {name: 'Quick settings'}), 'button', {name: 'Fix it'}).click()
         await flushPromises()
-        expect(scroll.mock.calls).toEqual([[0, 100]])
+        const destination = mode === 'eink' ? 100 : 100.4
+        expect(scroll.mock.calls).toEqual([[0, destination]])
+        for (let i = 0; i < 20 && frames.size; i++) {
+            const pending = [...frames.values()]
+            frames.clear()
+            pending.forEach(frame => frame(performance.now() + 1000 + i * 16))
+        }
+        expect(frames.size).toBe(0)
+        expect(scroll.mock.calls).toEqual([[0, destination]])
     })
 
     it("jumps to a selected prompt and latest answer", async () => {
