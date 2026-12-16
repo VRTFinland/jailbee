@@ -390,7 +390,9 @@ def test_short_viewport_uses_title_menu_until_the_card_fits_again(
     expect(trigger).to_be_enabled(timeout=4000)
     header_button = trigger.bounding_box()
     composer = page.locator(".agent-composer").bounding_box()
-    assert header_button and composer and header_button["y"] + header_button["height"] <= composer["y"]
+    assert (
+        header_button and composer and header_button["y"] + header_button["height"] <= composer["y"]
+    )
     trigger.click()
     expect(page.get_by_role("menu", name="Actions for work-1", exact=True)).to_be_visible()
     page.keyboard.press("Escape")

@@ -13,10 +13,10 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import snapshot
 from tests_e2e.flows import log_in_with_pin, show_container_cards
 from tests_e2e.server import E2EServer
+from tests_e2e.sessions import SESSION_ID, SUBAGENT_ID
 from tests_e2e.test_answer_panel import open_questions
 from tests_e2e.test_session_reading import TITLE
 from tests_e2e.test_title_bar import FIXTURES
-from tests_e2e.sessions import SESSION_ID, SUBAGENT_ID
 
 
 def test_card_keys_context_chord_and_global_help(
@@ -180,21 +180,67 @@ def test_context_chord_uses_the_container_on_scoped_reader_routes(
         action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")),
     )
     live = AgentSummary(
-        "claude", "idle", None, None, 1, session_ids=(SESSION_ID,),
+        "claude",
+        "idle",
+        None,
+        None,
+        1,
+        session_ids=(SESSION_ID,),
         sessions=(SessionMark("idle", session_id=SESSION_ID),),
     )
-    server.push(snapshot_of(repo_group("work", container("work-other", "work"), container("work-main", "work", agent_status=(live,)))))
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work",
+                container("work-other", "work"),
+                container("work-main", "work", agent_status=(live,)),
+            )
+        )
+    )
     log_in_with_pin(page, server.url, server.pin.current)
-    page.route("**/api/containers/work-main/files/entry?*", lambda request: request.fulfill(json={
-        "kind": "directory", "path": "/", "size": 0, "mtime": 0, "entries": [], "total": 0, "truncated": False,
-    }))
-    page.route("**/api/containers/work-main/commits?*", lambda request: request.fulfill(json={
-        "sha": "a" * 40, "subject": "Example change", "message": "", "author": "Test", "time": "2026-01-01", "files": [], "repo": "/work",
-    }))
+    page.route(
+        "**/api/containers/work-main/files/entry?*",
+        lambda request: request.fulfill(
+            json={
+                "kind": "directory",
+                "path": "/",
+                "size": 0,
+                "mtime": 0,
+                "entries": [],
+                "total": 0,
+                "truncated": False,
+            }
+        ),
+    )
+    page.route(
+        "**/api/containers/work-main/commits?*",
+        lambda request: request.fulfill(
+            json={
+                "sha": "a" * 40,
+                "subject": "Example change",
+                "message": "",
+                "author": "Test",
+                "time": "2026-01-01",
+                "files": [],
+                "repo": "/work",
+            }
+        ),
+    )
     path, trigger = {
-        "subagent": (f"/repos/work/sessions/claude/{SESSION_ID}/subagents/{SUBAGENT_ID}", page.get_by_role("complementary", name="Container", exact=True).locator("[data-row-menu]")),
-        "files": ("/containers/work-main/files", page.get_by_role("button", name="Container actions for main", exact=True)),
-        "commit": ("/containers/work-main/commits/HEAD", page.get_by_role("button", name="Container actions for main", exact=True)),
+        "subagent": (
+            f"/repos/work/sessions/claude/{SESSION_ID}/subagents/{SUBAGENT_ID}",
+            page.get_by_role("complementary", name="Container", exact=True).locator(
+                "[data-row-menu]"
+            ),
+        ),
+        "files": (
+            "/containers/work-main/files",
+            page.get_by_role("button", name="Container actions for main", exact=True),
+        ),
+        "commit": (
+            "/containers/work-main/commits/HEAD",
+            page.get_by_role("button", name="Container actions for main", exact=True),
+        ),
     }[route]
     page.goto(f"{server.url}/#{path}")
     expect(trigger).to_be_enabled()
@@ -266,7 +312,9 @@ def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     expect(draft).to_be_focused()
     expect(draft).to_have_value("hello draft")
     assert draft.evaluate("el => [el.selectionStart, el.selectionEnd, el.selectionDirection]") == [
-        2, 7, "backward"
+        2,
+        7,
+        "backward",
     ]
     page.keyboard.press("Control+k")
     expect(menu).to_be_visible()
