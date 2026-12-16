@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from datetime import datetime, timedelta
 
@@ -66,9 +66,11 @@ class NotificationProducer:
         entries: Iterable[UserNotification] = (),
         *,
         archive_expiry: timedelta | None = timedelta(hours=1),
+        retains_action: Callable[[str], bool] | None = None,
     ) -> None:
         self.archive_expiry = archive_expiry
         self.entries = {entry.key: entry for entry in entries}
+        self._retains_action = retains_action or (lambda _key: False)
         self._initial_failure_prune = self._cap_failures()
         self._hook_bodies: dict[str, str] = {}
         self._pending_hooks: dict[str, tuple[datetime, str]] = {}
@@ -128,7 +130,12 @@ class NotificationProducer:
 
     def _cap_failures(self) -> bool:
         failures = sorted(
-            (entry for entry in self.entries.values() if entry.type == "action_failed"),
+            (
+                entry
+                for entry in self.entries.values()
+                if entry.type == "action_failed"
+                and not (entry.resolved and self._retains_action(entry.key))
+            ),
             key=lambda entry: (entry.created_at, entry.key),
             reverse=True,
         )
@@ -217,13 +224,15 @@ class NotificationProducer:
         return changed
 
     def observe(self, snapshot: Snapshot) -> bool:
+        # A failure acknowledgment rejoins ordinary history once its action is gone.
+        failure_pruned = self._cap_failures()
         active: set[str] = set()
         # Question sets a session shows now: their discard record stays while
         # it does, or the next gather would republish a dismissed set.
         shown_questions: set[str] = set()
         cooling: set[str] = set()
         seen_sessions: set[tuple[str, ...]] = set()
-        changed = self._initial_failure_prune
+        changed = self._initial_failure_prune or failure_pruned
         self._initial_failure_prune = False
         self._pending_hooks = {
             key: pending
@@ -379,6 +388,7 @@ class NotificationProducer:
                 for entry in self.entries.values()
                 if entry.resolved
                 and entry.key not in shown_questions
+                and not self._retains_action(entry.key)
                 and entry.type != "cache_cooling"
             ),
             key=lambda entry: entry.created_at,

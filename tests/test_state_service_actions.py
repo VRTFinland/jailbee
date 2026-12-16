@@ -3959,6 +3959,104 @@ def test_batch_dismiss_persists_and_broadcasts_notifications_once(
         client.close()
 
 
+def test_clear_finished_stays_dismissed_after_concurrent_notice_publish_and_restart(
+    runtime_dir, tmp_path, monkeypatch
+):
+    from datetime import UTC, datetime
+
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema, actions, notifications
+    from jailbee.state_service import dismissed_jobs, paths
+    from jailbee.state_service.action_notifications import action_notification
+    from jailbee.state_service.protocol import ActionEntry, UserNotification
+    from tests.test_state_server import Running
+
+    now = datetime.now(UTC)
+    root = str(tmp_path)
+    action = ActionEntry(
+        503,
+        ["agent", "restart", "alpha-one"],
+        root,
+        "alpha-one",
+        "web",
+        "web",
+        root,
+        "alpha",
+        error="Cannot safely recover this session's runner profile",
+        status=1,
+        finished=True,
+        state="failed",
+        started_at=now,
+        finished_at=now,
+    )
+    failure = action_notification(action)
+    unrelated = UserNotification(
+        "agent-message", "agent", "alpha-one", None, "Agent message", None, now
+    )
+    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
+    _ensure_schema(engine)
+    actions.save(engine, action)
+    notifications.save(engine, [failure])
+
+    batch_saving = threading.Event()
+    publish_queued = threading.Event()
+    save_batch = dismissed_jobs.save_batch
+
+    def blocked_save_batch(*args, **kwargs):
+        batch_saving.set()
+        assert publish_queued.wait(scaled(5)), "gather did not queue its notification write"
+        save_batch(*args, **kwargs)
+
+    class Gatherer(FakeGatherer):
+        emitted = False
+
+        def take_notifications(self):
+            if not batch_saving.is_set() or self.emitted:
+                return []
+            self.emitted = True
+            # The scheduler ingests and starts publishing before yielding to this
+            # callback. The batch still holds the DB lock when publish reaches it.
+            asyncio.get_running_loop().call_soon(publish_queued.set)
+            return [unrelated]
+
+    monkeypatch.setattr(dismissed_jobs, "save_batch", blocked_save_batch)
+    paths.ensure_runtime_dir()
+    socket_path = paths.socket_path()
+
+    def connect():
+        client = StateClient(None, dashboard_id="one", version="v1", spawn=lambda: None)
+        client.start()
+        return client
+
+    running = Running(Gatherer(), socket_path, engine=engine)
+    client = connect()
+    try:
+        client.wait_first_snapshot(scaled(5))
+        assert client.action_entries()[action.entry_id].state == "failed"
+        assert _unresolved(client) == {failure.key}
+
+        reply = client.dismiss_batch([action.entry_id], [], timeout=scaled(10))
+        assert not reply.entry_rejections and not reply.notice_rejections
+        assert action.entry_id not in client.action_entries()
+        assert _unresolved(client) == {unrelated.key}
+    finally:
+        client.close()
+        running.server._stopping = True
+        running.thread.join(scaled(5))
+        assert not running.thread.is_alive()
+
+    socket_path.unlink(missing_ok=True)
+    Running(FakeGatherer(), socket_path, engine=engine)
+    restarted = connect()
+    try:
+        restarted.wait_first_snapshot(scaled(5))
+        assert action.entry_id not in restarted.action_entries()
+        assert _unresolved(restarted) == {unrelated.key}
+    finally:
+        restarted.close()
+
+
 def test_merge_target_choice_is_shared_and_replayed(runtime_dir, tmp_path):
     from jailbee.prompt_channel import CommandEnd, Prompt, WireContext, WireOption
     from jailbee.state_service import paths
