@@ -59,7 +59,7 @@ When the child sends `done`, check `jailbee inbox status --child C` first if the
 1. Send an independent Opus review subagent the imported ref's diff and the issue's intent, without your conclusions. Ask for verified failure scenarios and whether tests fail under mutations of the behaviour, especially security and safety checks.
 2. Resolve accepted findings in a fresh-session child from the imported ref and review the corrected import before merging; do not repeat an equivalent code-review. Merge only the reviewed result.
 
-For a ticket-backed fix, close the ticket at merge: `bd close <id> --force --reason "merged <sha>"`.
+For a ticket-backed fix, close the ticket at merge: `bd update <id> --assignee "$(uname -n)" --if-assignee <child> --force --actor "$(uname -n)"`, then `bd close <id> --reason "merged <sha>" --actor "$(uname -n)"`, never `bd close --force` (see `docs/agents/issue-tracker.md`).
 
 **Done when** the work is merged and every finding is fixed or rejected with a reason.
 

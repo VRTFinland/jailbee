@@ -102,7 +102,7 @@ merge renumbers it:
 - State service: `PROTOCOL` in `src/jailbee/state_service/protocol.py` and
   `tests/test_state_protocol.py`.
 
-After each merge, close every ticket it completes: `bd close <id> --force --reason "merged <sha>"`, blockers first (see `docs/agents/issue-tracker.md`).
+After each merge, close every ticket it completes, blockers first: `bd update <id> --assignee "$(uname -n)" --if-assignee <child> --force --actor "$(uname -n)"`, then `bd close <id> --reason "merged <sha>" --actor "$(uname -n)"`, never `bd close --force`. If the close refuses an open blocker, find out why it is open (see `docs/agents/issue-tracker.md`).
 
 **Done when** every finding is accepted, rejected with a reason, or turned into a follow-up issue, and the user has decided any finding that changes the design.
 
