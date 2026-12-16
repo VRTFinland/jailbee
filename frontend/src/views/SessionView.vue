@@ -253,9 +253,15 @@ async function selectModelFromPicker(model: string) {
         modelOutcome.value?.model === model && ['model_awaiting', 'model_deferred', 'model_confirmed'].includes(modelOutcome.value.code)) draft.value = ''
 }
 function restoreModelPickerFocus(event: Event) {
-    event.preventDefault()
-    modelPickerOrigin?.focus({preventScroll: true})
+    const origin = modelPickerOrigin
     modelPickerOrigin = null
+    if (origin?.isConnected && origin.getClientRects().length && getComputedStyle(origin).visibility !== 'hidden') {
+        event.preventDefault()
+        origin.focus({preventScroll: true})
+    } else if (composerEl.value) {
+        event.preventDefault()
+        void composerEl.value.focusMessage()
+    }
 }
 watch(modelPickerEligible, eligible => { if (!eligible) modelPickerOpen.value = false })
 watch(answerSessionKey, () => { modelPickerOpen.value = false }, {flush: 'sync'})
@@ -483,7 +489,8 @@ async function sendFreeMessage(text: string) {
     const sourceSession = answerSessionKey.value
     const files = attachments.value
     if (!files.length && text.trim() === '/model') {
-        openModelPicker(undefined, draft.value)
+        if (modelPickerEligible.value) openModelPicker(undefined, draft.value)
+        else modelNotice.value = modelBlocked.value ? chatReason.value : 'Changing models is unavailable for this session.'
         return
     }
     const command = files.length ? null : /^\/model[ \t]+(.+)$/.exec(text.trim())
