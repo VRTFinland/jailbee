@@ -39,13 +39,14 @@ function dashboardKey(event: KeyboardEvent) {
     if (route.meta.public) return
     handleDashboardKey(event, {
         menu: () => {
+            const reader = route.name === 'session' || route.name === 'subagent'
+            const scoped = reader || route.name === 'container' || route.name === 'container-files' || route.name === 'container-commit'
             const card = document.activeElement?.closest('[data-container]')
             const bulk = document.querySelector('[data-bulk-selection]')
-            const contextual = route.name === 'session'
-                ? document.querySelector<HTMLElement>('[data-session-container-card] [data-row-menu], .title-bar button[aria-label^="Container actions for "]')
-                : route.name === 'container'
-                    ? document.querySelector<HTMLElement>('.title-bar button[aria-label^="Container actions for "]')
-                    : !bulk ? card?.querySelector<HTMLElement>('[data-row-menu]') : null
+            const contextual = scoped
+                ? (reader ? document.querySelector<HTMLButtonElement>('[data-session-container-card] [data-row-menu]:not(:disabled)') : null)
+                    ?? document.querySelector<HTMLButtonElement>('.title-bar [data-container-menu]:not(:disabled)')
+                : !bulk ? card?.querySelector<HTMLButtonElement>('[data-row-menu]:not(:disabled)') : null
             openShortcutMenu(contextual ?? document.querySelector<HTMLElement>('.quick-trigger'))
         },
         help: () => { shortcutsOpen.value = true },

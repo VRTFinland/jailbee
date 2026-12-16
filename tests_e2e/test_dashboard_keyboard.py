@@ -1,5 +1,6 @@
 """Dashboard-wide context chord and card-focus navigation."""
 
+import shutil
 from collections.abc import Callable
 from dataclasses import replace
 from functools import partial
@@ -14,6 +15,8 @@ from tests_e2e.flows import log_in_with_pin, show_container_cards
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
 from tests_e2e.test_session_reading import TITLE
+from tests_e2e.test_title_bar import FIXTURES
+from tests_e2e.sessions import SESSION_ID, SUBAGENT_ID
 
 
 def test_card_keys_context_chord_and_global_help(
@@ -79,6 +82,27 @@ def test_card_keys_context_chord_and_global_help(
     expect(repo_popup.get_by_role("button", name="New container…", exact=True)).to_be_visible()
 
 
+def test_context_chord_leaves_bulk_selection_and_dialog_in_charge(
+    page: Page, make_server: Callable[..., E2EServer]
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one", "alpha-two"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    row = page.locator('tr[data-container="alpha-one"]')
+    row.locator("td").nth(3).click(modifiers=["Control"])
+    selection = page.get_by_role("toolbar", name="Selected containers")
+    expect(selection).to_be_visible()
+    row.focus()
+    page.keyboard.press("Control+k")
+    quick = page.get_by_role("dialog", name="Quick settings", exact=True)
+    expect(quick).to_be_visible()
+    page.keyboard.press("Control+k")
+    expect(quick).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(selection).to_be_visible()
+    assert not server.snapshots.only.runs and not server.snapshots.only.batches
+
+
 def test_card_descendant_enter_activates_only_its_focused_control(
     page: Page, make_server: Callable[..., E2EServer]
 ) -> None:
@@ -140,6 +164,47 @@ def test_context_chord_opens_container_view_inline_actions(
     expect(card).to_be_focused()
     page.keyboard.press("Escape")
     expect(popup).not_to_be_visible()
+
+
+@pytest.mark.parametrize("route", ["subagent", "files", "commit"])
+def test_context_chord_uses_the_container_on_scoped_reader_routes(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, route: str
+) -> None:
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from tests.web_fakes import container, repo_group, snapshot_of, wait_until
+
+    home = tmp_path / "agent"
+    shutil.copytree(FIXTURES, home)
+    server = make_server(
+        agent_homes={"work": [("claude", home)]}.get,
+        action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")),
+    )
+    live = AgentSummary(
+        "claude", "idle", None, None, 1, session_ids=(SESSION_ID,),
+        sessions=(SessionMark("idle", session_id=SESSION_ID),),
+    )
+    server.push(snapshot_of(repo_group("work", container("work-other", "work"), container("work-main", "work", agent_status=(live,)))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.route("**/api/containers/work-main/files/entry?*", lambda request: request.fulfill(json={
+        "kind": "directory", "path": "/", "size": 0, "mtime": 0, "entries": [], "total": 0, "truncated": False,
+    }))
+    page.route("**/api/containers/work-main/commits?*", lambda request: request.fulfill(json={
+        "sha": "a" * 40, "subject": "Example change", "message": "", "author": "Test", "time": "2026-01-01", "files": [], "repo": "/work",
+    }))
+    path, trigger = {
+        "subagent": (f"/repos/work/sessions/claude/{SESSION_ID}/subagents/{SUBAGENT_ID}", page.get_by_role("complementary", name="Container", exact=True).locator("[data-row-menu]")),
+        "files": ("/containers/work-main/files", page.get_by_role("button", name="Container actions for main", exact=True)),
+        "commit": ("/containers/work-main/commits/HEAD", page.get_by_role("button", name="Container actions for main", exact=True)),
+    }[route]
+    page.goto(f"{server.url}/#{path}")
+    expect(trigger).to_be_enabled()
+    page.keyboard.press("Control+k")
+    menu = page.get_by_role("menu", name="Actions for main", exact=True)
+    expect(menu).to_be_visible(timeout=5000)
+    menu.get_by_role("menuitem", name="Lifecycle", exact=True).press("Enter")
+    menu.get_by_role("menuitem", name="Restart", exact=True).press("Enter")
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    assert [run.argv for run in server.snapshots.only.runs] == [["restart", "work-main"]]
 
 
 def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
