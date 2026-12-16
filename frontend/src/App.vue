@@ -25,7 +25,7 @@ import {closePushNotifications, restorePush} from './pushNotifications'
 import {attentionCount, dashboardNotificationRows} from './actionNotifications'
 import {bindSessionLock, sessionLock} from './sessionLock'
 import {useActivityReporter} from './composables/useActivityReporter'
-import {createCardFocus, handleDashboardKey} from './dashboardKeyboard'
+import {createCardFocus, handleDashboardKey, openShortcutMenu} from './dashboardKeyboard'
 import ReaderShortcuts from './components/ReaderShortcuts.vue'
 import {attentionToasts} from './toastPolicy'
 import type {UserNotification} from './protocol'
@@ -46,21 +46,7 @@ function dashboardKey(event: KeyboardEvent) {
                 : route.name === 'container'
                     ? document.querySelector<HTMLElement>('.title-bar button[aria-label^="Container actions for "]')
                     : !bulk ? card?.querySelector<HTMLElement>('[data-row-menu]') : null
-            const trigger = contextual ?? document.querySelector<HTMLElement>('.quick-trigger')
-            const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
-            trigger?.click()
-            if (previous && trigger && previous !== trigger) {
-                const onKey = (key: KeyboardEvent) => {
-                    requestAnimationFrame(() => requestAnimationFrame(() => {
-                        if (document.querySelector('[role="menu"], [role="dialog"]')) return
-                        cleanup()
-                        if (key.key === 'Escape' && previous.isConnected && (document.activeElement === trigger || document.activeElement === document.body)) previous.focus({preventScroll: true})
-                    }))
-                }
-                const cleanup = () => { window.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', cleanup, true) }
-                window.addEventListener('keydown', onKey, true)
-                document.addEventListener('pointerdown', cleanup, {capture: true, once: true})
-            }
+            openShortcutMenu(contextual ?? document.querySelector<HTMLElement>('.quick-trigger'))
         },
         help: () => { shortcutsOpen.value = true },
         // The front page and its repository scope move cards only in the cards layout; the list has its own keys.

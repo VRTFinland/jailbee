@@ -35,6 +35,31 @@ export function createCardFocus(root: HTMLElement) {
     }
 }
 
+// A synthetic click opens the same menu as pointer activation. Only that
+// trigger's synchronous open handler can claim the shortcut's focus origin.
+const shortcutOrigins = new WeakMap<HTMLElement, HTMLElement>()
+export function openShortcutMenu(trigger: HTMLElement | null) {
+    if (!trigger || trigger.matches(':disabled')) return
+    const origin = document.activeElement
+    if (!(origin instanceof HTMLElement) || origin === trigger || origin === document.body) {
+        trigger.click()
+        return
+    }
+    shortcutOrigins.set(trigger, origin)
+    try { trigger.click() } finally { shortcutOrigins.delete(trigger) }
+}
+
+export function shortcutMenuOrigin(trigger: HTMLElement | null | undefined) {
+    return trigger ? shortcutOrigins.get(trigger) : undefined
+}
+
+export function restoreShortcutMenuOrigin(origin: HTMLElement, trigger: HTMLElement | null | undefined) {
+    // Do not reclaim focus already taken by another control or overlay.
+    if (origin.isConnected && (document.activeElement === document.body || document.activeElement === trigger)) {
+        origin.focus({preventScroll: true})
+    }
+}
+
 export function keyboardOwned(target: EventTarget | null): boolean {
     return target instanceof Element && !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="menu"]')
 }

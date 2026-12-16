@@ -179,13 +179,30 @@ def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     expect(draft).to_be_visible()
     server.push(snapshot_of(repo_group("work", work)))
     draft.fill("hello draft")
-    draft.evaluate("el => el.setSelectionRange(2, 7)")
+    draft.evaluate("el => el.setSelectionRange(2, 7, 'backward')")
     page.keyboard.press("Control+k")
     menu = page.get_by_role("menu", name="Actions for 1", exact=True)
     expect(menu).to_be_visible()
+    lifecycle = menu.get_by_role("menuitem", name="Lifecycle", exact=True)
+    lifecycle.press("Enter")
+    expect(menu.get_by_role("menuitem", name="Restart", exact=True)).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(lifecycle).to_be_focused()
+    # Canvases, background tabs and loaded devices may defer painting. Closing
+    # the menu should restore the draft even when there are no animation frames.
+    page.evaluate("""() => {
+        const frame = window.requestAnimationFrame;
+        window.requestAnimationFrame = () => 0;
+        window.addEventListener('keydown', () => {
+            window.requestAnimationFrame = frame;
+        }, {once: true});
+    }""")
     page.keyboard.press("Escape")
     expect(draft).to_be_focused()
-    assert draft.evaluate("el => [el.selectionStart, el.selectionEnd]") == [2, 7]
+    expect(draft).to_have_value("hello draft")
+    assert draft.evaluate("el => [el.selectionStart, el.selectionEnd, el.selectionDirection]") == [
+        2, 7, "backward"
+    ]
     page.keyboard.press("Control+k")
     expect(menu).to_be_visible()
     page.keyboard.press("o")
