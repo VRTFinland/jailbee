@@ -621,6 +621,33 @@ def test_question_jump_reserves_readable_space(
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def test_question_motion_keeps_focus_and_places_source(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    select_question(panel, 12)
+    page.clock.install()
+    select_question(panel, 1)
+    answer = panel.get_by_role("textbox", name="Answer", exact=True)
+    answer.focus()
+    page.clock.fast_forward(500)
+    expect(answer).to_be_focused()
+    page.wait_for_function("""() => {
+        const source = document.querySelector('.question-highlight');
+        const header = document.querySelector('.title-bar');
+        const composer = document.querySelector('.agent-composer');
+        if (!source || !header || !composer) return false;
+        const target = source.getBoundingClientRect();
+        return target.top >= header.getBoundingClientRect().bottom - 2 &&
+            target.top < composer.getBoundingClientRect().top;
+    }""")
+
+
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_answers_share_composer_send_gate_and_confirm_in_transcript(
     page: Page,

@@ -26,6 +26,19 @@ describe("settings", () => {
         expect(readItem("jailbee.hideUnavailableMenuItems")).toBe("1")
     })
 
+    it("defaults reader motion to fast and persists supported speeds", () => {
+        expect(settings.readerSpeed).toBe("fast")
+        for (const speed of ["off", "fast", "normal", "slow"] as const) {
+            updateSettings({readerSpeed: speed})
+            expect(readItem("jailbee.readerSpeed")).toBe(speed)
+            reloadSettings()
+            expect(settings.readerSpeed).toBe(speed)
+        }
+        localStorage.setItem("jailbee.readerSpeed", "invalid")
+        reloadSettings()
+        expect(settings.readerSpeed).toBe("fast")
+    })
+
     it("keeps toasts 10 s by default and persists the chosen duration", () => {
         expect(settings.toastDuration).toBe(10)
         for (const value of [5, 20, "until-dismissed"] as const) {

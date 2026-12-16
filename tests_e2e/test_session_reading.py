@@ -4,18 +4,23 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page, WebSocketRoute, expect
+from playwright.sync_api import Page, Route, WebSocketRoute, expect
 
 from tests.web_fakes import repo_group, snapshot_of, wait_until
 from tests_e2e.flows import (
+    hold_reader_frames,
     log_in_with_pin,
     open_quick_settings,
     open_settings,
     pause_reader_follow,
     wait_for_browser_event,
+)
+from tests_e2e.flows import (
+    wait_for_scroll_settled as wait_for_scroll_settled,
 )
 from tests_e2e.server import E2EServer
 
@@ -105,18 +110,6 @@ def test_timestamp_right_alignment(
     })""")
     assert abs(edges["user"] - edges["column"]) <= 1, edges
     assert abs(edges["agent"] - edges["column"]) <= 1, edges
-
-
-def wait_for_scroll_settled(page: Page) -> None:
-    page.evaluate("""async () => {
-        let previous = window.scrollY;
-        let stable = 0;
-        while (stable < 4) {
-            await new Promise(resolve => requestAnimationFrame(resolve));
-            stable = previous === window.scrollY ? stable + 1 : 0;
-            previous = window.scrollY;
-        }
-    }""")
 
 
 def assert_latest_starts_below_header(page: Page) -> None:
@@ -242,6 +235,178 @@ def test_end_follow_and_new_messages_restore_follow(
     server.watches.open[-1].fire()
     expect(page.get_by_text("Still following.", exact=True)).to_be_in_viewport()
     expect(page.locator(".jump-latest")).to_have_count(0)
+
+
+def test_live_burst_reaches_latest_end_and_wheel_interrupts_follow(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    page.emulate_media(reduced_motion="no-preference")
+    server, transcript = open_transcript(page, make_server, tmp_path)
+    following = page.get_by_role("button", name="Jump to end", exact=True)
+    expect(following).to_have_attribute("data-variant", "text")
+
+    def append(number: int, text: str) -> None:
+        with transcript.open("a") as stream:
+            stream.write(record(number, "assistant", text))
+        server.watches.open[-1].fire()
+        expect(page.get_by_text(text.splitlines()[-1], exact=True)).to_be_attached()
+
+    append(25, "First live update.")
+    text = "Latest live update."
+    append(26, text)
+    expect(page.get_by_text(text, exact=True)).to_be_in_viewport()
+    expect(following).to_have_attribute("data-variant", "text")
+    wait_for_scroll_settled(page)
+
+    # Deliver the next update with animation frames held so real wheel input
+    # can interrupt the pending movement regardless of server/browser speed.
+    now = datetime.now(UTC)
+    page.clock.install(time=now)
+    page.clock.pause_at(now + timedelta(seconds=1))
+    try:
+        position = page.evaluate("window.scrollY")
+        append(27, "More streamed text.\n\n" * 4 + "Interrupted update.")
+        assert page.evaluate("window.scrollY") == position
+        page.evaluate("""() => {
+            window.wheelScroll = new Promise(resolve => {
+                const signal = AbortSignal.timeout(5000);
+                signal.addEventListener('abort', () => resolve(null));
+                addEventListener('scroll', () => resolve(window.scrollY), {once: true, signal});
+            });
+        }""")
+        page.mouse.wheel(0, -600)
+        manual_position = page.evaluate("window.wheelScroll")
+        assert manual_position is not None and manual_position < position
+        # Advance virtual frames past the movement's deadline before asserting.
+        page.clock.run_for(500)
+        assert page.evaluate("window.scrollY") == manual_position
+        paused = page.get_by_role("button", name="Jump to end, following paused", exact=True)
+        assert paused.is_visible()
+    finally:
+        page.clock.resume()
+
+    append(28, "Read later.")
+    expect(
+        page.get_by_role("button", name="Jump to end, following paused, 1 new message")
+    ).to_be_visible()
+    assert page.evaluate("window.scrollY") == manual_position
+
+
+def _begin_nearby_reply_jump(page: Page) -> None:
+    page.keyboard.press("j")
+    page.get_by_role("dialog", name="Quick settings").get_by_role(
+        "button", name="Latest answer"
+    ).dispatch_event("click")
+
+
+def _reply_offset(page: Page) -> float:
+    return float(
+        page.locator(".entry.assistant").last.evaluate(
+            "el => el.getBoundingClientRect().top - "
+            "document.querySelector('.title-bar').getBoundingClientRect().bottom"
+        )
+    )
+
+
+def _open_short_reply(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> tuple[E2EServer, Path]:
+    page.emulate_media(reduced_motion="no-preference")
+    server, transcript = open_transcript(page, make_server, tmp_path)
+    with transcript.open("a") as stream:
+        stream.write(record(25, "assistant", "A brief paragraph.\n\n" * 7 + "Short final reply."))
+    server.watches.open[-1].fire()
+    expect(page.get_by_text("Short final reply.", exact=True)).to_be_in_viewport()
+    wait_for_scroll_settled(page)
+    page.mouse.wheel(0, -250)
+    expect(
+        page.get_by_role("button", name="Jump to end, following paused", exact=True)
+    ).to_be_visible()
+    wait_for_scroll_settled(page)
+    return server, transcript
+
+
+def test_nearby_reply_jump_keeps_focus_and_honors_a_reduced_motion_change(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    _open_short_reply(page, make_server, tmp_path)
+    origin = page.get_by_role("button", name="Jump to end, following paused", exact=True)
+    origin.focus()
+    with hold_reader_frames(page):
+        before = _reply_offset(page)
+        assert before > 50
+        _begin_nearby_reply_jump(page)
+        page.clock.run_for(48)
+        assert 2 < _reply_offset(page) < before
+        expect(page.get_by_role("button", name="Jump to end", exact=True)).to_be_focused()
+
+        page.evaluate("""() => {
+            window.motionChanged = new Promise(resolve => {
+                matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',
+                    event => resolve(event.matches), {once: true});
+            });
+        }""")
+        page.emulate_media(reduced_motion="reduce")
+        assert page.evaluate("window.motionChanged")
+        assert abs(_reply_offset(page)) <= 2
+        page.clock.run_for(500)
+        assert abs(_reply_offset(page)) <= 2
+
+
+def test_live_append_during_a_nearby_reply_jump_still_follows(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    server, transcript = _open_short_reply(page, make_server, tmp_path)
+    with hold_reader_frames(page):
+        before = _reply_offset(page)
+        _begin_nearby_reply_jump(page)
+        page.clock.run_for(48)
+        assert 2 < _reply_offset(page) < before
+        with transcript.open("a") as stream:
+            stream.write(
+                record(26, "assistant", "Overlapping live output.\n\n" * 12 + "New live end.")
+            )
+        server.watches.open[-1].fire()
+        tail = page.get_by_text("New live end.", exact=True)
+        expect(tail).to_be_attached()
+        page.clock.run_for(500)
+        assert tail.evaluate(
+            "el => el.getBoundingClientRect().bottom <= "
+            "document.querySelector('.agent-composer').getBoundingClientRect().top + 1"
+        )
+        assert page.get_by_role("button", name="Jump to end", exact=True).is_visible()
+
+
+def test_session_switch_cancels_the_old_reply_movement(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    server, transcript = _open_short_reply(page, make_server, tmp_path)
+    other = "55555555-5555-4555-8555-555555555555"
+    next_title = "A different session"
+    transcript.with_name(f"{other}.jsonl").write_text(
+        (record(0, "user", next_title) + record(1, "assistant", "A long reply.\n\n" * 50)).replace(
+            SESSION, other
+        )
+    )
+    other_url = f"{server.url}/#/repos/work/sessions/claude/{other}"
+    held: list[Route] = []
+    page.route(f"**/sessions/claude/{other}?meta=*", lambda route: held.append(route))
+    with hold_reader_frames(page):
+        before = _reply_offset(page)
+        _begin_nearby_reply_jump(page)
+        page.clock.run_for(48)
+        assert 2 < _reply_offset(page) < before
+        page.goto(other_url)
+        wait_for_browser_event(page, lambda: bool(held), "new session transcript request")
+        held[0].continue_()
+        expect(page.get_by_role("heading", name=next_title, exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Jump to end", exact=True)).to_be_visible()
+        # Read partway up the second transcript, where an old scroll write cannot
+        # be hidden by clamping to the new document's end.
+        position = page.evaluate("() => { scrollTo(0, 300); return scrollY; }")
+        assert position == 300
+        page.clock.run_for(500)
+        assert page.evaluate("scrollY") == position
 
 
 @pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])

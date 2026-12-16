@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from playwright.sync_api import expect
@@ -56,6 +58,30 @@ def wait_for_browser_event(
     while not ready():
         assert time.monotonic() < deadline, f"Timed out: {description}"
         page.wait_for_timeout(20)  # timing-policy: Pump Playwright callbacks at a fixed cadence.
+
+
+@contextmanager
+def hold_reader_frames(page: Page) -> Iterator[None]:
+    """Keep animation time paused except when the test advances browser frames."""
+    now = datetime.now(UTC)
+    page.clock.install(time=now)
+    page.clock.pause_at(now + timedelta(seconds=1))
+    try:
+        yield
+    finally:
+        page.clock.resume()
+
+
+def wait_for_scroll_settled(page: Page) -> None:
+    page.evaluate("""async () => {
+        let previous = window.scrollY;
+        let stable = 0;
+        while (stable < 4) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            stable = previous === window.scrollY ? stable + 1 : 0;
+            previous = window.scrollY;
+        }
+    }""")
 
 
 def log_in_with_pin(page: Page, url: str, pin: str) -> None:

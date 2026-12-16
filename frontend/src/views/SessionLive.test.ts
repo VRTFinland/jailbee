@@ -169,6 +169,8 @@ describe("SessionView live follow", () => {
         expect(wrapper.get('[role="separator"]').text()).toBe(label)
     })
     it("shows a newly arrived question once while answers are visible", async () => {
+        // Count placements, not the frames of a single placement.
+        updateSettings({readerSpeed: "off"})
         localStorage.setItem("jailbee.composerExpanded", "1")
         setPageGeometry(5000, 100)
         const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
@@ -194,6 +196,7 @@ describe("SessionView live follow", () => {
         localStorage.removeItem("jailbee.composerExpanded")
     })
     it("does not scroll again when a new question merges into an edited set", async () => {
+        updateSettings({readerSpeed: "off"})
         localStorage.setItem("jailbee.composerExpanded", "1")
         setPageGeometry(5000, 100)
         const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
@@ -376,12 +379,49 @@ describe("SessionView live follow", () => {
         expect(wrapper.findAll(".entry.user")).toHaveLength(1)
     })
 
-    it("scrolls along when the reader was at the end", async () => {
-        setPageGeometry(1000, 200)
-        const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
-        const {append} = await mountLive("/repos/alpha/sessions/claude/s-1")
-        await append(sessionKey, [answer])
-        expect(scrollTo).toHaveBeenCalled()
+    it("lands instantly on open and follows a live burst to its latest end without restarting", async () => {
+        updateSettings({readerSpeed: "fast"})
+        setPageGeometry(5000, 0)
+        let y = 3100
+        let bottom = 4000
+        Object.defineProperty(window, "scrollY", {get: () => y, configurable: true})
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+            return {top: -y, bottom: this.classList.contains("transcript") ? bottom - y : 0} as DOMRect
+        })
+        vi.spyOn(window, "scrollTo").mockImplementation((_x, top) => { y = top ?? 0 })
+        let resize = () => {}
+        vi.stubGlobal("ResizeObserver", class {
+            constructor(callback: () => void) { this.callback = callback }
+            private callback: () => void
+            observe(element: Element) { if (element === document.body) resize = this.callback }
+            unobserve() {}
+            disconnect() {}
+        })
+        vi.useFakeTimers({toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"]})
+        try {
+            const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")
+            expect(y).toBe(3200)
+            bottom = 4100
+            await append(sessionKey, [answer])
+            await vi.advanceTimersByTimeAsync(48)
+            expect(y).toBeGreaterThan(3200)
+            expect(y).toBeLessThan(3300)
+            window.dispatchEvent(new Event("scroll"))
+
+            bottom = 4200
+            await append(sessionKey, [{...answer, id: "a2"}])
+            await vi.advanceTimersByTimeAsync(64)
+            bottom = 4300
+            resize()
+            await vi.advanceTimersByTimeAsync(48)
+            expect(y).toBe(3500)
+            window.dispatchEvent(new Event("scroll"))
+            await flushPromises()
+            expect(wrapper.get('header button[aria-label="Jump to end"]').attributes('data-variant')).toBe('text')
+            wrapper.unmount()
+        } finally {
+            vi.useRealTimers()
+        }
     })
 
     it.each(["normal", "eink"] as const)("keeps following a burst across DOM updates (%s)", async (displayProfile) => {
@@ -455,18 +495,22 @@ describe("SessionView live follow", () => {
         vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
             return {top: -y, bottom: this.classList.contains("transcript") ? bottom - y : 0} as DOMRect
         })
-        const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
-        const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")
-        window.dispatchEvent(new KeyboardEvent("keydown", {key: "End"}))
-        await append(sessionKey, [answer])
-        // scrollTo's event arrives later, after more layout growth.
-        bottom = 4500
-        y = 3200
-        window.dispatchEvent(new Event("scroll"))
-        scrollTo.mockClear()
-        await append(sessionKey, [{...answer, id: "a2"}])
-        expect(scrollTo).toHaveBeenCalled()
-        expect(wrapper.find('button[aria-label*="new message"]').exists()).toBe(false)
+        vi.spyOn(window, "scrollTo").mockImplementation((_x, top) => { y = top ?? 0 })
+        vi.useFakeTimers({toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"]})
+        try {
+            const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")
+            // A delayed upward event from the initial placement must not pause
+            // follow, even if growth moved the end out of view in the meantime.
+            bottom = 4400
+            window.dispatchEvent(new Event("scroll"))
+            await append(sessionKey, [answer])
+            await vi.advanceTimersByTimeAsync(200)
+            expect(y).toBe(3600)
+            expect(wrapper.find('button[aria-label*="new message"]').exists()).toBe(false)
+            wrapper.unmount()
+        } finally {
+            vi.useRealTimers()
+        }
     })
 
     it.each(['normal', 'eink'] as const)('counts one API message across multiple text blocks and append frames (%s)', async displayProfile => {
@@ -547,9 +591,10 @@ describe("SessionView live follow", () => {
         await wrapper.get('button[aria-label^="Jump to end"]').trigger("click")
         expect(y).toBe(3700)
         expect(wrapper.get('button[aria-label^="Jump to end"]').attributes("data-variant")).toBe("text")
-        scrollTo.mockClear()
+        // A subsequent far-away append still follows immediately.
+        bottom = 5500
         await append(sessionKey, [{...answer, id: "a3"}])
-        expect(scrollTo).toHaveBeenCalled()
+        expect(y).toBe(4700)
     })
 
     it("lets a page-turn click interrupt an unfinished automatic follow", async () => {

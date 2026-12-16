@@ -10,6 +10,8 @@ before editing `## Unreleased`.
 
 ### Added
 
+- The web transcript reader smooths nearby jumps and live follow ([#278](https://github.com/VRTFinland/jailbee/issues/278)). Live updates track the latest transcript end without restarting the animation, and manual scrolling interrupts it. Settings offers Off, Fast (default), Normal and Slow; reduced motion and e-ink keep movement instant.
+
 - The terminal dashboard's details panel can sit right of the table ([#268](https://github.com/VRTFinland/jailbee/issues/268)): `L` cycles its side between bottom (the default), right and auto, which picks right when the unscrolled table and the panel both fit the terminal. On the right the action menu opens at the top of the column above the details, and `+`/`-`/`=` and dragging the panel's left border change its width. The side and width persist with the other view settings.
 - Optional container card beside web conversations ([#269](https://github.com/VRTFinland/jailbee/issues/269)): a per-device Settings switch, off by default, shows the session's container card sticky at the top of the right gutter of main and subagent conversations. It appears only when the gutter is at least 22rem wide and the content width is not Full, and never overlays the transcript.
 - The web host bar's load popover draws the host load history ([#271](https://github.com/VRTFinland/jailbee/issues/271)): the 1-minute load average over the last 12 hours, with a dashed CPU-count reference line, local hour labels, gaps where no samples were collected, and a hover or arrow-key readout. The state service samples the load every 30 seconds while it runs, whether or not a dashboard is active, and keeps 24 hours in the host state database, so the history survives restarts.

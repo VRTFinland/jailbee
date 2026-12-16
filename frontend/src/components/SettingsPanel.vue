@@ -18,6 +18,8 @@ import Select from "./ui/Select.vue"
 import Switch from "./ui/Switch.vue"
 import {
     CONTENT_WIDTH_RANGE,
+    READER_SPEEDS,
+    type ReaderSpeed,
     FONT_SIZE_RANGE,
     INTERFACE_SCALES,
     type InterfaceScale,
@@ -222,6 +224,9 @@ function number(event: Event): number {
 
         <fieldset>
             <legend>Display</legend>
+            <Select native label="Reader motion" aria-label="Reader motion" class="setting-field" :model-value="settings.readerSpeed"
+                :options="READER_SPEEDS.map(speed => ({value: speed, label: speed[0]!.toUpperCase() + speed.slice(1)}))"
+                @update:model-value="updateSettings({readerSpeed: $event as ReaderSpeed})" />
             <label class="switch-row">
                 <span>E-ink mode</span>
                 <Switch label="E-ink mode" :model-value="settings.einkMode" @update:model-value="updateSettings({einkMode: $event})" />

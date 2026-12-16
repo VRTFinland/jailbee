@@ -1815,7 +1815,12 @@ it always reveals pending entries, scrolls to the end and resumes follow.
 Scrolling up stops follow; reaching the end by hand restores it. Keyboard scrolling
 and multi-frame touch or trackpad gestures follow the same rule. Blank jump-alignment
 space is not unread content and is cleared on send or return to the end.
-**Latest answer** remains available in **Jump to…**.
+**Latest answer** remains available in **Jump to…**. In Settings, **Reader motion**
+chooses Off, Fast (the default), Normal or Slow for nearby transcript jumps and
+live follow. As new content arrives, follow moves to the latest transcript end
+without restarting the animation. Longer moves are immediate. Reduced motion
+and e-ink always disable the animation without changing the saved preference;
+manual scrolling interrupts it.
 
 The title bar also shows the live agent session's state as an icon-only chip;
 its tooltip and accessible name retain the state words. Other status chips keep
