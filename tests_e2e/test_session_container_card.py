@@ -11,6 +11,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
+from tests.load_env import scaled
 from tests.web_fakes import container, repo_group, snapshot_of, wait_until
 from tests_e2e.flows import hold_reader_frames, open_settings
 from tests_e2e.server import E2EServer
@@ -448,7 +449,7 @@ def test_short_viewport_uses_title_menu_until_the_card_fits_again(
     page.set_viewport_size({"width": 630, "height": 180})
     expect(card).not_to_be_visible()
     trigger = page.get_by_role("button", name="Container actions for work-1", exact=True)
-    expect(trigger).to_be_enabled(timeout=4000)
+    expect(trigger).to_be_enabled(timeout=scaled(4000))
     header_button = trigger.bounding_box()
     composer = page.locator(".agent-composer").bounding_box()
     assert (
