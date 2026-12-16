@@ -346,7 +346,8 @@ def test_memory_chart_keeps_global_shortcuts_usable(
 
 
 @pytest.mark.parametrize(
-    ("state", "height"), [("empty", 600), ("unavailable", 600), ("single", 600), ("gap", 600), ("gap", 360)]
+    ("state", "height"),
+    [("empty", 600), ("unavailable", 600), ("single", 600), ("gap", 600), ("gap", 360)],
 )
 def test_memory_history_states_keep_phone_rankings_usable(
     server: E2EServer, logged_in: Page, state: str, height: int
