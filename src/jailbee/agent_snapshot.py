@@ -281,14 +281,10 @@ def register_session(
     if not ended and pid and start and launcher:
         runner = Path(launcher[0]).name
         profile = "claude" if runner == "claude" else ""
-        if runner == "claude-jb":
-            for i, arg in enumerate(launcher[1:], 1):
-                if arg in ("-P", "--profile") and i + 1 < len(launcher):
-                    profile = launcher[i + 1]
-                elif arg.startswith("--profile="):
-                    profile = arg.partition("=")[2]
-                elif arg.startswith("-P") and len(arg) > 2:
-                    profile = arg[2:]
+        # The wrapper records the resolved profile in a fixed prefix, before
+        # copying any user arguments. Never parse those arguments a second time.
+        if runner == "claude-jb" and len(launcher) >= 3 and launcher[1] == "-P":
+            profile = launcher[2]
         if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", profile):
             try:
                 _write_snapshot(
