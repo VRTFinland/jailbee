@@ -4,11 +4,13 @@ import type {HistorySample} from "../../protocol"
 import ResourceSparkline from "./ResourceSparkline.vue"
 
 /**
- * A card figure that opens a small popover with that one metric's history
- * (hover, keyboard focus, long-press). The history is the card's own, the
- * same samples the container view charts; nothing is fetched.
+ * One metric's history from the same samples as the container view.
+ * Standalone figures preview on hover, focus or long-press. A card's
+ * navigation target previews only with Shift, without intercepting clicks.
  */
-const props = defineProps<{metric: "cpu" | "memory"; history: HistorySample[]; percent?: number | null; usedBytes?: number | null; limitBytes?: number | null; limitCores?: number | null; parentTrigger?: boolean}>()
+defineOptions({inheritAttrs: false})
+const props = defineProps<{metric: "cpu" | "memory"; history: HistorySample[]; percent?: number | null; usedBytes?: number | null; limitBytes?: number | null; limitCores?: number | null; shiftPreview?: boolean}>()
+const emit = defineEmits<{preview: []}>()
 const HOVER_DELAY = 250
 const PRESS_DELAY = 500
 const open = ref(false)
@@ -44,10 +46,50 @@ function focused() {
     show()
 }
 function keep() { clearTimeout(timer) }
-function hide() { clearTimeout(timer); mousePress = false; open.value = false }
+let hoverPreview = false
+function hide() { clearTimeout(timer); mousePress = false; hoverPreview = false; open.value = false }
 function later(action: () => void, delay: number) { clearTimeout(timer); timer = setTimeout(action, delay) }
-function enter(event: PointerEvent) { if (!props.parentTrigger && event.pointerType !== "touch") later(show, HOVER_DELAY) }
-function leave(event: PointerEvent) { if (event.pointerType !== "touch") later(hide, HOVER_DELAY) }
+function preview(fromHover: boolean) {
+    hoverPreview = fromHover
+    emit('preview')
+    void show()
+}
+function hoverKeydown(event: KeyboardEvent) {
+    if (event.key === 'Shift' && !event.repeat) {
+        // A preview under the pointer takes precedence over a different focused metric.
+        event.stopPropagation()
+        preview(true)
+    } else if (event.key === 'Escape' && hoverPreview) {
+        event.preventDefault()
+        event.stopPropagation()
+        hide()
+    }
+}
+function hoverKeyup(event: KeyboardEvent) {
+    if (event.key === 'Shift' && hoverPreview) hide()
+}
+function endHover() {
+    window.removeEventListener('keydown', hoverKeydown, true)
+    window.removeEventListener('keyup', hoverKeyup)
+    window.removeEventListener('blur', endHover)
+    if (hoverPreview) hide()
+    hoverPreview = false
+}
+function enter(event: PointerEvent) {
+    if (!props.shiftPreview) {
+        if (event.pointerType !== 'touch') later(show, HOVER_DELAY)
+        return
+    }
+    if (event.pointerType !== 'mouse') return
+    window.addEventListener('keydown', hoverKeydown, true)
+    window.addEventListener('keyup', hoverKeyup)
+    window.addEventListener('blur', endHover)
+    if (event.shiftKey) preview(true)
+}
+function leave(event: PointerEvent) {
+    if (props.shiftPreview) endHover()
+    else if (event.pointerType !== 'touch') later(hide, HOVER_DELAY)
+}
 /**
  * The click a browser synthesises when the finger lifts after a long-press that opened the popover.
  * It would reach the row's click handling (details panel, which closes the popover), so one
@@ -64,27 +106,37 @@ function swallowNextClick() {
 }
 function longPress() { show(); swallowNextClick() }
 function down(event: PointerEvent) {
+    if (props.shiftPreview) { hide(); return }
     mousePress = true
-    if (props.parentTrigger || event.pointerType !== "touch") return
+    if (event.pointerType !== "touch") return
     pressing = true
     later(longPress, PRESS_DELAY)
 }
 function up() { mousePress = false; if (pressing) { pressing = false; if (!open.value) clearTimeout(timer) } }
-function keydown(event: KeyboardEvent) { if (event.key === "Escape" && open.value) { event.stopPropagation(); hide() } }
+function keydown(event: KeyboardEvent) {
+    if (props.shiftPreview && event.key === 'Shift' && !event.repeat) {
+        event.stopPropagation()
+        preview(false)
+    } else if (event.key === 'Escape' && open.value) {
+        event.preventDefault()
+        event.stopPropagation()
+        hide()
+    }
+}
 function outside(event: PointerEvent) { if (!trigger.value?.contains(event.target as Node) && !(event.target as HTMLElement).closest?.("[data-metric-popover]")) hide() }
 function watchOutside() { document.addEventListener("pointerdown", outside, true) }
 function unwatchOutside() { document.removeEventListener("pointerdown", outside, true) }
 watch(open, value => value ? watchOutside() : unwatchOutside())
 onBeforeUnmount(() => {
-    clearTimeout(timer); unwatchOutside(); stopSwallowing()
+    endHover(); clearTimeout(timer); unwatchOutside(); stopSwallowing()
 })
 </script>
 <template>
-    <span ref="trigger" class="metric-trigger" :class="{'ui-focus-ring': !parentTrigger}" data-metric-trigger :tabindex="parentTrigger ? undefined : 0" :aria-describedby="!parentTrigger && open ? id : undefined"
-        @focus="!parentTrigger && focused()" @blur="!parentTrigger && hide()" @keydown="!parentTrigger && keydown($event)" @pointerenter="enter" @pointerleave="leave" @pointerdown="down" @pointerup="up" @pointercancel="up" @contextmenu="pressing && $event.preventDefault()"
+    <span ref="trigger" v-bind="$attrs" :class="{'metric-trigger ui-focus-ring': !shiftPreview}" data-metric-trigger tabindex="0" :aria-describedby="open ? id : undefined"
+        @focus="!shiftPreview && focused()" @blur="hide()" @keydown="keydown" @pointerenter="enter" @pointerleave="leave" @pointerdown="down" @pointerup="up" @pointercancel="up" @contextmenu="pressing && $event.preventDefault()"
         ><slot /></span>
     <Teleport to="body">
-        <div v-if="open" :id="id" ref="popover" class="metric-popover" :data-metric-popover="metric" role="tooltip" :style="{top: `${position.top}px`, left: `${position.left}px`}"
+        <div v-if="open" :id="id" ref="popover" class="metric-popover" :class="{'shift-preview': shiftPreview}" :data-metric-popover="metric" role="tooltip" :style="{top: `${position.top}px`, left: `${position.left}px`}"
             @pointerenter="keep" @pointerleave="leave"><ResourceSparkline :label="spec.label" :unit="spec.unit" :value="spec.value" :limit="spec.limit" :samples="spec.samples" /></div>
     </Teleport>
 </template>
@@ -92,5 +144,6 @@ onBeforeUnmount(() => {
 .metric-trigger { display: inline-flex; align-items: center; gap: var(--md-space-4); border-radius: var(--md-shape-extra-small); touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
 .metric-popover { position: fixed; z-index: var(--md-layer-popover); width: 17rem; max-width: calc(100vw - var(--md-space-16)); padding: var(--md-space-8) var(--md-space-12); box-sizing: border-box;
     background: var(--md-surface-container); color: var(--md-on-surface); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-small); font-family: var(--md-font-mono); }
+.metric-popover.shift-preview { pointer-events: none; }
 .metric-popover :deep(figure) { margin: 0; }
 </style>

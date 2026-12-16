@@ -39,26 +39,85 @@ def _card(page: Page):  # type: ignore[no-untyped-def]
     return card
 
 
-def test_card_metrics_keep_hover_quiet_and_activate_directly(
-    server: E2EServer, logged_in: Page
+@pytest.mark.parametrize("mode", ["expanded", "compact"])
+def test_card_metrics_preview_only_with_shift_and_activate_directly(
+    server: E2EServer, logged_in: Page, mode: str
 ) -> None:
+    page = logged_in
     _push_history(server)
-    logged_in.set_viewport_size({"width": 1280, "height": 800})
-    logged_in.goto(server.url)
-    show_container_cards(logged_in)
-    card = _card(logged_in)
-    metric = card.locator('[data-resource-action="memory"]')
-    metric.hover()
-    logged_in.wait_for_timeout(600)  # timing-policy: exceed the old hover delay.
-    expect(logged_in.locator("[data-metric-popover]")).to_have_count(0)
-    metric.focus()
-    expect(logged_in.locator("[data-metric-popover]")).to_have_count(0)
-    expect(logged_in.get_by_role("tooltip")).to_have_text("Open resource history")
-    logged_in.keyboard.press("Enter")
-    expect(logged_in).to_have_url(f"{server.url}/#/containers/work-main?section=activity")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(server.url if mode == "expanded" else f"{server.url}/#/containers/work-main")
+    if mode == "expanded":
+        show_container_cards(page)
+    card = _card(page)
+    cpu = card.get_by_role("link", name="CPU", exact=False)
+    memory = card.get_by_role("link", name="Memory", exact=False)
+    preview = page.locator("[data-metric-popover]")
+    cpu.hover()
+    expect(page.get_by_role("tooltip")).to_have_text("Open resource history")
+    expect(preview).to_have_count(0)
+
+    memory.focus()
+    page.keyboard.down("Shift")
+    try:
+        # The pointer's CPU preview takes precedence over the focused memory link.
+        expect(preview).to_have_attribute("data-metric-popover", "cpu")
+        memory.hover()
+        expect(preview).to_have_attribute("data-metric-popover", "memory")
+        expect(page.get_by_role("tooltip")).to_have_count(1)
+        page.mouse.move(1, 1)
+        expect(preview).to_have_count(0)
+        cpu.hover()
+        expect(preview).to_have_attribute("data-metric-popover", "cpu")
+    finally:
+        page.keyboard.up("Shift")
+    expect(preview).to_have_count(0)
+
+    page.mouse.move(1, 1)
+    memory.focus()
+    expect(preview).to_have_count(0)
+    page.keyboard.press("Shift")
+    expect(preview).to_have_attribute("data-metric-popover", "memory")
+    page.keyboard.press("Escape")
+    expect(preview).to_have_count(0)
+    expect(memory).to_be_focused()
+    memory.click()
+    expect(page).to_have_url(f"{server.url}/#/containers/work-main?section=activity")
 
 
-def test_long_press_opens_on_touch(server: E2EServer, browser: Browser) -> None:
+def test_escape_dismisses_hover_preview_before_card_selection(
+    logged_in: Page, make_server: Callable[..., E2EServer]
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    _push_history(server)
+    page = logged_in
+    log_in_with_pin(page, server.url, server.pin.current)
+    show_container_cards(page)
+    card = _card(page)
+    page.keyboard.press("j")
+    page.keyboard.press("j")
+    expect(card).to_be_focused()
+    page.keyboard.press("Space")
+    selection = page.get_by_role("toolbar", name="Selected containers")
+    expect(selection).to_be_visible()
+    # With no focused card, Escape would clear selection through the list handler.
+    card.evaluate("element => element.blur()")
+    cpu = card.get_by_role("link", name="CPU", exact=False)
+    cpu.hover()
+    preview = page.locator('[data-metric-popover="cpu"]')
+    page.keyboard.down("Shift")
+    try:
+        expect(preview).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(preview).to_have_count(0)
+        expect(selection).to_be_visible()
+    finally:
+        page.keyboard.up("Shift")
+    page.keyboard.press("Escape")
+    expect(selection).to_have_count(0)
+
+
+def test_tap_navigates_without_opening_a_preview(server: E2EServer, browser: Browser) -> None:
     context = browser.new_context(has_touch=True, viewport={"width": 390, "height": 844})
     try:
         page = context.new_page()

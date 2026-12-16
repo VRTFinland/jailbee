@@ -136,6 +136,9 @@ const tipTrigger = ref<HTMLElement | null>(null)
 const tipId = useId()
 function showPartTip(event: Event, label: string) { tipTrigger.value = event.currentTarget as HTMLElement; tip.value = label }
 function hidePartTip() { tip.value = ''; tipTrigger.value = null }
+function showResourceTip(event: MouseEvent | FocusEvent) {
+    if (!(event instanceof MouseEvent && event.shiftKey)) showPartTip(event, 'Open resource history')
+}
 function navigatePart(route: NonNullable<ReturnType<typeof sessionRoute>> | typeof resourceRoute.value) {
     void router.push(route)
     emit('navigate')
@@ -247,8 +250,20 @@ function bytes(value: number | null): string {
                     </template>
                     <component :is="sessionRoute(tokenSession) ? 'button' : 'span'" :type="sessionRoute(tokenSession) ? 'button' : undefined" :data-session-action="sessionRoute(tokenSession) ? 'tokens' : undefined" :class="sessionRoute(tokenSession) ? 'part ui-state-layer ui-focus-ring' : ''" @click.stop="sessionRoute(tokenSession) && navigatePart(sessionRoute(tokenSession)!)" @mouseenter="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @mouseleave="hidePartTip" @focus="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @blur="hidePartTip" v-else-if="slot.name === 'tokens'" class="metric" :aria-describedby="tipTrigger?.dataset.sessionAction === 'tokens' ? tipId : undefined" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`">{{ compactNumber(row.card.fresh_tokens!) }} tok</component>
                     <template v-else-if="slot.name === 'resources'">
-                        <span v-if="shows('cpu')" class="metric part ui-state-layer ui-focus-ring" role="link" tabindex="0" data-resource-action="cpu" @click.stop="navigatePart(resourceRoute)" @keydown.enter.stop.prevent="navigatePart(resourceRoute)" @mouseenter="showPartTip($event, 'Open resource history')" @mouseleave="hidePartTip" @focus="showPartTip($event, 'Open resource history')" @blur="hidePartTip" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}. Open resource history`"><span v-if="compact" class="compact-figure"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}</span><MetricPopover v-else parent-trigger metric="cpu" :history="row.card.history ?? []" :percent="row.card.cpu.percent" :limit-cores="row.card.cpu.limit_cores"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}</MetricPopover><span class="load-word">{{ cpuLoad }}</span></span>
-                        <span v-if="shows('memory')" class="metric part ui-state-layer ui-focus-ring" role="link" tabindex="0" data-resource-action="memory" @click.stop="navigatePart(resourceRoute)" @keydown.enter.stop.prevent="navigatePart(resourceRoute)" @mouseenter="showPartTip($event, 'Open resource history')" @mouseleave="hidePartTip" @focus="showPartTip($event, 'Open resource history')" @blur="hidePartTip" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}. Open resource history`"><span v-if="compact" class="compact-figure"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}</span><MetricPopover v-else parent-trigger metric="memory" :history="row.card.history ?? []" :used-bytes="row.card.memory.used_bytes" :limit-bytes="row.card.memory.limit_bytes"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}</MetricPopover><span class="load-word">{{ memoryLoad }}</span></span>
+                        <MetricPopover v-if="shows('cpu')" shift-preview metric="cpu" :history="row.card.history ?? []" :percent="row.card.cpu.percent" :limit-cores="row.card.cpu.limit_cores"
+                            class="metric part ui-state-layer ui-focus-ring" role="link" data-resource-action="cpu" :data-load="row.card.cpu.load_level"
+                            :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}. Open resource history`"
+                            @click.stop="navigatePart(resourceRoute)" @keydown.enter.stop.prevent="navigatePart(resourceRoute)"
+                            @mouseenter="showResourceTip" @mouseleave="hidePartTip" @focus="showResourceTip" @blur="hidePartTip" @preview="hidePartTip">
+                            <span class="metric-figure"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}</span><span class="load-word">{{ cpuLoad }}</span>
+                        </MetricPopover>
+                        <MetricPopover v-if="shows('memory')" shift-preview metric="memory" :history="row.card.history ?? []" :used-bytes="row.card.memory.used_bytes" :limit-bytes="row.card.memory.limit_bytes"
+                            class="metric part ui-state-layer ui-focus-ring" role="link" data-resource-action="memory" :data-load="row.card.memory.load_level"
+                            :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}. Open resource history`"
+                            @click.stop="navigatePart(resourceRoute)" @keydown.enter.stop.prevent="navigatePart(resourceRoute)"
+                            @mouseenter="showResourceTip" @mouseleave="hidePartTip" @focus="showResourceTip" @blur="hidePartTip" @preview="hidePartTip">
+                            <span class="metric-figure"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}</span><span class="load-word">{{ memoryLoad }}</span>
+                        </MetricPopover>
                     </template>
                     <SyncBadge v-else-if="slot.name === 'sync'" :git="row.card.git" :variant="dashboard?.state.cardSettings?.sync ?? 'target'" />
                     <template v-else-if="slot.name === 'attention'">
@@ -317,7 +332,7 @@ function bytes(value: number | null): string {
 }
 /* Fixed slots: one column per shown slot in a fixed order and width (--slot-columns),
    wrapping onto further rows of the same equal columns when the card is narrow. */
-.compact-figure { display: inline-flex; align-items: center; gap: var(--md-space-4); }
+.metric-figure { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .compact .metrics { margin-top: 0; }
 .compact .slots { gap: var(--md-space-4); }
 .metrics { margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }

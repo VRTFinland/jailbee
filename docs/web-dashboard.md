@@ -176,8 +176,11 @@ CPU is a top-style percentage (380% means 3.8 cores); memory shows bytes in use.
 Both values use green below 50% of their container limit, yellow from 50%
 through 90%, and red above 90%, with load words in the e-ink profile. Without a
 limit, the host capacity from the shared snapshot is used; unavailable readings
-remain neutral. The CPU/memory slot has a mini CPU history plot when samples
-are available, with the current values still visible when history is empty.
+remain neutral. Cards show the current values even when history is empty.
+Hold Shift and hover over CPU or memory to preview that metric's history.
+Release Shift or move off the metric to close the preview. With the metric
+focused, press Shift to open the preview and Escape to close it. Click, tap
+or press Enter to go straight to the container's resource history.
 The smaller status ring keeps a full-size touch target. The sync slot
 matches the terminal dashboard's SYNC column: an icon naming the
 [sync target](git-bridge.md#sync-target) (host branch, orchestrator, PR head),
