@@ -198,8 +198,8 @@ line and the metrics row are always drawn, with a dash where a value does not
 apply, and the agent timeline's area is reserved while that card field is on, so
 cards do not jump as data arrives. Baseline exceptions (loose network, attached
 mounts, extra egress) show in the attention slot as an icon with their count,
-whatever card fields are on; its tooltip names them and a click opens their
-links in a popover. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history; context and tokens open the session. These actionable parts highlight on hover or keyboard focus, name their action in a tooltip, and work by touch; hovering a part dims the card body's highlight. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
+whatever card fields are on. Activate the icon by click, tap or keyboard to open
+its popover. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history directly; context and tokens open the session. Actionable parts highlight on hover or keyboard focus with a short action tooltip. Hovering over a card does not open a detail panel. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
 accessible name and hover or touch-long-press tooltip. E-ink distinguishes states
 by shape rather than colour. An overflowing state strip scrolls sideways with an
 edge fade; session pills still fold into +N. Running containers precede stopped
@@ -761,8 +761,9 @@ action row already stands for (waiting agents, question sets, agent messages,
 child reports, and action notices whose entry is gone; a waiting session with a
 waiting question set is one row). A waiting agent clears when the agent stops
 waiting.
-Other running container actions show a ring on their menu button and a busy pill
-on the card, cleared on completion, rejection or the first question. With a
+An expanded container card shows one descriptive busy pill per running action,
+without a second indicator on its menu button. Separate actions keep separate
+pills; global notifications and command dialogs remain available. With a
 container or transcript open, other containers in the same repository offer
 **Merge ‹context› into ‹other›** and the reverse direction under Git & PR. The
 explicit endpoints leave only the merge confirmation; both must be running
@@ -1112,18 +1113,17 @@ during a send, expanding again shows its result only while it is still fresh
 to fine-pointer devices; touch users choose when to open the keyboard.
 
 
-Dashboard keyboard shortcuts: **Ctrl+K** (**Cmd+K** on macOS) opens the focused
-card's context menu, or the current view's menu when no card is focused. On
+Dashboard keyboard shortcuts: **Ctrl+K** (**Cmd+K** on macOS) opens the current
+container's context menu in the reader, even from a draft, or the focused card's
+menu on the main screen. Without a unique target it opens quick settings. On
 card pages, arrows and `j`/`k` move focus in visual order over cards and
 repository headings (Up, Down and `j`/`k` also from a focused link or button
 inside a card), Enter opens the focused card's or heading's menu (the bulk menu
 while containers are marked), a menu letter runs that menu entry as in list view,
 and Escape clears focus. In a menu, the displayed case-sensitive
-keycaps activate entries; arrows and Enter also work. Inside the quick menu,
-`1`, `2`, `3` and `4` open the logo, repository, container and session breadcrumb
-popups when present. Digits outside the menu remain unbound. `?` opens the shortcuts
-dialog in every view. Text fields, editable content and dialogs own their keys;
-no dashboard shortcut runs behind them. Reader shortcuts apply only while no
+keycaps activate entries; arrows and Enter also work. `?` opens the shortcuts
+dialog in every view. Text fields and editable content own other keys; dialogs
+and menus own their keys. Reader shortcuts apply only while no
 menu is open.
 
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer
