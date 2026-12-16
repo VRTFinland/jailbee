@@ -231,7 +231,9 @@ def send(
                 if current == pane:
                     if before_submit is not None and (refusal := before_submit()) is not None:
                         return refusal
-                    return _paste(incus, container, pane, text, timeout=15 if before_submit else None)
+                    return _paste(
+                        incus, container, pane, text, timeout=15 if before_submit else None
+                    )
                 if current is None:
                     return outcome
                 pane = current
@@ -262,8 +264,12 @@ def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int |
 
 
 def _same_pane(
-    cfg: Config, incus: Incus, container: str, tree: dict[int, _Process],
-    session: AgentSession, pane: str,
+    cfg: Config,
+    incus: Incus,
+    container: str,
+    tree: dict[int, _Process],
+    session: AgentSession,
+    pane: str,
 ) -> bool:
     same = [s for s in _sessions(cfg, container, tree) if s.session_id == session.session_id]
     return (
@@ -576,7 +582,9 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
                 )
             if before_restart is not None and (refusal := before_restart()) is not None:
                 return RestartOutcome(refusal.code, refusal.message)
-            tmux.respawn_pane(incus, container, pane, run, {**env, "REPO_DIR": entry.cwd}, entry.cwd)
+            tmux.respawn_pane(
+                incus, container, pane, run, {**env, "REPO_DIR": entry.cwd}, entry.cwd
+            )
         return RestartOutcome("restarted", f"Restarted session {session_id}", new_id)
     except BlockingIOError:
         return RestartOutcome("pane_busy", "Another turn is being submitted")

@@ -518,6 +518,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
         record.pop("waitingFor", None)
         record["status"] = "working"
         write_session()
+
     monkeypatch.setattr(type(get_adapter("claude")), "session_home", lambda *args: tmp_path)
     monkeypatch.setattr(
         "jailbee.web.chat.load_repo_config",
@@ -648,11 +649,16 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                 assert stale["model"] == "custom.vendor:123"
             else:
                 outcome = client.get(f"{session_path}/model-change").json()
-                assert outcome["code"] == {
-                    "revoked": "permission_denied", "expired": "model_expired",
-                    "pane-reused": "model_invalidated", "pane-moved": "model_invalidated",
-                    "ended": "model_invalidated",
-                }[state]
+                assert (
+                    outcome["code"]
+                    == {
+                        "revoked": "permission_denied",
+                        "expired": "model_expired",
+                        "pane-reused": "model_invalidated",
+                        "pane-moved": "model_invalidated",
+                        "ended": "model_invalidated",
+                    }[state]
+                )
                 incus.exec_with_input.assert_not_called()
         if expected == "model_deferred" and state == "waiting":
             other_token = client.post(
@@ -663,7 +669,8 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             assert pending == response.json()
             assert "terminal dialog" in pending["message"]
             replacement = client.post(
-                f"{session_path}/model-change", headers=other,
+                f"{session_path}/model-change",
+                headers=other,
                 json={"model": "opus", "request_id": pending["request_id"]},
             ).json()
             assert replacement["code"] == "model_deferred"
@@ -711,11 +718,14 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                 assert confirmed["confirmed_model"] == "custom.vendor:123"
                 record.update(status="waiting", waitingFor="permission")
                 write_session()
-                deferred = client.post(f"{session_path}/model-change", json={"model": "opus"}).json()
+                deferred = client.post(
+                    f"{session_path}/model-change", json={"model": "opus"}
+                ).json()
                 assert deferred["code"] == "model_deferred"
                 assert deferred["confirmed_model"] == "custom.vendor:123"
                 current = client.post(
-                    f"{session_path}/model-change", headers=other,
+                    f"{session_path}/model-change",
+                    headers=other,
                     json={"model": "custom.vendor:123", "request_id": deferred["request_id"]},
                 ).json()
                 assert current["code"] == "model_cancelled"

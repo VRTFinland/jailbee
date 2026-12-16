@@ -6,9 +6,9 @@ import asyncio
 import logging
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from starlette.concurrency import run_in_threadpool
-from typing import TYPE_CHECKING
 
 from jailbee import agent_input
 from jailbee.accounts.adapters.base import get_adapter
@@ -97,10 +97,12 @@ def availability(ctx: WebContext, prefix: str, agent: str, session_id: str) -> C
 
 def _authorized(ctx: WebContext, prefix: str, token: str) -> bool:
     return (
-        ctx.deps.agent_chat and ctx.scope.allows(prefix)
-        and (not ctx.deps.auth_enabled or (
-            ctx.sessions.is_active(token) and ctx.session_lock.state(token) != "locked"
-        ))
+        ctx.deps.agent_chat
+        and ctx.scope.allows(prefix)
+        and (
+            not ctx.deps.auth_enabled
+            or (ctx.sessions.is_active(token) and ctx.session_lock.state(token) != "locked")
+        )
     )
 
 
@@ -112,8 +114,11 @@ def _live_target(
         return INVALIDATED
     if expected is None:
         try:
-            matches = [s for s in agent_input.live_sessions(cfg, incus, owner)
-                       if (s.agent, s.session_id) == key[1:]]
+            matches = [
+                s
+                for s in agent_input.live_sessions(cfg, incus, owner)
+                if (s.agent, s.session_id) == key[1:]
+            ]
         except agent_input.ContainerNotRunningError:
             return Outcome("container_not_running", "Container not running")
         except (OSError, IncusError):
@@ -141,8 +146,13 @@ def _submit(
         adapter = get_adapter(key[1])
         live = agent_input.live_sessions(cfg, incus, owner)
         session = next(
-            (s for s in live if (s.agent, s.session_id) == key[1:]
-             and (s.pid, s.proc_start) == change.target.process), None
+            (
+                s
+                for s in live
+                if (s.agent, s.session_id) == key[1:]
+                and (s.pid, s.proc_start) == change.target.process
+            ),
+            None,
         )
         if session is None:
             return INVALIDATED
@@ -155,15 +165,24 @@ def _submit(
         if ctx.deps.monotonic() >= change.deadline:
             return EXPIRED
         current = target(ctx, *key, bounded=True)
-        if isinstance(current, Outcome) or (current[2], current[0].repo_root) != (owner, cfg.repo_root):
+        if isinstance(current, Outcome) or (current[2], current[0].repo_root) != (
+            owner,
+            cfg.repo_root,
+        ):
             return INVALIDATED
         submission_started = True
         return None
 
     try:
         delivered = agent_input.send(
-            cfg, incus, owner, key[2], f"/model {change.model}", before_submit=before_submit,
-            expected_process=change.target.process, expected_pane=change.target.pane,
+            cfg,
+            incus,
+            owner,
+            key[2],
+            f"/model {change.model}",
+            before_submit=before_submit,
+            expected_process=change.target.process,
+            expected_pane=change.target.pane,
         )
     except agent_input.ContainerNotRunningError:
         return INVALIDATED
@@ -183,8 +202,12 @@ def _submit(
 
 
 def _advance(
-    ctx: WebContext, key: SessionKey, stripe: ModelChangeStripe, change: ModelChange,
-    *, retry: bool = False,
+    ctx: WebContext,
+    key: SessionKey,
+    stripe: ModelChangeStripe,
+    change: ModelChange,
+    *,
+    retry: bool = False,
 ) -> None:
     if not change.pending:
         return
@@ -225,13 +248,15 @@ def _advance(
     change.finish(current, ctx.deps.monotonic())
 
 
-def _result(
-    change: ModelChange | None, confirmed: str | None = None
-) -> ModelChangeResult:
+def _result(change: ModelChange | None, confirmed: str | None = None) -> ModelChangeResult:
     if change is None:
         return ModelChangeResult(IDLE.code, IDLE.message, confirmed_model=confirmed)
     return ModelChangeResult(
-        change.outcome.code, change.outcome.message, change.model, change.request_id, confirmed,
+        change.outcome.code,
+        change.outcome.message,
+        change.model,
+        change.request_id,
+        confirmed,
     )
 
 
@@ -315,13 +340,16 @@ def change_model(
         change = ModelChange(live, model, now + DEFER_SECONDS, token)
         change.outcome = _submit(ctx, key, change, resolved)
         if not change.pending:
-            return ModelChangeResult(change.outcome.code, change.outcome.message,
-                                     confirmed_model=confirmed)
+            return ModelChangeResult(
+                change.outcome.code, change.outcome.message, confirmed_model=confirmed
+            )
         stripe.changes[key] = change
         return _result(change, confirmed)
 
 
-def cancel_model(ctx: WebContext, key: SessionKey, request_id: str, token: str) -> ModelChangeResult:
+def cancel_model(
+    ctx: WebContext, key: SessionKey, request_id: str, token: str
+) -> ModelChangeResult:
     stripe = ctx.model_changes.stripe(key)
     with stripe.lock:
         if not _authorized(ctx, key[0], token):

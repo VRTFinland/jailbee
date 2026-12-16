@@ -358,7 +358,9 @@ async def change_model(
         loop = asyncio.get_running_loop()
 
         def request_change() -> ModelChangeResult:
-            outcome = chat.change_model(ctx, (prefix, agent, session_id), body.model, auth.token, body.request_id)
+            outcome = chat.change_model(
+                ctx, (prefix, agent, session_id), body.model, auth.token, body.request_id
+            )
             if outcome.code in {"model_deferred", "model_awaiting"}:
                 loop.call_soon_threadsafe(ctx.model_changes.wake.set)
             return outcome

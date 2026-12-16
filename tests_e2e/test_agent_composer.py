@@ -193,8 +193,12 @@ def test_waiting_model_change_preserves_next_draft_on_cancel(
             assert isinstance(payload, dict)
             model = payload["model"]
             changes.append(model)
-            state.update(code="model_deferred", message="Waiting for the terminal dialog to close.",
-                         model=model, request_id=f"request-{len(changes)}")
+            state.update(
+                code="model_deferred",
+                message="Waiting for the terminal dialog to close.",
+                model=model,
+                request_id=f"request-{len(changes)}",
+            )
         elif route.request.method == "DELETE":
             assert route.request.url.endswith("?request_id=request-2")
             state.update(code="model_cancelled", message="Pending model change cancelled.")
@@ -221,7 +225,9 @@ def test_waiting_model_change_preserves_next_draft_on_cancel(
     assert changes == ["opus", "haiku"]
     field.fill("Next task")
     page.get_by_role("button", name="Cancel pending model change").click()
-    expect(page.get_by_role("status").filter(has_text="Pending model change cancelled")).to_be_visible()
+    expect(
+        page.get_by_role("status").filter(has_text="Pending model change cancelled")
+    ).to_be_visible()
     expect(field).to_have_value("Next task")
     assert sent == []
     with page.expect_response("**/messages"):

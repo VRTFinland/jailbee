@@ -21,7 +21,9 @@ if TYPE_CHECKING:
 CONFIRM_SECONDS = 30
 DEFER_SECONDS = 300
 RESULT_RETENTION_SECONDS = 300
-DEFERRED = Outcome("model_deferred", "Waiting for the terminal dialog to close. Answer it in the terminal.")
+DEFERRED = Outcome(
+    "model_deferred", "Waiting for the terminal dialog to close. Answer it in the terminal."
+)
 WAITING = Outcome(
     "model_awaiting", "Waiting for model confirmation. Check the terminal for any prompt."
 )
