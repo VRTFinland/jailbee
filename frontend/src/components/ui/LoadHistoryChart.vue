@@ -102,7 +102,8 @@ function step(event: KeyboardEvent) {
     <div class="load-history" :data-level="level" :aria-busy="samples === null ? 'true' : undefined">
         <p v-if="error" class="load-history-note">{{ error }}</p>
         <p v-else-if="samples !== null && !points.length" class="load-history-note">Collecting history…</p>
-        <template v-else-if="samples !== null">
+        <div v-else-if="samples === null" class="load-history-placeholder" />
+        <template v-else>
             <div class="load-history-plot">
                 <svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" tabindex="0" :aria-label="label"
                     @pointermove="inspect" @pointerleave="active = null" @focus="active = points.length - 1" @blur="active = null" @keydown="step">
@@ -120,6 +121,7 @@ function step(event: KeyboardEvent) {
 <style scoped>
 .load-history { box-sizing: border-box; display: flex; flex-direction: column; height: calc(var(--md-chart-height) + var(--md-type-body-small-line-height) + 2 * var(--md-space-8)); padding: var(--md-space-8); }
 .load-history[aria-busy="true"] { background: var(--md-surface-container-high); background-clip: content-box; }
+.load-history-placeholder { flex: 1 1 auto; }
 .load-history-note { display: flex; align-items: center; justify-content: center; height: 100%; margin: 0; font-size: var(--md-type-body-small-size); color: var(--md-on-surface-variant); }
 .load-history-plot { position: relative; flex: 1 1 auto; min-height: 0; }
 svg { display: block; width: 100%; height: 100%; overflow: visible; color: var(--md-on-surface); cursor: crosshair; }
@@ -138,22 +140,27 @@ path, line { fill: none; stroke: currentColor; stroke-width: var(--md-chart-stro
 .load-history-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .load-history-cpus-label { position: absolute; left: 0; padding-inline-end: var(--md-space-4); background: var(--md-surface-container); }
 /* E-ink: ink on paper, no greys or tints; the dash alone tells the CPUs line apart. Nothing here animates.
+   The loading frame is an in-flow bordered box: an outline or a positioned frame on the busy box changes
+   how Chromium rasterises the whole page's text on a phone (see the gallery references).
    The e-ink theme and the e-ink display profile (a dark theme on an e-ink page) both paint in --md-on-surface:
    the profile alone blacks out the load indicators, which would vanish on a dark surface. */
 @scope ([data-theme="eink"]) to ([data-theme]) {
-    .load-history[aria-busy="true"] { background: none; outline: 1px dashed var(--md-on-surface); outline-offset: calc(-1 * var(--md-space-8)); }
+    .load-history[aria-busy="true"] { background: none; }
+    .load-history-placeholder { margin: -1px; border: 1px dashed var(--md-on-surface); }
     .load-history-line, .load-history-dot, .load-history[data-level] :is(.load-history-line, .load-history-dot), .load-history-cpus, .load-history-cursor { stroke: var(--md-on-surface); }
     .load-history-note, .load-history-cpus-label, .load-history-axis { color: var(--md-on-surface); }
     .load-history-readout { background: var(--md-surface); outline: 1px solid var(--md-on-surface); }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
-    .load-history[aria-busy="true"] { background: none; outline: 1px dashed var(--md-on-surface); outline-offset: calc(-1 * var(--md-space-8)); }
+    .load-history[aria-busy="true"] { background: none; }
+    .load-history-placeholder { margin: -1px; border: 1px dashed var(--md-on-surface); }
     .load-history-line, .load-history-dot, .load-history[data-level] :is(.load-history-line, .load-history-dot), .load-history-cpus, .load-history-cursor { stroke: var(--md-on-surface); }
     .load-history-note, .load-history-cpus-label, .load-history-axis { color: var(--md-on-surface); }
     .load-history-readout { background: var(--md-surface); outline: 1px solid var(--md-on-surface); }
 }
 @media (forced-colors: active) {
-    .load-history[aria-busy="true"] { background: Canvas; color: CanvasText; outline: 1px dashed currentColor; outline-offset: calc(-1 * var(--md-space-8)); }
+    .load-history[aria-busy="true"] { background: Canvas; color: CanvasText; }
+    .load-history-placeholder { margin: -1px; border: 1px dashed currentColor; }
     svg { forced-color-adjust: none; }
     .load-history-line, .load-history-dot, .load-history[data-level] :is(.load-history-line, .load-history-dot), .load-history-cpus { stroke: CanvasText; }
     .load-history-cursor { stroke: Highlight; }
