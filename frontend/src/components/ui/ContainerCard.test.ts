@@ -186,11 +186,18 @@ it("shows the live creation phase with a busy indicator", () => {
     expect(card.find('[role="status"] .spinner').exists()).toBe(true)
 })
 
-it('keeps the creation phase visible while the create action is running', () => {
+it('deduplicates creation progress without hiding concurrent work', () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-    dashboard.state.actionEntries = [{entry_id: 1, argv: ['new', 'new'], target: 'alpha', origin: 'web', state: 'running', finished: false}]
+    dashboard.state.actionEntries = [
+        {entry_id: 1, request_id: 'create', argv: ['new', '--background', '--', 'alpha', 'main'], target: 'alpha', origin: 'web', state: 'running', finished: false},
+        {entry_id: 2, argv: ['restart', 'alpha'], target: 'alpha', origin: 'web', state: 'running', finished: false},
+    ]
+    dashboard.state.pendingActions = [
+        {requestId: 'create', label: 'New container…', target: 'alpha'},
+        {requestId: 'update', label: 'Updating PR…', target: 'alpha'},
+    ]
     const card = mount(ContainerCard, {props: {row: {...row, state: '—', phase: 'job', create_phase: 'cloning'}}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
-    expect(card.get('[role="status"]').text()).toBe('Creating · cloning')
+    expect(card.findAll('[role="status"]').map(status => status.text())).toEqual(['Creating · cloning', 'Updating PR…', 'restart alpha'])
     card.unmount()
 })
 

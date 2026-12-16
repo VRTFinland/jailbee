@@ -269,13 +269,16 @@ export function mergeContainerLabel(state: DashboardState, target: string, entry
     return null
 }
 
-export function containerProgress(state: DashboardState, target: string): string[] {
+export function containerProgress(state: DashboardState, target: string, hasCreatePhase = false): string[] {
     if (!target) return []
     const pending = state.pendingActions.filter(action => action.target === target)
-    const labels = pending.map(action => action.label)
-    for (const entry of state.actionEntries) {
-        if (entry.finished || entry.state !== 'running') continue
-        if (pending.some(action => action.entryId === entry.entry_id || entry.request_id === action.requestId)) continue
+    const running = state.actionEntries.filter(entry => !entry.finished && entry.state === 'running')
+    const matches = (action: PendingAction, entry: ActionEntry) => action.entryId === entry.entry_id || entry.request_id === action.requestId
+    // The creation phase already describes a matching `new` command, but not other work.
+    const covered = new Set(hasCreatePhase ? running.filter(entry => entry.target === target && entry.argv[0] === 'new') : [])
+    const labels = pending.filter(action => ![...covered].some(entry => matches(action, entry))).map(action => action.label)
+    for (const entry of running) {
+        if (covered.has(entry) || pending.some(action => matches(action, entry))) continue
         const merge = mergeContainerLabel(state, target, entry.entry_id)
         if (merge) labels.push(merge)
         else if (entry.target === target) labels.push(entry.argv.join(' '))
