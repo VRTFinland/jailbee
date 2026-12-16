@@ -523,13 +523,15 @@ def test_horizontal_position_moves_reader_and_composer_without_resizing(
     boxes = []
     for value in ("0", "50", "100"):
         position.fill(value)
-        boxes.append(page.evaluate("""() => {
+        boxes.append(
+            page.evaluate("""() => {
             const transcript = document.querySelector('.transcript').getBoundingClientRect();
             const composer = document.querySelector('.composer-input').getBoundingClientRect();
             const style = getComputedStyle(document.querySelector('.composer-input'));
             return {left: transcript.left, width: transcript.width,
                     composerLeft: composer.left + parseFloat(style.paddingLeft)};
-        }"""))
+        }""")
+        )
     assert boxes[0]["left"] < boxes[1]["left"] < boxes[2]["left"]
     for box in boxes:
         assert box["width"] == pytest.approx(boxes[0]["width"], abs=1)
