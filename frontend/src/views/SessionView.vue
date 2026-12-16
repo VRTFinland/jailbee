@@ -416,7 +416,7 @@ async function sendAnswers(text: string) {
         }
         await nextTick()
         composerEl.value?.openDeferredAnswers()
-        await jump("end")
+        if (!await jump("end")) return
         if (answerSet.value) await composerEl.value?.focusAnswersAfterDelivery()
         else await composerEl.value?.focusMessageAfterDelivery()
     }
@@ -452,11 +452,14 @@ function sourceQuestionBlocks(question: NonNullable<typeof answerSet.value>['que
     return questionBlocks(documents, sourceSet, question.sourceIndex)
 }
 
-async function showQuestion(index: number, place = true): Promise<boolean> {
+async function showQuestion(index: number, place = true, intent?: () => boolean): Promise<boolean> {
     if (!positionReady) { queuedQuestion = index; return false }
     const question = answerSet.value?.questions[index]
     if (!question) return false
+    const current = place ? intent ?? beginJump() : null
+    const view = transcript.value
     if (pending.value.some(entry => (entry.message_id ?? entry.id) === question.sourceId)) await applyPending()
+    if (unmounted || transcript.value !== view || (current && !current())) return false
     const placed = placedQuestionKey
     clearQuestionHighlight()
     if (!place) placedQuestionKey = placed
@@ -471,9 +474,10 @@ async function showQuestion(index: number, place = true): Promise<boolean> {
     following.value = false
     answerJumpSpace.value = false
     await nextTick()
+    if (!current?.() || highlighted !== blocks) return false
     measureComposer()
     await nextTick()
-    if (highlighted !== blocks) return false
+    if (!current() || highlighted !== blocks) return false
     const top = target.getBoundingClientRect().top + window.scrollY
     const bottom = blocks[blocks.length - 1]!.getBoundingClientRect().bottom + window.scrollY
     const lineHeight = parseFloat(getComputedStyle(target).lineHeight) || parseFloat(getComputedStyle(target).fontSize) * 1.5
@@ -484,7 +488,7 @@ async function showQuestion(index: number, place = true): Promise<boolean> {
     // Only tall/near-end questions need more room than the normal composer clearance.
     answerJumpSpace.value = destination > document.documentElement.scrollHeight - window.innerHeight + 1
     await nextTick()
-    if (highlighted !== blocks) return false
+    if (!current?.() || highlighted !== blocks) return false
     scrollProgrammatically(() => eink.value ? pager.goToPosition(destination) : window.scrollTo(0, destination), false, destination)
     placedQuestionKey = questionKey(question)
     return true
@@ -554,12 +558,20 @@ function measureVisibility() {
 }
 
 let positionReady = false
+let jumpGeneration = 0
+let deferredPrefetch = false
+
+function prefetchOlder() {
+    // Older entries load ahead of the reader; e-ink pages use the button.
+    if (!positionReady || eink.value || olderStart.value <= 0 || loadingOlder.value || olderFailed.value
+        || window.scrollY >= window.innerHeight || loadedAnswerSession.value !== answerSessionKey.value) return
+    if (readerMovement.active()) deferredPrefetch = true
+    else void loadOlder()
+}
 
 function onScroll() {
     measureVisibility()
-    // Older entries load ahead of the reader; e-ink pages use the button.
-    if (positionReady && !eink.value && olderStart.value > 0 && !loadingOlder.value && !olderFailed.value
-        && window.scrollY < window.innerHeight) void loadOlder()
+    prefetchOlder()
     if (!programmaticScroll) {
         placedQuestionKey = null
         if (atTranscriptEnd.value) {
@@ -584,6 +596,22 @@ watch(() => [settings.readerSpeed, settings.displayProfile], () => {
 }, {flush: 'sync'})
 const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
 const onReducedMotion = () => { if (reducedMotion?.matches) readerMovement.finish() }
+
+function invalidateJump() {
+    jumpGeneration++
+    deferredPrefetch = false
+    placedQuestionKey = null
+    finishProgrammaticScroll()
+}
+
+/** A new intent takes over even while its destination is still loading. */
+function beginJump() {
+    invalidateJump()
+    const generation = jumpGeneration
+    const view = transcript.value
+    const session = answerSessionKey.value
+    return () => generation === jumpGeneration && transcript.value === view && answerSessionKey.value === session
+}
 
 function finishProgrammaticScroll() {
     readerMovement.cancel()
@@ -614,6 +642,10 @@ function scrollProgrammatically(scroll: () => void, followAtDestination = false,
             finishProgrammaticScroll()
             measureVisibility()
             if (followAtDestination) following.value = atTranscriptEnd.value
+            if (deferredPrefetch) {
+                deferredPrefetch = false
+                prefetchOlder()
+            }
         } else scrollFrame = requestAnimationFrame(settle)
     }
     const settleAfterMove = () => { scrollFrame = requestAnimationFrame(settle) }
@@ -639,9 +671,7 @@ function markScrollIntent(event: Event) {
     if (event.target instanceof Element && event.target.closest('.agent-composer') && ["pointerdown", "click", "keydown"].includes(event.type)) return
     // Real input interrupts a pending jump; every later momentum frame remains
     // a user scroll too, without needing another wheel/touch/key event.
-    finishProgrammaticScroll()
-    // The reader took over: a later composer resize must not move a placed question back.
-    placedQuestionKey = null
+    invalidateJump()
 }
 function markScrollKey(event: KeyboardEvent) {
     if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) markScrollIntent(event)
@@ -713,7 +743,7 @@ onBeforeUnmount(() => {
     window.removeEventListener("touchmove", markScrollIntent)
     window.removeEventListener("pointerdown", markScrollIntent)
     window.removeEventListener("click", markScrollIntent, {capture: true})
-    finishProgrammaticScroll()
+    invalidateJump()
     window.removeEventListener("keydown", markScrollKey)
     window.removeEventListener("keydown", jumpKey)
     window.removeEventListener("resize", measureVisibility)
@@ -759,8 +789,13 @@ async function onLiveAppend(entries: RenderedEntry[]) {
     transcript.value.entries = mergeEntries(transcript.value.entries, entries)
     await nextTick()
     // Rendering can place a newly visible question and pause follow.
-    if (follow && positionReady && following.value && (!programmaticScroll || scrollingToEnd)) scrollToEnd('follow')
-    else measureVisibility()
+    // A reply jump that would expose the end has already armed follow. New
+    // output supersedes its alignment, just as it would after an instant jump.
+    if (follow && positionReady && following.value) scrollToEnd('follow')
+    else {
+        if (follow && !following.value) messageIds(visible).forEach(id => unseenMessages.value.add(id))
+        measureVisibility()
+    }
 }
 
 async function applyPending() {
@@ -837,23 +872,30 @@ function selectJump(target: string) {
 const LATEST_ANSWER_MAX_PAGES = 5
 
 async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${string}` = "auto") {
+    if (unmounted || !transcript.value || loadedAnswerSession.value !== answerSessionKey.value) return false
+    const current = beginJump()
     following.value = false
     if (destination === "auto" || destination === "latest" || destination === "end") {
         await applyPending()
+        if (!current()) return false
         unseenMessages.value.clear()
     }
     if (destination === "start") {
-        if (await loadOlder({all: true}, false)) await nextTick()
+        await loadOlder({all: true}, current)
+        if (!current()) return false
         scrollProgrammatically(() => eink.value ? pager.goToElement(transcriptEl.value!) : window.scrollTo(0, 0), false, 0)
-        return
+        return true
     }
-    let loaded = destination.startsWith("entry:") && await loadOlder({until: destination.slice(6)}, false)
+    if (destination.startsWith("entry:")) {
+        await loadOlder({until: destination.slice(6)}, current)
+        if (!current()) return false
+    }
     // The latest answer may lie before a long run of tool calls.
     // Bounded: a history whose last prompt has no reply must not be paged in whole.
     for (let pages = 0; pages < LATEST_ANSWER_MAX_PAGES && destination === "latest" && latestAnswer.value === null && olderStart.value > 0 && !olderFailed.value; pages++) {
-        loaded = await loadOlder({}, false) || loaded
+        await loadOlder({}, current)
+        if (!current()) return false
     }
-    if (loaded) await nextTick()
     const target = destination === "latest" ? latestAnswer.value : destination.startsWith("entry:") ? destination.slice(6) : null
     const el = target === null ? null : document.getElementById(entryDomId(target))
     if (el) {
@@ -861,6 +903,7 @@ async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${
         // reading only reserves the composer's measured height.
         answerJumpSpace.value = true
         await nextTick()
+        if (!current()) return false
         // A short answer's start already exposes the transcript end. Arm follow
         // from the destination geometry, never an intermediate animation frame.
         const destinationY = Math.max(0, el.getBoundingClientRect().top + window.scrollY - readableTop.value)
@@ -874,6 +917,7 @@ async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${
         following.value = true
         scrollToEnd('jump')
     }
+    return true
 }
 
 /** The REST path of this transcript, without the leading `/api/repos/`. */
@@ -958,44 +1002,53 @@ function firstVisibleEntry(): Element | null {
 
 /**
  * Prepend the page before the loaded entries: the default page, everything
- * (`all`), or back to the entry `until` names. `keepPosition` holds the
- * reader's first visible entry where it was; a jump that follows passes false.
+ * (`all`), or back to the entry `until` names. Only a still-current jump
+ * can skip preserving the reader's visible anchor after the prepend.
  */
-async function loadOlder(request: {all?: boolean; until?: string} = {}, keepPosition = true): Promise<boolean> {
-    while (olderRequest) await olderRequest
+async function loadOlder(request: {all?: boolean; until?: string} = {}, jumpCurrent?: () => boolean) {
     const view = transcript.value
-    if (!view || olderStart.value <= 0) return false
-    if (request.until !== undefined && view.entries.some(e => e.id === request.until)) return false
+    const session = answerSessionKey.value
     const mode = settings.agentContext
+    const sameView = () => !unmounted && transcript.value === view && answerSessionKey.value === session && settings.agentContext === mode
+    const needed = () => view && sameView() && (!jumpCurrent || jumpCurrent()) && olderStart.value > 0
+        && (request.until === undefined || !view.entries.some(e => e.id === request.until))
+    while (needed() && olderRequest) await olderRequest
+    if (!view || !needed()) return
     const params = new URLSearchParams({meta: mode, before: String(olderStart.value)})
     if (request.all) params.set("limit", String(olderStart.value))
     if (request.until !== undefined) params.set("until", request.until)
     loadingOlder.value = true
-    let loaded = false
     olderRequest = (async () => {
         try {
             const page = await apiFetch<TranscriptView>(`/api/repos/${transcriptPath.value}?${params}`)
-            if (transcript.value !== view || mode !== settings.agentContext) return // superseded
-            const anchor = keepPosition ? firstVisibleEntry() : null
+            if (!sameView()) return
+            const anchor = firstVisibleEntry()
+            const beforeY = window.scrollY
             const anchorTop = anchor?.getBoundingClientRect().top ?? 0
             view.entries.unshift(...page.entries)
-            loaded = true
             olderStart.value = page.start ?? 0
             olderFailed.value = false
             await nextTick()
-            const moved = anchor ? anchor.getBoundingClientRect().top - anchorTop : 0
-            if (moved) scrollProgrammatically(() => window.scrollTo(0, window.scrollY + moved))
+            if (!sameView()) return
+            if (anchor && !jumpCurrent?.()) {
+                const moved = anchor.getBoundingClientRect().top - anchorTop
+                if (programmaticScroll) {
+                    // The browser may have already anchored some or all of the scroll.
+                    readerMovement.shiftBy(moved + window.scrollY - beforeY)
+                    if (moved) window.scrollTo(0, window.scrollY + moved)
+                } else if (moved) scrollProgrammatically(() => window.scrollTo(0, window.scrollY + moved))
+            }
             pager.measure()
         } catch (e) {
+            if (!sameView()) return
             if (e instanceof Unauthorized) await router.push({name: "login"})
-            else if (transcript.value === view) olderFailed.value = true
+            else olderFailed.value = true
         } finally {
             loadingOlder.value = false
             olderRequest = null
         }
     })()
     await olderRequest
-    return loaded
 }
 
 async function load() {
@@ -1006,7 +1059,8 @@ async function load() {
         const view = await apiFetch<TranscriptView>(
             `/api/repos/${transcriptPath.value}?meta=${mode}`,
         )
-        if (mode !== settings.agentContext || sourceSession !== answerSessionKey.value) return // superseded load
+        if (unmounted || mode !== settings.agentContext || sourceSession !== answerSessionKey.value) return // superseded load
+        invalidateJump()
         stopFollowing()
         details.reset()
         openThinking.value = {}
@@ -1023,11 +1077,17 @@ async function load() {
         sessionShells.value = undefined
         transcript.value = view
         loadedAnswerSession.value = sourceSession
+        const activeView = transcript.value
+        const sameView = () => !unmounted && transcript.value === activeView && sourceSession === answerSessionKey.value && mode === settings.agentContext
+        const generation = jumpGeneration
+        const current = () => sameView() && jumpGeneration === generation
         startFollowing(view)
         await nextTick()
+        if (!sameView()) return
         if (composerEl.value?.$el) layoutObserver?.observe(composerEl.value.$el as Element)
         measureComposer()
         await nextTick()
+        if (!sameView()) return
         pager.measure()
         measureVisibility()
         let placedQuestion = false
@@ -1041,14 +1101,15 @@ async function load() {
             const hash = route.hash ? route.hash.slice(1) : null
             // A deep link into an older page loads back to it first.
             if (hash?.startsWith("entry-") && !document.getElementById(hash)) {
-                await loadOlder({until: hash.slice("entry-".length)}, false)
-                await nextTick()
+                await loadOlder({until: hash.slice("entry-".length)}, current)
             }
+            if (!current()) return
             const target = hash ? document.getElementById(hash) : null
             if (target) {
                 scrollProgrammatically(() => eink.value ? pager.goToElement(target) : target.scrollIntoView({block: "start"}))
             } else {
-                placedQuestion = index !== null && await showQuestion(index)
+                placedQuestion = index !== null && await showQuestion(index, true, current)
+                if (!current()) return
                 if (!placedQuestion) scrollToEnd('instant')
             }
         }
@@ -1090,7 +1151,7 @@ watch(() => dashboard?.state.connected, (connected, previous) => {
     if (connected !== previous) chat.reset()
 })
 watch([prefix, agent, sessionId, agentId], () => {
-    finishProgrammaticScroll()
+    invalidateJump()
     following.value = false
     fileContainer.value = null
     attachments.value = []

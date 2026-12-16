@@ -26,8 +26,8 @@ describe('reader movement', () => {
         const stopped = y
         frame(200)
         expect(y).toBe(stopped)
-        movement.move(400, 100, 'fast', false)
-        expect(y).toBe(400)
+        movement.move(stopped + 101, 100, 'fast', false)
+        expect(y).toBe(stopped + 101)
         movement.move(350, 100, 'off', false)
         expect(y).toBe(350)
         movement.move(300, 100, 'fast', true)

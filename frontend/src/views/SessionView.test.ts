@@ -142,7 +142,7 @@ beforeEach(() => {
 afterEach(() => {
     removeItem("jailbee.showThinking")
     removeItem("jailbee.readingPositions")
-    updateSettings({displayProfile: "normal", showThinking: false, agentContext: "hidden"})
+    updateSettings({displayProfile: "normal", showThinking: false, agentContext: "hidden", readerSpeed: "fast"})
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     if (originalScrollIntoView) Object.defineProperty(Element.prototype, "scrollIntoView", originalScrollIntoView)
@@ -637,6 +637,10 @@ describe("SessionView", () => {
         let view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [old]}
         let resolve!: (response: Response) => void
         const fetchMock = vi.fn<typeof fetch>(async (input, init) => init?.method === "POST" && String(input).endsWith("/messages") ? new Promise<Response>(r => { resolve = r }) : jsonResponse(200, view))
+        updateSettings({readerSpeed: "off"})
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+            return this.classList.contains("transcript") ? new DOMRect(0, 0, 400, 1800) : new DOMRect()
+        })
         const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
         const {wrapper} = await mountSession(fetchMock)
         await wrapper.get('textarea').setValue('First team')
@@ -650,7 +654,7 @@ describe("SessionView", () => {
         await flushPromises()
         expect(wrapper.find('[aria-label="Show Q2 in conversation"]').exists()).toBe(true)
         expect(wrapper.find('[aria-label="Show Q1 in conversation"]').exists()).toBe(false)
-        expect(scroll).toHaveBeenCalled()
+        expect(scroll).toHaveBeenLastCalledWith(0, 1800 - window.innerHeight)
         await vi.waitFor(() => expect(document.activeElement).toBe(getByRole(wrapper.element, 'textbox', {name: 'Answer'})))
         expect(fetchMock.mock.calls.find(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))?.[1]?.body).toBe(JSON.stringify({text: 'Q1: First team'}))
         view = {...view, entries: [...view.entries, {kind: 'user', id: 'sent', timestamp: null, html: '', text: 'Q1: First team', meta: false, label: null, expandable: false}]}
@@ -1005,21 +1009,28 @@ describe("SessionView", () => {
     })
 
     it("jumps to a selected prompt and latest answer", async () => {
-        const scrolled: string[] = []
-        Element.prototype.scrollIntoView = vi.fn(function (this: Element) { scrolled.push(this.id) })
+        updateSettings({readerSpeed: "off"})
+        let y = 0
+        vi.spyOn(window, "scrollY", "get").mockImplementation(() => y)
+        vi.spyOn(window, "scrollTo").mockImplementation((_x, top) => { if (top !== undefined) y = top })
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+            if (this.id === "entry-u1") return new DOMRect(0, 100 - y, 400, 60)
+            if (this.id === "entry-a2") return new DOMRect(0, 900 - y, 400, 80)
+            return new DOMRect()
+        })
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "j"}))
         await wrapper.vm.$nextTick()
         await flushPromises()
         getByRole(getByRole(document.body, "dialog", {name: "Quick settings"}), "button", {name: "Fix it"}).click()
         await flushPromises()
-        expect(scrolled).toEqual(["entry-u1"])
+        expect(window.scrollY).toBe(100)
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "j"}))
         await wrapper.vm.$nextTick()
         await flushPromises()
         getByRole(getByRole(document.body, "dialog", {name: "Quick settings"}), "button", {name: "Latest answer"}).click()
         await flushPromises()
-        expect(scrolled).toEqual(["entry-u1", "entry-a2"])
+        expect(window.scrollY).toBe(900)
     })
 
     it("opens a jump panel listing only user prompts in order", async () => {
@@ -1207,10 +1218,14 @@ describe("SessionView", () => {
                 return () => h('div')
             },
         })
+        updateSettings({readerSpeed: "off"})
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+            return this.closest('.prose') ? new DOMRect(0, 1000, 400, 900) : new DOMRect()
+        })
         const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
         const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html: '<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p><p>a) Canary</p>', text: '❓ **Q1** - **Deploy**: Choose.\na) Canary'}]}
         await mountSession(vi.fn(async () => jsonResponse(200, view)), undefined, quietComposer)
-        expect(scroll).toHaveBeenCalledTimes(1)
+        expect(scroll.mock.calls).toEqual([[0, 1000]])
         expect(document.querySelector('.question-highlight')?.textContent).toContain('Deploy')
     })
 

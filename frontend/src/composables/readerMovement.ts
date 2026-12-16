@@ -12,7 +12,7 @@ interface MovementClock {
 export function createReaderMovement(clock: MovementClock) {
     let frame: number | undefined
     let generation = 0
-    let pending: {target: number; done?: () => void} | undefined
+    let pending: {start: number; target: number; done?: () => void} | undefined
     function cancel() {
         pending = undefined
         generation++
@@ -29,15 +29,15 @@ export function createReaderMovement(clock: MovementClock) {
             done?.()
             return
         }
-        pending = {target, done}
+        pending = {start, target, done}
         const duration = {fast: 135, normal: 240, slow: 400}[speed]
         const started = clock.now()
         const current = generation
         const step = (time: number) => {
             if (generation !== current) return
             const progress = Math.min(1, Math.max(0, (time - started) / duration))
-            const destination = pending!.target
-            clock.write(start + (destination - start) * (1 - (1 - progress) ** 3))
+            const {start, target} = pending!
+            clock.write(start + (target - start) * (1 - (1 - progress) ** 3))
             if (progress === 1) { const complete = pending?.done; frame = undefined; pending = undefined; complete?.() }
             else frame = clock.request(step)
         }
@@ -58,5 +58,12 @@ export function createReaderMovement(clock: MovementClock) {
         clock.write(active.target)
         active.done?.()
     }
-    return {move, retarget, cancel, finish}
+    /** A history prepend moves the document origin without changing the route or deadline. */
+    function shiftBy(distance: number) {
+        if (pending) {
+            pending.start += distance
+            pending.target += distance
+        }
+    }
+    return {move, retarget, cancel, finish, shiftBy, active: () => pending !== undefined}
 }
