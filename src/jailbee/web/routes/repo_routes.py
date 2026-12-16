@@ -402,7 +402,9 @@ async def send_message(
         except (ValueError, ValidationError):
             raise HTTPException(status_code=422, detail="Invalid message") from None
         text = body.text
-        if re.fullmatch(r"/model[ \t]+[^\r\n  ]+", text.strip()):
+        if re.fullmatch(
+            r"/model[ \t]+[^\r\n\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}]+", text.strip()
+        ):
             raise HTTPException(status_code=422, detail="Use the live model-change operation")
         outcome = await run_in_threadpool(chat.send, ctx, prefix, agent, session_id, text)
     await run_in_threadpool(

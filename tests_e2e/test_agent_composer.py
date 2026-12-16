@@ -71,7 +71,9 @@ def test_direct_model_command_is_not_an_ordinary_message(
 
     def change(route: Route) -> None:
         changes.append(route.request.post_data_json["model"])
-        route.fulfill(json={"code": "model_unavailable", "message": "Terminal prompt is not verified"})
+        route.fulfill(
+            json={"code": "model_unavailable", "message": "Terminal prompt is not verified"}
+        )
 
     page.route("**/messages", ordinary)
     page.route("**/model-change", change)
@@ -80,7 +82,9 @@ def test_direct_model_command_is_not_an_ordinary_message(
     with page.expect_response(lambda response: response.request.method == "POST") as response:
         field.press("Enter")
     assert response.value.url.endswith("/model-change")
-    expect(page.get_by_role("status").filter(has_text="Terminal prompt is not verified")).to_be_visible()
+    expect(
+        page.get_by_role("status").filter(has_text="Terminal prompt is not verified")
+    ).to_be_visible()
     expect(field).to_have_value("  /model custom.vendor:123  ")
     assert changes == ["custom.vendor:123"]
     assert messages == []

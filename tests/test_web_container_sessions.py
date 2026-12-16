@@ -473,10 +473,16 @@ def test_web_model_switch_rejects_non_identifier(home, model):
 
 @pytest.mark.parametrize(
     ("state", "expected"),
-    [("busy", "model_unavailable"), ("waiting", "waiting_at_dialog"),
-     ("ambiguous", "no_pane"), ("denied", "permission_denied")],
+    [
+        ("busy", "model_unavailable"),
+        ("waiting", "waiting_at_dialog"),
+        ("ambiguous", "no_pane"),
+        ("denied", "permission_denied"),
+    ],
 )
-def test_web_model_switch_fails_closed_without_a_writable_prompt(home, tmp_path, monkeypatch, state, expected):
+def test_web_model_switch_fails_closed_without_a_writable_prompt(
+    home, tmp_path, monkeypatch, state, expected
+):
     from unittest.mock import Mock
 
     from jailbee.accounts.adapters.base import get_adapter
@@ -490,7 +496,8 @@ def test_web_model_switch_fails_closed_without_a_writable_prompt(home, tmp_path,
     (sessions / "42.json").write_text(json.dumps(record))
     monkeypatch.setattr(type(get_adapter("claude")), "session_home", lambda *args: tmp_path)
     monkeypatch.setattr(
-        "jailbee.web.chat.load_repo_config", lambda path: make_config(tmp_path, agents={"claude": {}})
+        "jailbee.web.chat.load_repo_config",
+        lambda path: make_config(tmp_path, agents={"claude": {}}),
     )
     incus = Mock()
     incus.list_containers.return_value = [{"name": "alpha-1", "status": "Running"}]
