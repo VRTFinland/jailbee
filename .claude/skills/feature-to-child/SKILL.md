@@ -32,9 +32,9 @@ Ask the user to run `/mattpocock-skills:to-spec`. It writes `.local/superpowers/
 
 ## 4. Tickets — user command
 
-Ask the user to run `/mattpocock-skills:to-tickets`. The tickets go to `.local/tickets/<spec-issue>-<slug>/NN-*.md`, following `.local/tickets/README.md`. Commit inside `.local/tickets/`.
+Ask the user to run `/mattpocock-skills:to-tickets`. The tickets go to beads: an epic with external ref `gh-<spec-issue>` and one child per ticket, as **Local tickets (beads)** in `docs/agents/issue-tracker.md` describes.
 
-**Done when** every ticket has its blocking edges and is committed. A planning-only
+**Done when** every ticket is a child of the epic with its blockers, and `bd ready --parent <epic>` lists the first ones. A planning-only
 container stops here; do not offer children. Merge fix branches into the planning
 branch and report their hashes; implementation is handed off separately.
 
@@ -45,15 +45,15 @@ Write the brief to the scratchpad, never the work tree. **Line 1 is the bare com
 ```text
 /mattpocock-skills:implement-spec .local/superpowers/specs/<spec>.md
 
-Task: implement spec #<spec-issue> (requested in #N) — all tickets in .local/tickets/<dir>/.
+Task: implement spec #<spec-issue> (requested in #N) — all tickets of beads epic <epic> (`bd children <epic>`).
 Design (decided): <the grilling decisions that bound the work, especially security boundaries>
 <Child workflow, Acceptance, Report and commit lines from ../issue-to-child/BRIEF-TEMPLATE.md; keep the Spec and Ticket-backed work bullets>
 ```
 
-For a high-context restart, ask the child to update the current ticket's
-**Status** and name its path in the checkpoint note. After the note, start a
-fresh `--agent-only` session without `--resume`; point the new brief at that
-`.local/tickets/` path and any review notes.
+For a high-context restart, ask the child to append its progress to the
+current ticket's notes and name the ticket id in the checkpoint note. After the
+note, start a fresh `--agent-only` session without `--resume`; point the new
+brief at that ticket id and any review notes.
 
 The harness allows a child's Skill call for a user-only skill only when the command starts a line of the user message. Mid-sentence or in backticks, the child's Skill tool refuses it and the child stops to ask. The broker's preamble goes before the brief; that is fine.
 
@@ -102,14 +102,16 @@ merge renumbers it:
 - State service: `PROTOCOL` in `src/jailbee/state_service/protocol.py` and
   `tests/test_state_protocol.py`.
 
+After each merge, close every ticket it completes, blockers first: `bd update <id> --assignee "$(uname -n)" --if-assignee <child> --force --actor "$(uname -n)"`, then `bd close <id> --reason "merged <sha>" --actor "$(uname -n)"`, never `bd close --force`. If the close refuses an open blocker, find out why it is open (see `docs/agents/issue-tracker.md`).
+
 **Done when** every finding is accepted, rejected with a reason, or turned into a follow-up issue, and the user has decided any finding that changes the design.
 
 ## 7. Rework
 
-Write accepted findings as one more ticket (`NN-review-rework.md`) in the same directory and commit it. Spawn a fresh-session child from the imported ref (or merged HEAD if already merged), whose brief line 1 is:
+Write accepted findings as one more child of the epic (`bd create "Review rework" -t task --parent <epic> --body-file <findings.md> --silent`). Spawn a fresh-session child from the imported ref (or merged HEAD if already merged), whose brief line 1 is:
 
 ```text
-/mattpocock-skills:implement .local/tickets/<dir>/NN-review-rework.md
+/mattpocock-skills:implement beads ticket <rework-id>
 ```
 
 Include the applicable workflow and verification rules from the shared brief
@@ -138,7 +140,7 @@ make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py E2E_ARGS='-n 4' 
 
 ## 9. Close issues
 
-1. Stage a comment and close for the spec issue and the original issue as one batch, and publish it (see `issue-to-child` step 8). Name any check that needs the host, such as a live GitHub call, in the comment.
+1. Close the epic (`bd close <epic> --reason "merged <sha>"`) once every child is closed. Stage a comment and close for the spec issue and the original issue as one batch, and publish it (see `issue-to-child` step 8). Name any check that needs the host, such as a live GitHub call, in the comment.
 2. Publish follow-up issues the review or grilling produced.
 3. Stage a PR manifest only if the user asks.
 
