@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import re
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, WebSocketRoute, expect
 
 from jailbee.dashboard.system import PoolStatus, SystemStatus
 from jailbee.state_service.protocol import HostSample
@@ -16,6 +19,34 @@ from tests.web_fakes import container, repo_group, snapshot_of, wait_until
 from tests_e2e.server import E2EServer
 
 GIB = 1024**3
+HISTORY_END = "2026-12-16T14:05:00Z"
+
+
+@pytest.fixture
+def browser_context_args(browser_context_args: dict[str, object]) -> dict[str, object]:
+    return {**browser_context_args, "timezone_id": "UTC"}
+
+
+def _route_host_history(
+    page: Page, receive: Callable[[WebSocketRoute, dict[str, Any]], None]
+) -> None:
+    def connect(route: WebSocketRoute) -> None:
+        upstream = route.connect_to_server()
+
+        def outgoing(message: str | bytes) -> None:
+            request = json.loads(message)
+            if request["type"] == "host_history":
+                receive(route, request)
+            else:
+                upstream.send(message)
+
+        route.on_message(outgoing)
+
+    page.route_web_socket("**/api/ws", connect)
+
+
+def _history_reply(request: dict[str, Any], **fields: Any) -> str:
+    return json.dumps({**request, "samples": [], "cpus": [], "now": HISTORY_END, **fields})
 
 
 def _system() -> SystemStatus:
@@ -204,21 +235,157 @@ def test_opening_both_host_history_popovers_on_a_phone(server: E2EServer, logged
     )
     expect(chart).to_be_visible()
     expect(popover.get_by_text("Total memory", exact=True)).to_be_visible()
+    # The empty live region must already be in the accessibility tree when the
+    # first pointer or keyboard interaction updates its contents.
+    readout = popover.get_by_role("status")
+    expect(readout).to_be_attached()
+    expect(readout).to_have_attribute("aria-live", "polite")
+    expect(readout).to_be_empty()
     panel = popover.bounding_box()
     assert panel and 0 <= panel["x"] and panel["x"] + panel["width"] <= 390
     chart.hover(position={"x": 16, "y": 20})
-    expect(popover.locator("output")).to_have_text(re.compile(r"^6\.0 GiB \(38%\) at "))
+    expect(readout).to_have_text(re.compile(r"^6\.0 GiB \(38%\) at \d\d:\d\d$"))
     memory.press("Tab")
     expect(chart).to_be_focused()
-    expect(popover.locator("output")).to_have_text(re.compile(r"^8\.0 GiB \(25%\) at "))
+    expect(readout).to_have_text(re.compile(r"^8\.0 GiB \(25%\) at \d\d:\d\d$"))
     logged_in.keyboard.press("ArrowLeft")
-    expect(popover.locator("output")).to_have_text(re.compile(r"^6\.0 GiB \(38%\) at "))
+    expect(readout).to_have_text(re.compile(r"^6\.0 GiB \(38%\) at \d\d:\d\d$"))
     logged_in.keyboard.press("Escape")
     expect(popover).to_have_count(0)
     expect(memory).to_be_focused()
     memory.click()
     popover.get_by_role("link", name=re.compile("work-a")).click()
     expect(logged_in).to_have_url(f"{server.url}/#/containers/work-a")
+
+
+@pytest.mark.parametrize("first_metric", ["load1", "memory"])
+def test_host_history_ignores_the_late_reply_to_the_previous_metric(
+    server: E2EServer, logged_in: Page, first_metric: str
+) -> None:
+    server.push(replace(snapshot_of(repo_group("work", container("work-a"))), system=_system()))
+    requests = []
+
+    def reply(route: WebSocketRoute, request: dict[str, Any]) -> None:
+        requests.append(request)
+        if len(requests) == 2:
+            # Both queries are in flight. Deliver the current reply, then the old one,
+            # then a new snapshot so the test can observe that both frames were processed.
+            for queued in reversed(requests):
+                is_memory = queued["metric"] == "memory"
+                route.send(
+                    _history_reply(
+                        queued,
+                        samples=[
+                            {
+                                "at": HISTORY_END,
+                                "value": 8 * GIB if is_memory else 2.31,
+                            }
+                        ],
+                    )
+                )
+            server.push(
+                replace(snapshot_of(repo_group("work", container("work-after"))), system=_system())
+            )
+
+    _route_host_history(logged_in, reply)
+    logged_in.reload()
+    load = logged_in.get_by_role("button", name=re.compile(r"^Load over CPU cores"))
+    memory = logged_in.get_by_role("button", name=re.compile(r"^Memory"))
+    before, after = (load, memory) if first_metric == "load1" else (memory, load)
+    before.click()
+    after.click()
+    expect(logged_in.get_by_role("link", name="work-after", exact=True)).to_be_visible()
+    assert [request["metric"] for request in requests] == [
+        first_metric,
+        "memory" if first_metric == "load1" else "load1",
+    ]
+    expect(before).to_have_attribute("aria-expanded", "false")
+    expect(after).to_have_attribute("aria-expanded", "true")
+    expected = (
+        r"Host memory use, .*peak 8\.0 GiB"
+        if first_metric == "load1"
+        else r"Host load average, .*peak 2\.31"
+    )
+    expect(
+        logged_in.locator(".host-popover").get_by_role("img", name=re.compile(expected))
+    ).to_be_visible()
+
+
+@pytest.mark.parametrize("state", ["empty", "unavailable", "single", "gap"])
+def test_memory_history_states_keep_phone_rankings_usable(
+    server: E2EServer, logged_in: Page, state: str
+) -> None:
+    rows = [container(f"mem-{i}", memory_usage=i * GIB, memory_limit="16G") for i in range(1, 7)]
+    server.push(replace(snapshot_of(repo_group("work", *rows)), system=_system()))
+
+    def reply(route: WebSocketRoute, request: dict[str, Any]) -> None:
+        def sample(time: str, gib: int) -> dict[str, str | int]:
+            return {"at": f"2026-12-16T{time}Z", "value": gib * GIB}
+
+        if state == "unavailable":
+            route.send(
+                json.dumps(
+                    {
+                        "type": "host_history_error",
+                        "v": request["v"],
+                        "request_id": request["request_id"],
+                        "message": "History unavailable",
+                    }
+                )
+            )
+            return
+        samples = []
+        if state == "single":
+            samples = [sample("14:05:00", 8)]
+        if state == "gap":
+            samples = [
+                sample("06:00:00", 4),
+                sample("06:00:30", 6),
+                sample("14:04:30", 8),
+                sample("14:05:00", 10),
+            ]
+        route.send(
+            _history_reply(
+                request,
+                samples=samples,
+                capacity_bytes=[sample("14:04:30", 32)] if state == "gap" else [],
+            )
+        )
+
+    _route_host_history(logged_in, reply)
+    logged_in.set_viewport_size({"width": 390, "height": 600})
+    logged_in.reload()
+    memory = logged_in.get_by_role("button", name=re.compile(r"^Memory"))
+    memory.click()
+    popover = logged_in.get_by_role("region", name=re.compile(r"^Memory"))
+    if state in ("empty", "unavailable"):
+        message = "Collecting history…" if state == "empty" else "Memory history unavailable"
+        expect(popover.get_by_text(message, exact=True)).to_be_visible()
+        expect(popover.get_by_role("img", name=re.compile(r"^Host memory use"))).to_have_count(0)
+    else:
+        peak = 8 if state == "single" else 10
+        chart = popover.get_by_role(
+            "img", name=re.compile(rf"^Host memory use, \d\d:\d\d to \d\d:\d\d, peak {peak}\.0 GiB")
+        )
+        expect(chart).to_be_visible()
+        expect(chart.locator(".load-history-line")).to_have_count(2 if state == "gap" else 0)
+        expect(chart.locator(".load-history-dot")).to_have_count(1 if state == "single" else 0)
+        chart.focus()
+        chart.press("Home")
+        readout = popover.get_by_role("status")
+        if state == "single":
+            expect(readout).to_have_text("8.0 GiB (percentage unknown) at 14:05")
+        else:
+            expect(readout).to_have_text("4.0 GiB (percentage unknown) at 06:00")
+            chart.press("End")
+            expect(readout).to_have_text("10.0 GiB (31%) at 14:05")
+    links = popover.get_by_role("link")
+    expect(links).to_have_text([re.compile(rf"mem-{i}.*{i} GiB") for i in range(6, 1, -1)])
+    last = links.last
+    expect(last).to_be_in_viewport(ratio=1)
+    assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    last.click()
+    expect(logged_in).to_have_url(f"{server.url}/#/containers/mem-2")
 
 
 MEM_TIP = "Memory 88 % · 14.0 / 16.0 GiB · low free memory"

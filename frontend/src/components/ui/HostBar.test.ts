@@ -318,7 +318,7 @@ describe('HostBar', () => {
     })
 })
 
-describe('HostBar load history', () => {
+describe('HostBar history', () => {
     function connected() {
         const sent: ClientMessage[] = []
         let handlers!: SocketHandlers
@@ -328,7 +328,8 @@ describe('HostBar load history', () => {
         handlers.onMessage({type: 'hello', v: PROTOCOL_VERSION, device_name: 'test', view_timeout_seconds: 70})
         const requests = () => sent.filter((m): m is Extract<ClientMessage, {type: 'host_history'}> => m.type === 'host_history')
         const deliver = (message: ServerMessage) => handlers.onMessage(message)
-        return {dashboard, requests, deliver}
+        const setConnected = (value: boolean) => handlers.onConnectionChange?.(value)
+        return {dashboard, requests, deliver, setConnected}
     }
     const at = (minutes: number) => new Date(Date.UTC(2026, 11, 15, 10, minutes)).toISOString()
 
@@ -456,6 +457,42 @@ describe('HostBar load history', () => {
             wrapper.unmount()
         } finally {
             vi.useRealTimers()
+        }
+    })
+    it.each(['close', 'disconnect', 'metric loss'] as const)('rejects an outstanding memory reply after %s', async reason => {
+        const {dashboard, requests, deliver, setConnected} = connected()
+        const wrapper = mount(HostBar, {props: {host}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+        const memory = () => wrapper.get('[data-kind="mem"]')
+        const deliverSample = (request_id: string, value: number) => deliver({type: 'host_history', v: PROTOCOL_VERSION,
+            request_id, metric: 'memory', samples: [{at: at(0), value: value * 2 ** 30}], cpus: [], now: at(0)})
+        try {
+            await memory().trigger('click')
+            const previous = requests()[0]!.request_id
+            if (reason === 'close') await memory().trigger('keydown', {key: 'Escape'})
+            if (reason === 'disconnect') setConnected(false)
+            if (reason === 'metric loss') await wrapper.setProps({host: {segments: host.segments.filter(s => s.kind !== 'mem')}})
+
+            deliverSample(previous, 99)
+            await flushPromises()
+            if (reason === 'disconnect') {
+                expect(wrapper.get('.load-history').text()).toBe('Memory history unavailable')
+                setConnected(true)
+                await memory().trigger('click') // close the unavailable popover
+            } else {
+                expect(wrapper.find('[role="region"]').exists()).toBe(false)
+                if (reason === 'metric loss') await wrapper.setProps({host})
+            }
+            await memory().trigger('click')
+            deliverSample(previous, 99)
+            await flushPromises()
+            expect(memory().attributes('aria-expanded')).toBe('true')
+            expect(wrapper.get('.load-history').attributes('aria-busy')).toBe('true')
+            deliverSample(requests()[1]!.request_id, 4)
+            await flushPromises()
+            expect(wrapper.get('svg[role="img"]').attributes('aria-label')).toContain('peak 4.0 GiB')
+        } finally {
+            wrapper.unmount()
+            dashboard.stop()
         }
     })
     it('requests memory on demand and inspects values against the capacity at the time', async () => {

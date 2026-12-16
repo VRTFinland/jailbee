@@ -148,7 +148,8 @@ path, line { fill: none; stroke: currentColor; stroke-width: var(--md-chart-stro
 .load-history-cursor { stroke: var(--md-outline); }
 .load-history-cpus-label, .load-history-readout, .load-history-axis { font-size: var(--md-type-body-small-size); line-height: var(--md-type-body-small-line-height); color: var(--md-on-surface-variant); }
 .load-history-readout { position: absolute; top: 0; right: 0; padding-inline: var(--md-space-4); background: var(--md-surface-container); color: var(--md-on-surface); font-variant-numeric: tabular-nums; }
-.load-history-readout:empty { display: none; }
+/* Keep the live region in the accessibility tree before its first update. */
+.load-history-readout:empty { clip-path: inset(50%); }
 .load-history-axis { position: relative; flex: none; height: var(--md-type-body-small-line-height); }
 .load-history-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .load-history-cpus-label { position: absolute; left: 0; padding-inline-end: var(--md-space-4); background: var(--md-surface-container); }
