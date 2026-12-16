@@ -36,6 +36,18 @@ describe('reader movement', () => {
         expect(y).toBe(250)
     })
 
+    it('finishes at the destination when motion is disabled mid-flight', () => {
+        let y = 0
+        let frame: FrameRequestCallback = () => {}
+        const movement = createReaderMovement({read: () => y, write: value => { y = value }, request: cb => { frame = cb; return 1 }, cancel: () => {}, now: () => 0})
+        movement.move(100, 100, 'fast', false)
+        frame(30)
+        movement.finish()
+        expect(y).toBe(100)
+        frame(60)
+        expect(y).toBe(100)
+    })
+
     it('orders speeds at the same virtual instant', () => {
         const positions = (['fast', 'normal', 'slow'] as const).map(speed => {
             let y = 0

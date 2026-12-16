@@ -12,7 +12,9 @@ interface MovementClock {
 export function createReaderMovement(clock: MovementClock) {
     let frame: number | undefined
     let generation = 0
+    let pending: {target: number; done?: () => void} | undefined
     function cancel() {
+        pending = undefined
         generation++
         if (frame !== undefined) clock.cancel(frame)
         frame = undefined
@@ -27,6 +29,7 @@ export function createReaderMovement(clock: MovementClock) {
             done?.()
             return
         }
+        pending = {target, done}
         const duration = {fast: 135, normal: 240, slow: 400}[speed]
         const started = clock.now()
         const current = generation
@@ -34,10 +37,17 @@ export function createReaderMovement(clock: MovementClock) {
             if (generation !== current) return
             const progress = Math.min(1, Math.max(0, (time - started) / duration))
             clock.write(start + distance * (1 - (1 - progress) ** 3))
-            if (progress === 1) { frame = undefined; done?.() }
+            if (progress === 1) { frame = undefined; pending = undefined; done?.() }
             else frame = clock.request(step)
         }
         frame = clock.request(step)
     }
-    return {move, cancel}
+    function finish() {
+        const active = pending
+        if (!active) return
+        cancel()
+        clock.write(active.target)
+        active.done?.()
+    }
+    return {move, cancel, finish}
 }

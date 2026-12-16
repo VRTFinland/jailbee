@@ -578,6 +578,12 @@ const readerMovement = createReaderMovement({
     now: () => performance.now(),
 })
 
+watch(() => [settings.readerSpeed, settings.displayProfile], () => {
+    if (settings.readerSpeed === 'off' || eink.value) readerMovement.finish()
+}, {flush: 'sync'})
+const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+const onReducedMotion = () => { if (reducedMotion?.matches) readerMovement.finish() }
+
 function finishProgrammaticScroll() {
     readerMovement.cancel()
     if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame)
@@ -611,7 +617,7 @@ function scrollProgrammatically(scroll: () => void, followAtDestination = false,
         const viewport = window.visualViewport
         const top = Math.max(readableTop.value, viewport?.offsetTop ?? 0)
         const bottom = Math.min(readableBottom(), viewport ? viewport.offsetTop + viewport.height : window.innerHeight)
-        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+        const reduced = reducedMotion?.matches ?? false
         readerMovement.move(target, bottom - top, settings.readerSpeed, reduced, settleAfterMove)
     }
     measureVisibility()
@@ -670,6 +676,7 @@ watch(eink, () => void nextTick(() => {
 
 let layoutObserver: ResizeObserver | null = null
 onMounted(() => {
+    reducedMotion?.addEventListener?.('change', onReducedMotion)
     window.addEventListener("scroll", onScroll, {passive: true})
     window.addEventListener("wheel", markScrollIntent, {passive: true})
     window.addEventListener("touchmove", markScrollIntent, {passive: true})
@@ -692,6 +699,7 @@ onMounted(() => {
     }
 })
 onBeforeUnmount(() => {
+    reducedMotion?.removeEventListener?.('change', onReducedMotion)
     window.removeEventListener("scroll", onScroll)
     window.removeEventListener("wheel", markScrollIntent)
     window.removeEventListener("touchmove", markScrollIntent)
