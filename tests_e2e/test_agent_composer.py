@@ -143,7 +143,9 @@ def test_bare_model_opens_picker_without_sending_to_terminal(
     expect(dialog).to_be_visible(timeout=3000)
     assert posts == []
     with page.expect_response(
-        lambda response: response.url.endswith("/model-change") and response.request.method == "POST"
+        lambda response: (
+            response.url.endswith("/model-change") and response.request.method == "POST"
+        )
     ):
         dialog.get_by_role("textbox", name="Model identifier").fill("custom.vendor:123")
         dialog.get_by_role("button", name="Switch model").click()
@@ -201,14 +203,30 @@ def test_model_picker_distinguishes_live_choices_from_history(
     page.add_init_script(TRACK_CHAT_READY)
     open_transcript(page, make_server, tmp_path)
     wait_for_chat_ready(page)
-    page.route("**/model-choices", lambda route: route.fulfill(json={"choices": [
-        {"tier": "sonnet", "model": "jb.limited.standard", "label": "public-model"},
-        {"tier": "haiku", "model": "jb.limited.cheap", "label": "test-model"},
-    ] if known_profile else []}))
+    page.route(
+        "**/model-choices",
+        lambda route: route.fulfill(
+            json={
+                "choices": [
+                    {"tier": "sonnet", "model": "jb.limited.standard", "label": "public-model"},
+                    {"tier": "haiku", "model": "jb.limited.cheap", "label": "test-model"},
+                ]
+                if known_profile
+                else []
+            }
+        ),
+    )
+
     def model_state(route: Route) -> None:
         assert route.request.method == "GET"  # Selecting the active tier is not a request.
-        route.fulfill(json={"code": "model_idle", "message": "", "model": None,
-                            "confirmed_model": "jb.limited.standard" if known_profile else None})
+        route.fulfill(
+            json={
+                "code": "model_idle",
+                "message": "",
+                "model": None,
+                "confirmed_model": "jb.limited.standard" if known_profile else None,
+            }
+        )
 
     page.route("**/model-change", model_state)
     with page.expect_response("**/model-change"):
@@ -219,7 +237,9 @@ def test_model_picker_distinguishes_live_choices_from_history(
         expect(dialog.get_by_role("button", name="Sonnet: public-model (current)")).to_be_disabled()
         expect(dialog.get_by_role("button", name="Haiku: test-model")).to_be_enabled()
     else:
-        expect(dialog.get_by_text("Model choices are unavailable for this session.")).to_be_visible(timeout=3000)
+        expect(dialog.get_by_text("Model choices are unavailable for this session.")).to_be_visible(
+            timeout=3000
+        )
         expect(dialog.get_by_role("textbox", name="Model identifier")).to_be_enabled()
         expect(dialog.get_by_role("button", name=re.compile("current"))).to_have_count(0)
 

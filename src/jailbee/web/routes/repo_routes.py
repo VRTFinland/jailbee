@@ -401,7 +401,9 @@ async def model_change_status(
 
 
 def _refuse_direct_model_message(text: str) -> None:
-    if re.fullmatch(r"/model(?:[ \t]+[^\r\n\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}]+)?", text.strip()):
+    if re.fullmatch(
+        r"/model(?:[ \t]+[^\r\n\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}]+)?", text.strip()
+    ):
         raise HTTPException(status_code=422, detail="Use the live model-change operation")
 
 

@@ -57,7 +57,10 @@ def live(*session_ids: str) -> tuple[AgentSummary, ...]:
     return (AgentSummary("claude", "busy", None, None, len(session_ids), session_ids=session_ids),)
 
 
-@pytest.mark.parametrize("attribution", ["gateway", "native", "unknown", "stale", "wrong_pid", "legacy", "historical", "denied"])
+@pytest.mark.parametrize(
+    "attribution",
+    ["gateway", "native", "unknown", "stale", "wrong_pid", "legacy", "historical", "denied"],
+)
 def test_model_choices_use_only_attributed_live_profile(tmp_path, monkeypatch, attribution):
     from unittest.mock import Mock
 
@@ -80,34 +83,59 @@ def test_model_choices_use_only_attributed_live_profile(tmp_path, monkeypatch, a
         (sessions / f"jailbee-{SESSION_A}.profile").write_text(
             "\0".join(("123", SESSION_A, "claude", "claude", "42"))
         )
-    proxy = LiteLLMConfig.model_validate({
-        "enabled": True,
-        "default_profile": "codex",
-        "routes": {"option": {"model": "openai/public-model", "context_window": 32000,
-                              "api_key": "PRIVATE_API_KEY", "api_base": "https://example.test/secret"}},
-        "profiles": {"limited": {"sonnet": "option"}},
-    })
+    proxy = LiteLLMConfig.model_validate(
+        {
+            "enabled": True,
+            "default_profile": "codex",
+            "routes": {
+                "option": {
+                    "model": "openai/public-model",
+                    "context_window": 32000,
+                    "api_key": "PRIVATE_API_KEY",
+                    "api_base": "https://example.test/secret",
+                }
+            },
+            "profiles": {"limited": {"sonnet": "option"}},
+        }
+    )
     monkeypatch.setattr(
-        "jailbee.config.Config.litellm_view", lambda *_: LiteLLMRepoView(config=proxy, scope="alpha")
+        "jailbee.config.Config.litellm_view",
+        lambda *_: LiteLLMRepoView(config=proxy, scope="alpha"),
     )
     monkeypatch.setattr(type(get_adapter("claude")), "session_home", lambda *_: tmp_path)
-    monkeypatch.setattr("jailbee.web.chat.load_repo_config", lambda _: make_config(tmp_path, agents={"claude": {}}))
+    monkeypatch.setattr(
+        "jailbee.web.chat.load_repo_config", lambda _: make_config(tmp_path, agents={"claude": {}})
+    )
     incus = Mock()
     incus.list_containers.return_value = [{"name": "alpha-1", "status": "Running"}]
     incus.exec.return_value = "42 10 123 S 42 42 5\n"
-    snap = snapshot_of(repo_group("alpha", container(
-        "alpha-1", agent_status=live(SESSION_A) if attribution != "historical" else ()
-    )))
-    deps = WebDeps(snapshot_source=FakeSourceFactory(initial=snap), engine=get_engine(),
-                   pin=PinHolder(generate=pin_sequence()), incus_factory=lambda: incus, agent_chat=attribution != "denied")
+    snap = snapshot_of(
+        repo_group(
+            "alpha",
+            container(
+                "alpha-1", agent_status=live(SESSION_A) if attribution != "historical" else ()
+            ),
+        )
+    )
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snap),
+        engine=get_engine(),
+        pin=PinHolder(generate=pin_sequence()),
+        incus_factory=lambda: incus,
+        agent_chat=attribution != "denied",
+    )
     with TestClient(create_app(deps)) as client:
-        token = client.post("/api/auth", json={"method": "pin", "pin": deps.pin.current, "device_name": "reader"}).json()["token"]
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": deps.pin.current, "device_name": "reader"}
+        ).json()["token"]
         client.headers["Authorization"] = f"Bearer {token}"
         response = client.get(f"/api/repos/alpha/sessions/claude/{SESSION_A}/model-choices")
     assert response.status_code == 200
     choices = response.json()["choices"]
     if attribution == "gateway":
-        assert choices == [{"tier": "sonnet", "model": "jb-alpha.limited.standard", "label": "public-model"}]
+        assert choices == [
+            {"tier": "sonnet", "model": "jb-alpha.limited.standard", "label": "public-model"}
+        ]
     elif attribution == "native":
         assert {choice["model"] for choice in choices} == {"fable", "opus", "sonnet", "haiku"}
         assert all(choice["label"] is None for choice in choices)
@@ -689,7 +717,9 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
 
 
 @pytest.mark.parametrize("multipart", [False, True])
-@pytest.mark.parametrize("text", ["/model", "/model opus", " /mo\x1bdel opus ", "/model opus extra"])
+@pytest.mark.parametrize(
+    "text", ["/model", "/model opus", " /mo\x1bdel opus ", "/model opus extra"]
+)
 def test_web_messages_cannot_bypass_model_switch_checks(client, text, multipart):
     request = {"files": {"text": (None, text)}} if multipart else {"json": {"text": text}}
     response = client.post(f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages", **request)

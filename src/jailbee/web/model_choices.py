@@ -31,7 +31,8 @@ def choices_for(ctx: WebContext, prefix: str, agent: str, session_id: str) -> li
     cfg, incus, owner = resolved
     try:
         matches = [
-            session for session in agent_input.live_sessions(cfg, incus, owner)
+            session
+            for session in agent_input.live_sessions(cfg, incus, owner)
             if session.session_id == session_id and session.agent == agent
         ]
     except (agent_input.ContainerNotRunningError, OSError, IncusError):

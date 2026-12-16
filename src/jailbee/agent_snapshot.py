@@ -178,7 +178,12 @@ def _hook_process(home: Path, proc: Path) -> tuple[str, str, list[str], str | No
         known_launcher = _valid_launcher(args) or launcher != ["claude"]
         if known_launcher or matching_record:
             tmux = data.get("tmux") if data and matching_record else None
-            return pid, start, launcher if known_launcher else [], tmux if isinstance(tmux, str) else None
+            return (
+                pid,
+                start,
+                launcher if known_launcher else [],
+                tmux if isinstance(tmux, str) else None,
+            )
         raw = _read(proc / pid / "stat")
         if raw is None:
             break
