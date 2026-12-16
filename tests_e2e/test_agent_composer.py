@@ -167,6 +167,68 @@ def test_model_confirmation_blocks_send_but_not_drafting(
     assert delivered == ["Next task"]
 
 
+def test_waiting_model_change_preserves_next_draft_on_cancel(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jailbee.web.protocol import ChatAvailability
+
+    monkeypatch.setattr(
+        "jailbee.web.chat.availability",
+        lambda *args: ChatAvailability(available=True, code="available", message="Available"),
+    )
+    page.set_viewport_size({"width": 1100, "height": 800})
+    page.add_init_script(TRACK_CHAT_READY)
+    open_transcript(page, make_server, tmp_path)
+    wait_for_chat_ready(page)
+    changes: list[str] = []
+    sent: list[str] = []
+    state: dict[str, str | None] = {"code": "model_idle", "message": "", "model": None}
+
+    def model_state(route: Route) -> None:
+        if route.request.method == "POST":
+            payload = route.request.post_data_json
+            assert isinstance(payload, dict)
+            model = payload["model"]
+            changes.append(model)
+            state.update(code="model_deferred", message="Waiting for the terminal dialog to close.",
+                         model=model, request_id=f"request-{len(changes)}")
+        elif route.request.method == "DELETE":
+            assert route.request.url.endswith("?request_id=request-2")
+            state.update(code="model_cancelled", message="Pending model change cancelled.")
+        route.fulfill(json=state)
+
+    def ordinary(route: Route) -> None:
+        payload = route.request.post_data_json
+        assert isinstance(payload, dict)
+        sent.append(payload["text"])
+        route.fulfill(json={"code": "delivered", "message": "Delivered"})
+
+    page.route(re.compile(r"/model-change(?:\?.*)?$"), model_state)
+    page.route("**/messages", ordinary)
+    field = page.get_by_role("textbox", name="Message agent")
+    field.fill("/model opus")
+    field.press("Enter")
+    expect(page.get_by_role("status").filter(has_text="terminal dialog")).to_be_visible()
+    field.fill("Next task")
+    field.press("Enter")
+    assert sent == []
+    field.fill("/model haiku")
+    page.get_by_role("button", name="Send message", exact=True).click()
+    expect(field).to_have_value("")
+    assert changes == ["opus", "haiku"]
+    field.fill("Next task")
+    page.get_by_role("button", name="Cancel pending model change").click()
+    expect(page.get_by_role("status").filter(has_text="Pending model change cancelled")).to_be_visible()
+    expect(field).to_have_value("Next task")
+    assert sent == []
+    with page.expect_response("**/messages"):
+        field.press("Enter")
+    assert sent == ["Next task"]
+
+
 def test_chat_availability_does_not_flash_checking_after_browser_reload(
     page: Page,
     make_server: Callable[..., E2EServer],

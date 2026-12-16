@@ -479,7 +479,15 @@ def test_web_model_switch_rejects_non_identifier(home, model):
         ("confirmed", "model_awaiting"),
         ("rejected", "model_awaiting"),
         ("invalidated", "model_awaiting"),
-        ("waiting", "waiting_at_dialog"),
+        ("waiting", "model_deferred"),
+        ("unblocked", "model_deferred"),
+        ("revoked", "model_deferred"),
+        ("expired", "model_deferred"),
+        ("pane-reused", "model_deferred"),
+        ("pane-moved", "model_deferred"),
+        ("ended", "model_deferred"),
+        ("select-current", "model_awaiting"),
+        ("uncertain-delivery", "model_awaiting"),
         ("ambiguous", "no_pane"),
         ("replaced", "no_live_session"),
         ("denied", "permission_denied"),
@@ -496,9 +504,20 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
     record = {"pid": 42, "procStart": 123, "status": "working", "sessionId": SESSION_A}
     if state == "idle":
         record["status"] = "idle"
-    if state == "waiting":
+    if expected == "model_deferred":
         record.update(status="waiting", waitingFor="permission")
-    (sessions / "42.json").write_text(json.dumps(record))
+    session_file = sessions / "42.json"
+    session_file.write_text(json.dumps(record))
+
+    def write_session():
+        updated = session_file.with_suffix(".tmp")
+        updated.write_text(json.dumps(record))
+        updated.replace(session_file)
+
+    def unblock():
+        record.pop("waitingFor", None)
+        record["status"] = "working"
+        write_session()
     monkeypatch.setattr(type(get_adapter("claude")), "session_home", lambda *args: tmp_path)
     monkeypatch.setattr(
         "jailbee.web.chat.load_repo_config",
@@ -543,23 +562,38 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                 stream.write(json.dumps(row) + "\n")
 
     record_receipt("confirmed", "stale", "custom.vendor:123")
+    from threading import Event
+
+    from jailbee.incus import IncusError
+    from tests.load_env import scaled
+
+    attempted = Event()
     incus = Mock()
     incus.list_containers.return_value = [{"name": "alpha-1", "status": "Running"}]
     proc_start = 456 if state == "replaced" else 123
+    pane = "%1"
+
+    def loaded(*args, **kwargs):
+        attempted.set()
+        if state == "uncertain-delivery" and args[2].startswith("/model "):
+            raise IncusError("Lost the delivery response")
+
+    incus.exec_with_input.side_effect = loaded
 
     def execute(_owner, command, **kwargs):
         if command[0] == "python3":
             return f"42 10 {proc_start} S 42 42 5\n10 1 22 S 10 42 5\n"
         if "list-panes" in command[-1]:
-            return "%1 10\n%2 10\n" if state == "ambiguous" else "%1 10\n"
+            return "%1 10\n%2 10\n" if state == "ambiguous" else f"{pane} 10\n"
         return ""
 
     incus.exec.side_effect = execute
     snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
     pin = PinHolder(generate=pin_sequence())
     clock = FakeClock()
+    source = FakeSourceFactory(initial=snap)
     deps = WebDeps(
-        snapshot_source=FakeSourceFactory(initial=snap),
+        snapshot_source=source,
         engine=get_engine(),
         pin=pin,
         incus_factory=lambda: incus,
@@ -575,6 +609,80 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
         client.headers["Authorization"] = f"Bearer {token}"
         session_path = f"/api/repos/alpha/sessions/claude/{SESSION_A}"
         response = client.post(f"{session_path}/model-change", json={"model": "custom.vendor:123"})
+        if expected == "model_deferred" and state != "waiting":
+            pending = response.json()
+            assert pending["code"] == "model_deferred"
+            incus.exec_with_input.assert_not_called()
+            if state == "revoked":
+                assert client.post("/api/logout").status_code == 200
+                token = client.post(
+                    "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "other"}
+                ).json()["token"]
+                client.headers["Authorization"] = f"Bearer {token}"
+            elif state == "expired":
+                clock.advance(timedelta(minutes=6))
+            elif state == "pane-reused":
+                proc_start = 456
+                record["procStart"] = proc_start
+            elif state == "pane-moved":
+                pane = "%2"
+            if state == "ended":
+                session_file.unlink()
+            else:
+                unblock()
+            source.push(snap)
+            if state == "unblocked":
+                # No status poll, socket, or message request drives delivery.
+                assert attempted.wait(scaled(5)), "host did not deliver after the browser left"
+                assert incus.exec_with_input.call_count == 1
+                stale = client.delete(
+                    f"{session_path}/model-change", params={"request_id": pending["request_id"]}
+                ).json()
+                assert stale["code"] == "model_awaiting"
+                record_receipt("confirmed", "fresh", "custom.vendor:123")
+                stale = client.post(
+                    f"{session_path}/model-change",
+                    json={"model": "opus", "request_id": pending["request_id"]},
+                ).json()
+                assert stale["code"] == "model_confirmed"
+                assert stale["model"] == "custom.vendor:123"
+            else:
+                outcome = client.get(f"{session_path}/model-change").json()
+                assert outcome["code"] == {
+                    "revoked": "permission_denied", "expired": "model_expired",
+                    "pane-reused": "model_invalidated", "pane-moved": "model_invalidated",
+                    "ended": "model_invalidated",
+                }[state]
+                incus.exec_with_input.assert_not_called()
+        if expected == "model_deferred" and state == "waiting":
+            other_token = client.post(
+                "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "other"}
+            ).json()["token"]
+            other = {"Authorization": f"Bearer {other_token}"}
+            pending = client.get(f"{session_path}/model-change", headers=other).json()
+            assert pending == response.json()
+            assert "terminal dialog" in pending["message"]
+            replacement = client.post(
+                f"{session_path}/model-change", headers=other,
+                json={"model": "opus", "request_id": pending["request_id"]},
+            ).json()
+            assert replacement["code"] == "model_deferred"
+            assert replacement["model"] == "opus"
+            assert replacement["request_id"] != pending["request_id"]
+            stale = client.delete(
+                f"{session_path}/model-change", params={"request_id": pending["request_id"]}
+            ).json()
+            assert stale == replacement
+            for body in ({"json": {"text": "Q1: a"}}, {"files": {"files": ("a.txt", b"abc")}}):
+                blocked = client.post(f"{session_path}/messages", headers=other, **body)
+                assert blocked.json()["code"] == "model_deferred"
+            cancelled = client.delete(
+                f"{session_path}/model-change", params={"request_id": replacement["request_id"]}
+            ).json()
+            assert cancelled["code"] == "model_cancelled"
+            assert client.get(f"{session_path}/model-change", headers=other).json() == cancelled
+            incus.exec_bytes.assert_not_called()
+            incus.exec_with_input.assert_not_called()
         if expected == "model_awaiting":
             other_token = client.post(
                 "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "other"}
@@ -597,6 +705,22 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                 assert client.get(f"{session_path}/model-change").json()["code"] == expected
                 record_receipt(state, "fresh", "custom.vendor:123")
                 assert client.get(f"{session_path}/model-change").json()["code"] == f"model_{state}"
+            elif state == "select-current":
+                record_receipt("confirmed", "fresh", "custom.vendor:123")
+                confirmed = client.get(f"{session_path}/model-change").json()
+                assert confirmed["confirmed_model"] == "custom.vendor:123"
+                record.update(status="waiting", waitingFor="permission")
+                write_session()
+                deferred = client.post(f"{session_path}/model-change", json={"model": "opus"}).json()
+                assert deferred["code"] == "model_deferred"
+                assert deferred["confirmed_model"] == "custom.vendor:123"
+                current = client.post(
+                    f"{session_path}/model-change", headers=other,
+                    json={"model": "custom.vendor:123", "request_id": deferred["request_id"]},
+                ).json()
+                assert current["code"] == "model_cancelled"
+                assert current["confirmed_model"] == "custom.vendor:123"
+                unblock()
             elif state == "invalidated":
                 proc_start = 456
                 record["procStart"] = proc_start
@@ -619,10 +743,15 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
     keys = [
         args.args[1][-1] for args in incus.exec.call_args_list if "send-keys" in args.args[1][-1]
     ]
-    if expected == "model_awaiting":
+    if state == "unblocked":
+        assert [call.args[2] for call in incus.exec_with_input.call_args_list] == [
+            "/model custom.vendor:123"
+        ]
+        assert keys == ["tmux send-keys -t %1 Enter"]
+    elif expected == "model_awaiting":
         payloads = [call.args[2] for call in incus.exec_with_input.call_args_list]
         assert payloads == ["/model custom.vendor:123", "next task"]
-        assert keys == ["tmux send-keys -t %1 Enter"] * 2
+        assert keys == ["tmux send-keys -t %1 Enter"] * (1 if state == "uncertain-delivery" else 2)
     else:
         incus.exec_with_input.assert_not_called()
         assert not keys

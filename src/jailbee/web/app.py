@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import Scope
 
+from jailbee.web.chat import run_model_changes
 from jailbee.web.context import WebContext, WebDeps
 from jailbee.web.origin_guard import HostPolicy, OriginGuard
 from jailbee.web.routes import (
@@ -67,12 +68,14 @@ def create_app(deps: WebDeps) -> FastAPI:
         ctx.sessions.purge_expired()
         warm_up = asyncio.create_task(ctx.start_warm_up())
         push = asyncio.create_task(ctx.push_delivery.run())
+        models = asyncio.create_task(run_model_changes(ctx))
         try:
             yield
         finally:
-            push.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await push
+            for task in (models, push):
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
         warm_up.cancel()
         ctx.stop_warm_up()
         ctx.follows.close()

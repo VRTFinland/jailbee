@@ -188,8 +188,15 @@ const agentStateAge = computed(() => {
 })
 const modelOutcome = ref<ModelChangeOutcome | null>(null)
 const requestingModel = ref(false)
-const modelBlocked = computed(() => requestingModel.value || modelOutcome.value?.code === 'model_awaiting')
+const modelDeferred = computed(() => modelOutcome.value?.code === 'model_deferred')
+const modelBlocked = computed(() => requestingModel.value || modelDeferred.value || modelOutcome.value?.code === 'model_awaiting')
 const chatAvailable = computed(() => dashboard?.state.connected !== false && !!transcript.value?.chat?.available && !modelBlocked.value)
+const modelRequestAvailable = computed(() => dashboard?.state.connected !== false && agentId.value === null && agent.value === 'claude' && !requestingModel.value && modelOutcome.value?.code !== 'model_awaiting' && (!!transcript.value?.chat?.available || transcript.value?.chat?.code === 'waiting_at_dialog'))
+const modelToken = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}(?:\[1m\])?$/
+function canSendModelControl(text: string) {
+    const command = text.trim()
+    return modelRequestAvailable.value && (command === '/model' || modelToken.test(/^\/model[ \t]+(.+)$/.exec(command)?.[1] ?? ''))
+}
 const chatReason = computed(() => dashboard?.state.connected === false ? 'Not connected — reconnecting…' : modelBlocked.value ? modelOutcome.value?.message || 'Requesting model change…' : transcript.value?.chat?.message || 'Messaging is unavailable.')
 const chatChecking = computed(() => dashboard?.state.connected === false || transcript.value?.chat?.code === 'checking')
 const chat = useAgentChat(
@@ -214,7 +221,7 @@ const chat = useAgentChat(
 const {draft, sending, awaiting, error: sendError, status: sendStatus, send: sendMessage} = chat
 useMessageDraft(() => ({prefix: prefix.value, agent: agent.value, session_id: sessionId.value, message_id: null}), draft, chat.draftSaved, dashboard)
 const chatDisabled = computed(() => agentId.value === null && transcript.value?.chat?.code === "permission_denied")
-interface ModelChangeOutcome extends MessageOutcome {model: string | null}
+interface ModelChangeOutcome extends MessageOutcome {model: string | null; request_id?: string | null; confirmed_model?: string | null}
 const modelNotice = ref("")
 let modelGeneration = 0
 watch(answerSessionKey, () => {
@@ -226,22 +233,39 @@ watch(answerSessionKey, () => {
 
 const modelChangeUrl = () => `/api/repos/${transcriptPath.value}/model-change`
 async function requestModelChange(model: string) {
-    if (requestingModel.value || agentId.value !== null || !chatAvailable.value || chat.busy.value) return
+    if (!modelRequestAvailable.value || chat.busy.value) return
     const generation = ++modelGeneration
     const commandDraft = draft.value
+    const requestId = modelDeferred.value ? modelOutcome.value?.request_id : null
     requestingModel.value = true
     modelNotice.value = ""
     try {
         const result = await apiFetch<ModelChangeOutcome>(modelChangeUrl(), {
-            method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({model}),
+            method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({model, request_id: requestId}),
         })
         if (generation !== modelGeneration) return
-        if (result.code === 'model_awaiting') {
+        if (['model_deferred', 'model_awaiting', 'model_cancelled', 'model_confirmed'].includes(result.code)) {
             modelOutcome.value = result
-            if (result.model === model && draft.value === commandDraft && commandDraft.trim().match(/^\/model[ \t]+(.+)$/)?.[1] === model) draft.value = ''
+            if ((result.model === model || (result.code === 'model_cancelled' && result.confirmed_model === model)) && draft.value === commandDraft && commandDraft.trim().match(/^\/model[ \t]+(.+)$/)?.[1] === model) draft.value = ''
         } else modelNotice.value = result.message
     } catch {
         if (generation === modelGeneration) modelNotice.value = 'The model change could not be requested.'
+    } finally {
+        if (generation === modelGeneration) requestingModel.value = false
+    }
+}
+
+async function cancelModelChange() {
+    const requestId = modelOutcome.value?.request_id
+    if (!modelDeferred.value || !requestId || requestingModel.value) return
+    const generation = ++modelGeneration
+    requestingModel.value = true
+    modelNotice.value = ''
+    try {
+        const result = await apiFetch<ModelChangeOutcome>(`${modelChangeUrl()}?request_id=${encodeURIComponent(requestId)}`, {method: 'DELETE'})
+        if (generation === modelGeneration) modelOutcome.value = result
+    } catch {
+        if (generation === modelGeneration) modelNotice.value = 'The pending model change could not be cancelled.'
     } finally {
         if (generation === modelGeneration) requestingModel.value = false
     }
@@ -442,7 +466,7 @@ async function sendFreeMessage(text: string) {
     const command = files.length ? null : /^\/model[ \t]+(.+)$/.exec(text.trim())
     if (command) {
         const model = command[1]!
-        if (!/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}(?:\[1m\])?$/.test(model)) {
+        if (!modelToken.test(model)) {
             modelNotice.value = "Enter /model followed by one valid model identifier."
         } else {
             await requestModelChange(model)
@@ -1255,10 +1279,13 @@ watch(
                     </template>
                 </article>
                 <AgentComposer v-if="agentId === null" v-model:draft="draft" v-model:attachments="attachments" :max-files="dashboard?.state.uploads?.max_files" :uploads-enabled="dashboard?.state.uploads?.enabled ?? false" :max-file-bytes="(dashboard?.state.uploads?.max_file_mib ?? 0) * 1048576" :max-request-bytes="(dashboard?.state.uploads?.max_request_mib ?? 0) * 1048576" ref="composerEl" class="agent-composer"
-                    :available="chatAvailable" :checking="chatChecking" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
+                    :available="chatAvailable" :model-control="canSendModelControl" :checking="chatChecking" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="chatReason"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @handled="answerSets.markHandled" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @choose="chooseQuestionOption" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
-                    <template #notice><div v-if="modelNotice || modelOutcome?.message" class="ui-notice" role="status">{{ modelNotice || modelOutcome?.message }}</div></template>
+                    <template #notice>
+                        <div v-if="modelNotice || modelOutcome?.message" class="ui-notice" role="status">{{ modelNotice || modelOutcome?.message }}</div>
+                        <Button v-if="modelDeferred && modelOutcome?.request_id" variant="text" :disabled="requestingModel || dashboard?.state.connected === false" @click="void cancelModelChange()">Cancel pending model change</Button>
+                    </template>
                     <template #strip><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></template>
                 </AgentComposer>
                 <div v-else class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>

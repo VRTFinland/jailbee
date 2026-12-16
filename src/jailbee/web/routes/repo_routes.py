@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from collections.abc import Callable
@@ -23,6 +24,7 @@ from jailbee.web.container_sessions import (
     session_containers,
 )
 from jailbee.web.deps import Context, RequireSession
+from jailbee.web.model_changes import ModelChangeResult
 from jailbee.web.protocol import (
     ChatAvailability,
     EntryContent,
@@ -329,10 +331,13 @@ class MessageResponse(BaseModel):
 
 class ModelChangeRequest(BaseModel):
     model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}(?:\[1m\])?$")
+    request_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 class ModelChangeResponse(MessageResponse):
     model: str | None = None
+    request_id: str | None = None
+    confirmed_model: str | None = None
 
 
 @router.post("/api/repos/{prefix}/sessions/{agent}/{session_id}/model-change")
@@ -346,26 +351,23 @@ async def change_model(
 ) -> ModelChangeResponse:
     if not ctx.scope.allows(prefix):
         raise HTTPException(status_code=404, detail="Unknown session")
-    if ctx.deps.agent_chat:
-        await ctx.snapshot()
+    subscriber = ctx.hub.attach() if ctx.deps.agent_chat else None
+    try:
+        if subscriber is not None:
+            await ctx.snapshot()
+        loop = asyncio.get_running_loop()
 
-    def authorize() -> bool:
-        return (
-            ctx.deps.agent_chat
-            and ctx.scope.allows(prefix)
-            and (
-                not ctx.deps.auth_enabled
-                or (
-                    ctx.sessions.validate(auth.token) is not None
-                    and ctx.session_lock.state(auth.token) != "locked"
-                )
-            )
-        )
+        def request_change() -> ModelChangeResult:
+            outcome = chat.change_model(ctx, (prefix, agent, session_id), body.model, auth.token, body.request_id)
+            if outcome.code in {"model_deferred", "model_awaiting"}:
+                loop.call_soon_threadsafe(ctx.model_changes.wake.set)
+            return outcome
 
-    outcome = await run_in_threadpool(
-        chat.change_model, ctx, prefix, agent, session_id, body.model, authorize=authorize
-    )
-    return ModelChangeResponse(code=outcome.code, message=outcome.message, model=outcome.model)
+        outcome = await run_in_threadpool(request_change)
+        return ModelChangeResponse.model_validate(outcome, from_attributes=True)
+    finally:
+        if subscriber is not None:
+            ctx.hub.detach(subscriber)
 
 
 @router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/model-change")
@@ -381,7 +383,24 @@ async def model_change_status(
     if ctx.deps.agent_chat:
         await ctx.snapshot()
     outcome = await run_in_threadpool(chat.model_status, ctx, prefix, agent, session_id)
-    return ModelChangeResponse(code=outcome.code, message=outcome.message, model=outcome.model)
+    return ModelChangeResponse.model_validate(outcome, from_attributes=True)
+
+
+@router.delete("/api/repos/{prefix}/sessions/{agent}/{session_id}/model-change")
+async def cancel_model_change(
+    prefix: str,
+    agent: str,
+    session_id: str,
+    request_id: str,
+    ctx: Context,
+    auth: RequireSession,
+) -> ModelChangeResponse:
+    if not ctx.scope.allows(prefix):
+        raise HTTPException(status_code=404, detail="Unknown session")
+    outcome = await run_in_threadpool(
+        chat.cancel_model, ctx, (prefix, agent, session_id), request_id, auth.token
+    )
+    return ModelChangeResponse.model_validate(outcome, from_attributes=True)
 
 
 def _refuse_direct_model_message(text: str) -> None:

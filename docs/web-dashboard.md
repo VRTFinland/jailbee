@@ -1177,12 +1177,18 @@ typing cannot be locked out.
 A standalone `/model <identifier>` without files or included answers requests
 Claude Code's native model change, including in claude-jb. **Leave the terminal
 input empty.** The dashboard sends to the live foreground session, including
-while it is working, and refuses known terminal dialogs. It does not inspect
-terminal drafts or prevent concurrent terminal typing. The native command can
-also change the default for new sessions; JailBee does not edit its own defaults.
+while it is working. If Claude reports a terminal dialog, the host waits up to
+five minutes for it to close, even if you leave the reader or disconnect. From
+any authorized reader you can replace the unsent choice or select **Cancel
+pending model change**. Choosing the last confirmed model also cancels an
+unsent change. Closing or restarting the agent drops the request; it never
+carries over to a replacement session. The dashboard does not inspect terminal
+drafts or prevent concurrent terminal typing. The native command can also change
+the default for new sessions; JailBee does not edit its own defaults.
 
-While the dashboard is waiting for confirmation, the next draft is editable but
-web messages and answers are blocked across devices. If Claude Code opens
+While the model change is pending or waiting for confirmation, the next draft
+is editable but web messages, attachments and answers are blocked across devices.
+Cancelling stops only an unsent change; it does not undo a submitted command. If Claude Code opens
 **Switch model?**, accept or dismiss it in the terminal; the dashboard never
 answers it. An explicit matching local command result confirms or rejects the
 change. If the dashboard cannot verify the result within 30 seconds, it unlocks

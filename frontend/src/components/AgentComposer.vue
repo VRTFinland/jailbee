@@ -12,7 +12,7 @@ import Button from "./ui/Button.vue"
 import IconButton from "./ui/IconButton.vue"
 import {focusUnlessCoarseText} from "./ui/focus"
 
-const props = withDefaults(defineProps<{available: boolean, checking?: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string, openQuestion?: string | null}>(), {initialExpanded: undefined, openQuestion: null})
+const props = withDefaults(defineProps<{available: boolean, modelControl?: (text: string) => boolean, checking?: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string, openQuestion?: string | null}>(), {initialExpanded: undefined, openQuestion: null})
 const errorCleared = ref(false)
 const sendError = computed(() => errorCleared.value || props.sending || props.awaiting ? '' : props.error || '')
 const busyLabel = computed(() => props.awaiting ? 'Waiting for transcript' : 'Sending…')
@@ -272,8 +272,9 @@ function panelTab(event: KeyboardEvent) {
     void focusMessage()
 }
 const partialWarning = computed(() => mode.value === 'answer' && included.value && props.set && answeredCount.value < props.set.questions.length ? `${answeredCount.value} of ${props.set.questions.length} answered — press again to send` : '')
+const modelControlAvailable = computed(() => mode.value === 'message' && !included.value && !props.attachments?.length && !!props.modelControl?.(text.value))
 function send() {
-    if (!props.available) { blockedSend(); return }
+    if (!props.available && !modelControlAvailable.value) { blockedSend(); return }
     if (props.sending || props.awaiting || validatingRequest.value || errors.value.some(Boolean) || requestTooLarge.value || (!outgoing.value.trim() && !files.value.length)) return
     const confirmation = partialWarning.value || (mode.value === 'message' && included.value && !text.value.trim() ? 'Press Enter again to send' : '')
     if (confirmation && !partialArmed.value) { partialArmed.value = true; partialTimer = setTimeout(disarmPartial, 5000); if (announcement) announcement.value = {text: confirmation}; return }
@@ -334,8 +335,8 @@ function keydown(event: KeyboardEvent) {
                 <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
                 <div v-if="set" class="question-button"><IconButton icon="question" target="phone-row" :variant="unseenQuestions ? 'attention' : 'tonal'" :label="`Back to questions (${set.questions.length})`" @click="openAnswers()" /><span class="badge" aria-hidden="true">{{ set.questions.length }}</span></div>
                 <IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" />
-                <SendControl ref="sendControl" icon-only :label="sending || awaiting ? `Send message: ${busyLabel}` : 'Send message'" :description="sending || awaiting ? busyLabel : partialArmed ? partialWarning || 'Press Enter again to send' : ''" :armed="partialArmed" :error="unavailableReason || sendError" :busy="sending || awaiting"
-                    :disabled="!displayedAvailable || sending || awaiting || validatingRequest || errors.some(Boolean) || requestTooLarge || (!outgoing.trim() && !files.length)" @click="send" @retry="send" />
+                <SendControl ref="sendControl" icon-only :label="sending || awaiting ? `Send message: ${busyLabel}` : 'Send message'" :description="sending || awaiting ? busyLabel : partialArmed ? partialWarning || 'Press Enter again to send' : ''" :armed="partialArmed" :error="modelControlAvailable ? '' : unavailableReason || sendError" :busy="sending || awaiting"
+                    :disabled="(!displayedAvailable && !modelControlAvailable) || sending || awaiting || validatingRequest || errors.some(Boolean) || requestTooLarge || (!outgoing.trim() && !files.length)" @click="send" @retry="send" />
             </div>
             <div v-if="!expanded" class="floating-button">
                 <IconButton icon="edit-square" variant="tonal" target="row" :label="set?.questions.length ? `Message agent, ${set.questions.length} pending ${set.questions.length === 1 ? 'question' : 'questions'}` : 'Message agent'" @click="toggle(true)" />

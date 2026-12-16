@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import stat
 from dataclasses import dataclass, field
 from threading import Lock
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 from jailbee.agent_input import Outcome
 
@@ -17,12 +19,18 @@ if TYPE_CHECKING:
 
 
 CONFIRM_SECONDS = 30
+DEFER_SECONDS = 300
 RESULT_RETENTION_SECONDS = 300
+DEFERRED = Outcome("model_deferred", "Waiting for the terminal dialog to close. Answer it in the terminal.")
 WAITING = Outcome(
     "model_awaiting", "Waiting for model confirmation. Check the terminal for any prompt."
 )
 IDLE = Outcome("model_idle", "")
 UNVERIFIED = Outcome("model_unverified", "Model change could not be verified. Check the terminal.")
+INVALIDATED = Outcome("model_invalidated", "The live agent session changed.")
+CANCELLED = Outcome("model_cancelled", "Pending model change cancelled. Nothing was sent.")
+EXPIRED = Outcome("model_expired", "The model change expired before submission. Nothing was sent.")
+DENIED = Outcome("permission_denied", "Agent chat is unavailable to this device.")
 
 SessionKey = tuple[str, str, str]
 
@@ -30,6 +38,8 @@ SessionKey = tuple[str, str, str]
 @dataclass(frozen=True)
 class ModelChangeResult(Outcome):
     model: str | None = None
+    request_id: str | None = None
+    confirmed_model: str | None = None
 
 
 @dataclass(frozen=True)
@@ -40,24 +50,49 @@ class TranscriptBaseline:
     offset: int
 
 
+@dataclass(frozen=True)
+class LiveTarget:
+    owner: str
+    repo_root: Path
+    process: tuple[int, int]
+    pane: str
+
+
 @dataclass
 class ModelChange:
-    owner: str
-    process: tuple[int, int]
+    target: LiveTarget
     model: str
     deadline: float
+    token: str
+    request_id: str = field(default_factory=lambda: uuid4().hex)
     baseline: TranscriptBaseline | None = None
-    outcome: Outcome = WAITING
+    outcome: Outcome = DEFERRED
+
+    @property
+    def pending(self) -> bool:
+        return self.outcome in (DEFERRED, WAITING)
+
+    def finish(self, outcome: Outcome, now: float) -> None:
+        self.outcome = outcome
+        self.deadline = now
+        self.token = ""
 
 
 @dataclass
 class ModelChangeStripe:
     lock: Lock = field(default_factory=Lock)
     changes: dict[SessionKey, ModelChange] = field(default_factory=dict)
+    confirmed: dict[SessionKey, tuple[LiveTarget, str]] = field(default_factory=dict)
+
+    def remember(self, key: SessionKey, change: ModelChange) -> None:
+        self.confirmed.pop(key, None)
+        self.confirmed[key] = (change.target, change.model)
+        if len(self.confirmed) > 64:
+            self.confirmed.pop(next(iter(self.confirmed)))
 
     def prune(self, now: float) -> None:
-        for key in list(self.changes):
-            if now >= self.changes[key].deadline + RESULT_RETENTION_SECONDS:
+        for key, change in list(self.changes.items()):
+            if not change.pending and now >= change.deadline + RESULT_RETENTION_SECONDS:
                 del self.changes[key]
 
 
@@ -156,6 +191,15 @@ def receipt(baseline: TranscriptBaseline | None, session_id: str, model: str) ->
 class ModelChanges:
     def __init__(self) -> None:
         self._stripes = [ModelChangeStripe() for _ in range(32)]
+        self.wake = asyncio.Event()
 
     def stripe(self, key: SessionKey) -> ModelChangeStripe:
         return self._stripes[hash(key) % len(self._stripes)]
+
+    def pending(self, now: float) -> list[SessionKey]:
+        keys: list[SessionKey] = []
+        for stripe in self._stripes:
+            with stripe.lock:
+                stripe.prune(now)
+                keys.extend(key for key, change in stripe.changes.items() if change.pending)
+        return keys

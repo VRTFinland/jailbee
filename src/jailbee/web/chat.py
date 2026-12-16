@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 from pathlib import Path
+
+from starlette.concurrency import run_in_threadpool
 from typing import TYPE_CHECKING
 
 from jailbee import agent_input
@@ -12,12 +16,21 @@ from jailbee.agent_input import Outcome
 from jailbee.config import load_repo_config
 from jailbee.incus import Incus, IncusError
 from jailbee.web.model_changes import (
+    CANCELLED,
     CONFIRM_SECONDS,
+    DEFER_SECONDS,
+    DEFERRED,
+    DENIED,
+    EXPIRED,
     IDLE,
+    INVALIDATED,
     UNVERIFIED,
     WAITING,
+    LiveTarget,
     ModelChange,
     ModelChangeResult,
+    ModelChangeStripe,
+    SessionKey,
     baseline_for,
     receipt,
 )
@@ -34,7 +47,7 @@ log = logging.getLogger(__name__)
 
 
 def target(
-    ctx: WebContext, prefix: str, agent: str, session_id: str
+    ctx: WebContext, prefix: str, agent: str, session_id: str, *, bounded: bool = False
 ) -> tuple[Config, Incus, str] | Outcome:
     if not ctx.deps.agent_chat:
         return Outcome("permission_denied", "Agent chat is disabled")
@@ -62,7 +75,10 @@ def target(
     except Exception:
         log.warning("Unable to load repository configuration for agent chat")
         return Outcome("configuration_error", "Repository configuration unavailable")
-    return cfg, (ctx.deps.incus_factory or Incus)(), owner
+    incus = (ctx.deps.incus_factory or Incus)()
+    if bounded and ctx.deps.incus_factory is None:
+        incus = incus.with_deadline(time.monotonic() + 15)
+    return cfg, incus, owner
 
 
 def availability(ctx: WebContext, prefix: str, agent: str, session_id: str) -> ChatAvailability:
@@ -79,33 +95,169 @@ def availability(ctx: WebContext, prefix: str, agent: str, session_id: str) -> C
     )
 
 
-def _current(ctx: WebContext, key: tuple[str, str, str], change: ModelChange) -> ModelChangeResult:
-    if change.outcome != WAITING:
-        return ModelChangeResult(change.outcome.code, change.outcome.message, change.model)
-    if ctx.deps.monotonic() >= change.deadline:
-        change.outcome = UNVERIFIED
+def _authorized(ctx: WebContext, prefix: str, token: str) -> bool:
+    return (
+        ctx.deps.agent_chat and ctx.scope.allows(prefix)
+        and (not ctx.deps.auth_enabled or (
+            ctx.sessions.is_active(token) and ctx.session_lock.state(token) != "locked"
+        ))
+    )
+
+
+def _live_target(
+    resolved: tuple[Config, Incus, str], key: SessionKey, expected: LiveTarget | None = None
+) -> LiveTarget | Outcome:
+    cfg, incus, owner = resolved
+    if expected is not None and (owner, cfg.repo_root) != (expected.owner, expected.repo_root):
+        return INVALIDATED
+    if expected is None:
+        try:
+            matches = [s for s in agent_input.live_sessions(cfg, incus, owner)
+                       if (s.agent, s.session_id) == key[1:]]
+        except agent_input.ContainerNotRunningError:
+            return Outcome("container_not_running", "Container not running")
+        except (OSError, IncusError):
+            return Outcome("delivery_error", "Agent chat unavailable")
+        if len(matches) != 1:
+            return Outcome("no_live_session", "No live session")
+        process = (matches[0].pid, matches[0].proc_start)
     else:
-        resolved = target(ctx, *key)
-        if isinstance(resolved, Outcome):
-            change.outcome = resolved
-        else:
-            cfg, incus, owner = resolved
-            try:
-                live = agent_input.live_sessions(cfg, incus, owner)
-            except agent_input.ContainerNotRunningError:
-                live = []
-            except (OSError, IncusError):
-                return ModelChangeResult(WAITING.code, WAITING.message, change.model)
-            matches = [s for s in live if s.session_id == key[2]]
-            if (
-                owner != change.owner
-                or len(matches) != 1
-                or (matches[0].pid, matches[0].proc_start) != change.process
-            ):
-                change.outcome = Outcome("model_invalidated", "The live agent session changed.")
-            elif evidence := receipt(change.baseline, key[2], change.model):
-                change.outcome = evidence
-    return ModelChangeResult(change.outcome.code, change.outcome.message, change.model)
+        process = expected.process
+    outcome, pane = agent_input.model_pane(cfg, incus, owner, key[2], process)
+    if pane is None:
+        return outcome if expected is None or outcome.code == "delivery_error" else INVALIDATED
+    live = LiveTarget(owner, cfg.repo_root, process, pane)
+    return INVALIDATED if expected is not None and live != expected else live
+
+
+def _submit(
+    ctx: WebContext, key: SessionKey, change: ModelChange, resolved: tuple[Config, Incus, str]
+) -> Outcome:
+    cfg, incus, owner = resolved
+    submission_started = False
+
+    def before_submit() -> Outcome | None:
+        nonlocal submission_started
+        adapter = get_adapter(key[1])
+        live = agent_input.live_sessions(cfg, incus, owner)
+        session = next(
+            (s for s in live if (s.agent, s.session_id) == key[1:]
+             and (s.pid, s.proc_start) == change.target.process), None
+        )
+        if session is None:
+            return INVALIDATED
+        if session.waiting_for:
+            return DEFERRED
+        paths = adapter.locate_activity(adapter.config_home(cfg), session)
+        change.baseline = baseline_for(paths.transcript if paths else None)
+        if not _authorized(ctx, key[0], change.token):
+            return DENIED
+        if ctx.deps.monotonic() >= change.deadline:
+            return EXPIRED
+        current = target(ctx, *key, bounded=True)
+        if isinstance(current, Outcome) or (current[2], current[0].repo_root) != (owner, cfg.repo_root):
+            return INVALIDATED
+        submission_started = True
+        return None
+
+    try:
+        delivered = agent_input.send(
+            cfg, incus, owner, key[2], f"/model {change.model}", before_submit=before_submit,
+            expected_process=change.target.process, expected_pane=change.target.pane,
+        )
+    except agent_input.ContainerNotRunningError:
+        return INVALIDATED
+    except Exception:
+        log.exception("Unable to deliver model change")
+        delivered = Outcome("delivery_error", "Agent chat unavailable")
+    if submission_started:
+        # A failed command may still have pasted text or pressed Enter. Never retry it.
+        change.deadline = ctx.deps.monotonic() + CONFIRM_SECONDS
+        change.token = ""
+        return WAITING
+    if delivered == DEFERRED or delivered.code == "waiting_at_dialog":
+        return DEFERRED
+    if delivered.code in {"no_live_session", "no_pane", "container_not_running"}:
+        return INVALIDATED
+    return delivered
+
+
+def _advance(
+    ctx: WebContext, key: SessionKey, stripe: ModelChangeStripe, change: ModelChange,
+    *, retry: bool = False,
+) -> None:
+    if not change.pending:
+        return
+    now = ctx.deps.monotonic()
+    if change.outcome == DEFERRED and not _authorized(ctx, key[0], change.token):
+        change.finish(DENIED, now)
+        return
+    if now >= change.deadline:
+        change.finish(EXPIRED if change.outcome == DEFERRED else UNVERIFIED, now)
+        return
+    if ctx.hub.latest() is None:
+        return
+    resolved = target(ctx, *key, bounded=True)
+    current: LiveTarget | Outcome
+    if isinstance(resolved, Outcome):
+        current = INVALIDATED if resolved.code == "no_live_session" else resolved
+    else:
+        current = _live_target(resolved, key, change.target)
+        if not isinstance(current, Outcome):
+            if change.outcome == WAITING:
+                if evidence := receipt(change.baseline, key[2], change.model):
+                    if evidence.code == "model_confirmed":
+                        stripe.remember(key, change)
+                    change.finish(evidence, now)
+                return
+            if not retry:
+                return
+            current = _submit(ctx, key, change, resolved)
+            if current == WAITING:
+                change.outcome = current
+                return
+            if current == DEFERRED or current.code == "pane_busy":
+                return
+        elif current.code == "delivery_error":
+            return  # No delivery attempted; the process check can be retried.
+    if current == INVALIDATED:
+        stripe.confirmed.pop(key, None)
+    change.finish(current, ctx.deps.monotonic())
+
+
+def _result(
+    change: ModelChange | None, confirmed: str | None = None
+) -> ModelChangeResult:
+    if change is None:
+        return ModelChangeResult(IDLE.code, IDLE.message, confirmed_model=confirmed)
+    return ModelChangeResult(
+        change.outcome.code, change.outcome.message, change.model, change.request_id, confirmed,
+    )
+
+
+def _confirmed(stripe: ModelChangeStripe, key: SessionKey, live: LiveTarget) -> str | None:
+    last = stripe.confirmed.get(key)
+    if last is None:
+        return None
+    if last[0] != live:
+        del stripe.confirmed[key]
+        return None
+    return last[1]
+
+
+def _verified_model(ctx: WebContext, key: SessionKey, stripe: ModelChangeStripe) -> str | None:
+    if (last := stripe.confirmed.get(key)) is None:
+        return None
+    resolved = target(ctx, *key, bounded=True)
+    if not isinstance(resolved, Outcome):
+        live = _live_target(resolved, key, last[0])
+        if isinstance(live, LiveTarget):
+            return last[1]
+        if live == INVALIDATED:
+            del stripe.confirmed[key]
+    elif resolved.code == "no_live_session" and ctx.hub.latest() is not None:
+        del stripe.confirmed[key]
+    return None
 
 
 def model_status(ctx: WebContext, prefix: str, agent: str, session_id: str) -> ModelChangeResult:
@@ -116,79 +268,108 @@ def model_status(ctx: WebContext, prefix: str, agent: str, session_id: str) -> M
     with stripe.lock:
         stripe.prune(ctx.deps.monotonic())
         change = stripe.changes.get(key)
-        return _current(ctx, key, change) if change else ModelChangeResult(IDLE.code, IDLE.message)
+        if change is not None:
+            _advance(ctx, key, stripe, change)
+        confirmed = _verified_model(ctx, key, stripe)
+        if change is not None and change.outcome.code == "model_confirmed" and confirmed is None:
+            return _result(None)
+        return _result(change, confirmed)
 
 
 def change_model(
-    ctx: WebContext,
-    prefix: str,
-    agent: str,
-    session_id: str,
-    model: str,
-    *,
-    authorize: Callable[[], bool],
+    ctx: WebContext, key: SessionKey, model: str, token: str, request_id: str | None
 ) -> ModelChangeResult:
-    key = (prefix, agent, session_id)
     stripe = ctx.model_changes.stripe(key)
     with stripe.lock:
-        stripe.prune(ctx.deps.monotonic())
-        if not authorize():
-            return ModelChangeResult("permission_denied", "Agent chat is disabled")
+        now = ctx.deps.monotonic()
+        stripe.prune(now)
+        if not _authorized(ctx, key[0], token):
+            return ModelChangeResult(DENIED.code, DENIED.message)
         previous = stripe.changes.get(key)
-        if previous is not None and _current(ctx, key, previous).code == WAITING.code:
-            return ModelChangeResult(WAITING.code, WAITING.message, previous.model)
-        resolved = target(ctx, *key)
-        if isinstance(resolved, Outcome):
-            return ModelChangeResult(resolved.code, resolved.message)
-        cfg, incus, owner = resolved
-        try:
-            matches = [
-                s
-                for s in agent_input.live_sessions(cfg, incus, owner)
-                if s.session_id == session_id and s.agent == agent
-            ]
-        except agent_input.ContainerNotRunningError:
-            return ModelChangeResult("container_not_running", "Container not running")
-        except (OSError, IncusError):
-            return ModelChangeResult("delivery_error", "Agent chat unavailable")
-        if len(matches) != 1:
-            return ModelChangeResult("no_live_session", "No live session")
-        session = matches[0]
-        process = (session.pid, session.proc_start)
-        change = ModelChange(owner, process, model, 0)
-        submission_started = False
-
-        def before_submit() -> Outcome | None:
-            nonlocal submission_started
-            adapter = get_adapter(agent)
-            paths = adapter.locate_activity(adapter.config_home(cfg), session)
-            change.baseline = baseline_for(paths.transcript if paths else None)
-            if not authorize():
-                return Outcome("permission_denied", "Agent chat is unavailable to this device")
-            current = target(ctx, *key)
-            if isinstance(current, Outcome):
-                return current
-            if current[2] != owner or current[0].repo_root != cfg.repo_root:
-                return Outcome("no_live_session", "No live session")
-            submission_started = True
-            return None
-
-        delivered = agent_input.send(
-            cfg,
-            incus,
-            owner,
-            session_id,
-            f"/model {model}",
-            before_submit=before_submit,
-            expected_process=process,
-        )
-        if delivered.code != "delivered" and not (
-            submission_started and delivered.code == "delivery_error"
+        if previous is not None:
+            _advance(ctx, key, stripe, previous)
+        if request_id is not None and (previous is None or previous.request_id != request_id):
+            return _result(previous)
+        if previous is not None and (
+            previous.outcome == WAITING or (request_id is not None and not previous.pending)
         ):
-            return ModelChangeResult(delivered.code, delivered.message)
-        change.deadline = ctx.deps.monotonic() + CONFIRM_SECONDS
+            return _result(previous, _verified_model(ctx, key, stripe))
+        resolved = target(ctx, *key, bounded=True)
+        live = resolved if isinstance(resolved, Outcome) else _live_target(resolved, key)
+        if isinstance(live, Outcome):
+            return ModelChangeResult(live.code, live.message)
+        confirmed = _confirmed(stripe, key, live)
+        if previous is not None and previous.outcome == DEFERRED:
+            if previous.target != live:
+                previous.finish(INVALIDATED, ctx.deps.monotonic())
+                return _result(previous, confirmed)
+            if confirmed == model:
+                previous.finish(CANCELLED, now)
+                return _result(previous, confirmed)
+            if previous.model == model and previous.token == token:
+                return _result(previous, confirmed)
+        elif previous is not None and previous.target == live and previous.model == model:
+            if previous.outcome == UNVERIFIED or previous.outcome.code == "model_confirmed":
+                return _result(previous, confirmed)
+        assert not isinstance(resolved, Outcome)
+        change = ModelChange(live, model, now + DEFER_SECONDS, token)
+        change.outcome = _submit(ctx, key, change, resolved)
+        if not change.pending:
+            return ModelChangeResult(change.outcome.code, change.outcome.message,
+                                     confirmed_model=confirmed)
         stripe.changes[key] = change
-        return ModelChangeResult(WAITING.code, WAITING.message, model)
+        return _result(change, confirmed)
+
+
+def cancel_model(ctx: WebContext, key: SessionKey, request_id: str, token: str) -> ModelChangeResult:
+    stripe = ctx.model_changes.stripe(key)
+    with stripe.lock:
+        if not _authorized(ctx, key[0], token):
+            return ModelChangeResult(DENIED.code, DENIED.message)
+        change = stripe.changes.get(key)
+        if change is not None:
+            _advance(ctx, key, stripe, change)
+            if change.outcome == DEFERRED and change.request_id == request_id:
+                change.finish(CANCELLED, ctx.deps.monotonic())
+        return _result(change, None)
+
+
+def _advance_pending(ctx: WebContext, keys: list[SessionKey]) -> None:
+    for key in keys:
+        stripe = ctx.model_changes.stripe(key)
+        with stripe.lock:
+            if change := stripe.changes.get(key):
+                try:
+                    _advance(ctx, key, stripe, change, retry=True)
+                except Exception:
+                    log.exception("Unable to observe pending model change")
+
+
+async def run_model_changes(ctx: WebContext) -> None:
+    """Keep the shared state source open and deliver without any browser lease."""
+    subscriber = None
+    try:
+        while True:
+            keys = await run_in_threadpool(ctx.model_changes.pending, ctx.deps.monotonic())
+            if not keys:
+                if subscriber is not None:
+                    ctx.hub.detach(subscriber)
+                    subscriber = None
+                await ctx.model_changes.wake.wait()
+                ctx.model_changes.wake.clear()
+                continue
+            if subscriber is None:
+                subscriber = ctx.hub.attach()
+            await run_in_threadpool(_advance_pending, ctx, keys)
+            try:
+                async with asyncio.timeout(2):
+                    await subscriber.wait()
+            except TimeoutError:
+                pass
+            subscriber.resolutions.clear()  # This subscription only needs snapshots.
+    finally:
+        if subscriber is not None:
+            ctx.hub.detach(subscriber)
 
 
 def send(ctx: WebContext, prefix: str, agent: str, session_id: str, text: str) -> Outcome:
@@ -205,8 +386,10 @@ def guarded_send(
     stripe = ctx.model_changes.stripe(key)
     with stripe.lock:
         previous = stripe.changes.get(key)
-        if previous is not None and _current(ctx, key, previous).code == WAITING.code:
-            return WAITING
+        if previous is not None:
+            _advance(ctx, key, stripe, previous)
+            if previous.pending:
+                return previous.outcome
         return deliver()
 
 

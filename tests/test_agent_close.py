@@ -78,6 +78,22 @@ def test_close_session_in_no_pane(rig):
     assert not any("kill" in c for c in commands)
 
 
+def test_close_refuses_if_the_pane_is_reused_before_close(rig):
+    incus, commands, record, _ = rig
+    inner = incus.exec.side_effect
+    replaced = PROCESSES.replace("42 10 123", "42 10 456")
+
+    def execute(container, command):
+        if command[0] == "python3" and commands:
+            record.write_text('{"pid":42,"procStart":456,"status":"idle","sessionId":"abc"}')
+            return replaced
+        return inner(container, command)
+
+    incus.exec.side_effect = execute
+    assert close_session(Mock(), incus, "box", "abc").code == "no_live_session"
+    assert not any("kill-window" in cmd for cmd in commands)
+
+
 def test_close_reports_tmux_failure(rig):
     incus, _, _, _ = rig
     inner = incus.exec.side_effect
