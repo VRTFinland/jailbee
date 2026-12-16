@@ -105,6 +105,19 @@ describe("SettingsView", () => {
         await wrapper.get('select[aria-label="Agent context"]').setValue("hidden")
     })
 
+    it("offers Reader motion speeds and remembers the selection", async () => {
+        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
+        const select = wrapper.get('select[aria-label="Reader motion"]')
+        expect(select.findAll("option").map(option => option.text())).toEqual(["Off", "Fast", "Normal", "Slow"])
+        expect((select.element as HTMLSelectElement).value).toBe("fast")
+        await select.setValue("slow")
+        expect(settings.readerSpeed).toBe("slow")
+        expect(readItem("jailbee.readerSpeed")).toBe("slow")
+        reloadSettings()
+        expect(settings.readerSpeed).toBe("slow")
+        wrapper.unmount()
+    })
+
     it("offers Toast duration and stores the choice", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
         const select = wrapper.get('select[aria-label="Toast duration"]')

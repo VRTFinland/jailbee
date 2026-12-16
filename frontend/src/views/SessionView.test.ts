@@ -1008,6 +1008,27 @@ describe("SessionView", () => {
         expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(1)
     })
 
+    it.each(['reduced motion', 'eink'] as const)('jumps immediately with %s enabled before the jump', async mode => {
+        updateSettings({displayProfile: mode === 'eink' ? 'eink' : 'normal', readerSpeed: 'fast'})
+        vi.stubGlobal('matchMedia', () => ({matches: mode === 'reduced motion', addEventListener() {}, removeEventListener() {}}))
+        vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(5000)
+        vi.spyOn(window, 'scrollY', 'get').mockReturnValue(0)
+        const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            if (this.id === 'entry-u1') return new DOMRect(0, 100, 400, 60)
+            if (this.classList.contains('transcript')) return new DOMRect(0, 0, 400, 4000)
+            return new DOMRect()
+        })
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
+        scroll.mockClear()
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j'}))
+        await wrapper.vm.$nextTick()
+        await flushPromises()
+        getByRole(getByRole(document.body, 'dialog', {name: 'Quick settings'}), 'button', {name: 'Fix it'}).click()
+        await flushPromises()
+        expect(scroll.mock.calls).toEqual([[0, 100]])
+    })
+
     it("jumps to a selected prompt and latest answer", async () => {
         updateSettings({readerSpeed: "off"})
         let y = 0
