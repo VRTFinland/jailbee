@@ -50,12 +50,12 @@ def test_card_metrics_keep_hover_quiet_and_activate_directly(
     metric = card.locator('[data-resource-action="memory"]')
     metric.hover()
     logged_in.wait_for_timeout(600)  # timing-policy: exceed the old hover delay.
-    expect(logged_in.locator('[data-metric-popover]')).to_have_count(0)
+    expect(logged_in.locator("[data-metric-popover]")).to_have_count(0)
     metric.focus()
-    expect(logged_in.locator('[data-metric-popover]')).to_have_count(0)
-    expect(logged_in.get_by_role('tooltip')).to_have_text('Open resource history')
-    logged_in.keyboard.press('Enter')
-    expect(logged_in).to_have_url(f'{server.url}/#/containers/work-main?section=activity')
+    expect(logged_in.locator("[data-metric-popover]")).to_have_count(0)
+    expect(logged_in.get_by_role("tooltip")).to_have_text("Open resource history")
+    logged_in.keyboard.press("Enter")
+    expect(logged_in).to_have_url(f"{server.url}/#/containers/work-main?section=activity")
 
 
 def test_long_press_opens_on_touch(server: E2EServer, browser: Browser) -> None:
@@ -191,5 +191,3 @@ def test_plain_status_keeps_card_click_and_mouse_context_menu(
     page.keyboard.press("Escape")
     chip.click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")
-
-
