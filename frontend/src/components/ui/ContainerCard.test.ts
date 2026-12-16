@@ -187,6 +187,23 @@ it("shows the shared busy pill for a pending container action", async () => {
     expect(card.find('[role="status"]').exists()).toBe(false)
 })
 
+it("keeps distinct running actions visible across pending and shared transitions", async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.pendingActions = [{requestId: 'r1', entryId: 1, label: 'Updating PR…', target: 'alpha'}]
+    dashboard.state.actionEntries = [
+        {entry_id: 1, request_id: 'r1', argv: ['pr', 'update'], target: 'alpha', origin: 'web', state: 'running', finished: false},
+        {entry_id: 2, argv: ['restart', 'alpha'], target: 'alpha', origin: 'web', state: 'running', finished: false},
+    ]
+    const card = mount(ContainerCard, {props: {row}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
+    expect(card.findAll('[role="status"]').map(status => status.text())).toEqual(['Updating PR…', 'restart alpha'])
+    dashboard.state.pendingActions = []
+    await flushPromises()
+    expect(card.findAll('[role="status"]').map(status => status.text())).toEqual(['pr update', 'restart alpha'])
+    dashboard.state.actionEntries[0]!.finished = true
+    await flushPromises()
+    expect(card.findAll('[role="status"]').map(status => status.text())).toEqual(['restart alpha'])
+})
+
 it("shows the merge on the card and its action button", async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.actionMenus = {alpha: [{id: 'merge', label: 'Merge', section: '', danger: false}]}

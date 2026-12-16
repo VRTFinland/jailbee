@@ -242,8 +242,9 @@ function emptyState(): DashboardState {
 }
 
 /** Merge progress is replayable shared action metadata, never an English confirmation guess. */
-export function mergeContainerLabel(state: DashboardState, target: string): string | null {
+export function mergeContainerLabel(state: DashboardState, target: string, entryId?: number): string | null {
     for (const entry of state.actionEntries ?? []) {
+        if (entryId !== undefined && entry.entry_id !== entryId) continue
         if (entry.finished || entry.state !== 'running' || state.commandQuestions.some(q => q.entry_id === entry.entry_id)) continue
         const offset = entry.argv[0] === 'merge' ? 1 : entry.argv[0] === 'git' && entry.argv[1] === 'merge' ? 2 : 0
         if (!offset) continue
@@ -268,6 +269,20 @@ export function mergeContainerLabel(state: DashboardState, target: string): stri
     return null
 }
 
+export function containerProgress(state: DashboardState, target: string): string[] {
+    if (!target) return []
+    const pending = state.pendingActions.filter(action => action.target === target)
+    const labels = pending.map(action => action.label)
+    for (const entry of state.actionEntries) {
+        if (entry.finished || entry.state !== 'running') continue
+        if (pending.some(action => action.entryId === entry.entry_id || entry.request_id === action.requestId)) continue
+        const merge = mergeContainerLabel(state, target, entry.entry_id)
+        if (merge) labels.push(merge)
+        else if (entry.target === target) labels.push(entry.argv.join(' '))
+    }
+    return labels
+}
+
 export function busyContainer(state: DashboardState, target: string): string | null {
     if (!target) return null
     const merge = mergeContainerLabel(state, target)
@@ -287,6 +302,7 @@ export class Dashboard {
     private rootsEpoch = 0
     private rootsAbort: AbortController | null = null
     private active = false
+    private replayPending = false
     async loadFileRoots(): Promise<void> {
         if (!this.active || this.rootsLoaded) return
         if (this.rootsRequest) return this.rootsRequest
@@ -405,6 +421,7 @@ export class Dashboard {
                     }
                 }
                 if (!connected) {
+                    this.replayPending = true
                     // An accepted restart recovers after reconnect (#228);
                     // any other run sent or accepted but not yet started may or may not run: the
                     // server's queue says which (a run that started has an entry of its own) (#226).
@@ -416,7 +433,7 @@ export class Dashboard {
                     }
                     for (const pending of [...this.state.pendingActions]) {
                         const restart = this.restartRequests.get(pending.requestId)
-                        if (!restart?.accepted) this.finishPending(pending.requestId)
+                        if (!restart?.accepted && pending.entryId === undefined) this.finishPending(pending.requestId)
                     }
                 }
                 // An answer in flight may not have arrived; the replayed questions say what is still open.
@@ -1709,9 +1726,10 @@ export class Dashboard {
                     this.runReplies.get(id)?.({entryId: entry.entry_id})
                 }
                 for (const pending of [...this.state.pendingActions]) {
-                    const entry = message.entries.find(e => e.entry_id === pending.entryId)
-                    if (entry) this.finishPending(pending.requestId)
+                    const entry = message.entries.find(e => e.entry_id === pending.entryId || e.request_id === pending.requestId)
+                    if (entry || (this.replayPending && pending.entryId !== undefined)) this.finishPending(pending.requestId)
                 }
+                this.replayPending = false
                 if (!message.entries.some(entry => entry.entry_id === this.state.activeAction) && this.state.activeQuestion?.entry_id !== this.state.activeAction) this.state.activeAction = null
                 for (const id of Object.keys(this.state.expandedActions)) {
                     if (!message.entries.some(entry => entry.entry_id === Number(id))) delete this.state.expandedActions[Number(id)]
