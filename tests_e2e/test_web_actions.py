@@ -1530,6 +1530,8 @@ entry.main()
         expect(dialog).to_contain_text("base branch (current: dev)")
         assert dialog.evaluate("el => el.dataset.runnerTestIdentity") == "original"
         expect(dialog.get_by_role("button", name="Cancel", exact=True)).to_be_visible()
+        # The question opened by itself: its key guard ends before typing counts.
+        expect(dialog.locator("[data-keys-guarded]")).to_have_count(0)
         dialog.get_by_role("combobox", name="base branch (current: dev)").fill("release")
         dialog.get_by_role("button", name="OK", exact=True).click()
         expect(dialog).to_contain_text("base branch: 'dev'")
