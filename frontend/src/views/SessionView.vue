@@ -1246,7 +1246,7 @@ watch(
 }
 .agent-composer:not(.collapsed) {
     /* On a short screen the composer scrolls rather than covering the title controls. */
-    max-height: max(0px, calc(100dvh / var(--session-root-zoom) - var(--session-readable-top)));
+    max-height: calc(100dvh / var(--session-root-zoom) - var(--session-readable-top));
     overflow-y: auto;
 }
 .agent-composer.collapsed { bottom: 0; }
