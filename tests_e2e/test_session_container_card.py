@@ -12,7 +12,9 @@ from playwright.sync_api import Page, expect
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import container, repo_group, snapshot_of, wait_until
+from tests_e2e.flows import open_settings
 from tests_e2e.server import E2EServer
+from tests_e2e.test_answer_panel import open_questions
 from tests_e2e.test_session_reading import SESSION, open_transcript, wait_for_scroll_settled
 
 CARD = "[data-session-container-card]"
@@ -147,6 +149,193 @@ def test_card_menu_executes_for_the_current_container(
     page.get_by_role("menuitem", name="Restart", exact=True).press("Enter")
     wait_until(lambda: bool(server.snapshots.only.runs))
     assert server.snapshots.only.runs[-1].argv == ["restart", "work-1"]
+
+
+def test_drag_snaps_and_reset_from_the_keyboard_is_local(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    server = open_with_container(page, make_server, tmp_path, width=900)
+    card = page.locator(CARD)
+    trigger = card.locator('[data-row-menu]')
+    expect(trigger).to_be_visible()
+    start = card.bounding_box()
+    assert start
+    url = page.url
+    menu = page.get_by_role('menu', name=re.compile('^Actions for '))
+    # The surface still opens the menu after movements below the drag threshold.
+    page.mouse.move(start['x'] + 6, start['y'] + 8)
+    page.mouse.down()
+    page.mouse.move(start['x'] + 8, start['y'] + 9)
+    page.mouse.up()
+    expect(menu).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(menu).to_have_count(0)
+
+    page.mouse.move(start['x'] + 6, start['y'] + 8)
+    page.mouse.down()
+    page.mouse.move(24, start['y'] + 20, steps=8)
+    page.mouse.up()
+    expect(menu).to_have_count(0)
+    moved = card.bounding_box()
+    assert moved and moved['x'] < 20 and abs(moved['y'] - start['y']) < 1
+    assert page.url == url
+    page.set_viewport_size({'width': 390, 'height': 800})
+    expect(card.get_by_role('button', name=re.compile('^Restore container card'))).to_be_visible()
+    phone = card.bounding_box()
+    assert phone and 370 < phone['x'] + phone['width'] < 390
+    page.set_viewport_size({'width': 900, 'height': 800})
+    expect(card.get_by_role('button', name='Collapse container card')).to_be_visible()
+    assert card.bounding_box() == moved
+    page.reload()
+    expect(trigger).to_be_visible()
+    assert card.bounding_box() == moved
+
+    trigger.press('Enter')
+    reset = menu.get_by_role('menuitem', name='Reset card position')
+    expect(reset).to_be_visible()
+    reset.press('Enter')
+    expect(menu).to_have_count(0)
+    assert card.bounding_box() == start
+    assert not server.snapshots.only.runs
+    page.reload()
+    expect(trigger).to_be_visible()
+    assert card.bounding_box() == start
+
+
+@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
+def test_minimized_card_touch_pan_then_hold_drag(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    open_with_container(page, make_server, tmp_path, width=390)
+    card = page.locator(CARD)
+    trigger = card.locator('[data-row-menu]')
+    expect(trigger).to_be_visible()
+    start = card.bounding_box()
+    assert start
+    grip = card.get_by_title('Drag to move the container card')
+    grip_box = grip.bounding_box()
+    assert grip_box
+    x = grip_box['x'] + grip_box['width'] / 2
+    y = grip_box['y'] + grip_box['height'] / 2
+    cdp = page.context.new_cdp_session(page)
+
+    def touch(kind: str, *points: tuple[float, float]) -> None:
+        cdp.send('Input.dispatchTouchEvent', {
+            'type': kind, 'touchPoints': [{'x': px, 'y': py} for px, py in points],
+        })
+
+    page.evaluate('window.scrollTo(0, 1000)')
+    wait_for_scroll_settled(page)
+    scroll = page.evaluate('window.scrollY')
+    touch('touchStart', (x, y))
+    touch('touchMove', (x, y + 35))
+    touch('touchMove', (x, y + 95))
+    touch('touchEnd')
+    page.wait_for_function('(before) => window.scrollY < before', arg=scroll)
+    wait_for_scroll_settled(page)
+    assert card.bounding_box() == start
+
+    page.clock.install()
+    page.evaluate('window.scrollTo(0, 1000)')
+    wait_for_scroll_settled(page)
+    scroll = page.evaluate('window.scrollY')
+    touch('touchStart', (x, y))
+    page.clock.run_for(400)
+    touch('touchMove', (x - 30, y + 20))
+    touch('touchMove', (35, 430))
+    touch('touchEnd')
+    moved = card.bounding_box()
+    assert moved and moved['x'] < 40 and moved['y'] > 320
+    assert page.evaluate('window.scrollY') == scroll
+    expect(page.get_by_role('menu')).to_have_count(0)
+
+    trigger.tap()
+    reset = page.get_by_role('menuitem', name='Reset card position')
+    expect(reset).to_be_visible()
+    reset.tap()
+    assert card.bounding_box() == start
+
+
+def test_bottom_preference_returns_when_the_answer_panel_closes(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page.set_viewport_size({'width': 900, 'height': 640})
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    panel = page.get_by_role('complementary', name='Answer questions')
+    panel.get_by_role('button', name='Write message').click()
+    field = page.get_by_role('textbox', name='Message agent')
+    field.fill('Retain this draft')
+    card = page.locator(CARD)
+    expect(card).to_be_visible()
+    composer = page.locator('.agent-composer')
+    start = card.bounding_box()
+    assert start
+    page.mouse.move(start['x'] + 6, start['y'] + 8)
+    page.mouse.down()
+    page.mouse.move(start['x'] + 6, 630, steps=8)
+    page.mouse.up()
+    expect(field).to_have_value('Retain this draft')
+    bottom = card.bounding_box()
+    assert bottom and bottom['y'] > 320
+
+    page.get_by_role('button', name=re.compile('^Back to questions')).click()
+    expect(panel).to_be_visible()
+    page.wait_for_function("""() => {
+        const box = document.querySelector('[data-session-container-card]').getBoundingClientRect();
+        return box.bottom <= document.querySelector('.agent-composer').getBoundingClientRect().top;
+    }""")
+    constrained = card.bounding_box()
+    assert constrained and constrained['y'] < bottom['y'] - 10
+    collapse = card.get_by_role('button', name='Collapse container card')
+    assert collapse.evaluate("""button => {
+        const rect = button.getBoundingClientRect();
+        const center = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return button.contains(center);
+    }""")
+    panel.get_by_role('button', name='Write message').click()
+    expect(field).to_have_value('Retain this draft')
+    page.wait_for_function("""(top) => {
+        const box = document.querySelector('[data-session-container-card]').getBoundingClientRect();
+        return Math.abs(box.top - top) < 1;
+    }""", arg=bottom['y'])
+    footer = composer.bounding_box()
+    restored = card.bounding_box()
+    assert footer and restored and restored['y'] + restored['height'] < footer['y']
+
+
+def test_card_opacity_follows_interaction_and_eink(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    open_with_container(page, make_server, tmp_path, width=900)
+    card = page.locator(CARD)
+    expect(card).to_have_css('opacity', '1')
+    url = page.url
+    open_settings(page)
+    slider = page.get_by_role('slider', name='Container card opacity')
+    expect(slider).to_have_value('100')
+    slider.fill('30')
+    page.goto(url)
+    trigger = card.locator('[data-row-menu]')
+    expect(card).to_have_css('opacity', '0.3')
+    card.hover()
+    expect(card).to_have_css('opacity', '1')
+    page.mouse.move(5, 400)
+    expect(card).to_have_css('opacity', '0.3')
+    trigger.focus()
+    expect(card).to_have_css('opacity', '1')
+    trigger.press('Enter')
+    menu = page.get_by_role('menu', name=re.compile('^Actions for '))
+    expect(menu).to_have_css('opacity', '1')
+    expect(card).to_have_css('opacity', '1')
+    page.keyboard.press('Escape')
+    trigger.evaluate('button => button.blur()')
+    expect(card).to_have_css('opacity', '0.3')
+    page.evaluate("localStorage.setItem('jailbee.einkMode', '1')")
+    page.reload()
+    expect(card).to_have_css('opacity', '1')
 
 
 def test_opt_out_keeps_title_actions_and_removing_the_container_closes_them(

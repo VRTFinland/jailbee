@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import {containerActions, presentContextActions} from "../composables/contextActions"
+import {useReaderCardPosition} from "../composables/readerCardPosition"
 import {useDashboard} from "../dashboard"
 import {settings} from "../settings"
 import {readItem, writeItem} from "../storage"
@@ -10,7 +11,7 @@ import IconButton from "./ui/IconButton.vue"
 import StatusChip from "./ui/StatusChip.vue"
 import {containerStatus} from "./ui/status"
 
-const props = defineProps<{container: string | null; preview?: 'expanded' | 'minimized'}>()
+const props = defineProps<{container: string | null; preview?: 'expanded' | 'minimized'; previewOpacity?: number}>()
 const dashboard = useDashboard()
 const repo = computed(() => (props.preview || dashboard?.state.connected) ?
     dashboard?.state.view?.repos.find(entry => entry.containers.some(row => row.name === props.container)) : undefined)
@@ -21,6 +22,8 @@ const card = ref<HTMLElement>()
 const small = ref(false)
 const collapsed = ref(props.preview === 'minimized')
 const menuOpen = ref(false)
+const shown = computed(() => (settings.sessionContainerCard || !!props.preview) && !!row.value)
+const {position, dragging, pressing, reset, down, click, touchmove, contextmenu} = useReaderCardPosition(card, small, () => shown.value && !props.preview)
 
 function key() { return `jailbee.readerCardCollapsed.${small.value ? 'small' : 'large'}` }
 function load(matches: boolean) {
@@ -47,44 +50,89 @@ onBeforeUnmount(() => compact?.removeEventListener('change', onCompactChange))
 </script>
 
 <template>
-    <aside v-if="(settings.sessionContainerCard || preview) && row" ref="card" class="reader-card"
-        :data-minimized="collapsed || undefined" :data-preview="!!preview || undefined" data-session-container-card aria-label="Container">
-        <div v-if="collapsed" class="minimized">
-            <button type="button" class="restore ui-state-layer ui-focus-ring" data-reader-card-toggle
-                :aria-label="`Restore container card: ${row.short_name}, ${containerStatus(row).label}`" @click="toggle">
-                <StatusChip v-bind="containerStatus(row)" icon-only />
-            </button>
-            <ContainerActions v-if="actionsAvailable" :name="row.name" v-model:open="menuOpen" viewport-anchor />
-        </div>
-        <ul v-else class="reader-rows">
-            <ContainerCard :key="row.name" :row="row" :prefix="repo?.prefix" reader :hide-actions="!actionsAvailable" v-model:menu-open="menuOpen">
-                <template #controls><IconButton icon="collapse-content" label="Collapse container card" data-reader-card-toggle @click.stop="toggle" /></template>
-            </ContainerCard>
-        </ul>
-    </aside>
+    <div v-if="shown && row" class="card-bounds" :data-preview="!!preview || undefined">
+        <aside ref="card" class="reader-card"
+            :data-minimized="collapsed || undefined" :data-dragging="dragging || undefined"
+            :data-engaged="(pressing || menuOpen) || undefined"
+            :style="{'--card-x': `${position.x * 100}%`, '--card-y': `${position.y * 100}%`, '--card-opacity': `${preview ? previewOpacity ?? 100 : settings.readerCardOpacity}%`}"
+            data-session-container-card aria-label="Container" @pointerdown.capture="down" @click.capture="click"
+            @touchmove.capture="touchmove" @contextmenu.capture="contextmenu">
+            <div v-if="collapsed" class="minimized">
+                <span class="grip" title="Drag to move the container card" aria-hidden="true"></span>
+                <button type="button" class="restore ui-state-layer ui-focus-ring" data-reader-card-toggle
+                    :aria-label="`Restore container card: ${row.short_name}, ${containerStatus(row).label}`" @click="toggle">
+                    <StatusChip v-bind="containerStatus(row)" icon-only />
+                </button>
+                <ContainerActions v-if="actionsAvailable" :name="row.name" v-model:open="menuOpen" :reset-position="reset" viewport-anchor />
+            </div>
+            <ul v-else class="reader-rows">
+                <ContainerCard :key="row.name" :row="row" :prefix="repo?.prefix" reader :hide-actions="!actionsAvailable" :reset-position="reset" v-model:menu-open="menuOpen">
+                    <template #controls><IconButton icon="collapse-content" label="Collapse container card" data-reader-card-toggle @click.stop="toggle" /></template>
+                </ContainerCard>
+            </ul>
+        </aside>
+    </div>
 </template>
 
 <style src="./ui/state-layer.css"></style>
 <style scoped>
-.reader-card {
-    --card-top: calc(var(--session-readable-top) + var(--md-space-8));
-    --card-right: max(var(--md-space-16), env(safe-area-inset-right));
-    --card-left: max(var(--md-space-16), env(safe-area-inset-left));
-    --card-bottom: calc(var(--reader-controls-bottom) + var(--md-space-8));
+.card-bounds {
     position: fixed;
-    top: var(--card-top);
-    right: var(--card-right);
-    width: var(--md-layout-card-max);
-    max-width: calc(100% - var(--card-left) - var(--card-right));
-    max-height: calc(100% - var(--card-top) - var(--card-bottom));
-    overflow: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
+    top: calc(var(--session-readable-top) + var(--md-space-8));
+    right: max(var(--md-space-16), env(safe-area-inset-right));
+    bottom: calc(var(--reader-controls-bottom) + var(--md-space-8));
+    left: max(var(--md-space-16), env(safe-area-inset-left));
+    pointer-events: none;
     z-index: var(--md-layer-sticky);
-    overflow-anchor: none;
 }
+.reader-card {
+    position: absolute;
+    left: var(--card-x);
+    top: var(--card-y);
+    /* The same fraction of the card is subtracted from the fraction of the
+       frame, so CSS clamps placement as either changes size. */
+    translate: calc(-1 * var(--card-x)) calc(-1 * var(--card-y));
+    width: var(--md-layout-card-max);
+    max-width: 100%;
+    max-height: 100%;
+    overflow: auto;
+    scrollbar-width: thin;
+    overflow-anchor: none;
+    pointer-events: auto;
+    cursor: grab;
+    user-select: none;
+    opacity: var(--card-opacity);
+}
+.reader-card:is(:focus-within, [data-engaged]) { opacity: 1; }
+@media (any-hover: hover) {
+    .reader-card:hover { opacity: 1; }
+}
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .reader-card { opacity: 1; }
+}
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    .reader-card { opacity: 1; }
+}
+@media (forced-colors: active) {
+    .reader-card { opacity: 1; }
+}
+.reader-card[data-dragging] { cursor: grabbing; }
 .reader-card[data-minimized] { width: max-content; }
-.reader-card[data-preview] { position: relative; inset: auto; margin-inline-start: auto; }
+.card-bounds[data-preview] { position: relative; inset: auto; }
+.card-bounds[data-preview] .reader-card { position: relative; inset: auto; translate: none; margin-inline-start: auto; cursor: auto; }
+.grip {
+    display: grid;
+    place-items: center;
+    align-self: stretch;
+    width: calc(var(--md-target-min) / 2);
+    margin-inline-start: var(--md-space-4);
+}
+.grip::before {
+    content: '';
+    width: var(--md-space-4);
+    height: var(--md-space-16);
+    border-inline: 1px solid var(--md-on-surface-variant);
+}
 .reader-rows { list-style: none; margin: 0; padding: 0; }
 .minimized {
     display: flex;

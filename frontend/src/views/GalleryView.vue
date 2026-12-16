@@ -963,7 +963,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <ReaderShortcuts><template #trigger><Button>Keyboard shortcuts</Button></template></ReaderShortcuts>
                         <GalleryDashboard :view="GALLERY_VIEW" :menus="GALLERY_MENUS" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
                             <SessionContainerCard container="sample-reader" preview="expanded" />
-                            <SessionContainerCard container="sample-reader" preview="minimized" />
+                            <SessionContainerCard container="sample-reader" preview="minimized" :preview-opacity="55" />
                         </GalleryDashboard>
                         <AgentComposer :available="true" :initial-expanded="true" />
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'First line\nSecond line'" />

@@ -21,6 +21,8 @@ const props = defineProps<{
     to?: RouteLocationRaw
     /** Full-row activation for history-aware document navigation. */
     action?: boolean
+    /** Let the body receive pointer events directly instead of stretching the title button over it. */
+    directSurface?: boolean
     submenu?: string; expanded?: boolean
     /** Preserve supporting context in the route's accessible name. */
     linkLabel?: string
@@ -52,7 +54,7 @@ function clickBody(event: MouseEvent) {
 
 <template>
     <li class="list-row" :class="{selected, wrap, 'one-line': oneLine, 'filter-context': context, attention, linked: to !== undefined || action, 'ui-state-layer': to !== undefined || action}"
-        :data-compact="compact || undefined" :aria-current="selected && to === undefined ? 'true' : undefined" @click="clickBody">
+        :data-compact="compact || undefined" :data-direct-surface="directSurface || undefined" :aria-current="selected && to === undefined ? 'true' : undefined" @click="clickBody">
         <span v-if="$slots.leading" class="list-row-leading"><slot name="leading" /></span>
         <span class="list-row-title">
             <router-link v-if="to !== undefined" :to="to" class="list-row-link"
@@ -172,7 +174,7 @@ button.list-row-link {
     cursor: pointer;
 }
 /* The link's hit area is the whole row. */
-.list-row-link::after {
+.list-row:not([data-direct-surface]) .list-row-link::after {
     content: "";
     position: absolute;
     inset: 0;

@@ -329,9 +329,15 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   composer, without reserving transcript width. It starts expanded on larger
   layouts and minimized on phones; the browser remembers each layout's choice.
   The reader card surface opens the shared menu without taking over inner links.
-  Minimized chrome pairs a status restore button with the same menu trigger.
-  Only an opted-out reader uses the title-bar container actions button. The
-  Reader gallery shows both forms.
+  Non-control surfaces support dragging after deliberate movement, preceded by
+  a hold on touch; ordinary pans still scroll. Minimized chrome pairs a drag
+  grip and status restore button with the same menu trigger. The preferred
+  position is browser-local per screen class; bounds respond to the header and
+  composer without rewriting it. The shared menu appends a local Reset card
+  position action. Idle opacity is a browser setting, overridden by hover,
+  focus, dragging, an open menu, e-ink or forced colours. Only an opted-out
+  reader uses the title-bar container actions button. The Reader gallery shows
+  both forms, including a translucent minimized sample.
 - Action state has no title-bar control of its own, never a worded chip or
   count badge: phone title bars cannot spare the width. The ⋮ Quick settings
   trigger (`MenuButton`) carries it as a running ring and an unread-severity

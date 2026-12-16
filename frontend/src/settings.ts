@@ -25,6 +25,7 @@ export const AGENT_CONTEXT_MODES: readonly MetaMode[] = ["hidden", "collapsed", 
 export const INTERFACE_SCALES = [80, 90, 100, 110, 120] as const
 export type InterfaceScale = (typeof INTERFACE_SCALES)[number]
 export const FONT_SIZE_RANGE = {min: 12, max: 28} as const
+export const READER_CARD_OPACITY_RANGE = {min: 30, max: 100} as const
 export const PAGE_STEPS = [100, 90, 75, 66, 50] as const
 export type PageStep = (typeof PAGE_STEPS)[number]
 
@@ -67,8 +68,9 @@ export interface Settings {
     /** The bottom pane's chosen height; null for 40% of the workspace. */
     detailsPaneHeight: number | null
     liveSessionsOnly: boolean
-    /** Show the session's container card in the right gutter of a conversation. */
+    /** Show the session's floating container card in the transcript reader. */
     sessionContainerCard: boolean
+    readerCardOpacity: number
     hideUnavailableMenuItems: boolean
     /** The order of repositories and containers in the breadcrumb and logo menus. */
     menuOrder: MenuOrder
@@ -130,6 +132,15 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
         fallback: () => true,
     },
     sessionContainerCard: {key: "jailbee.sessionContainerCard", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => true},
+    readerCardOpacity: {
+        key: "jailbee.readerCardOpacity",
+        parse: raw => {
+            const n = Number(raw)
+            return Number.isInteger(n) && n >= READER_CARD_OPACITY_RANGE.min && n <= READER_CARD_OPACITY_RANGE.max ? n : undefined
+        },
+        serialize: String,
+        fallback: () => READER_CARD_OPACITY_RANGE.max,
+    },
     containerFilter: {
         key: "jailbee.containerFilter",
         parse: (raw) => (["all", "running", "active"] as const).find(mode => mode === raw),
@@ -280,6 +291,7 @@ function loadAll(): Settings {
         detailsPaneHeight: load("detailsPaneHeight"),
         liveSessionsOnly: load("liveSessionsOnly"),
         sessionContainerCard: load("sessionContainerCard"),
+        readerCardOpacity: load("readerCardOpacity"),
         hideUnavailableMenuItems: load("hideUnavailableMenuItems"),
         menuOrder: load("menuOrder"),
         toastDuration: load("toastDuration"),

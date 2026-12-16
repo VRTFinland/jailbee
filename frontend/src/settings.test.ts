@@ -234,6 +234,18 @@ describe("settings", () => {
         expect(settings.sessionContainerCard).toBe(true)
     })
 
+    it("defaults the reader card to opaque and remembers only valid opacity percentages", () => {
+        expect(settings.readerCardOpacity).toBe(100)
+        updateSettings({readerCardOpacity: 30})
+        reloadSettings()
+        expect(settings.readerCardOpacity).toBe(30)
+        for (const invalid of ['', '29', '101', 'NaN', '65.5']) {
+            localStorage.setItem('jailbee.readerCardOpacity', invalid)
+            reloadSettings()
+            expect(settings.readerCardOpacity).toBe(100)
+        }
+    })
+
     it("keeps e-ink follow off by default and remembers opting in", () => {
         expect(settings.einkFollow).toBe(false)
         updateSettings({einkFollow: true})
