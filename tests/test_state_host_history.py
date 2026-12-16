@@ -3,6 +3,7 @@ whether or not any dashboard is active (#271)."""
 
 from __future__ import annotations
 
+import socket
 import threading
 from datetime import UTC, datetime, timedelta
 
@@ -140,13 +141,20 @@ def test_an_inactive_client_does_not_stop_the_sampling(history_socket):
     # A failing host read holds the first sample back until the client has gone
     # inactive and the interval has passed.
     readable = threading.Event()
+    attempts: list[int] = []
+
+    def host_load():
+        value = LOAD if readable.is_set() else None
+        attempts.append(1)  # after the decision: a recorded attempt had its answer
+        return value
+
     gathered = GathersWhileActive()
     running = Running(
         gathered,
         history_socket,
         engine=engine,
         clock=clock,
-        host_load=lambda: LOAD if readable.is_set() else None,
+        host_load=host_load,
     )
     client = connect()
     try:
@@ -155,6 +163,9 @@ def test_an_inactive_client_does_not_stop_the_sampling(history_socket):
         clients = running.server._clients
         wait_until(lambda: clients and not any(c.active for c in clients), "inactive")
         gathered.push()  # stays ungathered while the client is inactive
+        # The first (failed) read has happened and is throttled, so no tick can
+        # sample before the clock moves: exactly one sample follows.
+        wait_until(lambda: attempts, "the first failed read")
         readable.set()
         clock.now += 30  # a failed read is retried only after the interval
         wait_until(lambda: loads(engine) == [2.5], "the first sample")
@@ -220,7 +231,7 @@ def test_a_storage_error_does_not_stop_the_gather_loop(history_socket, monkeypat
     client = connect()
     try:
         client.wait_first_snapshot(5)
-        wait_until(lambda: "Could not store host history" in caplog.text, "the logged error")
+        wait_until(lambda: "Could not sample host history" in caplog.text, "the logged error")
         clock.now += 60
         gathered.push()
         wait_until(lambda: client.latest().seq == 2, "the next snapshot")
@@ -261,7 +272,7 @@ def test_sampling_continues_after_a_failed_write(history_socket, monkeypatch, ca
         idle_timeout=3600,
         host_load=lambda: LOAD,
     )
-    wait_until(lambda: "Could not store host history" in caplog.text, "the logged error")
+    wait_until(lambda: "Could not sample host history" in caplog.text, "the logged error")
     assert loads(engine) == []
     clock.now += 30
     wait_until(lambda: loads(engine) == [2.5], "a sample after the failure")
@@ -296,7 +307,7 @@ def test_a_raising_load_reader_neither_stops_sampling_nor_the_shutdown(history_s
     thread.start()
     try:
         wait_until(lambda: len(calls) >= 1, "the first read")
-        assert "Could not store host history" in caplog.text
+        assert "Could not sample host history" in caplog.text
         first = len(calls)
         clock.now += 30
         wait_until(lambda: len(calls) > first, "a read after the failure")
@@ -305,6 +316,8 @@ def test_a_raising_load_reader_neither_stops_sampling_nor_the_shutdown(history_s
         thread.join(timeout=5)
     assert not thread.is_alive()
     assert outcome == [None]
+    with pytest.raises(OSError):  # the listener is closed after the shutdown
+        socket.socket(socket.AF_UNIX).connect(str(history_socket))
 
 
 def test_a_failed_read_is_throttled_like_a_successful_one():
