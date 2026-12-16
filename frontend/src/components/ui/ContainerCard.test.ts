@@ -37,8 +37,8 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.inner
 
 it('opens timeline samples only on activation and retains keyboard inspection', async () => {
     const history = [
-        {at: '2026-01-01T00:00:00Z', agent_state: 'busy'},
-        {at: '2026-01-01T00:00:10Z', agent_state: 'waiting'},
+        {at: '2026-01-01T00:00:00Z', cpu_percent: null, memory_bytes: null, agent_state: 'busy'},
+        {at: '2026-01-01T00:00:10Z', cpu_percent: null, memory_bytes: null, agent_state: 'waiting'},
     ]
     const card = render({...row, card: {...row.card!, history}})
     const chart = getByRole(card.element, 'button', {name: /^Agent timeline:/})
