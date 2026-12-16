@@ -1236,6 +1236,8 @@ watch(
 .answer-jump-space .page::after {
     height: max(var(--composer-height), calc(100dvh / var(--session-root-zoom) - var(--session-readable-top)));
 }
+/* On short screens the quota strip's extended target can reach the title bar. */
+.title-bar { z-index: var(--md-layer-reader-header); }
 .agent-composer {
     position: fixed;
     left: 0;
@@ -1245,10 +1247,13 @@ watch(
     z-index: var(--md-layer-panel);
 }
 .agent-composer:not(.collapsed) {
-    /* On a short screen the composer scrolls rather than covering the title controls. */
+    /* Scroll the input on short screens without clipping the strip's hit targets. */
     max-height: calc(100dvh / var(--session-root-zoom) - var(--session-readable-top));
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
 }
+.agent-composer:not(.collapsed) :deep(.composer-strip) { flex-shrink: 0; }
+.agent-composer:not(.collapsed) :deep(.composer-input) { overflow-y: auto; }
 .agent-composer.collapsed { bottom: 0; }
 /* A subagent view has no composer; the context strip stays as the bottom panel's thin edge. */
 .agent-strip { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--md-layer-panel); background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }

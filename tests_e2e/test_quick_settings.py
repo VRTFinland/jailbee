@@ -319,14 +319,16 @@ def test_quota_row_opens_accounts(server: E2EServer, logged_in: Page) -> None:
     expect(logged_in.get_by_role("dialog", name="Accounts")).to_be_visible()
 
 
-def test_context_menu_digit_opens_logo_popup(logged_in: Page) -> None:
+def test_quick_settings_number_keys_do_not_open_breadcrumbs(logged_in: Page) -> None:
     page = logged_in
     open_quick_settings(page)
-    page.keyboard.press("4")
-    expect(page.get_by_role("dialog", name="Quick settings")).to_be_visible()
-    page.keyboard.press("1")
-    expect(page.get_by_role("dialog", name="Quick settings")).to_have_count(0)
-    expect(page.get_by_role("dialog", name="JailBee")).to_be_visible()
+    url = page.url
+    quick = page.get_by_role("dialog", name="Quick settings", exact=True)
+    for key in ("1", "2", "3", "4"):
+        page.keyboard.press(key)
+        expect(quick).to_be_visible()
+        expect(page.get_by_role("dialog")).to_have_count(1)
+        expect(page).to_have_url(url)
 
 
 def test_repository_quota_shows_accounts_from_all_repositories(
