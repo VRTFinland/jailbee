@@ -98,9 +98,15 @@ class ModelChange:
 
 
 @dataclass
+class OrdinarySends:
+    lock: Lock = field(default_factory=Lock)
+    count: int = 0
+
+
+@dataclass
 class ModelChangeStripe:
     lock: Lock = field(default_factory=Lock)
-    sending: dict[SessionKey, int] = field(default_factory=dict)
+    sending: dict[SessionKey, OrdinarySends] = field(default_factory=dict)
     changes: dict[SessionKey, ModelChange] = field(default_factory=dict)
     confirmed: dict[SessionKey, tuple[LiveTarget, str]] = field(default_factory=dict)
     attempts: dict[tuple[SessionKey, str], int] = field(default_factory=dict)

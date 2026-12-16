@@ -576,6 +576,7 @@ def test_web_model_switch_rejects_non_identifier(home, model):
         ("waiting-at-submit", "model_deferred"),
         ("ordinary-contention", "model_deferred"),
         ("same-session-contention", "model_deferred"),
+        ("queued-ordinary", "model_deferred"),
         ("pane-busy", "model_deferred"),
         ("revoked", "model_deferred"),
         ("locked", "model_deferred"),
@@ -607,6 +608,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
         "waiting-at-submit",
         "pane-busy",
         "same-session-contention",
+        "queued-ordinary",
     }:
         record.update(status="waiting")
         if state != "waiting-without-detail":
@@ -756,6 +758,76 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             }
 
         original = request_body("custom.vendor:123")
+        if state == "queued-ordinary":
+            from concurrent.futures import ThreadPoolExecutor
+            from threading import Lock
+
+            from jailbee.web.model_changes import OrdinarySends
+
+            queued, model_sent = Event(), Event()
+
+            class ObservedLock:
+                def __init__(self):
+                    self.lock = Lock()
+                    self.entries = 0
+
+                def __enter__(self):
+                    self.entries += 1
+                    if self.entries == 2:
+                        queued.set()
+                    self.lock.acquire()
+
+                def __exit__(self, *args):
+                    self.lock.release()
+
+            monkeypatch.setattr(
+                "jailbee.web.chat.OrdinarySends", lambda: OrdinarySends(lock=ObservedLock())
+            )
+
+            def observe_delivery(*args, **kwargs):
+                loaded(*args, **kwargs)
+                if args[2].startswith("/model "):
+                    model_sent.set()
+
+            incus.exec_with_input.side_effect = observe_delivery
+
+            def slow_upload(*args):
+                ordinary_started.set()
+                assert release_ordinary.wait(scaled(10)), "test did not release upload"
+                return [{"path": "/tmp/attachment.txt"}]
+
+            monkeypatch.setattr("jailbee.web.uploads.write", slow_upload)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(
+                    client.post,
+                    f"{session_path}/messages",
+                    data={"text": "first"},
+                    files={"files": ("attachment.txt", b"content", "text/plain")},
+                )
+                try:
+                    assert ordinary_started.wait(scaled(5))
+                    second = pool.submit(
+                        client.post, f"{session_path}/messages", json={"text": "next task"}
+                    )
+                    assert queued.wait(scaled(5)), "second send did not reach serialization"
+                    assert not attempted.is_set(), "later text overtook the first send"
+                    switch = client.post(f"{session_path}/model-change", json=original)
+                    assert switch.json()["code"] == "model_deferred"
+                    blocked = client.post(f"{session_path}/messages", json={"text": "blocked"})
+                    assert blocked.json()["code"] == "model_deferred"
+                finally:
+                    release_ordinary.set()
+                assert first.result(timeout=scaled(5)).json()["code"] == "delivered"
+                assert second.result(timeout=scaled(5)).json()["code"] == "delivered"
+            source.push(snap)
+            assert model_sent.wait(scaled(5)), "model command did not follow queued sends"
+            sent = [call.args[2] for call in incus.exec_with_input.call_args_list]
+            assert sent == [
+                "first\n\n[attachment: /tmp/attachment.txt]",
+                "next task",
+                "/model custom.vendor:123",
+            ]
+            return
         if state == "same-session-contention":
             from concurrent.futures import ThreadPoolExecutor
 

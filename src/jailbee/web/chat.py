@@ -32,6 +32,7 @@ from jailbee.web.model_changes import (
     ModelChange,
     ModelChangeResult,
     ModelChangeStripe,
+    OrdinarySends,
     SessionKey,
     baseline_for,
     receipt,
@@ -456,13 +457,17 @@ def guarded_send(
                 return previous.outcome
         # Reserve this session before releasing the stripe: uploads and pane I/O
         # must not stall other sessions or let a model change overtake this send.
-        stripe.sending[key] = stripe.sending.get(key, 0) + 1
+        sends = stripe.sending.get(key)
+        if sends is None:
+            sends = stripe.sending[key] = OrdinarySends()
+        sends.count += 1
     try:
-        return deliver()
+        with sends.lock:
+            return deliver()
     finally:
         with stripe.lock:
-            stripe.sending[key] -= 1
-            if not stripe.sending[key]:
+            sends.count -= 1
+            if not sends.count:
                 del stripe.sending[key]
 
 
