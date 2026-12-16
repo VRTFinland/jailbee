@@ -7,6 +7,7 @@ import {provide, reactive, ref} from "vue"
 import {SESSION_MENU_IO} from "../composables/useAgentSessionStart"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
+import ModelPicker from "../components/ModelPicker.vue"
 import ContainerFileReader from "../components/ContainerFileReader.vue"
 import type {FileEntry} from "../fileTypes"
 
@@ -111,6 +112,20 @@ import TabStrip from "../components/ui/TabStrip.vue"
 const sampleTab = ref('pending')
 const detailSamples = reactive<Record<string, boolean>>({})
 const childSamples = reactive<Record<string, boolean>>({})
+const modelPickerSamples = reactive<Record<string, boolean>>({})
+const sampleModels = [
+    {tier: 'opus', model: 'jb.example.capable', label: 'example-capable'},
+    {tier: 'sonnet', model: 'jb.example.standard', label: 'example-standard'},
+]
+let modelPickerOrigin: HTMLElement | null = null
+function showModelSample(key: string, origin: HTMLElement) {
+    modelPickerOrigin = origin
+    modelPickerSamples[key] = true
+}
+function restoreModelSampleFocus(event: Event) {
+    event.preventDefault()
+    modelPickerOrigin?.focus({preventScroll: true})
+}
 import Switch from "../components/ui/Switch.vue"
 import {rowStatuses} from "../components/ui/status"
 import {ICON_NAMES} from "../components/ui/material-symbols/paths"
@@ -765,7 +780,8 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <ul v-if="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" class="rows"><ContainerCard v-for="sample in CARD_SAMPLES.slice(0, 2)" :key="sample.name" :row="sample" compact /></ul>
                         <p>Unknown context window</p>
                         <div class="gallery-strips">
-                            <ContextBar :context="null" profile="codex" model="opus" />
+                            <ContextBar :context="null" profile="codex" model="opus" change-model @change-model="showModelSample(`${palette.id}-${theme.id}-${profile.id}`, $event)" />
+                            <div class="gallery-model-picker"><ModelPicker v-model:open="modelPickerSamples[`${palette.id}-${theme.id}-${profile.id}`]" :choices="sampleModels" current="jb.example.capable" @close-auto-focus="restoreModelSampleFocus" /></div>
                             <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" agent-state="busy" :agent-age="120" profile="codex" model="opus" :subagents="[{agent_id: 'live', agent_type: 'Explore', description: 'Inspect the code', started_at: '2026-12-11T12:00:00Z', status: 'running'}, {agent_id: 'done', agent_type: 'Plan', description: 'Outline the work', started_at: '2026-12-11T12:00:00Z', ended_at: '2026-12-11T12:01:00Z', status: 'finished'}]" :subagent-route="{prefix: 'work', agent: 'claude', sessionId: 'sample'}" />
                             <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" agent-state="busy" :agent-age="240" profile="codex" model="opus" :subagents="[{agent_id: 'live', agent_type: 'Explore', description: 'Inspect the code', started_at: '2026-12-11T12:00:00Z', status: 'running'}]" :shells="[{task_id: 'bsuite01', kind: 'background', description: 'Run the full Python suite', command: 'uv run pytest -q', started_at: '2026-12-11T12:00:00Z', status: 'running'}, {task_id: 'bmon0001', kind: 'monitor', description: 'Wait for the suite result', command: 'until grep -q passed out.log; do sleep 20; done', started_at: '2026-12-11T12:00:05Z', status: 'running'}, {task_id: 'blint001', kind: 'background', description: 'Run linters', command: 'make lint', started_at: '2026-12-11T12:00:00Z', ended_at: '2026-12-11T12:00:40Z', status: 'finished', outcome: 'failed', exit_code: 1}]" :subagent-route="{prefix: 'work', agent: 'claude', sessionId: 'sample'}" />
                             <ContextBar :context="{context_tokens: 90000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" agent-state="shell" :agent-age="60" profile="codex" model="opus" />
@@ -1090,7 +1106,8 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 <style src="../styles/transcript-timeline.css"></style>
 <style scoped>
 .pending-sample { display: flex; align-items: center; gap: var(--md-space-16); padding: var(--md-space-16); }
-.gallery-strips { display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }
+.gallery-strips { position: relative; display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }
+.gallery-model-picker { position: absolute; }
 .diagram-sample { height: calc(var(--md-space-32) * 3); overflow: hidden; }
 .notification-rows-sample { margin: 0; padding: 0; list-style: none; }
 .title-bar-sample { position: relative; overflow: clip; contain: paint; }

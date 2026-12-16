@@ -2,6 +2,7 @@
 import IconButton from "../components/ui/IconButton.vue"
 import Button from "../components/ui/Button.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
+import ModelPicker, {type ModelChoice} from "../components/ModelPicker.vue"
 import FileDrawer from "../components/FileDrawer.vue"
 import {readerShortcuts} from "../readerShortcuts"
 import {splitAttachments} from "../attachments"
@@ -18,6 +19,7 @@ import TranscriptMarkdown from "../components/TranscriptMarkdown.vue"
 import TranscriptHtml from "../components/TranscriptHtml.vue"
 import TranscriptHeader from "../components/TranscriptHeader.vue"
 import type {CardContext, FollowShell, FollowSubagent, ImageRef} from "../protocol"
+import {parseModelCommand} from '../modelCommand'
 import ContextBar from "../components/ui/ContextBar.vue"
 import SessionContainerCard from "../components/SessionContainerCard.vue"
 import {quotaForContext, sessionQuotaAgent} from '../quota'
@@ -187,8 +189,17 @@ const agentStateAge = computed(() => {
     // another session's age, or an age from before this state changed.
     return session?.state === transcript.value?.agent_state ? session?.state_age_seconds ?? null : null
 })
-const chatAvailable = computed(() => dashboard?.state.connected !== false && !!transcript.value?.chat?.available)
-const chatReason = computed(() => dashboard?.state.connected === false ? 'Not connected — reconnecting…' : transcript.value?.chat?.message || 'Messaging is unavailable.')
+const modelOutcome = ref<ModelChangeOutcome | null>(null)
+const requestingModel = ref(false)
+const modelDeferred = computed(() => modelOutcome.value?.code === 'model_deferred')
+const modelBlocked = computed(() => requestingModel.value || modelDeferred.value || modelOutcome.value?.code === 'model_awaiting')
+const chatAvailable = computed(() => dashboard?.state.connected !== false && !!transcript.value?.chat?.available && !modelBlocked.value)
+const modelRequestAvailable = computed(() => dashboard?.state.connected !== false && agentId.value === null && agent.value === 'claude' && !requestingModel.value && modelOutcome.value?.code !== 'model_awaiting' && (!!transcript.value?.chat?.available || transcript.value?.chat?.code === 'waiting_at_dialog'))
+function canSendModelControl(text: string) {
+    const command = parseModelCommand(text)
+    return modelRequestAvailable.value && command !== null && command.kind !== 'invalid'
+}
+const chatReason = computed(() => dashboard?.state.connected === false ? 'Not connected — reconnecting…' : modelBlocked.value ? modelOutcome.value?.message || 'Requesting model change…' : transcript.value?.chat?.message || 'Messaging is unavailable.')
 const chatChecking = computed(() => dashboard?.state.connected === false || transcript.value?.chat?.code === 'checking')
 const chat = useAgentChat(
     () => chatAvailable.value && agentId.value === null,
@@ -212,6 +223,142 @@ const chat = useAgentChat(
 const {draft, sending, awaiting, error: sendError, status: sendStatus, send: sendMessage} = chat
 useMessageDraft(() => ({prefix: prefix.value, agent: agent.value, session_id: sessionId.value, message_id: null}), draft, chat.draftSaved, dashboard)
 const chatDisabled = computed(() => agentId.value === null && transcript.value?.chat?.code === "permission_denied")
+interface ModelChangeOutcome extends MessageOutcome {model: string | null; request_id?: string | null; last_confirmed_model?: string | null}
+const modelNotice = ref("")
+const modelFeedback = computed(() => modelNotice.value || modelOutcome.value?.message || "")
+const modelPickerOpen = ref(false)
+const modelChoices = ref<ModelChoice[]>([])
+const loadingModelChoices = ref(false)
+watch(modelPickerOpen, async (open, _, onCleanup) => {
+    modelChoices.value = []
+    loadingModelChoices.value = open
+    if (!open) return
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    try {
+        const result = await apiFetch<{choices: ModelChoice[]}>(`/api/repos/${transcriptPath.value}/model-choices`, {cache: 'no-store', signal: controller.signal})
+        if (!controller.signal.aborted) modelChoices.value = result.choices
+    } catch { /* The identifier field is still available without a choice list. */ }
+    finally { if (!controller.signal.aborted) loadingModelChoices.value = false }
+})
+const modelPickerEligible = computed(() => modelRequestAvailable.value && !chat.busy.value)
+let modelPickerOrigin: HTMLElement | null = null
+let bareModelDraft: string | null = null
+function openModelPicker(origin: HTMLElement | null = document.activeElement as HTMLElement | null, commandDraft: string | null = null) {
+    if (!modelPickerEligible.value) return
+    modelPickerOrigin = origin
+    bareModelDraft = commandDraft
+    modelPickerOpen.value = true
+}
+async function selectModelFromPicker(model: string) {
+    if (!modelPickerEligible.value) return
+    const commandDraft = bareModelDraft
+    const session = answerSessionKey.value
+    if (await requestModelChange(model) && commandDraft !== null && session === answerSessionKey.value && draft.value === commandDraft) draft.value = ''
+}
+function restoreModelPickerFocus(event: Event) {
+    const origin = modelPickerOrigin
+    modelPickerOrigin = null
+    if (origin?.isConnected && origin.getClientRects().length && getComputedStyle(origin).visibility !== 'hidden') {
+        event.preventDefault()
+        origin.focus({preventScroll: true})
+    } else if (composerEl.value) {
+        event.preventDefault()
+        void composerEl.value.focusMessage()
+    }
+}
+watch(modelPickerEligible, eligible => { if (!eligible) modelPickerOpen.value = false })
+watch(answerSessionKey, () => { modelPickerOpen.value = false }, {flush: 'sync'})
+let modelGeneration = 0
+type ModelAttempt = {model: string; replaces: string | null; request_id: string}
+let retryModelAttempt: ModelAttempt | null = null
+watch(answerSessionKey, () => {
+    modelGeneration++
+    retryModelAttempt = null
+    modelNotice.value = ""
+    modelOutcome.value = null
+    requestingModel.value = false
+}, {flush: "sync"})
+
+const modelChangeUrl = () => `/api/repos/${transcriptPath.value}/model-change`
+async function requestModelChange(model: string): Promise<boolean> {
+    if (!modelRequestAvailable.value || chat.busy.value) return false
+    const generation = ++modelGeneration
+    const replaces = modelDeferred.value ? modelOutcome.value?.request_id ?? null : null
+    // Keep an ambiguous HTTP attempt's ID on retry, even if polling has since
+    // learned about its pending request. Never generate a fresh ID for a replay.
+    const previous = retryModelAttempt
+    const attempt = previous?.model === model ? previous : {
+        model, replaces,
+        request_id: Date.now().toString(16).padStart(12, '0') +
+            Array.from(crypto.getRandomValues(new Uint8Array(10)), byte => byte.toString(16).padStart(2, '0')).join(''),
+    }
+    requestingModel.value = true
+    modelNotice.value = ""
+    try {
+        const result = await apiFetch<ModelChangeOutcome>(modelChangeUrl(), {
+            method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(attempt),
+        })
+        if (generation !== modelGeneration) return false
+        retryModelAttempt = null
+        if (result.request_id !== attempt.request_id) {
+            modelNotice.value = result.message
+            return false
+        }
+        modelOutcome.value = result
+        return ['model_deferred', 'model_awaiting', 'model_confirmed', 'model_cancelled'].includes(result.code)
+    } catch {
+        if (generation === modelGeneration) {
+            retryModelAttempt = attempt
+            modelNotice.value = 'The model request could not be verified. Retrying this selection will reuse the same request.'
+        }
+        return false
+    } finally {
+        if (generation === modelGeneration) requestingModel.value = false
+    }
+}
+
+async function cancelModelChange() {
+    const requestId = modelOutcome.value?.request_id
+    if (!modelDeferred.value || !requestId || requestingModel.value) return
+    const generation = ++modelGeneration
+    requestingModel.value = true
+    modelNotice.value = ''
+    try {
+        const result = await apiFetch<ModelChangeOutcome>(`${modelChangeUrl()}?request_id=${encodeURIComponent(requestId)}`, {method: 'DELETE'})
+        if (generation === modelGeneration) {
+            if (result.code === 'model_conflict') modelNotice.value = result.message
+            else modelOutcome.value = result
+        }
+    } catch {
+        if (generation === modelGeneration) modelNotice.value = 'The pending model change could not be cancelled.'
+    } finally {
+        if (generation === modelGeneration) requestingModel.value = false
+    }
+}
+
+watch([answerSessionKey, () => transcript.value?.chat?.code, () => dashboard?.state.connected], ([, code, connected], _, onCleanup) => {
+    if (agentId.value !== null || agent.value !== 'claude' || !code || ['permission_denied', 'no_live_session'].includes(code) || connected === false) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    async function poll() {
+        const generation = modelGeneration
+        try {
+            if (!requestingModel.value) {
+                const result = await apiFetch<ModelChangeOutcome>(modelChangeUrl(), {cache: 'no-store'})
+                if (!stopped && generation === modelGeneration && !requestingModel.value) {
+                    if (result.code === 'model_idle' && ['model_deferred', 'model_awaiting'].includes(modelOutcome.value?.code ?? '')) {
+                        modelNotice.value = 'The model change request was lost. Check the terminal before retrying; the change may already have been sent.'
+                    }
+                    modelOutcome.value = result
+                }
+            }
+        } catch { /* The host still enforces the send gate while disconnected. */ }
+        if (!stopped) timer = setTimeout(poll, 2000)
+    }
+    void poll()
+    onCleanup(() => { stopped = true; clearTimeout(timer) })
+})
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
 const sessionContainer = ref<string | null>(null)
@@ -387,6 +534,22 @@ function captureAnswers(indices: number[]) {
 async function sendFreeMessage(text: string) {
     const sourceSession = answerSessionKey.value
     const files = attachments.value
+    const command = files.length ? null : parseModelCommand(text)
+    if (command?.kind === 'picker') {
+        if (modelPickerEligible.value) openModelPicker(undefined, draft.value)
+        else modelNotice.value = modelBlocked.value ? chatReason.value : 'Changing models is unavailable for this session.'
+        return
+    }
+    if (command) {
+        if (command.kind === 'invalid') {
+            modelNotice.value = "Enter /model followed by one valid model identifier."
+        } else {
+            const commandDraft = draft.value
+            const draftCommand = parseModelCommand(commandDraft)
+            if (await requestModelChange(command.model) && sourceSession === answerSessionKey.value && draft.value === commandDraft && draftCommand?.kind === 'switch' && draftCommand.model === command.model) draft.value = ''
+        }
+        return
+    }
     if (await sendMessage(text, !!files.length) && sourceSession === answerSessionKey.value) {
         if (attachments.value === files) attachments.value = []
         composerEl.value?.resetExclusion()
@@ -1297,14 +1460,19 @@ watch(
                     </template>
                 </article>
                 <AgentComposer v-if="agentId === null" v-model:draft="draft" v-model:attachments="attachments" :max-files="dashboard?.state.uploads?.max_files" :uploads-enabled="dashboard?.state.uploads?.enabled ?? false" :max-file-bytes="(dashboard?.state.uploads?.max_file_mib ?? 0) * 1048576" :max-request-bytes="(dashboard?.state.uploads?.max_request_mib ?? 0) * 1048576" ref="composerEl" class="agent-composer"
-                    :available="chatAvailable" :checking="chatChecking" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
+                    :available="chatAvailable" :has-notice="!!modelFeedback" :model-control="canSendModelControl" :checking="chatChecking" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="chatReason"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @handled="answerSets.markHandled" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @choose="chooseQuestionOption" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
-                    <template #strip><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></template>
+                    <template #notice>
+                        <div v-if="modelFeedback" class="ui-notice" role="status">{{ modelFeedback }}</div>
+                        <Button v-if="modelDeferred && modelOutcome?.request_id" variant="text" :disabled="requestingModel || dashboard?.state.connected === false" @click="void cancelModelChange()">Cancel pending model change</Button>
+                    </template>
+                    <template #strip><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="modelOutcome?.last_confirmed_model ?? latestModel" :model-label-kind="modelOutcome?.last_confirmed_model ? 'last-confirmed' : 'transcript'" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" :change-model="modelPickerEligible" @change-model="openModelPicker" /></template>
                 </AgentComposer>
                 <div v-else class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
             </template>
             <FileDrawer :container="fileContainer || sessionContainer || ''" />
+            <ModelPicker v-model:open="modelPickerOpen" :choices="modelChoices" :loading="loadingModelChoices" :pending="modelDeferred" :last-confirmed="modelOutcome?.last_confirmed_model" @select="selectModelFromPicker" @close-auto-focus="restoreModelPickerFocus" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
             <PageNav :pager="pager" />
         </div>

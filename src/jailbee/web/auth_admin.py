@@ -67,6 +67,8 @@ AuthEventKind = Literal[
     "key_added",
     "rename",
     "agent_message",
+    "agent_model_change",
+    "agent_model_cancel",
     "action_run",
     "action_refused",
     "action_dismiss",

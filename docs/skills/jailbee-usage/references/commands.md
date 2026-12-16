@@ -788,6 +788,7 @@ injected context are not typed prompts. After a slash command, the search for
 a prompt is bounded to 32 candidate user records. A leading agent
 wrapper and typed text in one record are displayed separately as metadata and a
 prompt; unknown XML-like tags remain typed text.
+For a live Claude or `claude-jb` session, standalone `/model` or `/model <identifier>` and the separate context-label model picker request a model change. Leave terminal input empty: drafts are not detected. Known dialogs may defer delivery; native confirmation may require the terminal. The dashboard never auto-sends a draft, and an outcome may be unverified.
 Transcript user messages and agent-turn starts show muted local `HH:MM` times
 aligned at the conversation's right edge; the model stays on the left. Conversation
 code and preformatted tool output offer **Copy code**, copying raw text and briefly

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Annotated
@@ -14,7 +15,7 @@ from starlette.responses import Response
 from jailbee.agent_input import Outcome, sanitize_text
 from jailbee.transcripts.base import session_display_title
 from jailbee.transcripts.claude import read_image
-from jailbee.web import auth_admin, chat, uploads
+from jailbee.web import auth_admin, chat, model_choices, uploads
 from jailbee.web.container_sessions import (
     live_session_containers,
     live_session_profile,
@@ -22,6 +23,7 @@ from jailbee.web.container_sessions import (
     session_containers,
 )
 from jailbee.web.deps import Context, RequireSession
+from jailbee.web.model_changes import ModelChangeResult
 from jailbee.web.protocol import (
     ChatAvailability,
     EntryContent,
@@ -326,6 +328,135 @@ class MessageResponse(BaseModel):
     message: str
 
 
+class ModelChoicesResponse(BaseModel):
+    choices: list[model_choices.ModelChoice]
+
+
+@router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/model-choices")
+async def live_model_choices(
+    prefix: str, agent: str, session_id: str, ctx: Context, _auth: RequireSession
+) -> ModelChoicesResponse:
+    if not ctx.scope.allows(prefix):
+        raise HTTPException(status_code=404, detail="Unknown session")
+    if ctx.deps.agent_chat:
+        await ctx.snapshot()
+    choices = await run_in_threadpool(model_choices.choices_for, ctx, prefix, agent, session_id)
+    return ModelChoicesResponse(choices=choices)
+
+
+class ModelChangeRequest(BaseModel):
+    model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}(?:\[1m\])?$")
+    request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    replaces: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+
+
+class ModelChangeResponse(MessageResponse):
+    model: str | None = None
+    request_id: str | None = None
+    last_confirmed_model: str | None = None
+
+
+@router.post("/api/repos/{prefix}/sessions/{agent}/{session_id}/model-change")
+async def change_model(
+    prefix: str,
+    agent: str,
+    session_id: str,
+    body: ModelChangeRequest,
+    ctx: Context,
+    auth: RequireSession,
+) -> ModelChangeResponse:
+    if not ctx.scope.allows(prefix):
+        raise HTTPException(status_code=404, detail="Unknown session")
+    subscriber = ctx.hub.attach() if ctx.deps.agent_chat else None
+    try:
+        if subscriber is not None:
+            await ctx.snapshot()
+        loop = asyncio.get_running_loop()
+
+        def request_change() -> ModelChangeResult:
+            outcome = chat.change_model(
+                ctx,
+                (prefix, agent, session_id),
+                body.model,
+                auth.token,
+                body.request_id,
+                body.replaces,
+            )
+            if outcome.code in {"model_deferred", "model_awaiting"}:
+                loop.call_soon_threadsafe(ctx.model_changes.wake.set)
+            return outcome
+
+        outcome = await run_in_threadpool(request_change)
+        await run_in_threadpool(
+            auth_admin.record_event,
+            ctx.deps.engine,
+            "agent_model_change",
+            clock=ctx.deps.clock,
+            method=outcome.code,
+            device_name=auth.session.device_name,
+            source=json.dumps(
+                {"prefix": prefix, "agent": agent, "session_id": session_id, **body.model_dump()}
+            ),
+        )
+        return ModelChangeResponse.model_validate(outcome, from_attributes=True)
+    finally:
+        if subscriber is not None:
+            ctx.hub.detach(subscriber)
+
+
+@router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/model-change")
+async def model_change_status(
+    prefix: str,
+    agent: str,
+    session_id: str,
+    ctx: Context,
+    _auth: RequireSession,
+) -> ModelChangeResponse:
+    if not ctx.scope.allows(prefix):
+        raise HTTPException(status_code=404, detail="Unknown session")
+    if ctx.deps.agent_chat:
+        await ctx.snapshot()
+    outcome = await run_in_threadpool(chat.model_status, ctx, prefix, agent, session_id)
+    return ModelChangeResponse.model_validate(outcome, from_attributes=True)
+
+
+@router.delete("/api/repos/{prefix}/sessions/{agent}/{session_id}/model-change")
+async def cancel_model_change(
+    prefix: str,
+    agent: str,
+    session_id: str,
+    request_id: str,
+    ctx: Context,
+    auth: RequireSession,
+) -> ModelChangeResponse:
+    if not ctx.scope.allows(prefix):
+        raise HTTPException(status_code=404, detail="Unknown session")
+    outcome = await run_in_threadpool(
+        chat.cancel_model, ctx, (prefix, agent, session_id), request_id, auth.token
+    )
+    await run_in_threadpool(
+        auth_admin.record_event,
+        ctx.deps.engine,
+        "agent_model_cancel",
+        clock=ctx.deps.clock,
+        method=outcome.code,
+        device_name=auth.session.device_name,
+        source=json.dumps(
+            {"prefix": prefix, "agent": agent, "session_id": session_id, "request_id": request_id}
+        ),
+    )
+    return ModelChangeResponse.model_validate(outcome, from_attributes=True)
+
+
+def _refuse_direct_model_message(text: str) -> None:
+    lines = text.strip().splitlines()
+    if lines and (
+        lines[0].strip() == "/model"
+        or (len(lines) == 1 and lines[0].split(maxsplit=1)[:1] == ["/model"])
+    ):
+        raise HTTPException(status_code=422, detail="Use the live model-change operation")
+
+
 @router.post("/api/repos/{prefix}/sessions/{agent}/{session_id}/messages")
 async def send_message(
     prefix: str,
@@ -357,20 +488,26 @@ async def send_message(
                 text = sanitize_text(text)
                 if len(text) > 65536 or (not text.strip() and not files):
                     raise HTTPException(status_code=422, detail="Invalid message text")
-                _, incus, owner = target
-                try:
-                    attachments = await run_in_threadpool(
-                        uploads.write, incus, owner, session_id, files
-                    )
-                except uploads.UploadWriteError as exc:
-                    attachments = exc.attachments
-                    outcome = Outcome("upload_error", "Attachment write failed")
-                else:
+                if not files:
+                    _refuse_direct_model_message(text)
+
+                def deliver() -> Outcome:
+                    nonlocal attachments
+                    if isinstance(current := chat.target(ctx, prefix, agent, session_id), Outcome):
+                        return current
+                    _, incus, owner = current
+                    try:
+                        attachments = uploads.write(incus, owner, session_id, files)
+                    except uploads.UploadWriteError as exc:
+                        attachments = exc.attachments
+                        return Outcome("upload_error", "Attachment write failed")
                     lines = "\n".join(f"[attachment: {item['path']}]" for item in attachments)
                     message = f"{text}\n\n{lines}" if lines and text.strip() else lines or text
-                    outcome = await run_in_threadpool(
-                        chat.send_to_target, target, session_id, message
-                    )
+                    return chat.send_to_target(current, session_id, message)
+
+                outcome = await run_in_threadpool(
+                    chat.guarded_send, ctx, prefix, agent, session_id, deliver
+                )
             finally:
                 for file in files:
                     file.file.close()
@@ -380,7 +517,15 @@ async def send_message(
         except (ValueError, ValidationError):
             raise HTTPException(status_code=422, detail="Invalid message") from None
         text = body.text
-        outcome = await run_in_threadpool(chat.send, ctx, prefix, agent, session_id, text)
+        _refuse_direct_model_message(text)
+        outcome = await run_in_threadpool(
+            chat.guarded_send,
+            ctx,
+            prefix,
+            agent,
+            session_id,
+            lambda: chat.send(ctx, prefix, agent, session_id, text),
+        )
     await run_in_threadpool(
         auth_admin.record_event,
         ctx.deps.engine,
