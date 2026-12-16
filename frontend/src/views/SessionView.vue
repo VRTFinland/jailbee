@@ -2,6 +2,7 @@
 import IconButton from "../components/ui/IconButton.vue"
 import Button from "../components/ui/Button.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
+import ModelPicker from "../components/ModelPicker.vue"
 import FileDrawer from "../components/FileDrawer.vue"
 import {readerShortcuts} from "../readerShortcuts"
 import {splitAttachments} from "../attachments"
@@ -216,6 +217,24 @@ useMessageDraft(() => ({prefix: prefix.value, agent: agent.value, session_id: se
 const chatDisabled = computed(() => agentId.value === null && transcript.value?.chat?.code === "permission_denied")
 interface ModelChangeOutcome extends MessageOutcome {model: string | null}
 const modelNotice = ref("")
+const modelPickerOpen = ref(false)
+const modelPickerEligible = computed(() => agentId.value === null && agent.value === 'claude' &&
+    dashboard?.state.connected !== false && !chat.busy.value && !requestingModel.value &&
+    modelOutcome.value?.code !== 'model_awaiting' &&
+    (!!transcript.value?.chat?.available || transcript.value?.chat?.code === 'waiting_at_dialog'))
+let modelPickerOrigin: HTMLElement | null = null
+function openModelPicker(origin: HTMLElement | null = document.activeElement as HTMLElement | null) {
+    if (!modelPickerEligible.value) return
+    modelPickerOrigin = origin
+    modelPickerOpen.value = true
+}
+function restoreModelPickerFocus(event: Event) {
+    event.preventDefault()
+    modelPickerOrigin?.focus({preventScroll: true})
+    modelPickerOrigin = null
+}
+watch(modelPickerEligible, eligible => { if (!eligible) modelPickerOpen.value = false })
+watch(answerSessionKey, () => { modelPickerOpen.value = false }, {flush: 'sync'})
 let modelGeneration = 0
 watch(answerSessionKey, () => {
     modelGeneration++
@@ -439,6 +458,10 @@ function captureAnswers(indices: number[]) {
 async function sendFreeMessage(text: string) {
     const sourceSession = answerSessionKey.value
     const files = attachments.value
+    if (!files.length && text.trim() === '/model') {
+        openModelPicker()
+        return
+    }
     const command = files.length ? null : /^\/model[ \t]+(.+)$/.exec(text.trim())
     if (command) {
         const model = command[1]!
@@ -1264,6 +1287,7 @@ watch(
                 <div v-else class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
             </template>
             <FileDrawer :container="fileContainer || sessionContainer || ''" />
+            <ModelPicker v-model:open="modelPickerOpen" @select="requestModelChange" @close-auto-focus="restoreModelPickerFocus" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
             <PageNav :pager="pager" />
         </div>

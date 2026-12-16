@@ -112,6 +112,44 @@ def test_direct_model_command_is_not_an_ordinary_message(
     assert changes == ["custom.vendor:123"]
 
 
+def test_bare_model_opens_picker_without_sending_to_terminal(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jailbee.web.protocol import ChatAvailability
+
+    monkeypatch.setattr(
+        "jailbee.web.chat.availability",
+        lambda *args: ChatAvailability(available=True, code="available", message="Available"),
+    )
+    page.add_init_script(TRACK_CHAT_READY)
+    open_transcript(page, make_server, tmp_path)
+    wait_for_chat_ready(page)
+    posts: list[str] = []
+
+    def reply(route: Route) -> None:
+        if route.request.method == "POST":
+            posts.append(route.request.url)
+        route.fulfill(json={"code": "model_idle", "message": "", "model": None})
+
+    page.route("**/messages", reply)
+    page.route("**/model-change", reply)
+    field = page.get_by_role("textbox", name="Message agent")
+    field.fill("  /model  ")
+    field.press("Enter")
+    dialog = page.get_by_role("dialog", name="Change model")
+    expect(dialog).to_be_visible(timeout=3000)
+    assert posts == []
+    with page.expect_response(
+        lambda response: response.url.endswith("/model-change") and response.request.method == "POST"
+    ):
+        dialog.get_by_role("textbox", name="Model identifier").fill("custom.vendor:123")
+        dialog.get_by_role("button", name="Switch model").click()
+    assert len(posts) == 1 and posts[0].endswith("/model-change")
+
+
 def test_model_confirmation_blocks_send_but_not_drafting(
     page: Page,
     make_server: Callable[..., E2EServer],
