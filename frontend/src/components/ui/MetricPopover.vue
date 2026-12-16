@@ -134,11 +134,13 @@ onBeforeUnmount(() => {
 <template>
     <span ref="trigger" v-bind="$attrs" :class="{'metric-trigger ui-focus-ring': !shiftPreview}" data-metric-trigger tabindex="0" :aria-describedby="open ? id : undefined"
         @focus="!shiftPreview && focused()" @blur="hide()" @keydown="keydown" @pointerenter="enter" @pointerleave="leave" @pointerdown="down" @pointerup="up" @pointercancel="up" @contextmenu="pressing && $event.preventDefault()"
-        ><slot /></span>
-    <Teleport to="body">
-        <div v-if="open" :id="id" ref="popover" class="metric-popover" :class="{'shift-preview': shiftPreview}" :data-metric-popover="metric" role="tooltip" :style="{top: `${position.top}px`, left: `${position.left}px`}"
-            @pointerenter="keep" @pointerleave="leave"><ResourceSparkline :label="spec.label" :unit="spec.unit" :value="spec.value" :limit="spec.limit" :samples="spec.samples" /></div>
-    </Teleport>
+        >
+        <slot />
+        <Teleport to="body">
+            <div v-if="open" :id="id" ref="popover" class="metric-popover" :class="{'shift-preview': shiftPreview}" :data-metric-popover="metric" role="tooltip" :style="{top: `${position.top}px`, left: `${position.left}px`}"
+                @pointerenter="keep" @pointerleave="leave"><ResourceSparkline :label="spec.label" :unit="spec.unit" :value="spec.value" :limit="spec.limit" :samples="spec.samples" /></div>
+        </Teleport>
+    </span>
 </template>
 <style scoped>
 .metric-trigger { display: inline-flex; align-items: center; gap: var(--md-space-4); border-radius: var(--md-shape-extra-small); touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
