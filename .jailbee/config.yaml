@@ -57,6 +57,20 @@ optional_mounts:
     description: "ElevenLabs API key for website/video TTS"
     auto_unmount_after: 1h
 
+# Container-wide env, applied through the base profile (`jailbee apply`).
+container:
+  env:
+    # The shared beads ticket database (docs/agents/issue-tracker.md). `bd`
+    # itself comes from .jailbee/install.d/50-beads.sh. `.local/` is the host
+    # repo's directory, mounted into every container, so every container and
+    # the host see one database. Values are not shell-expanded, so the path is
+    # absolute: the repo checkout is /home/dev/<container_prefix>, and the
+    # prefix defaults to the host checkout's directory name.
+    BEADS_DIR: /home/dev/gisgro-incus-env/.local/beads/.beads
+    # bd sends anonymous usage metrics by default; strict egress blocks them
+    # anyway, so do not try.
+    BD_DISABLE_METRICS: "1"
+
 # Egress allowlist applied in strict mode. Each entry is either a literal
 # IP/CIDR (e.g. 10.0.0.0/8) or a hostname optionally followed by :PORT
 # (e.g. github.com, archive.ubuntu.com:443). Hostnames are resolved to
