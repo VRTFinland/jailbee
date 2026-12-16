@@ -82,6 +82,15 @@ describe('dashboard keyboard', () => {
             expect(document.activeElement?.getAttribute('data-container')).toBe('two')
         }
     })
+    it('moves on from the focused card even when another card carries the keyboard focus mark', () => {
+        document.body.innerHTML = '<li data-container="one" tabindex="0" data-keyboard-focus><a href="#one">One</a></li><li data-container="two" tabindex="-1"><a href="#two">Two</a></li><li data-container="three" tabindex="-1"><a href="#three">Three</a></li>'
+        const move = createCardFocus(document.body)
+        document.querySelector<HTMLElement>('[data-container="two"] a')!.focus()
+        const event = new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true})
+        document.activeElement!.dispatchEvent(event)
+        handleDashboardKey(event, {menu: vi.fn(), help: vi.fn(), move})
+        expect(document.activeElement?.getAttribute('data-container')).toBe('three')
+    })
     it('does not add a delayed click to native trigger activation', async () => {
         document.body.innerHTML = '<li data-container="one" tabindex="0"><button aria-label="Actions for one">Actions</button></li>'
         const trigger = document.querySelector('button')!
