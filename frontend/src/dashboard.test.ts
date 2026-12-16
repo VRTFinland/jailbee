@@ -1293,6 +1293,18 @@ describe("Dashboard agent session requests", () => {
         }
     })
 
+    it('retains accepted container progress on reconnect until authoritative replay', () => {
+        const {dashboard, socket} = connected()
+        dashboard.state.pendingActions = [{requestId: 'r1', entryId: 7, accepted: true, label: 'Updating PR…', target: 'alpha-1'}]
+        socket.drop()
+        expect(dashboard.state.pendingActions.map(p => p.label)).toEqual(['Updating PR…'])
+        socket.hello()
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 7, request_id: 'r1', argv: ['pr', 'update'], target: 'alpha-1', origin: 'web', state: 'running', finished: false}]})
+        expect(dashboard.state.pendingActions).toHaveLength(0)
+        expect(dashboard.state.actionEntries[0]?.argv).toEqual(['pr', 'update'])
+        dashboard.stop()
+    })
+
     it("keeps restart pending after acceptance until its run starts", async () => {
         vi.useFakeTimers()
         try {

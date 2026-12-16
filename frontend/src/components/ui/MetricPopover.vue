@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
 import type {HistorySample} from "../../protocol"
 import ResourceSparkline from "./ResourceSparkline.vue"
 
@@ -46,7 +46,7 @@ function focused() {
 function keep() { clearTimeout(timer) }
 function hide() { clearTimeout(timer); mousePress = false; open.value = false }
 function later(action: () => void, delay: number) { clearTimeout(timer); timer = setTimeout(action, delay) }
-function enter(event: PointerEvent) { if (event.pointerType !== "touch") later(show, HOVER_DELAY) }
+function enter(event: PointerEvent) { if (!props.parentTrigger && event.pointerType !== "touch") later(show, HOVER_DELAY) }
 function leave(event: PointerEvent) { if (event.pointerType !== "touch") later(hide, HOVER_DELAY) }
 /**
  * The click a browser synthesises when the finger lifts after a long-press that opened the popover.
@@ -65,7 +65,7 @@ function swallowNextClick() {
 function longPress() { show(); swallowNextClick() }
 function down(event: PointerEvent) {
     mousePress = true
-    if (event.pointerType !== "touch") return
+    if (props.parentTrigger || event.pointerType !== "touch") return
     pressing = true
     later(longPress, PRESS_DELAY)
 }
@@ -75,16 +75,7 @@ function outside(event: PointerEvent) { if (!trigger.value?.contains(event.targe
 function watchOutside() { document.addEventListener("pointerdown", outside, true) }
 function unwatchOutside() { document.removeEventListener("pointerdown", outside, true) }
 watch(open, value => value ? watchOutside() : unwatchOutside())
-onMounted(() => {
-    if (!props.parentTrigger) return
-    trigger.value?.parentElement?.addEventListener('focus', focused)
-    trigger.value?.parentElement?.addEventListener('blur', hide)
-    trigger.value?.parentElement?.addEventListener('keydown', keydown)
-})
 onBeforeUnmount(() => {
-    trigger.value?.parentElement?.removeEventListener('focus', focused)
-    trigger.value?.parentElement?.removeEventListener('blur', hide)
-    trigger.value?.parentElement?.removeEventListener('keydown', keydown)
     clearTimeout(timer); unwatchOutside(); stopSwallowing()
 })
 </script>

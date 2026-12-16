@@ -175,8 +175,8 @@ finished commands. Continue in background only closes it. A question replaces
 the output without replacing the dialog; only a question offers Cancel. Bulk
 rows select output for a target. The Command progress gallery shows these states.
 
-Confirmed merges reuse `BusyPill` on each source card and the existing action
-menu's running ring. Their label names the merge target and lasts through
+Confirmed merges reuse `BusyPill` on each source card without a second running
+ring on the expanded card's action menu. Their label names the merge target and lasts through
 connection interruptions until the action finishes, fails or disappears from an
 authoritative replay. Resolve CLI short names within the action's repository,
 not across repositories. Refused dispatches use `Dashboard.reportActionNotice`,
@@ -266,7 +266,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 | Icon sizes | `--md-icon-*` (`extra-small`, `small`, `medium`, `large`) | Via `Icon`'s `size`. |
 | Shape | `--md-shape-*` (`none`, `extra-small` 4px, `small` 8px, `medium` 12px, `large` 16px, `extra-large` 28px, `full`) | Every border radius. |
 | Spacing | `--md-space-*` (`4`, `6`, `8`, `12`, `16`, `24`, `28`, `32`) | Every margin, padding, gap and inset. See the naming rule below. |
-| Content layout | `--md-layout-content-max`, `--md-layout-page-tap-zone`, `--md-layout-answer-*`, `--md-layout-reader-min`, `--md-layout-details-width`, `--md-layout-drawer-width`, `--md-layout-image-height`, `--md-layout-image-full-height` | Maximum readable content width and the e-ink edge tap-zone inset, shared by the transcript and its composer; answer-section viewport cap, the sample-table cap, and the desktop drawer width. |
+| Content layout | `--md-layout-content-max`, `--md-layout-card-max`, `--md-layout-full`, `--md-layout-center`, `--md-layout-page-tap-zone`, `--md-layout-answer-*`, `--md-layout-reader-min`, `--md-layout-details-width`, `--md-layout-drawer-width`, `--md-layout-image-height`, `--md-layout-image-full-height` | Maximum readable content and card widths, full-width and centered layout values, and the e-ink edge tap-zone inset; answer-section viewport cap, the sample-table cap, and the desktop drawer width. |
 | List layout | `--md-layout-list-table-min`, `--md-layout-list-table-compact-min`, `--md-layout-list-table-min-height`, `--md-layout-details-min-height` | Minimum table allocation beside docked details, in full and compact list layouts; under a bottom details pane, the table's minimum height (a header and five rows) and the pane's own minimum height. |
 | Resource charts | `--md-chart-height`, `--md-chart-stroke` | Compact resource-history plot height and non-scaling stroke thickness, with ordinary surface text/outline roles rather than a new categorical palette. |
 | Status ring | `--md-status-ring-size` | Drawn status-ring diameter, independent of its full-size interactive target. |
