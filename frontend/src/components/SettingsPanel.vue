@@ -261,6 +261,12 @@ function number(event: Event): number {
                     @input="updateSettings({contentWidth: number($event) === CONTENT_WIDTH_RANGE.max ? 'full' : number($event)})" />
             </label>
             <p class="muted">Applies to prose in transcripts and files.</p>
+            <label class="slider">Horizontal position: {{ settings.contentPosition }} %
+                <input type="range" aria-label="Horizontal position" min="0" max="100" step="1"
+                    :value="settings.contentPosition" :disabled="settings.contentWidth === 'full'"
+                    @input="updateSettings({contentPosition: number($event)})" />
+            </label>
+            <p class="muted">Moves the transcript and composer without changing their width.</p>
         </fieldset>
 
         <fieldset>

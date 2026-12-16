@@ -45,6 +45,7 @@ export function toastDurationMs(value: ToastDuration): number {
 export interface Settings {
     toastDuration: ToastDuration
     contentWidth: ContentWidth
+    contentPosition: number
     einkMode: boolean
     previousTheme: Theme
     theme: Theme
@@ -171,6 +172,12 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
             catch { return 90 }
         },
     },
+    contentPosition: {
+        key: "jailbee.contentPosition",
+        parse: raw => { const n = Number(raw); return raw !== null && raw.trim() !== "" && Number.isInteger(n) && n >= 0 && n <= 100 ? n : undefined },
+        serialize: String,
+        fallback: () => 50,
+    },
     contentWidth: {
         key: "jailbee.contentWidth",
         parse: (raw) => {
@@ -256,6 +263,7 @@ function loadAll(): Settings {
         theme: einkMode ? "eink" : (oldTheme === "eink" ? previousTheme : oldTheme),
         displayProfile: einkMode ? "eink" : "normal",
         contentWidth: load("contentWidth"),
+        contentPosition: load("contentPosition"),
         pageStep: load("pageStep"),
         interfaceScale: load("interfaceScale"),
         bodyFontSize: load("bodyFontSize"),
@@ -325,6 +333,8 @@ export function startSettings(root: HTMLElement = document.documentElement): voi
             applyTheme()
             root.dataset.profile = s.displayProfile
             root.style.setProperty("--content-width", s.contentWidth === "full" ? "none" : `${s.contentWidth}ch`)
+            root.style.setProperty("--content-position", String(s.contentPosition / 100))
+            root.style.setProperty("--reader-width", s.contentWidth === "full" ? "100%" : `${s.contentWidth}ch`)
             root.style.setProperty("--interface-scale", String(s.interfaceScale / 100))
             root.style.setProperty("--font-size-body", `${s.bodyFontSize}px`)
             root.style.setProperty("--font-size-code", `${s.codeFontSize}px`)

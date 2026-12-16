@@ -17,6 +17,8 @@
 /* Theme-independent scales. */
 :root {
     --md-layout-content-max: 48rem;
+    --md-layout-full: 100%;
+    --md-layout-center: 0.5;
     --md-layout-image-height: 20rem;
     --md-layout-image-full-height: 70dvh;
     --md-layout-details-width: 24rem;
