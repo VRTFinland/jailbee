@@ -636,10 +636,10 @@ hybrid touch/mouse devices. Unavailable items remain keyboard-focusable with an
 accessible reason; Enter or Space shows the same toast, while hotkeys skip them. **Settings →
 Hide unavailable menu items** (off by default) hides these actions and empty groups
 in this browser across every menu. The terminal dashboard is unchanged.
-The three-dot menu starts with display controls and a Settings shortcut, followed by
-the current container's compact card when available, up to five important
-notifications (questions, waiting agents and refusals first, then newest failures), an All
-notifications link and quota. Container actions live in the breadcrumb and card menus.
+The title bar's **Quick settings** menu includes display controls, a Settings
+shortcut, account quota and notifications. It does not contain a container card.
+Container actions live in the breadcrumb and card menus and, on container-scoped
+pages without a floating card, in the **Container actions for …** title-bar menu.
 Legacy `?details=<name>` links redirect to that container view, preserving the
 section when supplied. The container page also uses compact cards for its Children section, with their own
 state and action menus. Both dashboards name the merge action **Merge this container into…**.
@@ -1114,8 +1114,11 @@ to fine-pointer devices; touch users choose when to open the keyboard.
 
 
 Dashboard keyboard shortcuts: **Ctrl+K** (**Cmd+K** on macOS) opens the current
-container's context menu in the reader, even from a draft, or the focused card's
-menu on the main screen. Without a unique target it opens quick settings. On
+container's context menu in conversations (even from a draft), subagent
+transcripts, container details, files and commits. On the main screen it opens
+the focused container's menu when no bulk selection is active. Without a unique
+target it opens Quick settings. Escape backs out of submenus before dismissing
+the menu and restoring the draft's focus and selection. On
 card pages, arrows and `j`/`k` move focus in visual order over cards and
 repository headings (Up, Down and `j`/`k` also from a focused link or button
 inside a card), Enter opens the focused card's or heading's menu (the bulk menu
@@ -1750,7 +1753,9 @@ separately for phone and larger layouts. A growing composer or answer panel
 constrains the card temporarily without changing its saved placement.
 **Container card opacity** adjusts the idle card from 30% to 100% (the default).
 The card is opaque on hover, during use or with its menu open; e-ink stays opaque.
-When the card is turned off, the title bar provides container actions instead.
+When the card is turned off or there is not enough room above the composer,
+**Container actions for …** in the title bar opens the same container actions.
+The card returns with its saved position and collapse state when space allows.
 An unknown container has no card.
 
 Existing

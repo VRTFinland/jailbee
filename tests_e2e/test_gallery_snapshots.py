@@ -455,14 +455,11 @@ def test_gallery_snapshot(
 
             prepare, verify = prepare_host, verify_host
         if title == "Card part hover":
-            # The card's exceptions icon (#267): a part whose tooltip names them.
+            # The exceptions button names the details; its tooltip names the action.
             target = group.get_by_role("button", name=re.compile(r"^9 exceptions: "))
 
             def verify_hover(target: Locator = target) -> None:
-                expect(page.get_by_role("tooltip")).to_have_text(
-                    "Network loose, 2h 13m left; mounts attached: docs, npm, kube, gh, "
-                    "ssh-agent; extra egress: pypi.org, registry.npmjs.org, crates.io"
-                )
+                expect(page.get_by_role("tooltip")).to_have_text("Show exceptions")
                 assert target.evaluate("el => el.matches(':hover')")
                 opacity = float(target.evaluate("el => getComputedStyle(el, '::before').opacity"))
                 # The e-ink theme intentionally disables the state layer; the
@@ -1183,7 +1180,7 @@ def test_group_capture_excludes_unrelated_mount_tooltip(
     group = gallery_group(panel, "Screen lock settings")
     clean = capture_group(page, group, gallery_cdp)
     target_element.dispatch_event("mouseenter")
-    expect(page.get_by_role("tooltip").filter(has_text="Network loose")).to_be_visible()
+    expect(page.get_by_role("tooltip").filter(has_text="Show exceptions")).to_be_visible()
     contaminated = capture_group(page, group, gallery_cdp)
     from PIL import Image
 
@@ -1204,7 +1201,7 @@ def test_overlay_capture_excludes_unrelated_mount_tooltip(logged_in: Page, width
     target.hover()
     target_element = target.element_handle()
     assert target_element is not None
-    tip = page.get_by_role("tooltip").filter(has_text="Network loose")
+    tip = page.get_by_role("tooltip").filter(has_text="Show exceptions")
     expect(tip).to_be_visible()
     trigger = panel.get_by_role("button", name="Open centred dialog", exact=True)
     trigger.focus()
