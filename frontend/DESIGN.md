@@ -433,8 +433,8 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   Each section retains the selected menu order and uses compact cards with live
   links and their own nested menus. Session popovers put actions before siblings.
   Siblings and activity come from shared dashboard state, never frontend
-  gathering. Inside the quick menu, digits 1–4 open available logo, repository,
-  container and session popovers; tooltips and shortcut help document them.
+  gathering. Open each breadcrumb popover with its own trigger; Quick settings
+  does not bind digits to breadcrumb navigation.
   Container labels use the server's `short_name`, qualified as `repo/short` on cross-repository surfaces when the label is not unique across visible repositories; routes and action
   identities keep `name`, available in the title tooltip and details metadata.
   Use the session summary's optional `container`, not a guessed route/name.

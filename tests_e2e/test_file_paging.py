@@ -39,6 +39,8 @@ def test_drawer_page_step_and_independent_transcript(
     drawer = page.get_by_role("dialog", name=f"{ROOT}/docs/one.md", exact=True)
     expect(drawer.get_by_role("heading", name="File heading")).to_be_visible()
     expect(drawer.get_by_role("button", name="Next file page")).to_be_attached()
+    # The loading label can wrap on phones and change the readable height.
+    expect(drawer.get_by_role("status").filter(has_text="1 / 3")).to_be_visible()
     drawer.evaluate("el => { el.scrollTop = 0 }")
     geometry = drawer.evaluate("""el => ({
         height: el.getBoundingClientRect().height,

@@ -109,9 +109,19 @@ def test_front_page_gutter_and_family_overhang(
     # Rects are in zoomed pixels (the interface scale zooms the root).
     zoom = page.evaluate("parseFloat(getComputedStyle(document.documentElement).zoom) || 1")
     assert box["x"] / zoom == pytest.approx(gutter - overhang, abs=1)
-    assert (box["x"] + box["width"]) / zoom == pytest.approx(
-        width / zoom - gutter + overhang, abs=1
-    )
+    right = (box["x"] + box["width"]) / zoom
+    available_right = width / zoom - gutter + overhang
+    if overhang:
+        assert right == pytest.approx(available_right, abs=1)
+    else:
+        assert right <= available_right + 1
+    cards = family.get_by_role("listitem")
+    expect(cards).to_have_count(2)
+    # The family background overhangs on phones; the cards stay inside the page gutters.
+    card_width = min(26 * 16, width / zoom - 2 * gutter)
+    for card in cards.all():
+        card_box = card.bounding_box()
+        assert card_box and card_box["width"] / zoom == pytest.approx(card_width, abs=1)
 
 
 def test_dark_eink_gallery_indicators_have_accessible_background(
