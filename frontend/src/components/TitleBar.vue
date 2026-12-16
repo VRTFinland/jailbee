@@ -14,7 +14,7 @@ import {menuRepositories} from "../menuOrder"
 import {settings} from "../settings"
 import type {ActionMenuEntry, ContainerRow, RepoRow} from '../protocol'
 
-const props = defineProps<{container?: string | null; title: string; fallbackTitle?: boolean; crumbs?: {label: string; to: RouteLocationRaw | null}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number}>()
+const props = defineProps<{container?: string | null; cardConstrained?: boolean; title: string; fallbackTitle?: boolean; crumbs?: {label: string; to: RouteLocationRaw | null}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number}>()
 const emit = defineEmits<{"readable-top": [bottom: number]; "jump-to-end": []}>()
 // The host status comes from the shared dashboard state, so every view shows it.
 const dashboard = useDashboard()
@@ -152,7 +152,7 @@ onBeforeUnmount(() => {
             </template>
         </nav>
         <slot />
-        <template v-if="(context === 'session' || context === 'container' || container) && (context !== 'session' || !settings.sessionContainerCard)">
+        <template v-if="(context === 'session' || context === 'container' || container) && (context !== 'session' || !settings.sessionContainerCard || cardConstrained)">
             <ContainerActions v-if="containerSummary && container && (context !== 'session' || dashboard?.state.connected) && dashboard?.state.actionMenus?.[container]?.length" :key="container" :name="container" :summary="containerSummary">
                 <template #trigger><ContainerActionTrigger data-container-menu :label="`Container actions for ${containerSummary.row.short_name}`" /></template>
             </ContainerActions>

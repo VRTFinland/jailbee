@@ -65,6 +65,7 @@ const transcriptEl = ref<HTMLElement | null>(null)
 const composerEl = ref<InstanceType<typeof AgentComposer> | null>(null)
 const composerHeight = ref(0)
 const readerControlsBottom = ref(0)
+const cardConstrained = ref(false)
 const agentStrip = ref<HTMLElement | null>(null)
 const answerJumpSpace = ref(false)
 /** The question last placed against the composer, until the reader scrolls or interacts, or another scroll starts. */
@@ -1077,13 +1078,13 @@ watch(
 
 <template>
     <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop / rootZoom()}px`, '--composer-height': `${composerHeight / rootZoom()}px`, '--session-root-zoom': rootZoom(), '--reader-controls-bottom': `${readerControlsBottom / rootZoom()}px`}">
-        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :fallback-title="!transcript || transcript.title_is_fallback" :crumbs="crumbs" context="session" :container="sessionContainer" :session="transcript ? {agent: transcript.agent, profile: transcript.profile, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount">
+        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :fallback-title="!transcript || transcript.title_is_fallback" :crumbs="crumbs" context="session" :container="sessionContainer" :card-constrained="cardConstrained" :session="transcript ? {agent: transcript.agent, profile: transcript.profile, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount">
             <span v-if="transcript" class="follow-indicator">
                 <IconButton icon="page-down" :label="followLabel" :variant="!following || !atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>
             </span>
         </TitleBar>
-        <SessionContainerCard :container="sessionContainer" />
+        <SessionContainerCard :container="sessionContainer" @constrained="cardConstrained = $event" />
         <div class="page">
             <p v-if="dashboard && !dashboard.state.connected" class="notice ui-notice">Connecting…</p>
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
@@ -1242,6 +1243,11 @@ watch(
     bottom: 0;
     /* The panel is flush with the screen bottom, including the safe-area inset. */
     z-index: var(--md-layer-panel);
+}
+.agent-composer:not(.collapsed) {
+    /* On a short screen the composer scrolls rather than covering the title controls. */
+    max-height: max(0px, calc(100dvh / var(--session-root-zoom) - var(--session-readable-top)));
+    overflow-y: auto;
 }
 .agent-composer.collapsed { bottom: 0; }
 /* A subagent view has no composer; the context strip stays as the bottom panel's thin edge. */

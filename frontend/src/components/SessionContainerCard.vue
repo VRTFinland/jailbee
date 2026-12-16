@@ -10,8 +10,10 @@ import ContainerActions from "./ContainerActions.vue"
 import IconButton from "./ui/IconButton.vue"
 import StatusChip from "./ui/StatusChip.vue"
 import {containerStatus} from "./ui/status"
+import {viewportBounds, viewportListeners} from "./ui/viewportPlacement"
 
 const props = defineProps<{container: string | null; preview?: 'expanded' | 'minimized'; previewOpacity?: number}>()
+const emit = defineEmits<{constrained: [value: boolean]}>()
 const dashboard = useDashboard()
 const repo = computed(() => (props.preview || dashboard?.state.connected) ?
     dashboard?.state.view?.repos.find(entry => entry.containers.some(row => row.name === props.container)) : undefined)
@@ -19,6 +21,10 @@ const row = computed(() => repo.value?.containers.find(entry => entry.name === p
 const actionsAvailable = computed(() => !!row.value && !!dashboard &&
     presentContextActions(containerActions(dashboard.state.actionMenus[row.value.name] ?? [])).length > 0)
 const card = ref<HTMLElement>()
+const bounds = ref<HTMLElement>()
+const minControl = ref<HTMLElement>()
+const viewportInsets = ref({top: 0, bottom: 0})
+const constrained = ref(false)
 const small = ref(false)
 const collapsed = ref(props.preview === 'minimized')
 const menuOpen = ref(false)
@@ -39,19 +45,47 @@ async function toggle() {
 }
 watch([collapsed, () => row.value?.name, actionsAvailable, () => settings.sessionContainerCard], () => { menuOpen.value = false })
 const onCompactChange = (event: MediaQueryListEvent) => load(event.matches)
+function updateViewport() {
+    const viewport = viewportBounds()
+    viewportInsets.value = {top: viewport.top / viewport.scale, bottom: Math.max(0, window.innerHeight - viewport.bottom) / viewport.scale}
+}
+function measureBounds() {
+    if (!bounds.value || !minControl.value) return
+    const available = bounds.value.getBoundingClientRect().height
+    const minimum = minControl.value.getBoundingClientRect().height
+    constrained.value = available < minimum
+}
+watch([shown, constrained], () => emit('constrained', shown.value && constrained.value))
+watch(constrained, value => { if (value) menuOpen.value = false })
 let compact: MediaQueryList | undefined
+let observer: ResizeObserver | undefined
 onMounted(() => {
     if (props.preview) return
     compact = window.matchMedia('(width < 600px)')
     load(compact.matches)
     compact.addEventListener('change', onCompactChange)
+    updateViewport()
+    viewportListeners(updateViewport, true)
+    if (typeof ResizeObserver !== 'undefined') observer = new ResizeObserver(measureBounds)
+    watch(bounds, (element, previous) => {
+        if (previous) observer?.unobserve(previous)
+        if (element) observer?.observe(element)
+        measureBounds()
+    }, {flush: 'post', immediate: true})
 })
-onBeforeUnmount(() => compact?.removeEventListener('change', onCompactChange))
+onBeforeUnmount(() => {
+    if (props.preview) return
+    compact?.removeEventListener('change', onCompactChange)
+    viewportListeners(updateViewport, false)
+    observer?.disconnect()
+})
 </script>
 
 <template>
-    <div v-if="shown && row" class="card-bounds" :data-preview="!!preview || undefined">
-        <aside ref="card" class="reader-card"
+    <div v-if="shown && row" ref="bounds" class="card-bounds" :data-preview="!!preview || undefined"
+        :style="{'--card-viewport-top': `${viewportInsets.top}px`, '--card-viewport-bottom': `${viewportInsets.bottom}px`}">
+        <span v-if="!preview" ref="minControl" class="card-control-measure" aria-hidden="true"></span>
+        <aside v-if="!constrained" ref="card" class="reader-card"
             :data-minimized="collapsed || undefined" :data-dragging="dragging || undefined"
             :data-engaged="(pressing || menuOpen) || undefined"
             :style="{'--card-x': `${position.x * 100}%`, '--card-y': `${position.y * 100}%`, '--card-opacity': `${preview ? previewOpacity ?? 100 : settings.readerCardOpacity}%`}"
@@ -78,13 +112,14 @@ onBeforeUnmount(() => compact?.removeEventListener('change', onCompactChange))
 <style scoped>
 .card-bounds {
     position: fixed;
-    top: calc(var(--session-readable-top) + var(--md-space-8));
+    top: calc(max(var(--session-readable-top), var(--card-viewport-top)) + var(--md-space-8));
     right: max(var(--md-space-16), env(safe-area-inset-right));
-    bottom: calc(var(--reader-controls-bottom) + var(--md-space-8));
+    bottom: calc(max(var(--reader-controls-bottom), var(--card-viewport-bottom)) + var(--md-space-8));
     left: max(var(--md-space-16), env(safe-area-inset-left));
     pointer-events: none;
     z-index: var(--md-layer-sticky);
 }
+.card-control-measure { position: absolute; width: 0; height: var(--md-target-min); visibility: hidden; }
 .reader-card {
     position: absolute;
     left: var(--card-x);

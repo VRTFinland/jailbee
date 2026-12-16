@@ -373,6 +373,34 @@ def test_inner_resource_link_navigates_without_opening_the_card_menu(
     expect(page.get_by_role("menu")).to_have_count(0)
 
 
+def test_short_viewport_uses_title_menu_until_the_card_fits_again(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    server = open_with_container(page, make_server, tmp_path, width=630, content_width="full")
+    card = page.locator(CARD)
+    collapse = card.get_by_role("button", name="Collapse container card")
+    expect(collapse).to_be_visible()
+    page.get_by_role("button", name="Message agent", exact=True).click()
+    field = page.get_by_role("textbox", name="Message agent")
+    draft = "\n".join(f"Line {i}" for i in range(10))
+    field.fill(draft)
+    page.set_viewport_size({"width": 630, "height": 180})
+    expect(card).not_to_be_visible()
+    trigger = page.get_by_role("button", name="Container actions for work-1", exact=True)
+    expect(trigger).to_be_enabled(timeout=4000)
+    header_button = trigger.bounding_box()
+    composer = page.locator(".agent-composer").bounding_box()
+    assert header_button and composer and header_button["y"] + header_button["height"] <= composer["y"]
+    trigger.click()
+    expect(page.get_by_role("menu", name="Actions for work-1", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    page.set_viewport_size({"width": 630, "height": 800})
+    expect(trigger).to_have_count(0)
+    expect(collapse).to_be_visible()
+    expect(field).to_have_value(draft)
+    assert not server.snapshots.only.runs
+
+
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_card_stays_clear_of_growing_composer_without_changing_the_reader(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, profile: str
