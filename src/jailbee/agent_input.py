@@ -225,7 +225,11 @@ def send(
     if not text.strip():
         return Outcome("invalid_message", "Message must not be blank")
     outcome, pane = _resolve(
-        cfg, incus, container, session_id, expected_process=expected_process,
+        cfg,
+        incus,
+        container,
+        session_id,
+        expected_process=expected_process,
         resolve_dialog_pane=model_change,
     )
     for _ in range(4):
@@ -236,7 +240,11 @@ def send(
         try:
             with _pane_lock(container, pane, nonblocking=before_submit is not None):
                 outcome, current = _resolve(
-                    cfg, incus, container, session_id, expected_process=expected_process,
+                    cfg,
+                    incus,
+                    container,
+                    session_id,
+                    expected_process=expected_process,
                     resolve_dialog_pane=model_change,
                 )
                 if outcome.code == "waiting_at_dialog":

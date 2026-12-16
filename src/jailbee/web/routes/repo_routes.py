@@ -376,7 +376,12 @@ async def change_model(
 
         def request_change() -> ModelChangeResult:
             outcome = chat.change_model(
-                ctx, (prefix, agent, session_id), body.model, auth.token, body.request_id, body.replaces
+                ctx,
+                (prefix, agent, session_id),
+                body.model,
+                auth.token,
+                body.request_id,
+                body.replaces,
             )
             if outcome.code in {"model_deferred", "model_awaiting"}:
                 loop.call_soon_threadsafe(ctx.model_changes.wake.set)

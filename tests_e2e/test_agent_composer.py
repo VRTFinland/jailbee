@@ -143,12 +143,14 @@ def test_model_retry_reuses_attempt_after_lost_response(
         if len(attempts) == 1:
             route.abort()
         else:
-            route.fulfill(json={
-                "code": "model_deferred",
-                "message": "Waiting for the terminal dialog to close.",
-                "model": "opus",
-                "request_id": payload["request_id"],
-            })
+            route.fulfill(
+                json={
+                    "code": "model_deferred",
+                    "message": "Waiting for the terminal dialog to close.",
+                    "model": "opus",
+                    "request_id": payload["request_id"],
+                }
+            )
 
     page.route("**/model-change", reply)
     field = page.get_by_role("textbox", name="Message agent")
@@ -309,8 +311,12 @@ def test_model_picker_distinguishes_live_choices_from_history(
     page.get_by_role("textbox", name="Message agent").press("Enter")
     dialog = page.get_by_role("dialog", name="Change model")
     if known_profile:
-        expect(dialog.get_by_text("Last dashboard-confirmed model: jb.limited.standard")).to_be_visible()
-        expect(dialog.get_by_role("button", name="Sonnet: public-model", exact=True)).to_be_enabled()
+        expect(
+            dialog.get_by_text("Last dashboard-confirmed model: jb.limited.standard")
+        ).to_be_visible()
+        expect(
+            dialog.get_by_role("button", name="Sonnet: public-model", exact=True)
+        ).to_be_enabled()
         expect(dialog.get_by_role("button", name=re.compile("current"))).to_have_count(0)
         expect(dialog.get_by_role("button", name="Haiku: test-model")).to_be_enabled()
     else:
@@ -345,7 +351,9 @@ def test_model_confirmation_blocks_send_but_not_drafting(
             payload = route.request.post_data_json
             assert isinstance(payload, dict)
             state.update(
-                code="model_awaiting", message="Waiting for model confirmation", model="opus",
+                code="model_awaiting",
+                message="Waiting for model confirmation",
+                model="opus",
                 request_id=payload["request_id"],
             )
         route.fulfill(json=state)
@@ -430,7 +438,9 @@ def test_waiting_model_change_preserves_next_draft_on_cancel(
     field = page.get_by_role("textbox", name="Message agent")
     field.fill("/model opus")
     field.press("Enter")
-    expect(page.locator(".agent-composer").get_by_role("status").filter(has_text="terminal dialog")).to_be_visible()
+    expect(
+        page.locator(".agent-composer").get_by_role("status").filter(has_text="terminal dialog")
+    ).to_be_visible()
     field.fill("Next task")
     field.press("Enter")
     assert sent == []
@@ -442,7 +452,9 @@ def test_waiting_model_change_preserves_next_draft_on_cancel(
     assert changes[1][2] == changes[0][1] != changes[1][1]
     field.fill("Next task")
     page.get_by_role("button", name="Hide composer").click()
-    expect(page.locator(".agent-composer").get_by_role("status").filter(has_text="terminal dialog")).to_be_visible()
+    expect(
+        page.locator(".agent-composer").get_by_role("status").filter(has_text="terminal dialog")
+    ).to_be_visible()
     cancel = page.get_by_role("button", name="Cancel pending model change")
     expect(cancel).to_be_visible(timeout=scaled(3000))
     cancel.click()

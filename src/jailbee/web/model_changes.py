@@ -34,8 +34,14 @@ UNVERIFIED = Outcome("model_unverified", "Model change could not be verified. Ch
 INVALIDATED = Outcome("model_invalidated", "The live agent session changed.")
 CANCELLED = Outcome("model_cancelled", "Pending model change cancelled. Nothing was sent.")
 EXPIRED = Outcome("model_expired", "The model change expired before submission. Nothing was sent.")
-CONFLICT = Outcome("model_conflict", "The model request changed or was already handled. Check its status before trying again.")
-REQUEST_EXPIRED = Outcome("model_request_expired", "This request is outside the retry window. Check the device clock before trying again.")
+CONFLICT = Outcome(
+    "model_conflict",
+    "The model request changed or was already handled. Check its status before trying again.",
+)
+REQUEST_EXPIRED = Outcome(
+    "model_request_expired",
+    "This request is outside the retry window. Check the device clock before trying again.",
+)
 REQUEST_LIMIT = Outcome("model_request_limit", "Too many recent model requests. Try again later.")
 DENIED = Outcome("permission_denied", "Agent chat is unavailable to this device.")
 

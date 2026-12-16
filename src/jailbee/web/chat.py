@@ -332,11 +332,11 @@ def change_model(
         if refusal is not None:
             return ModelChangeResult(refusal.code, refusal.message)
         if (
-            (replaces is not None and (
+            replaces is not None
+            and (
                 previous is None or previous.request_id != replaces or previous.outcome != DEFERRED
-            ))
-            or (previous is not None and previous.pending and replaces is None)
-        ):
+            )
+        ) or (previous is not None and previous.pending and replaces is None):
             return ModelChangeResult(CONFLICT.code, CONFLICT.message)
         resolved = target(ctx, *key, bounded=True)
         live = resolved if isinstance(resolved, Outcome) else _live_target(resolved, key)

@@ -607,11 +607,21 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
     contended = state == "ordinary-contention"
     ordinary_session_id = SESSION_B
     if contended:
-        while hash(("alpha", "claude", ordinary_session_id)) % 32 == hash(("alpha", "claude", SESSION_A)) % 32:
+        while (
+            hash(("alpha", "claude", ordinary_session_id)) % 32
+            == hash(("alpha", "claude", SESSION_A)) % 32
+        ):
             ordinary_session_id = str(uuid4())
-        (sessions / "43.json").write_text(json.dumps({
-            "pid": 43, "procStart": 123, "status": "working", "sessionId": ordinary_session_id,
-        }))
+        (sessions / "43.json").write_text(
+            json.dumps(
+                {
+                    "pid": 43,
+                    "procStart": 123,
+                    "status": "working",
+                    "sessionId": ordinary_session_id,
+                }
+            )
+        )
 
     def write_session():
         updated = session_file.with_suffix(".tmp")
@@ -726,9 +736,14 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
         ).json()["token"]
         client.headers["Authorization"] = f"Bearer {token}"
         session_path = f"/api/repos/alpha/sessions/claude/{SESSION_A}"
+
         def request_body(model, replaces=None):
             timestamp = int(clock().timestamp() * 1000)
-            return {"model": model, "request_id": f"{timestamp:012x}{uuid4().hex[:20]}", "replaces": replaces}
+            return {
+                "model": model,
+                "request_id": f"{timestamp:012x}{uuid4().hex[:20]}",
+                "replaces": replaces,
+            }
 
         original = request_body("custom.vendor:123")
         response = client.post(f"{session_path}/model-change", json=original)
@@ -737,26 +752,34 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             assert pending["code"] == "model_deferred"
             incus.exec_with_input.assert_not_called()
             if state == "waiting-at-submit":
-                assert not any("send-keys" in args.args[1][-1] for args in incus.exec.call_args_list)
+                assert not any(
+                    "send-keys" in args.args[1][-1] for args in incus.exec.call_args_list
+                )
                 return
             if contended:
                 from concurrent.futures import ThreadPoolExecutor
 
                 with ThreadPoolExecutor(max_workers=1) as pool:
-                    ordinary = pool.submit(client.post,
+                    ordinary = pool.submit(
+                        client.post,
                         f"/api/repos/alpha/sessions/claude/{ordinary_session_id}/messages",
                         json={"text": "unrelated slow turn"},
                     )
                     try:
-                        assert ordinary_started.wait(scaled(5)), "ordinary call did not take the lock"
+                        assert ordinary_started.wait(scaled(5)), (
+                            "ordinary call did not take the lock"
+                        )
                         unblock()
                         source.push(snap)
-                        assert attempted.wait(scaled(4)), "slow ordinary send stalled model delivery"
+                        assert attempted.wait(scaled(4)), (
+                            "slow ordinary send stalled model delivery"
+                        )
                     finally:
                         release_ordinary.set()
                     assert ordinary.result(timeout=scaled(5)).json()["code"] == "delivered"
                 assert [call.args[2] for call in incus.exec_with_input.call_args_list] == [
-                    "unrelated slow turn", "/model custom.vendor:123",
+                    "unrelated slow turn",
+                    "/model custom.vendor:123",
                 ]
                 return
             if state == "revoked":
@@ -878,13 +901,15 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                 assert deferred["code"] == "model_deferred"
                 assert deferred["last_confirmed_model"] == "custom.vendor:123"
                 replacement = client.post(
-                    f"{session_path}/model-change", headers=other,
+                    f"{session_path}/model-change",
+                    headers=other,
                     json=request_body("custom.vendor:123", deferred["request_id"]),
                 ).json()
                 assert replacement["code"] == "model_deferred"
                 assert replacement["model"] == "custom.vendor:123"
                 cancelled = client.delete(
-                    f"{session_path}/model-change", headers=other,
+                    f"{session_path}/model-change",
+                    headers=other,
                     params={"request_id": replacement["request_id"]},
                 ).json()
                 assert cancelled["code"] == "model_cancelled"
@@ -936,7 +961,9 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
         ]
         assert keys == ["tmux send-keys -t %1 Enter"]
     elif state == "uncertain-delivery":
-        assert [call.args[2] for call in incus.exec_with_input.call_args_list] == ["/model custom.vendor:123"]
+        assert [call.args[2] for call in incus.exec_with_input.call_args_list] == [
+            "/model custom.vendor:123"
+        ]
         assert not keys
     elif expected == "model_awaiting":
         payloads = [call.args[2] for call in incus.exec_with_input.call_args_list]
