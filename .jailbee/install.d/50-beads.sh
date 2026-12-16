@@ -17,6 +17,7 @@ set -euo pipefail
 BD_VERSION="1.4.0"
 
 echo "==> Installing beads (bd) ${BD_VERSION}"
+command -v npm >/dev/null || { echo "50-beads needs npm: enable golden.stacks.node" >&2; exit 1; }
 # This script runs as root with umask 027; npm would leave the package
 # unreadable to the dev user. root has no ~/.npmrc, so --prefix keeps the
 # install out of any per-user npm prefix.

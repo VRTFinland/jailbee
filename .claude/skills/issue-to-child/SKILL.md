@@ -65,7 +65,7 @@ For a ticket-backed fix, close the ticket at merge: `bd close <id> --force --rea
 
 ## 6. Rework the findings
 
-Write accepted findings to a beads ticket (a new child of the epic, if there is one) and brief a fresh-session child from the imported ref (or merged HEAD if already merged). Review its corrected import before merging. Leave out rejected findings and tell the user why.
+Write accepted findings to a beads ticket (`bd create "Review rework" -t task [--parent <epic>] --body-file <findings.md> --silent`) and brief a fresh-session child from the imported ref (or merged HEAD if already merged). Review its corrected import before merging. Leave out rejected findings and tell the user why.
 
 **Done when** the rework is merged, or there was nothing to rework.
 
