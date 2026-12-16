@@ -1,7 +1,8 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 79
+// 80 adds used memory and capacity in bytes to host history.
+export const PROTOCOL_VERSION = 80
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -80,9 +81,9 @@ export interface ContainerDetailsError {type: "container_details_error"; v: numb
 /** Ask for a host metric's stored samples; the window defaults to 12 h, capped at 24 h (#271). */
 export interface HostHistoryRequest {type: "host_history"; v: number; request_id: string; metric: string; window_seconds?: number | null}
 export interface HostHistorySample {at: string; value: number}
-/** Oldest first; gaps are not marked, spacing tells them. `cpus` covers the same window
- * as change points: its first count, then each sample where the count changed. */
-export interface HostHistory {type: "host_history"; v: number; request_id: string; metric: string; samples: HostHistorySample[]; cpus: HostHistorySample[]; now: string}
+/** Oldest first, with gaps inferred from spacing. Load has CPU-count change points;
+ * memory samples are used bytes, with total-byte change points in `capacity_bytes`. */
+export interface HostHistory {type: "host_history"; v: number; request_id: string; metric: string; samples: HostHistorySample[]; cpus: HostHistorySample[]; capacity_bytes?: HostHistorySample[]; now: string}
 export interface HostHistoryError {type: "host_history_error"; v: number; request_id: string; message: string}
 export interface ViewField {name: string; label: string; sortable: boolean; sort_desc_first: boolean; resource_display?: boolean}
 export type DisplayMode = "number" | "bar" | "both"

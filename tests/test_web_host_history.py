@@ -11,6 +11,8 @@ from jailbee.db import get_engine
 from jailbee.db.host_history import record
 from jailbee.state_service import StateServiceUnavailable
 from jailbee.state_service.client import StateClient
+from jailbee.state_service.host_history import HostHistorySampler, store
+from jailbee.sysstat import LoadStatus, MemoryStatus
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
@@ -104,6 +106,118 @@ def test_host_history_request_returns_the_stored_window(tmp_path, monkeypatch):
             refused = _reply(ws, "h3")
             assert refused["type"] == "host_history_error"
             assert "swap" in refused["message"]
+
+
+def test_memory_samples_reach_the_browser_from_persistent_storage(tmp_path, monkeypatch):
+    from jailbee.state_service import paths
+
+    path = tmp_path / "state.sock"
+    monkeypatch.setattr(paths, "socket_path", lambda: path)
+    monkeypatch.setattr("jailbee.state_service.client.socket_path", lambda: path)
+    engine = get_engine()
+    now = datetime(2026, 12, 16, 14, 5, tzinfo=UTC)
+
+    class QueryClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now
+
+    monkeypatch.setattr("jailbee.state_service.server.datetime", QueryClock)
+    at = now - timedelta(hours=25)
+    clock = 0.0
+    gib = 2**30
+    load = LoadStatus(1.25, 4)
+    memory = MemoryStatus(16 * gib, 10 * gib, 3 * gib)
+
+    def read_load():
+        if load is None:
+            raise OSError("load unavailable")
+        return load
+
+    def read_memory():
+        if memory is None:
+            raise OSError("memory unavailable")
+        return memory
+
+    sampler = HostHistorySampler(
+        clock=lambda: clock, wall=lambda: at, load=read_load, memory=read_memory
+    )
+
+    def sample(stamp):
+        nonlocal at, clock
+        clock += (stamp - at).total_seconds()
+        at = stamp
+        plan = sampler.due()
+        assert plan is not None
+        store(engine, plan)
+
+    sample(at)
+    sample(now - timedelta(hours=12, seconds=15))
+    sample(now - timedelta(seconds=300))
+    memory = MemoryStatus(16 * gib, 9 * gib, 4 * gib)
+    sample(now - timedelta(seconds=270))
+    memory = MemoryStatus(0, 0, 0)  # invalid, but load still succeeds
+    sample(now - timedelta(seconds=240))
+    memory = None  # an exception must also leave load sampling intact
+    sample(now - timedelta(seconds=210))
+    memory = MemoryStatus(32 * gib, 24 * gib, 4 * gib)
+    load = None  # a load read failure cannot suppress memory
+    sample(now - timedelta(seconds=30))
+    engine.dispose()  # reconnect to the same persistent database
+
+    Running(Ticks(), path, engine=engine, host_load=lambda: None)
+    sources: list[StateClient] = []
+
+    def source(on_update):
+        result = StateClient(None, on_update=on_update, version="v1", spawn=lambda: None)
+        sources.append(result)
+        return result
+
+    from tests.test_web_light_messages import send, until
+
+    deps = WebDeps(
+        snapshot_source=source,
+        engine=engine,
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        wait_until(lambda: sources and sources[0]._sock is not None)
+        send(ws, "host_history", request_id="mem", metric="memory", window_seconds=7 * 86400)
+        reply = _reply(ws, "mem")
+        assert reply["type"] == "host_history"
+        assert reply["metric"] == "memory"
+        assert reply["cpus"] == []
+        assert datetime.fromisoformat(reply["now"]) == now
+
+        def series(key):
+            return [(datetime.fromisoformat(s["at"]), s["value"]) for s in reply[key]]
+
+        predecessor = now - timedelta(hours=12, seconds=15)
+        first, second, last = (now - timedelta(seconds=s) for s in (300, 270, 30))
+        in_window = [(first, 6 * gib), (second, 7 * gib), (last, 8 * gib)]
+        assert series("samples") == [(predecessor, 6 * gib), *in_window]
+        assert series("capacity_bytes") == [(predecessor, 16 * gib), (last, 32 * gib)]
+
+        send(ws, "host_history", request_id="edge", metric="memory")
+        reply = _reply(ws, "edge")
+        assert series("samples") == in_window  # do not extend the used series back to the edge
+        assert series("capacity_bytes") == [(predecessor, 16 * gib), (last, 32 * gib)]
+
+        send(ws, "host_history", request_id="exact", metric="memory", window_seconds=30)
+        reply = _reply(ws, "exact")
+        assert series("samples") == [(last, 8 * gib)]
+        assert series("capacity_bytes") == [(last, 32 * gib)]  # already known at the edge
+        send(ws, "host_history", request_id="load", metric="load1")
+        reply = _reply(ws, "load")
+        assert [s["value"] for s in reply["samples"]] == [1.25, 1.25, 1.25, 1.25]
+        assert [s["value"] for s in reply["cpus"]] == [4]
+        assert "capacity_bytes" not in reply
+        send(ws, "host_history", request_id="private", metric="memory_total_bytes")
+        assert _reply(ws, "private")["type"] == "host_history_error"
 
 
 # The web layer's own failure path: an unreachable state service is a refusal, not silence.

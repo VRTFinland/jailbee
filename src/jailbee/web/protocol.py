@@ -150,7 +150,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    targets); ``run_bulk_action`` no longer runs ``merge``.
 # 79 (#271) adds the host load history request and its reply (with the
 #    host clock's ``now``).
-PROTOCOL_VERSION = 79
+# 80 adds used memory and capacity in bytes to host history.
+PROTOCOL_VERSION = 80
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -903,10 +904,11 @@ class HostHistorySample(BaseModel):
 
 
 class HostHistory(_Message):
-    """A host metric's samples, oldest first, plus the CPU count of the same
-    window as change points (its first count, then each change). Gaps are not
-    marked: spacing tells them. ``now`` is the host's clock at the reply, so
-    the browser ends the window there whatever its own clock reads."""
+    """Load samples with CPU counts, or used bytes with total capacity bytes.
+
+    Samples are oldest first, with gaps inferred from spacing. The reference
+    series contains change points. ``now`` is the host's clock at the reply.
+    """
 
     type: Literal["host_history"] = "host_history"
     request_id: str
@@ -914,6 +916,7 @@ class HostHistory(_Message):
     samples: list[HostHistorySample]
     cpus: list[HostHistorySample]
     now: datetime
+    capacity_bytes: list[HostHistorySample] | None = None
 
 
 class HostHistoryError(_Message):
