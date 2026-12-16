@@ -157,11 +157,15 @@ class StateServer:
         archive_expiry: timedelta | None = timedelta(hours=1),
         host_load: Callable[[], LoadStatus | None] = read_host_load,
     ) -> None:
+        from jailbee.db.actions import load as load_actions
         from jailbee.db.notifications import load as load_notifications
         from jailbee.state_service.notifications import NotificationProducer
 
+        self._actions = {entry.entry_id: entry for entry in load_actions(engine)} if engine else {}
         self.notifications = NotificationProducer(
-            load_notifications(engine) if engine else (), archive_expiry=archive_expiry
+            load_notifications(engine) if engine else (),
+            archive_expiry=archive_expiry,
+            retains_action=self._retains_finished_action,
         )
         from jailbee.db.notifications import load_cursors
 
@@ -194,7 +198,6 @@ class StateServer:
             self.recent_use = RecentUse(load_recent_use(engine))
         else:
             self.recent_use = RecentUse()
-        self._actions: dict[int, ActionEntry] = {}
         self._questions: dict[int, tuple[ActionQuestion, asyncio.Future[Any]]] = {}
         # Dashboards (by transport and dashboard id) once admitted to each entry; see
         # `_resolve_action_scope`. Outlives the scope cache and reconnects.
@@ -203,10 +206,6 @@ class StateServer:
         # "entry still exists, then admit" atomic against a dismissal.
         self._admitted_lock = threading.Lock()
         self._question_serial = 0
-        if engine is not None:
-            from jailbee.db.actions import load
-
-            self._actions = {entry.entry_id: entry for entry in load(engine)}
         self._action_tasks: set[asyncio.Task[None]] = set()
         self._dismiss_tasks: set[asyncio.Task[None]] = set()
         self._recent_use_tasks: set[asyncio.Task[None]] = set()
@@ -242,6 +241,13 @@ class StateServer:
         # SQLite admits one writer: every database write of the service takes
         # this lock, so a slow notification save never fails an action save.
         self._db_write_lock = asyncio.Lock()
+
+    def _retains_finished_action(self, key: str) -> bool:
+        from jailbee.state_service.action_notifications import action_entry_id
+
+        entry_id = action_entry_id(key)
+        entry = self._actions.get(entry_id) if entry_id is not None else None
+        return entry is not None and entry.finished
 
     async def serve(self, path: Path) -> None:
         """Serve on ``path`` until shut down or idle for ``idle_timeout``."""
@@ -390,12 +396,14 @@ class StateServer:
                 from jailbee.db.notifications import save
 
                 try:
-                    await self._write(
-                        save,
-                        self._engine,
-                        list(self.notifications.entries.values()),
-                        dict(self._notification_cursors),
-                    )
+                    async with self._db_write_lock:
+                        # Snapshot after any in-flight dismissal has taken effect.
+                        await asyncio.to_thread(
+                            save,
+                            self._engine,
+                            list(self.notifications.entries.values()),
+                            dict(self._notification_cursors),
+                        )
                 except Exception:
                     self._notifications_dirty = True
                     log.exception("Could not persist user notifications")
