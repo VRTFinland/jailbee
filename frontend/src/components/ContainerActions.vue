@@ -9,7 +9,7 @@ import MenuEntries from './ui/MenuEntries.vue'
 import {containerActions, presentContextActions, useContextActions} from '../composables/contextActions'
 import ContextActionViews from './ContextActionViews.vue'
 import ContainerCard from './ui/ContainerCard.vue'
-const props = defineProps<{name: string; includeAncestors?: boolean; summary?: {row: ContainerRow; prefix: string}; pointer?: {x: number; y: number}}>()
+const props = defineProps<{name: string; includeAncestors?: boolean; summary?: {row: ContainerRow; prefix: string}; pointer?: {x: number; y: number}; viewportAnchor?: boolean}>()
 const dashboard = useDashboard()
 const open = defineModel<boolean>("open", {default: false})
 const mergeLabel = computed(() => dashboard && mergeContainerLabel(dashboard.state, props.name))
@@ -46,7 +46,7 @@ function select(id: string, childName?: string) {
 </script>
 <template>
     <ActionMenu v-if="dashboard && items.length" v-model:open="open"
-        :label="[`Actions for ${containerName(dashboard?.state.view, name)}`, mergeLabel].filter(Boolean).join(', ')" :items="items" :pointer="pointer" :viewport-anchor="!!summary" :running="!!busyContainer(dashboard.state, name)" :sections="dashboard.state.menuSections" @select="select">
+        :label="[`Actions for ${containerName(dashboard?.state.view, name)}`, mergeLabel].filter(Boolean).join(', ')" :items="items" :pointer="pointer" :viewport-anchor="viewportAnchor || !!summary" :running="!!busyContainer(dashboard.state, name)" :sections="dashboard.state.menuSections" @select="select">
         <template v-if="$slots.trigger" #trigger="triggerProps"><slot name="trigger" v-bind="triggerProps" /></template>
         <template #leading="{close}">
             <ContainerCard v-if="summary" class="ui-menu-summary-card" :row="summary.row" :prefix="summary.prefix" compact hide-actions @navigate="close" />

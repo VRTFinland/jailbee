@@ -325,6 +325,13 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   the primitive owns its content inset. E-ink tap-zone insets apply to `.page`,
   never the body or header.
 - The transcript reader places a down-arrow follow indicator in the title bar: quiet while following, tonal when paused or away or messages are unseen or held, with a count badge. It jumps to the end and applies held entries. Never float separate jump controls over transcript text. The title bar is always visible; there is no hide-title preference.
+- `SessionContainerCard` floats at the upper right between the reader header and
+  composer, without reserving transcript width. It starts expanded on larger
+  layouts and minimized on phones; the browser remembers each layout's choice.
+  The reader card surface opens the shared menu without taking over inner links.
+  Minimized chrome pairs a status restore button with the same menu trigger.
+  Only an opted-out reader uses the title-bar container actions button. The
+  Reader gallery shows both forms.
 - Action state has no title-bar control of its own, never a worded chip or
   count badge: phone title bars cannot spare the width. The ⋮ Quick settings
   trigger (`MenuButton`) carries it as a running ring and an unread-severity

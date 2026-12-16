@@ -16,7 +16,11 @@ import userEvent from "@testing-library/user-event"
 
 config.global.stubs.BreadcrumbPopup = false
 const mounted: {unmount(): void}[] = []
-afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount() })
+afterEach(() => {
+    for (const wrapper of mounted.splice(0)) wrapper.unmount()
+    localStorage.removeItem('jailbee.sessionContainerCard')
+    reloadSettings()
+})
 
 async function titleBar() {
     const router = createRouter({history: createMemoryHistory(), routes: [
@@ -85,7 +89,9 @@ it("reserves container actions while loading and opens the resolved container me
         {path: '/containers/:name', name: 'container', component: {template: '<div />'}},
     ]})
     await router.push('/containers/work-one')
+    updateSettings({sessionContainerCard: false})
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     dashboard.state.view = view
     seedContextMenus(dashboard, {prefix: 'work', names: ['work-one']})
     const wrapper = mount(TitleBar, {attachTo: document.body, props: {title: 'Reader', context: 'session', container: null}, global: {plugins: [router], stubs: {QuickSettings: true}, provide: {[DASHBOARD]: dashboard}}})

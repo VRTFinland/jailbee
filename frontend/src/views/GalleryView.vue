@@ -7,6 +7,7 @@ import {provide, reactive, ref} from "vue"
 import {SESSION_MENU_IO} from "../composables/useAgentSessionStart"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
+import SessionContainerCard from "../components/SessionContainerCard.vue"
 import ContainerFileReader from "../components/ContainerFileReader.vue"
 import type {FileEntry} from "../fileTypes"
 
@@ -722,8 +723,8 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                     <div class="group" data-group="title-bar">
                         <h3 class="group-title">Title bar</h3>
                         <GalleryDashboard :view="GALLERY_VIEW" :menus="GALLERY_MENUS" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
-                            <div class="title-bar-sample"><TitleBar title="Session" context="session" /></div>
-                            <div class="title-bar-sample"><TitleBar title="Review the signup form" context="session" container="sample-reader" /></div>
+                            <div class="title-bar-sample"><TitleBar title="Loading container" context="container" /></div>
+                            <div class="title-bar-sample"><TitleBar title="Review the signup form" context="container" container="sample-reader" /></div>
                         </GalleryDashboard>
                     </div>
                     <div class="group">
@@ -960,6 +961,10 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                     <div class="group reader-sample">
                         <h3 class="group-title">Reader</h3>
                         <ReaderShortcuts><template #trigger><Button>Keyboard shortcuts</Button></template></ReaderShortcuts>
+                        <GalleryDashboard :view="GALLERY_VIEW" :menus="GALLERY_MENUS" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
+                            <SessionContainerCard container="sample-reader" preview="expanded" />
+                            <SessionContainerCard container="sample-reader" preview="minimized" />
+                        </GalleryDashboard>
                         <AgentComposer :available="true" :initial-expanded="true" />
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'First line\nSecond line'" />
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'One\nTwo\nThree\nFour\nFive\nSix\nSeven'" />

@@ -53,9 +53,27 @@ const props = defineProps<{row: ContainerRow; context?: boolean
     /** Optional orchestration runner metadata, shown as supporting text. */
     runner?: string | null; density?: 'row'; metric?: 'cpu' | 'memory'; metricScale?: number; reader?: boolean}>()
 const emit = defineEmits<{select: [gesture: RowSelectionGesture]; navigate: []; open: [event: MouseEvent]}>()
-const {actionOpen, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit('select', gesture))
+const menuOpen = defineModel<boolean>('menuOpen', {default: false})
+const gestures = useContainerRowGestures(props, gesture => emit('select', gesture))
+const {selectClick, beginPress, movePress, cancelPress} = gestures
+const actionOpen = computed({
+    get: () => props.reader ? menuOpen.value : gestures.actionOpen.value,
+    set: value => { if (props.reader) menuOpen.value = value; else gestures.actionOpen.value = value },
+})
+const surfaceMenu = computed(() => props.breadcrumb || props.reader && !props.hideActions)
+function activate(event: MouseEvent) {
+    if (props.reader) actionOpen.value = true
+    else emit('open', event)
+}
+function contextMenu(event: MouseEvent) {
+    if (!props.reader) gestures.contextMenu(event)
+    else if (!props.hideActions && !(event.target as Element).closest('a, [data-resource-action]')) {
+        event.preventDefault()
+        actionOpen.value = true
+    }
+}
 function rowClick(event: MouseEvent) {
-    if (!props.breadcrumb && (event.target as HTMLElement).closest('.list-row-link')) emit('navigate')
+    if (!props.breadcrumb && !props.reader && (event.target as HTMLElement).closest('.list-row-link')) emit('navigate')
     if (selectClick(event)) return
     const target = event.target as HTMLElement
     if (target.closest('[data-resource-action], [data-session-action]')) return
@@ -210,13 +228,13 @@ function bytes(value: number | null): string {
             <span v-if="row.card && rowValue != null && rowScale != null && rowScale > 0" class="density-bar ui-load-track" :data-level="(metric === 'memory' ? row.card.memory.load_level : row.card.cpu.load_level) === 'hi' ? 'crit' : (metric === 'memory' ? row.card.memory.load_level : row.card.cpu.load_level) === 'mid' ? 'warn' : 'ok'" aria-hidden="true"><span class="ui-load-fill" :style="{width: `${Math.min(100, Math.max(0, 100 * rowValue! / rowScale!))}%`}" /></span>
         </router-link>
     </div>
-    <ListRow v-else ref="rowEl" :selected="selected || current" :action="breadcrumb || reader" :submenu="breadcrumb || reader ? row.name : undefined" :expanded="reader ? actionOpen : expanded" @activate="reader ? actionOpen = true : emit('open', $event)" @click.capture="rowClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="breadcrumb || reader ? undefined : containerRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
-        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator && !breadcrumb, compact, ineligible}" :aria-disabled="ineligible || undefined" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
+    <ListRow v-else ref="rowEl" :selected="selected || current" :action="surfaceMenu" :submenu="surfaceMenu ? row.name : undefined" :expanded="reader ? actionOpen : expanded" @activate="activate" @click.capture="rowClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="breadcrumb || reader ? undefined : containerRoute" :link-label="reader ? `Actions for ${row.short_name}` : row.cells[0]" :link-description="descriptionId" :context="false"
+        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator && !breadcrumb, compact, ineligible, reader}" :aria-disabled="ineligible || undefined" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="!compact && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerleave="cancelPress">
         <template v-if="selecting || selected" #leading><span class="selection-mark" :data-selection-mark="selected ? 'checked' : 'empty'" aria-hidden="true">{{ selected ? '✓' : '' }}</span></template>
         <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.name">{{ row.short_name }}</span></span></template>
-        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges"><ChildCountPill v-if="row.orchestrator && row.child_count" :row="row" /><BusyPill v-if="busy || row.create_phase" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" /><StatusChip v-else-if="compact && phase" v-bind="phase" /><StatusMenu v-else-if="phase" class="phase" :name="row.name" :status="phase" icon-only @navigate="statusNavigate" /><StatusChip v-else-if="compact && running" status="running" label="running" icon-only /><StatusMenu v-else-if="running && !compact" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><SessionPillStrip v-if="sessions.length" :sessions="sessions" :prefix="prefix" :name="row.cells[0]" :shown="shownPills" :compact="compact" @navigate="emit('navigate')" /></span><Icon v-if="breadcrumb" name="forward" size="small" /><slot name="controls" /><span v-if="!hideActions && !breadcrumb" class="card-actions" @click.stop><ContainerActions :name="row.name" :include-ancestors="compact" v-model:open="actionOpen" @select="emit('navigate')" /></span></div></template>
+        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges"><ChildCountPill v-if="row.orchestrator && row.child_count" :row="row" /><BusyPill v-if="busy || row.create_phase" :label="row.create_phase ? `Creating · ${row.create_phase}` : busy!" /><StatusChip v-else-if="compact && phase" v-bind="phase" /><StatusMenu v-else-if="phase" class="phase" :name="row.name" :status="phase" icon-only @navigate="statusNavigate" /><StatusChip v-else-if="compact && running" status="running" label="running" icon-only /><StatusMenu v-else-if="running && !compact" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><SessionPillStrip v-if="sessions.length" :sessions="sessions" :prefix="prefix" :name="row.cells[0]" :shown="shownPills" :compact="compact" @navigate="emit('navigate')" /></span><Icon v-if="breadcrumb" name="forward" size="small" /><slot name="controls" /><span v-if="!hideActions && !breadcrumb" class="card-actions" @click.stop><ContainerActions :name="row.name" :include-ancestors="compact" :viewport-anchor="reader" v-model:open="actionOpen" @select="emit('navigate')" /></span></div></template>
         <p class="runner"><span v-if="!(current || compact && row.child || runner)" class="slot-empty" aria-hidden="true">—</span><template v-if="current">this container<template v-if="compact && row.child || runner"> · </template></template><template v-if="compact && row.child">State: {{ row.child.state }}</template><template v-if="runner">{{ compact && row.child ? ' · ' : '' }}Runner: {{ runner }}</template></p>
         <div class="metrics">
             <div class="metrics-line">
@@ -262,6 +280,7 @@ function bytes(value: number | null): string {
 .density-value { font-family: var(--md-font-mono); }
 .density-bar { width: var(--md-target-min); flex: none; }
 .row[data-timeline] { padding-bottom: var(--md-target-min); }
+.reader :deep(.list-row-trailing) { max-width: 100%; }
 .runner { flex-basis: 100%; margin: 0; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); overflow-wrap: anywhere; }
 .part { cursor: pointer; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; border-radius: var(--md-shape-extra-small); }
 .heading, .statuses, .metric { display: inline-flex; align-items: center; gap: var(--md-space-4); }
