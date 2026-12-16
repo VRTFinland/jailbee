@@ -45,38 +45,63 @@ it). Never run `gh issue create|edit|comment|close|reopen` or a mutating
 - **Child containers never publish**; they send the exact content to the
   orchestrator.
 
-## Local tickets
+## Local tickets (beads)
 
 Writing a spec or tickets: ask the user to type `/to-spec` (spec from a
 grilling) or `/to-tickets` (spec → tickets). Both are user-invoked
 `mattpocock-skills` the agent cannot load itself; their templates and the
-vertical-slice quiz live only there. A pre-commit hook in
-`.local/tickets/` checks the layout below.
+vertical-slice quiz live only there.
 
 Umbrella issues and specs live on GitHub. The implementable tickets that
-`/to-tickets` splits a spec into live in `.local/tickets/`, so a breakdown of a
-dozen or more tickets does not flood the tracker or need host-side label
-publishing. `.local/` is the host repo's directory, mounted into every
-container of the repo, so the tickets are shared across containers.
-`.local/tickets/` is its own local-only git repository: never add a remote.
+`/to-tickets` splits a spec into live in a shared [beads](https://github.com/gastownhall/beads)
+database (`bd`, embedded mode) at `.local/beads/`, so a breakdown of a dozen
+or more tickets does not flood the tracker. `.local/` is the host repo's
+directory, mounted into every container of the repo, so every container and
+the host see one database. `.jailbee/install.d/50-beads.sh` installs a pinned
+`bd`, and `container.env` sets `BEADS_DIR` (the database, from any cwd) and
+`BD_DISABLE_METRICS=1`. On the host, export both yourself, with `BEADS_DIR`
+pointing at `<host checkout>/.local/beads/.beads`.
 
-- **Layout**: one directory per spec, `<spec-issue>-<slug>/`, holding a
-  `README.md` index (parent issue, ticket table) and one file per ticket,
-  `NN-<slug>.md`, numbered from `01` in dependency order (blockers first).
-- **Ticket file**: the `/to-tickets` local template, plus a `**Parent:** #N`
-  line naming the spec issue. `**Blocked by:**` lists ticket numbers in the
-  same directory.
-- **Status**: the `**Status:**` line is `ready-for-agent`,
-  `in-progress (<container>)` or `done (<commit>)`, where `<commit>` is the
-  jailbee commit that completes it, and nothing else. Test counts,
-  integration commits and other report text go on a `**Status notes:**`
-  line below it.
-- **Frontier**: every `ready-for-agent` ticket whose blockers are all `done`.
-- **Claim / finish**: edit the status line, then commit inside
-  `.local/tickets/` with `git commit -- <path>`. Several containers share the
-  repository; if the index lock is held, wait and retry.
-- **When the spec is done**: close the spec issue on GitHub as in
-  **Publishing** below; the ticket files stay as the record.
+- **Model**: a spec is an `epic` bead whose external ref is `gh-<N>`, the
+  spec issue. Its tickets are `parent-child` children; a blocker is a
+  dependency. Review-rework and gate tickets are new children of the same epic.
+- **Actor**: every write that claims or records work names the container:
+  `--actor "$(uname -n)"` (the hostname is the container name; there is no
+  `hostname` binary in the image).
+- **Statuses**: `open` → `in_progress` (claimed, then finished by the child,
+  with notes) → `closed` (merged). Only the orchestrator closes a ticket.
+
+| Operation | Command |
+|---|---|
+| Find the epic | `bd list -t epic --external-ref gh-<N>` |
+| Publish the epic | `bd create "<spec title>" -t epic --external-ref gh-<N> -d "Spec: .local/superpowers/specs/<file>.md" --silent` (prints only the id) |
+| Publish a ticket | `bd create "<title>" -t task --parent <epic> --body-file <ticket.md> --silent`, blockers first |
+| Add a blocker | `bd dep add <ticket> --blocked-by <blocker>`, or `--deps blocked-by:<id>` on create |
+| Fetch a ticket | `bd show <id>` (`--json` for the full record; `bd children <epic>` lists all) |
+| Frontier | `bd ready --parent <epic>`: open tickets whose blockers are all closed |
+| Claim | `bd update <id> --claim --actor "$(uname -n)"`: atomic; a second claimant fails with `already claimed by <actor>` |
+| Resolve (child) | `bd update <id> --append-notes "done <sha>: <tests run, results, notes>" --actor "$(uname -n)"`; the ticket stays `in_progress` |
+| Close at merge (orchestrator) | `bd close <id> --force --reason "merged <sha>"` for each ticket the merge completes, blockers first. `--force` is needed because the child is the assignee; it would also override an open blocker, hence the order |
+
+- **Frontier while working a chain**: your finished tickets stay
+  `in_progress` until the orchestrator merges them, so `bd ready` does not yet
+  list the tickets they block. Your next ticket is the first open one in
+  `bd blocked --parent <epic>` whose remaining blockers are all your own
+  finished tickets.
+- **High-context checkpoint**: append the progress to the current ticket's
+  notes first and name the ticket id in the checkpoint note.
+- **When the spec is done**: every child closed, close the epic
+  (`bd close <epic> --reason "merged <sha>"`) and the spec issue on GitHub as
+  in **Publishing** above.
+- **A hung `bd` blocks everyone.** Every `bd` call takes an exclusive lock on
+  the database and waits for it with no timeout (about one second per call).
+  If `bd` hangs, find the holder (`pgrep -ax bd` here, in the other
+  containers and on the host) and kill it; a killed `bd` leaves no stale lock.
+- **Version**: an older `bd` refuses a database a newer one has migrated. The
+  host and every container run the version pinned in `50-beads.sh`.
+- **Archive**: `.local/tickets/` holds the earlier file-based tickets, with a
+  `**Status:**` line per ticket. Specs already ticketed there finish in that
+  format; new specs start in beads. Do not add new specs there.
 
 ## Pull requests as a triage surface
 
@@ -95,12 +120,14 @@ Stage a `jailbee issue create`, then publish it as in **Publishing** above.
 ## When a skill says "fetch the relevant ticket"
 
 A spec or umbrella issue: read it as in **Read an issue** above. A ticket from
-`/to-tickets`: read its file under `.local/tickets/` (see **Local tickets**).
+`/to-tickets`: `bd show <id>` (see **Local tickets (beads)**). An id given as a
+`.local/tickets/` path is an archived ticket: read its file.
 
 ## When `/to-tickets` says "publish the tickets"
 
-Use its local-files form, under `.local/tickets/<spec-issue>-<slug>/` as in
-**Local tickets** above, not GitHub issues.
+Publish them to beads as in **Local tickets (beads)** above: find or create
+the epic for the spec issue, then one child per ticket in dependency order,
+then the blockers. Not GitHub issues, and not `.local/tickets/`.
 
 ## Wayfinding operations
 

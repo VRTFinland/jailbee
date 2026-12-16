@@ -39,15 +39,15 @@ Pick the mattpocock skill that matches the kind of issue:
 
 ## 4. Brief and spawn
 
-Fill in [BRIEF-TEMPLATE.md](BRIEF-TEMPLATE.md) and write it to the scratchpad, never into the work tree. Point to existing tickets and findings in `.local/` rather than pasting long reports. Then spawn a fork child with `--file <brief> --wait --until done`:
+Fill in [BRIEF-TEMPLATE.md](BRIEF-TEMPLATE.md) and write it to the scratchpad, never into the work tree. Point to existing beads tickets (by id) and findings in `.local/` rather than pasting long reports. Then spawn a fork child with `--file <brief> --wait --until done`:
 
 - **Runner:** query `jailbee agent models` and `jailbee inbox runners`; follow the effective model policy and explicit session guidance.
 - **Branch:** `fix/issue-N-<slug>`.
 - **Note:** `--note "GitHub #N"`.
 - **Lifetime:** use the default destroy policy unless the user asks to keep the child.
 
-For a ticket-backed fix, use the ticket's updated **Status** and path when
-briefing a fresh session after a high-context checkpoint, as in `feature-to-child`.
+For a ticket-backed fix, use the ticket's notes and id when briefing a fresh
+session after a high-context checkpoint, as in `feature-to-child`.
 Arm the inbox waiter in the background.
 
 **Done when** the spawn's final status reads `is ready; agent is alive` and the waiter is armed.
@@ -59,11 +59,13 @@ When the child sends `done`, check `jailbee inbox status --child C` first if the
 1. Send an independent Opus review subagent the imported ref's diff and the issue's intent, without your conclusions. Ask for verified failure scenarios and whether tests fail under mutations of the behaviour, especially security and safety checks.
 2. Resolve accepted findings in a fresh-session child from the imported ref and review the corrected import before merging; do not repeat an equivalent code-review. Merge only the reviewed result.
 
+For a ticket-backed fix, close the ticket at merge: `bd close <id> --force --reason "merged <sha>"`.
+
 **Done when** the work is merged and every finding is fixed or rejected with a reason.
 
 ## 6. Rework the findings
 
-Write accepted findings to a shared ticket and brief a fresh-session child from the imported ref (or merged HEAD if already merged). Review its corrected import before merging. Leave out rejected findings and tell the user why.
+Write accepted findings to a beads ticket (a new child of the epic, if there is one) and brief a fresh-session child from the imported ref (or merged HEAD if already merged). Review its corrected import before merging. Leave out rejected findings and tell the user why.
 
 **Done when** the rework is merged, or there was nothing to rework.
 
