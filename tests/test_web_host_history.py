@@ -161,8 +161,11 @@ def test_memory_samples_survive_restart_and_reach_the_browser(tmp_path, monkeypa
     from tests.test_web_light_messages import send, until
 
     deps = WebDeps(
-        snapshot_source=source, engine=engine, pin=PinHolder(),
-        auth_enabled=False, allow_unauthenticated_remote=True,
+        snapshot_source=source,
+        engine=engine,
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
     )
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")

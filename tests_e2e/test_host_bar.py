@@ -180,19 +180,28 @@ def test_opening_both_host_history_popovers_on_a_phone(server: E2EServer, logged
     source.cpu_history = [HostSample(end, 8)]
     source.memory_history = [HostSample(first, 6 * GIB), HostSample(end, 8 * GIB)]
     source.capacity_history = [HostSample(first, 16 * GIB), HostSample(end, 32 * GIB)]
-    server.push(replace(snapshot_of(repo_group(
-        "work", container("work-a", memory_usage=2 * GIB, memory_limit="16G")
-    )), system=_system()))
+    server.push(
+        replace(
+            snapshot_of(
+                repo_group("work", container("work-a", memory_usage=2 * GIB, memory_limit="16G"))
+            ),
+            system=_system(),
+        )
+    )
     logged_in.set_viewport_size({"width": 390, "height": 600})
     logged_in.goto(server.url)
     load = logged_in.get_by_role("button", name=re.compile(r"^Load over CPU cores"))
     memory = logged_in.get_by_role("button", name=re.compile(r"^Memory"))
     load.click()
-    expect(logged_in.get_by_role("img", name=re.compile(r"^Host load average, .*peak 2\.31"))).to_be_visible()
+    expect(
+        logged_in.get_by_role("img", name=re.compile(r"^Host load average, .*peak 2\.31"))
+    ).to_be_visible()
     memory.focus()
     memory.press("Enter")
     popover = logged_in.get_by_role("region", name=re.compile(r"^Memory"))
-    chart = popover.get_by_role("img", name=re.compile(r"^Host memory use, .*peak 8\.0 GiB.*32\.0 GiB total"))
+    chart = popover.get_by_role(
+        "img", name=re.compile(r"^Host memory use, .*peak 8\.0 GiB.*32\.0 GiB total")
+    )
     expect(chart).to_be_visible()
     expect(popover.get_by_text("Total memory", exact=True)).to_be_visible()
     panel = popover.bounding_box()

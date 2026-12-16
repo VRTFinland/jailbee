@@ -309,7 +309,10 @@ class FakeSnapshotSource:
         now = datetime.now(UTC)
         if metric == "memory":
             return HostHistoryReply(
-                "fake", metric, now, list(self.memory_history),
+                "fake",
+                metric,
+                now,
+                list(self.memory_history),
                 capacity_bytes=list(self.capacity_history),
             )
         if metric != "load1":
