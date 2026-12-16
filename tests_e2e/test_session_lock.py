@@ -270,6 +270,10 @@ def test_lock_now_stays_in_settings_and_ends_on_the_lock_screen(
     expect(panel.get_by_role("button", name="Settings", exact=True)).to_be_visible()
     expect(panel.get_by_role("button", name="Lock now")).to_have_count(0)
     page.keyboard.press("1")
+    expect(panel).to_be_visible()
+    page.keyboard.press("Escape")
+
+    page.get_by_role("button", name="JailBee", exact=True).click()
     global_menu = page.get_by_role("dialog", name="JailBee")
     expect(global_menu.get_by_role("button", name="Keyboard shortcuts")).to_be_visible()
     page.keyboard.press("Escape")
