@@ -10,7 +10,8 @@ import pytest
 from playwright.sync_api import Locator, Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
-from tests.web_fakes import snapshot
+from jailbee.orchestration.view import ChildView
+from tests.web_fakes import container, repo_group, snapshot, snapshot_of, wait_until
 from tests_e2e.flows import log_in_with_pin, show_container_cards
 from tests_e2e.server import E2EServer
 from tests_e2e.sessions import SESSION_ID, SUBAGENT_ID
@@ -164,6 +165,28 @@ def test_context_chord_opens_container_view_inline_actions(
     expect(card).to_be_focused()
     page.keyboard.press("Escape")
     expect(popup).not_to_be_visible()
+
+
+def test_context_chord_targets_the_focused_child_on_the_container_page(
+    page: Page, make_server: Callable[..., E2EServer]
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    parent = container("work-orch", "work")
+    child = container("work-task", "work", child=ChildView(parent.name, "working", (), False, ()))
+    server.push(snapshot_of(repo_group("work", parent, child)))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/containers/work-orch")
+    expect(page.get_by_role("button", name="Container actions for orch")).to_be_enabled()
+    link = page.get_by_role("region", name="Children").get_by_role("link", name="task", exact=True)
+    link.focus()
+    expect(link).to_be_focused()
+    page.keyboard.press("Control+k")
+    menu = page.get_by_role("menu", name="Actions for task", exact=True)
+    expect(menu).to_be_visible(timeout=5000)
+    menu.get_by_role("menuitem", name="Lifecycle", exact=True).press("Enter")
+    menu.get_by_role("menuitem", name="Restart", exact=True).press("Enter")
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    assert [run.argv for run in server.snapshots.only.runs] == [["restart", "work-task"]]
 
 
 @pytest.mark.parametrize("route", ["subagent", "files", "commit"])

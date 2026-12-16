@@ -42,11 +42,13 @@ function dashboardKey(event: KeyboardEvent) {
             const reader = route.name === 'session' || route.name === 'subagent'
             const scoped = reader || route.name === 'container' || route.name === 'container-files' || route.name === 'container-commit'
             const card = document.activeElement?.closest('[data-container]')
+            const focusedMenu = card?.querySelector<HTMLButtonElement>('[data-row-menu]:not(:disabled)')
             const bulk = document.querySelector('[data-bulk-selection]')
             const contextual = scoped
-                ? (reader ? document.querySelector<HTMLButtonElement>('[data-session-container-card] [data-row-menu]:not(:disabled)') : null)
+                ? focusedMenu
+                    ?? (reader ? document.querySelector<HTMLButtonElement>('[data-session-container-card] [data-row-menu]:not(:disabled)') : null)
                     ?? document.querySelector<HTMLButtonElement>('.title-bar [data-container-menu]:not(:disabled)')
-                : !bulk ? card?.querySelector<HTMLButtonElement>('[data-row-menu]:not(:disabled)') : null
+                : !bulk ? focusedMenu : null
             openShortcutMenu(contextual ?? document.querySelector<HTMLElement>('.quick-trigger'))
         },
         help: () => { shortcutsOpen.value = true },
