@@ -108,7 +108,7 @@ def test_host_history_request_returns_the_stored_window(tmp_path, monkeypatch):
             assert "swap" in refused["message"]
 
 
-def test_memory_samples_survive_restart_and_reach_the_browser(tmp_path, monkeypatch):
+def test_memory_samples_reach_the_browser_from_persistent_storage(tmp_path, monkeypatch):
     from jailbee.state_service import paths
 
     path = tmp_path / "state.sock"
@@ -127,8 +127,13 @@ def test_memory_samples_survive_restart_and_reach_the_browser(tmp_path, monkeypa
             raise OSError("load unavailable")
         return load
 
+    def read_memory():
+        if memory is None:
+            raise OSError("memory unavailable")
+        return memory
+
     sampler = HostHistorySampler(
-        clock=lambda: clock, wall=lambda: at, load=read_load, memory=lambda: memory
+        clock=lambda: clock, wall=lambda: at, load=read_load, memory=read_memory
     )
 
     def sample(stamp):
@@ -145,6 +150,8 @@ def test_memory_samples_survive_restart_and_reach_the_browser(tmp_path, monkeypa
     sample(now - timedelta(seconds=270))
     memory = MemoryStatus(0, 0, 0)  # invalid, but load still succeeds
     sample(now - timedelta(seconds=240))
+    memory = None  # an exception must also leave load sampling intact
+    sample(now - timedelta(seconds=210))
     memory = MemoryStatus(32 * gib, 24 * gib, 4 * gib)
     load = None  # a load read failure cannot suppress memory
     sample(now - timedelta(seconds=30))
@@ -186,7 +193,7 @@ def test_memory_samples_survive_restart_and_reach_the_browser(tmp_path, monkeypa
         assert series("capacity_bytes") == [(first, 16 * gib), (last, 32 * gib)]
         send(ws, "host_history", request_id="load", metric="load1")
         reply = _reply(ws, "load")
-        assert [s["value"] for s in reply["samples"]] == [1.25, 1.25, 1.25]
+        assert [s["value"] for s in reply["samples"]] == [1.25, 1.25, 1.25, 1.25]
         assert [s["value"] for s in reply["cpus"]] == [4]
         assert "capacity_bytes" not in reply
         send(ws, "host_history", request_id="private", metric="memory_total_bytes")

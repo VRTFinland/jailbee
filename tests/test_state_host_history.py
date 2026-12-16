@@ -248,8 +248,15 @@ def test_the_server_samples_both_default_host_readers(history_socket, monkeypatc
         "jailbee.state_service.host_history.read_memory", lambda: MemoryStatus(8192, 4096, 1024)
     )
     engine = get_engine()
-    Running(Gathered(), history_socket, engine=engine, clock=Clock(), idle_timeout=3600)
+    running = Running(Gathered(), history_socket, engine=engine, clock=Clock(), idle_timeout=3600)
     wait_until(lambda: loads(engine) == [2.5], "the first sample")
+    running.server._stopping = True
+    running.thread.join(timeout=5)
+    assert not running.thread.is_alive()
+    engine.dispose()
+    monkeypatch.setattr("jailbee.state_service.host_history.read_load", lambda: None)
+    monkeypatch.setattr("jailbee.state_service.host_history.read_memory", lambda: None)
+    Running(Gathered(), history_socket, engine=engine)
     client = connect()
     try:
         client.wait_first_snapshot(5)
