@@ -201,10 +201,10 @@ it('deduplicates creation progress without hiding concurrent work', () => {
     card.unmount()
 })
 
-it("shows the shared busy pill for a pending container action", async () => {
+it.each([false, true])("shows one busy indicator for a pending action (compact: %s)", async compact => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.pendingActions = [{requestId: "1", label: "Restarting…", target: "alpha"}]
-    const card = mount(ContainerCard, {props: {row}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
+    const card = mount(ContainerCard, {props: {row, compact}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
     dashboard.state.actionMenus = {alpha: [{id: 'restart', label: 'Restart', section: '', danger: false}]}
     await flushPromises()
     expect(card.get('[role="status"]').text()).toBe("Restarting…")
