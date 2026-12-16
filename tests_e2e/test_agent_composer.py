@@ -72,6 +72,9 @@ def test_direct_model_command_is_not_an_ordinary_message(
         route.fulfill(json={"code": "delivered", "message": "Delivered"})
 
     def change(route: Route) -> None:
+        if route.request.method == "GET":
+            route.fulfill(json={"code": "model_idle", "message": "", "model": None})
+            return
         payload = route.request.post_data_json
         assert isinstance(payload, dict)
         changes.append(payload["model"])
@@ -107,6 +110,57 @@ def test_direct_model_command_is_not_an_ordinary_message(
     expect(field).to_have_value("/model opus extra")
     assert messages == [prose]
     assert changes == ["custom.vendor:123"]
+
+
+def test_model_confirmation_blocks_send_but_not_drafting(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jailbee.web.protocol import ChatAvailability
+
+    monkeypatch.setattr(
+        "jailbee.web.chat.availability",
+        lambda *args: ChatAvailability(available=True, code="available", message="Available"),
+    )
+    page.set_viewport_size({"width": 1100, "height": 800})
+    page.add_init_script(TRACK_CHAT_READY)
+    open_transcript(page, make_server, tmp_path)
+    wait_for_chat_ready(page)
+    state = {"code": "model_idle", "message": "", "model": None}
+    delivered: list[str] = []
+
+    def model_state(route: Route) -> None:
+        if route.request.method == "POST":
+            state.update(code="model_awaiting", message="Waiting for model confirmation", model="opus")
+        route.fulfill(json=state)
+
+    def ordinary(route: Route) -> None:
+        payload = route.request.post_data_json
+        assert isinstance(payload, dict)
+        delivered.append(payload["text"])
+        route.fulfill(json={"code": "delivered", "message": "Delivered"})
+
+    page.route("**/model-change", model_state)
+    page.route("**/messages", ordinary)
+    field = page.get_by_role("textbox", name="Message agent")
+    field.fill("/model opus")
+    field.press("Enter")
+    notice = page.get_by_role("status").filter(has_text="Waiting for model confirmation")
+    expect(notice).to_be_visible()
+    expect(field).to_have_value("")
+    expect(field).to_be_editable()
+    field.fill("Next task")
+    field.press("Enter")
+    assert delivered == []
+    state.update(code="model_unverified", message="Model change could not be verified")
+    expect(page.get_by_role("status").filter(has_text="Model change could not be verified")).to_be_visible()
+    expect(field).to_have_value("Next task")
+    assert delivered == []
+    with page.expect_response("**/messages"):
+        field.press("Enter")
+    assert delivered == ["Next task"]
 
 
 def test_chat_availability_does_not_flash_checking_after_browser_reload(

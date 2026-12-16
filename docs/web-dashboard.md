@@ -1172,6 +1172,32 @@ the terminal. Control characters except newline and tab are stripped before
 pasting. Concurrent web and CLI sends to one pane are serialized, but terminal
 typing cannot be locked out.
 
+#### Direct model changes
+
+A standalone `/model <identifier>` without files or included answers requests
+Claude Code's native model change, including in claude-jb. **Leave the terminal
+input empty.** The dashboard sends to the live foreground session, including
+while it is working, and refuses known terminal dialogs. It does not inspect
+terminal drafts or prevent concurrent terminal typing. The native command can
+also change the default for new sessions; JailBee does not edit its own defaults.
+
+While the dashboard is waiting for confirmation, the next draft is editable but
+web messages and answers are blocked across devices. If Claude Code opens
+**Switch model?**, accept or dismiss it in the terminal; the dashboard never
+answers it. An explicit matching local command result confirms or rejects the
+change. If the dashboard cannot verify the result within 30 seconds, it unlocks
+Send and reports that the change is unverified. Check the terminal before sending
+the next task. The dashboard does not retry the command or send your draft.
+
+In a disposable probe with Claude Code 2.1.348 and tmux 3.6, the idle and busy
+prompts had the same cursor coordinates as a draft after pressing Home. A screen
+capture is not a guard against later terminal typing. Valid native commands
+sometimes opened **Switch model?** in either state. Idle acceptance produced a
+linked `Set model to` transcript result; an invalid alias produced a linked
+`API error: 400` result with `model not changed`. A busy switch did not always
+produce a linked result, even when the next turn used the new model. A paste,
+model label or unrelated response is not confirmation.
+
 `jb remote web auth log` records sends and refusals with the device or token name,
 session, outcome and sanitized text in the local state database. Messages have
 separate retention and listing budgets so they cannot hide security events. Message text is not

@@ -186,8 +186,11 @@ const agentStateAge = computed(() => {
     // another session's age, or an age from before this state changed.
     return session?.state === transcript.value?.agent_state ? session?.state_age_seconds ?? null : null
 })
-const chatAvailable = computed(() => dashboard?.state.connected !== false && !!transcript.value?.chat?.available)
-const chatReason = computed(() => dashboard?.state.connected === false ? 'Not connected — reconnecting…' : transcript.value?.chat?.message || 'Messaging is unavailable.')
+const modelOutcome = ref<ModelChangeOutcome | null>(null)
+const requestingModel = ref(false)
+const modelBlocked = computed(() => requestingModel.value || modelOutcome.value?.code === 'model_awaiting')
+const chatAvailable = computed(() => dashboard?.state.connected !== false && !!transcript.value?.chat?.available && !modelBlocked.value)
+const chatReason = computed(() => dashboard?.state.connected === false ? 'Not connected — reconnecting…' : modelBlocked.value ? modelOutcome.value?.message || 'Requesting model change…' : transcript.value?.chat?.message || 'Messaging is unavailable.')
 const chatChecking = computed(() => dashboard?.state.connected === false || transcript.value?.chat?.code === 'checking')
 const chat = useAgentChat(
     () => chatAvailable.value && agentId.value === null,
@@ -211,26 +214,56 @@ const chat = useAgentChat(
 const {draft, sending, awaiting, error: sendError, status: sendStatus, send: sendMessage} = chat
 useMessageDraft(() => ({prefix: prefix.value, agent: agent.value, session_id: sessionId.value, message_id: null}), draft, chat.draftSaved, dashboard)
 const chatDisabled = computed(() => agentId.value === null && transcript.value?.chat?.code === "permission_denied")
+interface ModelChangeOutcome extends MessageOutcome {model: string | null}
 const modelNotice = ref("")
-const requestingModel = ref(false)
-watch(answerSessionKey, () => { modelNotice.value = ""; requestingModel.value = false }, {flush: "sync"})
+let modelGeneration = 0
+watch(answerSessionKey, () => {
+    modelGeneration++
+    modelNotice.value = ""
+    modelOutcome.value = null
+    requestingModel.value = false
+}, {flush: "sync"})
 
+const modelChangeUrl = () => `/api/repos/${transcriptPath.value}/model-change`
 async function requestModelChange(model: string) {
-    if (requestingModel.value || agentId.value !== null || !chatAvailable.value) return
-    const session = answerSessionKey.value
+    if (requestingModel.value || agentId.value !== null || !chatAvailable.value || chat.busy.value) return
+    const generation = ++modelGeneration
+    const commandDraft = draft.value
     requestingModel.value = true
     modelNotice.value = ""
     try {
-        const result = await apiFetch<MessageOutcome>(`/api/repos/${transcriptPath.value}/model-change`, {
+        const result = await apiFetch<ModelChangeOutcome>(modelChangeUrl(), {
             method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({model}),
         })
-        if (session === answerSessionKey.value) modelNotice.value = result.message
+        if (generation !== modelGeneration) return
+        if (result.code === 'model_awaiting') {
+            modelOutcome.value = result
+            if (result.model === model && draft.value === commandDraft && commandDraft.trim().match(/^\/model[ \t]+(.+)$/)?.[1] === model) draft.value = ''
+        } else modelNotice.value = result.message
     } catch {
-        if (session === answerSessionKey.value) modelNotice.value = 'The model change could not be requested.'
+        if (generation === modelGeneration) modelNotice.value = 'The model change could not be requested.'
     } finally {
-        if (session === answerSessionKey.value) requestingModel.value = false
+        if (generation === modelGeneration) requestingModel.value = false
     }
 }
+
+watch([answerSessionKey, () => transcript.value?.chat?.code, () => dashboard?.state.connected], ([, code, connected], _, onCleanup) => {
+    if (agentId.value !== null || agent.value !== 'claude' || !code || ['permission_denied', 'no_live_session'].includes(code) || connected === false) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    async function poll() {
+        const generation = modelGeneration
+        try {
+            if (!requestingModel.value) {
+                const result = await apiFetch<ModelChangeOutcome>(modelChangeUrl(), {cache: 'no-store'})
+                if (!stopped && generation === modelGeneration && !requestingModel.value) modelOutcome.value = result
+            }
+        } catch { /* The host still enforces the send gate while disconnected. */ }
+        if (!stopped) timer = setTimeout(poll, 2000)
+    }
+    void poll()
+    onCleanup(() => { stopped = true; clearTimeout(timer) })
+})
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
 const sessionContainer = ref<string | null>(null)
@@ -1225,7 +1258,7 @@ watch(
                     :available="chatAvailable" :checking="chatChecking" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="chatReason"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @handled="answerSets.markHandled" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @choose="chooseQuestionOption" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
-                    <template #notice><div v-if="modelNotice" class="ui-notice" role="status">{{ modelNotice }}</div></template>
+                    <template #notice><div v-if="modelNotice || modelOutcome?.message" class="ui-notice" role="status">{{ modelNotice || modelOutcome?.message }}</div></template>
                     <template #strip><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></template>
                 </AgentComposer>
                 <div v-else class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>

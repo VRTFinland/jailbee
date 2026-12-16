@@ -331,21 +331,48 @@ class ModelChangeRequest(BaseModel):
     model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}(?:\[1m\])?$")
 
 
+class ModelChangeResponse(MessageResponse):
+    model: str | None = None
+
+
 @router.post("/api/repos/{prefix}/sessions/{agent}/{session_id}/model-change")
 async def change_model(
     prefix: str,
     agent: str,
     session_id: str,
-    _body: ModelChangeRequest,
+    body: ModelChangeRequest,
     ctx: Context,
-    _auth: RequireSession,
-) -> MessageResponse:
+    auth: RequireSession,
+) -> ModelChangeResponse:
     if not ctx.scope.allows(prefix):
         raise HTTPException(status_code=404, detail="Unknown session")
     if ctx.deps.agent_chat:
         await ctx.snapshot()
-    outcome = await run_in_threadpool(chat.change_model, ctx, prefix, agent, session_id)
-    return MessageResponse(code=outcome.code, message=outcome.message)
+
+    def authorize() -> bool:
+        return ctx.deps.agent_chat and ctx.scope.allows(prefix) and (
+            not ctx.deps.auth_enabled or (
+                ctx.sessions.validate(auth.token) is not None
+                and ctx.session_lock.state(auth.token) != "locked"
+            )
+        )
+
+    outcome = await run_in_threadpool(
+        chat.change_model, ctx, prefix, agent, session_id, body.model, authorize=authorize
+    )
+    return ModelChangeResponse(code=outcome.code, message=outcome.message, model=outcome.model)
+
+
+@router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/model-change")
+async def model_change_status(
+    prefix: str, agent: str, session_id: str, ctx: Context, _auth: RequireSession,
+) -> ModelChangeResponse:
+    if not ctx.scope.allows(prefix):
+        raise HTTPException(status_code=404, detail="Unknown session")
+    if ctx.deps.agent_chat:
+        await ctx.snapshot()
+    outcome = await run_in_threadpool(chat.model_status, ctx, prefix, agent, session_id)
+    return ModelChangeResponse(code=outcome.code, message=outcome.message, model=outcome.model)
 
 
 def _refuse_direct_model_message(text: str) -> None:
@@ -388,20 +415,23 @@ async def send_message(
                     raise HTTPException(status_code=422, detail="Invalid message text")
                 if not files:
                     _refuse_direct_model_message(text)
-                _, incus, owner = target
-                try:
-                    attachments = await run_in_threadpool(
-                        uploads.write, incus, owner, session_id, files
-                    )
-                except uploads.UploadWriteError as exc:
-                    attachments = exc.attachments
-                    outcome = Outcome("upload_error", "Attachment write failed")
-                else:
+                def deliver() -> Outcome:
+                    nonlocal attachments
+                    if isinstance(current := chat.target(ctx, prefix, agent, session_id), Outcome):
+                        return current
+                    _, incus, owner = current
+                    try:
+                        attachments = uploads.write(incus, owner, session_id, files)
+                    except uploads.UploadWriteError as exc:
+                        attachments = exc.attachments
+                        return Outcome("upload_error", "Attachment write failed")
                     lines = "\n".join(f"[attachment: {item['path']}]" for item in attachments)
                     message = f"{text}\n\n{lines}" if lines and text.strip() else lines or text
-                    outcome = await run_in_threadpool(
-                        chat.send_to_target, target, session_id, message
-                    )
+                    return chat.send_to_target(current, session_id, message)
+
+                outcome = await run_in_threadpool(
+                    chat.guarded_send, ctx, prefix, agent, session_id, deliver
+                )
             finally:
                 for file in files:
                     file.file.close()
@@ -412,7 +442,11 @@ async def send_message(
             raise HTTPException(status_code=422, detail="Invalid message") from None
         text = body.text
         _refuse_direct_model_message(text)
-        outcome = await run_in_threadpool(chat.send, ctx, prefix, agent, session_id, text)
+        outcome = await run_in_threadpool(
+            chat.guarded_send,
+            ctx, prefix, agent, session_id,
+            lambda: chat.send(ctx, prefix, agent, session_id, text),
+        )
     await run_in_threadpool(
         auth_admin.record_event,
         ctx.deps.engine,

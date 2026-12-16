@@ -22,6 +22,7 @@ from jailbee.web.auth_admin import TotpVerifier
 from jailbee.web.fido2_auth import Fido2Auth
 from jailbee.web.grant_guard import GrantEditGuard
 from jailbee.web.menu_push import MenuPublisher
+from jailbee.web.model_changes import ModelChanges
 from jailbee.web.notification_settings import NotificationSettingsStore
 from jailbee.web.push_delivery import PushDelivery
 from jailbee.web.push_keys import VapidKeys, default_key_path
@@ -127,6 +128,7 @@ class WebContext:
     # Pending state-service admissions keyed by (repo, branch), on the event loop.
     pending_creations: dict[tuple[str, str], tuple[str, int]] = field(default_factory=dict)
     image_reads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
+    model_changes: ModelChanges = field(default_factory=ModelChanges)
     chat_status: dict[tuple[str, str, str], tuple[ChatAvailability, float]] = field(
         default_factory=dict
     )

@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import shutil
 from collections.abc import Iterator, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -474,15 +474,18 @@ def test_web_model_switch_rejects_non_identifier(home, model):
 @pytest.mark.parametrize(
     ("state", "expected"),
     [
-        ("idle", "model_unavailable"),
-        ("busy", "model_unavailable"),
+        ("idle", "model_awaiting"),
+        ("busy", "model_awaiting"),
+        ("confirmed", "model_awaiting"),
+        ("rejected", "model_awaiting"),
+        ("invalidated", "model_awaiting"),
         ("waiting", "waiting_at_dialog"),
         ("ambiguous", "no_pane"),
         ("replaced", "no_live_session"),
         ("denied", "permission_denied"),
     ],
 )
-def test_web_model_switch_fails_closed_without_a_writable_prompt(
+def test_web_model_switch_delivery_and_resolution(
     home, tmp_path, monkeypatch, state, expected
 ):
     from unittest.mock import Mock
@@ -503,13 +506,48 @@ def test_web_model_switch_fails_closed_without_a_writable_prompt(
         "jailbee.web.chat.load_repo_config",
         lambda path: make_config(tmp_path, agents={"claude": {}}),
     )
+    transcript = tmp_path / "projects" / "project" / f"{SESSION_A}.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text("")
+    monkeypatch.setattr(type(get_adapter("claude")), "config_home", lambda *args: tmp_path)
+
+    def record_receipt(kind, ident, target):
+        match = {"type": "user"} if kind == "confirmed" else {
+            "type": "system", "subtype": "local_command"
+        }
+        command = (
+            f"<command-name>/model</command-name><command-message>model</command-message>"
+            f"<command-args>{target}</command-args>"
+        )
+        result = "Set model to Sonnet and saved as your default for new sessions"
+        if kind == "rejected":
+            result = "API error: 400: model not changed"
+        base = {**match, "sessionId": SESSION_A}
+
+        def line(content):
+            return {"message": {"role": "user", "content": content}} if kind == "confirmed" else {
+                "content": content
+            }
+
+        output = line(f"<local-command-stdout>{result}</local-command-stdout>")
+        if kind == "rejected":
+            output["commandRun"] = {"name": "model"}
+        with transcript.open("a") as stream:
+            for row in (
+                {**base, "uuid": ident, **line(command)},
+                {"type": "unknown", "sessionId": SESSION_A},
+                {**base, "uuid": f"{ident}-result", "parentUuid": ident, **output},
+            ):
+                stream.write(json.dumps(row) + "\n")
+
+    record_receipt("confirmed", "stale", "custom.vendor:123")
     incus = Mock()
     incus.list_containers.return_value = [{"name": "alpha-1", "status": "Running"}]
+    proc_start = 456 if state == "replaced" else 123
 
     def execute(_owner, command, **kwargs):
         if command[0] == "python3":
-            start = 456 if state == "replaced" else 123
-            return f"42 10 {start} S 42 42 5\n10 1 22 S 10 42 5\n"
+            return f"42 10 {proc_start} S 42 42 5\n10 1 22 S 10 42 5\n"
         if "list-panes" in command[-1]:
             return "%1 10\n%2 10\n" if state == "ambiguous" else "%1 10\n"
         return ""
@@ -517,11 +555,14 @@ def test_web_model_switch_fails_closed_without_a_writable_prompt(
     incus.exec.side_effect = execute
     snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
     pin = PinHolder(generate=pin_sequence())
+    clock = FakeClock()
     deps = WebDeps(
         snapshot_source=FakeSourceFactory(initial=snap),
         engine=get_engine(),
         pin=pin,
         incus_factory=lambda: incus,
+        clock=clock,
+        monotonic=clock.monotonic,
         agent_chat=state != "denied",
         agent_homes={"alpha": [("claude", home)]}.get,
     )
@@ -529,15 +570,47 @@ def test_web_model_switch_fails_closed_without_a_writable_prompt(
         token = client.post(
             "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}
         ).json()["token"]
-        response = client.post(
-            f"/api/repos/alpha/sessions/claude/{SESSION_A}/model-change",
-            json={"model": "custom.vendor:123"},
-            headers={"Authorization": f"Bearer {token}"},
-        )
+        client.headers["Authorization"] = f"Bearer {token}"
+        session_path = f"/api/repos/alpha/sessions/claude/{SESSION_A}"
+        response = client.post(f"{session_path}/model-change", json={"model": "custom.vendor:123"})
+        if expected == "model_awaiting":
+            other_token = client.post(
+                "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "other"}
+            ).json()["token"]
+            other = {"Authorization": f"Bearer {other_token}"}
+            assert client.get(f"{session_path}/model-change", headers=other).json()["code"] == expected
+            assert client.post(f"{session_path}/model-change", json={"model": "opus"}, headers=other).json()["model"] == "custom.vendor:123"
+            for body in ({"json": {"text": "Q1: a"}}, {"files": {"files": ("a.txt", b"abc")}}):
+                blocked = client.post(f"{session_path}/messages", headers=other, **body)
+                assert blocked.json()["code"] == "model_awaiting"
+            if state in {"confirmed", "rejected"}:
+                record_receipt(state, "unrelated", "opus")
+                assert client.get(f"{session_path}/model-change").json()["code"] == expected
+                record_receipt(state, "fresh", "custom.vendor:123")
+                assert client.get(f"{session_path}/model-change").json()["code"] == f"model_{state}"
+            elif state == "invalidated":
+                proc_start = 456
+                record["procStart"] = proc_start
+                (sessions / "42.json").write_text(json.dumps(record))
+                record_receipt("confirmed", "replacement", "custom.vendor:123")
+                assert client.get(f"{session_path}/model-change").json()["code"] == "model_invalidated"
+            else:
+                clock.advance(timedelta(seconds=31))
+                assert client.get(f"{session_path}/model-change").json()["code"] == "model_unverified"
+            incus.exec_bytes.assert_not_called()
+            assert incus.exec_with_input.call_count == 1
+            ordinary = client.post(f"{session_path}/messages", json={"text": "next task"})
+            assert ordinary.json()["code"] == "delivered"
     assert response.status_code == 200
     assert response.json()["code"] == expected
-    incus.exec_with_input.assert_not_called()
-    assert not any("send-keys" in args.args[1][-1] for args in incus.exec.call_args_list)
+    keys = [args.args[1][-1] for args in incus.exec.call_args_list if "send-keys" in args.args[1][-1]]
+    if expected == "model_awaiting":
+        payloads = [call.args[2] for call in incus.exec_with_input.call_args_list]
+        assert payloads == ["/model custom.vendor:123", "next task"]
+        assert keys == ["tmux send-keys -t %1 Enter"] * 2
+    else:
+        incus.exec_with_input.assert_not_called()
+        assert not keys
 
 
 @pytest.mark.parametrize("multipart", [False, True])
