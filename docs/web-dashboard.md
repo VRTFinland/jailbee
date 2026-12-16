@@ -1733,7 +1733,20 @@ one-tap theme cycling (Auto, Light, Dark) and smaller/larger scale
 controls; E-ink mode remains selectable only in Settings. **Content width** is a
 50-120 character slider in steps of five, with Full width at its far end (80 characters
 by default). It sets the transcript, composer, answer panel and file Markdown width,
-including maximized file readers. Source code remains full-width. The per-device **Container card in conversations** switch is on by default. The card floats above the transcript, including at Full width; its background opens container actions while its links remain independent. Collapse and restore it using the card controls. Phones start collapsed, and the choice is remembered separately for phone and larger layouts. When disabled, the title bar provides container actions instead. An unknown container has no card. Existing
+including maximized file readers. Source code remains full-width. **Horizontal position**
+moves the transcript, composer and answer panel together from left (0%) to right
+(100%) without changing their width; it defaults to 50%. Full width disables the
+control while retaining its browser-local preference. These settings change live.
+
+The per-device **Container card in conversations** switch is on by default. The
+card floats at the top right of the transcript, including at Full width. Click
+its background or the three-dot button to open container actions; links and
+other controls still work independently. Collapse it beside the menu or restore
+it using the status icon. Phones start minimized; the browser remembers that
+choice separately for phone and larger layouts. When the card is turned off,
+the title bar provides container actions instead. An unknown container has no card.
+
+Existing
 named widths migrate to character widths. The dashboard keeps its own width. The desktop default scale is
 90% for a fine primary pointer and 100% for a coarse pointer; a saved choice wins.
 Follow edits the preference for the current display profile: on by default for

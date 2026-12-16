@@ -1211,8 +1211,9 @@ watch(
 .transcript :deep([data-answer-option]) { cursor: pointer; }
 .page {
     position: relative;
-    max-width: var(--content-width, var(--md-layout-content-max));
-    margin: 0 auto;
+    width: min(100%, var(--reader-width, var(--md-layout-content-max)));
+    margin-left: calc((var(--md-layout-full) - min(var(--md-layout-full), var(--reader-width, var(--md-layout-content-max)))) * var(--content-position, var(--md-layout-center)));
+    margin-right: 0;
     padding: 0 var(--md-space-16);
 }
 .page::after {

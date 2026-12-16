@@ -509,6 +509,42 @@ def test_content_width_setting_resizes_reading_page_and_composer(
     assert page.evaluate("localStorage.getItem('jailbee.contentWidth')") == "full"
 
 
+def test_horizontal_position_moves_reader_and_composer_without_resizing(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    page.set_viewport_size({"width": 1600, "height": 800})
+    open_transcript(page, make_server, tmp_path)
+    open_quick_settings(page)
+    page.get_by_role("dialog", name="Quick settings").get_by_role(
+        "button", name="Settings", exact=True
+    ).click()
+    dialog = page.get_by_role("dialog", name="Settings", exact=True)
+    position = dialog.get_by_role("slider", name="Horizontal position")
+    boxes = []
+    for value in ("0", "50", "100"):
+        position.fill(value)
+        boxes.append(
+            page.evaluate("""() => {
+            const transcript = document.querySelector('.transcript').getBoundingClientRect();
+            const composer = document.querySelector('.composer-input').getBoundingClientRect();
+            const style = getComputedStyle(document.querySelector('.composer-input'));
+            return {left: transcript.left, width: transcript.width,
+                    composerLeft: composer.left + parseFloat(style.paddingLeft)};
+        }""")
+        )
+    assert boxes[0]["left"] < boxes[1]["left"] < boxes[2]["left"]
+    for box in boxes:
+        assert box["width"] == pytest.approx(boxes[0]["width"], abs=1)
+        assert box["left"] == pytest.approx(box["composerLeft"], abs=2)
+    page.reload()
+    expect(page.locator(".transcript")).to_be_visible()
+    assert page.evaluate("localStorage.getItem('jailbee.contentPosition')") == "100"
+    page.set_viewport_size({"width": 360, "height": 800})
+    assert page.evaluate(
+        "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
+    )
+
+
 def test_content_width_slider_widens_transcript_prose(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
 ) -> None:
