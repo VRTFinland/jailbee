@@ -64,9 +64,11 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
             assert box and metric_box and metric_box["y"] + metric_box["height"] <= box["y"]
         band.focus()
         page.keyboard.press("ArrowRight")
-        expect(card.locator("output")).to_contain_text("Waiting")
+        expect(card.locator("output")).to_have_count(0)
         page.keyboard.press("Enter")
         expect(card.get_by_role("table", name="Agent timeline history")).to_contain_text("Idle")
+        page.keyboard.press("ArrowRight")
+        expect(card.locator("output")).to_contain_text("Waiting")
         page.keyboard.press("Escape")
         link = page.get_by_role("link", name="main", exact=True)
         link.tap() if touch else link.click()
