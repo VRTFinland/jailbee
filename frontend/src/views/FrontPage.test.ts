@@ -426,7 +426,7 @@ describe("FrontPage", () => {
         } finally { wrapper.unmount(); vi.unstubAllGlobals() }
     })
 
-    it('moves the cursor with arrows from an inner link or button and keeps one row in the tab order', async () => {
+    it('moves arrows on from the row holding a focused inner link or button and keeps one row in the tab order', async () => {
         updateSettings({containerLayout: 'list', detailsPaneOpen: false})
         const {wrapper, push} = setup()
         const view = orchestrationView()
@@ -449,12 +449,14 @@ describe("FrontPage", () => {
             }
             const link = wrapper.get('tr[data-container="alpha-orch"] a[data-row-link]').element as HTMLElement
             link.focus()
+            // The cursor is on the heading, but the arrow starts from the row holding the focused link.
             expect(press(link, 'ArrowDown')).toBe(true)
             await nextTick()
-            expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-orch')
-            expect(tabStops()).toEqual(['alpha-orch'])
+            expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-task-a')
+            expect(tabStops()).toEqual(['alpha-task-a'])
             const editor = wrapper.get('tr[data-container="alpha-orch"] button[aria-label^="Mounts for"]').element as HTMLElement
             editor.focus()
+            // The cursor is already on alpha-task-a; the arrow still starts from alpha-orch, not the cursor.
             expect(press(editor, 'ArrowDown')).toBe(true)
             await nextTick()
             expect(wrapper.get('tr.cursor').attributes('data-container')).toBe('alpha-task-a')

@@ -263,9 +263,9 @@ function currentCursor(): CursorRow | null {
         : props.cursor ? {kind: 'container', id: props.cursor} : null
     return rowOf(document.activeElement?.closest<HTMLElement>('[data-container], [data-repo-heading]'))
 }
-/** The row a menu key acts on: in the table, the row holding a focused inner link or
+/** The row a list key acts on: in the table, the row holding a focused inner link or
  *  button (tabbing to or clicking one does not move the cursor), else the cursor row. */
-function menuRow(): CursorRow | null {
+function focusedRow(): CursorRow | null {
     const active = document.activeElement
     const row = props.layout === 'list' ? active?.closest<HTMLElement>('tr[data-container], tr[data-repo-heading]') : null
     return row && row !== active ? rowOf(row) : currentCursor()
@@ -306,7 +306,7 @@ function menuKey(key: string): boolean {
         if (action) runBulk(action.verb)
         return !!action
     }
-    const row = menuRow()
+    const row = focusedRow()
     if (!row || !dashboard) return false
     if (key !== 'Enter' && !rootHotkey(rowMenu(row), key)) return false
     const trigger = rowMenuTrigger(row)
@@ -320,7 +320,7 @@ function moveKey(key: string): boolean {
         return true
     }
     const rows = cursorRows.value
-    const current = menuRow()
+    const current = focusedRow()
     const index = current ? rows.findIndex(row => row.kind === current.kind && row.id === current.id) : -1
     const direction = key === 'j' || key === 'ArrowDown' ? 1 : key === 'k' || key === 'ArrowUp' ? -1 : 0
     if (direction && rows.length) {
