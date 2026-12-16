@@ -543,7 +543,7 @@ def read_session_files(home: Path, *, strict: bool = False) -> list[AgentSession
             raw_profile = _read_small_regular_file(profile_path, 512)
             if raw_profile is not None:
                 try:
-                    start, sid, profile = raw_profile.decode("utf-8").split("\0")
+                    start, sid, profile, *identity = raw_profile.decode("utf-8").split("\0")
                     if (
                         start == str(session.proc_start)
                         and sid == session.session_id
@@ -551,7 +551,14 @@ def read_session_files(home: Path, *, strict: bool = False) -> list[AgentSession
                     ):
                         from dataclasses import replace
 
-                        session = replace(session, profile=profile)
+                        if not identity:
+                            session = replace(session, profile=profile)
+                        elif (
+                            len(identity) == 2
+                            and identity[0] in {"claude", "claude-jb"}
+                            and identity[1] == str(session.pid)
+                        ):
+                            session = replace(session, profile=profile, runner=identity[0])
                 except (UnicodeError, ValueError):
                     pass
         sessions.append(session)

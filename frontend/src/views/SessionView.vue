@@ -2,6 +2,7 @@
 import IconButton from "../components/ui/IconButton.vue"
 import Button from "../components/ui/Button.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
+import ModelPicker, {type ModelChoice} from "../components/ModelPicker.vue"
 import FileDrawer from "../components/FileDrawer.vue"
 import {readerShortcuts} from "../readerShortcuts"
 import {splitAttachments} from "../attachments"
@@ -223,6 +224,52 @@ useMessageDraft(() => ({prefix: prefix.value, agent: agent.value, session_id: se
 const chatDisabled = computed(() => agentId.value === null && transcript.value?.chat?.code === "permission_denied")
 interface ModelChangeOutcome extends MessageOutcome {model: string | null; request_id?: string | null; confirmed_model?: string | null}
 const modelNotice = ref("")
+const modelPickerOpen = ref(false)
+const modelChoices = ref<ModelChoice[]>([])
+const loadingModelChoices = ref(false)
+watch(modelPickerOpen, async (open, _, onCleanup) => {
+    modelChoices.value = []
+    loadingModelChoices.value = open
+    if (!open) return
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    try {
+        const result = await apiFetch<{choices: ModelChoice[]}>(`/api/repos/${transcriptPath.value}/model-choices`, {cache: 'no-store', signal: controller.signal})
+        if (!controller.signal.aborted) modelChoices.value = result.choices
+    } catch { /* The identifier field is still available without a choice list. */ }
+    finally { if (!controller.signal.aborted) loadingModelChoices.value = false }
+})
+const modelPickerEligible = computed(() => modelRequestAvailable.value && !chat.busy.value)
+let modelPickerOrigin: HTMLElement | null = null
+let bareModelDraft: string | null = null
+function openModelPicker(origin: HTMLElement | null = document.activeElement as HTMLElement | null, commandDraft: string | null = null) {
+    if (!modelPickerEligible.value) return
+    modelPickerOrigin = origin
+    bareModelDraft = commandDraft
+    modelPickerOpen.value = true
+}
+async function selectModelFromPicker(model: string) {
+    if (!modelPickerEligible.value) return
+    const commandDraft = bareModelDraft
+    const session = answerSessionKey.value
+    await requestModelChange(model)
+    if (commandDraft !== null && session === answerSessionKey.value && draft.value === commandDraft &&
+        ((modelOutcome.value?.model === model && ['model_awaiting', 'model_deferred', 'model_confirmed'].includes(modelOutcome.value.code)) ||
+            (modelOutcome.value?.code === 'model_cancelled' && modelOutcome.value.confirmed_model === model))) draft.value = ''
+}
+function restoreModelPickerFocus(event: Event) {
+    const origin = modelPickerOrigin
+    modelPickerOrigin = null
+    if (origin?.isConnected && origin.getClientRects().length && getComputedStyle(origin).visibility !== 'hidden') {
+        event.preventDefault()
+        origin.focus({preventScroll: true})
+    } else if (composerEl.value) {
+        event.preventDefault()
+        void composerEl.value.focusMessage()
+    }
+}
+watch(modelPickerEligible, eligible => { if (!eligible) modelPickerOpen.value = false })
+watch(answerSessionKey, () => { modelPickerOpen.value = false }, {flush: 'sync'})
 let modelGeneration = 0
 watch(answerSessionKey, () => {
     modelGeneration++
@@ -463,6 +510,11 @@ function captureAnswers(indices: number[]) {
 async function sendFreeMessage(text: string) {
     const sourceSession = answerSessionKey.value
     const files = attachments.value
+    if (!files.length && text.trim() === '/model') {
+        if (modelPickerEligible.value) openModelPicker(undefined, draft.value)
+        else modelNotice.value = modelBlocked.value ? chatReason.value : 'Changing models is unavailable for this session.'
+        return
+    }
     const command = files.length ? null : /^\/model[ \t]+(.+)$/.exec(text.trim())
     if (command) {
         const model = command[1]!
@@ -1286,11 +1338,12 @@ watch(
                         <div v-if="modelNotice || modelOutcome?.message" class="ui-notice" role="status">{{ modelNotice || modelOutcome?.message }}</div>
                         <Button v-if="modelDeferred && modelOutcome?.request_id" variant="text" :disabled="requestingModel || dashboard?.state.connected === false" @click="void cancelModelChange()">Cancel pending model change</Button>
                     </template>
-                    <template #strip><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></template>
+                    <template #strip><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="modelOutcome?.confirmed_model ?? latestModel" :model-from-history="!modelOutcome?.confirmed_model" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" :change-model="modelPickerEligible" @change-model="openModelPicker" /></template>
                 </AgentComposer>
                 <div v-else class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
             </template>
             <FileDrawer :container="fileContainer || sessionContainer || ''" />
+            <ModelPicker v-model:open="modelPickerOpen" :choices="modelChoices" :loading="loadingModelChoices" :current="modelOutcome?.confirmed_model" :replace-pending="modelOutcome?.code === 'model_deferred'" @select="selectModelFromPicker" @close-auto-focus="restoreModelPickerFocus" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
             <PageNav :pager="pager" />
         </div>
