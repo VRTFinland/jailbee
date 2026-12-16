@@ -15,7 +15,7 @@ from starlette.responses import Response
 from jailbee.agent_input import Outcome, sanitize_text
 from jailbee.transcripts.base import session_display_title
 from jailbee.transcripts.claude import read_image
-from jailbee.web import auth_admin, chat, uploads
+from jailbee.web import auth_admin, chat, model_choices, uploads
 from jailbee.web.container_sessions import (
     live_session_containers,
     live_session_profile,
@@ -327,6 +327,22 @@ class MessageResponse(BaseModel):
     message: str
 
 
+class ModelChoicesResponse(BaseModel):
+    choices: list[model_choices.ModelChoice]
+
+
+@router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/model-choices")
+async def live_model_choices(
+    prefix: str, agent: str, session_id: str, ctx: Context, _auth: RequireSession
+) -> ModelChoicesResponse:
+    if not ctx.scope.allows(prefix):
+        raise HTTPException(status_code=404, detail="Unknown session")
+    if ctx.deps.agent_chat:
+        await ctx.snapshot()
+    choices = await run_in_threadpool(model_choices.choices_for, ctx, prefix, agent, session_id)
+    return ModelChoicesResponse(choices=choices)
+
+
 class ModelChangeRequest(BaseModel):
     model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}(?:\[1m\])?$")
 
@@ -385,7 +401,7 @@ async def model_change_status(
 
 
 def _refuse_direct_model_message(text: str) -> None:
-    if re.fullmatch(r"/model[ \t]+[^\r\n\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}]+", text.strip()):
+    if re.fullmatch(r"/model(?:[ \t]+[^\r\n\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}]+)?", text.strip()):
         raise HTTPException(status_code=422, detail="Use the live model-change operation")
 
 

@@ -16,7 +16,7 @@ import {quotaLevel, quotaWindow} from '../../quota'
 import {useMediaQuery} from '../../composables/usePhoneWidth'
 import {useClock} from '../../composables/useClock'
 
-const props = defineProps<{context: CardContext | null; agent?: string | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; changeModel?: boolean; agentState?: string | null; agentAge?: number | null; subagents?: FollowSubagent[]; shells?: FollowShell[]; subagentRoute?: {prefix: string; agent: string; sessionId: string}; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
+const props = defineProps<{context: CardContext | null; agent?: string | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; modelFromHistory?: boolean; changeModel?: boolean; agentState?: string | null; agentAge?: number | null; subagents?: FollowSubagent[]; shells?: FollowShell[]; subagentRoute?: {prefix: string; agent: string; sessionId: string}; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
 const emit = defineEmits<{changeModel: [origin: HTMLElement]}>()
 const modelLabel = computed(() => props.model || 'Model')
 function activateRunner(event: MouseEvent) {
@@ -256,7 +256,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
             </div>
         </Teleport>
         <Tooltip :open="open" :trigger="contextTrigger" :id="id" :pointer-x="pointerX" @dismiss="closeDetails"><span>{{ contextText || 'Context usage unknown' }}</span> <span v-if="cacheText">{{ cacheText }}</span> <span v-if="activityText">{{ activityText }}</span></Tooltip>
-        <Tooltip :open="runnerOpen" :trigger="runner" :id="runnerId" @dismiss="closeRunner"><span>Runner</span><span v-if="agent || profile">{{ agent ? `Agent ${agent}` : '' }}{{ agent && profile ? ' · ' : '' }}{{ profile ? `profile ${profile}` : '' }}</span><span>Model {{ model }}</span></Tooltip>
+        <Tooltip :open="runnerOpen" :trigger="runner" :id="runnerId" @dismiss="closeRunner"><span>Runner</span><span v-if="agent || profile">{{ agent ? `Agent ${agent}` : '' }}{{ agent && profile ? ' · ' : '' }}{{ profile ? `profile ${profile}` : '' }}</span><span v-if="model">{{ modelFromHistory ? 'Last transcript model' : 'Model' }} {{ model }}</span></Tooltip>
     </div>
 </template>
 <style src="./load-track.css"></style>

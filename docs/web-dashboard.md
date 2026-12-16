@@ -1172,10 +1172,19 @@ the terminal. Control characters except newline and tab are stripped before
 pasting. Concurrent web and CLI sends to one pane are serialized, but terminal
 typing cannot be locked out.
 
-#### Direct model changes
+#### Live model changes
 
-A standalone `/model <identifier>` without files or included answers requests
-Claude Code's native model change, including in claude-jb. **Leave the terminal
+Select the model label beside the context meter, or send a standalone `/model`
+without files or included answers, to open the same web picker. The account
+quota and activity controls stay separate. The picker shows tiers only when it
+can identify the live runner and, for claude-jb, its active profile. It does not
+use the next-launch default or mark a model from transcript history as current.
+Enter a model identifier in the picker if your choice is not listed. Esc or
+Cancel closes the picker without sending and returns focus to the control that
+opened it.
+
+A standalone `/model <identifier>` without files or included answers skips the
+picker and requests the same native change. **Leave the terminal
 input empty.** The dashboard sends to the live foreground session, including
 while it is working, and refuses known terminal dialogs. It does not inspect
 terminal drafts or prevent concurrent terminal typing. The native command can

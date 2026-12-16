@@ -184,6 +184,46 @@ def test_context_model_button_is_separate_and_restores_focus_on_phone(
     expect(field).to_have_value("Keep this draft")
 
 
+@pytest.mark.parametrize("known_profile", [True, False])
+def test_model_picker_distinguishes_live_choices_from_history(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    known_profile: bool,
+) -> None:
+    from jailbee.web.protocol import ChatAvailability
+
+    monkeypatch.setattr(
+        "jailbee.web.chat.availability",
+        lambda *args: ChatAvailability(available=True, code="available", message="Available"),
+    )
+    page.add_init_script(TRACK_CHAT_READY)
+    open_transcript(page, make_server, tmp_path)
+    wait_for_chat_ready(page)
+    page.route("**/model-choices", lambda route: route.fulfill(json={"choices": [
+        {"tier": "sonnet", "model": "jb.limited.standard", "label": "public-model"},
+        {"tier": "haiku", "model": "jb.limited.cheap", "label": "test-model"},
+    ] if known_profile else []}))
+    def model_state(route: Route) -> None:
+        assert route.request.method == "GET"  # Selecting the active tier is not a request.
+        route.fulfill(json={"code": "model_idle", "message": "", "model": None,
+                            "confirmed_model": "jb.limited.standard" if known_profile else None})
+
+    page.route("**/model-change", model_state)
+    with page.expect_response("**/model-change"):
+        page.get_by_role("textbox", name="Message agent").fill("/model")
+    page.get_by_role("textbox", name="Message agent").press("Enter")
+    dialog = page.get_by_role("dialog", name="Change model")
+    if known_profile:
+        expect(dialog.get_by_role("button", name="Sonnet: public-model (current)")).to_be_disabled()
+        expect(dialog.get_by_role("button", name="Haiku: test-model")).to_be_enabled()
+    else:
+        expect(dialog.get_by_text("Model choices are unavailable for this session.")).to_be_visible(timeout=3000)
+        expect(dialog.get_by_role("textbox", name="Model identifier")).to_be_enabled()
+        expect(dialog.get_by_role("button", name=re.compile("current"))).to_have_count(0)
+
+
 def test_model_confirmation_blocks_send_but_not_drafting(
     page: Page,
     make_server: Callable[..., E2EServer],

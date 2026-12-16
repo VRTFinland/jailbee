@@ -336,7 +336,7 @@ def test_hook_records_profile_in_session_overlay(tmp_path, monkeypatch):
     )
     snapshot.register_session(tmp_path, {"session_id": ID, "cwd": "/work"})
     path = tmp_path / snapshot.SESSIONS_RELPATH / f"jailbee-{ID}.profile"
-    assert path.read_text().split("\0") == ["45", ID, "codex"]
+    assert path.read_text().split("\0") == ["45", ID, "codex", "claude-jb", "123"]
 
 
 def test_retained_boot_acknowledges_only_launched_session_and_preserves_new_hooks(
