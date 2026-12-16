@@ -347,13 +347,14 @@ async def live_model_choices(
 
 class ModelChangeRequest(BaseModel):
     model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}(?:\[1m\])?$")
-    request_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+    request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    replaces: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 class ModelChangeResponse(MessageResponse):
     model: str | None = None
     request_id: str | None = None
-    confirmed_model: str | None = None
+    last_confirmed_model: str | None = None
 
 
 @router.post("/api/repos/{prefix}/sessions/{agent}/{session_id}/model-change")
@@ -375,7 +376,7 @@ async def change_model(
 
         def request_change() -> ModelChangeResult:
             outcome = chat.change_model(
-                ctx, (prefix, agent, session_id), body.model, auth.token, body.request_id
+                ctx, (prefix, agent, session_id), body.model, auth.token, body.request_id, body.replaces
             )
             if outcome.code in {"model_deferred", "model_awaiting"}:
                 loop.call_soon_threadsafe(ctx.model_changes.wake.set)

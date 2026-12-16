@@ -165,9 +165,15 @@ def _resolve(
         pane = _pane_of(incus, container, tree, session)
         if pane is None:
             return Outcome("no_pane", "No pane"), None
-        return (dialog if session.waiting_for else Outcome("available", "Chat available")), pane
+        waiting = model_waiting(session) if resolve_dialog_pane else bool(session.waiting_for)
+        return (dialog if waiting else Outcome("available", "Chat available")), pane
     except IncusError as exc:
         return Outcome("delivery_error", f"Delivery failed: {exc}"), None
+
+
+def model_waiting(session: AgentSession) -> bool:
+    """Model input defers even if the agent gives no reason for waiting."""
+    return session.state == "waiting" or bool(session.waiting_for)
 
 
 def model_pane(
@@ -212,22 +218,29 @@ def send(
     before_submit: Callable[[], Outcome | None] | None = None,
     expected_process: tuple[int, int] | None = None,
     expected_pane: str | None = None,
+    model_change: bool = False,
 ) -> Outcome:
     """Deliver a user turn, optionally requiring a final check under the pane lock."""
     text = sanitize_text(text)
     if not text.strip():
         return Outcome("invalid_message", "Message must not be blank")
-    outcome, pane = _resolve(cfg, incus, container, session_id, expected_process=expected_process)
+    outcome, pane = _resolve(
+        cfg, incus, container, session_id, expected_process=expected_process,
+        resolve_dialog_pane=model_change,
+    )
     for _ in range(4):
-        if pane is None:
+        if pane is None or outcome.code == "waiting_at_dialog":
             return outcome
         if expected_pane is not None and pane != expected_pane:
             return Outcome("no_pane", "The agent pane changed")
         try:
             with _pane_lock(container, pane, nonblocking=before_submit is not None):
                 outcome, current = _resolve(
-                    cfg, incus, container, session_id, expected_process=expected_process
+                    cfg, incus, container, session_id, expected_process=expected_process,
+                    resolve_dialog_pane=model_change,
                 )
+                if outcome.code == "waiting_at_dialog":
+                    return outcome
                 if current == pane:
                     if before_submit is not None and (refusal := before_submit()) is not None:
                         return refusal

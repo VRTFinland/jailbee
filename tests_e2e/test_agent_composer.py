@@ -16,7 +16,9 @@ from jailbee.agent_status import AgentSummary
 from jailbee.config import Config, resolve_agents_raw
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.state_service.protocol import ActionEntry
+from tests.load_env import scaled
 from tests.web_fakes import container, repo_group, snapshot_of, wait_until
+from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin, pause_reader_follow
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import TRACK_CHAT_READY, open_questions, wait_for_chat_ready
@@ -112,6 +114,55 @@ def test_direct_model_command_is_not_an_ordinary_message(
     assert changes == ["custom.vendor:123"]
 
 
+def test_model_retry_reuses_attempt_after_lost_response(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    browser_errors: BrowserErrors,
+) -> None:
+    from jailbee.web.protocol import ChatAvailability
+
+    monkeypatch.setattr(
+        "jailbee.web.chat.availability",
+        lambda *args: ChatAvailability(available=True, code="available", message="Available"),
+    )
+    page.add_init_script(TRACK_CHAT_READY)
+    open_transcript(page, make_server, tmp_path)
+    wait_for_chat_ready(page)
+    browser_errors.expect("console", "Failed to load resource: net::ERR_FAILED")
+    attempts: list[dict[str, str]] = []
+
+    def reply(route: Route) -> None:
+        if route.request.method == "GET":
+            route.fulfill(json={"code": "model_idle", "message": "", "model": None})
+            return
+        payload = route.request.post_data_json
+        assert isinstance(payload, dict)
+        attempts.append(payload)
+        if len(attempts) == 1:
+            route.abort()
+        else:
+            route.fulfill(json={
+                "code": "model_deferred",
+                "message": "Waiting for the terminal dialog to close.",
+                "model": "opus",
+                "request_id": payload["request_id"],
+            })
+
+    page.route("**/model-change", reply)
+    field = page.get_by_role("textbox", name="Message agent")
+    field.fill("/model opus")
+    field.press("Enter")
+    expect(page.get_by_role("status").filter(has_text="reuse the same request")).to_be_visible()
+    expect(field).to_have_value("/model opus")
+    assert len(attempts) == 1
+    field.press("Enter")
+    expect(page.get_by_role("button", name="Cancel pending model change")).to_be_visible()
+    expect(field).to_have_value("")
+    assert len(attempts) == 2 and attempts[0] == attempts[1]
+
+
 def test_bare_model_opens_picker_without_sending_to_terminal(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -140,7 +191,7 @@ def test_bare_model_opens_picker_without_sending_to_terminal(
     field.fill("  /model  ")
     field.press("Enter")
     dialog = page.get_by_role("dialog", name="Change model")
-    expect(dialog).to_be_visible(timeout=3000)
+    expect(dialog).to_be_visible(timeout=scaled(3000))
     assert posts == []
     with page.expect_response(
         lambda response: (
@@ -176,7 +227,7 @@ def test_context_model_button_is_separate_and_restores_focus_on_phone(
     expect(page.get_by_role("tooltip").filter(has_text="Quota")).to_be_visible()
     quota.press("Escape")
     change = page.get_by_role("button", name=re.compile("^Change model"))
-    expect(change).to_be_in_viewport(timeout=3000)
+    expect(change).to_be_in_viewport(timeout=scaled(3000))
     change.press("Enter")
     dialog = page.get_by_role("dialog", name="Change model")
     expect(dialog).to_be_visible()
@@ -202,7 +253,7 @@ def test_historical_reader_does_not_offer_model_switching(
     )
     open_transcript(page, make_server, tmp_path)
     field = page.get_by_role("textbox", name="Message agent")
-    expect(page.get_by_role("button", name="Runner test-model")).to_be_visible()
+    expect(page.get_by_role("button", name="Last transcript model: test-model")).to_be_visible()
     field.fill("/model")
     field.press("Enter")
     expect(page.get_by_role("dialog", name="Change model")).to_have_count(0)
@@ -242,13 +293,13 @@ def test_model_picker_distinguishes_live_choices_from_history(
     )
 
     def model_state(route: Route) -> None:
-        assert route.request.method == "GET"  # Selecting the active tier is not a request.
+        assert route.request.method == "GET"
         route.fulfill(
             json={
                 "code": "model_idle",
                 "message": "",
                 "model": None,
-                "confirmed_model": "jb.limited.standard" if known_profile else None,
+                "last_confirmed_model": "jb.limited.standard" if known_profile else None,
             }
         )
 
@@ -258,11 +309,13 @@ def test_model_picker_distinguishes_live_choices_from_history(
     page.get_by_role("textbox", name="Message agent").press("Enter")
     dialog = page.get_by_role("dialog", name="Change model")
     if known_profile:
-        expect(dialog.get_by_role("button", name="Sonnet: public-model (current)")).to_be_disabled()
+        expect(dialog.get_by_text("Last dashboard-confirmed model: jb.limited.standard")).to_be_visible()
+        expect(dialog.get_by_role("button", name="Sonnet: public-model", exact=True)).to_be_enabled()
+        expect(dialog.get_by_role("button", name=re.compile("current"))).to_have_count(0)
         expect(dialog.get_by_role("button", name="Haiku: test-model")).to_be_enabled()
     else:
         expect(dialog.get_by_text("Model choices are unavailable for this session.")).to_be_visible(
-            timeout=3000
+            timeout=scaled(3000)
         )
         expect(dialog.get_by_role("textbox", name="Model identifier")).to_be_enabled()
         expect(dialog.get_by_role("button", name=re.compile("current"))).to_have_count(0)
@@ -289,8 +342,11 @@ def test_model_confirmation_blocks_send_but_not_drafting(
 
     def model_state(route: Route) -> None:
         if route.request.method == "POST":
+            payload = route.request.post_data_json
+            assert isinstance(payload, dict)
             state.update(
-                code="model_awaiting", message="Waiting for model confirmation", model="opus"
+                code="model_awaiting", message="Waiting for model confirmation", model="opus",
+                request_id=payload["request_id"],
             )
         route.fulfill(json=state)
 
@@ -335,11 +391,11 @@ def test_waiting_model_change_preserves_next_draft_on_cancel(
         "jailbee.web.chat.availability",
         lambda *args: ChatAvailability(available=True, code="available", message="Available"),
     )
-    page.set_viewport_size({"width": 1100, "height": 800})
+    page.set_viewport_size({"width": 390, "height": 844})
     page.add_init_script(TRACK_CHAT_READY)
     open_transcript(page, make_server, tmp_path)
     wait_for_chat_ready(page)
-    changes: list[str] = []
+    changes: list[tuple[str, str, str | None]] = []
     sent: list[str] = []
     state: dict[str, str | None] = {"code": "model_idle", "message": "", "model": None}
 
@@ -348,15 +404,17 @@ def test_waiting_model_change_preserves_next_draft_on_cancel(
             payload = route.request.post_data_json
             assert isinstance(payload, dict)
             model = payload["model"]
-            changes.append(model)
+            request_id = payload["request_id"]
+            assert re.fullmatch(r"[0-9a-f]{32}", request_id)
+            changes.append((model, request_id, payload.get("replaces")))
             state.update(
                 code="model_deferred",
                 message="Waiting for the terminal dialog to close.",
                 model=model,
-                request_id=f"request-{len(changes)}",
+                request_id=request_id,
             )
         elif route.request.method == "DELETE":
-            assert route.request.url.endswith("?request_id=request-2")
+            assert route.request.url.endswith(f"?request_id={changes[1][1]}")
             state.update(code="model_cancelled", message="Pending model change cancelled.")
         route.fulfill(json=state)
 
@@ -368,22 +426,30 @@ def test_waiting_model_change_preserves_next_draft_on_cancel(
 
     page.route(re.compile(r"/model-change(?:\?.*)?$"), model_state)
     page.route("**/messages", ordinary)
+    page.get_by_role("button", name="Message agent", exact=True).click()
     field = page.get_by_role("textbox", name="Message agent")
     field.fill("/model opus")
     field.press("Enter")
-    expect(page.get_by_role("status").filter(has_text="terminal dialog")).to_be_visible()
+    expect(page.locator(".agent-composer").get_by_role("status").filter(has_text="terminal dialog")).to_be_visible()
     field.fill("Next task")
     field.press("Enter")
     assert sent == []
     field.fill("/model haiku")
     page.get_by_role("button", name="Send message", exact=True).click()
     expect(field).to_have_value("")
-    assert changes == ["opus", "haiku"]
+    assert [change[0] for change in changes] == ["opus", "haiku"]
+    assert changes[0][2] is None
+    assert changes[1][2] == changes[0][1] != changes[1][1]
     field.fill("Next task")
-    page.get_by_role("button", name="Cancel pending model change").click()
+    page.get_by_role("button", name="Hide composer").click()
+    expect(page.locator(".agent-composer").get_by_role("status").filter(has_text="terminal dialog")).to_be_visible()
+    cancel = page.get_by_role("button", name="Cancel pending model change")
+    expect(cancel).to_be_visible(timeout=scaled(3000))
+    cancel.click()
     expect(
         page.get_by_role("status").filter(has_text="Pending model change cancelled")
     ).to_be_visible()
+    page.get_by_role("button", name="Message agent", exact=True).click()
     expect(field).to_have_value("Next task")
     assert sent == []
     with page.expect_response("**/messages"):

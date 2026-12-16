@@ -3,20 +3,21 @@ import {computed, ref, useId, watch} from "vue"
 import Button from "./ui/Button.vue"
 import Dialog from "./ui/Dialog.vue"
 import Field from "./ui/Field.vue"
+import {isModelIdentifier} from "../modelCommand"
 
 export interface ModelChoice {tier: string; model: string; label: string | null}
 
-const props = defineProps<{choices?: ModelChoice[]; loading?: boolean; current?: string | null; replacePending?: boolean}>()
+const props = defineProps<{choices?: ModelChoice[]; loading?: boolean; current?: string | null; lastConfirmed?: string | null}>()
 const open = defineModel<boolean>("open", {default: false})
 const emit = defineEmits<{select: [model: string]; "close-auto-focus": [event: Event]}>()
 const identifier = ref("")
 const form = useId()
 const model = computed(() => identifier.value.trim())
-const valid = computed(() => /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}(?:\[1m\])?$/.test(model.value))
+const valid = computed(() => isModelIdentifier(model.value))
 watch(open, value => { if (value) identifier.value = "" })
 
 function select(target: string) {
-    if (target === props.current && !props.replacePending) return
+    if (target === props.current) return
     emit("select", target)
     open.value = false
 }
@@ -25,11 +26,12 @@ function tierName(tier: string) { return tier.charAt(0).toUpperCase() + tier.sli
 
 <template>
     <Dialog v-model:open="open" title="Change model" description="Switch the model for this live session." @close-auto-focus="emit('close-auto-focus', $event)">
+        <p v-if="lastConfirmed">Last dashboard-confirmed model: {{ lastConfirmed }}</p>
         <p v-if="loading" role="status">Loading model choices…</p>
         <p v-else-if="!choices?.length">Model choices are unavailable for this session.</p>
         <ul v-else class="model-choices">
             <li v-for="choice in choices" :key="choice.model">
-                <Button variant="text" :disabled="choice.model === current && !replacePending" @click="select(choice.model)">
+                <Button variant="text" :disabled="choice.model === current" @click="select(choice.model)">
                     {{ tierName(choice.tier) }}{{ choice.label ? `: ${choice.label}` : '' }}{{ choice.model === current ? ' (current)' : '' }}
                 </Button>
             </li>

@@ -16,9 +16,13 @@ import {quotaLevel, quotaWindow} from '../../quota'
 import {useMediaQuery} from '../../composables/usePhoneWidth'
 import {useClock} from '../../composables/useClock'
 
-const props = defineProps<{context: CardContext | null; agent?: string | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; modelFromHistory?: boolean; changeModel?: boolean; agentState?: string | null; agentAge?: number | null; subagents?: FollowSubagent[]; shells?: FollowShell[]; subagentRoute?: {prefix: string; agent: string; sessionId: string}; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
+const props = defineProps<{context: CardContext | null; agent?: string | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; modelLabelKind?: 'transcript' | 'last-confirmed'; changeModel?: boolean; agentState?: string | null; agentAge?: number | null; subagents?: FollowSubagent[]; shells?: FollowShell[]; subagentRoute?: {prefix: string; agent: string; sessionId: string}; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
 const emit = defineEmits<{changeModel: [origin: HTMLElement]}>()
-const modelLabel = computed(() => props.model || 'Model')
+const modelLabel = computed(() => props.model ? `${props.modelLabelKind === 'last-confirmed' ? 'Last: ' : ''}${props.model}` : 'Model')
+const modelKind = computed(() => props.modelLabelKind === 'last-confirmed' ? 'Last dashboard-confirmed model' : props.modelLabelKind === 'transcript' ? 'Last transcript model' : 'Model')
+const modelButtonLabel = computed(() => props.changeModel
+    ? (props.model ? `Change model (${modelKind.value.toLowerCase()}: ${props.model})` : 'Change model')
+    : props.modelLabelKind ? `${modelKind.value}: ${props.model}` : `Runner ${props.profile ? `${props.profile} · ` : ''}${props.model}`)
 function activateRunner(event: MouseEvent) {
     if (!props.changeModel) { inspectRunner(event); return }
     closeRunner()
@@ -246,7 +250,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
             <span v-if="fiveHour" class="ui-load-figure quota-separator" aria-hidden="true">·</span>
             <span v-if="fiveHour" class="quota-value ui-load-figure" data-window="five_hour" :data-level="quotaLevel(fiveHour.used_percentage)">5h <b>{{ fiveHour.used_percentage }}</b> %</span>
         </button>
-        <button v-if="model || changeModel" ref="runner" type="button" class="runner-label ui-load-figure ui-focus-ring" :data-change-model="changeModel || undefined" :aria-haspopup="changeModel ? 'dialog' : undefined" :aria-label="changeModel ? (model ? `Change model (${model})` : 'Change model') : `Runner ${profile ? `${profile} · ` : ''}${model}`" :aria-describedby="runnerOpen ? runnerId : undefined" @mouseenter="runnerOpen = true" @mouseleave="closeRunner" @focus="runnerOpen = true" @blur="closeRunner" @click="activateRunner" @keydown.esc="closeRunner"><span ref="modelWidth" class="runner-text"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ modelLabel }}</span></button>
+        <button v-if="model || changeModel" ref="runner" type="button" class="runner-label ui-load-figure ui-focus-ring" :data-change-model="changeModel || undefined" :aria-haspopup="changeModel ? 'dialog' : undefined" :aria-label="modelButtonLabel" :aria-describedby="runnerOpen ? runnerId : undefined" @mouseenter="runnerOpen = true" @mouseleave="closeRunner" @focus="runnerOpen = true" @blur="closeRunner" @click="activateRunner" @keydown.esc="closeRunner"><span ref="modelWidth" class="runner-text"><span v-if="profile" class="runner-profile">{{ profile }} · </span>{{ modelLabel }}</span></button>
         <Teleport to="body">
             <div v-if="quotaOpen" :id="quotaId" ref="tooltip" v-bind="scope" class="quota-tooltip ui-overlay-scope" data-quota-tooltip role="tooltip" tabindex="0" :style="placement" @mouseenter="tooltipEnter" @mouseleave="tooltipLeave" @focus="keepQuota" @blur="hideQuota">
                 <div class="quota-tooltip-heading">{{ crowded ? `Quota for ${profile ? `${profile} · ` : ''}${model}` : 'Quota' }} <span v-if="updating" class="quota-updating"><Spinner label="Updating quota" /> updating</span></div>
@@ -256,7 +260,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
             </div>
         </Teleport>
         <Tooltip :open="open" :trigger="contextTrigger" :id="id" :pointer-x="pointerX" @dismiss="closeDetails"><span>{{ contextText || 'Context usage unknown' }}</span> <span v-if="cacheText">{{ cacheText }}</span> <span v-if="activityText">{{ activityText }}</span></Tooltip>
-        <Tooltip :open="runnerOpen" :trigger="runner" :id="runnerId" @dismiss="closeRunner"><span>Runner</span><span v-if="agent || profile">{{ agent ? `Agent ${agent}` : '' }}{{ agent && profile ? ' · ' : '' }}{{ profile ? `profile ${profile}` : '' }}</span><span v-if="model">{{ modelFromHistory ? 'Last transcript model' : 'Model' }} {{ model }}</span></Tooltip>
+        <Tooltip :open="runnerOpen" :trigger="runner" :id="runnerId" @dismiss="closeRunner"><span>Runner</span><span v-if="agent || profile">{{ agent ? `Agent ${agent}` : '' }}{{ agent && profile ? ' · ' : '' }}{{ profile ? `profile ${profile}` : '' }}</span><span v-if="model">{{ modelKind }} {{ model }}</span></Tooltip>
     </div>
 </template>
 <style src="./load-track.css"></style>

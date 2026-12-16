@@ -10,7 +10,6 @@ import stat
 from dataclasses import dataclass, field
 from threading import Lock
 from typing import TYPE_CHECKING
-from uuid import uuid4
 
 from jailbee.agent_input import Outcome
 
@@ -21,6 +20,9 @@ if TYPE_CHECKING:
 CONFIRM_SECONDS = 30
 DEFER_SECONDS = 300
 RESULT_RETENTION_SECONDS = 300
+ATTEMPT_TTL_MS = 600_000
+ATTEMPT_CLOCK_SKEW_MS = 30_000
+ATTEMPTS_PER_STRIPE = 256
 DEFERRED = Outcome(
     "model_deferred", "Waiting for the terminal dialog to close. Answer it in the terminal."
 )
@@ -32,6 +34,9 @@ UNVERIFIED = Outcome("model_unverified", "Model change could not be verified. Ch
 INVALIDATED = Outcome("model_invalidated", "The live agent session changed.")
 CANCELLED = Outcome("model_cancelled", "Pending model change cancelled. Nothing was sent.")
 EXPIRED = Outcome("model_expired", "The model change expired before submission. Nothing was sent.")
+CONFLICT = Outcome("model_conflict", "The model request changed or was already handled. Check its status before trying again.")
+REQUEST_EXPIRED = Outcome("model_request_expired", "This request is outside the retry window. Check the device clock before trying again.")
+REQUEST_LIMIT = Outcome("model_request_limit", "Too many recent model requests. Try again later.")
 DENIED = Outcome("permission_denied", "Agent chat is unavailable to this device.")
 
 SessionKey = tuple[str, str, str]
@@ -41,7 +46,7 @@ SessionKey = tuple[str, str, str]
 class ModelChangeResult(Outcome):
     model: str | None = None
     request_id: str | None = None
-    confirmed_model: str | None = None
+    last_confirmed_model: str | None = None
 
 
 @dataclass(frozen=True)
@@ -66,7 +71,8 @@ class ModelChange:
     model: str
     deadline: float
     token: str
-    request_id: str = field(default_factory=lambda: uuid4().hex)
+    request_id: str
+    replaces: str | None
     baseline: TranscriptBaseline | None = None
     outcome: Outcome = DEFERRED
 
@@ -85,6 +91,25 @@ class ModelChangeStripe:
     lock: Lock = field(default_factory=Lock)
     changes: dict[SessionKey, ModelChange] = field(default_factory=dict)
     confirmed: dict[SessionKey, tuple[LiveTarget, str]] = field(default_factory=dict)
+    attempts: dict[tuple[SessionKey, str], int] = field(default_factory=dict)
+    attempt_clock_ms: int = 0
+
+    def claim(self, key: SessionKey, request_id: str, now_ms: int) -> Outcome | None:
+        # Wall clock rollback must not make an expired, pruned ID usable again.
+        now_ms = self.attempt_clock_ms = max(now_ms, self.attempt_clock_ms)
+        for attempt, expires in list(self.attempts.items()):
+            if expires <= now_ms:
+                del self.attempts[attempt]
+        if (key, request_id) in self.attempts:
+            return CONFLICT
+        issued = int(request_id[:12], 16)
+        expires = issued + ATTEMPT_TTL_MS
+        if expires <= now_ms or issued > now_ms + ATTEMPT_CLOCK_SKEW_MS:
+            return REQUEST_EXPIRED
+        if len(self.attempts) >= ATTEMPTS_PER_STRIPE:
+            return REQUEST_LIMIT
+        self.attempts[key, request_id] = expires
+        return None
 
     def remember(self, key: SessionKey, change: ModelChange) -> None:
         self.confirmed.pop(key, None)
@@ -179,8 +204,18 @@ def receipt(baseline: TranscriptBaseline | None, session_id: str, model: str) ->
         if output is None:
             continue
         text = output[1].strip()
-        if kind == "user" and text.startswith("Set model to "):
-            return Outcome("model_confirmed", f"Model change to {model} confirmed.")
+        success = re.fullmatch(
+            r"Set model to `([^`\r\n]+)`(?: and saved as your default for new sessions)?",
+            text,
+        )
+        if kind == "user" and success is not None:
+            reported = success[1]
+            # Tier names may be capitalized in native output. Do not infer a
+            # provider model or gateway alias from a similarly named tier.
+            if reported == model or (
+                model in {"fable", "opus", "sonnet", "haiku"} and reported == model.title()
+            ):
+                return Outcome("model_confirmed", f"Model change to {model} confirmed.")
         if (
             kind == "system"
             and isinstance(row.get("commandRun"), dict)
@@ -198,10 +233,18 @@ class ModelChanges:
     def stripe(self, key: SessionKey) -> ModelChangeStripe:
         return self._stripes[hash(key) % len(self._stripes)]
 
-    def pending(self, now: float) -> list[SessionKey]:
-        keys: list[SessionKey] = []
-        for stripe in self._stripes:
-            with stripe.lock:
+    def pending(self, now: float) -> tuple[dict[int, list[SessionKey]], bool]:
+        batches: dict[int, list[SessionKey]] = {}
+        contended = False
+        for index, stripe in enumerate(self._stripes):
+            if not stripe.lock.acquire(blocking=False):
+                contended = True
+                continue
+            try:
                 stripe.prune(now)
-                keys.extend(key for key, change in stripe.changes.items() if change.pending)
-        return keys
+                keys = [key for key, change in stripe.changes.items() if change.pending]
+                if keys:
+                    batches[index] = keys
+            finally:
+                stripe.lock.release()
+        return batches, contended

@@ -12,6 +12,7 @@ import shutil
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -552,7 +553,7 @@ def test_web_model_switch_rejects_non_identifier(home, model):
         ).json()["token"]
         response = client.post(
             f"/api/repos/alpha/sessions/claude/{SESSION_A}/model-change",
-            json={"model": model},
+            json={"model": model, "request_id": "0" * 32},
             headers={"Authorization": f"Bearer {token}"},
         )
     assert response.status_code == 422
@@ -565,17 +566,22 @@ def test_web_model_switch_rejects_non_identifier(home, model):
         ("idle", "model_awaiting"),
         ("busy", "model_awaiting"),
         ("confirmed", "model_awaiting"),
+        ("later-terminal-change", "model_awaiting"),
         ("rejected", "model_awaiting"),
         ("invalidated", "model_awaiting"),
         ("waiting", "model_deferred"),
         ("unblocked", "model_deferred"),
+        ("waiting-without-detail", "model_deferred"),
+        ("waiting-at-submit", "model_deferred"),
+        ("ordinary-contention", "model_deferred"),
         ("revoked", "model_deferred"),
         ("expired", "model_deferred"),
         ("pane-reused", "model_deferred"),
         ("pane-moved", "model_deferred"),
         ("ended", "model_deferred"),
-        ("select-current", "model_awaiting"),
-        ("uncertain-delivery", "model_awaiting"),
+        ("last-confirmed", "model_awaiting"),
+        ("idempotent", "model_awaiting"),
+        ("uncertain-delivery", "model_unverified"),
         ("ambiguous", "no_pane"),
         ("replaced", "no_live_session"),
         ("denied", "permission_denied"),
@@ -592,10 +598,20 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
     record = {"pid": 42, "procStart": 123, "status": "working", "sessionId": SESSION_A}
     if state == "idle":
         record["status"] = "idle"
-    if expected == "model_deferred":
-        record.update(status="waiting", waitingFor="permission")
+    if expected == "model_deferred" and state != "waiting-at-submit":
+        record.update(status="waiting")
+        if state != "waiting-without-detail":
+            record["waitingFor"] = "permission"
     session_file = sessions / "42.json"
     session_file.write_text(json.dumps(record))
+    contended = state == "ordinary-contention"
+    ordinary_session_id = SESSION_B
+    if contended:
+        while hash(("alpha", "claude", ordinary_session_id)) % 32 == hash(("alpha", "claude", SESSION_A)) % 32:
+            ordinary_session_id = str(uuid4())
+        (sessions / "43.json").write_text(json.dumps({
+            "pid": 43, "procStart": 123, "status": "working", "sessionId": ordinary_session_id,
+        }))
 
     def write_session():
         updated = session_file.with_suffix(".tmp")
@@ -617,7 +633,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
     transcript.write_text("")
     monkeypatch.setattr(type(get_adapter("claude")), "config_home", lambda *args: tmp_path)
 
-    def record_receipt(kind, ident, target):
+    def record_receipt(kind, ident, target, resolved=None):
         match = (
             {"type": "user"}
             if kind == "confirmed"
@@ -627,7 +643,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             f"<command-name>/model</command-name><command-message>model</command-message>"
             f"<command-args>{target}</command-args>"
         )
-        result = "Set model to Sonnet and saved as your default for new sessions"
+        result = f"Set model to `{resolved or target}` and saved as your default for new sessions"
         if kind == "rejected":
             result = "API error: 400: model not changed"
         base = {**match, "sessionId": SESSION_A}
@@ -656,13 +672,18 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
     from jailbee.incus import IncusError
     from tests.load_env import scaled
 
-    attempted = Event()
+    attempted, ordinary_started, release_ordinary = Event(), Event(), Event()
     incus = Mock()
     incus.list_containers.return_value = [{"name": "alpha-1", "status": "Running"}]
     proc_start = 456 if state == "replaced" else 123
     pane = "%1"
+    pane_reads = 0
 
     def loaded(*args, **kwargs):
+        if contended and args[2] == "unrelated slow turn":
+            ordinary_started.set()
+            assert release_ordinary.wait(scaled(10)), "test did not release ordinary input"
+            return
         attempted.set()
         if state == "uncertain-delivery" and args[2].startswith("/model "):
             raise IncusError("Lost the delivery response")
@@ -670,14 +691,22 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
     incus.exec_with_input.side_effect = loaded
 
     def execute(_owner, command, **kwargs):
+        nonlocal pane_reads
         if command[0] == "python3":
-            return f"42 10 {proc_start} S 42 42 5\n10 1 22 S 10 42 5\n"
+            extra = "43 11 123 S 43 43 6\n11 1 22 S 11 43 6\n" if contended else ""
+            return f"42 10 {proc_start} S 42 42 5\n10 1 22 S 10 42 5\n{extra}"
         if "list-panes" in command[-1]:
-            return "%1 10\n%2 10\n" if state == "ambiguous" else f"{pane} 10\n"
+            pane_reads += 1
+            if state == "waiting-at-submit" and pane_reads == 3:
+                record["status"] = "waiting"
+                write_session()
+            extra = "%2 11\n" if contended else ""
+            return "%1 10\n%2 10\n" if state == "ambiguous" else f"{pane} 10\n{extra}"
         return ""
 
     incus.exec.side_effect = execute
-    snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
+    marks = live(SESSION_A, ordinary_session_id) if contended else live(SESSION_A)
+    snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=marks)))
     pin = PinHolder(generate=pin_sequence())
     clock = FakeClock()
     source = FakeSourceFactory(initial=snap)
@@ -697,11 +726,39 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
         ).json()["token"]
         client.headers["Authorization"] = f"Bearer {token}"
         session_path = f"/api/repos/alpha/sessions/claude/{SESSION_A}"
-        response = client.post(f"{session_path}/model-change", json={"model": "custom.vendor:123"})
+        def request_body(model, replaces=None):
+            timestamp = int(clock().timestamp() * 1000)
+            return {"model": model, "request_id": f"{timestamp:012x}{uuid4().hex[:20]}", "replaces": replaces}
+
+        original = request_body("custom.vendor:123")
+        response = client.post(f"{session_path}/model-change", json=original)
         if expected == "model_deferred" and state != "waiting":
             pending = response.json()
             assert pending["code"] == "model_deferred"
             incus.exec_with_input.assert_not_called()
+            if state == "waiting-at-submit":
+                assert not any("send-keys" in args.args[1][-1] for args in incus.exec.call_args_list)
+                return
+            if contended:
+                from concurrent.futures import ThreadPoolExecutor
+
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    ordinary = pool.submit(client.post,
+                        f"/api/repos/alpha/sessions/claude/{ordinary_session_id}/messages",
+                        json={"text": "unrelated slow turn"},
+                    )
+                    try:
+                        assert ordinary_started.wait(scaled(5)), "ordinary call did not take the lock"
+                        unblock()
+                        source.push(snap)
+                        assert attempted.wait(scaled(4)), "slow ordinary send stalled model delivery"
+                    finally:
+                        release_ordinary.set()
+                    assert ordinary.result(timeout=scaled(5)).json()["code"] == "delivered"
+                assert [call.args[2] for call in incus.exec_with_input.call_args_list] == [
+                    "unrelated slow turn", "/model custom.vendor:123",
+                ]
+                return
             if state == "revoked":
                 assert client.post("/api/logout").status_code == 200
                 token = client.post(
@@ -720,7 +777,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             else:
                 unblock()
             source.push(snap)
-            if state == "unblocked":
+            if state in {"unblocked", "waiting-without-detail"}:
                 # No status poll, socket, or message request drives delivery.
                 assert attempted.wait(scaled(5)), "host did not deliver after the browser left"
                 assert incus.exec_with_input.call_count == 1
@@ -731,10 +788,9 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                 record_receipt("confirmed", "fresh", "custom.vendor:123")
                 stale = client.post(
                     f"{session_path}/model-change",
-                    json={"model": "opus", "request_id": pending["request_id"]},
+                    json=request_body("opus", pending["request_id"]),
                 ).json()
-                assert stale["code"] == "model_confirmed"
-                assert stale["model"] == "custom.vendor:123"
+                assert stale["code"] == "model_conflict"
             else:
                 outcome = client.get(f"{session_path}/model-change").json()
                 assert (
@@ -759,7 +815,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             replacement = client.post(
                 f"{session_path}/model-change",
                 headers=other,
-                json={"model": "opus", "request_id": pending["request_id"]},
+                json=request_body("opus", pending["request_id"]),
             ).json()
             assert replacement["code"] == "model_deferred"
             assert replacement["model"] == "opus"
@@ -767,7 +823,13 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             stale = client.delete(
                 f"{session_path}/model-change", params={"request_id": pending["request_id"]}
             ).json()
-            assert stale == replacement
+            assert stale["code"] == "model_conflict"
+            stale_replace = client.post(
+                f"{session_path}/model-change",
+                json=request_body("haiku", pending["request_id"]),
+            ).json()
+            assert stale_replace["code"] == "model_conflict"
+            assert client.get(f"{session_path}/model-change").json() == replacement
             for body in ({"json": {"text": "Q1: a"}}, {"files": {"files": ("a.txt", b"abc")}}):
                 blocked = client.post(f"{session_path}/messages", headers=other, **body)
                 assert blocked.json()["code"] == "model_deferred"
@@ -788,9 +850,9 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             )
             assert (
                 client.post(
-                    f"{session_path}/model-change", json={"model": "opus"}, headers=other
-                ).json()["model"]
-                == "custom.vendor:123"
+                    f"{session_path}/model-change", json=request_body("opus"), headers=other
+                ).json()["code"]
+                == "model_conflict"
             )
             for body in ({"json": {"text": "Q1: a"}}, {"files": {"files": ("a.txt", b"abc")}}):
                 blocked = client.post(f"{session_path}/messages", headers=other, **body)
@@ -798,27 +860,50 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             if state in {"confirmed", "rejected"}:
                 record_receipt(state, "unrelated", "opus")
                 assert client.get(f"{session_path}/model-change").json()["code"] == expected
+                if state == "confirmed":
+                    record_receipt(state, "mismatch", "custom.vendor:123", "Sonnet")
+                    assert client.get(f"{session_path}/model-change").json()["code"] == expected
                 record_receipt(state, "fresh", "custom.vendor:123")
                 assert client.get(f"{session_path}/model-change").json()["code"] == f"model_{state}"
-            elif state == "select-current":
+            elif state == "last-confirmed":
                 record_receipt("confirmed", "fresh", "custom.vendor:123")
                 confirmed = client.get(f"{session_path}/model-change").json()
-                assert confirmed["confirmed_model"] == "custom.vendor:123"
+                assert confirmed["last_confirmed_model"] == "custom.vendor:123"
+                record_receipt("confirmed", "terminal", "haiku", "Haiku")
                 record.update(status="waiting", waitingFor="permission")
                 write_session()
                 deferred = client.post(
-                    f"{session_path}/model-change", json={"model": "opus"}
+                    f"{session_path}/model-change", json=request_body("opus")
                 ).json()
                 assert deferred["code"] == "model_deferred"
-                assert deferred["confirmed_model"] == "custom.vendor:123"
-                current = client.post(
-                    f"{session_path}/model-change",
-                    headers=other,
-                    json={"model": "custom.vendor:123", "request_id": deferred["request_id"]},
+                assert deferred["last_confirmed_model"] == "custom.vendor:123"
+                replacement = client.post(
+                    f"{session_path}/model-change", headers=other,
+                    json=request_body("custom.vendor:123", deferred["request_id"]),
                 ).json()
-                assert current["code"] == "model_cancelled"
-                assert current["confirmed_model"] == "custom.vendor:123"
+                assert replacement["code"] == "model_deferred"
+                assert replacement["model"] == "custom.vendor:123"
+                cancelled = client.delete(
+                    f"{session_path}/model-change", headers=other,
+                    params={"request_id": replacement["request_id"]},
+                ).json()
+                assert cancelled["code"] == "model_cancelled"
+                assert cancelled["last_confirmed_model"] == "custom.vendor:123"
                 unblock()
+            elif state == "idempotent":
+                duplicate = client.post(f"{session_path}/model-change", json=original).json()
+                assert duplicate == response.json()
+                record_receipt("rejected", "fresh", "custom.vendor:123")
+                rejected = client.get(f"{session_path}/model-change").json()
+                assert rejected["code"] == "model_rejected"
+                assert client.post(f"{session_path}/model-change", json=original).json() == rejected
+                clock.advance(timedelta(seconds=301))
+                assert client.get(f"{session_path}/model-change").json()["code"] == "model_idle"
+                duplicate = client.post(f"{session_path}/model-change", json=original).json()
+                assert duplicate["code"] == "model_conflict"
+                clock.advance(timedelta(seconds=300))
+                duplicate = client.post(f"{session_path}/model-change", json=original).json()
+                assert duplicate["code"] == "model_request_expired"
             elif state == "invalidated":
                 proc_start = 456
                 record["procStart"] = proc_start
@@ -836,20 +921,27 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             assert incus.exec_with_input.call_count == 1
             ordinary = client.post(f"{session_path}/messages", json={"text": "next task"})
             assert ordinary.json()["code"] == "delivered"
+        if state == "uncertain-delivery":
+            record_receipt("confirmed", "ambiguous", "custom.vendor:123")
+            assert client.get(f"{session_path}/model-change").json()["code"] == "model_unverified"
+            assert incus.exec_with_input.call_count == 1
     assert response.status_code == 200
     assert response.json()["code"] == expected
     keys = [
         args.args[1][-1] for args in incus.exec.call_args_list if "send-keys" in args.args[1][-1]
     ]
-    if state == "unblocked":
+    if state in {"unblocked", "waiting-without-detail"}:
         assert [call.args[2] for call in incus.exec_with_input.call_args_list] == [
             "/model custom.vendor:123"
         ]
         assert keys == ["tmux send-keys -t %1 Enter"]
+    elif state == "uncertain-delivery":
+        assert [call.args[2] for call in incus.exec_with_input.call_args_list] == ["/model custom.vendor:123"]
+        assert not keys
     elif expected == "model_awaiting":
         payloads = [call.args[2] for call in incus.exec_with_input.call_args_list]
         assert payloads == ["/model custom.vendor:123", "next task"]
-        assert keys == ["tmux send-keys -t %1 Enter"] * (1 if state == "uncertain-delivery" else 2)
+        assert keys == ["tmux send-keys -t %1 Enter"] * 2
     else:
         incus.exec_with_input.assert_not_called()
         assert not keys

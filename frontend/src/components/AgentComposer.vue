@@ -12,7 +12,7 @@ import Button from "./ui/Button.vue"
 import IconButton from "./ui/IconButton.vue"
 import {focusUnlessCoarseText} from "./ui/focus"
 
-const props = withDefaults(defineProps<{available: boolean, modelControl?: (text: string) => boolean, checking?: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string, openQuestion?: string | null}>(), {initialExpanded: undefined, openQuestion: null})
+const props = withDefaults(defineProps<{available: boolean, hasNotice?: boolean, modelControl?: (text: string) => boolean, checking?: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string, openQuestion?: string | null}>(), {initialExpanded: undefined, openQuestion: null})
 const errorCleared = ref(false)
 const sendError = computed(() => errorCleared.value || props.sending || props.awaiting ? '' : props.error || '')
 const busyLabel = computed(() => props.awaiting ? 'Waiting for transcript' : 'Sending…')
@@ -306,10 +306,10 @@ function keydown(event: KeyboardEvent) {
 </script>
 
 <template>
-    <div ref="root" class="composer" :class="{collapsed: !expanded, answering: expanded && mode === 'answer' && !!set}" @keydown="panelTab" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
+    <div ref="root" class="composer" :class="{collapsed: !expanded, 'with-notice': hasNotice, answering: expanded && mode === 'answer' && !!set}" @keydown="panelTab" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
         <div class="composer-strip"><slot name="strip" /></div>
-        <div class="composer-input">
-            <slot v-if="expanded" name="notice" />
+        <div v-if="hasNotice" class="composer-input composer-notice"><slot name="notice" /></div>
+        <div class="composer-input composer-body">
             <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="currentAnswers" :preview-text="outgoing" :partial-warning="partialWarning" :partial-armed="partialArmed" :send-disabled="validatingRequest || errors.some(Boolean) || requestTooLarge" :send-disabled-reason="attachmentReason" :attachments="files" :open-question="openQuestion" :available="available" :displayed-available="displayedAvailable" :busy="sending || awaiting" :busy-label="busyLabel" :error="unavailableReason || sendError"
                 @handled="markHandled" @blocked="blockedSend" @disarm="disarmPartial" @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="send" @write-message="focusMessage()" @show="emit('show', $event)" @choose="(index, value) => emit('choose', index, value)" @discard="emit('discard')">
                 <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
@@ -353,7 +353,11 @@ function keydown(event: KeyboardEvent) {
 /* Collapsed, the strip stays: it overlays the bottom edge as its own thin panel, and the composer itself still takes no height. */
 .composer.collapsed .composer-strip { position: absolute; left: 0; right: 0; bottom: var(--safe-area-bottom); margin: 0; background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }
 .composer.collapsed { height: 0; padding: 0; background: transparent; border-top: 0; }
-.collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: calc(var(--md-load-row-height) + var(--safe-area-bottom)); width: auto; padding: 0; }
+.collapsed .composer-body { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: calc(var(--md-load-row-height) + var(--safe-area-bottom)); width: auto; padding: 0; }
+.composer-notice { overflow-wrap: anywhere; }
+.composer.collapsed.with-notice { height: auto; padding-bottom: var(--safe-area-bottom); background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }
+.composer.collapsed.with-notice .composer-strip { position: static; border: 0; }
+.composer.collapsed.with-notice .composer-body { top: 0; bottom: auto; transform: translateY(-100%); }
 .floating-button, .question-button { position: relative; flex: none; }
 .badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-24); text-align: center; border-radius: var(--md-shape-full); border: 1px solid var(--md-on-primary); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
 .composer-input { box-sizing: border-box; width: 100%; max-width: var(--content-width, var(--md-layout-content-max)); min-width: 0; margin: 0 auto; padding-inline: var(--pad-start) var(--pad-end); }

@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from starlette.concurrency import run_in_threadpool
+from anyio import CapacityLimiter, to_thread
 
 from jailbee import agent_input
 from jailbee.accounts.adapters.base import get_adapter
@@ -18,6 +18,7 @@ from jailbee.incus import Incus, IncusError
 from jailbee.web.model_changes import (
     CANCELLED,
     CONFIRM_SECONDS,
+    CONFLICT,
     DEFER_SECONDS,
     DEFERRED,
     DENIED,
@@ -156,7 +157,7 @@ def _submit(
         )
         if session is None:
             return INVALIDATED
-        if session.waiting_for:
+        if agent_input.model_waiting(session):
             return DEFERRED
         paths = adapter.locate_activity(adapter.config_home(cfg), session)
         change.baseline = baseline_for(paths.transcript if paths else None)
@@ -183,6 +184,7 @@ def _submit(
             before_submit=before_submit,
             expected_process=change.target.process,
             expected_pane=change.target.pane,
+            model_change=True,
         )
     except agent_input.ContainerNotRunningError:
         return INVALIDATED
@@ -190,7 +192,10 @@ def _submit(
         log.exception("Unable to deliver model change")
         delivered = Outcome("delivery_error", "Agent chat unavailable")
     if submission_started:
-        # A failed command may still have pasted text or pressed Enter. Never retry it.
+        # Failed delivery might have pasted or submitted input. A later receipt
+        # could instead belong to a manual command; do not confirm or retry it.
+        if delivered.code != "delivered":
+            return UNVERIFIED
         change.deadline = ctx.deps.monotonic() + CONFIRM_SECONDS
         change.token = ""
         return WAITING
@@ -250,7 +255,7 @@ def _advance(
 
 def _result(change: ModelChange | None, confirmed: str | None = None) -> ModelChangeResult:
     if change is None:
-        return ModelChangeResult(IDLE.code, IDLE.message, confirmed_model=confirmed)
+        return ModelChangeResult(IDLE.code, IDLE.message, last_confirmed_model=confirmed)
     return ModelChangeResult(
         change.outcome.code,
         change.outcome.message,
@@ -270,7 +275,7 @@ def _confirmed(stripe: ModelChangeStripe, key: SessionKey, live: LiveTarget) -> 
     return last[1]
 
 
-def _verified_model(ctx: WebContext, key: SessionKey, stripe: ModelChangeStripe) -> str | None:
+def _last_confirmed(ctx: WebContext, key: SessionKey, stripe: ModelChangeStripe) -> str | None:
     if (last := stripe.confirmed.get(key)) is None:
         return None
     resolved = target(ctx, *key, bounded=True)
@@ -295,14 +300,20 @@ def model_status(ctx: WebContext, prefix: str, agent: str, session_id: str) -> M
         change = stripe.changes.get(key)
         if change is not None:
             _advance(ctx, key, stripe, change)
-        confirmed = _verified_model(ctx, key, stripe)
-        if change is not None and change.outcome.code == "model_confirmed" and confirmed is None:
-            return _result(None)
-        return _result(change, confirmed)
+        return _status(ctx, key, stripe, change)
+
+
+def _status(
+    ctx: WebContext, key: SessionKey, stripe: ModelChangeStripe, change: ModelChange | None
+) -> ModelChangeResult:
+    confirmed = _last_confirmed(ctx, key, stripe)
+    if change is not None and change.outcome.code == "model_confirmed" and confirmed is None:
+        return _result(None)
+    return _result(change, confirmed)
 
 
 def change_model(
-    ctx: WebContext, key: SessionKey, model: str, token: str, request_id: str | None
+    ctx: WebContext, key: SessionKey, model: str, token: str, request_id: str, replaces: str | None
 ) -> ModelChangeResult:
     stripe = ctx.model_changes.stripe(key)
     with stripe.lock:
@@ -313,36 +324,33 @@ def change_model(
         previous = stripe.changes.get(key)
         if previous is not None:
             _advance(ctx, key, stripe, previous)
-        if request_id is not None and (previous is None or previous.request_id != request_id):
-            return _result(previous)
-        if previous is not None and (
-            previous.outcome == WAITING or (request_id is not None and not previous.pending)
+            if previous.request_id == request_id:
+                if previous.model != model or previous.replaces != replaces:
+                    return ModelChangeResult(CONFLICT.code, CONFLICT.message)
+                return _status(ctx, key, stripe, previous)
+        refusal = stripe.claim(key, request_id, int(ctx.deps.clock().timestamp() * 1000))
+        if refusal is not None:
+            return ModelChangeResult(refusal.code, refusal.message)
+        if (
+            (replaces is not None and (
+                previous is None or previous.request_id != replaces or previous.outcome != DEFERRED
+            ))
+            or (previous is not None and previous.pending and replaces is None)
         ):
-            return _result(previous, _verified_model(ctx, key, stripe))
+            return ModelChangeResult(CONFLICT.code, CONFLICT.message)
         resolved = target(ctx, *key, bounded=True)
         live = resolved if isinstance(resolved, Outcome) else _live_target(resolved, key)
         if isinstance(live, Outcome):
             return ModelChangeResult(live.code, live.message)
         confirmed = _confirmed(stripe, key, live)
-        if previous is not None and previous.outcome == DEFERRED:
-            if previous.target != live:
-                previous.finish(INVALIDATED, ctx.deps.monotonic())
-                return _result(previous, confirmed)
-            if confirmed == model:
-                previous.finish(CANCELLED, now)
-                return _result(previous, confirmed)
-            if previous.model == model and previous.token == token:
-                return _result(previous, confirmed)
-        elif previous is not None and previous.target == live and previous.model == model:
-            if previous.outcome == UNVERIFIED or previous.outcome.code == "model_confirmed":
-                return _result(previous, confirmed)
+        if previous is not None and previous.outcome == DEFERRED and previous.target != live:
+            previous.finish(INVALIDATED, ctx.deps.monotonic())
+            return _result(previous, confirmed)
         assert not isinstance(resolved, Outcome)
-        change = ModelChange(live, model, now + DEFER_SECONDS, token)
+        change = ModelChange(live, model, now + DEFER_SECONDS, token, request_id, replaces)
         change.outcome = _submit(ctx, key, change, resolved)
         if not change.pending:
-            return ModelChangeResult(
-                change.outcome.code, change.outcome.message, confirmed_model=confirmed
-            )
+            change.finish(change.outcome, ctx.deps.monotonic())
         stripe.changes[key] = change
         return _result(change, confirmed)
 
@@ -354,47 +362,63 @@ def cancel_model(
     with stripe.lock:
         if not _authorized(ctx, key[0], token):
             return ModelChangeResult(DENIED.code, DENIED.message)
+        stripe.prune(ctx.deps.monotonic())
         change = stripe.changes.get(key)
-        if change is not None:
-            _advance(ctx, key, stripe, change)
-            if change.outcome == DEFERRED and change.request_id == request_id:
-                change.finish(CANCELLED, ctx.deps.monotonic())
-        return _result(change, None)
+        if change is None or change.request_id != request_id:
+            return ModelChangeResult(CONFLICT.code, CONFLICT.message)
+        _advance(ctx, key, stripe, change)
+        if change.outcome == DEFERRED:
+            change.finish(CANCELLED, ctx.deps.monotonic())
+        return _status(ctx, key, stripe, change)
 
 
 def _advance_pending(ctx: WebContext, keys: list[SessionKey]) -> None:
     for key in keys:
         stripe = ctx.model_changes.stripe(key)
-        with stripe.lock:
+        if not stripe.lock.acquire(blocking=False):
+            return  # A request won the stripe after the sweep; try again next wake.
+        try:
             if change := stripe.changes.get(key):
                 try:
                     _advance(ctx, key, stripe, change, retry=True)
                 except Exception:
                     log.exception("Unable to observe pending model change")
+        finally:
+            stripe.lock.release()
 
 
 async def run_model_changes(ctx: WebContext) -> None:
     """Keep the shared state source open and deliver without any browser lease."""
     subscriber = None
+    # Ordinary sends can occupy the web thread pool while waiting on pane I/O.
+    # Reserve bounded independent progress, with at most one task per stripe.
+    limiter = CapacityLimiter(4)
+    active: dict[int, asyncio.Task[None]] = {}
     try:
-        while True:
-            keys = await run_in_threadpool(ctx.model_changes.pending, ctx.deps.monotonic())
-            if not keys:
-                if subscriber is not None:
-                    ctx.hub.detach(subscriber)
-                    subscriber = None
-                await ctx.model_changes.wake.wait()
+        async with asyncio.TaskGroup() as group:
+            while True:
                 ctx.model_changes.wake.clear()
-                continue
-            if subscriber is None:
-                subscriber = ctx.hub.attach()
-            await run_in_threadpool(_advance_pending, ctx, keys)
-            try:
-                async with asyncio.timeout(2):
-                    await subscriber.wait()
-            except TimeoutError:
-                pass
-            subscriber.resolutions.clear()  # This subscription only needs snapshots.
+                active = {index: task for index, task in active.items() if not task.done()}
+                batches, contended = ctx.model_changes.pending(ctx.deps.monotonic())
+                if not batches and not contended and not active:
+                    if subscriber is not None:
+                        ctx.hub.detach(subscriber)
+                        subscriber = None
+                    await ctx.model_changes.wake.wait()
+                    continue
+                if subscriber is None:
+                    subscriber = ctx.hub.attach()
+                for index, keys in batches.items():
+                    if index not in active:
+                        active[index] = group.create_task(
+                            to_thread.run_sync(_advance_pending, ctx, keys, limiter=limiter)
+                        )
+                try:
+                    async with asyncio.timeout(2):
+                        await subscriber.wait()
+                except TimeoutError:
+                    pass
+                subscriber.resolutions.clear()  # This subscription only needs snapshots.
     finally:
         if subscriber is not None:
             ctx.hub.detach(subscriber)
