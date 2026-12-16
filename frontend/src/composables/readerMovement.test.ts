@@ -48,6 +48,22 @@ describe('reader movement', () => {
         expect(y).toBe(100)
     })
 
+    it('retargets a burst without extending its original deadline', () => {
+        let y = 0
+        let now = 0
+        let frame: FrameRequestCallback = () => {}
+        const movement = createReaderMovement({read: () => y, write: value => { y = value }, request: cb => { frame = cb; return 1 }, cancel: () => {}, now: () => now})
+        movement.move(100, 500, 'fast', false)
+        now = 60
+        frame(now)
+        movement.retarget(150, 500, 'fast', false)
+        now = 120
+        frame(now)
+        movement.retarget(180, 500, 'fast', false)
+        frame(135)
+        expect(y).toBe(180)
+    })
+
     it('orders speeds at the same virtual instant', () => {
         const positions = (['fast', 'normal', 'slow'] as const).map(speed => {
             let y = 0

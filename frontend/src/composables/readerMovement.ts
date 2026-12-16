@@ -36,11 +36,20 @@ export function createReaderMovement(clock: MovementClock) {
         const step = (time: number) => {
             if (generation !== current) return
             const progress = Math.min(1, Math.max(0, (time - started) / duration))
-            clock.write(start + distance * (1 - (1 - progress) ** 3))
-            if (progress === 1) { frame = undefined; pending = undefined; done?.() }
+            const destination = pending!.target
+            clock.write(start + (destination - start) * (1 - (1 - progress) ** 3))
+            if (progress === 1) { const complete = pending?.done; frame = undefined; pending = undefined; complete?.() }
             else frame = clock.request(step)
         }
         frame = clock.request(step)
+    }
+    function retarget(target: number, height: number, speed: ReaderSpeed, reduced: boolean, done?: () => void) {
+        if (!pending || speed === 'off' || reduced || height <= 0 || Math.abs(target - clock.read()) > height) {
+            move(target, height, speed, reduced, done)
+        } else {
+            pending.target = target
+            if (done) pending.done = done
+        }
     }
     function finish() {
         const active = pending
@@ -49,5 +58,5 @@ export function createReaderMovement(clock: MovementClock) {
         clock.write(active.target)
         active.done?.()
     }
-    return {move, cancel, finish}
+    return {move, retarget, cancel, finish}
 }
