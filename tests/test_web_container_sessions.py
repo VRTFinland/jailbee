@@ -474,9 +474,11 @@ def test_web_model_switch_rejects_non_identifier(home, model):
 @pytest.mark.parametrize(
     ("state", "expected"),
     [
+        ("idle", "model_unavailable"),
         ("busy", "model_unavailable"),
         ("waiting", "waiting_at_dialog"),
         ("ambiguous", "no_pane"),
+        ("replaced", "no_live_session"),
         ("denied", "permission_denied"),
     ],
 )
@@ -491,6 +493,8 @@ def test_web_model_switch_fails_closed_without_a_writable_prompt(
     sessions = tmp_path / "sessions"
     sessions.mkdir()
     record = {"pid": 42, "procStart": 123, "status": "working", "sessionId": SESSION_A}
+    if state == "idle":
+        record["status"] = "idle"
     if state == "waiting":
         record.update(status="waiting", waitingFor="permission")
     (sessions / "42.json").write_text(json.dumps(record))
@@ -504,7 +508,8 @@ def test_web_model_switch_fails_closed_without_a_writable_prompt(
 
     def execute(_owner, command, **kwargs):
         if command[0] == "python3":
-            return "42 10 123 S 42 42 5\n10 1 22 S 10 42 5\n"
+            start = 456 if state == "replaced" else 123
+            return f"42 10 {start} S 42 42 5\n10 1 22 S 10 42 5\n"
         if "list-panes" in command[-1]:
             return "%1 10\n%2 10\n" if state == "ambiguous" else "%1 10\n"
         return ""
@@ -535,11 +540,11 @@ def test_web_model_switch_fails_closed_without_a_writable_prompt(
     assert not any("send-keys" in args.args[1][-1] for args in incus.exec.call_args_list)
 
 
+@pytest.mark.parametrize("multipart", [False, True])
 @pytest.mark.parametrize("text", ["/model opus", " /mo\x1bdel opus ", "/model opus extra"])
-def test_web_messages_cannot_bypass_model_switch_checks(client, text):
-    response = client.post(
-        f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages", json={"text": text}
-    )
+def test_web_messages_cannot_bypass_model_switch_checks(client, text, multipart):
+    request = {"files": {"text": (None, text)}} if multipart else {"json": {"text": text}}
+    response = client.post(f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages", **request)
     assert response.status_code == 422
     assert response.json()["detail"] == "Use the live model-change operation"
 

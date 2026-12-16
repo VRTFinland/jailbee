@@ -62,15 +62,19 @@ def test_direct_model_command_is_not_an_ordinary_message(
     page.add_init_script(TRACK_CHAT_READY)
     open_transcript(page, make_server, tmp_path)
     wait_for_chat_ready(page)
-    messages = []
-    changes = []
+    messages: list[str] = []
+    changes: list[str] = []
 
     def ordinary(route: Route) -> None:
-        messages.append(route.request.post_data_json["text"])
+        payload = route.request.post_data_json
+        assert isinstance(payload, dict)
+        messages.append(payload["text"])
         route.fulfill(json={"code": "delivered", "message": "Delivered"})
 
     def change(route: Route) -> None:
-        changes.append(route.request.post_data_json["model"])
+        payload = route.request.post_data_json
+        assert isinstance(payload, dict)
+        changes.append(payload["model"])
         route.fulfill(
             json={"code": "model_unavailable", "message": "Terminal prompt is not verified"}
         )

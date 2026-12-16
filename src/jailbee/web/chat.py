@@ -66,15 +66,16 @@ def availability(ctx: WebContext, prefix: str, agent: str, session_id: str) -> C
     )
 
 
-def change_model(ctx: WebContext, prefix: str, agent: str, session_id: str, model: str) -> Outcome:
-    result = target(ctx, prefix, agent, session_id)
-    if isinstance(result, Outcome):
-        return result
-    cfg, incus, owner = result
-    status = agent_input.availability(cfg, incus, owner, session_id)
-    if status.code != "available":
-        return status
-    return Outcome("model_unavailable", "Cannot verify that the terminal prompt is ready")
+def change_model(ctx: WebContext, prefix: str, agent: str, session_id: str) -> Outcome:
+    status = availability(ctx, prefix, agent, session_id)
+    if not status.available:
+        return Outcome(status.code, status.message)
+    # Foreground process identity does not prove that the terminal editor is
+    # empty and writable. The pane lock does not serialize terminal keystrokes.
+    return Outcome(
+        "model_unavailable",
+        "Cannot verify that the prompt is ready. Change the model in the terminal.",
+    )
 
 
 def send(ctx: WebContext, prefix: str, agent: str, session_id: str, text: str) -> Outcome:

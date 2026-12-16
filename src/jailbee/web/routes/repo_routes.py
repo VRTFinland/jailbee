@@ -336,7 +336,7 @@ async def change_model(
     prefix: str,
     agent: str,
     session_id: str,
-    body: ModelChangeRequest,
+    _body: ModelChangeRequest,
     ctx: Context,
     _auth: RequireSession,
 ) -> MessageResponse:
@@ -344,8 +344,15 @@ async def change_model(
         raise HTTPException(status_code=404, detail="Unknown session")
     if ctx.deps.agent_chat:
         await ctx.snapshot()
-    outcome = await run_in_threadpool(chat.change_model, ctx, prefix, agent, session_id, body.model)
+    outcome = await run_in_threadpool(chat.change_model, ctx, prefix, agent, session_id)
     return MessageResponse(code=outcome.code, message=outcome.message)
+
+
+def _refuse_direct_model_message(text: str) -> None:
+    if re.fullmatch(
+        r"/model[ \t]+[^\r\n\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}]+", text.strip()
+    ):
+        raise HTTPException(status_code=422, detail="Use the live model-change operation")
 
 
 @router.post("/api/repos/{prefix}/sessions/{agent}/{session_id}/messages")
@@ -379,6 +386,8 @@ async def send_message(
                 text = sanitize_text(text)
                 if len(text) > 65536 or (not text.strip() and not files):
                     raise HTTPException(status_code=422, detail="Invalid message text")
+                if not files:
+                    _refuse_direct_model_message(text)
                 _, incus, owner = target
                 try:
                     attachments = await run_in_threadpool(
@@ -402,10 +411,7 @@ async def send_message(
         except (ValueError, ValidationError):
             raise HTTPException(status_code=422, detail="Invalid message") from None
         text = body.text
-        if re.fullmatch(
-            r"/model[ \t]+[^\r\n\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}]+", text.strip()
-        ):
-            raise HTTPException(status_code=422, detail="Use the live model-change operation")
+        _refuse_direct_model_message(text)
         outcome = await run_in_threadpool(chat.send, ctx, prefix, agent, session_id, text)
     await run_in_threadpool(
         auth_admin.record_event,
