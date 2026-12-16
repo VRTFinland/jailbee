@@ -1,3 +1,5 @@
+import {readFileSync} from 'node:fs'
+import path from 'node:path'
 import {mount} from '@vue/test-utils'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 import LoadHistoryChart from './LoadHistoryChart.vue'
@@ -117,6 +119,21 @@ describe('LoadHistoryChart', () => {
     it('marks the line with the load segment level', () => {
         expect(chartOf(series([1, 2]), {level: 'crit'}).get('.load-history').attributes('data-level')).toBe('crit')
         expect(chartOf(series([1, 2]), {level: 'warn'}).get('.load-history').attributes('data-level')).toBe('warn')
+    })
+    it('draws the e-ink loading frame as an in-flow dashed border, not an outline', () => {
+        const chart = mount(LoadHistoryChart, {props: {samples: null, cpus: [], level: 'ok', now: T0}})
+        const box = chart.get('.load-history')
+        expect(box.attributes('aria-busy')).toBe('true')
+        expect(box.find('.load-history-placeholder').exists()).toBe(true)
+        expect(box.find('svg').exists()).toBe(false)
+        // A dashed outline (or a positioned frame) on this box changes how Chromium rasterises
+        // the text of the whole gallery page on a phone, so every phone gallery reference drifts.
+        const source = readFileSync(path.join(import.meta.dirname, 'LoadHistoryChart.vue'), 'utf8')
+        for (const scope of ['@scope ([data-theme="eink"])', '@scope ([data-profile="eink"])']) {
+            const block = source.slice(source.indexOf(scope), source.indexOf('\n}', source.indexOf(scope)))
+            expect(block).toMatch(/\.load-history-placeholder \{[^}]*border: var\(--md-load-history-frame\) dashed var\(--md-on-surface\)/)
+            expect(block).not.toMatch(/\.load-history(\[aria-busy="true"\]|-placeholder) \{[^}]*(outline|position)/)
+        }
     })
     it('shows an error in the same box instead of a chart', () => {
         const chart = mount(LoadHistoryChart, {props: {samples: [], cpus: [], level: 'ok', now: T0, error: 'Load history unavailable'}})

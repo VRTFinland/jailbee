@@ -172,3 +172,7 @@ prints both paths and error measurements. A missing reference fails too,
 retaining the actual image rather than silently accepting it. The web CI
 workflow runs the same comparison and uploads the evidence directory on
 failure. CI never regenerates references.
+The `snapshots` cases ignore `--tracing` (`trace_policy.py`): a trace snapshots
+the whole gallery on every action, roughly tripling a capture, and under
+`-n 4` the cases passed their timeout and pytest-timeout ended the workers
+("node down: Not properly terminated").

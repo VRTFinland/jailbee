@@ -34,6 +34,7 @@ from tests.web_fakes import snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer, stop_and_dispose
+from tests_e2e.trace_policy import pytest_runtest_protocol  # noqa: F401 (registers the hook)
 
 
 @pytest.fixture(scope="session", autouse=True)

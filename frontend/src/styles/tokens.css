@@ -30,6 +30,8 @@
     --md-scrollbar-sample-height: 4rem;
     --md-chart-height: 4rem;
     --md-chart-stroke: 2px;
+    /* The e-ink and forced-colours loading frame of the load history chart, drawn just inside its padding. */
+    --md-load-history-frame: 1px;
     --md-status-ring-size: 28px;
     --md-badge-dot-size: 0.5rem;
     --md-activity-led-size: 0.4375rem;
