@@ -343,9 +343,7 @@ def change_model(
             return ModelChangeResult(refusal.code, refusal.message)
         if (
             replaces is not None
-            and (
-                previous is None or previous.request_id != replaces or not previous.deferred
-            )
+            and (previous is None or previous.request_id != replaces or not previous.deferred)
         ) or (previous is not None and previous.pending and replaces is None):
             return ModelChangeResult(CONFLICT.code, CONFLICT.message)
         resolved = target(ctx, *key, bounded=True)

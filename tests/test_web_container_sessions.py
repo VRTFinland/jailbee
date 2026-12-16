@@ -603,7 +603,11 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
     record = {"pid": 42, "procStart": 123, "status": "working", "sessionId": SESSION_A}
     if state == "idle":
         record["status"] = "idle"
-    if expected == "model_deferred" and state not in {"waiting-at-submit", "pane-busy", "same-session-contention"}:
+    if expected == "model_deferred" and state not in {
+        "waiting-at-submit",
+        "pane-busy",
+        "same-session-contention",
+    }:
         record.update(status="waiting")
         if state != "waiting-without-detail":
             record["waitingFor"] = "permission"
@@ -756,7 +760,9 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             from concurrent.futures import ThreadPoolExecutor
 
             with ThreadPoolExecutor(max_workers=2) as pool:
-                ordinary = pool.submit(client.post, f"{session_path}/messages", json={"text": "slow ordinary turn"})
+                ordinary = pool.submit(
+                    client.post, f"{session_path}/messages", json={"text": "slow ordinary turn"}
+                )
                 try:
                     assert ordinary_started.wait(scaled(5)), "ordinary send did not start"
                     posted = Event()
@@ -779,7 +785,8 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             assert attempted.wait(scaled(5)), "model change did not retry after ordinary delivery"
             assert client.get(f"{session_path}/model-change").json()["code"] == "model_awaiting"
             assert [call.args[2] for call in incus.exec_with_input.call_args_list] == [
-                "slow ordinary turn", "/model custom.vendor:123"
+                "slow ordinary turn",
+                "/model custom.vendor:123",
             ]
             return
         if state == "pane-busy":
@@ -841,9 +848,12 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                 ).json()["token"]
                 client.headers["Authorization"] = f"Bearer {token}"
             elif state == "locked":
-                assert client.post(
-                    "/api/session/lock", json={"pin": "123456", "idle_seconds": 60}
-                ).status_code == 200
+                assert (
+                    client.post(
+                        "/api/session/lock", json={"pin": "123456", "idle_seconds": 60}
+                    ).status_code
+                    == 200
+                )
                 assert client.post("/api/session/lock/now").status_code == 200
                 other_token = client.post(
                     "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "other"}
@@ -1000,9 +1010,10 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                 assert cancelled["code"] == "model_cancelled"
                 assert cancelled["request_id"] == cancel["request_id"]
                 assert cancelled["last_confirmed_model"] == "custom.vendor:123"
-                assert client.post(
-                    f"{session_path}/model-change", headers=other, json=cancel
-                ).json() == cancelled
+                assert (
+                    client.post(f"{session_path}/model-change", headers=other, json=cancel).json()
+                    == cancelled
+                )
                 unblock()
             elif state == "idempotent":
                 duplicate = client.post(f"{session_path}/model-change", json=original).json()
@@ -1065,7 +1076,15 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
 
 @pytest.mark.parametrize("multipart", [False, True])
 @pytest.mark.parametrize(
-    "text", ["/model", "/model opus", " /mo\x1bdel opus ", "/model opus extra", "/model\nfoo", "/model\u00a0opus"]
+    "text",
+    [
+        "/model",
+        "/model opus",
+        " /mo\x1bdel opus ",
+        "/model opus extra",
+        "/model\nfoo",
+        "/model\u00a0opus",
+    ],
 )
 def test_web_messages_cannot_bypass_model_switch_checks(client, text, multipart):
     request = {"files": {"text": (None, text)}} if multipart else {"json": {"text": text}}

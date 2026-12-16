@@ -394,7 +394,9 @@ async def change_model(
             clock=ctx.deps.clock,
             method=outcome.code,
             device_name=auth.session.device_name,
-            source=json.dumps({"prefix": prefix, "agent": agent, "session_id": session_id, **body.model_dump()}),
+            source=json.dumps(
+                {"prefix": prefix, "agent": agent, "session_id": session_id, **body.model_dump()}
+            ),
         )
         return ModelChangeResponse.model_validate(outcome, from_attributes=True)
     finally:
@@ -439,18 +441,19 @@ async def cancel_model_change(
         clock=ctx.deps.clock,
         method=outcome.code,
         device_name=auth.session.device_name,
-        source=json.dumps({
-            "prefix": prefix, "agent": agent, "session_id": session_id, "request_id": request_id
-        }),
+        source=json.dumps(
+            {"prefix": prefix, "agent": agent, "session_id": session_id, "request_id": request_id}
+        ),
     )
     return ModelChangeResponse.model_validate(outcome, from_attributes=True)
 
 
 def _refuse_direct_model_message(text: str) -> None:
     lines = text.strip().splitlines()
-    if lines and (lines[0].strip() == "/model" or (
-        len(lines) == 1 and lines[0].split(maxsplit=1)[:1] == ["/model"]
-    )):
+    if lines and (
+        lines[0].strip() == "/model"
+        or (len(lines) == 1 and lines[0].split(maxsplit=1)[:1] == ["/model"])
+    ):
         raise HTTPException(status_code=422, detail="Use the live model-change operation")
 
 
