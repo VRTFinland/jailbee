@@ -604,21 +604,21 @@ class StateServer:
         if self._engine is None:
             return
         while True:
-            await self._store_host_history()
+            await self._take_host_sample()
             await asyncio.sleep(TICK_SECONDS)
 
-    async def _store_host_history(self) -> None:
+    async def _take_host_sample(self) -> None:
         assert self._engine is not None
-        plan = self._host_history.due()
-        if plan is None:
-            return
         from jailbee.state_service.host_history import store
 
         try:
+            plan = self._host_history.due()
+            if plan is None:
+                return
             # Shielded: a shutdown cancels the sampling, never a write in flight.
             await asyncio.shield(self._write(store, self._engine, plan))
         except Exception:
-            log.exception("Could not store host history")
+            log.exception("Could not sample host history")
 
     def _host_history_reply(self, query: HostHistoryQuery) -> HostHistoryReply:
         from jailbee.state_service.host_history import read_window

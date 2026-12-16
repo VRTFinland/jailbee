@@ -3,6 +3,7 @@ whether or not any dashboard is active (#271)."""
 
 from __future__ import annotations
 
+import socket
 import threading
 from datetime import UTC, datetime, timedelta
 
@@ -137,16 +138,23 @@ def test_an_inactive_client_does_not_stop_the_sampling(history_socket):
 
     engine = get_engine()
     clock = Clock()
-    # The first sample is taken as the server starts, before any client; a
-    # failing host read holds it back until the client has gone inactive.
+    # A failing host read holds the first sample back until the client has gone
+    # inactive and the interval has passed.
     readable = threading.Event()
+    attempts: list[int] = []
+
+    def host_load():
+        value = LOAD if readable.is_set() else None
+        attempts.append(1)  # after the decision: a recorded attempt had its answer
+        return value
+
     gathered = GathersWhileActive()
     running = Running(
         gathered,
         history_socket,
         engine=engine,
         clock=clock,
-        host_load=lambda: LOAD if readable.is_set() else None,
+        host_load=host_load,
     )
     client = connect()
     try:
@@ -155,7 +163,11 @@ def test_an_inactive_client_does_not_stop_the_sampling(history_socket):
         clients = running.server._clients
         wait_until(lambda: clients and not any(c.active for c in clients), "inactive")
         gathered.push()  # stays ungathered while the client is inactive
+        # The first (failed) read has happened and is throttled, so no tick can
+        # sample before the clock moves: exactly one sample follows.
+        wait_until(lambda: attempts, "the first failed read")
         readable.set()
+        clock.now += 30  # a failed read is retried only after the interval
         wait_until(lambda: loads(engine) == [2.5], "the first sample")
         clock.now += 30
         wait_until(lambda: loads(engine) == [2.5, 2.5], "the sample 30 s later")
@@ -219,12 +231,111 @@ def test_a_storage_error_does_not_stop_the_gather_loop(history_socket, monkeypat
     client = connect()
     try:
         client.wait_first_snapshot(5)
-        wait_until(lambda: "Could not store host history" in caplog.text, "the logged error")
+        wait_until(lambda: "Could not sample host history" in caplog.text, "the logged error")
         clock.now += 60
         gathered.push()
         wait_until(lambda: client.latest().seq == 2, "the next snapshot")
     finally:
         client.close()
+
+
+def test_the_servers_default_reader_is_the_hosts_load(history_socket, monkeypatch):
+    """A server built without ``host_load`` records what the host reader returns."""
+    from jailbee.db import get_engine
+
+    monkeypatch.setattr("jailbee.state_service.host_history.read_load", lambda: LOAD)
+    engine = get_engine()
+    Running(Idle(), history_socket, engine=engine, clock=Clock(), idle_timeout=3600)
+    wait_until(lambda: loads(engine) == [2.5], "the first sample")
+
+
+def test_sampling_continues_after_a_failed_write(history_socket, monkeypatch, caplog):
+    import jailbee.state_service.host_history as history
+    from jailbee.db import get_engine
+
+    real_store = history.store
+    failures = [RuntimeError("disk I/O error")]
+
+    def flaky(*args, **kwargs):
+        if failures:
+            raise failures.pop()
+        return real_store(*args, **kwargs)
+
+    monkeypatch.setattr(history, "store", flaky)
+    engine = get_engine()
+    clock = Clock()
+    Running(
+        Idle(),
+        history_socket,
+        engine=engine,
+        clock=clock,
+        idle_timeout=3600,
+        host_load=lambda: LOAD,
+    )
+    wait_until(lambda: "Could not sample host history" in caplog.text, "the logged error")
+    assert loads(engine) == []
+    clock.now += 30
+    wait_until(lambda: loads(engine) == [2.5], "a sample after the failure")
+
+
+def test_a_raising_load_reader_neither_stops_sampling_nor_the_shutdown(history_socket, caplog):
+    import asyncio
+
+    from jailbee.db import get_engine
+    from jailbee.state_service.server import StateServer
+
+    calls: list[int] = []
+
+    def broken():
+        calls.append(1)
+        raise OSError("no /proc")
+
+    clock = Clock()
+    server = StateServer(
+        Idle(), version="v1", engine=get_engine(), clock=clock, idle_timeout=3600, host_load=broken
+    )
+    outcome: list[BaseException | None] = []
+
+    def run() -> None:
+        try:
+            asyncio.run(server.serve(history_socket))
+            outcome.append(None)
+        except BaseException as exc:
+            outcome.append(exc)
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    try:
+        wait_until(lambda: len(calls) >= 1, "the first read")
+        assert "Could not sample host history" in caplog.text
+        first = len(calls)
+        clock.now += 30
+        wait_until(lambda: len(calls) > first, "a read after the failure")
+    finally:
+        server._stopping = True
+        thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert outcome == [None]
+    with pytest.raises(OSError):  # the listener is closed after the shutdown
+        socket.socket(socket.AF_UNIX).connect(str(history_socket))
+
+
+def test_a_failed_read_is_throttled_like_a_successful_one():
+    clock = Clock()
+    calls: list[int] = []
+
+    def unreadable():
+        calls.append(1)
+        return None
+
+    sampler = HostHistorySampler(clock=clock, load=unreadable)
+    for _ in range(10):
+        assert sampler.due() is None
+        clock.now += 2
+    assert len(calls) == 1
+    clock.now += 30
+    sampler.due()
+    assert len(calls) == 2
 
 
 # The query: a window of one metric's samples plus the CPU count samples.
