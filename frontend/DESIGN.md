@@ -175,8 +175,8 @@ finished commands. Continue in background only closes it. A question replaces
 the output without replacing the dialog; only a question offers Cancel. Bulk
 rows select output for a target. The Command progress gallery shows these states.
 
-Confirmed merges reuse `BusyPill` on each source card and the existing action
-menu's running ring. Their label names the merge target and lasts through
+Confirmed merges reuse `BusyPill` on each source card without a second running
+ring on the expanded card's action menu. Their label names the merge target and lasts through
 connection interruptions until the action finishes, fails or disappears from an
 authoritative replay. Resolve CLI short names within the action's repository,
 not across repositories. Refused dispatches use `Dashboard.reportActionNotice`,

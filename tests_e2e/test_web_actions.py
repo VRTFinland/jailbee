@@ -524,8 +524,8 @@ def test_confirmed_merge_shows_progress_until_done(
     dialog.get_by_role("button", name="Continue in background").click()
     card = page.locator('[data-container="alpha-one"]')
     expect(card.get_by_role("status")).to_have_text("Merging into two…")
-    button = card.get_by_role("button", name="Actions for one, Merging into two…, working")
-    expect(button).to_be_visible()
+    button = card.get_by_role("button", name="Actions for one, Merging into two…")
+    expect(button.locator(".menu-button-ring")).to_have_count(0)
     source.questions.clear()
     source.entries[entry.entry_id] = replace(entry, state="done", finished=True, status=0)
     server.push(snapshot("alpha-one", seq=3))
@@ -675,9 +675,9 @@ def test_phone_restarts_from_card_and_observes_completion(
         request.prefix,
     )
     server.snapshots.only.entries[entry.entry_id] = entry
-    card = page.get_by_role("button", name="Actions for one, working", exact=True)
+    card = page.get_by_role("button", name="Actions for one", exact=True)
     server.push(snapshot("alpha-one"))
-    expect(card.locator(".menu-button-ring")).to_be_visible()
+    expect(card.locator(".menu-button-ring")).to_have_count(0)
     expect(page.get_by_role("status").filter(has_text="restart alpha-one")).to_be_visible()
     toast = page.get_by_label("Action feedback")
     # Running feedback stays on the card; the toast reports terminal results only.
