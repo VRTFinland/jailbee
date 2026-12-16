@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -242,6 +243,61 @@ def test_end_follow_and_new_messages_restore_follow(
     server.watches.open[-1].fire()
     expect(page.get_by_text("Still following.", exact=True)).to_be_in_viewport()
     expect(page.locator(".jump-latest")).to_have_count(0)
+
+
+def test_live_burst_reaches_latest_end_and_wheel_interrupts_follow(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    page.emulate_media(reduced_motion="no-preference")
+    server, transcript = open_transcript(page, make_server, tmp_path)
+    following = page.get_by_role("button", name="Jump to end", exact=True)
+    expect(following).to_have_attribute("data-variant", "text")
+
+    def append(number: int, text: str) -> None:
+        with transcript.open("a") as stream:
+            stream.write(record(number, "assistant", text))
+        server.watches.open[-1].fire()
+        expect(page.get_by_text(text.splitlines()[-1], exact=True)).to_be_attached()
+
+    append(25, "First live update.")
+    text = "Latest live update."
+    append(26, text)
+    expect(page.get_by_text(text, exact=True)).to_be_in_viewport()
+    expect(following).to_have_attribute("data-variant", "text")
+    wait_for_scroll_settled(page)
+
+    # Deliver the next update with animation frames held so real wheel input
+    # can interrupt the pending movement regardless of server/browser speed.
+    now = datetime.now(UTC)
+    page.clock.install(time=now)
+    page.clock.pause_at(now + timedelta(seconds=1))
+    try:
+        position = page.evaluate("window.scrollY")
+        append(27, "More streamed text.\n\n" * 4 + "Interrupted update.")
+        assert page.evaluate("window.scrollY") == position
+        page.evaluate("""() => {
+            window.wheelScroll = new Promise(resolve => {
+                const signal = AbortSignal.timeout(5000);
+                signal.addEventListener('abort', () => resolve(null));
+                addEventListener('scroll', () => resolve(window.scrollY), {once: true, signal});
+            });
+        }""")
+        page.mouse.wheel(0, -600)
+        manual_position = page.evaluate("window.wheelScroll")
+        assert manual_position is not None and manual_position < position
+        # Advance virtual frames past the movement's deadline before asserting.
+        page.clock.run_for(500)
+        assert page.evaluate("window.scrollY") == manual_position
+        paused = page.get_by_role("button", name="Jump to end, following paused", exact=True)
+        assert paused.is_visible()
+    finally:
+        page.clock.resume()
+
+    append(28, "Read later.")
+    expect(
+        page.get_by_role("button", name="Jump to end, following paused, 1 new message")
+    ).to_be_visible()
+    assert page.evaluate("window.scrollY") == manual_position
 
 
 @pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])

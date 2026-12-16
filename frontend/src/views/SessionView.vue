@@ -533,7 +533,8 @@ const atTranscriptEnd = ref(false)
 const following = ref(false)
 let lastScrollY = window.scrollY
 let programmaticScroll = false
-/** The programmatic scroll in flight is an end jump (scrollToEnd), not a jump to content. */
+type EndScroll = 'instant' | 'jump' | 'follow'
+/** The programmatic scroll in flight targets the end, not a jump to content. */
 let scrollingToEnd = false
 let scrollFrame: number | undefined
 const unseenMessages = ref(new Set<string>())
@@ -593,9 +594,15 @@ function finishProgrammaticScroll() {
 }
 
 /** Scroll events are asynchronous, and smooth scrolling can span many frames. */
-function scrollProgrammatically(scroll: () => void, followAtDestination = false, target?: number) {
-    finishProgrammaticScroll()
+function scrollProgrammatically(scroll: () => void, followAtDestination = false, target?: number, end?: EndScroll) {
+    const retarget = end === 'follow' && target !== undefined && !eink.value && scrollingToEnd
+    if (!retarget) finishProgrammaticScroll()
+    else if (scrollFrame !== undefined) {
+        cancelAnimationFrame(scrollFrame)
+        scrollFrame = undefined
+    }
     programmaticScroll = true
+    scrollingToEnd = end !== undefined
     placedQuestionKey = null
     let previousY = window.scrollY
     let stableFrames = 0
@@ -618,7 +625,8 @@ function scrollProgrammatically(scroll: () => void, followAtDestination = false,
         const top = Math.max(readableTop.value, viewport?.offsetTop ?? 0)
         const bottom = Math.min(readableBottom(), viewport ? viewport.offsetTop + viewport.height : window.innerHeight)
         const reduced = reducedMotion?.matches ?? false
-        readerMovement.move(target, bottom - top, settings.readerSpeed, reduced, settleAfterMove)
+        const move = retarget ? readerMovement.retarget : readerMovement.move
+        move(target, bottom - top, settings.readerSpeed, reduced, settleAfterMove)
     }
     measureVisibility()
 }
@@ -693,7 +701,7 @@ onMounted(() => {
             // A following reader keeps the end in view when the layout below it
             // grows (the fixed composer's answer steps can render during or after
             // the end jump); a jump to content in flight is left alone.
-            if (following.value && !atTranscriptEnd.value && (!programmaticScroll || scrollingToEnd)) scrollToEnd()
+            if (positionReady && following.value && !atTranscriptEnd.value && (!programmaticScroll || scrollingToEnd)) scrollToEnd('follow')
         })
         layoutObserver.observe(document.body)
     }
@@ -719,22 +727,18 @@ function entryDomId(id: string): string {
 // ---- live follow ----------------------------------------------------------
 let unfollow: (() => void) | null = null
 let unmounted = false
-// Finish each DOM update and its follow jump before measuring the next frame.
+// Measure each DOM update in order; an active follow movement can be retargeted.
 let appendQueue = Promise.resolve()
 
 /** Scroll to the transcript, not the blank space reserved for answer jumps. */
-function scrollToEnd(explicit = false) {
+function scrollToEnd(mode: EndScroll) {
     answerJumpSpace.value = false
     const bottom = transcriptEl.value?.getBoundingClientRect().bottom
-    const target = explicit && bottom !== undefined ? Math.max(0, Math.ceil(bottom + window.scrollY - readableBottom())) : undefined
+    const target = bottom === undefined ? undefined : Math.max(0, Math.ceil(bottom + window.scrollY - readableBottom()))
     scrollProgrammatically(() => {
         if (eink.value) pager.end()
-        else if (transcriptEl.value) {
-            const bottom = transcriptEl.value.getBoundingClientRect().bottom + window.scrollY
-            window.scrollTo(0, Math.max(0, Math.ceil(bottom - readableBottom())))
-        }
-    }, false, target)
-    scrollingToEnd = true
+        else if (target !== undefined) window.scrollTo(0, target)
+    }, false, mode === 'instant' ? undefined : target, mode)
 }
 
 async function onLiveAppend(entries: RenderedEntry[]) {
@@ -754,7 +758,8 @@ async function onLiveAppend(entries: RenderedEntry[]) {
     }
     transcript.value.entries = mergeEntries(transcript.value.entries, entries)
     await nextTick()
-    if (follow) scrollToEnd()
+    // Rendering can place a newly visible question and pause follow.
+    if (follow && positionReady && following.value && (!programmaticScroll || scrollingToEnd)) scrollToEnd('follow')
     else measureVisibility()
 }
 
@@ -769,7 +774,7 @@ async function applyPending() {
 watch(autoFollow, async () => {
     const follow = autoFollow.value && atTranscriptEnd.value
     await applyPending()
-    if (follow) scrollToEnd()
+    if (follow) scrollToEnd('instant')
     else measureVisibility()
 })
 
@@ -867,7 +872,7 @@ async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${
         }, true, destinationY)
     } else {
         following.value = true
-        scrollToEnd(true)
+        scrollToEnd('jump')
     }
 }
 
@@ -1044,7 +1049,7 @@ async function load() {
                 scrollProgrammatically(() => eink.value ? pager.goToElement(target) : target.scrollIntoView({block: "start"}))
             } else {
                 placedQuestion = index !== null && await showQuestion(index)
-                if (!placedQuestion) scrollToEnd()
+                if (!placedQuestion) scrollToEnd('instant')
             }
         }
         measureVisibility()
@@ -1084,7 +1089,17 @@ onBeforeUnmount(() => { summaryGeneration++ })
 watch(() => dashboard?.state.connected, (connected, previous) => {
     if (connected !== previous) chat.reset()
 })
-watch([prefix, agent, sessionId, agentId], () => { finishProgrammaticScroll(); fileContainer.value = null; attachments.value = []; positionReady = false; queuedQuestion = null; answerJumpSpace.value = false; chat.reset({sessionChanged: true}); void load() })
+watch([prefix, agent, sessionId, agentId], () => {
+    finishProgrammaticScroll()
+    following.value = false
+    fileContainer.value = null
+    attachments.value = []
+    positionReady = false
+    queuedQuestion = null
+    answerJumpSpace.value = false
+    chat.reset({sessionChanged: true})
+    void load()
+})
 // Changing Agent context re-reads the transcript and resubscribes with the new mode.
 watch(
     () => settings.agentContext,
