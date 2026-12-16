@@ -1235,6 +1235,7 @@ use equal-size tiles under an orchestrator header, without terminal tree glyphs.
 The reader's context strip shows agent activity, cooling or cold cache idle minutes,
 weekly quota and five-hour quota when tighter or at least 70%. The quota figures
 open the account breakdown; the runner label shows agent, profile and model.
+For a live Claude or `claude-jb` session, use standalone `/model` or `/model <identifier>`, or the separate context-label model picker. Leave terminal input empty: drafts are not detected. Known dialogs may defer delivery; native confirmation may require the terminal. The dashboard never auto-sends a draft, and an outcome may be unverified. See [model changes](references/commands.md#web-dashboard).
 Session names prefer a custom title, an AI title, the first typed prompt or the
 agent/profile label. **Loading…** means the reader is fetching the transcript. Start another session
 from the session breadcrumb when allowed; its choices are ready on first open.

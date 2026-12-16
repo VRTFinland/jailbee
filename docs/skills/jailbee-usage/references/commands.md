@@ -777,7 +777,9 @@ an in-memory draft. Older questions remain answerable by number in free text.
 The reader opens at the transcript bottom (the last e-ink page), or at the current
 question when answers are visible. Explicit message anchors take precedence.
 It does not pull the reader away
-when scrolled up; e-ink follow remains opt-in.
+when scrolled up; e-ink follow remains opt-in. Settings offers Reader motion
+Off, Fast (default), Normal and Slow for nearby explicit jumps. Long jumps,
+reduced motion and e-ink are immediate; manual scrolling interrupts movement.
 
 Session lists prefer a custom name set with `/rename`, then an AI title, then
 the first typed prompt, then the agent or profile label. Agent wrappers and
@@ -785,6 +787,7 @@ injected context are not typed prompts. After a slash command, the search for
 a prompt is bounded to 32 candidate user records. A leading agent
 wrapper and typed text in one record are displayed separately as metadata and a
 prompt; unknown XML-like tags remain typed text.
+For a live Claude or `claude-jb` session, standalone `/model` or `/model <identifier>` and the separate context-label model picker request a model change. Leave terminal input empty: drafts are not detected. Known dialogs may defer delivery; native confirmation may require the terminal. The dashboard never auto-sends a draft, and an outcome may be unverified.
 Transcript user messages and agent-turn starts show muted local `HH:MM` times
 aligned at the conversation's right edge; the model stays on the left. Conversation
 code and preformatted tool output offer **Copy code**, copying raw text and briefly
@@ -992,8 +995,12 @@ excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
 following those links. Their Children section uses compact cards with live state
 and each child's own action menu. Activate host load or memory by click, tap,
-Enter or Space to open a summary and top five running containers by CPU or memory.
-Rows open the container; hover or focus shows only a text tip. Pointer departure
+Enter or Space to open a 12-hour history chart above the top five running
+containers by CPU or memory. Hover over the chart or focus it and use Left,
+Right, Home or End to inspect samples. Memory shows used GiB and the percentage
+of total capacity at that time, if known. The state service samples while it
+runs and retains up to 24 hours of history. Rows open the container; hovering or
+focusing the host reading alone shows only a text tip. Pointer departure
 keeps the popover open; a second activation, outside click, Escape or focus leaving
 closes it. Swap is not clickable and shows a used/size tooltip; pool and root also
 retain text tips rather than container rankings.

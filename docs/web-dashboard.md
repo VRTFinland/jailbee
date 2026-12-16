@@ -230,7 +230,9 @@ narrower than about 300 px, only the most urgent pill stays beside "+N". The
 three-dot menu, right-click and long-press work as before.
 The host bar's load and memory segments open ranked popovers on click, tap, Enter or Space, showing their summaries and up to five running containers by CPU or memory respectively; unknown readings are omitted. Select a row to open its container. Hover or focus shows a text tip only; moving the pointer away does not close an open popover. Activate the segment again, click outside, press Escape or move focus out to close it. The host bar is one tab stop: Left/Right and Home/End move between segments, and Tab moves into popover links; Escape from a link returns focus to the segment. Swap is not clickable and shows only a used/size tooltip, as pool and root also show text tips rather than rankings.
 
-The load popover also draws the host's 1-minute load average over the last 12 hours above its container list, fetched each time the popover opens. The state service samples the load every 30 seconds while it runs, whether or not a dashboard is open or visible, and keeps 24 hours in the host state database, so the history survives a restart of the state service or the host. A dashed line labelled CPUs marks a load equal to the CPU count, and the vertical range always reaches it, so low load looks low. Local hour labels run along the bottom, and periods with no samples (the state service was not running) are left as gaps rather than drawn as flat lines. Hover the chart, or focus it and use Left/Right (Home/End for the ends), to read a value such as "2.31 at 14:05"; screen readers announce the same text. Right after installation the popover says "Collecting history…" until the first samples arrive.
+Both popovers fetch 12 hours of host history when opened. Load shows the 1-minute average with a dashed CPU-count reference. Memory shows used memory (total minus available) in GiB with a dashed total-capacity line. Hover the chart, or focus it and use Left/Right (Home/End for the ends), to read a sample in local time. Memory readouts show the percentage of capacity at the time, when known. The container lists always show current usage, even when history is unavailable.
+
+The state service samples both metrics every 30 seconds while it runs, even with no dashboard open. It retains 24 hours in the host state database across restarts. It does not backfill: missing intervals appear as gaps, and the chart says "Collecting history…" until samples arrive.
 The container view opens with **Details** collapsed; its summary puts the
 exception count first, followed by uptime and fresh tokens. The count covers
 attached mounts and extra egress, not loose network. Warnings, unread inbox and
@@ -1175,6 +1177,63 @@ the terminal. Control characters except newline and tab are stripped before
 pasting. Concurrent web and CLI sends to one pane are serialized, but terminal
 typing cannot be locked out.
 
+#### Live model changes
+
+Select the model label beside the context meter, or send a standalone `/model`
+without files or included answers, to open the same web picker. The account
+quota and activity controls stay separate. The picker shows tiers only when it
+can identify the live runner and, for claude-jb, its active profile. It does not
+use the next-launch default or mark a model from transcript history as current.
+Enter a model identifier in the picker if your choice is not listed. Esc or
+Cancel closes the picker without sending and returns focus to the control that
+opened it.
+
+A standalone `/model <identifier>` without files or included answers skips the
+picker and requests the same native change. **Leave the terminal
+input empty.** The dashboard sends to the live foreground session, including
+while it is working. If Claude reports a terminal dialog, the host waits up to
+five minutes for it to close, even if you leave the reader or disconnect. The
+same time limit applies if another send is holding the pane lock. From any
+authorized reader you can replace the unsent choice, select the last
+dashboard-confirmed model to cancel it, or use **Cancel pending model change**
+even with the composer collapsed. A transcript model alone is not treated as
+current, and a manual terminal switch can make the last dashboard confirmation
+stale. An out-of-date replacement or cancellation reports a conflict rather
+than acting on the newer request.
+Closing or restarting the agent drops the request; it never carries over to a
+replacement session. The dashboard does not inspect terminal
+drafts or prevent concurrent terminal typing. The native command can also change
+the default for new sessions; JailBee does not edit its own defaults.
+
+While the model change is pending or waiting for confirmation, the next draft
+is editable but web messages, attachments and answers are blocked across devices.
+Cancelling stops only an unsent change; it does not undo a submitted command. If Claude Code opens
+**Switch model?**, accept or dismiss it in the terminal; the dashboard never
+answers it. A matching local command result can confirm or reject a submitted
+change; an unrecognized model label or uncertain delivery cannot confirm it. If
+the result is ambiguous or no match arrives within 30 seconds, Send unlocks and
+the dashboard reports the change as unverified. Check the terminal before
+sending the next task. The dashboard does not retry the command on reconnect or
+send your draft.
+
+Retries of the same request are deduplicated for the life of the web server.
+Request IDs expire after ten minutes and assume a reasonably synchronized device
+clock. Restarting the web server drops request and receipt state. If the reader
+sees a pending change disappear, it reports that the request was lost; check the
+terminal before requesting another switch. An ordinary message already being
+sent to the same session finishes before the model command is submitted, without
+holding up unrelated sessions. The web audit log records model requests and
+cancellations with the acting device and outcome.
+
+In a disposable probe with Claude Code 2.1.348 and tmux 3.6, the idle and busy
+prompts had the same cursor coordinates as a draft after pressing Home. A screen
+capture is not a guard against later terminal typing. Valid native commands
+sometimes opened **Switch model?** in either state. Idle acceptance produced a
+linked `Set model to` transcript result; an invalid alias produced a linked
+`API error: 400` result with `model not changed`. A busy switch did not always
+produce a linked result, even when the next turn used the new model. A paste,
+model label or unrelated response is not confirmation.
+
 `jb remote web auth log` records sends and refusals with the device or token name,
 session, outcome and sanitized text in the local state database. Messages have
 separate retention and listing budgets so they cannot hide security events. Message text is not
@@ -1838,7 +1897,12 @@ it always reveals pending entries, scrolls to the end and resumes follow.
 Scrolling up stops follow; reaching the end by hand restores it. Keyboard scrolling
 and multi-frame touch or trackpad gestures follow the same rule. Blank jump-alignment
 space is not unread content and is cleared on send or return to the end.
-**Latest answer** remains available in **Jump to…**.
+**Latest answer** remains available in **Jump to…**. In Settings, **Reader motion**
+chooses Off, Fast (the default), Normal or Slow for nearby transcript jumps and
+live follow. As new content arrives, follow moves to the latest transcript end
+without restarting the animation. Longer moves are immediate. Reduced motion
+and e-ink always disable the animation without changing the saved preference;
+manual scrolling interrupts it.
 
 The title bar also shows the live agent session's state as an icon-only chip;
 its tooltip and accessible name retain the state words. Other status chips keep

@@ -10,8 +10,9 @@ from __future__ import annotations
 import json
 import shutil
 from collections.abc import Iterator, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -55,6 +56,94 @@ def seen(name: str, uuid: str, session_id: str, agent: str = "claude") -> Contai
 
 def live(*session_ids: str) -> tuple[AgentSummary, ...]:
     return (AgentSummary("claude", "busy", None, None, len(session_ids), session_ids=session_ids),)
+
+
+@pytest.mark.parametrize(
+    "attribution",
+    ["gateway", "native", "unknown", "stale", "wrong_pid", "legacy", "historical", "denied"],
+)
+def test_model_choices_use_only_attributed_live_profile(tmp_path, monkeypatch, attribution):
+    from unittest.mock import Mock
+
+    from jailbee.accounts.adapters.base import get_adapter
+    from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
+    from tests.conftest import make_config
+
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    record = {"pid": 42, "procStart": 123, "status": "working", "sessionId": SESSION_A}
+    (sessions / "42.json").write_text(json.dumps(record))
+    if attribution in {"gateway", "stale", "wrong_pid", "legacy", "historical", "denied"}:
+        start = 22 if attribution == "stale" else 123
+        pid = "43" if attribution == "wrong_pid" else "42"
+        fields = (str(start), SESSION_A, "limited")
+        if attribution != "legacy":
+            fields += ("claude-jb", pid)
+        (sessions / f"jailbee-{SESSION_A}.profile").write_text("\0".join(fields))
+    elif attribution == "native":
+        (sessions / f"jailbee-{SESSION_A}.profile").write_text(
+            "\0".join(("123", SESSION_A, "claude", "claude", "42"))
+        )
+    proxy = LiteLLMConfig.model_validate(
+        {
+            "enabled": True,
+            "default_profile": "codex",
+            "routes": {
+                "option": {
+                    "model": "openai/public-model",
+                    "context_window": 32000,
+                    "api_key": "PRIVATE_API_KEY",
+                    "api_base": "https://example.test/secret",
+                }
+            },
+            "profiles": {"limited": {"sonnet": "option"}},
+        }
+    )
+    monkeypatch.setattr(
+        "jailbee.config.Config.litellm_view",
+        lambda *_: LiteLLMRepoView(config=proxy, scope="alpha"),
+    )
+    monkeypatch.setattr(type(get_adapter("claude")), "session_home", lambda *_: tmp_path)
+    monkeypatch.setattr(
+        "jailbee.web.chat.load_repo_config", lambda _: make_config(tmp_path, agents={"claude": {}})
+    )
+    incus = Mock()
+    incus.list_containers.return_value = [{"name": "alpha-1", "status": "Running"}]
+    incus.exec.return_value = "42 10 123 S 42 42 5\n"
+    snap = snapshot_of(
+        repo_group(
+            "alpha",
+            container(
+                "alpha-1", agent_status=live(SESSION_A) if attribution != "historical" else ()
+            ),
+        )
+    )
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snap),
+        engine=get_engine(),
+        pin=PinHolder(generate=pin_sequence()),
+        incus_factory=lambda: incus,
+        agent_chat=attribution != "denied",
+    )
+    with TestClient(create_app(deps)) as client:
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": deps.pin.current, "device_name": "reader"}
+        ).json()["token"]
+        client.headers["Authorization"] = f"Bearer {token}"
+        response = client.get(f"/api/repos/alpha/sessions/claude/{SESSION_A}/model-choices")
+    assert response.status_code == 200
+    choices = response.json()["choices"]
+    if attribution == "gateway":
+        assert choices == [
+            {"tier": "sonnet", "model": "jb-alpha.limited.standard", "label": "public-model"}
+        ]
+    elif attribution == "native":
+        assert {choice["model"] for choice in choices} == {"fable", "opus", "sonnet", "haiku"}
+        assert all(choice["label"] is None for choice in choices)
+    else:
+        assert choices == []
+    assert "PRIVATE_API_KEY" not in response.text and "example.test" not in response.text
+    incus.exec_with_input.assert_not_called()
 
 
 @pytest.fixture
@@ -359,6 +448,7 @@ def test_a_session_two_containers_saw_belongs_to_the_one_that_saw_it_last(
         "no_pane",
     ],
 )
+@pytest.mark.usefixtures("runtime_dir")
 def test_web_chat_delivers_and_audits_exact_message(home, tmp_path, monkeypatch, refusal):
     from unittest.mock import Mock
 
@@ -442,6 +532,637 @@ def test_web_chat_delivers_and_audits_exact_message(home, tmp_path, monkeypatch,
         ]
         assert event.device_name == "reader"
         assert json.loads(event.source)["text"] == "hello\nworld"
+
+
+@pytest.mark.parametrize("model", ["opus\n/exit", "opus sonnet", "\x1bopus", "--help", ""])
+def test_web_model_switch_rejects_non_identifier(home, model):
+    from unittest.mock import Mock
+
+    incus = Mock()
+    snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snap),
+        engine=get_engine(),
+        pin=PinHolder(generate=pin_sequence()),
+        incus_factory=lambda: incus,
+        agent_chat=True,
+        agent_homes={"alpha": [("claude", home)]}.get,
+    )
+    with TestClient(create_app(deps)) as client:
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": deps.pin.current, "device_name": "reader"}
+        ).json()["token"]
+        response = client.post(
+            f"/api/repos/alpha/sessions/claude/{SESSION_A}/model-change",
+            json={"model": model, "request_id": "0" * 32},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    assert response.status_code == 422
+    incus.exec_with_input.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        ("idle", "model_awaiting"),
+        ("busy", "model_awaiting"),
+        ("confirmed", "model_awaiting"),
+        ("later-terminal-change", "model_awaiting"),
+        ("rejected", "model_awaiting"),
+        ("invalidated", "model_awaiting"),
+        ("waiting", "model_deferred"),
+        ("unblocked", "model_deferred"),
+        ("waiting-without-detail", "model_deferred"),
+        ("waiting-at-submit", "model_deferred"),
+        ("ordinary-contention", "model_deferred"),
+        ("same-session-contention", "model_deferred"),
+        ("queued-ordinary", "model_deferred"),
+        ("pane-busy", "model_deferred"),
+        ("revoked", "model_deferred"),
+        ("locked", "model_deferred"),
+        ("expired", "model_deferred"),
+        ("pane-reused", "model_deferred"),
+        ("pane-moved", "model_deferred"),
+        ("ended", "model_deferred"),
+        ("last-confirmed", "model_awaiting"),
+        ("idempotent", "model_awaiting"),
+        ("uncertain-delivery", "model_unverified"),
+        ("ambiguous", "no_pane"),
+        ("replaced", "no_live_session"),
+        ("denied", "permission_denied"),
+    ],
+)
+@pytest.mark.usefixtures("runtime_dir")
+def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, state, expected):
+    from unittest.mock import Mock
+
+    from jailbee.accounts.adapters.base import get_adapter
+    from tests.conftest import make_config
+
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    record = {"pid": 42, "procStart": 123, "status": "working", "sessionId": SESSION_A}
+    if state == "idle":
+        record["status"] = "idle"
+    if expected == "model_deferred" and state not in {
+        "waiting-at-submit",
+        "pane-busy",
+        "same-session-contention",
+        "queued-ordinary",
+    }:
+        record.update(status="waiting")
+        if state != "waiting-without-detail":
+            record["waitingFor"] = "permission"
+    session_file = sessions / "42.json"
+    session_file.write_text(json.dumps(record))
+    contended = state == "ordinary-contention"
+    ordinary_session_id = SESSION_B
+    if contended:
+        while (
+            hash(("alpha", "claude", ordinary_session_id)) % 32
+            != hash(("alpha", "claude", SESSION_A)) % 32
+        ):
+            ordinary_session_id = str(uuid4())
+        (sessions / "43.json").write_text(
+            json.dumps(
+                {
+                    "pid": 43,
+                    "procStart": 123,
+                    "status": "working",
+                    "sessionId": ordinary_session_id,
+                }
+            )
+        )
+
+    def write_session():
+        updated = session_file.with_suffix(".tmp")
+        updated.write_text(json.dumps(record))
+        updated.replace(session_file)
+
+    def unblock():
+        record.pop("waitingFor", None)
+        record["status"] = "working"
+        write_session()
+
+    monkeypatch.setattr(type(get_adapter("claude")), "session_home", lambda *args: tmp_path)
+    monkeypatch.setattr(
+        "jailbee.web.chat.load_repo_config",
+        lambda path: make_config(tmp_path, agents={"claude": {}}),
+    )
+    transcript = tmp_path / "projects" / "project" / f"{SESSION_A}.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text("")
+    monkeypatch.setattr(type(get_adapter("claude")), "config_home", lambda *args: tmp_path)
+
+    def record_receipt(kind, ident, target, resolved=None):
+        match = (
+            {"type": "user"}
+            if kind == "confirmed"
+            else {"type": "system", "subtype": "local_command"}
+        )
+        command = (
+            f"<command-name>/model</command-name><command-message>model</command-message>"
+            f"<command-args>{target}</command-args>"
+        )
+        result = f"Set model to `{resolved or target}` and saved as your default for new sessions"
+        if kind == "rejected":
+            result = "API error: 400: model not changed"
+        base = {**match, "sessionId": SESSION_A}
+
+        def line(content):
+            return (
+                {"message": {"role": "user", "content": content}}
+                if kind == "confirmed"
+                else {"content": content}
+            )
+
+        output = line(f"<local-command-stdout>{result}</local-command-stdout>")
+        if kind == "rejected":
+            output["commandRun"] = {"name": "model"}
+        with transcript.open("a") as stream:
+            for row in (
+                {**base, "uuid": ident, **line(command)},
+                {"type": "unknown", "sessionId": SESSION_A},
+                {**base, "uuid": f"{ident}-result", "parentUuid": ident, **output},
+            ):
+                stream.write(json.dumps(row) + "\n")
+
+    record_receipt("confirmed", "stale", "custom.vendor:123")
+    from threading import Event
+
+    from jailbee.incus import IncusError
+    from tests.load_env import scaled
+
+    attempted, ordinary_started, release_ordinary = Event(), Event(), Event()
+    incus = Mock()
+    incus.list_containers.return_value = [{"name": "alpha-1", "status": "Running"}]
+    proc_start = 456 if state == "replaced" else 123
+    pane = "%1"
+    pane_reads = 0
+
+    def loaded(*args, **kwargs):
+        if args[2] == "slow ordinary turn":
+            ordinary_started.set()
+            assert release_ordinary.wait(scaled(10)), "test did not release ordinary input"
+            return
+        attempted.set()
+        if state == "uncertain-delivery" and args[2].startswith("/model "):
+            raise IncusError("Lost the delivery response")
+
+    incus.exec_with_input.side_effect = loaded
+
+    def execute(_owner, command, **kwargs):
+        nonlocal pane_reads
+        if command[0] == "python3":
+            extra = "43 11 123 S 43 43 6\n11 1 22 S 11 43 6\n" if contended else ""
+            return f"42 10 {proc_start} S 42 42 5\n10 1 22 S 10 42 5\n{extra}"
+        if "list-panes" in command[-1]:
+            pane_reads += 1
+            if state == "waiting-at-submit" and pane_reads == 3:
+                record["status"] = "waiting"
+                write_session()
+            extra = "%2 11\n" if contended else ""
+            return "%1 10\n%2 10\n" if state == "ambiguous" else f"{pane} 10\n{extra}"
+        return ""
+
+    incus.exec.side_effect = execute
+    marks = live(SESSION_A, ordinary_session_id) if contended else live(SESSION_A)
+    snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=marks)))
+    pin = PinHolder(generate=pin_sequence())
+    clock = FakeClock()
+    source = FakeSourceFactory(initial=snap)
+    engine = get_engine()
+    deps = WebDeps(
+        snapshot_source=source,
+        engine=engine,
+        pin=pin,
+        incus_factory=lambda: incus,
+        clock=clock,
+        monotonic=clock.monotonic,
+        agent_chat=state != "denied",
+        agent_homes={"alpha": [("claude", home)]}.get,
+    )
+    with TestClient(create_app(deps)) as client:
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}
+        ).json()["token"]
+        client.headers["Authorization"] = f"Bearer {token}"
+        session_path = f"/api/repos/alpha/sessions/claude/{SESSION_A}"
+
+        def request_body(model, replaces=None):
+            timestamp = int(clock().timestamp() * 1000)
+            return {
+                "model": model,
+                "request_id": f"{timestamp:012x}{uuid4().hex[:20]}",
+                "replaces": replaces,
+            }
+
+        original = request_body("custom.vendor:123")
+        if state == "queued-ordinary":
+            from concurrent.futures import ThreadPoolExecutor
+            from threading import Lock
+
+            from jailbee.web.model_changes import OrdinarySends
+
+            queued, model_sent = Event(), Event()
+
+            class ObservedLock:
+                def __init__(self):
+                    self.lock = Lock()
+                    self.entries = 0
+
+                def __enter__(self):
+                    self.entries += 1
+                    if self.entries == 2:
+                        queued.set()
+                    self.lock.acquire()
+
+                def __exit__(self, *args):
+                    self.lock.release()
+
+            monkeypatch.setattr(
+                "jailbee.web.chat.OrdinarySends", lambda: OrdinarySends(lock=ObservedLock())
+            )
+
+            def observe_delivery(*args, **kwargs):
+                loaded(*args, **kwargs)
+                if args[2].startswith("/model "):
+                    model_sent.set()
+
+            incus.exec_with_input.side_effect = observe_delivery
+
+            def slow_upload(*args):
+                ordinary_started.set()
+                assert release_ordinary.wait(scaled(10)), "test did not release upload"
+                return [{"path": "/tmp/attachment.txt"}]
+
+            monkeypatch.setattr("jailbee.web.uploads.write", slow_upload)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(
+                    client.post,
+                    f"{session_path}/messages",
+                    data={"text": "first"},
+                    files={"files": ("attachment.txt", b"content", "text/plain")},
+                )
+                try:
+                    assert ordinary_started.wait(scaled(5))
+                    second = pool.submit(
+                        client.post, f"{session_path}/messages", json={"text": "next task"}
+                    )
+                    assert queued.wait(scaled(5)), "second send did not reach serialization"
+                    assert not attempted.is_set(), "later text overtook the first send"
+                    switch = client.post(f"{session_path}/model-change", json=original)
+                    assert switch.json()["code"] == "model_deferred"
+                    blocked = client.post(f"{session_path}/messages", json={"text": "blocked"})
+                    assert blocked.json()["code"] == "model_deferred"
+                finally:
+                    release_ordinary.set()
+                assert first.result(timeout=scaled(5)).json()["code"] == "delivered"
+                assert second.result(timeout=scaled(5)).json()["code"] == "delivered"
+            source.push(snap)
+            assert model_sent.wait(scaled(5)), "model command did not follow queued sends"
+            sent = [call.args[2] for call in incus.exec_with_input.call_args_list]
+            assert sent == [
+                "first\n\n[attachment: /tmp/attachment.txt]",
+                "next task",
+                "/model custom.vendor:123",
+            ]
+            return
+        if state == "same-session-contention":
+            from concurrent.futures import ThreadPoolExecutor
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                ordinary = pool.submit(
+                    client.post, f"{session_path}/messages", json={"text": "slow ordinary turn"}
+                )
+                try:
+                    assert ordinary_started.wait(scaled(5)), "ordinary send did not start"
+                    posted = Event()
+
+                    def request_change():
+                        result = client.post(f"{session_path}/model-change", json=original).json()
+                        posted.set()
+                        return result
+
+                    switch = pool.submit(request_change)
+                    assert posted.wait(scaled(4)), "model request waited for ordinary delivery"
+                    assert switch.result()["code"] == "model_deferred"
+                    assert not attempted.is_set()
+                    blocked = client.post(f"{session_path}/messages", json={"text": "next task"})
+                    assert blocked.json()["code"] == "model_deferred"
+                finally:
+                    release_ordinary.set()
+                assert ordinary.result(timeout=scaled(5)).json()["code"] == "delivered"
+            source.push(snap)
+            assert attempted.wait(scaled(5)), "model change did not retry after ordinary delivery"
+            assert client.get(f"{session_path}/model-change").json()["code"] == "model_awaiting"
+            assert [call.args[2] for call in incus.exec_with_input.call_args_list] == [
+                "slow ordinary turn",
+                "/model custom.vendor:123",
+            ]
+            return
+        if state == "pane-busy":
+            from jailbee.agent_input import _pane_lock
+
+            # A CLI send in this pane can hold the cross-process lock independently.
+            with _pane_lock("alpha-1", "%1"):
+                response = client.post(f"{session_path}/model-change", json=original)
+                assert response.json()["code"] == "model_deferred"
+                assert "another turn" in response.json()["message"].lower()
+                incus.exec_with_input.assert_not_called()
+            source.push(snap)
+            assert attempted.wait(scaled(5)), "model change did not retry after pane unlocked"
+            assert client.get(f"{session_path}/model-change").json()["code"] == "model_awaiting"
+            assert [call.args[2] for call in incus.exec_with_input.call_args_list] == [
+                "/model custom.vendor:123"
+            ]
+            return
+        response = client.post(f"{session_path}/model-change", json=original)
+        if expected == "model_deferred" and state != "waiting":
+            pending = response.json()
+            assert pending["code"] == "model_deferred"
+            incus.exec_with_input.assert_not_called()
+            if state == "waiting-at-submit":
+                assert not any(
+                    "send-keys" in args.args[1][-1] for args in incus.exec.call_args_list
+                )
+                return
+            if contended:
+                from concurrent.futures import ThreadPoolExecutor
+
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    ordinary = pool.submit(
+                        client.post,
+                        f"/api/repos/alpha/sessions/claude/{ordinary_session_id}/messages",
+                        json={"text": "slow ordinary turn"},
+                    )
+                    try:
+                        assert ordinary_started.wait(scaled(5)), (
+                            "ordinary call did not take the lock"
+                        )
+                        unblock()
+                        source.push(snap)
+                        assert attempted.wait(scaled(4)), (
+                            "slow ordinary send stalled model delivery"
+                        )
+                    finally:
+                        release_ordinary.set()
+                    assert ordinary.result(timeout=scaled(5)).json()["code"] == "delivered"
+                assert [call.args[2] for call in incus.exec_with_input.call_args_list] == [
+                    "slow ordinary turn",
+                    "/model custom.vendor:123",
+                ]
+                return
+            if state == "revoked":
+                assert client.post("/api/logout").status_code == 200
+                token = client.post(
+                    "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "other"}
+                ).json()["token"]
+                client.headers["Authorization"] = f"Bearer {token}"
+            elif state == "locked":
+                assert (
+                    client.post(
+                        "/api/session/lock", json={"pin": "123456", "idle_seconds": 60}
+                    ).status_code
+                    == 200
+                )
+                assert client.post("/api/session/lock/now").status_code == 200
+                other_token = client.post(
+                    "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "other"}
+                ).json()["token"]
+                client.headers["Authorization"] = f"Bearer {other_token}"
+            elif state == "expired":
+                clock.advance(timedelta(minutes=6))
+            elif state == "pane-reused":
+                proc_start = 456
+                record["procStart"] = proc_start
+            elif state == "pane-moved":
+                pane = "%2"
+            if state == "ended":
+                session_file.unlink()
+            else:
+                unblock()
+            source.push(snap)
+            if state in {"unblocked", "waiting-without-detail"}:
+                # No status poll, socket, or message request drives delivery.
+                assert attempted.wait(scaled(5)), "host did not deliver after the browser left"
+                assert incus.exec_with_input.call_count == 1
+                stale = client.delete(
+                    f"{session_path}/model-change", params={"request_id": pending["request_id"]}
+                ).json()
+                assert stale["code"] == "model_awaiting"
+                record_receipt("confirmed", "fresh", "custom.vendor:123")
+                stale = client.post(
+                    f"{session_path}/model-change",
+                    json=request_body("opus", pending["request_id"]),
+                ).json()
+                assert stale["code"] == "model_conflict"
+            else:
+                outcome = client.get(f"{session_path}/model-change").json()
+                assert (
+                    outcome["code"]
+                    == {
+                        "revoked": "permission_denied",
+                        "locked": "permission_denied",
+                        "expired": "model_expired",
+                        "pane-reused": "model_invalidated",
+                        "pane-moved": "model_invalidated",
+                        "ended": "model_invalidated",
+                    }[state]
+                )
+                incus.exec_with_input.assert_not_called()
+        if expected == "model_deferred" and state == "waiting":
+            other_token = client.post(
+                "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "other"}
+            ).json()["token"]
+            other = {"Authorization": f"Bearer {other_token}"}
+            pending = client.get(f"{session_path}/model-change", headers=other).json()
+            assert pending == response.json()
+            assert "terminal dialog" in pending["message"]
+            replacement = client.post(
+                f"{session_path}/model-change",
+                headers=other,
+                json=request_body("opus", pending["request_id"]),
+            ).json()
+            assert replacement["code"] == "model_deferred"
+            assert replacement["model"] == "opus"
+            assert replacement["request_id"] != pending["request_id"]
+            stale = client.delete(
+                f"{session_path}/model-change", params={"request_id": pending["request_id"]}
+            ).json()
+            assert stale["code"] == "model_conflict"
+            stale_replace = client.post(
+                f"{session_path}/model-change",
+                json=request_body("haiku", pending["request_id"]),
+            ).json()
+            assert stale_replace["code"] == "model_conflict"
+            assert client.get(f"{session_path}/model-change").json() == replacement
+            for body in ({"json": {"text": "Q1: a"}}, {"files": {"files": ("a.txt", b"abc")}}):
+                blocked = client.post(f"{session_path}/messages", headers=other, **body)
+                assert blocked.json()["code"] == "model_deferred"
+            cancelled = client.delete(
+                f"{session_path}/model-change", params={"request_id": replacement["request_id"]}
+            ).json()
+            assert cancelled["code"] == "model_cancelled"
+            assert client.get(f"{session_path}/model-change", headers=other).json() == cancelled
+            from sqlmodel import select
+
+            from jailbee.db.models import WebAuthEvent
+
+            with Session(engine) as db:
+                events = db.exec(
+                    select(WebAuthEvent)
+                    .where(WebAuthEvent.event.in_(["agent_model_change", "agent_model_cancel"]))
+                    .order_by(WebAuthEvent.id)
+                ).all()
+            assert [(e.event, e.device_name, e.method) for e in events] == [
+                ("agent_model_change", "reader", "model_deferred"),
+                ("agent_model_change", "other", "model_deferred"),
+                ("agent_model_cancel", "reader", "model_conflict"),
+                ("agent_model_change", "reader", "model_conflict"),
+                ("agent_model_cancel", "reader", "model_cancelled"),
+            ]
+            assert json.loads(events[1].source) == {
+                "prefix": "alpha",
+                "agent": "claude",
+                "session_id": SESSION_A,
+                "model": "opus",
+                "request_id": replacement["request_id"],
+                "replaces": pending["request_id"],
+            }
+            assert json.loads(events[-1].source) == {
+                "prefix": "alpha",
+                "agent": "claude",
+                "session_id": SESSION_A,
+                "request_id": replacement["request_id"],
+            }
+            incus.exec_bytes.assert_not_called()
+            incus.exec_with_input.assert_not_called()
+        if expected == "model_awaiting":
+            other_token = client.post(
+                "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "other"}
+            ).json()["token"]
+            other = {"Authorization": f"Bearer {other_token}"}
+            assert (
+                client.get(f"{session_path}/model-change", headers=other).json()["code"] == expected
+            )
+            assert (
+                client.post(
+                    f"{session_path}/model-change", json=request_body("opus"), headers=other
+                ).json()["code"]
+                == "model_conflict"
+            )
+            for body in ({"json": {"text": "Q1: a"}}, {"files": {"files": ("a.txt", b"abc")}}):
+                blocked = client.post(f"{session_path}/messages", headers=other, **body)
+                assert blocked.json()["code"] == "model_awaiting"
+            if state in {"confirmed", "rejected"}:
+                record_receipt(state, "unrelated", "opus")
+                assert client.get(f"{session_path}/model-change").json()["code"] == expected
+                if state == "confirmed":
+                    record_receipt(state, "mismatch", "custom.vendor:123", "Sonnet")
+                    assert client.get(f"{session_path}/model-change").json()["code"] == expected
+                record_receipt(state, "fresh", "custom.vendor:123")
+                assert client.get(f"{session_path}/model-change").json()["code"] == f"model_{state}"
+            elif state == "last-confirmed":
+                record_receipt("confirmed", "fresh", "custom.vendor:123")
+                confirmed = client.get(f"{session_path}/model-change").json()
+                assert confirmed["last_confirmed_model"] == "custom.vendor:123"
+                record_receipt("confirmed", "terminal", "haiku", "Haiku")
+                record.update(status="waiting", waitingFor="permission")
+                write_session()
+                deferred = client.post(
+                    f"{session_path}/model-change", json=request_body("opus")
+                ).json()
+                assert deferred["code"] == "model_deferred"
+                assert deferred["last_confirmed_model"] == "custom.vendor:123"
+                cancel = request_body("custom.vendor:123", deferred["request_id"])
+                cancelled = client.post(
+                    f"{session_path}/model-change", headers=other, json=cancel
+                ).json()
+                assert cancelled["code"] == "model_cancelled"
+                assert cancelled["request_id"] == cancel["request_id"]
+                assert cancelled["last_confirmed_model"] == "custom.vendor:123"
+                assert (
+                    client.post(f"{session_path}/model-change", headers=other, json=cancel).json()
+                    == cancelled
+                )
+                unblock()
+            elif state == "idempotent":
+                duplicate = client.post(f"{session_path}/model-change", json=original).json()
+                assert duplicate == response.json()
+                record_receipt("rejected", "fresh", "custom.vendor:123")
+                rejected = client.get(f"{session_path}/model-change").json()
+                assert rejected["code"] == "model_rejected"
+                assert client.post(f"{session_path}/model-change", json=original).json() == rejected
+                clock.advance(timedelta(seconds=301))
+                assert client.get(f"{session_path}/model-change").json()["code"] == "model_idle"
+                duplicate = client.post(f"{session_path}/model-change", json=original).json()
+                assert duplicate["code"] == "model_conflict"
+                clock.advance(timedelta(seconds=300))
+                duplicate = client.post(f"{session_path}/model-change", json=original).json()
+                assert duplicate["code"] == "model_request_expired"
+            elif state == "invalidated":
+                proc_start = 456
+                record["procStart"] = proc_start
+                (sessions / "42.json").write_text(json.dumps(record))
+                record_receipt("confirmed", "replacement", "custom.vendor:123")
+                assert (
+                    client.get(f"{session_path}/model-change").json()["code"] == "model_invalidated"
+                )
+            else:
+                clock.advance(timedelta(seconds=31))
+                assert (
+                    client.get(f"{session_path}/model-change").json()["code"] == "model_unverified"
+                )
+            incus.exec_bytes.assert_not_called()
+            assert incus.exec_with_input.call_count == 1
+            ordinary = client.post(f"{session_path}/messages", json={"text": "next task"})
+            assert ordinary.json()["code"] == "delivered"
+        if state == "uncertain-delivery":
+            record_receipt("confirmed", "ambiguous", "custom.vendor:123")
+            assert client.get(f"{session_path}/model-change").json()["code"] == "model_unverified"
+            assert incus.exec_with_input.call_count == 1
+    assert response.status_code == 200
+    assert response.json()["code"] == expected
+    keys = [
+        args.args[1][-1] for args in incus.exec.call_args_list if "send-keys" in args.args[1][-1]
+    ]
+    if state in {"unblocked", "waiting-without-detail"}:
+        assert [call.args[2] for call in incus.exec_with_input.call_args_list] == [
+            "/model custom.vendor:123"
+        ]
+        assert keys == ["tmux send-keys -t %1 Enter"]
+    elif state == "uncertain-delivery":
+        assert [call.args[2] for call in incus.exec_with_input.call_args_list] == [
+            "/model custom.vendor:123"
+        ]
+        assert not keys
+    elif expected == "model_awaiting":
+        payloads = [call.args[2] for call in incus.exec_with_input.call_args_list]
+        assert payloads == ["/model custom.vendor:123", "next task"]
+        assert keys == ["tmux send-keys -t %1 Enter"] * 2
+    else:
+        incus.exec_with_input.assert_not_called()
+        assert not keys
+
+
+@pytest.mark.parametrize("multipart", [False, True])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "/model",
+        "/model opus",
+        " /mo\x1bdel opus ",
+        "/model opus extra",
+        "/model\nfoo",
+        "/model\u00a0opus",
+    ],
+)
+def test_web_messages_cannot_bypass_model_switch_checks(client, text, multipart):
+    request = {"files": {"text": (None, text)}} if multipart else {"json": {"text": text}}
+    response = client.post(f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages", **request)
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Use the live model-change operation"
 
 
 @pytest.mark.parametrize("original_name", ["../../evil.txt", "x" * 300 + ".txt"])

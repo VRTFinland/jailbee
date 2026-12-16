@@ -61,6 +61,16 @@ const focusKey = ref<string | null>(null)
 const openSegment = computed(() => props.host.segments.find(seg => key(seg) === openKey.value) ?? null)
 const tabStop = computed(() => props.host.segments.some(seg => key(seg) === focusKey.value) ? focusKey.value : props.host.segments[0] ? key(props.host.segments[0]) : null)
 const left = ref(0)
+const blockRoom = ref<number>()
+const scrollPopover = ref(false)
+watch(tooltip, (panel, _, onCleanup) => {
+    scrollPopover.value = false
+    if (!hasRankedPopover.value || !panel || typeof ResizeObserver === 'undefined') return
+    // Only make it a scroll container when the available height clips content.
+    const observer = new ResizeObserver(() => { scrollPopover.value = panel.scrollHeight > panel.clientHeight })
+    observer.observe(panel)
+    onCleanup(() => observer.disconnect())
+})
 // A press focuses the segment before its click: that focus must not open the
 // tooltip the click then toggles. A touch also fires an emulated mouseenter
 // just before its click, which must not open what the same tap then closes.
@@ -72,45 +82,50 @@ let lastTouch = 0
 function segmentElement(k: string): HTMLElement | null {
     return bar.value?.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`) ?? null
 }
+function fitPopover() {
+    const panel = tooltip.value
+    if (!hasRankedPopover.value || !panel) return
+    blockRoom.value = Math.max(0, window.innerHeight - Math.max(0, panel.getBoundingClientRect().top))
+}
 async function place() {
     await nextTick()
     if (!openKey.value) return
+    fitPopover()
     const width = tooltip.value?.offsetWidth ?? 0
     const room = bar.value?.clientWidth ?? 0
     left.value = Math.max(0, Math.min(segmentElement(openKey.value)?.offsetLeft ?? 0, room - width))
 }
-// The load popover fetches the host load history each time it opens; without a
-// source (isolated tests) there is no chart.
+// Each ranked popover fetches its own metric on open. Without a source
+// (isolated tests) there is no chart.
 const dashboard = useDashboard()
 const historySource = computed<HistorySource | null>(() => props.history ?? (dashboard ? dashboard.hostHistory.bind(dashboard) : null))
-const loadHistory = ref<{samples: HostHistorySample[] | null; cpus: HostHistorySample[]; error: string | null; now: number} | null>(null)
+const chart = ref<{samples: HostHistorySample[] | null; cpus: HostHistorySample[]; capacity: HostHistorySample[]; error: string | null; now: number} | null>(null)
 let cancelHistory = () => {}
-// Only the latest request's reply is shown: a source that cannot cancel may still answer an earlier one.
+// A source that cannot cancel may still answer an earlier request.
 let historyRequest: object | null = null
-function fetchHistory() {
-    cancelHistory()
+function fetchHistory(metric: 'load1' | 'memory') {
+    dropHistory()
     const source = historySource.value
     if (!source) return
     const request = {}
     historyRequest = request
-    loadHistory.value = {samples: null, cpus: [], error: null, now: Date.now()}
-    cancelHistory = source('load1', reply => {
-        if (historyRequest !== request) return
-        // The chart ends at the host's clock, which stamped the samples, not at the browser's.
+    chart.value = {samples: null, cpus: [], capacity: [], error: null, now: Date.now()}
+    cancelHistory = source(metric, reply => {
+        if (historyRequest !== request || (reply.type === 'host_history' && reply.metric !== metric)) return
+        // The chart ends at the host's clock, not the browser's.
         const hostNow = reply.type === 'host_history' ? Date.parse(reply.now) : NaN
-        loadHistory.value = reply.type === 'host_history'
-            ? {samples: reply.samples, cpus: reply.cpus, error: null, now: Number.isFinite(hostNow) ? hostNow : Date.now()}
-            : {samples: [], cpus: [], error: 'Load history unavailable', now: Date.now()}
+        chart.value = reply.type === 'host_history'
+            ? {samples: reply.samples, cpus: reply.cpus, capacity: reply.capacity_bytes ?? [], error: null, now: Number.isFinite(hostNow) ? hostNow : Date.now()}
+            : {samples: [], cpus: [], capacity: [], error: `${metric === 'memory' ? 'Memory' : 'Load'} history unavailable`, now: Date.now()}
     })
 }
-function dropHistory() { cancelHistory(); cancelHistory = () => {}; historyRequest = null; loadHistory.value = null }
+function dropHistory() { historyRequest = null; cancelHistory(); cancelHistory = () => {}; chart.value = null }
 function show(seg: HostSegment, ranked = false) {
     const alreadyOpen = hasRankedPopover.value && openKey.value === key(seg)
-    const loadPopover = ranked && seg.kind === 'load'
     hasRankedPopover.value = ranked
     openKey.value = key(seg)
-    if (loadPopover && !alreadyOpen) fetchHistory()
-    else if (!loadPopover) dropHistory()
+    if (ranked && !alreadyOpen) fetchHistory(seg.kind === 'load' ? 'load1' : 'memory')
+    else if (!ranked) dropHistory()
     void place()
 }
 function hide() { hasRankedPopover.value = false; openKey.value = null; dropHistory() }
@@ -186,11 +201,13 @@ function onResize() { void place() }
 onMounted(() => {
     document.addEventListener('pointerdown', onDocumentPointerdown)
     window.addEventListener('resize', onResize)
+    window.addEventListener('scroll', fitPopover, {passive: true})
 })
 onBeforeUnmount(() => {
     document.removeEventListener('pointerdown', onDocumentPointerdown)
     window.removeEventListener('resize', onResize)
-    cancelHistory()
+    window.removeEventListener('scroll', fitPopover)
+    dropHistory()
 })
 </script>
 <template>
@@ -211,9 +228,9 @@ onBeforeUnmount(() => {
             </div>
             </li>
         </ul>
-        <div v-if="hasRankedPopover" :id="popoverId" ref="tooltip" class="host-popover" role="region" :aria-label="tip(openSegment!)" :style="{left: `${left}px`}" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
-            <LoadHistoryChart v-if="openSegment?.kind === 'load' && loadHistory" :samples="loadHistory.samples" :cpus="loadHistory.cpus" :level="openSegment.level" :now="loadHistory.now" :error="loadHistory.error" />
-            <div class="host-summary">{{ tip(openSegment!) }}</div>
+        <div v-if="hasRankedPopover && openSegment" :id="popoverId" ref="tooltip" class="host-popover" :class="{'host-popover-scroll': scrollPopover}" role="region" :aria-label="tip(openSegment)" :style="{left: `${left}px`, maxBlockSize: blockRoom === undefined ? undefined : `${blockRoom}px`}" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
+            <LoadHistoryChart v-if="chart" :key="openSegment.kind" :samples="chart.samples" :cpus="chart.cpus" :capacity="openSegment.kind === 'mem' ? chart.capacity : undefined" :level="openSegment.level" :now="chart.now" :error="chart.error" />
+            <div class="host-summary">{{ tip(openSegment) }}</div>
             <ContainerCard v-for="row in rankedRows" :key="row.name" :row="row" density="row" :metric="rankedMetric" :metric-scale="rankedScale" @navigate="hide" />
         </div>
         <div v-else-if="openSegment" ref="tooltip" class="host-tooltip" role="tooltip" aria-hidden="true" :style="{left: `${left}px`}">{{ tip(openSegment) }}</div>
@@ -237,6 +254,7 @@ onBeforeUnmount(() => {
 .host-icon.host-icon { position: absolute; left: var(--host-icon-start); top: 0; bottom: 0; width: var(--host-icon-size); height: var(--host-icon-size); margin-block: auto; opacity: 0.85; }
 .host-short { display: none; }
 .host-popover { position: absolute; top: var(--host-row-height); z-index: var(--md-layer-popover); min-width: min(100%, var(--md-layout-details-width)); max-width: 100%; background: var(--md-surface-container); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-extra-small); box-shadow: var(--md-elevation-level-2); }
+.host-popover-scroll { overflow-y: auto; overscroll-behavior-y: contain; }
 .host-summary { padding: var(--md-space-8); font-size: var(--md-type-label-medium-size); }
 .host-tooltip { position: absolute; top: calc(var(--host-row-height) + var(--md-space-4)); z-index: var(--md-layer-popover); padding: var(--host-tooltip-pad-block) var(--md-space-8); border-radius: var(--host-tooltip-radius); background: var(--md-on-surface); color: var(--md-surface); box-shadow: var(--md-elevation-level-2); font-size: var(--md-type-label-medium-size); line-height: 1.35; width: max-content; max-width: 100%; box-sizing: border-box; pointer-events: none; }
 /* Difference blending inverts the figure exactly at the solid fill edge. */

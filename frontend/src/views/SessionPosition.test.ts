@@ -59,7 +59,7 @@ describe("initial session position", () => {
             const {wrapper} = await open()
             expect(wrapper.find(".question-highlight").exists()).toBe(true)
             expect(wrapper.find('header button[aria-label="Jump to end, following paused"]').exists()).toBe(true)
-            expect(scroll).toHaveBeenCalledTimes(1)
+            expect(scroll).not.toHaveBeenCalled()
             wrapper.unmount()
         } finally { transcript.entries = original }
     })
@@ -76,7 +76,7 @@ describe("initial session position", () => {
             await wrapper.get('[aria-label="Message agent, 1 pending question"]').trigger("click")
             await flushPromises()
             expect(wrapper.find(".question-highlight").exists()).toBe(true)
-            expect(scroll).toHaveBeenCalledTimes(1)
+            expect(scroll).not.toHaveBeenCalled()
             wrapper.unmount()
         } finally { transcript.entries = original }
     })

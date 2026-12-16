@@ -175,9 +175,15 @@ def _hook_process(home: Path, proc: Path) -> tuple[str, str, list[str], str | No
         launcher = _launcher(home, pid, start, args)
         data = _record(home / SESSIONS_RELPATH / f"{pid}.json")
         matching_record = data is not None and str(data["procStart"]) == start
-        if _valid_launcher(args) or launcher != ["claude"] or matching_record:
+        known_launcher = _valid_launcher(args) or launcher != ["claude"]
+        if known_launcher or matching_record:
             tmux = data.get("tmux") if data and matching_record else None
-            return pid, start, launcher, tmux if isinstance(tmux, str) else None
+            return (
+                pid,
+                start,
+                launcher if known_launcher else [],
+                tmux if isinstance(tmux, str) else None,
+            )
         raw = _read(proc / pid / "stat")
         if raw is None:
             break
@@ -272,21 +278,18 @@ def register_session(
     pid, start, launcher, tmux = _hook_process(home, PROC)
     if not ended and any(arg in {"-p", "--print"} for arg in launcher[1:]):
         return
-    if not ended and pid and start:
-        profile = "claude" if launcher and Path(launcher[0]).name == "claude" else ""
-        if launcher and Path(launcher[0]).name == "claude-jb":
-            for i, arg in enumerate(launcher[1:], 1):
-                if arg in ("-P", "--profile") and i + 1 < len(launcher):
-                    profile = launcher[i + 1]
-                elif arg.startswith("--profile="):
-                    profile = arg.partition("=")[2]
-                elif arg.startswith("-P") and len(arg) > 2:
-                    profile = arg[2:]
+    if not ended and pid and start and launcher:
+        runner = Path(launcher[0]).name
+        profile = "claude" if runner == "claude" else ""
+        # The wrapper records the resolved profile in a fixed prefix, before
+        # copying any user arguments. Never parse those arguments a second time.
+        if runner == "claude-jb" and len(launcher) >= 3 and launcher[1] == "-P":
+            profile = launcher[2]
         if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", profile):
             try:
                 _write_snapshot(
                     home / SESSIONS_RELPATH / f"jailbee-{sid}.profile",
-                    f"{start}\0{sid}\0{profile}".encode(),
+                    "\0".join((start, sid, profile, runner, pid)).encode(),
                 )
             except OSError:
                 pass
@@ -342,7 +345,7 @@ def register_session(
                 "agent": "claude",
                 "session_id": sid,
                 "cwd": cwd,
-                "launcher": launcher,
+                "launcher": launcher or ["claude"],
                 "window": window,
                 "pid": pid,
                 "procStart": start,

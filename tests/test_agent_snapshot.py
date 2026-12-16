@@ -332,11 +332,13 @@ def test_boot_consumes_malformed_and_oversized_records(tmp_path: Path) -> None:
 def test_hook_records_profile_in_session_overlay(tmp_path, monkeypatch):
     monkeypatch.setattr(snapshot, "PROC", tmp_path / "proc")
     monkeypatch.setattr(
-        snapshot, "_hook_process", lambda *_: ("123", "45", ["claude-jb", "-P", "codex"], None)
+        snapshot,
+        "_hook_process",
+        lambda *_: ("123", "45", ["claude-jb", "-P", "codex", "--name", "-Pbogus"], None),
     )
     snapshot.register_session(tmp_path, {"session_id": ID, "cwd": "/work"})
     path = tmp_path / snapshot.SESSIONS_RELPATH / f"jailbee-{ID}.profile"
-    assert path.read_text().split("\0") == ["45", ID, "codex"]
+    assert path.read_text().split("\0") == ["45", ID, "codex", "claude-jb", "123"]
 
 
 def test_retained_boot_acknowledges_only_launched_session_and_preserves_new_hooks(

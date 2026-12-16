@@ -69,7 +69,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-    updateSettings({displayProfile: "normal", showThinking: false, agentContext: "hidden"})
+    updateSettings({displayProfile: "normal", showThinking: false, agentContext: "hidden", readerSpeed: "fast"})
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     if (originalScrollIntoView) Object.defineProperty(Element.prototype, "scrollIntoView", originalScrollIntoView)
@@ -104,10 +104,16 @@ describe("a session opened at its tail", () => {
     })
 
     it("lists every prompt for jumping and loads back to one not yet shown", async () => {
-        const scrolled: string[] = []
-        Element.prototype.scrollIntoView = vi.fn(function (this: Element) { scrolled.push(this.id) })
+        updateSettings({readerSpeed: "off"})
+        let y = 5000
+        vi.spyOn(window, "scrollY", "get").mockImplementation(() => y)
+        vi.spyOn(window, "scrollTo").mockImplementation((_x, top) => { if (top !== undefined) y = top })
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+            return this.id === "entry-u1" ? new DOMRect(0, 100 - y, 400, 60) : new DOMRect()
+        })
         const fetchMock = pagedFetch()
         const wrapper = await open(fetchMock)
+        y = 5000
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "j"}))
         await flushPromises()
         const panel = getByRole(document.body, "dialog", {name: "Quick settings"})
@@ -117,7 +123,7 @@ describe("a session opened at its tail", () => {
         await flushPromises()
         expect(requested(fetchMock).at(-1)).toBe(`${BASE}?meta=hidden&before=4&until=u1`)
         expect(entryIds(wrapper)[0]).toBe("entry-u1")
-        expect(scrolled.at(-1)).toBe("entry-u1")
+        expect(window.scrollY).toBe(100)
     })
 
     it("jumping to the start loads every older entry first", async () => {

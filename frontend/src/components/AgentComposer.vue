@@ -12,7 +12,7 @@ import Button from "./ui/Button.vue"
 import IconButton from "./ui/IconButton.vue"
 import {focusUnlessCoarseText} from "./ui/focus"
 
-const props = withDefaults(defineProps<{available: boolean, checking?: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string, openQuestion?: string | null}>(), {initialExpanded: undefined, openQuestion: null})
+const props = withDefaults(defineProps<{available: boolean, hasNotice?: boolean, modelControl?: (text: string) => boolean, checking?: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string, openQuestion?: string | null}>(), {initialExpanded: undefined, openQuestion: null})
 const errorCleared = ref(false)
 const sendError = computed(() => errorCleared.value || props.sending || props.awaiting ? '' : props.error || '')
 const busyLabel = computed(() => props.awaiting ? 'Waiting for transcript' : 'Sending…')
@@ -272,8 +272,9 @@ function panelTab(event: KeyboardEvent) {
     void focusMessage()
 }
 const partialWarning = computed(() => mode.value === 'answer' && included.value && props.set && answeredCount.value < props.set.questions.length ? `${answeredCount.value} of ${props.set.questions.length} answered — press again to send` : '')
+const modelControlAvailable = computed(() => mode.value === 'message' && !included.value && !props.attachments?.length && !!props.modelControl?.(text.value))
 function send() {
-    if (!props.available) { blockedSend(); return }
+    if (!props.available && !modelControlAvailable.value) { blockedSend(); return }
     if (props.sending || props.awaiting || validatingRequest.value || errors.value.some(Boolean) || requestTooLarge.value || (!outgoing.value.trim() && !files.value.length)) return
     const confirmation = partialWarning.value || (mode.value === 'message' && included.value && !text.value.trim() ? 'Press Enter again to send' : '')
     if (confirmation && !partialArmed.value) { partialArmed.value = true; partialTimer = setTimeout(disarmPartial, 5000); if (announcement) announcement.value = {text: confirmation}; return }
@@ -305,9 +306,10 @@ function keydown(event: KeyboardEvent) {
 </script>
 
 <template>
-    <div ref="root" class="composer" :class="{collapsed: !expanded, answering: expanded && mode === 'answer' && !!set}" @keydown="panelTab" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
+    <div ref="root" class="composer" :class="{collapsed: !expanded, 'with-notice': hasNotice, answering: expanded && mode === 'answer' && !!set}" @keydown="panelTab" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
         <div class="composer-strip"><slot name="strip" /></div>
-        <div class="composer-input">
+        <div v-if="hasNotice" class="composer-input composer-notice"><slot name="notice" /></div>
+        <div class="composer-input composer-body">
             <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="currentAnswers" :preview-text="outgoing" :partial-warning="partialWarning" :partial-armed="partialArmed" :send-disabled="validatingRequest || errors.some(Boolean) || requestTooLarge" :send-disabled-reason="attachmentReason" :attachments="files" :open-question="openQuestion" :available="available" :displayed-available="displayedAvailable" :busy="sending || awaiting" :busy-label="busyLabel" :error="unavailableReason || sendError"
                 @handled="markHandled" @blocked="blockedSend" @disarm="disarmPartial" @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="send" @write-message="focusMessage()" @show="emit('show', $event)" @choose="(index, value) => emit('choose', index, value)" @discard="emit('discard')">
                 <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
@@ -333,8 +335,8 @@ function keydown(event: KeyboardEvent) {
                 <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
                 <div v-if="set" class="question-button"><IconButton icon="question" target="phone-row" :variant="unseenQuestions ? 'attention' : 'tonal'" :label="`Back to questions (${set.questions.length})`" @click="openAnswers()" /><span class="badge" aria-hidden="true">{{ set.questions.length }}</span></div>
                 <IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" />
-                <SendControl ref="sendControl" icon-only :label="sending || awaiting ? `Send message: ${busyLabel}` : 'Send message'" :description="sending || awaiting ? busyLabel : partialArmed ? partialWarning || 'Press Enter again to send' : ''" :armed="partialArmed" :error="unavailableReason || sendError" :busy="sending || awaiting"
-                    :disabled="!displayedAvailable || sending || awaiting || validatingRequest || errors.some(Boolean) || requestTooLarge || (!outgoing.trim() && !files.length)" @click="send" @retry="send" />
+                <SendControl ref="sendControl" icon-only :label="sending || awaiting ? `Send message: ${busyLabel}` : 'Send message'" :description="sending || awaiting ? busyLabel : partialArmed ? partialWarning || 'Press Enter again to send' : ''" :armed="partialArmed" :error="modelControlAvailable ? '' : unavailableReason || sendError" :busy="sending || awaiting"
+                    :disabled="(!displayedAvailable && !modelControlAvailable) || sending || awaiting || validatingRequest || errors.some(Boolean) || requestTooLarge || (!outgoing.trim() && !files.length)" @click="send" @retry="send" />
             </div>
             <div v-if="!expanded" class="floating-button">
                 <IconButton icon="edit-square" variant="tonal" target="row" :label="set?.questions.length ? `Message agent, ${set.questions.length} pending ${set.questions.length === 1 ? 'question' : 'questions'}` : 'Message agent'" @click="toggle(true)" />
@@ -351,7 +353,11 @@ function keydown(event: KeyboardEvent) {
 /* Collapsed, the strip stays: it overlays the bottom edge as its own thin panel, and the composer itself still takes no height. */
 .composer.collapsed .composer-strip { position: absolute; left: 0; right: 0; bottom: var(--safe-area-bottom); margin: 0; background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }
 .composer.collapsed { height: 0; padding: 0; background: transparent; border-top: 0; }
-.collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: calc(var(--md-load-row-height) + var(--safe-area-bottom)); width: auto; padding: 0; }
+.collapsed .composer-body { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: calc(var(--md-load-row-height) + var(--safe-area-bottom)); width: auto; padding: 0; }
+.composer-notice { overflow-wrap: anywhere; }
+.composer.collapsed.with-notice { height: auto; padding-bottom: var(--safe-area-bottom); background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }
+.composer.collapsed.with-notice .composer-strip { position: static; border: 0; }
+.composer.collapsed.with-notice .composer-body { top: 0; bottom: auto; transform: translateY(-100%); }
 .floating-button, .question-button { position: relative; flex: none; }
 .badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-24); text-align: center; border-radius: var(--md-shape-full); border: 1px solid var(--md-on-primary); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
 .composer-input { box-sizing: border-box; width: min(100%, var(--reader-width, var(--md-layout-content-max))); min-width: 0; margin-left: calc((var(--md-layout-full) - min(var(--md-layout-full), var(--reader-width, var(--md-layout-content-max)))) * var(--content-position, var(--md-layout-center))); padding-inline: var(--pad-start) var(--pad-end); }

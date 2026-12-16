@@ -8,6 +8,7 @@ import logging
 import re
 import shlex
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -16,7 +17,7 @@ from jailbee.incus import IncusError
 from jailbee.tmux import runuser
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from jailbee.accounts.models import AgentSession
     from jailbee.config import Config
@@ -133,6 +134,7 @@ def _resolve(
     session_id: str,
     *,
     expected_process: tuple[int, int] | None = None,
+    resolve_dialog_pane: bool = False,
 ) -> tuple[Outcome, str | None]:
     try:
         if not _running(incus, container):
@@ -147,14 +149,12 @@ def _resolve(
         session = matches[0]
         if session.agent != "claude":
             return Outcome("unsupported_agent", "Unsupported agent"), None
-        if session.waiting_for:
-            return (
-                Outcome(
-                    "waiting_at_dialog",
-                    "The agent is waiting at a dialog in the terminal; answer it there first.",
-                ),
-                None,
-            )
+        dialog = Outcome(
+            "waiting_at_dialog",
+            "The agent is waiting at a dialog in the terminal; answer it there first.",
+        )
+        if session.waiting_for and not resolve_dialog_pane:
+            return dialog, None
         process = tree[session.pid]
         if (
             process.state in {"T", "t", "Z", "X"}
@@ -165,9 +165,24 @@ def _resolve(
         pane = _pane_of(incus, container, tree, session)
         if pane is None:
             return Outcome("no_pane", "No pane"), None
-        return Outcome("available", "Chat available"), pane
+        waiting = model_waiting(session) if resolve_dialog_pane else bool(session.waiting_for)
+        return (dialog if waiting else Outcome("available", "Chat available")), pane
     except IncusError as exc:
         return Outcome("delivery_error", f"Delivery failed: {exc}"), None
+
+
+def model_waiting(session: AgentSession) -> bool:
+    """Model input defers even if the agent gives no reason for waiting."""
+    return session.state == "waiting" or bool(session.waiting_for)
+
+
+def model_pane(
+    cfg: Config, incus: Incus, container: str, session_id: str, process: tuple[int, int]
+) -> tuple[Outcome, str | None]:
+    """Identify the foreground pane even if a known dialog blocks delivery."""
+    return _resolve(
+        cfg, incus, container, session_id, expected_process=process, resolve_dialog_pane=True
+    )
 
 
 def availability(cfg: Config, incus: Incus, container: str, session_id: str) -> Outcome:
@@ -180,6 +195,19 @@ def sanitize_text(text: str) -> str:
     return "".join(c for c in text if c in "\n\t" or (ord(c) >= 32 and not 127 <= ord(c) <= 159))
 
 
+@contextmanager
+def _pane_lock(container: str, pane: str, *, nonblocking: bool = False) -> Iterator[None]:
+    from jailbee.state_service.paths import ensure_runtime_dir
+
+    # Fixed lock stripes bound storage without unlinking held or awaited inodes.
+    digest = hashlib.sha256(f"{container}\0{pane}".encode()).hexdigest()[:2]
+    directory = ensure_runtime_dir() / "agent-input-locks"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    with (directory / f"{digest}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if nonblocking else 0))
+        yield
+
+
 def send(
     cfg: Config,
     incus: Incus,
@@ -189,37 +217,49 @@ def send(
     *,
     before_submit: Callable[[], Outcome | None] | None = None,
     expected_process: tuple[int, int] | None = None,
+    expected_pane: str | None = None,
+    model_change: bool = False,
 ) -> Outcome:
     """Deliver a user turn, optionally requiring a final check under the pane lock."""
-    from jailbee.state_service.paths import ensure_runtime_dir
-
     text = sanitize_text(text)
     if not text.strip():
         return Outcome("invalid_message", "Message must not be blank")
-    outcome, pane = _resolve(cfg, incus, container, session_id, expected_process=expected_process)
+    outcome, pane = _resolve(
+        cfg,
+        incus,
+        container,
+        session_id,
+        expected_process=expected_process,
+        resolve_dialog_pane=model_change,
+    )
     for _ in range(4):
-        if pane is None:
+        if pane is None or outcome.code == "waiting_at_dialog":
             return outcome
-        # Fixed lock stripes bound storage without unlinking held or awaited inodes.
-        digest = hashlib.sha256(f"{container}\0{pane}".encode()).hexdigest()[:2]
-        directory = ensure_runtime_dir() / "agent-input-locks"
-        directory.mkdir(mode=0o700, exist_ok=True)
-        with (directory / f"{digest}.lock").open("a") as lock:
-            try:
-                mode = fcntl.LOCK_EX if before_submit is None else fcntl.LOCK_EX | fcntl.LOCK_NB
-                fcntl.flock(lock, mode)
-            except BlockingIOError:
-                return Outcome("pane_busy", "Another turn is being submitted")
-            outcome, current = _resolve(
-                cfg, incus, container, session_id, expected_process=expected_process
-            )
-            if current == pane:
-                if before_submit is not None and (refusal := before_submit()) is not None:
-                    return refusal
-                return _paste(incus, container, pane, text, timeout=15 if before_submit else None)
-            if current is None:
-                return outcome
-            pane = current
+        if expected_pane is not None and pane != expected_pane:
+            return Outcome("no_pane", "The agent pane changed")
+        try:
+            with _pane_lock(container, pane, nonblocking=before_submit is not None):
+                outcome, current = _resolve(
+                    cfg,
+                    incus,
+                    container,
+                    session_id,
+                    expected_process=expected_process,
+                    resolve_dialog_pane=model_change,
+                )
+                if outcome.code == "waiting_at_dialog":
+                    return outcome
+                if current == pane:
+                    if before_submit is not None and (refusal := before_submit()) is not None:
+                        return refusal
+                    return _paste(
+                        incus, container, pane, text, timeout=15 if before_submit else None
+                    )
+                if current is None:
+                    return outcome
+                pane = current
+        except BlockingIOError:
+            return Outcome("pane_busy", "Another turn is being submitted")
     return Outcome("delivery_error", "Agent pane changed during delivery")
 
 
@@ -244,6 +284,23 @@ def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int |
     return Outcome("delivered", "Delivered")
 
 
+def _same_pane(
+    cfg: Config,
+    incus: Incus,
+    container: str,
+    tree: dict[int, _Process],
+    session: AgentSession,
+    pane: str,
+) -> bool:
+    same = [s for s in _sessions(cfg, container, tree) if s.session_id == session.session_id]
+    return (
+        len(same) == 1
+        and (same[0].agent, same[0].pid, same[0].proc_start)
+        == (session.agent, session.pid, session.proc_start)
+        and _pane_of(incus, container, tree, same[0]) == pane
+    )
+
+
 def close_session(cfg: Config, incus: Incus, container: str, session_id: str) -> Outcome:
     """End a live session by killing its tmux window.
 
@@ -260,8 +317,14 @@ def close_session(cfg: Config, incus: Incus, container: str, session_id: str) ->
         pane = _pane_of(incus, container, tree, matches[0])
         if pane is None:
             return Outcome("no_pane", "No tmux window for the session")
-        incus.exec(container, runuser(f"tmux kill-window -t {pane}"))
-    except IncusError as exc:
+        with _pane_lock(container, pane, nonblocking=True):
+            current = _processes(incus, container)
+            if not _same_pane(cfg, incus, container, current, matches[0], pane):
+                return Outcome("no_live_session", "Session changed before close; nothing closed")
+            incus.exec(container, runuser(f"tmux kill-window -t {pane}"))
+    except BlockingIOError:
+        return Outcome("pane_busy", "Another turn is being submitted")
+    except (IncusError, OSError) as exc:
         return Outcome("close_error", f"Could not close the session: {exc}")
     return Outcome("closed", f"Closed session {session_id}")
 
@@ -531,21 +594,20 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
             **child_env(cfg, incus, container),
             **orchestrator_env(cfg, incus, container),
         }
-        # State and timestamps can change while a busy agent keeps the same identity.
-        current = _processes(incus, container)
-        same = [
-            s
-            for s in _sessions(cfg, container, current)
-            if (s.agent, s.pid, s.proc_start, s.session_id)
-            == (session.agent, session.pid, session.proc_start, session.session_id)
-        ]
-        if len(same) != 1 or _pane_of(incus, container, current, same[0]) != pane:
-            return RestartOutcome(
-                "no_live_session", "Session changed before restart; nothing closed"
+        with _pane_lock(container, pane, nonblocking=True):
+            # State and timestamps can change while a busy agent keeps the same identity.
+            current = _processes(incus, container)
+            if not _same_pane(cfg, incus, container, current, session, pane):
+                return RestartOutcome(
+                    "no_live_session", "Session changed before restart; nothing closed"
+                )
+            if before_restart is not None and (refusal := before_restart()) is not None:
+                return RestartOutcome(refusal.code, refusal.message)
+            tmux.respawn_pane(
+                incus, container, pane, run, {**env, "REPO_DIR": entry.cwd}, entry.cwd
             )
-        if before_restart is not None and (refusal := before_restart()) is not None:
-            return RestartOutcome(refusal.code, refusal.message)
-        tmux.respawn_pane(incus, container, pane, run, {**env, "REPO_DIR": entry.cwd}, entry.cwd)
         return RestartOutcome("restarted", f"Restarted session {session_id}", new_id)
+    except BlockingIOError:
+        return RestartOutcome("pane_busy", "Another turn is being submitted")
     except (IncusError, OSError, ValueError) as exc:
         return RestartOutcome("restart_error", f"Could not restart the session: {exc}")

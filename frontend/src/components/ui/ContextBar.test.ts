@@ -376,6 +376,28 @@ it('uses a distinct shape for an error even without color or motion', () => {
 })
 
 
+it('offers a model dialog without treating last confirmation as current or mixing it with quota', async () => {
+    const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, model: 'opus', modelLabelKind: 'last-confirmed', changeModel: true, quota: [quota]}})
+    try {
+        const model = wrapper.get('button[aria-label="Change model (last dashboard-confirmed model: opus)"]')
+        expect(model.attributes('aria-haspopup')).toBe('dialog')
+        expect(model.text()).toContain('Last: opus')
+        await model.trigger('focus')
+        expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('Last dashboard-confirmed model opus')
+        await model.trigger('click')
+        expect(wrapper.emitted('changeModel')).toEqual([[model.element]])
+        expect(document.querySelector('[data-quota-tooltip]')).toBeNull()
+        await wrapper.get('button[aria-label="Account quota"]').trigger('click')
+        expect(document.querySelector('[data-quota-tooltip]')).not.toBeNull()
+        expect(wrapper.emitted('changeModel')).toHaveLength(1)
+        await wrapper.setProps({changeModel: false, model: 'haiku', modelLabelKind: 'transcript'})
+        const history = wrapper.get('button[aria-label="Last transcript model: haiku"]')
+        expect(history.attributes('aria-haspopup')).toBeUndefined()
+        await history.trigger('click')
+        expect(wrapper.emitted('changeModel')).toHaveLength(1)
+    } finally { wrapper.unmount() }
+})
+
 it('shows runner details on the model, not account quota', async () => {
     const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, agent: 'claude', profile: 'codex', model: 'jb.codex.capable'}})
     try {

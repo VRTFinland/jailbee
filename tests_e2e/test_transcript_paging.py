@@ -7,10 +7,15 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Locator, Page, Request, expect
+from playwright.sync_api import Locator, Page, Request, Route, expect
 
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import log_in_with_pin
+from tests_e2e.flows import (
+    hold_reader_frames,
+    log_in_with_pin,
+    wait_for_browser_event,
+    wait_for_scroll_settled,
+)
 from tests_e2e.server import E2EServer
 from tests_e2e.sessions import SESSION_ID
 
@@ -70,11 +75,31 @@ def entry(page: Page, entry_id: str) -> Locator:
 
 
 @pytest.fixture
-def server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2EServer:
+def server(
+    make_server: Callable[..., E2EServer], tmp_path: Path, request: pytest.FixtureRequest
+) -> E2EServer:
     home = tmp_path / "claude"
     project = home / "projects" / "-work-repo"
     project.mkdir(parents=True)
-    records = [r for turn in range(TURNS) for r in _turn(turn)]
+    if getattr(request, "param", None) == "unanswered-tail":
+        records = [*_turn(0), _record(20, "user", "Unanswered prompt")]
+        records.extend(
+            _record(
+                n,
+                "assistant",
+                [
+                    {
+                        "type": "tool_use",
+                        "id": f"toolu_tail_{n}",
+                        "name": "Read",
+                        "input": {"file_path": f"/work/repo/item-{n}"},
+                    }
+                ],
+            )
+            for n in range(21, 441)
+        )
+    else:
+        records = [r for turn in range(TURNS) for r in _turn(turn)]
     (project / f"{SESSION_ID}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
     server = make_server(agent_homes={"work": [("claude", home)]}.get)
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
@@ -122,6 +147,128 @@ def test_jump_to_a_prompt_not_yet_loaded(page: Page, server: E2EServer) -> None:
     expect(rows).to_have_count(TURNS)
     dialog.get_by_role("button", name=TITLE).click()
     expect(entry(page, prompt_id(0))).to_be_in_viewport()
+
+
+@pytest.mark.parametrize("server", ["unanswered-tail"], indirect=True)
+@pytest.mark.parametrize("interrupt", ["new-jump", "manual-input"])
+def test_delayed_latest_answer_cannot_reclaim_the_reader(
+    page: Page, server: E2EServer, interrupt: str
+) -> None:
+    page.emulate_media(reduced_motion="no-preference")
+    _open(page, server)
+    wait_for_scroll_settled(page)
+    fetched = 0
+    held: list[Route] = []
+
+    def hold_second_page(route: Route) -> None:
+        nonlocal fetched
+        fetched += 1
+        if fetched == 2:
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.route("**/*before=*", hold_second_page)
+    with hold_reader_frames(page):
+        page.keyboard.press("j")
+        panel = page.get_by_role("dialog", name="Quick settings")
+        panel.get_by_role("button", name="Latest answer").dispatch_event("click")
+        wait_for_browser_event(page, lambda: bool(held), "second older page request")
+        tail = page.locator(".transcript > [id^='entry-']").last
+        if interrupt == "new-jump":
+            page.get_by_role("button", name="Jump to end", exact=False).dispatch_event("click")
+            page.clock.run_for(500)
+            assert tail.evaluate("el => el.getBoundingClientRect().bottom <= innerHeight")
+        else:
+            # Real input over the document; the final tail is now below the viewport.
+            page.evaluate("""() => {
+                window.manualScroll = new Promise(resolve => {
+                    const signal = AbortSignal.timeout(5000);
+                    signal.addEventListener('abort', () => resolve(false));
+                    addEventListener('scroll', () => {
+                        const transcript = document.querySelector('.transcript');
+                        resolve(transcript.getBoundingClientRect().bottom > innerHeight + 50);
+                    }, {once: true, signal});
+                });
+            }""")
+            page.mouse.wheel(0, -250)
+            assert page.evaluate("window.manualScroll")
+        before = tail.evaluate("el => el.getBoundingClientRect().bottom")
+        held[0].continue_()
+        expect(page.get_by_text("Answer 0.", exact=True)).to_be_attached()
+        page.clock.run_for(500)
+        assert abs(tail.evaluate("el => el.getBoundingClientRect().bottom") - before) <= 2
+        assert fetched == 2
+
+
+@pytest.mark.parametrize("already_loading", [False, True], ids=["prefetch", "in-flight"])
+def test_older_page_does_not_steal_a_near_top_jump(
+    page: Page, server: E2EServer, already_loading: bool
+) -> None:
+    page.emulate_media(reduced_motion="no-preference")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    _open(page, server)
+    expect(page.get_by_text(f"Answer {TURNS - 1}.", exact=True)).to_be_in_viewport()
+    page.evaluate("scrollTo(0, innerHeight + 20)")
+    wait_for_scroll_settled(page)
+    target_id = page.locator(".entry.user").evaluate_all("""entries => {
+        const header = document.querySelector('.title-bar').getBoundingClientRect().bottom;
+        return entries.find(entry => {
+            const y = entry.getBoundingClientRect().top + scrollY - header;
+            return y > innerHeight * 0.3 && y < innerHeight * 0.8;
+        })?.id;
+    }""")
+    assert target_id is not None
+    target = entry(page, target_id.removeprefix("entry-"))
+    prompt = target.inner_text()
+
+    def offset() -> float:
+        return float(
+            target.evaluate(
+                "el => el.getBoundingClientRect().top - "
+                "document.querySelector('.title-bar').getBoundingClientRect().bottom"
+            )
+        )
+
+    before = offset()
+    assert before < -20
+    held: list[Route] = []
+    page.route("**/*before=*", lambda route: held.append(route))
+    if already_loading:
+        page.get_by_role("button", name="Show earlier entries").dispatch_event("click")
+        wait_for_browser_event(page, lambda: bool(held), "requested history page")
+
+    with hold_reader_frames(page):
+        page.keyboard.press("j")
+        dialog = page.get_by_role("dialog", name="Quick settings")
+        dialog.get_by_role("button", name=prompt, exact=True).dispatch_event("click")
+        page.evaluate("""() => {
+            window.jumpScrolled = new Promise(resolve => {
+                const signal = AbortSignal.timeout(5000);
+                signal.addEventListener('abort', () => resolve(false));
+                addEventListener('scroll', () => resolve(scrollY < innerHeight),
+                    {once: true, signal});
+            });
+        }""")
+        page.clock.run_for(48)
+        assert page.evaluate("window.jumpScrolled")
+        intermediate = offset()
+        assert before < intermediate < -2
+        if not already_loading:
+            assert page.get_by_role("button", name="Show earlier entries").count() == 1
+            page.clock.run_for(500)
+            assert abs(offset()) <= 2
+            wait_for_browser_event(page, lambda: bool(held), "prefetch after landing")
+
+        first = page.locator(".transcript > [id^='entry-']").first.get_attribute("id")
+        held[0].continue_()
+        expect(page.locator(".transcript > [id^='entry-']").first).not_to_have_attribute(
+            "id", first or ""
+        )
+        if already_loading:
+            assert abs(offset() - intermediate) <= 2
+        page.clock.run_for(500)
+        assert abs(offset()) <= 2
 
 
 def test_a_deep_link_to_an_older_entry_opens_there(page: Page, server: E2EServer) -> None:

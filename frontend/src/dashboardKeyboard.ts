@@ -65,6 +65,9 @@ export function keyboardOwned(target: EventTarget | null): boolean {
 }
 export function handleDashboardKey(event: KeyboardEvent, actions: {menu: () => void; help: () => void; move?: (key: string) => boolean}) {
     if (event.defaultPrevented || event.isComposing || document.querySelector('[role="dialog"], [role="menu"]')) return
+    // The global listener runs in capture; leave sample navigation to the plot.
+    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
+        && event.target instanceof Element && event.target.closest('[data-host-history-plot]')) return
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
         event.preventDefault(); actions.menu(); return
     }

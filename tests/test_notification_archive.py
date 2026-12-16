@@ -225,6 +225,98 @@ def test_dismissing_an_unnoticed_failure_acknowledges_it_and_keeps_the_entry(ser
         two.close()
 
 
+@pytest.mark.parametrize("retention", ["age", "resolved-count", "failure-count"])
+def test_dismissed_failed_action_stays_acknowledged_after_restart(service, tmp_path, retention):
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from sqlalchemy import create_engine
+
+    from jailbee.dashboard.notifications import archived_action_ids
+    from jailbee.db import _ensure_schema
+    from jailbee.db.actions import save as save_action
+    from jailbee.db.notifications import load as load_notifications
+    from jailbee.db.notifications import save as save_notifications
+    from jailbee.state_service.action_notifications import action_key, action_notification
+    from jailbee.state_service.notifications import MAX_FAILED_NOTICES, MAX_RESOLVED
+    from tests.test_state_server import wait_until
+
+    now = datetime.now(UTC)
+
+    class TimedGatherer(FakeGatherer):
+        def __init__(self, timestamp):
+            super().__init__()
+            self.timestamp = timestamp
+
+        def tick(self, **kwargs):
+            snapshot = super().tick(**kwargs)
+            return replace(snapshot, gathered_at=self.timestamp) if snapshot is not None else None
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
+    _ensure_schema(engine)
+    entry = ActionEntry(
+        123,
+        ["agent", "restart", "alpha-one"],
+        str(tmp_path),
+        "alpha-one",
+        "web",
+        "web",
+        str(tmp_path),
+        "alpha",
+        error="Cannot safely recover this session's runner profile",
+        status=1,
+        finished=True,
+        state="failed",
+        finished_at=now,
+    )
+    key = action_key(entry.entry_id)
+    save_action(engine, entry)
+    save_notifications(engine, [action_notification(entry)])
+    running = Running(TimedGatherer(now), service, engine=engine)
+    client = _client("one")
+    try:
+        _until(lambda: key in client.notifications())
+        assert entry.entry_id in client.action_entries()
+        assert not client.notifications()[key].resolved
+        assert client.dismiss_notification(key) is True
+        assert client.notifications()[key].resolved
+    finally:
+        client.close()
+        running.server._stopping = True
+        running.thread.join(5)
+        assert not running.thread.is_alive()
+
+    later = now + timedelta(days=8 if retention == "age" else 0, seconds=1)
+    if retention != "age":
+        resolved = retention == "resolved-count"
+        count = MAX_RESOLVED if resolved else MAX_FAILED_NOTICES
+        save_notifications(
+            engine,
+            load_notifications(engine)
+            + [
+                replace(
+                    action_notification(entry),
+                    key=f"message-{index}" if resolved else action_key(1000 + index),
+                    type="agent" if resolved else "action_failed",
+                    created_at=later,
+                    resolved=resolved,
+                )
+                for index in range(count)
+            ],
+        )
+
+    Running(TimedGatherer(later), service, engine=engine)
+    client = _client("two")
+    try:
+        wait_until(lambda: client.notification_connection() is not None, "notice replay")
+        wait_until(lambda: client.latest() is not None, "retention gather")
+        assert client.latest().gathered_at == later
+        assert client.action_entries()[entry.entry_id].error == entry.error
+        assert entry.entry_id in archived_action_ids(client.notifications().values()).acknowledged
+    finally:
+        client.close()
+
+
 def test_a_running_action_without_a_notice_is_not_acknowledged(service):
     from jailbee.state_service.action_notifications import action_key
 
