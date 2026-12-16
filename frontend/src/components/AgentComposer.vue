@@ -308,6 +308,7 @@ function keydown(event: KeyboardEvent) {
     <div ref="root" class="composer" :class="{collapsed: !expanded, answering: expanded && mode === 'answer' && !!set}" @keydown="panelTab" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
         <div class="composer-strip"><slot name="strip" /></div>
         <div class="composer-input">
+            <slot v-if="expanded" name="notice" />
             <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="currentAnswers" :preview-text="outgoing" :partial-warning="partialWarning" :partial-armed="partialArmed" :send-disabled="validatingRequest || errors.some(Boolean) || requestTooLarge" :send-disabled-reason="attachmentReason" :attachments="files" :open-question="openQuestion" :available="available" :displayed-available="displayedAvailable" :busy="sending || awaiting" :busy-label="busyLabel" :error="unavailableReason || sendError"
                 @handled="markHandled" @blocked="blockedSend" @disarm="disarmPartial" @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="send" @write-message="focusMessage()" @show="emit('show', $event)" @choose="(index, value) => emit('choose', index, value)" @discard="emit('discard')">
                 <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>

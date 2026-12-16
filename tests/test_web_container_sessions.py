@@ -444,6 +444,99 @@ def test_web_chat_delivers_and_audits_exact_message(home, tmp_path, monkeypatch,
         assert json.loads(event.source)["text"] == "hello\nworld"
 
 
+@pytest.mark.parametrize("model", ["opus\n/exit", "opus sonnet", "\x1bopus", "--help", ""])
+def test_web_model_switch_rejects_non_identifier(home, model):
+    from unittest.mock import Mock
+
+    incus = Mock()
+    snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snap),
+        engine=get_engine(),
+        pin=PinHolder(generate=pin_sequence()),
+        incus_factory=lambda: incus,
+        agent_chat=True,
+        agent_homes={"alpha": [("claude", home)]}.get,
+    )
+    with TestClient(create_app(deps)) as client:
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": deps.pin.current, "device_name": "reader"}
+        ).json()["token"]
+        response = client.post(
+            f"/api/repos/alpha/sessions/claude/{SESSION_A}/model-change",
+            json={"model": model},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    assert response.status_code == 422
+    incus.exec_with_input.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [("busy", "model_unavailable"), ("waiting", "waiting_at_dialog"),
+     ("ambiguous", "no_pane"), ("denied", "permission_denied")],
+)
+def test_web_model_switch_fails_closed_without_a_writable_prompt(home, tmp_path, monkeypatch, state, expected):
+    from unittest.mock import Mock
+
+    from jailbee.accounts.adapters.base import get_adapter
+    from tests.conftest import make_config
+
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    record = {"pid": 42, "procStart": 123, "status": "working", "sessionId": SESSION_A}
+    if state == "waiting":
+        record.update(status="waiting", waitingFor="permission")
+    (sessions / "42.json").write_text(json.dumps(record))
+    monkeypatch.setattr(type(get_adapter("claude")), "session_home", lambda *args: tmp_path)
+    monkeypatch.setattr(
+        "jailbee.web.chat.load_repo_config", lambda path: make_config(tmp_path, agents={"claude": {}})
+    )
+    incus = Mock()
+    incus.list_containers.return_value = [{"name": "alpha-1", "status": "Running"}]
+
+    def execute(_owner, command, **kwargs):
+        if command[0] == "python3":
+            return "42 10 123 S 42 42 5\n10 1 22 S 10 42 5\n"
+        if "list-panes" in command[-1]:
+            return "%1 10\n%2 10\n" if state == "ambiguous" else "%1 10\n"
+        return ""
+
+    incus.exec.side_effect = execute
+    snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snap),
+        engine=get_engine(),
+        pin=pin,
+        incus_factory=lambda: incus,
+        agent_chat=state != "denied",
+        agent_homes={"alpha": [("claude", home)]}.get,
+    )
+    with TestClient(create_app(deps)) as client:
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}
+        ).json()["token"]
+        response = client.post(
+            f"/api/repos/alpha/sessions/claude/{SESSION_A}/model-change",
+            json={"model": "custom.vendor:123"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    assert response.status_code == 200
+    assert response.json()["code"] == expected
+    incus.exec_with_input.assert_not_called()
+    assert not any("send-keys" in args.args[1][-1] for args in incus.exec.call_args_list)
+
+
+@pytest.mark.parametrize("text", ["/model opus", " /mo\x1bdel opus ", "/model opus extra"])
+def test_web_messages_cannot_bypass_model_switch_checks(client, text):
+    response = client.post(
+        f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages", json={"text": text}
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Use the live model-change operation"
+
+
 @pytest.mark.parametrize("original_name", ["../../evil.txt", "x" * 300 + ".txt"])
 def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_name):
     from unittest.mock import Mock

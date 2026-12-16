@@ -46,6 +46,61 @@ def test_combined_answers_and_message_reach_agent_once(
     expect(field).to_have_value("")
 
 
+def test_direct_model_command_is_not_an_ordinary_message(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jailbee.web.protocol import ChatAvailability
+
+    monkeypatch.setattr(
+        "jailbee.web.chat.availability",
+        lambda *args: ChatAvailability(available=True, code="available", message="Available"),
+    )
+    page.set_viewport_size({"width": 1100, "height": 800})
+    page.add_init_script(TRACK_CHAT_READY)
+    open_transcript(page, make_server, tmp_path)
+    wait_for_chat_ready(page)
+    messages = []
+    changes = []
+
+    def ordinary(route: Route) -> None:
+        messages.append(route.request.post_data_json["text"])
+        route.fulfill(json={"code": "delivered", "message": "Delivered"})
+
+    def change(route: Route) -> None:
+        changes.append(route.request.post_data_json["model"])
+        route.fulfill(json={"code": "model_unavailable", "message": "Terminal prompt is not verified"})
+
+    page.route("**/messages", ordinary)
+    page.route("**/model-change", change)
+    field = page.get_by_role("textbox", name="Message agent")
+    field.fill("  /model custom.vendor:123  ")
+    with page.expect_response(lambda response: response.request.method == "POST") as response:
+        field.press("Enter")
+    assert response.value.url.endswith("/model-change")
+    expect(page.get_by_role("status").filter(has_text="Terminal prompt is not verified")).to_be_visible()
+    expect(field).to_have_value("  /model custom.vendor:123  ")
+    assert changes == ["custom.vendor:123"]
+    assert messages == []
+
+    prose = "/model custom.vendor:123\nThis documents the syntax."
+    field.fill(prose)
+    with page.expect_response(lambda response: response.request.method == "POST") as response:
+        field.press("Enter")
+    assert response.value.url.endswith("/messages")
+    assert messages == [prose]
+    assert changes == ["custom.vendor:123"]
+
+    field.fill("/model opus extra")
+    field.press("Enter")
+    expect(page.get_by_role("status").filter(has_text="one valid model identifier")).to_be_visible()
+    expect(field).to_have_value("/model opus extra")
+    assert messages == [prose]
+    assert changes == ["custom.vendor:123"]
+
+
 def test_chat_availability_does_not_flash_checking_after_browser_reload(
     page: Page,
     make_server: Callable[..., E2EServer],

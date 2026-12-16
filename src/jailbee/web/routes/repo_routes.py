@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Annotated
 
@@ -326,6 +327,27 @@ class MessageResponse(BaseModel):
     message: str
 
 
+class ModelChangeRequest(BaseModel):
+    model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}(?:\[1m\])?$")
+
+
+@router.post("/api/repos/{prefix}/sessions/{agent}/{session_id}/model-change")
+async def change_model(
+    prefix: str,
+    agent: str,
+    session_id: str,
+    body: ModelChangeRequest,
+    ctx: Context,
+    _auth: RequireSession,
+) -> MessageResponse:
+    if not ctx.scope.allows(prefix):
+        raise HTTPException(status_code=404, detail="Unknown session")
+    if ctx.deps.agent_chat:
+        await ctx.snapshot()
+    outcome = await run_in_threadpool(chat.change_model, ctx, prefix, agent, session_id, body.model)
+    return MessageResponse(code=outcome.code, message=outcome.message)
+
+
 @router.post("/api/repos/{prefix}/sessions/{agent}/{session_id}/messages")
 async def send_message(
     prefix: str,
@@ -380,6 +402,8 @@ async def send_message(
         except (ValueError, ValidationError):
             raise HTTPException(status_code=422, detail="Invalid message") from None
         text = body.text
+        if re.fullmatch(r"/model[ \t]+[^\r\n  ]+", text.strip()):
+            raise HTTPException(status_code=422, detail="Use the live model-change operation")
         outcome = await run_in_threadpool(chat.send, ctx, prefix, agent, session_id, text)
     await run_in_threadpool(
         auth_admin.record_event,

@@ -211,6 +211,26 @@ const chat = useAgentChat(
 const {draft, sending, awaiting, error: sendError, status: sendStatus, send: sendMessage} = chat
 useMessageDraft(() => ({prefix: prefix.value, agent: agent.value, session_id: sessionId.value, message_id: null}), draft, chat.draftSaved, dashboard)
 const chatDisabled = computed(() => agentId.value === null && transcript.value?.chat?.code === "permission_denied")
+const modelNotice = ref("")
+const requestingModel = ref(false)
+watch(answerSessionKey, () => { modelNotice.value = ""; requestingModel.value = false }, {flush: "sync"})
+
+async function requestModelChange(model: string) {
+    if (requestingModel.value || agentId.value !== null || !chatAvailable.value) return
+    const session = answerSessionKey.value
+    requestingModel.value = true
+    modelNotice.value = ""
+    try {
+        const result = await apiFetch<MessageOutcome>(`/api/repos/${transcriptPath.value}/model-change`, {
+            method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({model}),
+        })
+        if (session === answerSessionKey.value) modelNotice.value = result.message
+    } catch {
+        if (session === answerSessionKey.value) modelNotice.value = 'The model change could not be requested.'
+    } finally {
+        if (session === answerSessionKey.value) requestingModel.value = false
+    }
+}
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
 const sessionContainer = ref<string | null>(null)
@@ -386,6 +406,16 @@ function captureAnswers(indices: number[]) {
 async function sendFreeMessage(text: string) {
     const sourceSession = answerSessionKey.value
     const files = attachments.value
+    const command = files.length ? null : /^\/model[ \t]+(.+)$/.exec(text.trim())
+    if (command) {
+        const model = command[1]!
+        if (!/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}(?:\[1m\])?$/.test(model)) {
+            modelNotice.value = "Enter /model followed by one valid model identifier."
+        } else {
+            await requestModelChange(model)
+        }
+        return
+    }
     if (await sendMessage(text, !!files.length) && sourceSession === answerSessionKey.value) {
         if (attachments.value === files) attachments.value = []
         composerEl.value?.resetExclusion()
@@ -1195,6 +1225,7 @@ watch(
                     :available="chatAvailable" :checking="chatChecking" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="chatReason"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @handled="answerSets.markHandled" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @choose="chooseQuestionOption" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
+                    <template #notice><div v-if="modelNotice" class="ui-notice" role="status">{{ modelNotice }}</div></template>
                     <template #strip><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></template>
                 </AgentComposer>
                 <div v-else class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
