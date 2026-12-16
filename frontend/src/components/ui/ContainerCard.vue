@@ -266,7 +266,7 @@ function bytes(value: number | null): string {
         </div>
         <ContextActionViews v-if="partActions === ownPartActions" :actions="ownPartActions" />
         <Tooltip :open="!!tip" :passive-escape="tip === 'Open resource history'" :trigger="tipTrigger ?? undefined" :id="tipId" @dismiss="hidePartTip">{{ tip }}</Tooltip>
-        <AgentTimeline v-if="!compact && shows('agent_timeline')" compact :samples="row.card?.history ?? []" />
+        <AgentTimeline v-if="!compact && shows('agent_timeline')" compact activate-to-inspect :samples="row.card?.history ?? []" />
         <slot />
     </ListRow>
 </template>

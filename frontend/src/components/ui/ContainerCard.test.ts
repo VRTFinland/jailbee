@@ -35,6 +35,26 @@ function render(value: ContainerRow) {
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
+it('opens timeline samples only on activation and retains keyboard inspection', async () => {
+    const history = [
+        {at: '2026-01-01T00:00:00Z', agent_state: 'busy'},
+        {at: '2026-01-01T00:00:10Z', agent_state: 'waiting'},
+    ]
+    const card = render({...row, card: {...row.card!, history}})
+    const chart = getByRole(card.element, 'button', {name: /^Agent timeline:/})
+    const trigger = card.get('svg[role="button"]')
+    expect(trigger.element).toBe(chart)
+    await trigger.trigger('pointermove', {clientX: 10})
+    await trigger.trigger('focus')
+    expect(card.find('output').exists()).toBe(false)
+    expect(chart.getAttribute('aria-expanded')).toBe('false')
+    await trigger.trigger('keydown', {key: 'Enter'})
+    expect(getByRole(card.element, 'table', {name: 'Agent timeline history'})).toBeTruthy()
+    await trigger.trigger('keydown', {key: 'ArrowRight'})
+    expect(getByRole(card.element, 'status').textContent).toContain('Waiting')
+    card.unmount()
+})
+
 it.each(['cpu', 'memory'])('opens %s resource history from breadcrumb', async metric => {
     const router = stubRouter()
     await router.push('/')
