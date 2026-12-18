@@ -1281,7 +1281,10 @@ def test_self_checkpoint_fresh_replays_runner_in_same_pane(
 
     watch = CompactWatch(rig, monkeypatch, self_target=True)
     _checkpoint_policy(rig, action="off", self_action="fresh")
-    rig.incus.config_get.side_effect = rig.incus.config_get_checked.side_effect
+    config_get = rig.incus.config_get_checked.side_effect
+    rig.incus.config_get.side_effect = lambda name, key: (
+        "/work/test" if key == "user.jailbee.repo_dir" else config_get(name, key)
+    )
     rig.incus.exec_capped.return_value = json.dumps(
         {
             "version": 1,
@@ -1290,7 +1293,7 @@ def test_self_checkpoint_fresh_replays_runner_in_same_pane(
                 {
                     "agent": "claude",
                     "session_id": watch.session_id,
-                    "cwd": "/work/test",
+                    "cwd": "/work/test/.local/superpowers",
                     "launcher": [
                         "claude-jb",
                         "-P",
@@ -1323,7 +1326,10 @@ def test_self_checkpoint_fresh_replays_runner_in_same_pane(
     ]
     assert target == "proj-orch"
     shell = command[-1]
-    assert "-t %1 -c /work/test" in shell
+    tmux_argv = shlex.split(shell)
+    assert tmux_argv[tmux_argv.index("-c") + 1] == "/work/test"
+    assert "REPO_DIR=/work/test" in tmux_argv
+    assert ".local/superpowers" not in shell
     assert "JAILBEE_DEFAULT_AGENT=" in shell
     assert "JAILBEE_ROLE=child" not in shell and "JAILBEE_ORCHESTRATOR=" not in shell
     run = shlex.split(shlex.split(shell)[-1])[-1]

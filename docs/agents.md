@@ -783,12 +783,13 @@ The managed JailBee Claude plugin keeps a container-local live session
 registry: `SessionStart` records each interactive Claude session and
 `SessionEnd` removes it. After a normal stop or restart, or an unclean stop
 such as a host crash, power loss or `incus stop --force`, the next autostart
-resumes the registered sessions in their own windows with their launcher,
-flags and working directory. A resume, fork or `/clear` replaces the previous
-session for that launcher process. This also covers sessions started outside
-the managed autostart window, including SSH sessions; shell environment,
-non-Claude processes, background sessions and headless `claude -p` / `--print`
-runs are not restored, even when Claude's PID file is not yet available.
+resumes the registered sessions in their own windows with their launcher and
+flags, starting in the container's repository root. A resume, fork or `/clear`
+replaces the previous session for that launcher process. This also covers
+sessions started outside the managed autostart window, including SSH sessions.
+Shell environment, non-Claude processes, background sessions and headless
+`claude -p` / `--print` runs are not restored, even when Claude's PID file is
+not yet available.
 
 A matching JailBee launcher marker preserves the original `claude-jb` flags.
 Without a valid marker, JailBee uses the captured process command line when

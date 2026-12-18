@@ -13,7 +13,8 @@ from tests.test_prompt_channel import channel as channel
 SID = "11111111-1111-4111-8111-111111111111"
 
 
-def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
+@pytest.mark.parametrize("resume", [False, True])
+def test_restart_replays_recorded_runner_from_repo_root(tmp_path, mocker, resume):
     cfg = Mock()
     cfg.shared_dir = tmp_path
     cfg.container_user.uid = 1000
@@ -33,6 +34,7 @@ def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
     mocker.patch("jailbee.agent_input.wired_adapters", return_value=[adapter])
     incus = Mock()
     incus.list_containers.return_value = [{"name": "box", "status": "Running"}]
+    incus.config_get.return_value = "/repo with spaces"
     commands = []
 
     def execute(container, argv, **kwargs):
@@ -52,7 +54,7 @@ def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
                 {
                     "agent": "claude",
                     "session_id": SID,
-                    "cwd": "/repo with spaces",
+                    "cwd": "/repo with spaces/.local/superpowers",
                     "launcher": [
                         "claude-jb",
                         "-P",
@@ -81,17 +83,25 @@ def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
     incus.exec_capped.side_effect = metadata
     mocker.patch("jailbee.orchestration.labels.child_env", return_value={})
     mocker.patch("jailbee.orchestration.labels.orchestrator_env", return_value={})
-    result = agent_input.restart_session(cfg, incus, "box", SID)
+    result = agent_input.restart_session(cfg, incus, "box", SID, resume=resume)
     assert result.code == "restarted"
-    assert result.session_id != SID
     run = next(c for c in commands if "respawn-pane" in c)
     assert "respawn-pane -k -t %1" in run
     assert "-c '/repo with spaces'" in run
+    assert "-e 'REPO_DIR=/repo with spaces'" in run
+    assert ".local/superpowers" not in run
     assert "-e API_MODE=configured" in run
     assert not any("kill-window" in c for c in commands)
     assert "claude-jb -P work --model sonnet" in run
-    assert f"--session-id {result.session_id}" in run
-    assert "--resume" not in run and "old prompt" not in run
+    assert "old prompt" not in run
+    if resume:
+        assert result.session_id == SID
+        assert f"--resume {SID}" in run
+        assert "--session-id" not in run
+    else:
+        assert result.session_id != SID
+        assert f"--session-id {result.session_id}" in run
+        assert "--resume" not in run
     # Execute the actual host-shipped script, not a canned container response.
     import subprocess
     import sys

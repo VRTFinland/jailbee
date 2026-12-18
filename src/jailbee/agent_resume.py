@@ -26,7 +26,7 @@ BOOT_SESSION_ENV = "JAILBEE_BOOT_SESSION_ID"
 @dataclass(frozen=True)
 class ResumeEntry:
     session_id: str
-    cwd: str
+    cwd: str  # Snapshot metadata, not the launch directory.
     launcher: tuple[str, ...]
     window: str | None
 
@@ -163,7 +163,7 @@ def replay_argv(launcher: Sequence[str]) -> list[str]:
 
 
 def resume_run(entry: ResumeEntry, *, enabled: bool = True) -> str:
-    """Build a shell-safe command to reopen the saved Claude session."""
+    """Build a shell-safe resume command; autostart sets the repo directory."""
     resume = ClaudeAdapter().resume_args(entry.session_id)
     if resume is None:
         raise ValueError("invalid Claude session id")
@@ -172,7 +172,7 @@ def resume_run(entry: ResumeEntry, *, enabled: bool = True) -> str:
     command = shlex.join(replay_argv(entry.launcher))
     if enabled:
         command = with_settings(command)
-    return f"cd {shlex.quote(entry.cwd)} && exec {command} {resume}"
+    return f"exec {command} {resume}"
 
 
 def capture(cfg: Config, incus: Incus, container: str) -> None:

@@ -127,11 +127,11 @@ def test_replay_argv_removes_session_and_prompt_args(
     assert replay_argv(launcher) == expected
 
 
-def test_resume_run_quotes_directory_and_adds_resume_args() -> None:
-    entry = ResumeEntry(VALID_ID, "/home/dev/my repo", ("claude", "--model", "opus"), None)
+def test_resume_run_adds_resume_args_without_changing_directory() -> None:
+    entry = ResumeEntry(VALID_ID, "/work/.local/superpowers", ("claude", "--model", "opus"), None)
     assert resume_run(entry).endswith(f" --model opus --resume {VALID_ID}")
     assert "--settings" in resume_run(entry)
-    assert resume_run(entry).startswith("cd '/home/dev/my repo' && exec claude ")
+    assert resume_run(entry).startswith("exec claude ")
 
 
 @pytest.mark.parametrize("option", [("--settings", "/custom.json"), ("--settings=/custom.json",)])
@@ -143,7 +143,7 @@ def test_resumed_launcher_keeps_explicit_settings(option):
 
 def test_resume_without_claude_enabled_keeps_launcher():
     entry = ResumeEntry(VALID_ID, "/work", ("claude",), None)
-    assert resume_run(entry, enabled=False) == f"cd /work && exec claude --resume {VALID_ID}"
+    assert resume_run(entry, enabled=False) == f"exec claude --resume {VALID_ID}"
 
 
 def test_resume_settings_added_before_resume():
@@ -192,6 +192,43 @@ def test_restore_drops_prompted_window(make_cfg, tmp_path):
     assert restore_steps(make_cfg(tmp_path), [step], [entry], prompted="claude", extra_env={}) == [
         step
     ]
+
+
+@pytest.mark.parametrize("window", ["claude", "extra-claude"])
+def test_boot_restore_launches_from_repo_root(make_cfg, tmp_path, mocker, window):
+    from jailbee.autostart import AutostartTrigger, run_autostart
+
+    cfg = make_cfg(tmp_path, agents={"claude": {"enabled": True, "autostart": True}})
+    incus = mocker.Mock()
+    incus.config_get.return_value = None
+    incus.list_containers.return_value = []
+    incus.exec_capped.return_value = json.dumps(
+        {
+            "version": 1,
+            "source": "capture",
+            "sessions": [
+                {
+                    "agent": "claude",
+                    "session_id": VALID_ID,
+                    "cwd": "/work/.local/superpowers",
+                    "launcher": ["claude", "--model", "opus"],
+                    "window": window,
+                }
+            ],
+        }
+    )
+    mocker.patch("jailbee.agent_resume.ClaudeAdapter.session_exists", return_value=True)
+    mocker.patch("jailbee.tmux.ensure_session")
+    launch = mocker.patch("jailbee.tmux.run_step")
+
+    run_autostart(cfg, incus, "box", AutostartTrigger.ON_START, repo_dir="/work")
+
+    [restored] = [call.kwargs for call in launch.call_args_list if call.kwargs["name"] == window]
+    assert restored["cwd"] == "/work"
+    assert restored["env"]["REPO_DIR"] == "/work"
+    assert restored["command"].startswith("exec claude ")
+    assert restored["command"].endswith(f" --model opus --resume {VALID_ID}")
+    assert ".local/superpowers" not in restored["command"]
 
 
 def test_boot_entries_checks_transcripts(make_cfg, tmp_path, mocker):
