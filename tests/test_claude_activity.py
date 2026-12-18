@@ -742,6 +742,61 @@ def test_explicit_zero_counts_stay_clear(tmp_path: Path) -> None:
 COMPACT_FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude-compact"
 
 
+@pytest.mark.parametrize("ending", ["tool result", "prompt", "other local command"])
+def test_busy_activity_reads_only_the_normal_tail(tmp_path: Path, mocker, ending: str) -> None:
+    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    tool_result = {
+        "type": "user",
+        "sessionId": SID,
+        "isSidechain": False,
+        "message": {
+            "role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "x" * 4096}],
+        },
+    }
+    _append(paths, *([tool_result] * 32))
+    if ending == "prompt":
+        _append(paths, {**tool_result, "message": {"role": "user", "content": "Keep going"}})
+    elif ending == "other local command":
+        records = [
+            record
+            for line in (COMPACT_FIXTURES / "manual.jsonl").read_bytes().splitlines()
+            if (record := json.loads(line)).get("type") == "user"
+            and not record.get("isCompactSummary")
+        ]
+        records[1]["message"]["content"] = records[1]["message"]["content"].replace(
+            "/compact", "/cost"
+        )
+        _append(paths, *records)
+    assert paths.transcript.stat().st_size > 64 * 1024
+    read_tail = mocker.spy(ca, "read_tail")
+
+    activity = ca.read_activity(paths, now=1_000_000)
+
+    assert activity is not None and activity.background_clear is None
+    read_tail.assert_called_once_with(paths.transcript)
+
+
+def test_turn_end_scan_stops_at_new_work_even_with_an_old_compaction(mocker) -> None:
+    compact = (COMPACT_FIXTURES / "manual.jsonl").read_bytes()
+    busy = b'{"type":"user","message":{"role":"user","content":"Keep going"}}\n'
+    loads = mocker.spy(ca.json, "loads")
+
+    assert ca.turn_end_background(compact + busy) is None
+    loads.assert_called_once_with(busy.rstrip(b"\n"))
+
+
+def test_attachment_text_cannot_hint_a_compact_command(mocker) -> None:
+    attachment = json.dumps(
+        {"type": "attachment", "attachment": {"text": "<command-name>/compact</command-name>"}}
+    ).encode()
+    loads = mocker.spy(ca.json, "loads")
+
+    ordinary = b'{"type":"attachment","attachment":{"text":"ordinary"}}'
+    assert ca.turn_end_background(b"\n".join([attachment, *([ordinary] * 19)])) is None
+    assert loads.call_count == 2  # last attachment and the single candidate line
+
+
 @pytest.mark.parametrize(("pending", "expected"), [(0, True), (1, False)])
 def test_manual_compaction_preserves_the_previous_turn_end(pending: int, expected: bool) -> None:
     turn_end, _, compact = (COMPACT_FIXTURES / "manual.jsonl").read_bytes().partition(b"\n")
@@ -749,6 +804,31 @@ def test_manual_compaction_preserves_the_previous_turn_end(pending: int, expecte
     if pending:
         record["pendingBackgroundAgentCount"] = pending
     assert ca.turn_end_background(json.dumps(record).encode() + b"\n" + compact) is expected
+
+
+@pytest.mark.parametrize("broken", ["parentUuid", "sessionId", "isMeta"])
+def test_clipped_summary_with_broken_echo_reads_only_normal_tail(
+    tmp_path: Path, mocker, broken: str
+) -> None:
+    records = [
+        json.loads(line) for line in (COMPACT_FIXTURES / "manual.jsonl").read_bytes().splitlines()
+    ]
+    summary = next(record for record in records if record.get("isCompactSummary"))
+    summary["message"]["content"] = "x" * 180_000
+    caveat = next(record for record in records if record.get("isMeta") is True)
+    command = next(
+        record for record in records if "/compact</command-name>" in str(record.get("message"))
+    )
+    target = caveat if broken == "isMeta" else command
+    target[broken] = False if broken == "isMeta" else "broken"
+    transcript = tmp_path / "session.jsonl"
+    transcript.write_text("".join(json.dumps(record) + "\n" for record in records))
+    paths = ActivityPaths(transcript, tmp_path / "subagents")
+    read_tail = mocker.spy(ca, "read_tail")
+
+    ca.read_activity(paths, now=1_800_000_000)
+
+    read_tail.assert_called_once_with(transcript)
 
 
 def test_large_compaction_keeps_boundary_and_turn_end_visible(tmp_path: Path) -> None:
@@ -783,8 +863,19 @@ def test_automatic_compaction_cannot_confirm_a_manual_request(tmp_path: Path) ->
 
 def test_compaction_requires_a_link_to_the_finished_turn() -> None:
     raw = (COMPACT_FIXTURES / "manual.jsonl").read_bytes()
-    raw = raw.replace(b',"uuid":"row-0"', b"").replace(b',"logicalParentUuid":"row-0"', b"")
+    raw = raw.replace(b'"logicalParentUuid":"row-0"', b'"logicalParentUuid":"other-turn"')
     assert ca.turn_end_background(raw) is None
+
+
+@pytest.mark.parametrize("fields", [{"sessionId": SID}, {"isSidechain": True}])
+def test_compaction_requires_a_main_turn_end_from_the_same_session(
+    fields: dict[str, object],
+) -> None:
+    turn_end, _, compact = (COMPACT_FIXTURES / "manual.jsonl").read_bytes().partition(b"\n")
+    record = json.loads(turn_end)
+    record.update(fields)
+
+    assert ca.turn_end_background(json.dumps(record).encode() + b"\n" + compact) is None
 
 
 @pytest.mark.parametrize("later", ["attachment", "queue-operation", "assistant", "unknown"])
