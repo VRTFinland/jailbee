@@ -394,8 +394,13 @@ def background(pid, start):
             if procs[child][2] not in ('bash', 'sh', 'dash', 'zsh', 'fish'):
                 return False, False, *busy(procs, child)
             raw = pathlib.Path('/proc', str(child), 'cmdline').read_bytes()
-            if not waiter_shell(raw.rstrip(b'\0').decode('utf-8').split('\0'), home()):
-                return False, False, *busy(procs, child, 'unrecognised shell wrapper')
+            argv = raw.rstrip(b'\0').decode('utf-8').split('\0')
+            if not waiter_shell(argv, home()):
+                reason = 'unrecognised shell wrapper'
+                # The command is not in argv. Never read the process environment.
+                if len(argv) == 3 and argv[1] == '-c' and '${__CLAUDE_CC_COMMAND_TEXT?}' in argv[2]:
+                    reason = 'opaque Claude command wrapper'
+                return False, False, *busy(procs, child, reason)
             commands[child] = raw
             leaves.extend(descendants)
         else:
@@ -551,7 +556,7 @@ def _probe(incus: Incus, name: str, args: list[str], *, uid: int) -> AgentStatus
         return None
 
 
-_BLOCKERS = ("non-waiter process", "unrecognised shell wrapper")
+_BLOCKERS = ("non-waiter process", "unrecognised shell wrapper", "opaque Claude command wrapper")
 
 
 def _blocker(raw: object) -> str | None:

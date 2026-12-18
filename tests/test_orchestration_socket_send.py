@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -21,8 +22,6 @@ from jailbee.orchestration.store import BrokerStore
 from tests.test_orchestration_broker import NOW, Rig, _child, _orch
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from jailbee.orchestration.actions import ActionContext
 
 
@@ -812,6 +811,9 @@ def test_shared_self_checkpoint_not_used_survives_next_observation(rig: Rig) -> 
     )
 
 
+COMPACT_FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude-compact"
+
+
 class CompactWatch(ContextWatch):
     session_id = "00000001-0000-4000-8000-000000000001"
 
@@ -851,7 +853,14 @@ class CompactWatch(ContextWatch):
         project = adapter.config_home(cfg) / "projects" / "-work-test"
         project.mkdir(parents=True)
         self.transcript = project / f"{self.session_id}.jsonl"
-        self.transcript.touch()
+        # The real /compact tail follows a finished turn, with subagent history on disk.
+        fixture = (COMPACT_FIXTURES / "manual.jsonl").read_text().splitlines()
+        self.compact_records = [json.loads(line) for line in fixture]
+        self.transcript.write_text(fixture[0] + "\n")
+        subagents = project / self.session_id / "subagents"
+        subagents.mkdir(parents=True)
+        for source in (COMPACT_FIXTURES / "subagents").glob("agent-*.jsonl"):
+            (subagents / source.name).write_bytes(source.read_bytes())
         window = window_path(adapter.config_home(cfg), self.session_id)
         assert window is not None
         window.parent.mkdir(parents=True)
@@ -883,35 +892,21 @@ class CompactWatch(ContextWatch):
         post_tokens: int = 4_292,
         after: int = 1,
         trigger: str = "manual",
-        refresh_idle: bool = True,
     ) -> None:
         self.mono += 2
-        if refresh_idle:
-            self.state(self.phase, start=self.start)
         stamp = self.now - timedelta(seconds=2 - after)
-        with self.transcript.open("a") as transcript:
-            for record in (
-                {
-                    "type": "system",
-                    "subtype": "compact_boundary",
-                    "isSidechain": False,
-                    "uuid": f"boundary-{self.mono}",
-                    "sessionId": self.session_id,
-                    "timestamp": stamp.isoformat(),
-                    "compactMetadata": {
-                        "trigger": trigger,
-                        "preTokens": 180_000,
-                        "postTokens": post_tokens,
-                    },
-                },
-                {
-                    "type": "user",
-                    "isCompactSummary": True,
-                    "message": {"role": "user", "content": "Synthetic conversation summary"},
-                },
-                {"type": "future-metadata"},
-            ):
-                transcript.write(json.dumps(record) + "\n")
+        records = [record.copy() for record in self.compact_records]
+        boundary = next(record for record in records if record.get("subtype") == "compact_boundary")
+        fixture_stamp = datetime.fromisoformat(boundary["timestamp"])
+        boundary["compactMetadata"] = {**boundary["compactMetadata"], "trigger": trigger,
+                                       "postTokens": post_tokens}
+        for record in records:
+            if "timestamp" in record:
+                offset = datetime.fromisoformat(record["timestamp"]) - fixture_stamp
+                record["timestamp"] = (stamp + offset).isoformat()
+            if "sessionId" in record:
+                record["sessionId"] = self.session_id
+        self.transcript.write_text("".join(json.dumps(record) + "\n" for record in records))
 
     def execute(self, container: str, cmd: list[str], **kwargs: object) -> str:
         if container != self.target:
@@ -1253,10 +1248,6 @@ def test_self_checkpoint_compacts_default_and_continues_in_own_pane(
     watch.sample()
     assert watch.turns == ["/compact"]
     watch.complete()
-    watch.state("busy")
-    watch.sample()
-    assert watch.turns == ["/compact"]
-    watch.state("idle")
     watch.sample()
     assert watch.turns == [
         "/compact",
@@ -1541,7 +1532,7 @@ def test_checkpoint_compact_times_out_without_forcing_input(
     assert watch.turns == expect
     watch.mono += 1
     if submitted:
-        watch.complete(after=-1)  # Even a completion cannot revive an expired action.
+        watch.complete(after=-46)  # An older /compact cannot revive an expired action.
     watch.state("idle")
     watch.sample()
     assert watch.turns == expect
@@ -1562,6 +1553,54 @@ def test_checkpoint_compact_times_out_without_forcing_input(
     watch.sample()
     assert watch.events() == []
     assert watch.turns == expect
+
+
+def test_failed_self_checkpoint_also_notifies_the_host(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.notification_spool import instance_directory, spool_root
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(rig.root / "state"))
+    watch = CompactWatch(rig, monkeypatch, self_target=True)
+    directory = instance_directory(spool_root(), watch.target_uuid)
+    directory.mkdir(parents=True)
+    watch.checkpoint("Private continuation text.")
+    watch.state("idle")
+    watch.sample()
+    watch.mono += 46  # /compact did not produce a boundary.
+    watch.sample()
+    assert watch.turns == ["/compact"]
+    assert any(event["kind"] == "checkpoint-failed" for event in watch.events())
+    (notice,) = directory.glob("*.json")
+    entry = json.loads(notice.read_text())
+    assert entry["title"] == "Self-checkpoint failed"
+    assert "timed out" in entry["body"]
+    assert "Private continuation text." not in notice.read_text()
+    watch.sample()
+    assert list(directory.glob("*.json")) == [notice]
+
+
+@pytest.mark.parametrize("idle", [True, False])
+def test_self_checkpoint_checks_for_completed_idle_compaction_at_timeout(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, idle: bool
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=True)
+    watch.checkpoint("Continue once.")
+    watch.state("idle")
+    watch.sample()
+    watch.complete()
+    if not idle:
+        watch.state("busy")
+    watch.mono += 46  # Neither completion nor renewed idleness was sampled before the deadline.
+    watch.sample()
+    events = watch.events()
+    watch.state("idle")
+    watch.sample()
+    assert watch.calls.count("submit") == (2 if idle else 1)
+    assert len(watch.turns) == (2 if idle else 1)
+    assert any("Continue once." in turn for turn in watch.turns) is idle
+    assert any(e["kind"] == "checkpoint-failed" for e in events) is not idle
+    assert any(e["kind"] == "checkpoint-applied" for e in events) is idle
 
 
 def test_checkpoint_compact_failure_after_deadline_is_not_idle_timeout(
@@ -1904,7 +1943,7 @@ def test_checkpoint_ineffective_compact_continues_once_but_does_not_loop(
     assert watch.turns[2:] == ["/compact"]
 
 
-@pytest.mark.parametrize("change", ["process", "auto", "stale-idle"])
+@pytest.mark.parametrize("change", ["process", "auto", "old-boundary", "busy"])
 def test_checkpoint_compact_does_not_continue_on_unrelated_evidence(
     rig: Rig,
     monkeypatch: pytest.MonkeyPatch,
@@ -1914,11 +1953,12 @@ def test_checkpoint_compact_does_not_continue_on_unrelated_evidence(
     watch.checkpoint()
     watch.state("idle")
     watch.sample()
-    watch.complete(
-        trigger="auto" if change == "auto" else "manual", refresh_idle=change != "stale-idle"
-    )
+    watch.complete(trigger="auto" if change == "auto" else "manual",
+                   after=-1 if change == "old-boundary" else 1)
     if change == "process":
         watch.state("idle", start=456)
+    elif change == "busy":
+        watch.state("busy")
     watch.sample()
     assert watch.turns == ["/compact"]
 

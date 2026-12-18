@@ -32,6 +32,8 @@ from jailbee.accounts.models import (
 )
 
 TAIL_BYTES = 64 * 1024
+# A compact summary and restored file attachments can span several normal tails.
+COMPACTION_TAIL_BYTES = 1024 * 1024
 MESSAGE_CHARS = 200
 LAST_MESSAGE_CHARS = 3000
 """The latest message's own cap: the details panel renders it in full, as
@@ -709,6 +711,72 @@ PENDING_COUNT = re.compile(r"pending[A-Za-z]*Count")
 `pendingBackgroundAgentCount` or `pendingWorkflowCount`."""
 
 
+def _manual_boundary(record: dict[str, object]) -> bool:
+    metadata = record.get("compactMetadata")
+    return (
+        _record_kind(record) == "system/compact_boundary"
+        and record.get("isSidechain") is False
+        and isinstance(metadata, dict)
+        and metadata.get("trigger") == "manual"
+    )
+
+
+def _compact_tail(
+    boundary: dict[str, object], tail: list[dict[str, object]]
+) -> str | None:
+    """The /compact command UUID, only for the linked, completed local-command tail."""
+    if not _manual_boundary(boundary) or len(tail) < 4:
+        return None
+    summary, caveat, command, stdout, *attachments = reversed(tail)
+    at = _record_time(boundary, None)
+    parent = boundary.get("uuid")
+    session = boundary.get("sessionId")
+    if at is None or not isinstance(session, str) or not isinstance(parent, str):
+        return None
+    for record in (summary, caveat, command, stdout, *attachments):
+        if (
+            record.get("sessionId") != session
+            or record.get("isSidechain") is not False
+            or record.get("parentUuid") != parent
+            or not isinstance(record.get("uuid"), str)
+        ):
+            return None
+        parent = record["uuid"]
+    prompt = command.get("promptId")
+    if not isinstance(prompt, str):
+        return None
+    contents = []
+    for record in (summary, caveat, command, stdout):
+        message = record.get("message")
+        if (
+            record.get("type") != "user"
+            or record.get("promptId") != prompt
+            or not isinstance(message, dict)
+            or message.get("role") != "user"
+            or not isinstance(content := message.get("content"), str)
+        ):
+            return None
+        contents.append(content)
+    if (
+        summary.get("isCompactSummary") is not True
+        or summary.get("isVisibleInTranscriptOnly") is not True
+        or caveat.get("isMeta") is not True
+        or not contents[1].startswith("<local-command-caveat>")
+        or not contents[2].startswith("<command-name>/compact</command-name>")
+        or not contents[3].startswith("<local-command-stdout>")
+    ):
+        return None
+    # Compaction builds attachments before writing the boundary. A starter
+    # for the next turn can be appended before its user message is visible.
+    for record in attachments:
+        stamp = _record_time(record, None)
+        if record.get("type") != "attachment" or stamp is None or stamp > at:
+            return None
+    command_id = command["uuid"]
+    assert isinstance(command_id, str)
+    return command_id
+
+
 def turn_end_background(raw: bytes) -> bool | None:
     """Whether the last finished turn left no background work running.
 
@@ -724,13 +792,13 @@ def turn_end_background(raw: bytes) -> bool | None:
     omits the subagent count), so every one of them must be zero.
 
     True when every count is zero, False when any is positive. None (unknown)
-    when any record but known session metadata (`TRAILING_METADATA_TYPES`)
-    follows it (a turn is under way, ended without a record, e.g.
-    interrupted, or the record is of an unknown type), when the tail holds no
-    turn end, when the record's version predates the field, or when any count
-    is unreadable. An unparsable line after it (one still being written) is
-    unknown too.
+    when another turn may have started, the tail holds no usable turn end,
+    or a line is malformed. Known session metadata and a completed manual
+    /compact do not start a turn.
     """
+    compact_tail: list[dict[str, object]] = []
+    boundary: dict[str, object] | None = None
+    command_id = None
     for line in reversed(raw.splitlines()):
         if not line.strip():
             continue
@@ -743,7 +811,29 @@ def turn_end_background(raw: bytes) -> bool | None:
         kind = _record_kind(record)
         if kind in TRAILING_METADATA_TYPES:
             continue
+        if kind == "system/compact_boundary" and boundary is None:
+            command_id = _compact_tail(record, compact_tail)
+            if command_id is None:
+                return None
+            boundary = record
+            continue
         if kind != "system/turn_duration":
+            if boundary is None:
+                compact_tail.append(record)
+                continue
+            if kind == "file-history-snapshot" and record.get("messageId") == command_id:
+                continue
+            if kind == "api-request-route" and record.get("sessionId") == boundary["sessionId"]:
+                continue
+            return None
+        if boundary is None:
+            if compact_tail:
+                return None
+        elif (
+            record.get("uuid") != boundary.get("logicalParentUuid")
+            or record.get("sessionId") != boundary["sessionId"]
+            or record.get("isSidechain") is not False
+        ):
             return None
         counts = turn_end_pending_counts(record)
         return not any(counts.values()) if counts is not None else None
@@ -803,20 +893,19 @@ def latest_compaction(
     paths: ActivityPaths, session_id: str, *, now: float, window: int | None
 ) -> Compaction | None:
     """A manual compact boundary, not the command echo or an arbitrary idle turn."""
-    tail = read_tail(paths.transcript)
+    tail = read_tail(paths.transcript, COMPACTION_TAIL_BYTES)
     if tail is None:
         return None
     for record in reversed(_records(tail)):
         if (
-            record.get("type") != "system"
-            or record.get("subtype") != "compact_boundary"
+            _record_kind(record) != "system/compact_boundary"
             or record.get("isSidechain") is not False
             or record.get("sessionId") != session_id
         ):
             continue
         metadata = record.get("compactMetadata")
         at = _record_time(record, now)
-        if at is None or not isinstance(metadata, dict) or metadata.get("trigger") != "manual":
+        if at is None or not _manual_boundary(record) or not isinstance(metadata, dict):
             return None
         tokens = metadata.get("postTokens")
         return Compaction(at, tokens if type(tokens) is int and tokens >= 0 else None, window)
@@ -837,11 +926,24 @@ def read_activity(paths: ActivityPaths, *, now: float) -> AgentActivity | None:
     except OSError:
         modified = None
     parsed = parse_tail(tail, now=now)
+    turn_end = turn_end_background(tail)
+    if turn_end is None and modified is not None and info.st_size > TAIL_BYTES:
+        # A long compact may leave only restored attachments and metadata in
+        # the ordinary tail. Keep the larger read off the normal activity path.
+        last_kind = next(
+            (kind for r in reversed(_records(tail)) if (kind := _record_kind(r))
+             not in TRAILING_METADATA_TYPES),
+            None,
+        )
+        if last_kind in (None, "attachment", "user", "system/compact_boundary"):
+            wider = read_tail(paths.transcript, COMPACTION_TAIL_BYTES)
+            if wider is not None:
+                turn_end = turn_end_background(wider)
     return AgentActivity(
         last_tool=parsed.last_tool,
         last_message=parsed.last_message,
         subagents=count_fresh_subagents(paths.subagents, now),
-        background_clear=_background_clear(paths.subagents, turn_end_background(tail)),
+        background_clear=_background_clear(paths.subagents, turn_end),
         modified=modified,
         recent=parsed.recent,
         last_event_at=parsed.last_event_at,

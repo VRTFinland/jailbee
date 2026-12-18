@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -18,6 +19,9 @@ if TYPE_CHECKING:
     from jailbee.config import Config
     from jailbee.orchestration.actions import ActionContext, CheckpointWaiting, Node
     from jailbee.orchestration.child_context import ChildRun, ContextUsage
+
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -475,6 +479,20 @@ def _continuation(child: Node, note: str) -> str:
     )
 
 
+def _notify_self_failure(child: Node, action: str, detail: str) -> None:
+    from jailbee.notification_spool import instance_directory, spool_root
+    from jailbee.notify import BODY_LIMIT, queue_notify
+
+    try:
+        queue_notify(
+            "Self-checkpoint failed",
+            f"{action}: {detail}"[:BODY_LIMIT],
+            spool=instance_directory(spool_root(), child.key),
+        )
+    except (OSError, ValueError):
+        log.warning("Could not queue self-checkpoint notification for %s", child.full)
+
+
 def _fresh(
     ctx: ActionContext,
     child: Node,
@@ -503,6 +521,8 @@ def _fresh(
     owner.notify(
         run, "checkpoint-applied", child.short, action=action, outcome=outcome, detail=detail
     )
+    if self_target and outcome in ("failed", "refused"):
+        _notify_self_failure(child, action, detail)
     return outcome == "started"
 
 
@@ -630,6 +650,8 @@ def _advance_action(
             if pending.waiting_reason or pending.waiting:
                 reason += f" ({pending.waiting_reason or pending.waiting})"
             owner.notify(run, "checkpoint-failed", child.short, action=cycle.action, detail=detail)
+            if self_target:
+                _notify_self_failure(child, cycle.action, detail)
             if cycle.reopened or reading["level"] != "high":
                 # Bound: one reopened window per request, then the cycle stays disarmed.
                 # A drop since the request needs no new checkpoint: it re-arms as usual.
@@ -713,6 +735,8 @@ def _advance_action(
             owner.notify(run, "checkpoint-ineffective", name, action="compact")
     else:
         owner.notify(run, "checkpoint-failed", name, action="compact", detail=outcome.message)
+        if self_target:
+            _notify_self_failure(child, "compact", outcome.message)
     return False
 
 
@@ -728,15 +752,20 @@ def _compact_step(
 ) -> agent_input.Outcome:
     from jailbee.accounts.adapters.base import get_adapter
 
-    waiting = agent_input.Outcome("waiting", "waiting for idle agent or compaction")
     expired = agent_input.Outcome(
         "failed",
         _IDLE_TIMEOUT
         if pending.submitted is None
         else "timed out waiting for compaction to finish and the agent to become idle",
     )
-    if clock() >= pending.deadline:
+    submitted = pending.submitted
+    if submitted is None and clock() >= pending.deadline:
         return expired
+
+    def wait_or_expire() -> agent_input.Outcome:
+        if clock() >= pending.deadline:
+            return expired
+        return agent_input.Outcome("waiting", "waiting for idle agent or compaction")
 
     def now() -> datetime:
         return datetime.fromtimestamp(wall(), UTC)
@@ -764,7 +793,7 @@ def _compact_step(
         return agent_input.Outcome("failed", "checkpoint session could not be identified")
     status = probe()
     if status is None:
-        return waiting
+        return wait_or_expire()
     agent = status.agent
     if agent == "agent":
         agent = "claude" if child.config.get(labels.RUNNER) else primary_agent(ctx.cfg).name or ""
@@ -782,13 +811,12 @@ def _compact_step(
         )
         pending.waiting_reason = reason
         pending.waiting = f"child `{child.short}` is working ({reason})"
-        return waiting
+        return wait_or_expire()
     session = evidence.session
     if session.session_id != session_id:
         return agent_input.Outcome("failed", "checkpoint session changed")
     assert session_id is not None
     process = (session.pid, session.proc_start)
-    submitted = pending.submitted
     level = None
     if submitted is not None:
         if (process, session_id) != (submitted.process, submitted.session_id):
@@ -796,13 +824,9 @@ def _compact_step(
         completion = get_adapter(session.agent).latest_compaction(
             ctx.cfg, session, now=now().timestamp()
         )
-        if (
-            completion is None
-            or completion.at <= submitted.at
-            or session.since is None
-            or session.since <= submitted.at
-        ):
-            return waiting
+        # A local /compact can finish without a change to the session's idle timestamp.
+        if completion is None or completion.at <= submitted.at:
+            return wait_or_expire()
         level = context_level(
             completion.post_tokens,
             completion.window,
@@ -810,7 +834,7 @@ def _compact_step(
             ctx.gcfg.context_levels,
         )
     elif command is None:
-        return waiting
+        return wait_or_expire()
 
     sent_at = now()
 
@@ -837,7 +861,7 @@ def _compact_step(
             or (current.session.pid, current.session.proc_start, current.session.session_id)
             != (*process, session_id)
         ):
-            return waiting
+            return wait_or_expire()
         live = _live_restart_context(ctx, self_target=self_target)
         if live is None:
             return agent_input.Outcome("degraded", _DEGRADED)
@@ -848,7 +872,8 @@ def _compact_step(
             current_action = child_action(live, {labels.CHECKPOINT: override})
         if current_action != "compact":
             return agent_input.Outcome("failed", "checkpoint action changed")
-        if clock() >= pending.deadline:
+        # A submitted /compact gets one final guarded continuation attempt.
+        if submitted is None and clock() >= pending.deadline:
             return expired
         sent_at = now()
         return None
@@ -865,12 +890,12 @@ def _compact_step(
         expected_process=process,
     )
     if outcome.code == "pane_busy":
-        return waiting
+        return wait_or_expire()
     if outcome.code != "delivered":
         return outcome
     if submitted is None:
         pending.submitted = _Submitted(process, session_id, sent_at)
-        return waiting
+        return wait_or_expire()
     return (
         agent_input.Outcome("ineffective", "context is still high") if level == "high" else outcome
     )

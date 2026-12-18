@@ -64,7 +64,24 @@ def plain_waiter(script: str) -> bool:
     return waiter(shlex.split(script))
 
 
-def statements(script: str) -> list[tuple[str, str]] | None:
+def _rm_guard(home: pathlib.Path) -> re.Pattern[str]:
+    # Claude Code 2.1.352: only the hash varies within this exact setup block.
+    folder = str(home / ".claude" / "rm-guard")
+    # Only an unquoted literal home path fits the captured wrapper.
+    if re.fullmatch(r"/[A-Za-z0-9_./-]+", folder) is None:
+        return re.compile(r"(?!)")
+    directory = re.escape(folder) + r"/(?P<hash>[0-9a-f]{32})"
+    same_directory = re.escape(folder) + r"/(?P=hash)"
+    return re.compile(
+        re.escape(r"{ { \builtin test -x ") + directory
+        + re.escape('/rm && PATH="/bin:${PATH-}" ') + same_directory
+        + re.escape(r"/rm -f >/dev/null && \builtin test -x /bin/sh && \builtin export PATH=")
+        + same_directory + re.escape(r'"${PATH:+:$PATH}" && \builtin shopt -s checkhash; }'
+                                      r" 2>/dev/null || :; }")
+    )
+
+
+def statements(script: str, *, rm_guard: re.Pattern[str] | None = None) -> list[tuple[str, str]] | None:
     # Retain raw quotes for eval decoding. Split only at unquoted, top-level
     # operators; completed brace/subshell prefixes are opaque, not candidates.
     result: list[tuple[str, str]] = []
@@ -80,6 +97,9 @@ def statements(script: str) -> list[tuple[str, str]] | None:
                 return None
             elif quote == '"' and char == "\\":
                 index += 1
+        elif rm_guard is not None and char == "{" and not stack and not script[start:index].strip() and (guard := rm_guard.match(script, index)):
+            index = guard.end()
+            continue
         elif char == "\\":
             index += 1
             if index == len(script):
@@ -217,7 +237,8 @@ def builtin_prefix(script: str, home: pathlib.Path) -> bool:
 
 
 def claude_waiter(script: str, home: pathlib.Path) -> bool:
-    parts = statements(script)
+    rm_guard = _rm_guard(home)
+    parts = statements(script, rm_guard=rm_guard)
     if parts is None:
         return False
     candidates = [
@@ -228,7 +249,11 @@ def claude_waiter(script: str, home: pathlib.Path) -> bool:
     index = candidates[0]
     # Nonbuiltin calls could still be running an earlier waiter with queued
     # work. Only known setup builtins and trusted snapshots can precede it.
-    if not all(builtin_prefix(prefix, home) for prefix, _ in parts[:index]):
+    if not all(
+        (operator == "&&" and rm_guard.fullmatch(prefix) is not None)
+        or builtin_prefix(prefix, home)
+        for prefix, operator in parts[:index]
+    ):
         return False
     _, operator = parts[index]
     if index and parts[index - 1][1] not in ("&&", ";"):

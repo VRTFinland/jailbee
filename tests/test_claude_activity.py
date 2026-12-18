@@ -739,6 +739,52 @@ def test_explicit_zero_counts_stay_clear(tmp_path: Path) -> None:
     assert ca.read_activity(paths, now=1_000_000).background_clear is True
 
 
+COMPACT_FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude-compact"
+
+
+@pytest.mark.parametrize(("pending", "expected"), [(0, True), (1, False)])
+def test_manual_compaction_preserves_the_previous_turn_end(pending: int, expected: bool) -> None:
+    turn_end, _, compact = (COMPACT_FIXTURES / "manual.jsonl").read_bytes().partition(b"\n")
+    record = json.loads(turn_end)
+    if pending:
+        record["pendingBackgroundAgentCount"] = pending
+    assert ca.turn_end_background(json.dumps(record).encode() + b"\n" + compact) is expected
+
+
+def test_large_compaction_keeps_boundary_and_turn_end_visible(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    subagents = project / "subagents"
+    subagents.mkdir(parents=True)
+    source = next((COMPACT_FIXTURES / "subagents").glob("agent-*.jsonl"))
+    (subagents / source.name).write_bytes(source.read_bytes())
+    transcript = project / "session.jsonl"
+    records = [json.loads(line) for line in (COMPACT_FIXTURES / "manual.jsonl").read_bytes().splitlines()]
+    # The captured session's unredacted tail was ~190 kB; restore that scale
+    # without exposing the summary or the tool/file contents.
+    summary = next(record for record in records if record.get("isCompactSummary"))
+    summary["message"]["content"] = "x" * 180_000
+    transcript.write_text("".join(json.dumps(record) + "\n" for record in records))
+    paths = ActivityPaths(transcript, subagents)
+    now = 1_800_000_000
+    assert ca.read_activity(paths, now=now).background_clear is True
+    assert ca.latest_compaction(paths, records[0]["sessionId"], now=now, window=None) is not None
+
+
+@pytest.mark.parametrize("later", ["attachment", "queue-operation", "assistant", "unknown"])
+def test_manual_compaction_does_not_hide_new_work(later: str) -> None:
+    compact = (COMPACT_FIXTURES / "manual.jsonl").read_bytes()
+    record = {
+        "type": later,
+        "isSidechain": False,
+        "sessionId": "00000001-0000-4000-8000-000000000001",
+        "timestamp": "2026-12-09T10:22:42Z",
+        "parentUuid": "row-28",
+        "uuid": "later",
+        "attachment": {"type": "environment"},
+    }
+    assert ca.turn_end_background(compact + json.dumps(record).encode() + b"\n") is None
+
+
 TRAILING_METADATA: list[dict[str, object]] = [
     {"type": "last-prompt", "lastPrompt": "ok", "sessionId": SID},
     {"type": "ai-title", "aiTitle": "Fix things", "sessionId": SID},

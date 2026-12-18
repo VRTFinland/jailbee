@@ -366,6 +366,10 @@ SANITIZED_CASES = {
 
 
 CLAUDE_CASES = {
+    "claude-opaque-wrapper": (
+        r'\eval "\builtin unset -v __CLAUDE_CC_COMMAND_TEXT; ${__CLAUDE_CC_COMMAND_TEXT?}"',
+        False,
+    ),
     "claude-follow": (CLAUDE_SCRIPT.replace("inbox wait", "inbox follow"), True),
     "claude-follow-queued": (
         claude_script("jailbee inbox follow; make deploy"),
@@ -679,6 +683,8 @@ def test_probe_checks_real_waiter_command_and_descendants(
     status = probe(incus, "kid", uid=1000, background=True)
     assert status is not None and status.alive
     assert status.waiters_only is expected
+    if extra == "claude-opaque-wrapper":
+        assert status.process_blocker == "opaque Claude command wrapper `bash` (pid 124)"
     if expected is not None:
         assert status.processes_clear is (extra == "no-children")
     if expected is True or extra == "no-children":

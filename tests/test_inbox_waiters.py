@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from jailbee.inbox_waiters import settle_state
+from jailbee.inbox_waiters import settle_state, waiter_shell
 
 HOME = Path("/home/dev")
 FOLLOWER = ["/opt/jailbee/venv/bin/python", "-P", "-m", "jailbee.container_main", "inbox", "follow"]
@@ -69,3 +69,29 @@ def test_captured_sanitizing_wrapper_around_follower_is_idle() -> None:
 def test_sanitizing_wrapper_with_altered_eval_stays_shell() -> None:
     altered = [*CAPTURED_WRAPPER[:2], CAPTURED_WRAPPER[2].replace("/dev/null/none", "/tmp/x")]
     assert settle_state("shell", [altered, FOLLOWER], home=HOME) == "shell"
+
+
+# Bash-tool argv captured from /proc on 2.1.352, replacing only the eval payload.
+BASH_WRAPPER = (
+    (Path(__file__).parent / "fixtures" / "claude_bash_wrapper_2_1_352.argv")
+    .read_bytes().rstrip(b"\0").decode().split("\0")
+)
+
+
+@pytest.mark.parametrize("subcommand", ["follow", "wait --timeout none"])
+def test_captured_rm_guard_wrapper_around_waiter(subcommand: str) -> None:
+    script = BASH_WRAPPER[2].replace("inbox follow", f"inbox {subcommand}")
+    assert waiter_shell([*BASH_WRAPPER[:2], script], HOME)
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    (" -s checkhash;", " -s checkhash; make deploy;"),
+    ("-cwd", "-cwd; make deploy"),
+    ('"${PATH:+:$PATH}"', '/other"${PATH:+:$PATH}"'),
+    ('rm-guard/12fbd7e74df64398ae219001dbf28100/rm -f',
+     'rm-guard/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/rm -f'),
+])
+def test_rm_guard_wrapper_requires_the_exact_block_and_no_extra_work(before: str, after: str) -> None:
+    assert before in BASH_WRAPPER[2]
+    altered = BASH_WRAPPER[2].replace(before, after)
+    assert not waiter_shell([*BASH_WRAPPER[:2], altered], HOME)
