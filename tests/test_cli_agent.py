@@ -321,12 +321,12 @@ def test_the_label_is_what_autostart_launches(labels, mocker):
     mocker.patch("jailbee.initial_prompt.prompt_pending", return_value=True)  # primary launches
     mocker.patch("jailbee.agent_resume.boot_entries", return_value=[])
     cfg = _load_or_exit(None)
-    steps, _ = _on_start_agent_steps(cfg, incus, "myrepo-a", AutostartTrigger.ON_START)
+    steps, _ = _on_start_agent_steps(cfg, incus, "myrepo-a", AutostartTrigger.ON_START, "/work")
     [claude] = [s for s in steps if s.name == "claude"]
     assert "claude-jb" in claude.run and "-P grok" in claude.run
     # without the label the same container gets the plain command
     store.clear()
-    steps, _ = _on_start_agent_steps(cfg, incus, "myrepo-a", AutostartTrigger.ON_START)
+    steps, _ = _on_start_agent_steps(cfg, incus, "myrepo-a", AutostartTrigger.ON_START, "/work")
     assert all("claude-jb" not in s.run for s in steps)
 
 

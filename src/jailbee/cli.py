@@ -4932,7 +4932,7 @@ def _post_start_actions(
     if no_autostart:
         from jailbee.agent_resume import boot_entries
 
-        boot_entries(cfg, incus, name)
+        boot_entries(cfg, incus, name, repo_dir)
         if marker_written:
             record(incus, name, "skipped", expected_start=boot_identity)
         return

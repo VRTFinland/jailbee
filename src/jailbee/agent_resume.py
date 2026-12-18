@@ -26,7 +26,7 @@ BOOT_SESSION_ENV = "JAILBEE_BOOT_SESSION_ID"
 @dataclass(frozen=True)
 class ResumeEntry:
     session_id: str
-    cwd: str
+    cwd: str  # Snapshot metadata, not the launch directory.
     launcher: tuple[str, ...]
     window: str | None
 
@@ -163,7 +163,7 @@ def replay_argv(launcher: Sequence[str]) -> list[str]:
 
 
 def resume_run(entry: ResumeEntry, *, enabled: bool = True) -> str:
-    """Build a shell-safe command to reopen the saved Claude session."""
+    """Build a shell-safe resume command; autostart sets the repo directory."""
     resume = ClaudeAdapter().resume_args(entry.session_id)
     if resume is None:
         raise ValueError("invalid Claude session id")
@@ -172,7 +172,7 @@ def resume_run(entry: ResumeEntry, *, enabled: bool = True) -> str:
     command = shlex.join(replay_argv(entry.launcher))
     if enabled:
         command = with_settings(command)
-    return f"cd {shlex.quote(entry.cwd)} && exec {command} {resume}"
+    return f"exec {command} {resume}"
 
 
 def capture(cfg: Config, incus: Incus, container: str) -> None:
@@ -189,7 +189,7 @@ def capture(cfg: Config, incus: Incus, container: str) -> None:
 
 
 def boot_entries(
-    cfg: Config, incus: Incus, container: str, *, retain: bool = False
+    cfg: Config, incus: Incus, container: str, repo_dir: str, *, retain: bool = False
 ) -> list[ResumeEntry]:
     """Read boot sessions, optionally retaining them until launch acknowledgement."""
     try:
@@ -206,9 +206,17 @@ def boot_entries(
     adapter = ClaudeAdapter()
     entries = []
     for entry in parse_snapshot(raw):
-        if adapter.session_exists(cfg, container, entry.session_id):
-            entries.append(entry)
-        elif retain:
+        paths = adapter.locate_transcript(cfg, entry.session_id)
+        if paths is not None:
+            error = adapter.resume_directory_error(paths, repo_dir)
+            if error is None:
+                entries.append(entry)
+                continue
+            if retain:
+                log.warning(
+                    "Skipping Claude session %s in %s: %s", entry.session_id, container, error
+                )
+        if retain:
             acknowledge_boot(cfg, incus, container, entry.session_id)
     return entries
 

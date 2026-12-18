@@ -435,6 +435,7 @@ def restart_session(
     from jailbee import agent_snapshot, tmux
     from jailbee.agent_resume import parse_snapshot, replay_argv
     from jailbee.claude_plugin import with_settings
+    from jailbee.lifecycle import container_repo_dir
     from jailbee.orchestration.labels import child_env, orchestrator_env
 
     try:
@@ -539,6 +540,10 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
 
         adapter = get_adapter(session.agent)
         paths = adapter.locate_activity(adapter.config_home(cfg), session)
+        repo_dir = container_repo_dir(cfg, incus, container)
+        if resume and paths is not None:
+            if (error := adapter.resume_directory_error(paths, repo_dir)) is not None:
+                return RestartOutcome("unavailable_agent", error)
         activity = adapter.read_activity(paths, now=time.time()) if paths else None
         model = activity.model if activity else None
         proxy = argv[0].rsplit("/", 1)[-1] == "claude-jb"
@@ -603,9 +608,7 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
                 )
             if before_restart is not None and (refusal := before_restart()) is not None:
                 return RestartOutcome(refusal.code, refusal.message)
-            tmux.respawn_pane(
-                incus, container, pane, run, {**env, "REPO_DIR": entry.cwd}, entry.cwd
-            )
+            tmux.respawn_pane(incus, container, pane, run, {**env, "REPO_DIR": repo_dir}, repo_dir)
         return RestartOutcome("restarted", f"Restarted session {session_id}", new_id)
     except BlockingIOError:
         return RestartOutcome("pane_busy", "Another turn is being submitted")

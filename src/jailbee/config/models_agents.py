@@ -972,7 +972,7 @@ class Autostart(BaseModel):
         default=True,
         description=(
             "Resume the Claude sessions that were running when the container stopped, "
-            "each with its own launcher and directory."
+            "each with its own launcher, starting in the container's repository root."
         ),
     )
 

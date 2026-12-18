@@ -604,6 +604,13 @@ def classify_api_error(record: dict[str, object], *, now: float | None = None) -
     )
 
 
+def project_mismatch(paths: ActivityPaths, repo_dir: str) -> bool:
+    """Whether Claude stores this transcript outside the launch project's directory."""
+    # Claude replaces each non-ASCII-alphanumeric character with a hyphen.
+    project = re.sub(r"[^a-zA-Z0-9]", "-", os.path.normpath(repo_dir))
+    return paths.transcript.parent.name != project
+
+
 def locate(config_home: Path, session_id: str | None) -> ActivityPaths | None:
     """Where a session's transcript and subagent files are, or None.
 

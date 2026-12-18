@@ -783,12 +783,13 @@ The managed JailBee Claude plugin keeps a container-local live session
 registry: `SessionStart` records each interactive Claude session and
 `SessionEnd` removes it. After a normal stop or restart, or an unclean stop
 such as a host crash, power loss or `incus stop --force`, the next autostart
-resumes the registered sessions in their own windows with their launcher,
-flags and working directory. A resume, fork or `/clear` replaces the previous
-session for that launcher process. This also covers sessions started outside
-the managed autostart window, including SSH sessions; shell environment,
-non-Claude processes, background sessions and headless `claude -p` / `--print`
-runs are not restored, even when Claude's PID file is not yet available.
+resumes the registered sessions in their own windows with their launcher and
+flags, starting in the container's repository root. A resume, fork or `/clear`
+replaces the previous session for that launcher process. This also covers
+sessions started outside the managed autostart window, including SSH sessions.
+Shell environment, non-Claude processes, background sessions and headless
+`claude -p` / `--print` runs are not restored, even when Claude's PID file is
+not yet available.
 
 A matching JailBee launcher marker preserves the original `claude-jb` flags.
 Without a valid marker, JailBee uses the captured process command line when
@@ -797,8 +798,10 @@ Plain `claude` sessions do not need a marker. Hook payloads do not provide the
 launcher argv, so the start hook reads the owning process and matching launcher
 marker at registration time. Hook bookkeeping is best effort, with a
 registry lock retried for at most five seconds and a 200 ms tmux query timeout;
-failures never prevent the Claude session from starting or ending. Only saved
-transcripts can be resumed. Boot entries remain pending until their tmux
+failures never prevent the Claude session from starting or ending. Boot restore
+skips sessions without a saved transcript and warns when a transcript belongs
+to another directory. To restart such a live session from the repository root,
+start a fresh conversation instead. Eligible boot entries remain pending until their tmux
 launch succeeds or a `SessionStart` / `SessionEnd` hook acknowledges that id,
 including manual resumes and detached autostart handoffs. If an earlier
 `on_start` stage or an agent launch fails, the next start can retry those
