@@ -743,9 +743,7 @@ COMPACT_FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude-
 
 
 @pytest.mark.parametrize("ending", ["tool result", "prompt", "other local command"])
-def test_busy_activity_reads_only_the_normal_tail(
-    tmp_path: Path, mocker, ending: str
-) -> None:
+def test_busy_activity_reads_only_the_normal_tail(tmp_path: Path, mocker, ending: str) -> None:
     paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
     tool_result = {
         "type": "user",

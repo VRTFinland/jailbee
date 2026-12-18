@@ -740,11 +740,16 @@ def _user_content(record: dict[str, object]) -> str | None:
     return None
 
 
-def _compact_command_echo(caveat: dict[str, object], command: dict[str, object],
-                          stdout: dict[str, object]) -> bool:
+def _compact_command_echo(
+    caveat: dict[str, object], command: dict[str, object], stdout: dict[str, object]
+) -> bool:
     prompt = command.get("promptId")
     session = command.get("sessionId")
-    if caveat.get("isMeta") is not True or not isinstance(prompt, str) or not isinstance(session, str):
+    if (
+        caveat.get("isMeta") is not True
+        or not isinstance(prompt, str)
+        or not isinstance(session, str)
+    ):
         return False
     if not isinstance(parent := caveat.get("parentUuid"), str):
         return False
@@ -843,7 +848,7 @@ def _has_compact_command_echo_line(lines: list[bytes]) -> bool:
     return False
 
 
-def _scan_turn_end(raw: bytes) -> bool | None | Literal["truncated_compaction"]:
+def _scan_turn_end(raw: bytes) -> bool | Literal["truncated_compaction"] | None:
     compact_tail: list[dict[str, object]] = []
     compact_users: list[dict[str, object]] = []
     boundary: dict[str, object] | None = None
@@ -878,7 +883,9 @@ def _scan_turn_end(raw: bytes) -> bool | None | Literal["truncated_compaction"]:
                     index = len(compact_users)
                     if index < 3:
                         content = _user_content(record)
-                        if content is None or not content.startswith(COMPACT_COMMAND_PREFIXES[2 - index]):
+                        if content is None or not content.startswith(
+                            COMPACT_COMMAND_PREFIXES[2 - index]
+                        ):
                             return None
                         if index == 2:
                             stdout, command = compact_users
