@@ -18,7 +18,7 @@ import stat
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from jailbee import claude_statusline
 from jailbee.accounts.models import (
@@ -721,6 +721,49 @@ def _manual_boundary(record: dict[str, object]) -> bool:
     )
 
 
+COMPACT_COMMAND_PREFIXES = (
+    "<local-command-caveat>",
+    "<command-name>/compact</command-name>",
+    "<local-command-stdout>",
+)
+
+
+def _user_content(record: dict[str, object]) -> str | None:
+    message = record.get("message")
+    if (
+        record.get("type") == "user"
+        and isinstance(message, dict)
+        and message.get("role") == "user"
+        and isinstance(content := message.get("content"), str)
+    ):
+        return content
+    return None
+
+
+def _compact_command_echo(caveat: dict[str, object], command: dict[str, object],
+                          stdout: dict[str, object]) -> bool:
+    prompt = command.get("promptId")
+    session = command.get("sessionId")
+    if caveat.get("isMeta") is not True or not isinstance(prompt, str) or not isinstance(session, str):
+        return False
+    if not isinstance(parent := caveat.get("parentUuid"), str):
+        return False
+    for record, prefix in zip((caveat, command, stdout), COMPACT_COMMAND_PREFIXES, strict=True):
+        content = _user_content(record)
+        if (
+            content is None
+            or not content.startswith(prefix)
+            or record.get("promptId") != prompt
+            or record.get("sessionId") != session
+            or record.get("isSidechain") is not False
+            or record.get("parentUuid") != parent
+            or not isinstance(record.get("uuid"), str)
+        ):
+            return False
+        parent = record["uuid"]
+    return True
+
+
 def _compact_tail(boundary: dict[str, object], tail: list[dict[str, object]]) -> str | None:
     """The /compact command UUID, only for the linked, completed local-command tail."""
     if not _manual_boundary(boundary) or len(tail) < 4:
@@ -740,28 +783,12 @@ def _compact_tail(boundary: dict[str, object], tail: list[dict[str, object]]) ->
         ):
             return None
         parent = record["uuid"]
-    prompt = command.get("promptId")
-    if not isinstance(prompt, str):
-        return None
-    contents = []
-    for record in (summary, caveat, command, stdout):
-        message = record.get("message")
-        if (
-            record.get("type") != "user"
-            or record.get("promptId") != prompt
-            or not isinstance(message, dict)
-            or message.get("role") != "user"
-            or not isinstance(content := message.get("content"), str)
-        ):
-            return None
-        contents.append(content)
     if (
         summary.get("isCompactSummary") is not True
         or summary.get("isVisibleInTranscriptOnly") is not True
-        or caveat.get("isMeta") is not True
-        or not contents[1].startswith("<local-command-caveat>")
-        or not contents[2].startswith("<command-name>/compact</command-name>")
-        or not contents[3].startswith("<local-command-stdout>")
+        or _user_content(summary) is None
+        or summary.get("promptId") != command.get("promptId")
+        or not _compact_command_echo(caveat, command, stdout)
     ):
         return None
     # Compaction builds attachments before writing the boundary. A starter
@@ -794,7 +821,13 @@ def turn_end_background(raw: bytes) -> bool | None:
     or a line is malformed. Known session metadata and a completed manual
     /compact do not start a turn.
     """
+    result = _scan_turn_end(raw)
+    return None if result == "truncated_compaction" else result
+
+
+def _scan_turn_end(raw: bytes) -> bool | None | Literal["truncated_compaction"]:
     compact_tail: list[dict[str, object]] = []
+    compact_users: list[dict[str, object]] = []
     boundary: dict[str, object] | None = None
     command_id = None
     for line in reversed(raw.splitlines()):
@@ -817,6 +850,26 @@ def turn_end_background(raw: bytes) -> bool | None:
             continue
         if kind != "system/turn_duration":
             if boundary is None:
+                # Restored attachments follow the local command. Do not decode
+                # a run of ordinary attachments looking for an old turn end.
+                if kind == "attachment" and not compact_users:
+                    if not compact_tail and COMPACT_COMMAND_PREFIXES[1].encode() not in raw:
+                        return None
+                elif kind == "user":
+                    index = len(compact_users)
+                    if index < 3:
+                        content = _user_content(record)
+                        if content is None or not content.startswith(COMPACT_COMMAND_PREFIXES[2 - index]):
+                            return None
+                        if index == 2:
+                            stdout, command = compact_users
+                            if not _compact_command_echo(record, command, stdout):
+                                return None
+                    elif index != 3 or record.get("isCompactSummary") is not True:
+                        return None
+                    compact_users.append(record)
+                else:
+                    return None
                 compact_tail.append(record)
                 continue
             if kind == "file-history-snapshot" and record.get("messageId") == command_id:
@@ -836,6 +889,8 @@ def turn_end_background(raw: bytes) -> bool | None:
             return None
         counts = turn_end_pending_counts(record)
         return not any(counts.values()) if counts is not None else None
+    if boundary is not None or len(compact_users) >= 3:
+        return "truncated_compaction"
     return None
 
 
@@ -941,19 +996,13 @@ def read_activity(paths: ActivityPaths, *, now: float) -> AgentActivity | None:
     except OSError:
         modified = None
     parsed = parse_tail(tail, now=now)
-    turn_end = turn_end_background(tail)
-    if turn_end is None and modified is not None and info.st_size > TAIL_BYTES:
-        # A long compact may leave only restored attachments and metadata in
-        # the ordinary tail. Keep the larger read off the normal activity path.
-        last_kind = next(
-            (
-                kind
-                for r in reversed(_records(tail))
-                if (kind := _record_kind(r)) not in TRAILING_METADATA_TYPES
-            ),
-            None,
-        )
-        if last_kind in (None, "attachment", "user", "system/compact_boundary"):
+    turn_end = _scan_turn_end(tail)
+    if turn_end == "truncated_compaction":
+        turn_end = None
+        if modified is not None and info.st_size > TAIL_BYTES:
+            # The summary can be longer than the ordinary tail, leaving only
+            # the linked /compact echo. The wider tail must still prove the
+            # full compaction and its link to the finished turn.
             wider = read_tail(paths.transcript, COMPACTION_TAIL_BYTES)
             if wider is not None:
                 turn_end = turn_end_background(wider)
