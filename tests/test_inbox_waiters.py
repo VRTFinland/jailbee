@@ -74,7 +74,10 @@ def test_sanitizing_wrapper_with_altered_eval_stays_shell() -> None:
 # Bash-tool argv captured from /proc on 2.1.352, replacing only the eval payload.
 BASH_WRAPPER = (
     (Path(__file__).parent / "fixtures" / "claude_bash_wrapper_2_1_352.argv")
-    .read_bytes().rstrip(b"\0").decode().split("\0")
+    .read_bytes()
+    .rstrip(b"\0")
+    .decode()
+    .split("\0")
 )
 
 
@@ -84,14 +87,21 @@ def test_captured_rm_guard_wrapper_around_waiter(subcommand: str) -> None:
     assert waiter_shell([*BASH_WRAPPER[:2], script], HOME)
 
 
-@pytest.mark.parametrize(("before", "after"), [
-    (" -s checkhash;", " -s checkhash; make deploy;"),
-    ("-cwd", "-cwd; make deploy"),
-    ('"${PATH:+:$PATH}"', '/other"${PATH:+:$PATH}"'),
-    ('rm-guard/12fbd7e74df64398ae219001dbf28100/rm -f',
-     'rm-guard/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/rm -f'),
-])
-def test_rm_guard_wrapper_requires_the_exact_block_and_no_extra_work(before: str, after: str) -> None:
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (" -s checkhash;", " -s checkhash; make deploy;"),
+        ("-cwd", "-cwd; make deploy"),
+        ('"${PATH:+:$PATH}"', '/other"${PATH:+:$PATH}"'),
+        (
+            "rm-guard/12fbd7e74df64398ae219001dbf28100/rm -f",
+            "rm-guard/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/rm -f",
+        ),
+    ],
+)
+def test_rm_guard_wrapper_requires_the_exact_block_and_no_extra_work(
+    before: str, after: str
+) -> None:
     assert before in BASH_WRAPPER[2]
     altered = BASH_WRAPPER[2].replace(before, after)
     assert not waiter_shell([*BASH_WRAPPER[:2], altered], HOME)

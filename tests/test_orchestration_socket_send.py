@@ -898,8 +898,11 @@ class CompactWatch(ContextWatch):
         records = [record.copy() for record in self.compact_records]
         boundary = next(record for record in records if record.get("subtype") == "compact_boundary")
         fixture_stamp = datetime.fromisoformat(boundary["timestamp"])
-        boundary["compactMetadata"] = {**boundary["compactMetadata"], "trigger": trigger,
-                                       "postTokens": post_tokens}
+        boundary["compactMetadata"] = {
+            **boundary["compactMetadata"],
+            "trigger": trigger,
+            "postTokens": post_tokens,
+        }
         for record in records:
             if "timestamp" in record:
                 offset = datetime.fromisoformat(record["timestamp"]) - fixture_stamp
@@ -1953,8 +1956,10 @@ def test_checkpoint_compact_does_not_continue_on_unrelated_evidence(
     watch.checkpoint()
     watch.state("idle")
     watch.sample()
-    watch.complete(trigger="auto" if change == "auto" else "manual",
-                   after=-1 if change == "old-boundary" else 1)
+    watch.complete(
+        trigger="auto" if change == "auto" else "manual",
+        after=-1 if change == "old-boundary" else 1,
+    )
     if change == "process":
         watch.state("idle", start=456)
     elif change == "busy":

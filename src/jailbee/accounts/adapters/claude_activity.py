@@ -721,9 +721,7 @@ def _manual_boundary(record: dict[str, object]) -> bool:
     )
 
 
-def _compact_tail(
-    boundary: dict[str, object], tail: list[dict[str, object]]
-) -> str | None:
+def _compact_tail(boundary: dict[str, object], tail: list[dict[str, object]]) -> str | None:
     """The /compact command UUID, only for the linked, completed local-command tail."""
     if not _manual_boundary(boundary) or len(tail) < 4:
         return None
@@ -931,8 +929,11 @@ def read_activity(paths: ActivityPaths, *, now: float) -> AgentActivity | None:
         # A long compact may leave only restored attachments and metadata in
         # the ordinary tail. Keep the larger read off the normal activity path.
         last_kind = next(
-            (kind for r in reversed(_records(tail)) if (kind := _record_kind(r))
-             not in TRAILING_METADATA_TYPES),
+            (
+                kind
+                for r in reversed(_records(tail))
+                if (kind := _record_kind(r)) not in TRAILING_METADATA_TYPES
+            ),
             None,
         )
         if last_kind in (None, "attachment", "user", "system/compact_boundary"):

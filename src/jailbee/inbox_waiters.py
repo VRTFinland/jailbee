@@ -73,15 +73,22 @@ def _rm_guard(home: pathlib.Path) -> re.Pattern[str]:
     directory = re.escape(folder) + r"/(?P<hash>[0-9a-f]{32})"
     same_directory = re.escape(folder) + r"/(?P=hash)"
     return re.compile(
-        re.escape(r"{ { \builtin test -x ") + directory
-        + re.escape('/rm && PATH="/bin:${PATH-}" ') + same_directory
+        re.escape(r"{ { \builtin test -x ")
+        + directory
+        + re.escape('/rm && PATH="/bin:${PATH-}" ')
+        + same_directory
         + re.escape(r"/rm -f >/dev/null && \builtin test -x /bin/sh && \builtin export PATH=")
-        + same_directory + re.escape(r'"${PATH:+:$PATH}" && \builtin shopt -s checkhash; }'
-                                      r" 2>/dev/null || :; }")
+        + same_directory
+        + re.escape(
+            r'"${PATH:+:$PATH}" && \builtin shopt -s checkhash; }'
+            r" 2>/dev/null || :; }"
+        )
     )
 
 
-def statements(script: str, *, rm_guard: re.Pattern[str] | None = None) -> list[tuple[str, str]] | None:
+def statements(
+    script: str, *, rm_guard: re.Pattern[str] | None = None
+) -> list[tuple[str, str]] | None:
     # Retain raw quotes for eval decoding. Split only at unquoted, top-level
     # operators; completed brace/subshell prefixes are opaque, not candidates.
     result: list[tuple[str, str]] = []
@@ -97,7 +104,13 @@ def statements(script: str, *, rm_guard: re.Pattern[str] | None = None) -> list[
                 return None
             elif quote == '"' and char == "\\":
                 index += 1
-        elif rm_guard is not None and char == "{" and not stack and not script[start:index].strip() and (guard := rm_guard.match(script, index)):
+        elif (
+            rm_guard is not None
+            and char == "{"
+            and not stack
+            and not script[start:index].strip()
+            and (guard := rm_guard.match(script, index))
+        ):
             index = guard.end()
             continue
         elif char == "\\":

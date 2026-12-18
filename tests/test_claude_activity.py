@@ -758,7 +758,9 @@ def test_large_compaction_keeps_boundary_and_turn_end_visible(tmp_path: Path) ->
     source = next((COMPACT_FIXTURES / "subagents").glob("agent-*.jsonl"))
     (subagents / source.name).write_bytes(source.read_bytes())
     transcript = project / "session.jsonl"
-    records = [json.loads(line) for line in (COMPACT_FIXTURES / "manual.jsonl").read_bytes().splitlines()]
+    records = [
+        json.loads(line) for line in (COMPACT_FIXTURES / "manual.jsonl").read_bytes().splitlines()
+    ]
     # The captured session's unredacted tail was ~190 kB; restore that scale
     # without exposing the summary or the tool/file contents.
     summary = next(record for record in records if record.get("isCompactSummary"))
