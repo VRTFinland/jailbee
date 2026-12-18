@@ -1,11 +1,10 @@
 """Confined file operations inside one container's repo directory.
 
-Every operation is a single ``incus exec`` of a *constant* ``sh -c`` script.
-Client-supplied values arrive only as positional arguments (``$1`` ...), never
-inside the script text, so a hostile file name is just data. Confinement is
-enforced where the symlinks live: the script resolves the target with
-``realpath`` inside the container and refuses anything outside the repo root.
-The host filesystem is not involved at all.
+Operations run fixed scripts via ``incus exec``. Names arrive as positional
+arguments and file data arrives on stdin, never as script text. Confinement is
+checked where the symlinks live: the script resolves the target inside the
+container and refuses anything outside the repo root. A streaming writer
+reuses one exec but still resolves the path for every write.
 
 Accepted limit: the check and the action are separate steps inside the
 container, so a process *in that container* could race a symlink swap. The
@@ -18,8 +17,12 @@ else is a plain failure (stderr carries the reason).
 
 from __future__ import annotations
 
+import asyncio
 import posixpath
 import stat as stat_mod
+import struct
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
@@ -87,6 +90,70 @@ _WRITE = (
 exec dd of="$real" bs=65536 seek="$4" oflag=seek_bytes conv=notrunc,nocreat status=none
 """
 )
+# Each frame is a big-endian uint64 offset, uint32 length, and that many bytes.
+# Reply with one status byte only after the write has completed. Reopen for
+# each frame: SFTP handles in JailBee name paths, not inodes.
+_WRITE_FRAME = struct.Struct(">QI")
+MAX_STREAM_WRITE_BYTES = 4 * 1024**2
+_STREAM_WRITE = r"""
+import os
+import stat
+import struct
+import sys
+
+repo, parent, base, frame_limit, size_limit, append = sys.argv[1:]
+frame_limit, size_limit = int(frame_limit), int(size_limit)
+append = append == 'append'
+source, reply = sys.stdin.buffer, sys.stdout.buffer
+frame = struct.Struct('>QI')
+
+def contained(root, path):
+    return path == root or path.startswith(root + '/')
+
+def write(offset, data):
+    root = os.path.realpath(repo, strict=True)
+    directory = os.path.realpath(os.path.join(root, parent))
+    if not contained(root, directory):
+        return 4
+    target = os.path.realpath(os.path.join(directory, base), strict=True)
+    if not contained(root, target):
+        return 4
+    if not stat.S_ISREG(os.stat(target).st_mode):
+        return 6
+    fd = os.open(target, os.O_WRONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, 'wb') as file:
+        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+            return 6
+        if append:
+            # The host can check explicit offsets; only this fd knows its EOF.
+            offset = file.seek(0, os.SEEK_END)
+            if offset + len(data) > size_limit:
+                return 10
+        file.seek(offset)
+        file.write(data)
+    return 0
+
+while header := source.read(frame.size):
+    if len(header) != frame.size:
+        break
+    offset, size = frame.unpack(header)
+    if not 0 < size <= frame_limit:
+        break
+    data = source.read(size)
+    if len(data) != size:
+        break
+    try:
+        status = write(offset, data)
+    except FileNotFoundError:
+        status = 2
+    except PermissionError:
+        status = 4
+    except OSError:
+        status = 1
+    reply.write(bytes([status]))
+    reply.flush()
+"""
+
 # $4 flags: any of c (create) t (truncate) x (exclusive)
 _OPEN = (
     r"""case $4 in *x*) if [ -e "$path" ] || [ -L "$path" ]; then exit 7; fi;; esac
@@ -162,6 +229,33 @@ class FSError(Exception):
     def __init__(self, kind: FSErrorKind, message: str) -> None:
         super().__init__(message)
         self.kind = kind
+
+
+class ContainerWriter:
+    """One acknowledged positional write at a time over a confined exec."""
+
+    def __init__(
+        self, stdin: asyncio.StreamWriter, stdout: asyncio.StreamReader, timeout: int
+    ) -> None:
+        self._stdin = stdin
+        self._stdout = stdout
+        self._timeout = timeout
+
+    async def write(self, offset: int, data: bytes) -> None:
+        try:
+            async with asyncio.timeout(self._timeout):
+                self._stdin.writelines((_WRITE_FRAME.pack(offset, len(data)), data))
+                await self._stdin.drain()
+                status = (await self._stdout.readexactly(1))[0]
+        except TimeoutError as exc:
+            raise FSError("failure", "container writer timed out") from exc
+        except (OSError, EOFError) as exc:
+            raise FSError("failure", "container writer disconnected") from exc
+        if status == 10:
+            raise FSError("failure", "file too large")
+        if status != 0:
+            kind = _EXIT_KINDS.get(status, "failure")
+            raise FSError(kind, "write failed" if kind == "failure" else kind.replace("_", " "))
 
 
 @dataclass(frozen=True)
@@ -294,6 +388,23 @@ class ContainerFS:
     def write(self, rel: str, offset: int, data: bytes) -> None:
         if data:
             self._on(_WRITE, rel, str(offset), stdin=data)
+
+    @asynccontextmanager
+    async def writer(
+        self, rel: str, *, append: bool, max_file_size: int
+    ) -> AsyncIterator[ContainerWriter]:
+        parent, base = _split(rel)
+        try:
+            async with self._incus.exec_stream(
+                self._container,
+                ["/usr/bin/python3", "-I", "-c", _STREAM_WRITE, self._repo_dir, parent, base,
+                 str(MAX_STREAM_WRITE_BYTES), str(max_file_size), "append" if append else "offset"],
+                uid=self._uid,
+                gid=self._gid,
+            ) as (stdin, stdout):
+                yield ContainerWriter(stdin, stdout, self._timeout)
+        except IncusError as exc:
+            raise FSError("failure", "container unavailable") from exc
 
     def open(self, rel: str, *, create: bool, truncate: bool, exclusive: bool) -> None:
         flags = ("c" if create else "") + ("t" if truncate else "") + ("x" if exclusive else "")

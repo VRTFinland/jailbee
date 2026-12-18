@@ -1188,6 +1188,10 @@ before editing `## Unreleased`.
 
 ### Changed
 
+- Remote SSH uploads use fewer Incus execs, and the SFTP/SCP file-size limit
+  rises from 2 GiB to 64 GiB by default. Override it with
+  `remote.ssh.max_file_size` (bytes). The audit log names the reason when a
+  write or resize exceeds the limit.
 - Web container cards keep a stable height
   ([#267](https://github.com/VRTFinland/jailbee/issues/267)): the runner line and
   the metrics row are always drawn, with a dash where a value does not apply, and

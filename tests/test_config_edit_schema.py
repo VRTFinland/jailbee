@@ -320,7 +320,11 @@ def test_build_specs_covers_every_config_leaf():
     # The independent remote terminal notification switch adds one boolean.
     # Archive expiry adds one editable scalar union.
     # `context_levels` adds a host-only model-list leaf.
-    assert len(specs) == 87
+    # The SSH upload cap adds one editable integer in bytes.
+    assert len(specs) == 88
+    max_file_size = _by_path(specs, "remote.ssh.max_file_size")
+    assert max_file_size.kind == FieldKind.INT
+    assert max_file_size.default == 68_719_476_736
     assert _by_path(specs, "context_levels").kind == FieldKind.MODEL_LIST
     archive_expiry = _by_path(specs, "dashboard.notifications.archive_expiry")
     assert archive_expiry.kind == FieldKind.SCALAR_UNION

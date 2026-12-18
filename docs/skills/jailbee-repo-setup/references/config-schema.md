@@ -63,6 +63,13 @@ wins for that child only.
 | `self_action` | `fresh` \| `compact` \| `none` \| `off` | `compact` | Applies only to the orchestrator's own session. `fresh` starts a new session in the same pane with the current runner; `compact` continues the existing session. Both require the current `restart` grant. Unsupported self-session restart degrades to `none` with an explicit reason; ambiguous sessions are left untouched. `none` alerts without acting; `off` sends no self-alert. |
 | `timeout` | Positive duration | `30m` | Bounds the wait for a checkpoint and, separately, for idle before a fresh restart and for idle and completion during compaction. Accepts seconds or `s`, `m`, `h`, like `orchestration.follow`. Expiry emits an event; a solicited late reply emits `checkpoint-late` and triggers no automatic action. A fresh restart or compact command that times out waiting for idle reopens the reply window once for one more checkpoint before the stated deadline, without a new request, only while context stays high; this also applies to the orchestrator's own checkpoint. Oversized continuation text fails explicitly. |
 
+## `remote.ssh.max_file_size` (host-global)
+
+Maximum extent of an SFTP/SCP write or requested resize, in integer bytes.
+Default: `68719476736` (64 GiB). Valid range: 1 to 9223372036854775807.
+Set it under `remote.ssh` in the host's `~/.config/jailbee/global.yaml`.
+New transfer channels pick up changes without a restart.
+
 ## `remote.web.files` (host-global)
 
 Read-only container files in the web dashboard. This is a block, unlike the

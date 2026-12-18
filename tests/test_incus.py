@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import subprocess
@@ -1756,6 +1757,29 @@ def test_exec_bytes_dry_run_runs_nothing(mocker):
 
     assert (result.returncode, result.stdout, result.stderr) == (0, b"", b"")
     run.assert_not_called()
+
+
+def test_exec_stream_uses_owner_and_binary_pipes_and_reaps_on_timeout(incus, mocker):
+    async def stream():
+        stdin = mocker.Mock()
+        stdout = mocker.Mock(read=mocker.AsyncMock(return_value=b""))
+        process = mocker.Mock(stdin=stdin, stdout=stdout, returncode=None)
+        process.wait = mocker.AsyncMock(side_effect=[TimeoutError(), 0])
+        launch = mocker.patch("jailbee.incus.asyncio.create_subprocess_exec", return_value=process)
+
+        async with incus.exec_stream("branch", ["worker"], uid=1000, gid=1001) as pipes:
+            assert pipes == (stdin, stdout)
+            process.kill.assert_not_called()
+
+        launch.assert_awaited_once_with(
+            "incus", "exec", "branch", "--user", "1000", "--group", "1001", "--", "worker",
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+        stdin.close.assert_called_once()
+        process.kill.assert_called_once()
+        assert process.wait.await_count == 2
+
+    asyncio.run(stream())
 
 
 def _fake_proc(root, pid, exe, environ):

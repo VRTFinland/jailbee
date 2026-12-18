@@ -1909,10 +1909,10 @@ def test_files_off_leaves_sftp_and_scp_refused(listener):
     assert kwargs["sftp_factory"] is None and kwargs["allow_scp"] is False
 
 
-def _reloaded(excluded=(), files=True):
+def _reloaded(excluded=(), files=True, **kwargs):
     return (
         GlobalConfig(
-            remote=RemoteConfig(ssh=RemoteSSHConfig(files=files, excluded_repos=excluded))
+            remote=RemoteConfig(ssh=RemoteSSHConfig(files=files, excluded_repos=excluded, **kwargs))
         ),
         None,
     )
@@ -1923,6 +1923,29 @@ def _sftp_factory(listener, mocker, **kwargs):
     mocker.patch.object(server, "load_global_config", return_value=_reloaded(**kwargs))
     asyncio.run(server.serve_async(RemoteSSHConfig(listen="127.0.0.2", port=8123, files=True)))
     return listen.call_args.kwargs["sftp_factory"]
+
+
+def test_a_size_limit_change_reaches_new_sftp_channels(listener, mocker, tmp_path):
+    from tests.remote_ssh_fakes import LocalIncus, raw_container
+
+    incus = LocalIncus([raw_container("app-feat", repo_dir=str(tmp_path))])
+    mocker.patch.object(server, "Incus", return_value=incus)
+    factory = _sftp_factory(listener, mocker)
+
+    async def transfer():
+        original = factory(Mock())
+        mocker.patch.object(
+            server, "load_global_config", return_value=_reloaded(max_file_size=10)
+        )
+        limited = factory(Mock())
+        path = b"/app-feat/example"
+        h = await limited.open(path, asyncssh.FXF_WRITE | asyncssh.FXF_CREAT, asyncssh.SFTPAttrs())
+        with pytest.raises(asyncssh.SFTPFailure, match="file too large"):
+            await limited.write(h, 10, b"!")
+        await original.setstat(path, asyncssh.SFTPAttrs(size=11))
+
+    asyncio.run(transfer())
+    assert (tmp_path / "example").stat().st_size == 11
 
 
 def test_the_sftp_factory_builds_a_server_that_shares_one_gate(listener, mocker):
