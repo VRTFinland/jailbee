@@ -805,8 +805,10 @@ its orchestrator's inbox history and does not finish the child. The
 `checkpoint-requested` alert names the effective action after grant and
 capability limits. With `compact`, the broker submits the agent's compact
 command only when idle, then continues the same session after it verifies
-completion and idle again. It checks the effective `restart` grant before each
-turn. A fallback to `fresh` for an unsupported agent retries while busy only
+completion and idle again. At the deadline the broker gives an already submitted
+compact one final chance to continue, with the same completion, idleness and
+identity checks. It checks the effective `restart` grant before each turn.
+A fallback to `fresh` for an unsupported agent retries while busy only
 until the configured bound. If a `fresh` restart or a not yet submitted
 compact command times out waiting for idle (a child's background command still
 running, for example), `checkpoint-failed` carries the last reason, and the broker
