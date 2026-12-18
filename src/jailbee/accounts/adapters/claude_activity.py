@@ -825,12 +825,31 @@ def turn_end_background(raw: bytes) -> bool | None:
     return None if result == "truncated_compaction" else result
 
 
+def _has_compact_command_echo_line(lines: list[bytes]) -> bool:
+    """Look past trailing attachments without decoding ordinary records."""
+    prefix = COMPACT_COMMAND_PREFIXES[1]
+    marker = prefix.encode()
+    for line in reversed(lines):
+        if marker not in line:
+            continue
+        try:
+            record = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(record, dict):
+            content = _user_content(record)
+            if content is not None and content.startswith(prefix):
+                return True
+    return False
+
+
 def _scan_turn_end(raw: bytes) -> bool | None | Literal["truncated_compaction"]:
     compact_tail: list[dict[str, object]] = []
     compact_users: list[dict[str, object]] = []
     boundary: dict[str, object] | None = None
     command_id = None
-    for line in reversed(raw.splitlines()):
+    lines = raw.splitlines()
+    for line in reversed(lines):
         if not line.strip():
             continue
         try:
@@ -853,7 +872,7 @@ def _scan_turn_end(raw: bytes) -> bool | None | Literal["truncated_compaction"]:
                 # Restored attachments follow the local command. Do not decode
                 # a run of ordinary attachments looking for an old turn end.
                 if kind == "attachment" and not compact_users:
-                    if not compact_tail and COMPACT_COMMAND_PREFIXES[1].encode() not in raw:
+                    if not compact_tail and not _has_compact_command_echo_line(lines):
                         return None
                 elif kind == "user":
                     index = len(compact_users)
