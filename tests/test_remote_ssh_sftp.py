@@ -33,7 +33,6 @@ from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.remote_ssh.sftp import JailbeeSFTPServer, SFTPPolicy, SFTPService, split_path
 from tests.remote_ssh_fakes import LocalIncus, raw_container
 
-
 FINGERPRINT = "SHA256:qLBHzrI/tje39Belv8gH7aaz1iprjQMjKh4sbnQnFT4"
 
 
@@ -330,7 +329,9 @@ def test_streaming_writers_leave_slots_for_other_sessions(repo, monkeypatch):
         try:
             for i in range(8):
                 server = service.server(Mock())
-                h = await server.open(f"/app-feat/file-{i}".encode(), FXF_WRITE | FXF_CREAT, SFTPAttrs())
+                h = await server.open(
+                    f"/app-feat/file-{i}".encode(), FXF_WRITE | FXF_CREAT, SFTPAttrs()
+                )
                 writers.append((server, h))
                 await server.write(h, 0, b"!")
                 # Assert before the next operation so a broken guard cannot hang the test.
@@ -429,7 +430,9 @@ def test_an_upload_past_the_size_cap_fails_without_writing(repo, caplog):
     with caplog.at_level(logging.INFO, logger="jailbee.remote_ssh.sftp"):
         run(go())
     assert (repo / "big").read_bytes() == b"\x00" * 8 + b"12"
-    failure = next(line for line in _sftp_lines(caplog) if "op=write" in line and "result=failed" in line)
+    failure = next(
+        line for line in _sftp_lines(caplog) if "op=write" in line and "result=failed" in line
+    )
     assert "reason='file too large'" in failure
 
 

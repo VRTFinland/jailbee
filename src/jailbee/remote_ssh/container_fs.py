@@ -397,8 +397,18 @@ class ContainerFS:
         try:
             async with self._incus.exec_stream(
                 self._container,
-                ["/usr/bin/python3", "-I", "-c", _STREAM_WRITE, self._repo_dir, parent, base,
-                 str(MAX_STREAM_WRITE_BYTES), str(max_file_size), "append" if append else "offset"],
+                [
+                    "/usr/bin/python3",
+                    "-I",
+                    "-c",
+                    _STREAM_WRITE,
+                    self._repo_dir,
+                    parent,
+                    base,
+                    str(MAX_STREAM_WRITE_BYTES),
+                    str(max_file_size),
+                    "append" if append else "offset",
+                ],
                 uid=self._uid,
                 gid=self._gid,
             ) as (stdin, stdout):

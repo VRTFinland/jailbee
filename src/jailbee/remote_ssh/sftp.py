@@ -324,7 +324,9 @@ class JailbeeSFTPServer(SFTPServer):
         self._service = service
         policy = service.policy_source()
         self._catalog = _Catalog(service.incus, policy.scope if policy is not None else None)
-        self._max_file_size = policy.max_file_size if policy is not None else DEFAULT_SFTP_MAX_FILE_SIZE
+        self._max_file_size = (
+            policy.max_file_size if policy is not None else DEFAULT_SFTP_MAX_FILE_SIZE
+        )
         # AsyncSSH dispatches requests serially. Only idle cleanup can race a write.
         self._writer_lock = asyncio.Lock()
         self._active_writer: _ActiveWriter | None = None
@@ -525,8 +527,11 @@ class JailbeeSFTPServer(SFTPServer):
                         fs = await self._filesystem(handle.parts)
                         await resources.enter_async_context(self._service.gate)
                         writer = await resources.enter_async_context(
-                            fs.writer("/".join(handle.parts[1:]), append=handle.append,
-                                      max_file_size=self._max_file_size)
+                            fs.writer(
+                                "/".join(handle.parts[1:]),
+                                append=handle.append,
+                                max_file_size=self._max_file_size,
+                            )
                         )
                         active = _ActiveWriter(
                             handle, writer, resources.pop_all(), self._catalog.expires_at

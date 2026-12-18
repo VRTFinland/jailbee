@@ -1934,9 +1934,7 @@ def test_a_size_limit_change_reaches_new_sftp_channels(listener, mocker, tmp_pat
 
     async def transfer():
         original = factory(Mock())
-        mocker.patch.object(
-            server, "load_global_config", return_value=_reloaded(max_file_size=10)
-        )
+        mocker.patch.object(server, "load_global_config", return_value=_reloaded(max_file_size=10))
         limited = factory(Mock())
         path = b"/app-feat/example"
         h = await limited.open(path, asyncssh.FXF_WRITE | asyncssh.FXF_CREAT, asyncssh.SFTPAttrs())

@@ -1772,8 +1772,18 @@ def test_exec_stream_uses_owner_and_binary_pipes_and_reaps_on_timeout(incus, moc
             process.kill.assert_not_called()
 
         launch.assert_awaited_once_with(
-            "incus", "exec", "branch", "--user", "1000", "--group", "1001", "--", "worker",
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            "incus",
+            "exec",
+            "branch",
+            "--user",
+            "1000",
+            "--group",
+            "1001",
+            "--",
+            "worker",
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
         )
         stdin.close.assert_called_once()
         process.kill.assert_called_once()

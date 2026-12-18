@@ -917,15 +917,16 @@ class Incus:
         self, name: str, cmd: list[str], *, uid: int, gid: int
     ) -> AsyncIterator[tuple[asyncio.StreamWriter, asyncio.StreamReader]]:
         """Expose binary stdin/stdout for a caller-managed request/reply protocol."""
-        args = self._exec_args(
-            name, cmd, uid=uid, gid=gid, cwd=None, env=None, init_groups=False
-        )
+        args = self._exec_args(name, cmd, uid=uid, gid=gid, cwd=None, env=None, init_groups=False)
         if self.dry_run:
             raise IncusError("streaming exec unavailable in dry-run mode")
         try:
             proc = await asyncio.create_subprocess_exec(
-                self.binary, *args,
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                self.binary,
+                *args,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
             )
         except FileNotFoundError as exc:
             raise _missing_binary_error(self.binary) from exc
