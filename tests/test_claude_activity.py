@@ -783,7 +783,7 @@ def test_automatic_compaction_cannot_confirm_a_manual_request(tmp_path: Path) ->
 
 def test_compaction_requires_a_link_to_the_finished_turn() -> None:
     raw = (COMPACT_FIXTURES / "manual.jsonl").read_bytes()
-    raw = raw.replace(b',"uuid":"row-0"', b'').replace(b',"logicalParentUuid":"row-0"', b'')
+    raw = raw.replace(b',"uuid":"row-0"', b"").replace(b',"logicalParentUuid":"row-0"', b"")
     assert ca.turn_end_background(raw) is None
 
 

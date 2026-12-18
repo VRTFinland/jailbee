@@ -1575,6 +1575,7 @@ def test_failed_self_checkpoint_also_notifies_the_host(
     watch.checkpoint("Private continuation text.")
     watch.state("idle")
     if failure == "delivery":
+
         def fail(*args, **kwargs):
             raise IncusError("\x1b[31mtest delivery error\x1b[0m")
 

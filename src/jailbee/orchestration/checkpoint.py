@@ -863,9 +863,13 @@ def _compact_step(
             != (*process, session_id)
         ):
             return wait_or_expire()
-        if submitted is not None and get_adapter(current.session.agent).latest_compaction(
-            ctx.cfg, current.session, now=now().timestamp()
-        ) != completion:
+        if (
+            submitted is not None
+            and get_adapter(current.session.agent).latest_compaction(
+                ctx.cfg, current.session, now=now().timestamp()
+            )
+            != completion
+        ):
             return wait_or_expire()
         live = _live_restart_context(ctx, self_target=self_target)
         if live is None:
