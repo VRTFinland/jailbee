@@ -828,7 +828,8 @@ def turn_end_background(raw: bytes) -> bool | None:
             if compact_tail:
                 return None
         elif (
-            record.get("uuid") != boundary.get("logicalParentUuid")
+            not isinstance(record.get("uuid"), str)
+            or record.get("uuid") != boundary.get("logicalParentUuid")
             or record.get("sessionId") != boundary["sessionId"]
             or record.get("isSidechain") is not False
         ):
@@ -894,16 +895,32 @@ def latest_compaction(
     tail = read_tail(paths.transcript, COMPACTION_TAIL_BYTES)
     if tail is None:
         return None
-    for record in reversed(_records(tail)):
-        if (
-            _record_kind(record) != "system/compact_boundary"
-            or record.get("isSidechain") is not False
-            or record.get("sessionId") != session_id
-        ):
+    after_boundary: list[dict[str, object]] = []
+    for line in reversed(tail.splitlines()):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except (ValueError, RecursionError):
+            return None
+        if not isinstance(record, dict):
+            return None
+        kind = _record_kind(record)
+        if kind in TRAILING_METADATA_TYPES:
+            continue
+        if kind != "system/compact_boundary":
+            if kind not in ("user", "attachment"):
+                return None
+            after_boundary.append(record)
             continue
         metadata = record.get("compactMetadata")
         at = _record_time(record, now)
-        if at is None or not _manual_boundary(record) or not isinstance(metadata, dict):
+        if (
+            at is None
+            or record.get("sessionId") != session_id
+            or not isinstance(metadata, dict)
+            or _compact_tail(record, after_boundary) is None
+        ):
             return None
         tokens = metadata.get("postTokens")
         return Compaction(at, tokens if type(tokens) is int and tokens >= 0 else None, window)

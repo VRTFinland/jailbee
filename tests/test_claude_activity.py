@@ -772,6 +772,21 @@ def test_large_compaction_keeps_boundary_and_turn_end_visible(tmp_path: Path) ->
     assert ca.latest_compaction(paths, records[0]["sessionId"], now=now, window=None) is not None
 
 
+def test_automatic_compaction_cannot_confirm_a_manual_request(tmp_path: Path) -> None:
+    transcript = tmp_path / "session.jsonl"
+    raw = (COMPACT_FIXTURES / "manual.jsonl").read_bytes()
+    transcript.write_bytes(raw.replace(b'"trigger":"manual"', b'"trigger":"auto"'))
+    paths = ActivityPaths(transcript, tmp_path / "subagents")
+    session_id = json.loads(raw.splitlines()[0])["sessionId"]
+    assert ca.latest_compaction(paths, session_id, now=1_800_000_000, window=None) is None
+
+
+def test_compaction_requires_a_link_to_the_finished_turn() -> None:
+    raw = (COMPACT_FIXTURES / "manual.jsonl").read_bytes()
+    raw = raw.replace(b',"uuid":"row-0"', b'').replace(b',"logicalParentUuid":"row-0"', b'')
+    assert ca.turn_end_background(raw) is None
+
+
 @pytest.mark.parametrize("later", ["attachment", "queue-operation", "assistant", "unknown"])
 def test_manual_compaction_does_not_hide_new_work(later: str) -> None:
     compact = (COMPACT_FIXTURES / "manual.jsonl").read_bytes()

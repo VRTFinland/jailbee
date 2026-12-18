@@ -483,10 +483,11 @@ def _notify_self_failure(child: Node, action: str, detail: str) -> None:
     from jailbee.notification_spool import instance_directory, spool_root
     from jailbee.notify import BODY_LIMIT, queue_notify
 
+    body = "".join(char if char.isprintable() else " " for char in f"{action}: {detail}")
     try:
         queue_notify(
             "Self-checkpoint failed",
-            f"{action}: {detail}"[:BODY_LIMIT],
+            body[:BODY_LIMIT],
             spool=instance_directory(spool_root(), child.key),
         )
     except (OSError, ValueError):
@@ -862,6 +863,10 @@ def _compact_step(
             != (*process, session_id)
         ):
             return wait_or_expire()
+        if submitted is not None and get_adapter(current.session.agent).latest_compaction(
+            ctx.cfg, current.session, now=now().timestamp()
+        ) != completion:
+            return wait_or_expire()
         live = _live_restart_context(ctx, self_target=self_target)
         if live is None:
             return agent_input.Outcome("degraded", _DEGRADED)
@@ -895,7 +900,7 @@ def _compact_step(
         return outcome
     if submitted is None:
         pending.submitted = _Submitted(process, session_id, sent_at)
-        return wait_or_expire()
+        return agent_input.Outcome("waiting", "waiting for idle agent or compaction")
     return (
         agent_input.Outcome("ineffective", "context is still high") if level == "high" else outcome
     )

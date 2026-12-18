@@ -82,8 +82,10 @@ BASH_WRAPPER = (
 
 
 @pytest.mark.parametrize("subcommand", ["follow", "wait --timeout none"])
-def test_captured_rm_guard_wrapper_around_waiter(subcommand: str) -> None:
+@pytest.mark.parametrize("guard_hash", ["12fbd7e74df64398ae219001dbf28100", "a" * 32])
+def test_captured_rm_guard_wrapper_around_waiter(subcommand: str, guard_hash: str) -> None:
     script = BASH_WRAPPER[2].replace("inbox follow", f"inbox {subcommand}")
+    script = script.replace("12fbd7e74df64398ae219001dbf28100", guard_hash)
     assert waiter_shell([*BASH_WRAPPER[:2], script], HOME)
 
 
@@ -91,6 +93,7 @@ def test_captured_rm_guard_wrapper_around_waiter(subcommand: str) -> None:
     ("before", "after"),
     [
         (" -s checkhash;", " -s checkhash; make deploy;"),
+        ("|| :; } && eval 'jailbee", "|| :; }; eval 'jailbee"),
         ("-cwd", "-cwd; make deploy"),
         ('"${PATH:+:$PATH}"', '/other"${PATH:+:$PATH}"'),
         (

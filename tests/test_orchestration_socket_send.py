@@ -892,6 +892,7 @@ class CompactWatch(ContextWatch):
         post_tokens: int = 4_292,
         after: int = 1,
         trigger: str = "manual",
+        boundary_only: bool = False,
     ) -> None:
         self.mono += 2
         stamp = self.now - timedelta(seconds=2 - after)
@@ -909,6 +910,8 @@ class CompactWatch(ContextWatch):
                 record["timestamp"] = (stamp + offset).isoformat()
             if "sessionId" in record:
                 record["sessionId"] = self.session_id
+        if boundary_only:
+            records = records[: records.index(boundary) + 1]
         self.transcript.write_text("".join(json.dumps(record) + "\n" for record in records))
 
     def execute(self, container: str, cmd: list[str], **kwargs: object) -> str:
@@ -1558,9 +1561,11 @@ def test_checkpoint_compact_times_out_without_forcing_input(
     assert watch.turns == expect
 
 
+@pytest.mark.parametrize("failure", ["timeout", "delivery"])
 def test_failed_self_checkpoint_also_notifies_the_host(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
+    from jailbee.incus import IncusError
     from jailbee.notification_spool import instance_directory, spool_root
 
     monkeypatch.setenv("XDG_STATE_HOME", str(rig.root / "state"))
@@ -1569,18 +1574,47 @@ def test_failed_self_checkpoint_also_notifies_the_host(
     directory.mkdir(parents=True)
     watch.checkpoint("Private continuation text.")
     watch.state("idle")
-    watch.sample()
-    watch.mono += 46  # /compact did not produce a boundary.
-    watch.sample()
-    assert watch.turns == ["/compact"]
+    if failure == "delivery":
+        def fail(*args, **kwargs):
+            raise IncusError("\x1b[31mtest delivery error\x1b[0m")
+
+        rig.incus.exec_with_input.side_effect = fail
+        watch.sample()
+        assert watch.turns == []
+    else:
+        watch.sample()
+        watch.mono += 46  # /compact did not produce a boundary.
+        watch.sample()
+        assert watch.turns == ["/compact"]
     assert any(event["kind"] == "checkpoint-failed" for event in watch.events())
-    (notice,) = directory.glob("*.json")
+    notices = list(directory.glob("*.json"))
+    assert len(notices) == 1
+    (notice,) = notices
     entry = json.loads(notice.read_text())
     assert entry["title"] == "Self-checkpoint failed"
-    assert "timed out" in entry["body"]
+    assert ("timed out" if failure == "timeout" else "test delivery error") in entry["body"]
     assert "Private continuation text." not in notice.read_text()
     watch.sample()
     assert list(directory.glob("*.json")) == [notice]
+
+
+def test_self_checkpoint_waits_for_more_than_a_boundary_without_subagents(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=True)
+    subagents = watch.transcript.with_suffix("") / "subagents"
+    for log in subagents.iterdir():
+        log.unlink()
+    subagents.rmdir()
+    watch.checkpoint()
+    watch.state("idle")
+    watch.sample()
+    watch.complete(boundary_only=True)
+    watch.sample()
+    assert watch.turns == ["/compact"]
+    watch.complete()
+    watch.sample()
+    assert len(watch.turns) == 2
 
 
 @pytest.mark.parametrize("idle", [True, False])
@@ -1627,6 +1661,56 @@ def test_checkpoint_compact_failure_after_deadline_is_not_idle_timeout(
         for e in events
     )
     assert not any(e.get("kind") == "checkpoint-requested" for e in events)
+
+
+def test_self_checkpoint_rechecks_compaction_under_pane_lock(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=True)
+    watch.checkpoint()
+    watch.state("idle")
+    watch.sample()
+    watch.complete()
+    calls = 0
+
+    def lose_completion(container: str, cmd: list[str], **kwargs: object) -> str:
+        nonlocal calls
+        if container == watch.target and cmd[-1] == str(watch.start):
+            calls += 1
+            if calls == 2:
+                subagents = watch.transcript.with_suffix("") / "subagents"
+                for log in subagents.iterdir():
+                    log.unlink()
+                watch.transcript.write_text(json.dumps(watch.compact_records[0]) + "\n")
+        return watch.execute(container, cmd, **kwargs)
+
+    rig.incus.exec.side_effect = lose_completion
+    watch.sample()
+    assert calls == 2
+    assert watch.turns == ["/compact"]
+
+
+def test_checkpoint_deadline_crosses_during_successful_compact_submission(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=True)
+    watch.checkpoint()
+    watch.state("idle")
+
+    def cross_deadline(container: str, cmd: list[str], **kwargs: object) -> str:
+        result = watch.execute(container, cmd, **kwargs)
+        if watch.turns == ["/compact"] and cmd[-1] == "tmux send-keys -t %1 Enter":
+            watch.mono += 46
+        return result
+
+    rig.incus.exec.side_effect = cross_deadline
+    watch.sample()
+    assert watch.turns == ["/compact"]
+    assert watch.events() == []
+    watch.complete()
+    watch.sample()
+    assert len(watch.turns) == 2
+    assert any(e["kind"] == "checkpoint-applied" for e in watch.events())
 
 
 def test_checkpoint_deadline_crosses_during_locked_probe(
