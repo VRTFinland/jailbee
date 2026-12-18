@@ -798,8 +798,10 @@ Plain `claude` sessions do not need a marker. Hook payloads do not provide the
 launcher argv, so the start hook reads the owning process and matching launcher
 marker at registration time. Hook bookkeeping is best effort, with a
 registry lock retried for at most five seconds and a 200 ms tmux query timeout;
-failures never prevent the Claude session from starting or ending. Only saved
-transcripts can be resumed. Boot entries remain pending until their tmux
+failures never prevent the Claude session from starting or ending. Boot restore
+skips sessions without a saved transcript and warns when a transcript belongs
+to another directory. To restart such a live session from the repository root,
+start a fresh conversation instead. Eligible boot entries remain pending until their tmux
 launch succeeds or a `SessionStart` / `SessionEnd` hook acknowledges that id,
 including manual resumes and detached autostart handoffs. If an earlier
 `on_start` stage or an agent launch fails, the next start can retry those

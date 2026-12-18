@@ -13,8 +13,11 @@ from tests.test_prompt_channel import channel as channel
 SID = "11111111-1111-4111-8111-111111111111"
 
 
-@pytest.mark.parametrize("resume", [False, True])
-def test_restart_replays_recorded_runner_from_repo_root(tmp_path, mocker, resume):
+@pytest.mark.parametrize(
+    ("resume", "project"),
+    [(False, "-repo-with-spaces-frontend"), (True, "-repo-with-spaces"), (True, "-repo-with-spaces-frontend")],
+)
+def test_restart_replays_recorded_runner_from_repo_root(tmp_path, mocker, resume, project):
     cfg = Mock()
     cfg.shared_dir = tmp_path
     cfg.container_user.uid = 1000
@@ -24,6 +27,9 @@ def test_restart_replays_recorded_runner_from_repo_root(tmp_path, mocker, resume
     from jailbee.accounts.adapters.base import get_adapter
 
     adapter = get_adapter("claude")
+    transcript = tmp_path / "claude" / "projects" / project / f"{SID}.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text('{"type":"last-prompt","lastPrompt":"Continue the task"}\n')
     sessions = tmp_path / "sessions"
     sessions.mkdir()
     (sessions / "42.json").write_text(
@@ -84,6 +90,12 @@ def test_restart_replays_recorded_runner_from_repo_root(tmp_path, mocker, resume
     mocker.patch("jailbee.orchestration.labels.child_env", return_value={})
     mocker.patch("jailbee.orchestration.labels.orchestrator_env", return_value={})
     result = agent_input.restart_session(cfg, incus, "box", SID, resume=resume)
+    if resume and project.endswith("-frontend"):
+        assert result.code == "unavailable_agent"
+        assert "belongs to another directory; start a fresh session instead" in result.message
+        assert not any("respawn-pane" in c or "kill-window" in c for c in commands)
+        return
+
     assert result.code == "restarted"
     run = next(c for c in commands if "respawn-pane" in c)
     assert "respawn-pane -k -t %1" in run

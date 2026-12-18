@@ -540,6 +540,10 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
 
         adapter = get_adapter(session.agent)
         paths = adapter.locate_activity(adapter.config_home(cfg), session)
+        repo_dir = container_repo_dir(cfg, incus, container)
+        if resume and paths is not None:
+            if (error := adapter.resume_directory_error(paths, repo_dir)) is not None:
+                return RestartOutcome("unavailable_agent", error)
         activity = adapter.read_activity(paths, now=time.time()) if paths else None
         model = activity.model if activity else None
         proxy = argv[0].rsplit("/", 1)[-1] == "claude-jb"
@@ -595,7 +599,6 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
             **child_env(cfg, incus, container),
             **orchestrator_env(cfg, incus, container),
         }
-        repo_dir = container_repo_dir(cfg, incus, container)
         with _pane_lock(container, pane, nonblocking=True):
             # State and timestamps can change while a busy agent keeps the same identity.
             current = _processes(incus, container)

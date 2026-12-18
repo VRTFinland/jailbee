@@ -194,11 +194,21 @@ def test_restore_drops_prompted_window(make_cfg, tmp_path):
     ]
 
 
-@pytest.mark.parametrize("window", ["claude", "extra-claude"])
-def test_boot_restore_launches_from_repo_root(make_cfg, tmp_path, mocker, window):
+@pytest.mark.parametrize(
+    ("window", "project"),
+    [("claude", "-work"), ("extra-claude", "-work"), ("extra-claude", "-work-frontend")],
+)
+def test_boot_restore_only_resumes_repo_root_sessions(
+    make_cfg, tmp_path, mocker, caplog, window, project
+):
     from jailbee.autostart import AutostartTrigger, run_autostart
 
-    cfg = make_cfg(tmp_path, agents={"claude": {"enabled": True, "autostart": True}})
+    cfg = make_cfg(
+        tmp_path, shared_dir=tmp_path, agents={"claude": {"enabled": True, "autostart": True}}
+    )
+    transcript = tmp_path / "claude" / "projects" / project / f"{VALID_ID}.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text('{"type":"last-prompt","lastPrompt":"Continue the task"}\n')
     incus = mocker.Mock()
     incus.config_get.return_value = None
     incus.list_containers.return_value = []
@@ -217,11 +227,19 @@ def test_boot_restore_launches_from_repo_root(make_cfg, tmp_path, mocker, window
             ],
         }
     )
-    mocker.patch("jailbee.agent_resume.ClaudeAdapter.session_exists", return_value=True)
     mocker.patch("jailbee.tmux.ensure_session")
     launch = mocker.patch("jailbee.tmux.run_step")
 
     run_autostart(cfg, incus, "box", AutostartTrigger.ON_START, repo_dir="/work")
+
+    if project == "-work-frontend":
+        assert not any("--resume" in call.kwargs["command"] for call in launch.call_args_list)
+        assert VALID_ID in caplog.text
+        assert "belongs to another directory" in caplog.text
+        assert ["jailbee", "_agent-snapshot", "--ack-boot", VALID_ID] in [
+            call.args[1] for call in incus.exec.call_args_list
+        ]
+        return
 
     [restored] = [call.kwargs for call in launch.call_args_list if call.kwargs["name"] == window]
     assert restored["cwd"] == "/work"
@@ -234,7 +252,7 @@ def test_boot_restore_launches_from_repo_root(make_cfg, tmp_path, mocker, window
 def test_boot_entries_checks_transcripts(make_cfg, tmp_path, mocker):
     from jailbee.agent_resume import boot_entries
 
-    cfg = make_cfg(tmp_path)
+    cfg = make_cfg(tmp_path, shared_dir=tmp_path)
     incus = mocker.Mock()
     incus.exec_capped.return_value = json.dumps(
         {
@@ -251,9 +269,7 @@ def test_boot_entries_checks_transcripts(make_cfg, tmp_path, mocker):
             ],
         }
     )
-    exists = mocker.patch("jailbee.agent_resume.ClaudeAdapter.session_exists", return_value=False)
-    assert boot_entries(cfg, incus, "box") == []
-    exists.assert_called_once_with(cfg, "box", VALID_ID)
+    assert boot_entries(cfg, incus, "box", "/work") == []
     incus.exec_capped.assert_called_once_with(
         "box",
         ["jailbee", "_agent-snapshot", "--boot"],
@@ -266,7 +282,7 @@ def test_boot_entries_checks_transcripts(make_cfg, tmp_path, mocker):
 def test_retained_boot_discards_sessions_without_transcripts(make_cfg, tmp_path, mocker):
     from jailbee.agent_resume import boot_entries
 
-    cfg = make_cfg(tmp_path)
+    cfg = make_cfg(tmp_path, shared_dir=tmp_path)
     incus = mocker.Mock()
     incus.exec_capped.return_value = json.dumps(
         {
@@ -283,8 +299,7 @@ def test_retained_boot_discards_sessions_without_transcripts(make_cfg, tmp_path,
             ],
         }
     )
-    mocker.patch("jailbee.agent_resume.ClaudeAdapter.session_exists", return_value=False)
-    assert boot_entries(cfg, incus, "box", retain=True) == []
+    assert boot_entries(cfg, incus, "box", "/work", retain=True) == []
     incus.exec.assert_called_once_with(
         "box",
         ["jailbee", "_agent-snapshot", "--ack-boot", VALID_ID],
@@ -302,7 +317,7 @@ def test_boot_and_capture_handle_incus_errors(make_cfg, tmp_path, mocker):
     incus.exec.side_effect = IncusError("offline")
     incus.exec_capped.side_effect = IncusError("offline")
     capture(cfg, incus, "box")
-    assert boot_entries(cfg, incus, "box") == []
+    assert boot_entries(cfg, incus, "box", "/work") == []
     incus.exec.assert_called_once_with(
         "box", ["jailbee", "_agent-snapshot", "--capture"], uid=cfg.container_user.uid, timeout=15
     )

@@ -350,6 +350,10 @@ class AccountAdapter(Protocol):
         """Return whether the recorded session exists for this agent."""
         ...
 
+    def resume_directory_error(self, paths: ActivityPaths, repo_dir: str) -> str | None:
+        """Explain why a located transcript cannot resume from `repo_dir`, if applicable."""
+        ...
+
     def blockers(self, cfg: Config, incus: Incus, containers: Sequence[str]) -> list[str]:
         """Containers whose running agent makes a park or switch unsafe.
 

@@ -1460,7 +1460,7 @@ def test_on_start_agent_steps_reads_resume_label(tmp_path, mocker, value, expect
     incus.config_get.side_effect = lambda name, key: value if key == labels.RESUME else None
     incus.exec_capped.return_value = ""
     mocker.patch("jailbee.initial_prompt.prompt_pending", return_value=True)
-    steps, _ = _on_start_agent_steps(cfg, incus, "child", AutostartTrigger.ON_START)
+    steps, _ = _on_start_agent_steps(cfg, incus, "child", AutostartTrigger.ON_START, "/work")
     assert (f"--resume {value}" in steps[0].run) == (expected is not None)
 
 
@@ -1499,8 +1499,8 @@ def test_on_start_retains_snapshot_only_when_resume_enabled(tmp_path, mocker, en
     mocker.patch("jailbee.orchestration.runner.read_resume", return_value=None)
     entry = ResumeEntry("12345678-abcd-1234-abcd-1234567890ab", "/work", ("claude",), "claude")
     boot = mocker.patch("jailbee.agent_resume.boot_entries", return_value=[entry])
-    steps, pending = _on_start_agent_steps(cfg, incus, "box", AutostartTrigger.ON_START)
-    boot.assert_called_once_with(cfg, incus, "box", retain=enabled)
+    steps, pending = _on_start_agent_steps(cfg, incus, "box", AutostartTrigger.ON_START, "/work")
+    boot.assert_called_once_with(cfg, incus, "box", "/work", retain=enabled)
     assert pending is False
     assert (steps[0].run == resume_run(entry)) is enabled
 
@@ -1521,6 +1521,7 @@ def test_failed_pre_agent_stage_keeps_sessions_for_retry(
     cfg = _claude_cfg(tmp_path)
     cfg = cfg.model_copy(
         update={
+            "shared_dir": tmp_path,
             "autostart": Autostart.model_validate(
                 {
                     "on_start": [
@@ -1579,7 +1580,11 @@ def test_failed_pre_agent_stage_keeps_sessions_for_retry(
     incus.exec_capped.side_effect = read_boot
     incus.exec.side_effect = execute
     mocker.patch("jailbee.initial_prompt.prompt_pending", return_value=False)
-    mocker.patch("jailbee.accounts.adapters.claude.ClaudeAdapter.session_exists", return_value=True)
+    from jailbee.accounts.adapters.claude import ClaudeAdapter
+
+    transcript = ClaudeAdapter().config_home(cfg) / "projects" / "-work" / f"{entry.session_id}.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text('{"type":"last-prompt","lastPrompt":"Continue the task"}\n')
     _, run_step = _patch_tmux(mocker)
 
     def fail_step(*args, **kwargs):
@@ -1761,7 +1766,7 @@ def test_on_start_uses_the_repo_default_when_the_container_has_no_label(tmp_path
     mocker.patch("jailbee.orchestration.labels.child_env", return_value={})
     mocker.patch("jailbee.orchestration.labels.orchestrator_env", return_value={})
     mocker.patch("jailbee.agent_resume.boot_entries", return_value=[])
-    steps, _ = _on_start_agent_steps(cfg, incus, "box", AutostartTrigger.ON_START)
+    steps, _ = _on_start_agent_steps(cfg, incus, "box", AutostartTrigger.ON_START, "/work")
     assert [s.run for s in steps if s.name == "claude"] == [f"exec claude {SETTINGS} --model opus"]
 
 
@@ -1781,5 +1786,5 @@ def test_on_start_label_beats_the_repo_default(tmp_path, mocker):
     mocker.patch("jailbee.orchestration.labels.child_env", return_value={})
     mocker.patch("jailbee.orchestration.labels.orchestrator_env", return_value={})
     mocker.patch("jailbee.agent_resume.boot_entries", return_value=[])
-    steps, _ = _on_start_agent_steps(cfg, incus, "box", AutostartTrigger.ON_START)
+    steps, _ = _on_start_agent_steps(cfg, incus, "box", AutostartTrigger.ON_START, "/work")
     assert [s.run for s in steps if s.name == "claude"] == [f"exec claude {SETTINGS} --model haiku"]

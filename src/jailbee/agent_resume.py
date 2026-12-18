@@ -189,7 +189,7 @@ def capture(cfg: Config, incus: Incus, container: str) -> None:
 
 
 def boot_entries(
-    cfg: Config, incus: Incus, container: str, *, retain: bool = False
+    cfg: Config, incus: Incus, container: str, repo_dir: str, *, retain: bool = False
 ) -> list[ResumeEntry]:
     """Read boot sessions, optionally retaining them until launch acknowledgement."""
     try:
@@ -206,9 +206,15 @@ def boot_entries(
     adapter = ClaudeAdapter()
     entries = []
     for entry in parse_snapshot(raw):
-        if adapter.session_exists(cfg, container, entry.session_id):
-            entries.append(entry)
-        elif retain:
+        paths = adapter.locate_transcript(cfg, entry.session_id)
+        if paths is not None:
+            error = adapter.resume_directory_error(paths, repo_dir)
+            if error is None:
+                entries.append(entry)
+                continue
+            if retain:
+                log.warning("Skipping Claude session %s in %s: %s", entry.session_id, container, error)
+        if retain:
             acknowledge_boot(cfg, incus, container, entry.session_id)
     return entries
 

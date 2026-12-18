@@ -1387,9 +1387,6 @@ before editing `## Unreleased`.
 
 ### Fixed
 
-- Boot-time Claude session restore starts in the container's repository root,
-  not the last directory recorded in the session snapshot. This avoids opening
-  a folder trust prompt or failing to find the session after a `cd`.
 - Claude Code 2.1.345's Bash/Monitor wrapper, which adds an `LD_LIBRARY_PATH`
   sanitizer `eval`, is recognised again around the inbox monitor: a child with
   only the monitor reads idle instead of `alive:shell`, and agent-only restarts

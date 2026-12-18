@@ -465,7 +465,7 @@ def agent_autostart_steps(
 
 
 def _on_start_agent_steps(
-    cfg: Config, incus: Incus, container: str, trigger: AutostartTrigger
+    cfg: Config, incus: Incus, container: str, trigger: AutostartTrigger, repo_dir: str
 ) -> tuple[list[AutostartStep], bool]:
     """The synthetic agent steps for `trigger` (only on_start has any), and
     whether an initial prompt is pending — the planner's ``agents_last``."""
@@ -489,7 +489,7 @@ def _on_start_agent_steps(
         default_runner=cfg.orchestration_view().default_runner,
         resume=read_resume(incus, container),
     )
-    entries = boot_entries(cfg, incus, container, retain=cfg.autostart.resume_agent_sessions)
+    entries = boot_entries(cfg, incus, container, repo_dir, retain=cfg.autostart.resume_agent_sessions)
     if cfg.autostart.resume_agent_sessions:
         prompted = (
             ("claude" if runner is not None else primary_agent(cfg).name) if pending else None
@@ -536,7 +536,9 @@ def run_autostart(
     from jailbee.services.autostart import services_stage_wanted
 
     agent_steps, prompted = (
-        ([], False) if skip_agents else _on_start_agent_steps(cfg, incus, container, trigger)
+        ([], False)
+        if skip_agents
+        else _on_start_agent_steps(cfg, incus, container, trigger, repo_dir)
     )
     plan = plan_autostart(
         cfg.autostart,
@@ -690,7 +692,7 @@ def _run_detached(
                     agent_steps, prompted = spec.agent_steps, spec.agents_last
                 else:
                     agent_steps, prompted = _on_start_agent_steps(
-                        cfg, incus, spec.container_name, trigger
+                        cfg, incus, spec.container_name, trigger, spec.repo_dir
                     )
                 plan = plan_autostart(
                     cfg.autostart,

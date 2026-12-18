@@ -1062,10 +1062,18 @@ class ClaudeAdapter:
             return None
         return f"--resume {session_id}"
 
-    def session_exists(self, cfg: Config, container: str, session_id: str) -> bool:
+    def locate_transcript(self, cfg: Config, session_id: str) -> ActivityPaths | None:
         if self.resume_args(session_id) is None:
-            return False
-        return claude_activity.locate(self.config_home(cfg), session_id) is not None
+            return None
+        return claude_activity.locate(self.config_home(cfg), session_id)
+
+    def session_exists(self, cfg: Config, container: str, session_id: str) -> bool:
+        return self.locate_transcript(cfg, session_id) is not None
+
+    def resume_directory_error(self, paths: ActivityPaths, repo_dir: str) -> str | None:
+        if claude_activity.project_mismatch(paths, repo_dir):
+            return "Session belongs to another directory; start a fresh session instead."
+        return None
 
     def blockers(self, cfg: Config, incus: Incus, containers: Sequence[str]) -> list[str]:
         """Claude never blocks a switch: it re-reads the credential itself."""
