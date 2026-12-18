@@ -489,7 +489,9 @@ def _on_start_agent_steps(
         default_runner=cfg.orchestration_view().default_runner,
         resume=read_resume(incus, container),
     )
-    entries = boot_entries(cfg, incus, container, repo_dir, retain=cfg.autostart.resume_agent_sessions)
+    entries = boot_entries(
+        cfg, incus, container, repo_dir, retain=cfg.autostart.resume_agent_sessions
+    )
     if cfg.autostart.resume_agent_sessions:
         prompted = (
             ("claude" if runner is not None else primary_agent(cfg).name) if pending else None

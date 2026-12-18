@@ -15,7 +15,11 @@ SID = "11111111-1111-4111-8111-111111111111"
 
 @pytest.mark.parametrize(
     ("resume", "project"),
-    [(False, "-repo-with-spaces-frontend"), (True, "-repo-with-spaces"), (True, "-repo-with-spaces-frontend")],
+    [
+        (False, "-repo-with-spaces-frontend"),
+        (True, "-repo-with-spaces"),
+        (True, "-repo-with-spaces-frontend"),
+    ],
 )
 def test_restart_replays_recorded_runner_from_repo_root(tmp_path, mocker, resume, project):
     cfg = Mock()

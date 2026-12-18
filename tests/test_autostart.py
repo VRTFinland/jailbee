@@ -1533,7 +1533,7 @@ def test_failed_pre_agent_stage_keeps_sessions_for_retry(
                         {"stage": "agents"},
                     ]
                 }
-            )
+            ),
         }
     )
     entry = ResumeEntry("12345678-abcd-1234-abcd-1234567890ab", "/work", ("claude",), "claude")
@@ -1582,7 +1582,9 @@ def test_failed_pre_agent_stage_keeps_sessions_for_retry(
     mocker.patch("jailbee.initial_prompt.prompt_pending", return_value=False)
     from jailbee.accounts.adapters.claude import ClaudeAdapter
 
-    transcript = ClaudeAdapter().config_home(cfg) / "projects" / "-work" / f"{entry.session_id}.jsonl"
+    transcript = (
+        ClaudeAdapter().config_home(cfg) / "projects" / "-work" / f"{entry.session_id}.jsonl"
+    )
     transcript.parent.mkdir(parents=True)
     transcript.write_text('{"type":"last-prompt","lastPrompt":"Continue the task"}\n')
     _, run_step = _patch_tmux(mocker)

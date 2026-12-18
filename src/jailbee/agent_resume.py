@@ -213,7 +213,9 @@ def boot_entries(
                 entries.append(entry)
                 continue
             if retain:
-                log.warning("Skipping Claude session %s in %s: %s", entry.session_id, container, error)
+                log.warning(
+                    "Skipping Claude session %s in %s: %s", entry.session_id, container, error
+                )
         if retain:
             acknowledge_boot(cfg, incus, container, entry.session_id)
     return entries
