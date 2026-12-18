@@ -861,9 +861,18 @@ def test_automatic_compaction_cannot_confirm_a_manual_request(tmp_path: Path) ->
     assert ca.latest_compaction(paths, session_id, now=1_800_000_000, window=None) is None
 
 
-def test_compaction_requires_a_link_to_the_finished_turn() -> None:
-    raw = (COMPACT_FIXTURES / "manual.jsonl").read_bytes()
-    raw = raw.replace(b'"logicalParentUuid":"row-0"', b'"logicalParentUuid":"other-turn"')
+@pytest.mark.parametrize("missing_both", [False, True], ids=["renamed-parent", "both-missing"])
+def test_compaction_requires_a_link_to_the_finished_turn(missing_both: bool) -> None:
+    records = [
+        json.loads(line) for line in (COMPACT_FIXTURES / "manual.jsonl").read_bytes().splitlines()
+    ]
+    boundary = next(record for record in records if "logicalParentUuid" in record)
+    if missing_both:
+        del records[0]["uuid"]
+        del boundary["logicalParentUuid"]
+    else:
+        boundary["logicalParentUuid"] = "other-turn"
+    raw = b"\n".join(json.dumps(record).encode() for record in records) + b"\n"
     assert ca.turn_end_background(raw) is None
 
 
