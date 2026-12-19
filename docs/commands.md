@@ -560,7 +560,11 @@ jb remote ssh serve [--listen ADDR] [--port N] \
 ```
 
 `--files` turns on `sftp`/`scp` into a container's repo directory for this run
-(see Security → File transfer).
+(see [File transfer](security.md#file-transfer)). The per-file write and
+resize limit defaults to 64 GiB. Set `remote.ssh.max_file_size` in the host's
+`~/.config/jailbee/global.yaml` to change it (integer bytes). New transfer
+channels pick up changes without a service restart. If a client only says
+`Failure`, check the SSH service journal for `reason='file too large'`.
 
 Every flag defaults to unset, in which case `global.yaml` decides as usual;
 only a flag actually given overrides its field, for this run alone. The

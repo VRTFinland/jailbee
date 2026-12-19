@@ -343,6 +343,12 @@ installation nor `jailbee setup` enables the service.
 | `jb remote ssh key ls` | Print one line per authorized key in the same stable format. Works without starting the service. |
 | `jb remote ssh key rm [SHA256:FINGERPRINT]` | Atomically remove the exact full fingerprint. New connections see the change immediately; an existing authenticated connection remains open. |
 
+Uploads and file resizes through `sftp` and `scp` default to a 64 GiB per-file
+limit. Set `remote.ssh.max_file_size` (integer bytes) in the host's
+`~/.config/jailbee/global.yaml`; new transfer channels read it without a restart.
+If the client only reports `Failure`, check the SSH service journal for
+`reason='file too large'`.
+
 The fixed username is `jailbee`. At the default loopback listener, client
 grammar is exactly:
 

@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import stat as stat_mod
+from contextlib import asynccontextmanager
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -28,9 +29,8 @@ from asyncssh.constants import (
 )
 from asyncssh.sftp import SFTPServerFS
 
-from jailbee.remote_ssh import sftp
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
-from jailbee.remote_ssh.sftp import JailbeeSFTPServer, SFTPService, split_path
+from jailbee.remote_ssh.sftp import JailbeeSFTPServer, SFTPPolicy, SFTPService, split_path
 from tests.remote_ssh_fakes import LocalIncus, raw_container
 
 FINGERPRINT = "SHA256:qLBHzrI/tje39Belv8gH7aaz1iprjQMjKh4sbnQnFT4"
@@ -52,14 +52,16 @@ def repo(tmp_path: Path) -> Path:
     return repo
 
 
-def make_server(incus: LocalIncus, excluded: tuple[str, ...] = ()) -> JailbeeSFTPServer:
+def make_server(
+    incus: LocalIncus, excluded: tuple[str, ...] = (), **policy_options: int
+) -> JailbeeSFTPServer:
     chan = Mock()
     chan.get_extra_info.side_effect = {
         "peername": ("192.0.2.10", 43123),
         "jailbee_key_fingerprint": FINGERPRINT,
     }.get
-    scope = RemoteRepoScope(frozenset(excluded))
-    service = SFTPService(incus, lambda: scope, asyncio.Semaphore(8))
+    policy = SFTPPolicy(RemoteRepoScope(frozenset(excluded)), **policy_options)
+    service = SFTPService(incus, lambda: policy, asyncio.Semaphore(8))
     return JailbeeSFTPServer(chan, service)
 
 
@@ -238,12 +240,120 @@ def test_binary_upload_and_download_round_trip(server, repo):
         h = await server.open(b"/app-feat/blob.bin", FXF_WRITE | FXF_CREAT | FXF_TRUNC, SFTPAttrs())
         assert await server.write(h, 0, data[:500]) == 500
         assert await server.write(h, 500, data[500:]) == len(data) - 500
-        server.close(h)
+        await _awaited(server.close(h))
         h = await server.open(b"/app-feat/blob.bin", FXF_READ, SFTPAttrs())
         return await server.read(h, 0, 4096)
 
     assert run(go()) == data
     assert (repo / "blob.bin").read_bytes() == data
+
+
+def test_sequential_upload_uses_few_execs_and_writes_at_arbitrary_offsets(repo):
+    incus = LocalIncus([raw_container("app-feat", repo_dir=str(repo))])
+    server = make_server(incus)
+    path = b"/app-feat/blob.bin"
+    chunk = bytes(range(256)) * 128
+    count = 40
+
+    async def transfer():
+        h = await server.open(path, FXF_WRITE | FXF_CREAT, SFTPAttrs())
+        for i in range(count):
+            assert await server.write(h, i * len(chunk), chunk) == len(chunk)
+        size = count * len(chunk)
+        assert (await server.stat(path)).size == size
+        assert (await server.fstat(h)).size == size
+        assert await server.read(h, size - 4, 4) == chunk[-4:]
+        assert await server.write(h, 2, b"!") == 1
+        assert await server.write(h, size + 2, b"end") == 3
+        await _awaited(server.close(h))
+
+    run(transfer())
+    assert len(incus.calls) < count // 4
+    assert (repo / "blob.bin").read_bytes() == chunk[:2] + b"!" + (chunk * count)[3:] + b"\0\0end"
+
+
+def test_a_failed_writer_reports_the_failed_write_and_does_not_create_a_file(server, repo):
+    async def transfer():
+        h = await server.open(b"/app-feat/a.txt", FXF_WRITE, SFTPAttrs())
+        await server.write(h, 0, b"new data")
+        (repo / "a.txt").unlink()
+        with pytest.raises(asyncssh.SFTPNoSuchFile):
+            await server.write(h, 8, b"more")
+        await _awaited(server.close(h))
+
+    run(transfer())
+    assert not (repo / "a.txt").exists()
+
+
+def test_active_writer_rechecks_that_its_path_stays_in_the_repo(repo):
+    incus = LocalIncus([raw_container("app-feat", repo_dir=str(repo))])
+    server = make_server(incus)
+
+    async def transfer():
+        h = await server.open(b"/app-feat/a.txt", FXF_WRITE, SFTPAttrs())
+        await server.write(h, 0, b"new")
+        (repo / "a.txt").unlink()
+        (repo / "a.txt").symlink_to("../secret")
+        with pytest.raises(asyncssh.SFTPPermissionDenied):
+            await server.write(h, 0, b"data")
+        await _awaited(server.close(h))
+
+    run(transfer())
+    assert (repo.parent / "secret").read_text() == "SECRET"
+    assert all((uid, gid) == (1000, 1000) for _, _, uid, gid in incus.calls[1:])
+
+
+def test_streaming_writers_leave_slots_for_other_sessions(repo, monkeypatch):
+    from jailbee.remote_ssh import sftp
+
+    monkeypatch.setattr(sftp, "_WRITER_IDLE_SECONDS", 60)
+
+    class CountingIncus(LocalIncus):
+        active = 0
+
+        @asynccontextmanager
+        async def exec_stream(self, *args, **kwargs):
+            self.active += 1
+            try:
+                async with super().exec_stream(*args, **kwargs) as streams:
+                    yield streams
+            finally:
+                self.active -= 1
+
+    incus = CountingIncus([raw_container("app-feat", repo_dir=str(repo))])
+    policy = SFTPPolicy(RemoteRepoScope(frozenset()))
+    service = SFTPService(incus, lambda: policy, asyncio.Semaphore(8))
+
+    async def transfer():
+        writers = []
+        try:
+            for i in range(8):
+                server = service.server(Mock())
+                h = await server.open(
+                    f"/app-feat/file-{i}".encode(), FXF_WRITE | FXF_CREAT, SFTPAttrs()
+                )
+                writers.append((server, h))
+                await server.write(h, 0, b"!")
+                # Assert before the next operation so a broken guard cannot hang the test.
+                assert incus.active <= 4
+            assert incus.active == 4
+            observer = service.server(Mock())
+            assert (await observer.stat(b"/app-feat/file-7")).size == 1
+            # Four ordinary execs can run alongside the four idle writers.
+            for _ in range(4):
+                assert not service.gate.locked()
+                await service.gate.acquire()
+            try:
+                assert service.gate.locked()
+            finally:
+                for _ in range(4):
+                    service.gate.release()
+        finally:
+            for server, h in writers:
+                await _awaited(server.close(h))
+        assert incus.active == 0
+
+    run(transfer())
 
 
 def test_reading_past_the_end_returns_empty_bytes(server):
@@ -264,13 +374,23 @@ def test_a_handle_opened_read_only_cannot_write(server, repo):
     assert (repo / "a.txt").read_text() == "hello world"
 
 
-def test_append_writes_at_the_end(server, repo):
+def test_append_uses_the_current_end_and_enforces_the_cap(repo, caplog):
+    incus = LocalIncus([raw_container("app-feat", repo_dir=str(repo))])
+    server = make_server(incus, max_file_size=31)
+
     async def go():
         h = await server.open(b"/app-feat/a.txt", FXF_WRITE | FXF_APPEND, SFTPAttrs())
-        await server.write(h, 0, b"!!")
+        for _ in range(20):
+            assert await server.write(h, 999, b"!") == 1
+        with pytest.raises(asyncssh.SFTPFailure, match="file too large"):
+            await server.write(h, 0, b"!")
+        await _awaited(server.close(h))
 
-    run(go())
-    assert (repo / "a.txt").read_text() == "hello world!!"
+    with caplog.at_level(logging.INFO, logger="jailbee.remote_ssh.sftp"):
+        run(go())
+    assert (repo / "a.txt").read_bytes() == b"hello world" + b"!" * 20
+    assert len(incus.calls) < 5
+    assert any("result=failed reason='file too large'" in line for line in _sftp_lines(caplog))
 
 
 def test_exclusive_create_fails_when_the_file_exists(server):
@@ -278,16 +398,42 @@ def test_exclusive_create_fails_when_the_file_exists(server):
         run(server.open(b"/app-feat/a.txt", FXF_WRITE | FXF_CREAT | FXF_EXCL, SFTPAttrs()))
 
 
-def test_an_upload_past_the_size_cap_fails_without_writing(server, repo, monkeypatch):
-    monkeypatch.setattr(sftp, "MAX_FILE_BYTES", 10)
+def test_default_cap_allows_sparse_files_past_two_gib(server, repo):
+    path = b"/app-feat/big"
+    offset = 2**31
+
+    async def go():
+        handle = await server.open(path, FXF_WRITE | FXF_CREAT, SFTPAttrs())
+        assert await server.write(handle, offset, b"large") == 5
+        assert (await server.fstat(handle)).size == offset + 5
+        assert await server.read(handle, offset, 5) == b"large"
+        await server.fsetstat(handle, SFTPAttrs(size=offset + 7))
+        assert (await server.fstat(handle)).size == offset + 7
+        await server.setstat(path, SFTPAttrs(size=offset + 9))
+        await _awaited(server.close(handle))
+
+    run(go())
+    assert (repo / "big").stat().st_size == offset + 9
+
+
+def test_an_upload_past_the_size_cap_fails_without_writing(repo, caplog):
+    incus = LocalIncus([raw_container("app-feat", repo_dir=str(repo))])
+    server = make_server(incus, max_file_size=10)
 
     async def go():
         h = await server.open(b"/app-feat/big", FXF_WRITE | FXF_CREAT, SFTPAttrs())
-        await server.write(h, 8, b"12345")
+        assert await server.write(h, 8, b"12") == 2
+        with pytest.raises(asyncssh.SFTPFailure, match="file too large"):
+            await server.write(h, 10, b"3")
+        await _awaited(server.close(h))
 
-    with pytest.raises(asyncssh.SFTPFailure):
+    with caplog.at_level(logging.INFO, logger="jailbee.remote_ssh.sftp"):
         run(go())
-    assert (repo / "big").read_bytes() == b""
+    assert (repo / "big").read_bytes() == b"\x00" * 8 + b"12"
+    failure = next(
+        line for line in _sftp_lines(caplog) if "op=write" in line and "result=failed" in line
+    )
+    assert "reason='file too large'" in failure
 
 
 def test_mkdir_remove_rmdir_and_rename(server, repo):
@@ -324,13 +470,30 @@ def test_setstat_applies_permissions_and_ignores_ownership(server, repo):
     assert stat_mod.S_IMODE((repo / "a.txt").stat().st_mode) == 0o600
 
 
-def test_setstat_size_cannot_grow_past_the_cap(server, repo, monkeypatch):
-    monkeypatch.setattr(sftp, "MAX_FILE_BYTES", 10)
-    with pytest.raises(asyncssh.SFTPFailure, match="too large"):
-        run(server.setstat(b"/app-feat/a.txt", SFTPAttrs(size=11)))
-    assert (repo / "a.txt").read_text() == "hello world"
-    run(server.setstat(b"/app-feat/a.txt", SFTPAttrs(size=5)))
-    assert (repo / "a.txt").read_text() == "hello"
+@pytest.mark.parametrize("by_handle", [False, True])
+def test_setstat_size_cannot_grow_past_the_cap(repo, caplog, by_handle):
+    incus = LocalIncus([raw_container("app-feat", repo_dir=str(repo))])
+    server = make_server(incus, max_file_size=16)
+    path = b"/app-feat/a.txt"
+
+    async def go():
+        h = await server.open(path, FXF_WRITE, SFTPAttrs()) if by_handle else None
+        with pytest.raises(asyncssh.SFTPFailure, match="file too large"):
+            if by_handle:
+                await server.fsetstat(h, SFTPAttrs(size=17))
+            else:
+                await server.setstat(path, SFTPAttrs(size=17))
+        assert (repo / "a.txt").read_text() == "hello world"
+        await server.setstat(path, SFTPAttrs(size=16))
+
+    with caplog.at_level(logging.INFO, logger="jailbee.remote_ssh.sftp"):
+        run(go())
+    assert (repo / "a.txt").stat().st_size == 16
+    op = "fsetstat" if by_handle else "setstat"
+    assert any(
+        f"op={op} " in line and "result=failed reason='file too large'" in line
+        for line in _sftp_lines(caplog)
+    )
 
 
 def test_a_rename_audit_line_names_the_new_path(server, repo, caplog):
