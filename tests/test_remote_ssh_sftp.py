@@ -310,9 +310,11 @@ def test_streaming_writers_leave_slots_for_other_sessions(repo, monkeypatch):
 
     class CountingIncus(LocalIncus):
         active = 0
+        started = 0
 
         @asynccontextmanager
         async def exec_stream(self, *args, **kwargs):
+            self.started += 1
             self.active += 1
             try:
                 async with super().exec_stream(*args, **kwargs) as streams:
@@ -333,8 +335,14 @@ def test_streaming_writers_leave_slots_for_other_sessions(repo, monkeypatch):
                     f"/app-feat/file-{i}".encode(), FXF_WRITE | FXF_CREAT, SFTPAttrs()
                 )
                 writers.append((server, h))
-                await server.write(h, 0, b"!")
-                # Assert before the next operation so a broken guard cannot hang the test.
+                started = incus.started
+                try:
+                    async with asyncio.timeout(2):
+                        assert await server.write(h, 0, b"!") == 1
+                except TimeoutError:
+                    pytest.fail("write did not complete while writer slots were occupied")
+                if i >= 4:
+                    assert incus.started == started  # per-write fallback, not another stream
                 assert incus.active <= 4
             assert incus.active == 4
             observer = service.server(Mock())
@@ -354,6 +362,25 @@ def test_streaming_writers_leave_slots_for_other_sessions(repo, monkeypatch):
         assert incus.active == 0
 
     run(transfer())
+
+
+def test_stream_writer_refuses_a_fifo_promptly(repo):
+    from jailbee.remote_ssh.container_fs import ContainerFS, FSError
+
+    os.mkfifo(repo / "fifo")
+    fs = ContainerFS(LocalIncus(), "app-feat", str(repo), 1000, 1000)
+
+    async def write():
+        async with fs.writer("fifo", append=False, max_file_size=1024) as writer:
+            try:
+                async with asyncio.timeout(2):
+                    with pytest.raises(FSError) as exc:
+                        await writer.write(0, b"!")
+            except TimeoutError:
+                pytest.fail("stream writer blocked on a FIFO")
+            assert exc.value.kind == "not_file"
+
+    run(write())
 
 
 def test_reading_past_the_end_returns_empty_bytes(server):
