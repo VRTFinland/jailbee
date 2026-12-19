@@ -31,6 +31,7 @@ from asyncssh.sftp import SFTPServerFS
 
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.remote_ssh.sftp import JailbeeSFTPServer, SFTPPolicy, SFTPService, split_path
+from tests.load_env import scaled
 from tests.remote_ssh_fakes import LocalIncus, raw_container
 
 FINGERPRINT = "SHA256:qLBHzrI/tje39Belv8gH7aaz1iprjQMjKh4sbnQnFT4"
@@ -337,7 +338,7 @@ def test_streaming_writers_leave_slots_for_other_sessions(repo, monkeypatch):
                 writers.append((server, h))
                 started = incus.started
                 try:
-                    async with asyncio.timeout(2):
+                    async with asyncio.timeout(scaled(2)):
                         assert await server.write(h, 0, b"!") == 1
                 except TimeoutError:
                     pytest.fail("write did not complete while writer slots were occupied")
@@ -373,7 +374,7 @@ def test_stream_writer_refuses_a_fifo_promptly(repo):
     async def write():
         async with fs.writer("fifo", append=False, max_file_size=1024) as writer:
             try:
-                async with asyncio.timeout(2):
+                async with asyncio.timeout(scaled(2)):
                     with pytest.raises(FSError) as exc:
                         await writer.write(0, b"!")
             except TimeoutError:
