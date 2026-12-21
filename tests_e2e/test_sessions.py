@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -330,22 +331,33 @@ def test_shell_activity_reveals_exact_call_from_any_composer_height(
     page = session_page
     records = (agent_home / "follow-shells" / "current-turn.jsonl").read_text().splitlines()
     with session_path(agent_home).open("a") as stream:
-        stream.write("\n".join(records[7:10]) + "\n")
+        for line in records[7:10]:
+            record = json.loads(line)
+            record.update(timestamp=datetime.now(UTC).isoformat(), sessionId=SESSION_ID)
+            stream.write(json.dumps(record) + "\n")
     open_container_view(page)
     open_session(page)
     trigger = page.get_by_role("button", name=re.compile("1 shell running"))
     menu = page.get_by_role("menu", name="Shells")
     field = page.get_by_role("textbox", name="Message agent")
+    show = page.get_by_role("button", name="Message agent", exact=True)
+    expect(field.or_(show)).to_be_visible()
+    if show.is_visible():
+        show.click()
     expect(field).to_be_visible()
+    expect(trigger).to_be_visible()
+    call = page.get_by_role("button", name=re.compile("Run the full Python suite"))
+    expect(call).to_have_attribute("aria-expanded", "false")
     for state in ("one line", "growing", "hidden"):
         if state == "growing":
             field.fill("one\ntwo\nthree\nfour\nfive")
         elif state == "hidden":
             page.get_by_role("button", name="Hide composer").click()
             expect(field).to_have_count(0)
+        anchor = trigger.bounding_box()
         trigger.click()
         expect(menu).to_be_visible()
-        anchor, popup = trigger.bounding_box(), menu.bounding_box()
+        popup = menu.bounding_box()
         assert anchor is not None and popup is not None
         gap = anchor["y"] - popup["y"] - popup["height"]
         assert 0 <= gap <= 8, f"Activity menu is {gap}px above the {state} composer indicator"
@@ -353,8 +365,6 @@ def test_shell_activity_reveals_exact_call_from_any_composer_height(
         if state != "hidden":
             page.keyboard.press("Escape")
             expect(menu).to_have_count(0)
-    call = page.get_by_role("button", name=re.compile("Run the full Python suite"))
-    expect(call).to_have_attribute("aria-expanded", "false")
     menu.get_by_role("menuitem", name=re.compile("Run the full Python suite")).click()
     expect(menu).to_have_count(0)
     expect(call).to_have_attribute("aria-expanded", "true")

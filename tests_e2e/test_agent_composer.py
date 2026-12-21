@@ -49,28 +49,43 @@ def test_combined_answers_and_message_reach_agent_once(
     expect(field).to_have_value("")
 
 
-def test_new_questions_reopen_at_older_pending_question(
+@pytest.mark.parametrize("complete_q2", [False, True], ids=["pending", "completed"])
+def test_new_questions_reopen_at_earliest_pending_question(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    complete_q2: bool,
 ) -> None:
-    server, transcript, incus = open_questions(page, make_server, tmp_path, monkeypatch)
+    server, transcript, incus = open_questions(
+        page,
+        make_server,
+        tmp_path,
+        monkeypatch,
+        blocks=[{"type": "text", "text": "❓ **Q2** - **Owner**: Who should own this?"}],
+    )
     panel = page.get_by_role("complementary", name="Answer questions")
+    if complete_q2:
+        panel.get_by_role("textbox", name="Answer", exact=True).fill("Platform")
     panel.get_by_role("button", name="Write message").click()
     field = page.get_by_role("textbox", name="Message agent")
     field.fill("Please clarify.")
     field.press("Enter")
     wait_until(lambda: incus.exec_with_input.called)
+    sent = "Q2: Platform\n\nPlease clarify." if complete_q2 else "Please clarify."
+    assert incus.exec_with_input.call_args.args[2] == sent
     with transcript.open("a") as stream:
-        stream.write(record(3, "user", "Please clarify."))
+        stream.write(record(3, "user", sent))
     server.watches.open[-1].fire()
     expect(field).to_have_value("")
     with transcript.open("a") as stream:
-        stream.write(record(4, "assistant", "❓ **Q3** - **New**: Choose.\n\na) One\nb) Two"))
+        stream.write(
+            record(4, "assistant", "❓ **Q3** - **New**: Choose.\n\na) One\nb) Two")
+            + record(5, "assistant", "❓ **Q4** - **Follow-up**: Explain.")
+        )
     server.watches.open[-1].fire()
     expect(panel).to_be_visible()
-    expect(panel.locator(".question-title")).to_contain_text("Q1")
+    expect(panel.locator(".question-title")).to_contain_text("Q3" if complete_q2 else "Q2")
 
 
 def test_direct_model_command_is_not_an_ordinary_message(
