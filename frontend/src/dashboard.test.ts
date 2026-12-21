@@ -809,6 +809,9 @@ describe("Dashboard", () => {
             expect(dashboard.state.toasts).toEqual([expect.objectContaining({kind: 'running', showOutput: true})])
             const [running] = dashboard.state.toasts
             expect(observer.dashboard.state.toasts).toEqual([])
+            dashboard.openToast(8)
+            expect(dashboard.state.activeAction).toBe(8)
+            dashboard.backgroundAction()
 
             // An archived finished row can disappear before its sibling finishes.
             replay([two])
@@ -818,6 +821,11 @@ describe("Dashboard", () => {
             expect(dashboard.state.toasts).toHaveLength(1)
             expect(dashboard.state.toasts[0]).toBe(running)
             expect(running).toMatchObject({kind: 'failed', detail: '1 succeeded · 1 failed'})
+            // State-service notices are shared independently of the action state.
+            const notice = {key: '["action","8"]', type: 'action_failed', container: 'two', session: null, prefix: '', agent: null, source: null, repo_root: null, title: 'Restart failed on two', body: null, created_at: '2026-12-21T00:00:00Z', resolved: false} as const
+            dashboard.addNotificationToast(notice, notice.title)
+            observer.dashboard.addNotificationToast(notice, notice.title)
+            expect(dashboard.state.toasts).toEqual([running])
             expect(observer.dashboard.state.toasts).toEqual([])
             dashboard.openToast(running!.entryId)
             expect(dashboard.state.activeAction).toBe(8)
@@ -845,6 +853,9 @@ describe("Dashboard", () => {
             }
             // A partial replay cannot tell us the outcome of an acknowledged sibling.
             socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [repo]})
+            expect(dashboard.state.toasts).toEqual([])
+            const earlyNotice = {key: '["action","7"]', type: 'action_failed', container: repo.target, session: null, prefix: '', agent: null, source: null, repo_root: null, title: 'Pull failed', body: null, created_at: '2026-12-21T00:00:00Z', resolved: false} as const
+            dashboard.addNotificationToast(earlyNotice, earlyNotice.title)
             expect(dashboard.state.toasts).toEqual([])
             const skipped: ActionEntry = {
                 entry_id: 8, batch_id: 99, batch_members: ['four'], argv: ['pull', 'four'], target: 'four',

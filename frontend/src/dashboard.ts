@@ -1496,6 +1496,9 @@ export class Dashboard {
         if (this.noticeToastSeen.has(notice.key)) return
         this.noticeToastSeen.add(notice.key)
         if ([...this.actionRuns].some(id => actionNoticeKey(id) === notice.key)) return
+        // Batch member results stay in the shared queue, but only the initiating
+        // tab offers aggregate toast feedback.
+        if (this.state.actionEntries.some(entry => entry.batch_id != null && actionNoticeKey(entry.entry_id) === notice.key)) return
         if (this.state.toasts.length >= 3) this.dismissToast(this.state.toasts[0]!.entryId)
         const entryId = this.nextNoticeToastId--
         const kind = notice.type === 'questions' || notice.type === 'waiting' ? 'question' : notice.type === 'action_failed' ? 'failed' : 'done'
@@ -1509,9 +1512,10 @@ export class Dashboard {
     actionLabel(entryId: number): string | undefined { return this.toastEntries.get(entryId) }
 
     openToast(entryId: number): void {
-        const available = this.actionBatches.get(entryId)?.find(id => this.state.actionEntries.some(entry =>
-            entry.entry_id === id && !this.state.pendingDismiss.includes(`entry:${id}`)))
-        this.showProgress(available ?? entryId)
+        const available = (id: number) => !this.state.pendingDismiss.includes(`entry:${id}`)
+            && this.state.actionEntries.some(entry => entry.entry_id === id)
+        const target = available(entryId) ? entryId : this.actionBatches.get(entryId)?.find(available)
+        this.showProgress(target ?? entryId)
         this.state.notificationMenuOpen = false
         this.automaticQuestionOnly = false
         this.dismissToast(entryId)
@@ -1569,7 +1573,7 @@ export class Dashboard {
                 if (toast) this.dismissToast(id)
                 continue
             }
-            if (!toast && (previousKind === kind || this.noticeToastSeen.has(actionNoticeKey(id)))) continue
+            if (!toast && (previousKind === kind || (!expected && this.noticeToastSeen.has(actionNoticeKey(id))))) continue
             if (toast) {
                 toast.kind = kind
                 if (result) toast.detail = result.detail
