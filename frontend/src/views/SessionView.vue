@@ -22,7 +22,8 @@ import type {CardContext, FollowShell, FollowSubagent, ImageRef} from "../protoc
 import {parseModelCommand} from '../modelCommand'
 import ContextBar from "../components/ui/ContextBar.vue"
 import SessionContainerCard from "../components/SessionContainerCard.vue"
-import {quotaForContext, sessionQuotaAgent} from '../quota'
+import {quotaForSession} from '../quota'
+import {useClock} from '../composables/useClock'
 import {sessionCache} from "../components/ui/sessionCache"
 import TitleBar from "../components/TitleBar.vue"
 // One agent session as a readable document. Every `html` field is rendered
@@ -396,7 +397,8 @@ const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
 const sessionContainer = ref<string | null>(null)
 const summaryLoaded = ref(false)
-const sessionQuota = computed(() => quotaForContext(dashboard?.state.view?.quota ?? [], sessionContainer.value, sessionQuotaAgent(transcript.value?.agent ?? agent.value, transcript.value?.profile)))
+const quotaClock = useClock()
+const sessionQuota = computed(() => quotaForSession(dashboard?.state.view, prefix.value, agent.value, sessionId.value, quotaClock.value))
 function refreshSessionQuota(complete: (error: string | null) => void) {
     if (dashboard) return dashboard.refreshQuota(complete)
     complete('Quota unavailable')

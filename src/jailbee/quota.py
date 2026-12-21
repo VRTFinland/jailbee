@@ -2,19 +2,27 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 from urllib.error import HTTPError
+
+from pydantic import Field
+from pydantic.json_schema import SkipJsonSchema
 
 from jailbee import quota_records
 
 if TYPE_CHECKING:
+    from jailbee.agent_status import SessionMark
     from jailbee.config import Config
     from jailbee.dashboard.model import RepoGroup
     from jailbee.global_config import GlobalConfig
     from jailbee.incus import Incus
+
+
+QuotaAccountKey = tuple[str, str, str | None]
 
 
 @dataclass(frozen=True)
@@ -28,6 +36,60 @@ class AccountQuota:
     containers: tuple[str, ...]
     observed_at: datetime
     windows: tuple[quota_records.QuotaWindow, ...]
+    # Native holders are keyed by container, proxy grants by repo/profile.
+    session_grants: SkipJsonSchema[Annotated[tuple[tuple[str, str], ...], Field(exclude=True)]] = (
+        field(default=(), repr=False, compare=False)
+    )
+
+    @property
+    def key(self) -> QuotaAccountKey:
+        return self.agent, self.account, self.group
+
+
+def annotate_session_accounts(groups: list[RepoGroup], rows: list[AccountQuota]) -> None:
+    """Resolve each unambiguous live launch against the known accounts, never the default."""
+    owners: dict[tuple[str, str, str], list[AccountQuota]] = {}
+    for row in rows:
+        for placement, grant in row.session_grants:
+            owners.setdefault((row.agent, placement, grant), []).append(row)
+
+    def account(prefix: str, name: str, mark: SessionMark) -> QuotaAccountKey | None:
+        if not mark.quota_grant:
+            return None
+        runner, profile, grant = mark.quota_grant
+        if runner == "claude" and profile == "claude":
+            matches = owners.get(("claude", name, grant), [])
+        elif runner == "claude-jb":
+            matches = owners.get(("codex", f"{prefix}/{profile}", grant), [])
+        else:
+            return None
+        return matches[0].key if len(matches) == 1 and prefix in matches[0].repos else None
+
+    for group in groups:
+        counts = Counter(
+            (summary.agent, mark.session_id)
+            for info in group.containers
+            for summary in info.agent_status
+            for mark in summary.sessions
+        )
+        for info in group.containers:
+            info.agent_status = tuple(
+                replace(
+                    summary,
+                    sessions=tuple(
+                        replace(mark, quota_account=account(group.prefix, info.name, mark))
+                        if (
+                            info.state == "Running"
+                            and summary.agent == "claude"
+                            and mark.session_id
+                            and counts[summary.agent, mark.session_id] == 1
+                        )
+                        else replace(mark, quota_account=None)
+                        for mark in summary.sessions
+                    ),
+                )
+                for summary in info.agent_status
+            )
 
 
 def scoped_rows(rows: list[AccountQuota], groups: list[RepoGroup]) -> list[AccountQuota]:
@@ -53,6 +115,7 @@ def collect(
     now: datetime | None = None,
     probe_codex: bool = True,
     prefixes: set[str] | None = None,
+    session_evidence: bool = False,
 ) -> list[AccountQuota]:
     """Return current live Claude accounts' newest unexpired quota windows.
 
@@ -94,7 +157,14 @@ def collect(
 
     grouped: dict[
         tuple[str, Identity | str],
-        tuple[str, str | None, set[str], set[str], list[quota_records.QuotaRecord]],
+        tuple[
+            str,
+            str | None,
+            set[str],
+            set[str],
+            list[quota_records.QuotaRecord],
+            set[tuple[str, str]],
+        ],
     ] = {}
     for row in rows:
         if row.holder is None or row.slot is None or not row.slot.live:
@@ -106,13 +176,14 @@ def collect(
         identity = getattr(row, "identity", None)
         key = (row.agent, identity if identity is not None else fingerprint)
         containers = {c for c in row.containers if membership.get(c, (None, None))[1] == "claude"}
-        repos = set(row.repos) | {membership[c][0] for c in containers}
+        repos = set(row.repos) | {membership[c][0] for c in row.containers if c in membership}
         if key not in grouped:
             account = slug_for(identity) if identity is not None else row.slot.name
-            grouped[key] = (account, row.group, set(), set(), [])
-        account, group, all_repos, all_containers, records = grouped[key]
+            grouped[key] = (account, row.group, set(), set(), [], set())
+        account, group, all_repos, all_containers, records, grants = grouped[key]
         all_repos.update(repos)
         all_containers.update(containers)
+        grants.update((c, fingerprint) for c in row.containers)
         observations = by_fingerprint.get(fingerprint, [])
         latest = max(
             (record for record in observations if record.windows),
@@ -125,12 +196,14 @@ def collect(
             records.append(latest)
 
     native = []
-    for (agent, identity), (account, group, repos, containers, records) in grouped.items():
-        if not records:
-            continue
-        newest = max(records, key=lambda record: record.observed_at)
-        windows = tuple(window for window in newest.windows if window.resets_at > instant)
-        if not windows:
+    for (agent, identity), (account, group, repos, containers, records, grants) in grouped.items():
+        newest = max(records, key=lambda record: record.observed_at, default=None)
+        windows = (
+            tuple(window for window in newest.windows if window.resets_at > instant)
+            if newest
+            else ()
+        )
+        if not windows and not (session_evidence and grants):
             continue
         # Full organization IDs disambiguate even identical truncated slot slugs.
         if sum(other[0] == account for other in grouped.values()) > 1:
@@ -145,12 +218,13 @@ def collect(
                 group,
                 tuple(sorted(repos)),
                 tuple(sorted(containers)),
-                newest.observed_at,
+                newest.observed_at if newest else instant,
                 windows,
+                session_grants=tuple(sorted(grants)) if session_evidence else (),
             )
         )
     return sorted(
-        [*native, *_codex(configs, membership, incus, instant, probe_codex)],
+        [*native, *_codex(configs, membership, incus, instant, probe_codex, session_evidence)],
         key=lambda row: (row.account, row.group or ""),
     )
 
@@ -203,6 +277,7 @@ def _codex(
     incus: Incus,
     instant: datetime,
     probe_codex: bool,
+    session_evidence: bool,
 ) -> list[AccountQuota]:
     from jailbee import litellm_quota, litellm_state
     from jailbee.litellm_render import tier_alias
@@ -211,6 +286,7 @@ def _codex(
     candidates: dict[str, set[tuple[int, str]]] = {}
     users: dict[str, set[str]] = {}
     repos: dict[str, set[str]] = {}
+    placements: dict[str, set[str]] = {}
     for prefix, cfg in configs.items():
         try:
             view = cfg.litellm_view()
@@ -219,6 +295,10 @@ def _codex(
                 continue
             routes = config.effective_routes()
             for profile in config.effective_profiles().values():
+                if session_evidence and all(
+                    routes[name].chatgpt for name in profile.tiers.values()
+                ):
+                    placements.setdefault(profile.account, set()).add(f"{prefix}/{profile.name}")
                 for rank, tier in enumerate(litellm_quota.TIER_ORDER):
                     route = routes.get(profile.tiers.get(tier, ""))
                     if route is None or not route.chatgpt or route.account is None:
@@ -237,7 +317,7 @@ def _codex(
     if not candidates:
         return []
     ip = None
-    if probe_codex:
+    if probe_codex or session_evidence:
         try:
             ip = loose_bridge_host_ip(incus, 1)
         except Exception:
@@ -249,22 +329,26 @@ def _codex(
             cached = litellm_quota.read_cache(cache, instant.timestamp(), fresh=probe_codex)
             observed = datetime.fromtimestamp(cached[0], UTC) if cached else instant
             parsed = cached[1] if cached else None
-            if parsed is None and probe_codex and ip:
+            key, endpoint = "", None
+            if ip and (session_evidence or (parsed is None and probe_codex)):
+                try:
+                    port = litellm_state.known_port(account)
+                    if port is not None:
+                        endpoint = f"http://{ip}:{port}"
+                        key = litellm_state.master_key_path(account).read_text().strip()
+                except (OSError, RuntimeError, ValueError):
+                    pass
+            grant = quota_records.proxy_fingerprint(endpoint, key) if session_evidence else None
+            if parsed is None and probe_codex and endpoint and key:
                 with litellm_quota.cache_lock(cache):
                     cached = litellm_quota.read_cache(cache, instant.timestamp(), concurrent=True)
                     if cached:
                         observed = datetime.fromtimestamp(cached[0], UTC)
                         parsed = cached[1]
                     else:
-                        port = litellm_state.known_port(account)
-                        key = litellm_state.master_key_path(account).read_text().strip()
-                        if port is None or not key:
-                            continue
                         for _, model in sorted(models):
                             try:
-                                headers = litellm_quota.http_fetch(
-                                    f"http://{ip}:{port}", key, model
-                                )
+                                headers = litellm_quota.http_fetch(endpoint, key, model)
                             except HTTPError as error:
                                 with error:
                                     headers = {
@@ -274,11 +358,9 @@ def _codex(
                             if parsed:
                                 litellm_quota.write_cache(cache, instant.timestamp(), parsed)
                                 break
-            if not parsed:
-                continue
             windows = []
             for name in ("primary", "secondary"):
-                window = parsed[name]
+                window = parsed.get(name) if parsed else None
                 if not window or window["used_percent"] is None:
                     continue
                 minutes = window["window_minutes"]
@@ -295,7 +377,7 @@ def _codex(
                     windows.append(
                         quota_records.QuotaWindow(window_name, float(percent), resets_at)
                     )
-            if windows:
+            if windows or grant:
                 results.append(
                     AccountQuota(
                         "codex",
@@ -305,6 +387,11 @@ def _codex(
                         tuple(sorted(users[account])),
                         observed,
                         tuple(windows),
+                        session_grants=tuple(
+                            (place, grant) for place in sorted(placements.get(account, ()))
+                        )
+                        if grant
+                        else (),
                     )
                 )
         except Exception:

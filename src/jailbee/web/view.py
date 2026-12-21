@@ -312,6 +312,7 @@ def _sessions(
                         cache_state=cache.state if cache else None,
                         cache_age_seconds=cache.age_seconds if cache else None,
                         model=source.model,
+                        quota_account=source.quota_account,
                     )
                 )
         else:

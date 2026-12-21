@@ -312,9 +312,13 @@ class Gatherer:
                 ).start()
             rows = self._quota_rows
         instant = self._wall_clock().astimezone(UTC)
+        from jailbee.quota import annotate_session_accounts
+
+        annotate_session_accounts(groups, rows)
         return [
             replace(row, windows=tuple(w for w in row.windows if w.resets_at > instant))
             for row in rows
+            if row.windows
         ]
 
     def quota_requested(self) -> None:
@@ -427,6 +431,7 @@ def _collect_quota(
                     incus,
                     probe_codex=probe_codex,
                     prefixes={g.prefix for g in groups},
+                    session_evidence=not probe_codex,
                 )
             except Exception:
                 log.debug("quota repo unavailable", exc_info=True)

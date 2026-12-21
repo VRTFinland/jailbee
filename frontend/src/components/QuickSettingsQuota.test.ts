@@ -141,9 +141,9 @@ describe('quick settings quota', () => {
     })
     it('shows the session account and marks a 90 percent window', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [quota('claude', 'other', 95), quota('codex', 'work', 90)]} as FrontPageView
-        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
-        await router.push('/')
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', card: {sessions: [{agent: 'claude', session_id: 's', quota_account: ['codex', 'work', null]}]}} as never]}], quota: [quota('claude', 'other', 95), quota('codex', 'work', 90)]} as FrontPageView
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/repos/:prefix', component: {template: '<div />'}}]})
+        await router.push('/repos/repo')
         const wrapper = mount(QuickSettings, {attachTo: document.body, props: {context: 'session', container: 'box', session: {agent: 'claude', profile: 'codex', models: [], id: 's'}}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
         expect(wrapper.get('button.quick-trigger').attributes('aria-label')).toContain('Quota at or above 90%')
         await wrapper.get('button.quick-trigger').trigger('click')

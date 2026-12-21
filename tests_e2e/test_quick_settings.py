@@ -56,11 +56,11 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     append_entry(reader_server, session_path(tmp_path / "claude"), "Latest opus reply")
     now = datetime.now(UTC)
     row = AccountQuota(
-        agent="claude",
+        agent="codex",
         account="reader-work",
         group=None,
         repos=("work",),
-        containers=("work-main",),
+        containers=(),
         observed_at=now,
         windows=(QuotaWindow("seven_day", 61, now + timedelta(days=2)),),
     )
@@ -71,23 +71,37 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
         None,
         1,
         session_ids=(SESSION_ID,),
-        sessions=(SessionMark("waiting", START, SESSION_ID, SESSION_TITLE, profile="claude"),),
-    )
-    reader_server.push(
-        replace(
-            snapshot_of(
-                repo_group("work", container("work-main", "work", agent_status=(summary,)))
+        sessions=(
+            SessionMark(
+                "waiting",
+                START,
+                SESSION_ID,
+                SESSION_TITLE,
+                profile="claude",
+                quota_account=("codex", "reader-work", None),
             ),
-            quota=[
-                replace(
-                    row,
-                    account="build-automation.shared-account@example.test#12345678",
-                    containers=("another-container",),
-                ),
-                row,
-            ],
-        )
+        ),
     )
+    native = replace(
+        row,
+        agent="claude",
+        account="build-automation.shared-account@example.test#12345678",
+        containers=("work-main",),
+    )
+
+    def publish(mark: SessionMark, proxy: AccountQuota) -> None:
+        live = replace(summary, sessions=(mark,))
+        reader_server.push(
+            replace(
+                snapshot_of(
+                    repo_group("work", container("work-main", "work", agent_status=(live,)))
+                ),
+                quota=[native, proxy],
+            )
+        )
+
+    mark = summary.sessions[0]
+    publish(mark, row)
     log_in_with_pin(page, reader_server.url, reader_server.pin.current)
     wait_until(lambda: bool(reader_server.snapshots.made))
     reader_server.snapshots.only.view_rows["quota"] = [
@@ -105,9 +119,10 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
         },
         {
             **asdict(row),
+            "agent": "claude",
             "account": "build-automation.shared-account@example.test#12345678",
             "display_label": "build-automation.shared-account",
-            "containers": ["another-container"],
+            "containers": ["work-main"],
             "observed_at": now.isoformat(),
             "windows": [
                 {
@@ -120,7 +135,7 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     ]
     page.goto(f"{reader_server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
     runner = page.get_by_role("button", name="Account quota", exact=True)
-    expect(runner).to_be_visible()
+    expect(runner).to_contain_text("7d 61 %")
     page.evaluate("document.documentElement.style.zoom = '1.5'")
     # The collapsed composer floats above this side of the strip. Open it to
     # measure the quota target where no separate control overlaps its extension.
@@ -142,11 +157,16 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     tooltip = page.locator("[data-quota-tooltip]")
     expect(tooltip).to_be_visible()
     expect(tooltip).to_contain_text("7d 73%")
-    expect(tooltip.get_by_role("meter", name="claude 7-day quota").first).to_have_attribute(
+    expect(runner).to_contain_text("7d 73 %")
+    expect(tooltip.get_by_role("meter", name="codex 7-day quota")).to_have_attribute(
         "aria-valuenow", "73"
     )
-    expect(tooltip).to_contain_text("build-automation.shared-account")
-    expect(tooltip.locator('[aria-current="true"]')).to_contain_text("reader-work")
+    expect(tooltip.get_by_role("meter", name="claude 7-day quota")).to_have_attribute(
+        "aria-valuenow", "93"
+    )
+    expect(
+        tooltip.locator('[aria-current="true"]').get_by_role("meter", name="codex 7-day quota")
+    ).to_have_count(1)
     assert tooltip.evaluate("el => el.scrollWidth <= el.clientWidth"), (
         "quota rows must not overflow the popover"
     )
@@ -158,6 +178,13 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     assert box["y"] + box["height"] <= 700
     tooltip.hover()
     expect(tooltip).to_be_visible()
+    # The next shared tick can still contain the old passive reading and no
+    # default-runner membership for this account.
+    publish(mark, row)
+    expect(tooltip.get_by_role("meter", name="claude 7-day quota")).to_have_attribute(
+        "aria-valuenow", "93"
+    )
+    expect(runner).to_contain_text("7d 73 %")
     page.keyboard.press("Escape")
     expect(tooltip).to_have_count(0)
     runner.dispatch_event("pointerdown", {"pointerType": "touch"})
@@ -165,6 +192,14 @@ def test_runner_hover_requests_quota_and_stays_within_zoomed_viewport(
     expect(tooltip).to_be_visible()
     page.locator("h1").click()
     expect(tooltip).to_have_count(0)
+    page.keyboard.press("Escape")  # The outside click also opens the session breadcrumb.
+
+    publish(replace(mark, quota_account=None), row)
+    expect(runner).to_have_text("7d —")
+    runner.focus()
+    expect(tooltip.get_by_role("meter", name="claude 7-day quota")).to_be_visible()
+    expect(tooltip.locator('[aria-current="true"]')).to_have_count(0)
+    expect(runner).to_have_text("7d —")
 
 
 def test_opens_another_session_from_recent_sessions(reader_server: E2EServer, page: Page) -> None:

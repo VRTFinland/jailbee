@@ -151,7 +151,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 79 (#271) adds the host load history request and its reply (with the
 #    host clock's ``now``).
 # 80 adds used memory and capacity in bytes to host history.
-PROTOCOL_VERSION = 80
+# 81 adds a resolved quota account key to live card sessions.
+PROTOCOL_VERSION = 81
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -764,6 +765,7 @@ class CardSession(BaseModel):
     cache_state: Literal["warm", "cooling", "cold"] | None = None
     cache_age_seconds: float | None = None
     model: str | None = None
+    quota_account: tuple[str, str, str | None] | None = None
 
 
 class CardCPU(BaseModel):

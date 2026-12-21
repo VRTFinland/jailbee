@@ -1226,7 +1226,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 80
+  "v": 81
  },
  "action_state": {
   "entries": [
@@ -1256,7 +1256,7 @@
    }
   ],
   "type": "action_state",
-  "v": 80
+  "v": 81
  },
  "answers": {
   "content_blocks": {
@@ -1805,7 +1805,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 80,
+  "v": 81,
   "view": {
    "columns": [
     {
@@ -2191,6 +2191,7 @@
           "context_window": null,
           "latest_task": null,
           "model": null,
+          "quota_account": null,
           "recent_idle": false,
           "session_id": null,
           "state": "busy",
@@ -2295,6 +2296,7 @@
           "context_window": null,
           "latest_task": null,
           "model": null,
+          "quota_account": null,
           "recent_idle": false,
           "session_id": null,
           "state": "idle",
@@ -2311,6 +2313,7 @@
           "context_window": null,
           "latest_task": null,
           "model": null,
+          "quota_account": null,
           "recent_idle": false,
           "session_id": null,
           "state": "busy",
@@ -2327,6 +2330,7 @@
           "context_window": null,
           "latest_task": null,
           "model": null,
+          "quota_account": null,
           "recent_idle": true,
           "session_id": null,
           "state": "idle",
@@ -2343,6 +2347,7 @@
           "context_window": null,
           "latest_task": null,
           "model": null,
+          "quota_account": null,
           "recent_idle": false,
           "session_id": null,
           "state": "waiting",
@@ -2359,6 +2364,7 @@
           "context_window": null,
           "latest_task": null,
           "model": null,
+          "quota_account": null,
           "recent_idle": false,
           "session_id": null,
           "state": "shell",
@@ -2375,6 +2381,7 @@
           "context_window": null,
           "latest_task": null,
           "model": null,
+          "quota_account": null,
           "recent_idle": false,
           "session_id": null,
           "state": "error:quota",
@@ -2603,6 +2610,7 @@
           "context_window": null,
           "latest_task": null,
           "model": "claude-opus-4-1-20250805",
+          "quota_account": null,
           "recent_idle": false,
           "session_id": "cooling",
           "state": "waiting",
@@ -2619,6 +2627,7 @@
           "context_window": null,
           "latest_task": null,
           "model": "claude-sonnet-4-5-20250929",
+          "quota_account": null,
           "recent_idle": false,
           "session_id": "cold",
           "state": "idle",
@@ -2635,6 +2644,7 @@
           "context_window": null,
           "latest_task": null,
           "model": "gpt-5",
+          "quota_account": null,
           "recent_idle": false,
           "session_id": "warm",
           "state": "busy",
@@ -4308,7 +4318,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 80,
+  "v": 81,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -4540,7 +4550,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 80
+  "v": 81
  },
  "transcript": {
   "agent": "claude",

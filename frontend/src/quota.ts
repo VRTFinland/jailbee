@@ -1,10 +1,17 @@
-import type {QuotaRow} from './protocol'
+import type {FrontPageView, QuotaRow} from './protocol'
 
 function agentName(agent: string) { return agent === 'claude-jb' ? 'codex' : agent }
 
-/** A recorded native profile is "claude"; every other named profile uses the proxy. */
-export function sessionQuotaAgent(agent: string, profile?: string | null): string {
-    return agent === 'claude' && profile && profile !== 'claude' ? 'codex' : agentName(agent)
+/** The shared snapshot owns attribution. A refresh replaces figures, not the live session key. */
+export function quotaForSession(view: FrontPageView | null | undefined, prefix: string, agent: string, id: string, now: number) {
+    const rows = view?.quota ?? []
+    const matches = view?.repos.find(repo => repo.prefix === prefix)?.containers.flatMap(container => container.card?.sessions ?? [])
+        .filter(session => session.agent === agent && session.session_id === id) ?? []
+    const key = matches.length === 1 ? matches[0]?.quota_account : null
+    const candidates = key ? rows.filter(row => row.agent === key[0] && row.account === key[1]
+        && row.group === key[2] && row.repos.includes(prefix)) : []
+    const selected = candidates.length === 1 && candidates[0]?.windows.some(window => Date.parse(window.resets_at) > now) ? candidates[0] : null
+    return rows.map(row => ({...row, current: row === selected})).sort((a, b) => Number(b.current) - Number(a.current))
 }
 
 function matches(row: QuotaRow, container: string | null, agent: string | null, repoContainers: string[]): boolean {

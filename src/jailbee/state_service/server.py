@@ -2052,17 +2052,51 @@ def _scope_quota(snapshot: Snapshot, excluded: frozenset[str]) -> Snapshot:
             p: names for p, names in snapshot.recent_containers.items() if p not in excluded
         },
     )
+    live_accounts = {
+        m.quota_account
+        for g in snapshot.groups
+        if g.prefix not in excluded
+        for c in g.containers
+        for s in c.agent_status
+        for m in s.sessions
+        if m.quota_account is not None
+    }
     quota = []
     for row in snapshot.quota:
         groups = [g for g in snapshot.groups if g.prefix not in excluded and g.prefix in row.repos]
         names = {c.name for g in groups for c in g.containers}
         containers = tuple(c for c in row.containers if c in names)
-        if containers:
+        if containers or (groups and row.key in live_accounts):
             quota.append(
                 replace(
                     row,
-                    repos=tuple(p for p in row.repos if any(g.prefix == p for g in groups)),
+                    repos=tuple(g.prefix for g in groups),
                     containers=containers,
                 )
             )
-    return replace(snapshot, quota=quota)
+    visible_accounts = {row.key for row in quota}
+    groups = [
+        replace(
+            g,
+            containers=[
+                replace(
+                    c,
+                    agent_status=tuple(
+                        replace(
+                            s,
+                            sessions=tuple(
+                                m
+                                if g.prefix not in excluded and m.quota_account in visible_accounts
+                                else replace(m, quota_account=None)
+                                for m in s.sessions
+                            ),
+                        )
+                        for s in c.agent_status
+                    ),
+                )
+                for c in g.containers
+            ],
+        )
+        for g in snapshot.groups
+    ]
+    return replace(snapshot, groups=groups, quota=quota)

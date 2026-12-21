@@ -262,6 +262,7 @@ class AgentSession:
     session_id: str | None = None
     profile: str | None = None
     runner: str | None = None
+    quota_grant: str | None = None
 
 
 RECENT_EVENTS = 20

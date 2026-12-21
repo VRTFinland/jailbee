@@ -254,3 +254,8 @@ def fingerprint_token(token: str | None) -> str | None:
     if not token:
         return None
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def proxy_fingerprint(endpoint: str | None, token: str | None) -> str | None:
+    """Tie a proxy launch to the configured endpoint as well as its grant."""
+    return fingerprint_token(f"{endpoint}\0{token}") if endpoint and token else None
