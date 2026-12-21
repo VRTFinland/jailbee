@@ -7,9 +7,7 @@ import {settings} from "../settings"
 import {readItem, writeItem} from "../storage"
 import ContainerCard from "./ui/ContainerCard.vue"
 import ContainerActions from "./ContainerActions.vue"
-import IconButton from "./ui/IconButton.vue"
-import StatusChip from "./ui/StatusChip.vue"
-import {containerStatus} from "./ui/status"
+import Icon from "./ui/Icon.vue"
 import {viewportBounds, viewportListeners} from "./ui/viewportPlacement"
 
 const props = defineProps<{container: string | null; preview?: 'expanded' | 'minimized'; previewOpacity?: number}>()
@@ -41,8 +39,9 @@ async function toggle() {
     collapsed.value = !collapsed.value
     if (!props.preview) writeItem(key(), collapsed.value ? '1' : '0')
     await nextTick()
-    card.value?.querySelector<HTMLElement>('[data-reader-card-toggle]')?.focus({preventScroll: true})
+    card.value?.querySelector<HTMLElement>('[data-row-menu]')?.focus({preventScroll: true})
 }
+const cardSizeAction = computed(() => ({item: {value: 'local:toggle-card-size', label: collapsed.value ? 'Expand card' : 'Minimize card'}, run: toggle}))
 watch([collapsed, () => row.value?.name, actionsAvailable, () => settings.sessionContainerCard], () => { menuOpen.value = false })
 const onCompactChange = (event: MediaQueryListEvent) => load(event.matches)
 function updateViewport() {
@@ -92,17 +91,11 @@ onBeforeUnmount(() => {
             data-session-container-card aria-label="Container" @pointerdown.capture="down" @click.capture="click"
             @touchmove.capture="touchmove" @contextmenu.capture="contextmenu">
             <div v-if="collapsed" class="minimized">
-                <span class="grip" title="Drag to move the container card" aria-hidden="true"></span>
-                <button type="button" class="restore ui-state-layer ui-focus-ring" data-reader-card-toggle
-                    :aria-label="`Restore container card: ${row.short_name}, ${containerStatus(row).label}`" @click="toggle">
-                    <StatusChip v-bind="containerStatus(row)" icon-only />
-                </button>
-                <ContainerActions v-if="actionsAvailable" :name="row.name" v-model:open="menuOpen" :reset-position="reset" viewport-anchor />
+                <span class="grip" title="Drag to move the container card"><Icon name="deployed-code" size="small" /></span>
+                <ContainerActions v-if="actionsAvailable" :name="row.name" v-model:open="menuOpen" :reset-position="reset" :card-size-action="cardSizeAction" viewport-anchor />
             </div>
             <ul v-else class="reader-rows">
-                <ContainerCard :key="row.name" :row="row" :prefix="repo?.prefix" reader :hide-actions="!actionsAvailable" :reset-position="reset" v-model:menu-open="menuOpen">
-                    <template #controls><IconButton icon="collapse-content" label="Collapse container card" data-reader-card-toggle @click.stop="toggle" /></template>
-                </ContainerCard>
+                <ContainerCard :key="row.name" :row="row" :prefix="repo?.prefix" reader :hide-actions="!actionsAvailable" :reset-position="reset" :card-size-action="cardSizeAction" v-model:menu-open="menuOpen" />
             </ul>
         </aside>
     </div>
@@ -159,14 +152,8 @@ onBeforeUnmount(() => {
     display: grid;
     place-items: center;
     align-self: stretch;
-    width: calc(var(--md-target-min) / 2);
-    margin-inline-start: var(--md-space-4);
-}
-.grip::before {
-    content: '';
-    width: var(--md-space-4);
-    height: var(--md-space-16);
-    border-inline: 1px solid var(--md-on-surface-variant);
+    width: var(--md-target-min);
+    color: var(--md-on-surface-variant);
 }
 .reader-rows { list-style: none; margin: 0; padding: 0; }
 .minimized {

@@ -61,12 +61,17 @@ def open_with_container(
     return server
 
 
+def set_card_size(page: Page, label: str) -> None:
+    page.locator(CARD).locator("[data-row-menu]").click()
+    page.get_by_role("menuitem", name=label, exact=True).click()
+
+
 def test_minimized_card_leaves_the_transcript_beside_it_clickable(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
 ) -> None:
     open_with_container(page, make_server, tmp_path, width=390)
     card = page.locator(CARD)
-    restore = card.get_by_role("button", name="Restore container card", exact=False)
+    restore = card.locator("[data-row-menu]")
     expect(restore).to_be_visible(timeout=5000)
     box = restore.bounding_box()
     assert box is not None
@@ -97,13 +102,13 @@ def test_card_stays_at_the_top_right_when_the_transcript_scrolls(
     assert moved and abs(moved["y"] - top) < 2
     expect(card).to_be_visible()
     url = page.url
-    card.get_by_role("button", name="Collapse container card").click()
-    expect(card.get_by_role("button", name="Restore container card", exact=False)).to_be_visible()
+    set_card_size(page, "Minimize card")
+    expect(card).to_have_attribute("data-minimized", "true")
     assert page.url == url
     page.reload()
-    expect(card.get_by_role("button", name="Restore container card", exact=False)).to_be_visible()
-    card.get_by_role("button", name="Restore container card", exact=False).click()
-    expect(card.get_by_role("button", name="Collapse container card")).to_be_visible()
+    expect(card).to_have_attribute("data-minimized", "true")
+    set_card_size(page, "Expand card")
+    expect(card).not_to_have_attribute("data-minimized", "true")
 
 
 def test_phone_and_desktop_remember_separate_preferences_even_at_full_width(
@@ -111,16 +116,16 @@ def test_phone_and_desktop_remember_separate_preferences_even_at_full_width(
 ) -> None:
     open_with_container(page, make_server, tmp_path, width=390, content_width="full")
     card = page.locator(CARD)
-    restore = card.get_by_role("button", name=re.compile(r"^Restore container card: .+, running$"))
-    collapse = card.get_by_role("button", name="Collapse container card")
+    restore = card.locator("[data-row-menu]")
+    collapse = restore
     expect(restore).to_be_visible()
-    restore.click()
+    set_card_size(page, "Expand card")
     expect(collapse).to_be_focused()
     page.reload()
     expect(collapse).to_be_visible()
     page.set_viewport_size({"width": 720, "height": 800})
     expect(collapse).to_be_visible()
-    collapse.click()
+    set_card_size(page, "Minimize card")
     expect(restore).to_be_focused()
     page.set_viewport_size({"width": 390, "height": 800})
     expect(collapse).to_be_visible()
@@ -160,7 +165,7 @@ def test_context_chord_opens_the_reader_container_actions(
     card = page.locator(CARD)
     title_trigger = page.get_by_role("button", name="Container actions for work-1", exact=True)
     if card_enabled:
-        origin = card.get_by_role("button", name=re.compile("^Restore container card"))
+        origin = card.locator("[data-row-menu]")
         trigger = card.locator("[data-row-menu]")
         expect(title_trigger).to_have_count(0)
     else:
@@ -207,11 +212,11 @@ def test_drag_snaps_and_reset_from_the_keyboard_is_local(
     assert moved and moved["x"] < 20 and abs(moved["y"] - start["y"]) < 1
     assert page.url == url
     page.set_viewport_size({"width": 390, "height": 800})
-    expect(card.get_by_role("button", name=re.compile("^Restore container card"))).to_be_visible()
+    expect(card).to_have_attribute("data-minimized", "true")
     phone = card.bounding_box()
     assert phone and 370 < phone["x"] + phone["width"] < 390
     page.set_viewport_size({"width": 900, "height": 800})
-    expect(card.get_by_role("button", name="Collapse container card")).to_be_visible()
+    expect(card).not_to_have_attribute("data-minimized", "true")
     assert card.bounding_box() == moved
     page.reload()
     expect(trigger).to_be_visible()
@@ -240,7 +245,7 @@ def test_wheeling_over_the_minimized_card_interrupts_transcript_follow(
     expect(following).to_have_attribute("data-variant", "text")
     wait_for_scroll_settled(page)
     transcript = server.watches.open[-1].path
-    card.get_by_role("button", name=re.compile("^Restore container card")).hover()
+    card.locator("[data-row-menu]").hover()
 
     with hold_reader_frames(page):
         start = page.evaluate("window.scrollY")
@@ -355,7 +360,7 @@ def test_bottom_preference_returns_when_the_answer_panel_closes(
     }""")
     constrained = card.bounding_box()
     assert constrained and constrained["y"] < bottom["y"] - 10
-    collapse = card.get_by_role("button", name="Collapse container card")
+    collapse = card.locator("[data-row-menu]")
     assert collapse.evaluate("""button => {
         const rect = button.getBoundingClientRect();
         const center = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
@@ -380,11 +385,11 @@ def test_card_opacity_follows_interaction_and_eink(
 ) -> None:
     open_with_container(page, make_server, tmp_path, width=900)
     card = page.locator(CARD)
-    expect(card).to_have_css("opacity", "1")
+    expect(card).to_have_css("opacity", "0.85")
     url = page.url
     open_settings(page)
     slider = page.get_by_role("slider", name="Container card opacity")
-    expect(slider).to_have_value("100")
+    expect(slider).to_have_value("85")
     slider.fill("30")
     page.goto(url)
     trigger = card.locator("[data-row-menu]")
@@ -440,7 +445,7 @@ def test_short_viewport_uses_title_menu_until_the_card_fits_again(
 ) -> None:
     server = open_with_container(page, make_server, tmp_path, width=630, content_width="full")
     card = page.locator(CARD)
-    collapse = card.get_by_role("button", name="Collapse container card")
+    collapse = card.locator("[data-row-menu]")
     expect(collapse).to_be_visible()
     page.get_by_role("button", name="Message agent", exact=True).click()
     field = page.get_by_role("textbox", name="Message agent")
@@ -479,7 +484,7 @@ def test_card_stays_clear_of_growing_composer_without_changing_the_reader(
     draft = "\n".join(f"Line {i}" for i in range(10))
     field.fill(draft)
     card = page.locator(CARD)
-    collapse = card.get_by_role("button", name="Collapse container card")
+    collapse = card.locator("[data-row-menu]")
     expect(collapse).to_be_visible()
     wait_for_scroll_settled(page)
     box = card.bounding_box()
@@ -491,8 +496,8 @@ def test_card_stays_clear_of_growing_composer_without_changing_the_reader(
     before = page.evaluate("window.scrollY")
     follow = page.get_by_role("button", name=re.compile("^Jump to end")).first
     follow_label = follow.get_attribute("aria-label")
-    collapse.click()
-    card.get_by_role("button", name="Restore container card", exact=False).click()
+    set_card_size(page, "Minimize card")
+    set_card_size(page, "Expand card")
     expect(field).to_have_value(draft)
     expect(follow).to_have_attribute("aria-label", follow_label or "")
     assert page.evaluate("window.scrollY") == before

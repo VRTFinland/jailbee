@@ -247,15 +247,15 @@ describe("settings", () => {
         expect(settings.sessionContainerCard).toBe(true)
     })
 
-    it("defaults the reader card to opaque and remembers only valid opacity percentages", () => {
-        expect(settings.readerCardOpacity).toBe(100)
+    it("defaults the reader card to 85 percent and remembers only valid opacity percentages", () => {
+        expect(settings.readerCardOpacity).toBe(85)
         updateSettings({readerCardOpacity: 30})
         reloadSettings()
         expect(settings.readerCardOpacity).toBe(30)
         for (const invalid of ['', '29', '101', 'NaN', '65.5']) {
             localStorage.setItem('jailbee.readerCardOpacity', invalid)
             reloadSettings()
-            expect(settings.readerCardOpacity).toBe(100)
+            expect(settings.readerCardOpacity).toBe(85)
         }
     })
 

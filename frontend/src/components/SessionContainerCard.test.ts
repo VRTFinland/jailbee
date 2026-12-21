@@ -36,7 +36,9 @@ const card = (wrapper: Awaited<ReturnType<typeof mountCard>>) => wrapper.find("[
 describe("SessionContainerCard", () => {
     it("shows an expanded card for the session's live container", async () => {
         const wrapper = await mountCard()
-        expect(card(wrapper).find('button[aria-label="Collapse container card"]').exists()).toBe(true)
+        expect(card(wrapper).find('button[aria-label="Collapse container card"]').exists()).toBe(false)
+        await card(wrapper).get('button[data-row-menu]').trigger('click')
+        expect(document.body.textContent).toContain('Minimize card')
         expect(card(wrapper).get('button[data-row-menu]').attributes('aria-label')).toBe('Actions for 1')
     })
 
@@ -59,13 +61,19 @@ describe("SessionContainerCard", () => {
     it("collapses and restores the card across mounts", async () => {
         localStorage.removeItem('jailbee.readerCardCollapsed.large')
         const wrapper = await mountCard()
-        await card(wrapper).get('button[aria-label="Collapse container card"]').trigger('click')
-        expect(card(wrapper).find('button[aria-label^="Restore container card"]').exists()).toBe(true)
+        await card(wrapper).get('button[data-row-menu]').trigger('click')
+        const minimize = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el => el.textContent?.includes('Minimize card'))!
+        minimize.click()
+        await flushPromises()
+        expect(card(wrapper).attributes('data-minimized')).toBeDefined()
         wrapper.unmount()
         const next = await mountCard()
-        expect(card(next).find('button[aria-label^="Restore container card"]').exists()).toBe(true)
-        await card(next).get('button[aria-label^="Restore container card"]').trigger('click')
-        expect(card(next).find('button[aria-label="Collapse container card"]').exists()).toBe(true)
+        expect(card(next).attributes('data-minimized')).toBeDefined()
+        await card(next).get('button[data-row-menu]').trigger('click')
+        const expand = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el => el.textContent?.includes('Expand card'))!
+        expand.click()
+        await flushPromises()
+        expect(card(next).attributes('data-minimized')).toBeUndefined()
     })
 
     it("is hidden when the container is unknown or the session has none", async () => {

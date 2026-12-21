@@ -144,7 +144,7 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
             return Number.isInteger(n) && n >= READER_CARD_OPACITY_RANGE.min && n <= READER_CARD_OPACITY_RANGE.max ? n : undefined
         },
         serialize: String,
-        fallback: () => READER_CARD_OPACITY_RANGE.max,
+        fallback: () => 85,
     },
     containerFilter: {
         key: "jailbee.containerFilter",
