@@ -1,4 +1,4 @@
-import {mount} from '@vue/test-utils'
+import {flushPromises, mount} from '@vue/test-utils'
 import {describe, expect, it, vi} from 'vitest'
 import {nextTick} from 'vue'
 import {createMemoryHistory, createRouter} from 'vue-router'
@@ -531,13 +531,13 @@ describe('ContextBar shells', () => {
             const items = () => [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')]
             expect(items().map(row => row.textContent)).toEqual(['wait for suite output1m 0s', 'git status --short30s', 'Completed (4)'])
             items()[0]!.click()
-            await nextTick()
+            await flushPromises()
             expect(menu.querySelector('[role="status"]')?.textContent).toContain('until grep -q passed out')
             expect(menu.querySelector('[role="status"]')?.textContent).toContain('monitor · running · 1m')
             items()[2]!.click()
             await nextTick()
             items()[3]!.click()
-            await nextTick()
+            await flushPromises()
             expect(revealShell.mock.calls).toEqual([['call-m1'], ['call-b2']])
             const detail = menu.querySelector('[role="status"]')!
             expect(detail.textContent).toContain('true')
