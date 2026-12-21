@@ -132,6 +132,7 @@ document.querySelector('#run').onclick = async () => {
     browser_errors.expect("console", "Refused to connect")
     browser_errors.expect("csp", "connect-src blocked https://sentinel.invalid/probe")
     attempts: list[str] = []
+
     def intercept(route: Route) -> None:
         attempts.append(route.request.url)
         route.abort()
@@ -158,10 +159,18 @@ def test_artifact_scripts_setting_disables_execution(
     monkeypatch: MonkeyPatch,
 ) -> None:
     browser_errors.expect("console", "Blocked script execution")
-    page.add_init_script("if (window === window.top) localStorage.setItem('jailbee.runArtifactScripts', '0')")
+    page.add_init_script(
+        "if (window === window.top) localStorage.setItem('jailbee.runArtifactScripts', '0')"
+    )
     open_files(
-        page, make_server, tmp_path, monkeypatch,
-        artifact=b'<p id="status">Static</p><script>document.querySelector("#status").textContent="Executed"</script>',
+        page,
+        make_server,
+        tmp_path,
+        monkeypatch,
+        artifact=(
+            b'<p id="status">Static</p><script>'
+            b'document.querySelector("#status").textContent="Executed"</script>'
+        ),
     )
     page.get_by_role("link", name="Artifact", exact=True).click()
     frame = page.frame_locator('iframe[title="HTML preview: demo.html"]')
@@ -173,11 +182,14 @@ def test_artifact_scripts_setting_disables_execution(
     toggle.click()
     expect(toggle).to_be_checked()
     page.go_back()
-    expect(page.frame_locator('iframe[title="HTML preview: demo.html"]').locator("#status")).to_have_text("Executed")
+    expect(
+        page.frame_locator('iframe[title="HTML preview: demo.html"]').locator("#status")
+    ).to_have_text("Executed")
 
 
 @pytest.mark.parametrize(
-    ("width", "maximize"), [(1280, False), (1280, True), (390, False)],
+    ("width", "maximize"),
+    [(1280, False), (1280, True), (390, False)],
     ids=["desktop", "desktop-maximized", "phone"],
 )
 def test_file_header_covers_drawer_and_ancestor_navigation(
