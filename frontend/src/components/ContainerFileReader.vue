@@ -6,7 +6,7 @@ import IconButton from "./ui/IconButton.vue"
 import ContainerFolderListing from "./ContainerFolderListing.vue"
 
 import type {FileEntry} from "../fileTypes"
-const props = withDefaults(defineProps<{container: string; path: string; line?: string; mode?: "source" | "rendered"; controls?: boolean; hidden?: boolean; fetchEntry?: (path: string, hidden: boolean) => Promise<FileEntry>}>(), {controls: true, line: ""})
+const props = withDefaults(defineProps<{container: string; path: string; line?: string; mode?: "source" | "rendered"; controls?: boolean; hidden?: boolean; fetchEntry?: (path: string, hidden: boolean) => Promise<FileEntry>; rawBase?: string}>(), {controls: true, line: ""})
 // undefined while loading, null on failure, otherwise the routed entry.
 const emit = defineEmits<{entry: [FileEntry | null | undefined]; navigate: [string, string?]; hiddenChange: [boolean]; swipe: [number]}>()
 const entry = ref<FileEntry | null>(null)
@@ -69,7 +69,7 @@ const messages: Record<string, string> = {
 function rawUrl(inline = false, path = props.path) {
     const query = new URLSearchParams({path})
     if (inline) query.set("inline", "true")
-    return `/api/containers/${encodeURIComponent(props.container)}/files/raw?${query}`
+    return `${props.rawBase ?? `/api/containers/${encodeURIComponent(props.container)}/files`}/raw?${query}`
 }
 async function blob(inline = false, path = props.path, requireImage = false) {
     const token = getToken()

@@ -2,6 +2,7 @@
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import {readItem, writeItem} from "../storage"
+import {apiFetch} from "../api"
 import {useFileStepping} from "../composables/useFileStepping"
 import {settings} from "../settings"
 import Dialog from "./ui/Dialog.vue"
@@ -14,10 +15,12 @@ import PageNav from "./PageNav.vue"
 import {usePager} from "../composables/usePager"
 import type {FileEntry} from "../fileTypes"
 
-const props = defineProps<{container: string; line?: string; hidden?: boolean}>()
+const props = defineProps<{container: string; line?: string; hidden?: boolean; attachmentBase?: string}>()
 const route = useRoute()
 const router = useRouter()
-const path = computed(() => typeof route.query.file === "string" ? route.query.file : "")
+const attachment = computed(() => !!props.attachmentBase && typeof route.query.attachment === "string")
+const path = computed(() => attachment.value ? String(route.query.attachment) : typeof route.query.file === "string" ? route.query.file : "")
+const fetchAttachment = (path: string) => apiFetch<FileEntry>(`${props.attachmentBase}/entry?${new URLSearchParams({path})}`)
 const line = computed(() => props.line ?? (typeof route.query.line === "string" ? route.query.line : undefined))
 const phone = ref(window.innerWidth < 768)
 const preference = readItem("jailbee.fileDrawerSize")
@@ -37,7 +40,7 @@ const drawerHidden = ref<boolean | null>(null)
 const hidden = computed(() => drawerHidden.value ?? props.hidden ?? false)
 watch(path, value => { if (!value) drawerHidden.value = null })
 const {headerPath, siblings, index, truncated, status, step, onKeydown, refresh: refreshSiblings} = useFileStepping(
-    path, computed(() => props.container), hidden, metadata,
+    computed(() => attachment.value ? "" : path.value), computed(() => props.container), hidden, metadata,
     next => { void router.replace(destination(next)) }, () => size.value !== "minimized",
 )
 function resize() {
@@ -84,7 +87,7 @@ const open = computed({
     get: () => !!path.value,
     set: (value: boolean) => {
         if (value) return
-        const {file: _file, line: _line, ...query} = route.query
+        const {file: _file, line: _line, attachment: _attachment, mode: _mode, ...query} = route.query
         void router.replace({query, hash: route.hash})
     },
 })
@@ -93,13 +96,14 @@ function destination(file: string, targetLine?: string) {
     return {query: {...query, file, ...(targetLine ? {line: targetLine} : {})}, hash: route.hash}
 }
 function navigate(file: string, targetLine?: string) {
+    if (attachment.value) return
     if (size.value === "minimized") size.value = restoredSize.value
     void router.push(destination(file, targetLine))
 }
 function fullPageHref(file: string, query = {}) {
     return router.resolve({name: "container-files", params: {name: props.container, path: file.split("/").filter(Boolean)}, query: {...query, ...(file.startsWith("~/") ? {home: "1"} : {})}}).href
 }
-const openTabHref = computed(() => props.container ? fullPageHref(path.value, {
+const openTabHref = computed(() => attachment.value ? router.resolve({query: {...route.query, mode: reader.value?.source ? "source" : "rendered"}, hash: route.hash}).href : props.container ? fullPageHref(path.value, {
     ...(line.value ? {line: line.value} : {}),
     ...(metadata.value?.kind === "markdown" ? {mode: reader.value?.source ? "source" : "rendered"} : {}),
 }) : undefined)
@@ -119,7 +123,7 @@ function action(value: string) {
     <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush preserve-scroll hide-header @keydown="onKeydown">
         <header ref="header" class="file-header">
             <div class="file-heading">
-                <FilePathHeader :path="headerPath" :href="props.container ? fullPageHref : undefined" @navigate="navigate" />
+                <FilePathHeader :path="attachment ? path : headerPath" :href="!attachment && props.container ? fullPageHref : undefined" @navigate="navigate" />
                 <div class="file-window-controls">
                     <IconButton icon="remove" label="Minimize dialog" @click="size = 'minimized'" />
                     <IconButton v-if="!phone" :icon="size === 'maximized' ? 'collapse-content' : 'expand-content'" :label="size === 'maximized' ? 'Restore dialog size' : 'Maximize dialog'" @click="action('maximize')" />
@@ -129,7 +133,7 @@ function action(value: string) {
             </div>
             <div class="file-details">
                 <span class="file-subtitle"><template v-if="metadata">{{ metadata.size }} bytes</template><template v-if="line"> · Line {{ line }}</template></span>
-                <div v-if="metadata?.kind !== 'directory'" class="file-actions">
+                <div v-if="!attachment && metadata?.kind !== 'directory'" class="file-actions">
                     <IconButton icon="back" label="Previous file" :disabled="index <= 0" @click="step(-1)" />
                     <span role="status" aria-live="polite"><template v-if="index >= 0">{{ index + 1 }} / {{ siblings.length }}<template v-if="truncated"> (partial)</template></template><template v-else>{{ status }}</template></span>
                     <IconButton icon="forward" label="Next file" :disabled="index < 0 || index === siblings.length - 1" @click="step(1)" />
@@ -148,7 +152,7 @@ function action(value: string) {
             </div>
         </header>
         <PageNav v-if="paging" :pager="pager" file />
-        <ContainerFileReader v-if="props.container" ref="reader" :container="props.container" :path="path" :line="line" :controls="false" :hidden="hidden" @hidden-change="drawerHidden = $event" @swipe="step" @entry="metadata = $event" @navigate="navigate" />
+        <ContainerFileReader v-if="props.container || attachment" ref="reader" :container="props.container" :path="path" :line="line" :mode="route.query.mode === 'source' ? 'source' : route.query.mode === 'rendered' ? 'rendered' : undefined" :fetch-entry="attachment ? fetchAttachment : undefined" :raw-base="attachment ? attachmentBase : undefined" :controls="false" :hidden="hidden" @hidden-change="drawerHidden = $event" @swipe="step" @entry="metadata = $event" @navigate="navigate" />
         <p v-else role="alert">This session has no attributed container.</p>
     </Dialog>
 </template>
