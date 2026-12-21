@@ -94,9 +94,7 @@ def read_artifact(
     """Read the source of one HTML artifact."""
     if Path(path).suffix.lower() not in (".html", ".htm"):
         raise FileError("invalid_path", 422)
-    return artifact_text(
-        read_artifact_bytes(incus, container, path, uid=uid, gid=gid, limit=limit)
-    )
+    return artifact_text(read_artifact_bytes(incus, container, path, uid=uid, gid=gid, limit=limit))
 
 
 def read_artifact_bytes(

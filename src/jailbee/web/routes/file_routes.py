@@ -170,7 +170,11 @@ async def _build_preview(
         incus = (ctx.deps.incus_factory or Incus)()
         deadline = time.monotonic() + 10
         html = files.read_artifact(
-            incus, name, body.path, uid=scope.uid, gid=scope.gid,
+            incus,
+            name,
+            body.path,
+            uid=scope.uid,
+            gid=scope.gid,
             limit=min(MAX_PREVIEW_BYTES, view_limit),
         )
 
@@ -186,8 +190,13 @@ async def _build_preview(
             if left <= 0:
                 raise files.FileError("preview_timeout", 504)
             return files.read_artifact_bytes(
-                incus, name, path, uid=scope.uid, gid=scope.gid,
-                limit=min(cap, remaining), timeout=math.ceil(left),
+                incus,
+                name,
+                path,
+                uid=scope.uid,
+                gid=scope.gid,
+                limit=min(cap, remaining),
+                timeout=math.ceil(left),
             )
 
         return compile_preview(body.path, html, read_asset, scripts=body.scripts)

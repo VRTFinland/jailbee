@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
 import pytest
@@ -180,7 +180,10 @@ def test_multifile_artifact_runs_deferred_script_with_styles_images_and_font(
         b'<rect width="13" height="7" fill="blue"/></svg>'
     )
     open_files(
-        page, make_server, tmp_path, monkeypatch,
+        page,
+        make_server,
+        tmp_path,
+        monkeypatch,
         artifact=b"""<!doctype html><html><head>
         <link rel="stylesheet" href="assets/demo.css">
         <script defer src="assets/demo.js"></script>

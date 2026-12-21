@@ -45,8 +45,14 @@ _CSS_TOKEN = re.compile(
     r"|(?:[-\w@#]|\\[^\r\n])+",
     re.IGNORECASE,
 )
-_CSS_URL_VALUE = re.compile(r'''\s*(?:"([^"\n\r]*)"|'([^'\n\r]*)'|([^\s"'()]+))\s*''')
-_CLASSIC_TYPES = {"", "text/javascript", "application/javascript", "text/ecmascript", "application/ecmascript"}
+_CSS_URL_VALUE = re.compile(r"""\s*(?:"([^"\n\r]*)"|'([^'\n\r]*)'|([^\s"'()]+))\s*""")
+_CLASSIC_TYPES = {
+    "",
+    "text/javascript",
+    "application/javascript",
+    "text/ecmascript",
+    "application/ecmascript",
+}
 _SCRIPT_TYPES = {".js": "text/javascript;charset=utf-8"}
 _EXTERNAL = re.compile(r"[a-z][a-z0-9+.-]*:|//", re.ASCII | re.IGNORECASE)
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -90,8 +96,16 @@ def _asset_path(base: PurePosixPath, url: str) -> PurePosixPath | None:
 class _Compiler(HTMLParser):
     # Older Python only recognizes script/style as raw text; extend its parser table.
     CDATA_CONTENT_ELEMENTS = (  # type: ignore[misc]
-        "script", "style", "textarea", "title", "noscript", "xmp", "iframe", "noembed",
-        "noframes", "plaintext",
+        "script",
+        "style",
+        "textarea",
+        "title",
+        "noscript",
+        "xmp",
+        "iframe",
+        "noembed",
+        "noframes",
+        "plaintext",
     )
 
     def __init__(
@@ -181,7 +195,9 @@ class _Compiler(HTMLParser):
             key = "src"
             data = self.data_url(self.base, src, _IMAGE_TYPES)
         elif (
-            tag == "script" and self.scripts and (src := values.get("src"))
+            tag == "script"
+            and self.scripts
+            and (src := values.get("src"))
             and (values.get("type") or "").strip().lower() in _CLASSIC_TYPES
         ):
             key = "src"
@@ -195,11 +211,16 @@ class _Compiler(HTMLParser):
             return
         raw = self.get_starttag_text()
         assert raw is not None
-        rendered = f"<{tag}" + "".join(
-            f' {k}="{escape(data, quote=True)}"' if k == key else
-            (f' {k}="{escape(v, quote=True)}"' if v is not None else f" {k}")
-            for k, v in values.items()
-        ) + ">"
+        rendered = (
+            f"<{tag}"
+            + "".join(
+                f' {k}="{escape(data, quote=True)}"'
+                if k == key
+                else (f' {k}="{escape(v, quote=True)}"' if v is not None else f" {k}")
+                for k, v in values.items()
+            )
+            + ">"
+        )
         self.output_remaining -= len(rendered.encode()) - len(raw.encode())
         if self.output_remaining < 0:
             raise PreviewError("too_large", 413)

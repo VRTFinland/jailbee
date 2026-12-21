@@ -323,7 +323,7 @@ def test_preview_loads_stylesheet_references_relative_to_css(files_client, tmp_p
     font.write_bytes(b"font")
     style.write_text(
         '/* url(missing.svg) */ .a { content: "url(unrelated.svg)"; '
-        'background-image: url(media/icon.svg); } '
+        "background-image: url(media/icon.svg); } "
         '@font-face { font-family: MyFont; src: url("local%20font.woff2") format("woff2"); }'
     )
     issued = issue_preview(client, document)
@@ -340,7 +340,9 @@ def test_preview_loads_stylesheet_references_relative_to_css(files_client, tmp_p
     assert reads == [str(document), str(style), str(icon), str(font)]
 
 
-def test_preview_preserves_deferred_classic_script_and_skips_reads_if_disabled(files_client, tmp_path):
+def test_preview_preserves_deferred_classic_script_and_skips_reads_if_disabled(
+    files_client, tmp_path
+):
     client, fake, _, _ = files_client
     reads = []
     preview_paths(fake, reads)
@@ -355,17 +357,19 @@ def test_preview_preserves_deferred_classic_script_and_skips_reads_if_disabled(f
         assert issued.status_code == 200
         frame = client.get(issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"})
         assert frame.status_code == 200
-        assert '<p>Ready</p>' in frame.text
+        assert "<p>Ready</p>" in frame.text
         if enabled:
             assert 'base64,Y29uc29sZS5sb2coIkhlbGxvIik7" defer' in frame.text
             assert reads == [str(document), str(script)]
         else:
-            assert 'data:' not in frame.text
+            assert "data:" not in frame.text
             assert reads == [str(document)]
 
 
 @pytest.mark.parametrize("reference", ["../outside.svg", "%2e%2e/outside.svg", "/outside.svg"])
-def test_preview_refuses_non_descendant_references_before_reading(files_client, tmp_path, reference):
+def test_preview_refuses_non_descendant_references_before_reading(
+    files_client, tmp_path, reference
+):
     client, fake, _, _ = files_client
     reads = []
     preview_paths(fake, reads)
