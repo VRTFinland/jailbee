@@ -141,7 +141,7 @@ function scrollToLine() {
 }
 function navigate(event: MouseEvent) {
     const anchor = (event.target as Element).closest<HTMLAnchorElement>("a[data-container-file]")
-    if (!anchor || event.ctrlKey || event.metaKey) return
+    if (!anchor || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     emit("navigate", anchor.dataset.containerFile!, anchor.dataset.line)
 }

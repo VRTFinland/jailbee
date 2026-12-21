@@ -103,22 +103,33 @@ def open_files(
     return url
 
 
-@pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
+@pytest.mark.parametrize(
+    ("width", "maximize"), [(1280, False), (1280, True), (390, False)],
+    ids=["desktop", "desktop-maximized", "phone"],
+)
 def test_file_header_covers_drawer_and_ancestor_navigation(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
     width: int,
+    maximize: bool,
 ) -> None:
     page.set_viewport_size({"width": width, "height": 800})
+    page.emulate_media(reduced_motion="reduce")
     open_files(page, make_server, tmp_path, monkeypatch)
     page.get_by_role("link", name="First file", exact=True).click()
     drawer = page.get_by_role("dialog", name=f"{ROOT}/docs/one.md", exact=True)
     header = drawer.locator(".file-header")
     expect(drawer.get_by_role("heading", name="File heading")).to_be_visible()
+    if maximize:
+        drawer.get_by_role("button", name="Maximize dialog").click()
+    before = header.bounding_box()
     drawer.evaluate("el => el.scrollTop = 500")
     assert drawer.evaluate("el => el.scrollTop") > 0
+    after = header.bounding_box()
+    assert before is not None and after is not None
+    assert abs(after["y"] - before["y"]) <= 2
     edges = header.evaluate(
         "el => { const h = el.getBoundingClientRect(), "
         "d = el.closest('[role=dialog]').getBoundingClientRect(); "
@@ -181,6 +192,23 @@ def test_minimize_next_link_history_and_deep_link(
         expect(second).to_have_attribute("data-size", "maximized")
         page.reload()
         expect(second).to_have_attribute("data-size", "maximized")
+
+
+def test_open_current_file_in_new_tab_keeps_drawer(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    open_files(page, make_server, tmp_path, monkeypatch)
+    page.get_by_role("link", name="Second file", exact=True).click()
+    drawer = page.get_by_role("dialog", name=f"{ROOT}/docs/two.md", exact=True)
+    expect(drawer.locator('[data-line="42"]')).to_be_visible()
+    with page.expect_popup() as popup:
+        drawer.get_by_role("link", name="Open in new tab").click()
+    new_page = popup.value
+    expect(new_page.locator('[data-line="42"]')).to_be_visible()
+    expect(drawer).to_be_visible()
 
 
 def test_eink_file_pages_preserve_transcript_and_restore_scroll(

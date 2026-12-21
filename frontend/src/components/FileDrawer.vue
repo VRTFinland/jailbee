@@ -7,6 +7,7 @@ import {settings} from "../settings"
 import Dialog from "./ui/Dialog.vue"
 import FilePathHeader from "./ui/FilePathHeader.vue"
 import IconButton from "./ui/IconButton.vue"
+import Icon from "./ui/Icon.vue"
 import Menu from "./ui/Menu.vue"
 import ContainerFileReader from "./ContainerFileReader.vue"
 import PageNav from "./PageNav.vue"
@@ -95,6 +96,10 @@ function navigate(file: string, targetLine?: string) {
     if (size.value === "minimized") size.value = restoredSize.value
     void router.push(destination(file, targetLine))
 }
+const fullPageHref = computed(() => !props.container ? "#" : router.resolve({
+    name: "container-files", params: {name: props.container, path: path.value.split("/").filter(Boolean)},
+    query: {...(line.value ? {line: line.value} : {}), ...(reader.value?.source ? {mode: "source"} : {})},
+}).href)
 const menuItems = computed(() => [
     {value: "refresh", label: "Refresh file"},
     ...(metadata.value?.kind !== "directory" ? [{value: "download", label: "Download file", disabled: !metadata.value}] : []),
@@ -127,6 +132,7 @@ function action(value: string) {
                     <IconButton icon="forward" label="Next file" :disabled="index < 0 || index === siblings.length - 1" @click="step(1)" />
                 </div>
                 <div class="file-actions">
+                    <a class="open-tab ui-state-layer ui-focus-ring" :href="fullPageHref" target="_blank" rel="noopener noreferrer" aria-label="Open in new tab" title="Open in new tab"><Icon name="open-in-new" /></a>
                     <template v-if="metadata?.kind === 'markdown'">
                         <IconButton icon="article" label="Rendered" :aria-pressed="!reader?.source" @click="reader && (reader.source = false)" />
                         <IconButton icon="code" label="Source" :aria-pressed="!!reader?.source" @click="reader && (reader.source = true)" />
@@ -155,6 +161,7 @@ function action(value: string) {
     /* Cover the dialog's side gutters so scrolled file text cannot show through. */
     margin: 0 calc(-1 * var(--md-space-24)) var(--md-space-16);
 }
+.open-tab { display: inline-grid; place-items: center; width: var(--md-target-min); height: var(--md-target-min); border-radius: var(--md-shape-full); color: var(--md-on-surface-variant); }
 .file-heading, .file-details, .file-window-controls, .file-actions {
     display: flex;
     align-items: center;

@@ -251,8 +251,8 @@ onBeforeUnmount(() => viewportListeners(place, false))
 .ui-dialog[data-placement="sheet"]:not([data-flush], .ui-dialog-minimized) { padding-top: 0; }
 .ui-dialog[data-placement="drawer"]:not([data-flush], .ui-dialog-minimized) .ui-dialog-header,
 .ui-dialog[data-placement="sheet"]:not([data-flush], .ui-dialog-minimized) .ui-dialog-header { padding-top: var(--md-space-32); }
-.ui-dialog[data-flush][data-placement="drawer"] { padding-top: 0; }
-.ui-dialog[data-flush][data-placement="drawer"] .ui-dialog-header { margin-bottom: 0; padding: 0; }
+.ui-dialog[data-flush]:is([data-placement="drawer"], [data-placement="sheet"]) { padding-top: 0; }
+.ui-dialog[data-flush]:is([data-placement="drawer"], [data-placement="sheet"]) .ui-dialog-header { margin-bottom: 0; padding: 0; }
 .ui-dialog[data-size="maximized"] {
     box-sizing: border-box;
     inset: 0;

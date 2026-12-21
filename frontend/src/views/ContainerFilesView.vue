@@ -18,6 +18,9 @@ const name = computed(() => String(route.params.name))
 const path = computed(() => "/" + (Array.isArray(route.params.path) ? route.params.path : []).join("/"))
 const entry = ref<FileEntry | null>()
 const reader = ref<InstanceType<typeof ContainerFileReader> | null>(null)
+watch([reader, () => route.query.mode], ([value, mode]) => {
+    if (value && mode === "source") value.source = true
+}, {flush: "post"})
 const hidden = ref(false)
 function target(path: string) {
     return {name: "container-files", params: {name: name.value, path: path.split("/").filter(Boolean)}}
