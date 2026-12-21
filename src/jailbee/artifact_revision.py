@@ -33,7 +33,9 @@ def decode_revision(data: bytes, *, scripts: bool, view_limit: int) -> Published
         or max(static_input, scripts_input, static_size, scripts_size) > MAX_PREVIEW_BYTES
     ):
         raise PreviewError("invalid_revision", 422)
-    if (scripts_input if scripts else static_input) > view_limit:
+    # The record is not trusted to report its original input size accurately.
+    mode_size = max(scripts_input, scripts_size) if scripts else max(static_input, static_size)
+    if mode_size > view_limit:
         raise PreviewError("too_large", 413)
     boundary = _HEADER.size + static_size
     payload = data[boundary:] if scripts else data[_HEADER.size : boundary]

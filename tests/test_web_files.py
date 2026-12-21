@@ -450,6 +450,23 @@ def test_artifact_update_refuses_symlink_and_preserves_last_good(files_client, t
     assert frame.text == "<p>Ready</p>"
 
 
+def test_published_preview_respects_configured_view_size(files_client, tmp_path):
+    from dataclasses import replace
+
+    client, fake, ctx, _ = files_client
+    preview_paths(fake, [])
+    document = tmp_path / "demo.html"
+    document.write_text('<img src="first.svg"><img src="second.svg">')
+    for name in ("first.svg", "second.svg"):
+        (tmp_path / name).write_bytes(b"x" * (512 * 1024))
+    assert publish_artifact(document).returncode == 0
+    assert issue_preview(client, document).status_code == 200
+    ctx.deps = replace(ctx.deps, files=ctx.deps.files.model_copy(update={"max_view_mib": 1}))
+    refused = issue_preview(client, document)
+    assert refused.status_code == 413
+    assert refused.json()["detail"]["code"] == "too_large"
+
+
 def test_preview_embeds_only_referenced_local_image(files_client, tmp_path):
     client, fake, _, _ = files_client
     reads = []

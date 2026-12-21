@@ -44,11 +44,10 @@ def test_wrong_side_message(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cli_context.wrong_side_message("unknown", "container") is None
 
 
-@pytest.mark.parametrize("command", ["inbox", "host", "notify", "hook"])
+@pytest.mark.parametrize(
+    "command", ["artifact", "inbox", "host", "notify", "hook", "_agent-snapshot"]
+)
 def test_host_refuses_container_commands(command: str) -> None:
-    assert cli_context.CONTAINER_COMMANDS == frozenset(
-        {"inbox", "host", "notify", "hook", "_agent-snapshot"}
-    )
     assert cli_context.wrong_side_message(command, "host") == (
         f"`jailbee {command}` is only available inside a jailbee container."
     )
