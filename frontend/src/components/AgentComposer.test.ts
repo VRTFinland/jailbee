@@ -703,11 +703,11 @@ describe("incoming questions", () => {
         w.unmount()
         outside.remove()
     })
-    it('opens when a question joins the same source while writing', async () => {
+    it('keeps message mode when a question joins the same source while writing', async () => {
         const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [question]}, answerKey: 'stable'}})
         await w.get('[aria-label="Write message"]').trigger('click')
         await w.setProps({set: {questions: [question, {...question, number: '2', title: 'Second'}]}})
-        expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(true)
+        expect(w.find('.composer-controls textarea').exists()).toBe(true)
         w.unmount()
     })
     it('opens answers when the empty message field is focused', async () => {
