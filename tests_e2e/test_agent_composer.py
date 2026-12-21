@@ -80,8 +80,12 @@ def test_new_questions_reopen_at_earliest_pending_question(
     expect(field).to_have_value("")
     with transcript.open("a") as stream:
         stream.write(
-            record(4, "assistant", "❓ **Q3** - **New**: Choose.\n\na) One\nb) Two")
-            + record(5, "assistant", "❓ **Q4** - **Follow-up**: Explain.")
+            record(
+                4,
+                "assistant",
+                "❓ **Q3** - **New**: Choose.\n\na) One\nb) Two\n\n"
+                "❓ **Q4** - **Follow-up**: Explain.",
+            )
         )
     server.watches.open[-1].fire()
     expect(panel).to_be_visible()

@@ -522,7 +522,8 @@ describe('ContextBar shells', () => {
             shell({task_id: 'b3', description: 'Dev server', status: 'finished', ended_at: '2026-12-11T12:00:05Z', outcome: 'killed'}),
             shell({task_id: 'b4', description: 'Lint', status: 'finished', ended_at: '2026-12-11T12:00:05Z', outcome: 'completed', exit_code: 0}),
         ]
-        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, agentState: 'idle', shells}})
+        const revealShell = vi.fn(async () => false)
+        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, agentState: 'idle', shells, revealShell}})
         try {
             await wrapper.get('button.activity-led').trigger('click')
             await nextTick()
@@ -537,6 +538,7 @@ describe('ContextBar shells', () => {
             await nextTick()
             items()[3]!.click()
             await nextTick()
+            expect(revealShell.mock.calls).toEqual([['call-m1'], ['call-b2']])
             const detail = menu.querySelector('[role="status"]')!
             expect(detail.textContent).toContain('true')
             expect(detail.textContent).toContain('background · failed (exit 2) · 20s')
