@@ -11,6 +11,7 @@ import pytest
 from playwright.sync_api import expect
 
 from jailbee.agent_status import AgentSummary
+from tests.artifact_cli import publish_artifact
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin
@@ -35,6 +36,8 @@ def open_files(
     *,
     artifact: bytes | None = None,
     assets: dict[str, bytes] | None = None,
+    published_link: str | None = None,
+    published_directory: Path | None = None,
 ) -> str:
     from jailbee.config import Config
     from jailbee.web import files
@@ -60,7 +63,8 @@ def open_files(
                         "text": (
                             "[First file](docs/one.md) [Second file](docs/two.md#L42) "
                             "[First image](images/one.svg) "
-                            "[Artifact](artifact:demo.html) [HTML source](demo.html)"
+                            "[Artifact](artifact:demo.html) [HTML source](demo.html) "
+                            + (published_link or "")
                         ),
                     }
                 ],
@@ -86,6 +90,17 @@ def open_files(
             assert kwargs["uid"] != 0
             path = cmd[4]
             if cmd[3].endswith("# artifact"):
+                if published_directory is not None and Path(path).parent == published_directory:
+                    import subprocess
+                    import sys
+
+                    result = subprocess.run(
+                        [sys.executable, "-I", *cmd[2:]],
+                        capture_output=True,
+                        check=True,
+                        timeout=10,
+                    )
+                    return result.stdout[: int(str(kwargs["max_bytes"]))]
                 if path == f"{ROOT}/demo.html":
                     return b"ok\0" + (artifact or b"<p>Preview</p>")
                 asset = (assets or {}).get(path.removeprefix(f"{ROOT}/"))
@@ -210,6 +225,48 @@ def test_multifile_artifact_runs_deferred_script_with_styles_images_and_font(
     expect(frame.get_by_role("img", name="Demo icon")).to_have_js_property("naturalWidth", 13)
     frame.get_by_role("button", name="Run").click()
     expect(status).to_have_text("loaded")
+
+
+def test_published_artifact_link_previews_last_ready_bundle(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    directory = tmp_path / "published"
+    directory.mkdir()
+    entry = directory / "demo.html"
+    script = directory / "demo.js"
+
+    def write(label: str) -> None:
+        entry.write_text(
+            f'<h1>{label}</h1><p id="status"></p><script defer src="demo.js"></script>'
+        )
+        script.write_text(f'document.querySelector("#status").textContent = "{label} asset"')
+
+    write("First")
+    first = publish_artifact(entry)
+    assert first.returncode == 0, first.stderr
+    open_files(
+        page,
+        make_server,
+        tmp_path,
+        monkeypatch,
+        published_link=first.stdout.strip(),
+        published_directory=directory,
+    )
+    write("Second")
+    page.get_by_role("link", name="Open artifact", exact=True).click()
+    drawer = page.get_by_role("dialog", name=str(entry), exact=True)
+    frame = page.frame_locator('iframe[title="HTML preview: demo.html"]')
+    expect(frame.get_by_role("heading")).to_have_text("First")
+    expect(frame.locator("#status")).to_have_text("First asset")
+    second = publish_artifact(entry)
+    assert second.returncode == 0, second.stderr
+    assert second.stdout == first.stdout
+    drawer.get_by_role("button", name="Refresh file").click()
+    expect(frame.get_by_role("heading")).to_have_text("Second")
+    expect(frame.locator("#status")).to_have_text("Second asset")
 
 
 def test_artifact_scripts_setting_disables_execution(
