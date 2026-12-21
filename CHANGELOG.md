@@ -10,6 +10,8 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Open local HTML artifacts from a web transcript ([#281](https://github.com/VRTFinland/jailbee/issues/281)). `artifact:` links open a sandboxed preview with local styles, scripts, images and fonts; ordinary HTML links still open source. `jb artifact update` publishes a complete revision that open previews follow automatically. Turn off **Run scripts in HTML previews** to review without JavaScript.
+
 - The web transcript reader smooths nearby jumps and live follow ([#278](https://github.com/VRTFinland/jailbee/issues/278)). Live updates track the latest transcript end without restarting the animation, and manual scrolling interrupts it. Settings offers Off, Fast (default), Normal and Slow; reduced motion and e-ink keep movement instant.
 - Change a live web session's model ([#276](https://github.com/VRTFinland/jailbee/issues/276)) from the context model control or a standalone `/model` command without restarting; the outcome is reported clearly, and known pending prompts can defer the change.
 - The terminal dashboard's details panel can sit right of the table ([#268](https://github.com/VRTFinland/jailbee/issues/268)): `L` cycles its side between bottom (the default), right and auto, which picks right when the unscrolled table and the panel both fit the terminal. On the right the action menu opens at the top of the column above the details, and `+`/`-`/`=` and dragging the panel's left border change its width. The side and width persist with the other view settings.
