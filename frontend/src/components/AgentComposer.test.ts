@@ -8,6 +8,28 @@ import {ICON_PATHS} from "./ui/material-symbols/paths"
 beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
 import AgentComposer from "./AgentComposer.vue"
 
+it('reopens at the earliest pending question after a delivered message and a new source', async () => {
+    const question = {number: '2', title: 'Earlier', body: '', options: [], recommendation: null, start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}}})
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        w.vm.freeMessageDelivered(['old'])
+        await w.setProps({set: {questions: [question, {...question, number: '3', title: 'New', sourceId: 'new'}]}, openQuestion: 'new:3'})
+        await flushPromises()
+        expect(w.get('[aria-label="Answer questions"]').text()).toContain('Earlier')
+    } finally { w.unmount() }
+})
+
+it('keeps message mode when the current question streams an update', async () => {
+    const question = {number: '1', title: 'Choose', body: '', options: [], recommendation: null, start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}}})
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.setProps({set: {questions: [{...question, body: 'More context'}]}})
+        expect(w.find('.composer-controls textarea').exists()).toBe(true)
+    } finally { w.unmount() }
+})
+
 it('sends only the free message when recommendations have not been accepted', async () => {
     const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set}})
@@ -693,11 +715,11 @@ describe("incoming questions", () => {
         w.unmount()
         outside.remove()
     })
-    it('opens when a question joins the same source while writing', async () => {
+    it('keeps message mode when a question joins the same source while writing', async () => {
         const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [question]}, answerKey: 'stable'}})
         await w.get('[aria-label="Write message"]').trigger('click')
         await w.setProps({set: {questions: [question, {...question, number: '2', title: 'Second'}]}})
-        expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(true)
+        expect(w.find('.composer-controls textarea').exists()).toBe(true)
         w.unmount()
     })
     it('opens answers when the empty message field is focused', async () => {

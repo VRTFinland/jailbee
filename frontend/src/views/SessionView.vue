@@ -583,8 +583,10 @@ async function sendFreeMessage(text: string) {
         }
         return
     }
+    const sourcesAtSend = answerSequence.value?.sourceIds.slice() ?? []
     if (await sendMessage(text, !!files.length) && sourceSession === answerSessionKey.value) {
         if (attachments.value === files) attachments.value = []
+        composerEl.value?.freeMessageDelivered(sourcesAtSend)
         composerEl.value?.resetExclusion()
         await nextTick()
         composerEl.value?.openDeferredAnswers()
