@@ -270,7 +270,9 @@ def test_thinking_disclosure_joins_and_folds(
     }""")
     button.click()
     expect(button).to_have_attribute("aria-expanded", "false")
-    assert button.evaluate("el => parseFloat(getComputedStyle(el.parentElement).borderLeftWidth)") > 0
+    assert (
+        button.evaluate("el => parseFloat(getComputedStyle(el.parentElement).borderLeftWidth)") > 0
+    )
     expect(page.get_by_text("Consider the next step.")).to_have_count(0)
     button.click()
     expect(page.get_by_text("Consider the next step.")).to_be_visible()
