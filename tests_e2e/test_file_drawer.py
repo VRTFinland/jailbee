@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from typing import TYPE_CHECKING
+from pathlib import Path
 from urllib.parse import urlencode
 
 import pytest
@@ -16,7 +17,6 @@ from tests_e2e.flows import log_in_with_pin
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
     from playwright.sync_api import Page, Route
     from pytest import MonkeyPatch
@@ -34,6 +34,7 @@ def open_files(
     monkeypatch: MonkeyPatch,
     *,
     artifact: bytes | None = None,
+    assets: dict[str, bytes] | None = None,
 ) -> str:
     from jailbee.config import Config
     from jailbee.web import files
@@ -85,7 +86,10 @@ def open_files(
             assert kwargs["uid"] != 0
             path = cmd[4]
             if cmd[3].endswith("# artifact"):
-                return b"ok\0" + (artifact or b"<p>Preview</p>")
+                if path == f"{ROOT}/demo.html":
+                    return b"ok\0" + (artifact or b"<p>Preview</p>")
+                asset = (assets or {}).get(path.removeprefix(f"{ROOT}/"))
+                return b"not_found\0" if asset is None else b"ok\0" + asset
             body = image if path.endswith(".svg") else content
             if cmd[3].endswith("# metadata"):
                 kind = "directory" if path in listings else "file"
@@ -162,6 +166,47 @@ document.querySelector('#run').onclick = async () => {
     expect(new_frame.locator("#result")).to_have_text("Waiting")
     new_page.reload()
     expect(new_frame.locator("#result")).to_have_text("Waiting")
+
+
+def test_multifile_artifact_runs_deferred_script_with_styles_images_and_font(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    font = Path(__file__).resolve().parents[1] / "website/assets/fonts/IBMPlexMono-Regular.woff2"
+    image = (
+        b'<svg xmlns="http://www.w3.org/2000/svg" width="13" height="7">'
+        b'<rect width="13" height="7" fill="blue"/></svg>'
+    )
+    open_files(
+        page, make_server, tmp_path, monkeypatch,
+        artifact=b"""<!doctype html><html><head>
+        <link rel="stylesheet" href="assets/demo.css">
+        <script defer src="assets/demo.js"></script>
+        </head><body><button id="run">Run</button><p id="status">Waiting</p>
+        <img src="assets/nested/icon.svg" alt="Demo icon"></body></html>""",
+        assets={
+            "assets/demo.css": b"""@font-face { font-family: DemoFont; src: url(fonts/demo.woff2); }
+                #status { font-family: DemoFont; color: rgb(12, 34, 56);
+                    background-image: url('nested/icon.svg'); }""",
+            "assets/demo.js": b"""document.querySelector('#run').onclick = async () => {
+                const font = await document.fonts.load('16px DemoFont');
+                document.querySelector('#status').textContent = font[0]?.status || 'no font';
+            };""",
+            "assets/fonts/demo.woff2": font.read_bytes(),
+            "assets/nested/icon.svg": image,
+        },
+    )
+    page.get_by_role("link", name="Artifact", exact=True).click()
+    frame = page.frame_locator('iframe[title="HTML preview: demo.html"]')
+    status = frame.locator("#status")
+    expect(status).to_have_css("color", "rgb(12, 34, 56)")
+    background = status.evaluate("el => getComputedStyle(el).backgroundImage")
+    assert background.startswith('url("data:image/svg+xml;base64,')
+    expect(frame.get_by_role("img", name="Demo icon")).to_have_js_property("naturalWidth", 13)
+    frame.get_by_role("button", name="Run").click()
+    expect(status).to_have_text("loaded")
 
 
 def test_artifact_scripts_setting_disables_execution(

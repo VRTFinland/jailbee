@@ -266,6 +266,232 @@ def test_issued_preview_refuses_revoked_or_locked_session(files_client, revocati
     assert response.status_code == 404
 
 
+def preview_paths(fake, reads):
+    import subprocess
+    import sys
+
+    def execute(name, cmd, **kwargs):
+        reads.append(cmd[4])
+        assert (kwargs["uid"], kwargs["gid"], kwargs["init_groups"]) == (1000, 1000, True)
+        return subprocess.run(
+            [sys.executable, "-I", *cmd[2:]], capture_output=True, check=True
+        ).stdout[: kwargs["max_bytes"]]
+
+    fake.exec_capped_bytes = execute
+
+
+def issue_preview(client, path, *, scripts=True):
+    return client.post(
+        "/api/containers/alpha-c/files/artifact/frame",
+        json={"path": str(path), "scripts": scripts},
+    )
+
+
+def test_preview_embeds_only_referenced_local_image(files_client, tmp_path):
+    client, fake, _, _ = files_client
+    reads = []
+    preview_paths(fake, reads)
+    document = tmp_path / "demo.html"
+    document.write_text('<img src="images/icon.svg" alt="Icon">')
+    image = tmp_path / "images" / "icon.svg"
+    image.parent.mkdir()
+    image.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    (tmp_path / "unrelated.svg").write_text("unrelated")
+    issued = issue_preview(client, document)
+    assert issued.status_code == 200
+    frame = client.get(issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"})
+    assert frame.status_code == 200
+    assert 'src="data:image/svg+xml;base64,' in frame.text
+    assert 'alt="Icon"' in frame.text
+    assert reads == [str(document), str(image)]
+
+
+def test_preview_loads_stylesheet_references_relative_to_css(files_client, tmp_path):
+    import base64
+    import re
+
+    client, fake, _, _ = files_client
+    reads = []
+    preview_paths(fake, reads)
+    document = tmp_path / "demo.html"
+    document.write_text('<link rel="stylesheet" href="styles/theme.css" media="screen">')
+    style = tmp_path / "styles" / "theme.css"
+    icon = style.parent / "media" / "icon.svg"
+    icon.parent.mkdir(parents=True)
+    icon.write_bytes(b"<svg/>")
+    font = style.parent / "local font.woff2"
+    font.write_bytes(b"font")
+    style.write_text(
+        '/* url(missing.svg) */ .a { content: "url(unrelated.svg)"; '
+        'background-image: url(media/icon.svg); } '
+        '@font-face { font-family: MyFont; src: url("local%20font.woff2") format("woff2"); }'
+    )
+    issued = issue_preview(client, document)
+    assert issued.status_code == 200
+    frame = client.get(issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"})
+    assert frame.status_code == 200
+    url = re.search(r'data:text/css[^,]*,([^"\s]+)', frame.text)
+    assert url is not None
+    css = base64.b64decode(url[1]).decode()
+    assert 'url("data:image/svg+xml;base64,PHN2Zy8+")' in css
+    assert 'url("data:font/woff2;base64,Zm9udA==")' in css
+    assert 'content: "url(unrelated.svg)"' in css
+    assert 'media="screen"' in frame.text
+    assert reads == [str(document), str(style), str(icon), str(font)]
+
+
+def test_preview_preserves_deferred_classic_script_and_skips_reads_if_disabled(files_client, tmp_path):
+    client, fake, _, _ = files_client
+    reads = []
+    preview_paths(fake, reads)
+    document = tmp_path / "demo.html"
+    document.write_text('<script src="demo.js" defer></script><p>Ready</p>')
+    script = tmp_path / "demo.js"
+    script.write_bytes(b'console.log("Hello");')
+
+    for enabled in (True, False):
+        reads.clear()
+        issued = issue_preview(client, document, scripts=enabled)
+        assert issued.status_code == 200
+        frame = client.get(issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"})
+        assert frame.status_code == 200
+        assert '<p>Ready</p>' in frame.text
+        if enabled:
+            assert 'base64,Y29uc29sZS5sb2coIkhlbGxvIik7" defer' in frame.text
+            assert reads == [str(document), str(script)]
+        else:
+            assert 'data:' not in frame.text
+            assert reads == [str(document)]
+
+
+@pytest.mark.parametrize("reference", ["../outside.svg", "%2e%2e/outside.svg", "/outside.svg"])
+def test_preview_refuses_non_descendant_references_before_reading(files_client, tmp_path, reference):
+    client, fake, _, _ = files_client
+    reads = []
+    preview_paths(fake, reads)
+    directory = tmp_path / "art"
+    directory.mkdir()
+    document = directory / "demo.html"
+    document.write_text(f'<img src="{reference}">')
+    (tmp_path / "outside.svg").write_bytes(b"outside")
+    refused = issue_preview(client, document)
+    assert refused.status_code == 422
+    assert refused.json()["detail"]["code"] == "invalid_path"
+    assert reads == [str(document)]
+
+
+def test_preview_rejects_parent_reference_in_nested_stylesheet(files_client, tmp_path):
+    client, fake, _, _ = files_client
+    reads = []
+    preview_paths(fake, reads)
+    document = tmp_path / "demo.html"
+    document.write_text('<link rel="stylesheet" href="assets/demo.css">')
+    style = tmp_path / "assets" / "demo.css"
+    style.parent.mkdir()
+    style.write_text("p { background-image: url(%2e%2e/icon.svg); }")
+    (tmp_path / "icon.svg").write_bytes(b"outside CSS directory")
+    response = issue_preview(client, document)
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "invalid_path"
+    assert reads == [str(document), str(style)]
+
+
+@pytest.mark.parametrize("directory_symlink", [False, True])
+def test_preview_refuses_asset_symlinks(files_client, tmp_path, directory_symlink):
+    client, fake, _, _ = files_client
+    preview_paths(fake, [])
+    directory = tmp_path / "art"
+    directory.mkdir()
+    document = directory / "demo.html"
+    document.write_text('<img src="assets/icon.svg">')
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    target = outside / "icon.svg"
+    target.write_bytes(b"outside")
+    if directory_symlink:
+        (directory / "assets").symlink_to(outside, target_is_directory=True)
+    else:
+        (directory / "assets").mkdir()
+        (directory / "assets" / "icon.svg").symlink_to(target)
+    refused = issue_preview(client, document)
+    assert refused.status_code == 422
+    assert refused.json()["detail"]["code"] == "invalid_path"
+
+
+def test_preview_does_not_read_external_or_inert_references(files_client, tmp_path):
+    client, fake, _, _ = files_client
+    reads = []
+    preview_paths(fake, reads)
+    document = tmp_path / "demo.html"
+    document.write_text(
+        '<img src="https://example.invalid/icon.svg">'
+        '<img src="//example.invalid/icon.svg">'
+        '<textarea><img src="sample.svg"></textarea>'
+        '<template><img src="sample.svg"></template>'
+        '<script src="module.js" type="module"></script>'
+    )
+    issued = issue_preview(client, document)
+    assert issued.status_code == 200
+    assert reads == [str(document)]
+
+
+def test_preview_rechecks_file_policy_before_dependency_read(files_client, tmp_path):
+    from dataclasses import replace
+
+    client, fake, ctx, _ = files_client
+    reads = []
+    preview_paths(fake, reads)
+    document = tmp_path / "demo.html"
+    document.write_text('<img src="asset.svg">')
+    (tmp_path / "asset.svg").write_text("<svg/>")
+    execute = fake.exec_capped_bytes
+
+    def disable_after_entry_read(name, cmd, **kwargs):
+        result = execute(name, cmd, **kwargs)
+        ctx.deps = replace(ctx.deps, files=ctx.deps.files.model_copy(update={"enabled": False}))
+        return result
+
+    fake.exec_capped_bytes = disable_after_entry_read
+    refused = issue_preview(client, document)
+    assert refused.status_code == 404
+    assert refused.json()["detail"]["code"] == "feature_disabled"
+    assert reads == [str(document)]
+
+
+def test_preview_refuses_more_than_24_distinct_assets(files_client, tmp_path):
+    client, fake, _, _ = files_client
+    reads = []
+    preview_paths(fake, reads)
+    document = tmp_path / "demo.html"
+    for i in range(25):
+        (tmp_path / f"{i}.svg").write_bytes(b"<svg/>")
+    document.write_text("".join(f'<img src="{i}.svg">' for i in range(25)))
+    refused = issue_preview(client, document)
+    assert refused.status_code == 413
+    assert refused.json()["detail"]["code"] == "too_many_assets"
+    assert len(reads) == 25
+    assert str(tmp_path / "24.svg") not in reads
+
+
+@pytest.mark.parametrize("kind", ["aggregate", "repeated"])
+def test_preview_caps_total_read_and_compiled_output_bytes(files_client, tmp_path, kind):
+    client, fake, _, _ = files_client
+    reads = []
+    preview_paths(fake, reads)
+    document = tmp_path / "demo.html"
+    asset = b"x" * (2 * 1048576)
+    (tmp_path / "one.svg").write_bytes(asset)
+    (tmp_path / "two.svg").write_bytes(asset)
+    tail = "two.svg" if kind == "aggregate" else "one.svg"
+    document.write_text(f'<img src="one.svg"><img src="{tail}">')
+    refused = issue_preview(client, document)
+    assert refused.status_code == 413
+    assert refused.json()["detail"]["code"] == "too_large"
+    assert reads == [str(document), str(tmp_path / "one.svg")] + (
+        [str(tmp_path / "two.svg")] if kind == "aggregate" else []
+    )
+
+
 def test_artifact_descriptor_refuses_symlinks_and_bounds_reads(files_client, tmp_path):
     import subprocess
     import sys

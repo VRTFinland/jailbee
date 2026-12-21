@@ -89,8 +89,19 @@ except OSError as exc:
 
 
 def read_artifact(
-    incus: Incus, container: str, path: str, *, uid: int, gid: int, limits: RemoteWebFilesConfig
+    incus: Incus, container: str, path: str, *, uid: int, gid: int, limit: int
 ) -> str:
+    """Read the source of one HTML artifact."""
+    if Path(path).suffix.lower() not in (".html", ".htm"):
+        raise FileError("invalid_path", 422)
+    return artifact_text(
+        read_artifact_bytes(incus, container, path, uid=uid, gid=gid, limit=limit)
+    )
+
+
+def read_artifact_bytes(
+    incus: Incus, container: str, path: str, *, uid: int, gid: int, limit: int, timeout: int = 10
+) -> bytes:
     """Read one bounded regular file through no-follow directory descriptors."""
     if uid <= 0 or gid < 0:
         raise FileError("configuration_error")
@@ -98,10 +109,8 @@ def read_artifact(
         not valid_path(path)
         or not path.startswith("/")
         or any(part in ("", ".", "..") for part in path.split("/")[1:])
-        or Path(path).suffix.lower() not in (".html", ".htm")
     ):
         raise FileError("invalid_path", 422)
-    limit = limits.max_view_mib * 1048576
     try:
         result = incus.exec_capped_bytes(
             container,
@@ -110,7 +119,7 @@ def read_artifact(
             gid=gid,
             init_groups=True,
             max_bytes=limit + 4,
-            timeout=10,
+            timeout=timeout,
         )
     except IncusError as exc:
         raise FileError("read_error") from exc
@@ -126,8 +135,12 @@ def read_artifact(
     content = result[3:]
     if len(content) > limit:
         raise FileError("too_large", 413)
+    return content
+
+
+def artifact_text(content: bytes) -> str:
     try:
-        return content.decode("utf-8")
+        return content.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise FileError("invalid_encoding", 422) from exc
 

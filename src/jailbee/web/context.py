@@ -129,6 +129,7 @@ class WebContext:
     # Pending state-service admissions keyed by (repo, branch), on the event loop.
     pending_creations: dict[tuple[str, str], tuple[str, int]] = field(default_factory=dict)
     image_reads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
+    preview_builds: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
     artifact_frames: ArtifactFrames = field(default_factory=ArtifactFrames)
     model_changes: ModelChanges = field(default_factory=ModelChanges)
     chat_status: dict[tuple[str, str, str], tuple[ChatAvailability, float]] = field(
