@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue"
-import {containerActions, presentContextActions} from "../composables/contextActions"
 import {useReaderCardPosition} from "../composables/readerCardPosition"
 import {useDashboard} from "../dashboard"
 import {settings} from "../settings"
@@ -16,8 +15,7 @@ const dashboard = useDashboard()
 const repo = computed(() => (props.preview || dashboard?.state.connected) ?
     dashboard?.state.view?.repos.find(entry => entry.containers.some(row => row.name === props.container)) : undefined)
 const row = computed(() => repo.value?.containers.find(entry => entry.name === props.container))
-const actionsAvailable = computed(() => !!row.value && !!dashboard &&
-    presentContextActions(containerActions(dashboard.state.actionMenus[row.value.name] ?? [])).length > 0)
+const actionsAvailable = computed(() => !!row.value && !!dashboard)
 const card = ref<HTMLElement>()
 const bounds = ref<HTMLElement>()
 const minControl = ref<HTMLElement>()

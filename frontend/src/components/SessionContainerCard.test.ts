@@ -76,6 +76,14 @@ describe("SessionContainerCard", () => {
         expect(card(next).attributes('data-minimized')).toBeUndefined()
     })
 
+    it("keeps size controls available when container actions are empty", async () => {
+        const dashboard = dashboardWith("alpha-1")
+        dashboard.state.actionMenus["alpha-1"] = []
+        const wrapper = await mountCard("alpha-1", dashboard)
+        await card(wrapper).get('button[data-row-menu]').trigger('click')
+        expect(document.body.textContent).toContain('Minimize card')
+    })
+
     it("is hidden when the container is unknown or the session has none", async () => {
         expect(card(await mountCard("ghost")).exists()).toBe(false)
         expect(card(await mountCard(null)).exists()).toBe(false)

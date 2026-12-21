@@ -47,7 +47,7 @@ function select(id: string, childName?: string) {
 }
 </script>
 <template>
-    <ActionMenu v-if="dashboard && items.length" v-model:open="open"
+    <ActionMenu v-if="dashboard && (items.length || cardSizeAction)" v-model:open="open"
         :label="[`Actions for ${containerName(dashboard?.state.view, name)}`, mergeLabel].filter(Boolean).join(', ')" :items="items" :pointer="pointer" :viewport-anchor="viewportAnchor || !!summary" :running="!hideProgress && !!busyContainer(dashboard.state, name)" :sections="dashboard.state.menuSections" :local-action="localAction" :extra-local-action="cardSizeAction" @select="select">
         <template v-if="$slots.trigger" #trigger="triggerProps"><slot name="trigger" v-bind="triggerProps" /></template>
         <template #leading="{close}">
