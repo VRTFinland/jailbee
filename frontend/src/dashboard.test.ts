@@ -195,16 +195,35 @@ describe('Dashboard quota refresh', () => {
         expect(dashboard.state.view?.quota).toEqual([row])
         dashboard.stop()
     })
-    it('keeps fresh scoped quota when an older gather arrives after the request', () => {
+    it('does not restore a signed-out account from an older refresh reply', () => {
         const {dashboard, sockets} = setup()
         dashboard.start()
         const socket = sockets[0]!
         socket.hello()
-        const old = {seq: 1, gathered_at: '2026-12-01T00:00:00Z', repos: [{prefix: 'alpha', containers: [{name: 'box'}]}], quota: []} as never
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 1, gathered_at: '', columns: [], repos: [], quota: []}})
+        const request = () => (socket.sent.at(-1) as {request_id: string}).request_id
+        const row = {agent: 'codex', account: 'work', group: null, repos: [], containers: ['box'], observed_at: '2026-12-04T12:00:00Z', windows: []}
+        dashboard.refreshQuota()
+        const beforeLogout = request()
+        const complete = vi.fn()
+        dashboard.refreshQuota(complete)
+        socket.deliver({type: 'action_view', v: PROTOCOL_VERSION, request_id: request(), rows: [], error: null, add: null})
+        expect(complete).toHaveBeenCalledWith(null)
+        socket.deliver({type: 'action_view', v: PROTOCOL_VERSION, request_id: beforeLogout, rows: [row] as never, error: null, add: null})
+        expect(dashboard.state.view?.quota).toEqual([])
+        dashboard.stop()
+    })
+    it.each(['container', 'live session'])('keeps fresh scoped %s quota when an older gather arrives after the request', source => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        const card = source === 'live session' ? {sessions: [{quota_account: ['codex', 'work', null]}]} : undefined
+        const old = {seq: 1, gathered_at: '2026-12-01T00:00:00Z', repos: [{prefix: 'alpha', containers: [{name: 'box', card}]}], quota: []} as never
         socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: structuredClone(old)})
         dashboard.refreshQuota()
         const request = socket.sent.find(m => m.type === 'get_action_view' && m.view === 'quota')!
-        const row = {agent: 'codex', account: 'work', group: null, repos: ['alpha'], containers: ['box'], observed_at: '2026-12-03T00:00:00Z', windows: []}
+        const row = {agent: 'codex', account: 'work', group: null, repos: ['alpha'], containers: source === 'live session' ? [] : ['box'], observed_at: '2026-12-03T00:00:00Z', windows: []}
         socket.deliver({type: 'action_view', v: PROTOCOL_VERSION, request_id: (request as {request_id: string}).request_id, rows: [row] as never, error: null, add: null})
         expect(dashboard.state.view?.quota).toEqual([row])
         socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: structuredClone(old)})

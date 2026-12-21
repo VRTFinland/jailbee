@@ -18,9 +18,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
+
+from pydantic import Field
+from pydantic.json_schema import SkipJsonSchema
 
 from jailbee.context_levels import context_level as context_level
 
@@ -89,6 +92,11 @@ class SessionMark:
     cache_write_ttl_seconds: float | None = None
     """The TTL the transcript says the latest cache write used; wins over the model rules."""
     title: str = ""
+    # Account evidence stays inside the gatherer; only its resolved row key crosses the wire.
+    quota_grant: SkipJsonSchema[Annotated[tuple[str, str, str] | None, Field(exclude=True)]] = (
+        field(default=None, repr=False, compare=False)
+    )
+    quota_account: tuple[str, str, str | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -213,6 +221,9 @@ def summarize(
                     found.questions_known if found else False,
                     found.model if found else None,
                     profile=session.profile,
+                    quota_grant=(session.runner, session.profile, session.quota_grant)
+                    if session.runner and session.profile and session.quota_grant
+                    else None,
                     cache_write_ttl_seconds=found.cache_write_ttl_seconds if found else None,
                     title=found.session_title if found else "",
                 )

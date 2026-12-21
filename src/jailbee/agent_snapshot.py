@@ -287,9 +287,13 @@ def register_session(
             profile = launcher[2]
         if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", profile):
             try:
+                from jailbee.claude_statusline import launch_quota_grant
+
+                grant = launch_quota_grant(runner, profile, home)
+                parts = (start, sid, profile, runner, pid)
                 _write_snapshot(
                     home / SESSIONS_RELPATH / f"jailbee-{sid}.profile",
-                    "\0".join((start, sid, profile, runner, pid)).encode(),
+                    "\0".join((*parts, grant) if grant else parts).encode(),
                 )
             except OSError:
                 pass

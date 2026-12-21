@@ -554,11 +554,17 @@ def read_session_files(home: Path, *, strict: bool = False) -> list[AgentSession
                         if not identity:
                             session = replace(session, profile=profile)
                         elif (
-                            len(identity) == 2
+                            len(identity) in (2, 3)
                             and identity[0] in {"claude", "claude-jb"}
                             and identity[1] == str(session.pid)
                         ):
-                            session = replace(session, profile=profile, runner=identity[0])
+                            grant = identity[2] if len(identity) == 3 else ""
+                            session = replace(
+                                session,
+                                profile=profile,
+                                runner=identity[0],
+                                quota_grant=grant if re.fullmatch(r"[0-9a-f]{64}", grant) else None,
+                            )
                 except (UnicodeError, ValueError):
                     pass
         sessions.append(session)

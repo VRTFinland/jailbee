@@ -22,7 +22,8 @@ import type {CardContext, FollowShell, FollowSubagent, ImageRef} from "../protoc
 import {parseModelCommand} from '../modelCommand'
 import ContextBar from "../components/ui/ContextBar.vue"
 import SessionContainerCard from "../components/SessionContainerCard.vue"
-import {quotaForContext, sessionQuotaAgent} from '../quota'
+import {quotaForSession} from '../quota'
+import {useClock} from '../composables/useClock'
 import {sessionCache} from "../components/ui/sessionCache"
 import TitleBar from "../components/TitleBar.vue"
 // One agent session as a readable document. Every `html` field is rendered
@@ -394,9 +395,17 @@ watch([answerSessionKey, () => transcript.value?.chat?.code, () => dashboard?.st
 })
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
+const updatedTitle = ref<Pick<SessionSummary, "title" | "title_is_fallback"> | null>(null)
 const sessionContainer = ref<string | null>(null)
 const summaryLoaded = ref(false)
-const sessionQuota = computed(() => quotaForContext(dashboard?.state.view?.quota ?? [], sessionContainer.value, sessionQuotaAgent(transcript.value?.agent ?? agent.value, transcript.value?.profile)))
+const liveTitle = computed(() => {
+    const repo = dashboard?.state.view?.repos.find(row => row.prefix === prefix.value)
+    const candidates = repo?.containers.flatMap(container => (container.card?.sessions ?? [])
+        .filter(session => session.agent === agent.value && session.session_id === sessionId.value)) ?? []
+    return candidates.length === 1 ? candidates[0]?.title : null
+})
+const quotaClock = useClock()
+const sessionQuota = computed(() => quotaForSession(dashboard?.state.view, prefix.value, agent.value, sessionId.value, quotaClock.value))
 function refreshSessionQuota(complete: (error: string | null) => void) {
     if (dashboard) return dashboard.refreshQuota(complete)
     complete('Quota unavailable')
@@ -419,10 +428,12 @@ const crumbs = computed(() => [
     {label: prefix.value, to: {name: "repo", params: {prefix: prefix.value}}},
     ...(sessionContainer.value ? [{label: sessionContainer.value, to: {name: "container", params: {name: sessionContainer.value}}}]
         : summaryLoaded.value ? [] : [{label: "Loading…", to: null}]),
-    ...(agentId.value === null ? [] : [{label: parentTitle.value, to: {name: "session", params: sessionRef.value}}]),
+    ...(agentId.value === null ? [] : [{label: updatedTitle.value?.title ?? parentTitle.value, to: {name: "session", params: sessionRef.value}}]),
 ])
-const title = computed(() => transcript.value?.title ?? (error.value
-    ? (agentId.value === null ? "Session" : "Subagent") : "Loading…"))
+const title = computed(() => (agentId.value === null ? updatedTitle.value?.title : null)
+    ?? transcript.value?.title ?? (error.value ? (agentId.value === null ? "Session" : "Subagent") : "Loading…"))
+const fallbackTitle = computed(() => (agentId.value === null ? updatedTitle.value?.title_is_fallback : null)
+    ?? transcript.value?.title_is_fallback ?? true)
 
 /** Tool results and subagent refs, by the call they belong to. */
 const byCall = computed(() => {
@@ -1395,26 +1406,38 @@ async function load() {
     }
 }
 
-let summaryGeneration = 0
+const summaryUrl = () => `/api/repos/${[prefix.value, "sessions", agent.value, sessionId.value].map(encodeURIComponent).join("/")}/summary`
+let summaryRequest: AbortController | undefined
 function loadSummary() {
-    const generation = ++summaryGeneration
+    summaryRequest?.abort()
+    const request = summaryRequest = new AbortController()
     sessionContainer.value = null
     summaryLoaded.value = false
     fileContainer.value = null
     parentTitle.value = "Parent session"
+    updatedTitle.value = null
     if (![route.params.prefix, route.params.agent, route.params.sessionId].every(value => typeof value === "string" && value.length > 0)) return
-    const path = [prefix.value, "sessions", agent.value, sessionId.value].map(encodeURIComponent).join("/")
-    void apiFetch<SessionSummary>(`/api/repos/${path}/summary`).then(parent => {
-        if (generation !== summaryGeneration) return
+    void apiFetch<SessionSummary>(summaryUrl(), {signal: request.signal}).then(parent => {
+        if (request.signal.aborted) return
         parentTitle.value = parent.title
         sessionContainer.value = parent.container ?? null
     }).catch(() => {}).finally(() => {
-        if (generation === summaryGeneration) summaryLoaded.value = true
+        if (!request.signal.aborted) summaryLoaded.value = true
     })
 }
-onMounted(() => { void load(); loadSummary() })
 watch([prefix, agent, sessionId], loadSummary, {flush: "sync"})
-onBeforeUnmount(() => { summaryGeneration++ })
+onBeforeUnmount(() => summaryRequest?.abort())
+// A card title is a change signal, not necessarily newer than the transcript
+// we just loaded. Read the canonical summary without reloading the reader.
+watch(liveTitle, (label, _old, onCleanup) => {
+    if (!label || label === (agentId.value === null ? title.value : updatedTitle.value?.title ?? parentTitle.value)) return
+    const request = new AbortController()
+    onCleanup(() => request.abort())
+    void apiFetch<SessionSummary>(summaryUrl(), {signal: request.signal}).then(summary => {
+        if (!request.signal.aborted) updatedTitle.value = summary
+    }).catch(() => {})
+})
+onMounted(() => { void load(); loadSummary() })
 watch(() => dashboard?.state.connected, (connected, previous) => {
     if (connected !== previous) chat.reset()
 })
@@ -1442,7 +1465,7 @@ watch(
 
 <template>
     <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop / rootZoom()}px`, '--composer-height': `${composerHeight / rootZoom()}px`, '--session-root-zoom': rootZoom(), '--reader-controls-bottom': `${readerControlsBottom / rootZoom()}px`}">
-        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :fallback-title="!transcript || transcript.title_is_fallback" :crumbs="crumbs" context="session" :container="sessionContainer" :card-constrained="cardConstrained" :session="transcript ? {agent: transcript.agent, profile: transcript.profile, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount">
+        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :fallback-title="fallbackTitle" :crumbs="crumbs" context="session" :container="sessionContainer" :card-constrained="cardConstrained" :session="transcript ? {agent: transcript.agent, profile: transcript.profile, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount">
             <span v-if="transcript" class="follow-indicator">
                 <IconButton icon="page-down" :label="followLabel" :variant="!following || !atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>

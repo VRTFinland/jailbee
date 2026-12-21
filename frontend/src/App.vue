@@ -14,6 +14,7 @@ import {useRoute, useRouter} from "vue-router"
 import {useDashboard} from "./dashboard"
 import {containerName, displayNotification} from './containerNames'
 import {rememberResumePath, takeResumePath} from "./router"
+import {routeViewKey} from './viewKey'
 import {updateReady} from "./reloadDrafts"
 import {rootZoom} from "./composables/rootZoom"
 import {useComposerDock} from "./composables/composerDock"
@@ -68,7 +69,7 @@ const mountsOpen = ref(false)
 provide('open-mounts', (name: string) => { mountsName.value = name; mountsOpen.value = true })
 watch(() => route.path, () => { mountsOpen.value = false })
 // File paths within one container share a reader and its stepping controls.
-const viewKey = computed(() => route.name === 'container-files' ? `container-files:${route.params.name}` : route.path)
+const viewKey = computed(() => routeViewKey(route))
 const dashboard = useDashboard()
 const destroyTargets = computed(() => (dashboard?.state.destroyConfirmation?.targets ?? [])
     .map(name => containerName(dashboard?.state.view, name)))
@@ -93,6 +94,11 @@ watch(() => [route.query.commandQuestion, dashboard?.state.commandQuestionsSynce
     void router.replace({query, hash: route.hash})
 }, {immediate: true})
 const notificationBadge = createNotificationBadge()
+const viewTitle = ref<{key: string; labels: string[]} | null>(null)
+provide('view-title', (key: string, labels: string[]) => {
+    if (key === viewKey.value && route.meta.public !== true) viewTitle.value = {key, labels}
+})
+watch(viewKey, () => { viewTitle.value = null }, {flush: 'sync'})
 const pushActive = ref(false)
 let pushEpoch = 0
 watch(() => dashboard?.state.notificationSettings?.browser_enabled, async enabled => {
@@ -161,9 +167,15 @@ watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notification
         dashboard.resolveNotification(notice.key)
     }
 }, {deep: true, immediate: true})
+const tabLabels = computed(() => {
+    if (route.meta.public === true) return []
+    const labels = viewTitle.value?.key === viewKey.value ? viewTitle.value.labels : []
+    const file = route.meta.fileDrawer === true && typeof route.query.file === 'string' && route.query.file
+    return file ? [file.split('/').filter(Boolean).at(-1) ?? '/', ...labels] : labels
+})
 // The tab counts what the notification list lists as waiting, from the same rows.
-watch(() => dashboard ? attentionCount(dashboardNotificationRows(dashboard.state)) : 0,
-    count => notificationBadge.update(count), {immediate: true})
+watch([() => dashboard ? attentionCount(dashboardNotificationRows(dashboard.state)) : 0, tabLabels],
+    ([count, labels]) => notificationBadge.update(count, labels), {immediate: true})
 const settingsOpen = ref(false)
 let settingsTrigger: HTMLElement | null = null
 let scrollRestoration: ScrollRestoration | null = null

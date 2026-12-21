@@ -2,7 +2,8 @@
 // on any change either side could misread.
 
 // 80 adds used memory and capacity in bytes to host history.
-// 81 adds TranscriptAppend.shells[].call_id.
+// 81 adds TranscriptAppend.shells[].call_id and a resolved quota account key
+// to live card sessions.
 export const PROTOCOL_VERSION = 81
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
@@ -271,7 +272,7 @@ export interface CardExceptions {
 
 export interface ContainerCardData {
     history?: HistorySample[]
-    sessions: {agent: string; state: string; activity_age_seconds: number | null; state_age_seconds?: number | null; session_id?: string | null; latest_task?: string | null; title?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null; recent_idle?: boolean; cache_state?: CacheState | null; cache_age_seconds?: number | null; model?: string | null}[]
+    sessions: {agent: string; state: string; activity_age_seconds: number | null; state_age_seconds?: number | null; session_id?: string | null; latest_task?: string | null; title?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null; recent_idle?: boolean; cache_state?: CacheState | null; cache_age_seconds?: number | null; model?: string | null; quota_account?: QuotaAccountKey | null}[]
     context?: CardContext | null
     fresh_tokens?: number | null
     cache_read_tokens?: number | null
@@ -346,6 +347,7 @@ export interface HostStatus {
 }
 
 export interface QuotaWindow {name: string; used_percentage: number; resets_at: string}
+export type QuotaAccountKey = [agent: string, account: string, group: string | null]
 export interface QuotaRow {agent: string; account: string; display_label: string; group: string | null; repos: string[]; containers: string[]; observed_at: string; windows: QuotaWindow[]}
 
 export interface FrontPageView {

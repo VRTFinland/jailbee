@@ -35,12 +35,19 @@ CACHE_SECONDS = 900
 
 
 def read_cache(
-    path: Path, now: float, *, fresh: bool = True, concurrent: bool = False
+    path: Path,
+    now: float,
+    *,
+    fresh: bool = True,
+    concurrent: bool = False,
+    login: str | None = None,
 ) -> tuple[float, dict[str, Any]] | None:
     """Read an account-local snapshot, preserving its original observation time."""
     try:
         data = json.loads(path.read_text())
         observed, result = data["observed_at"], data["result"]
+        if login is not None and data.get("login") != login:
+            return None
         if not isinstance(observed, (int, float)) or isinstance(observed, bool):
             return None
         if (not concurrent and observed > now) or (fresh and now - observed >= CACHE_SECONDS):
@@ -57,13 +64,18 @@ def read_cache(
         return None
 
 
-def write_cache(path: Path, observed: float, result: dict[str, Any]) -> None:
+def write_cache(
+    path: Path, observed: float, result: dict[str, Any], *, login: str | None = None
+) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         fd, name = tempfile.mkstemp(dir=path.parent, prefix=".quota-")
         try:
             with os.fdopen(fd, "w") as stream:
-                json.dump({"observed_at": observed, "result": result}, stream)
+                data = {"observed_at": observed, "result": result}
+                if login is not None:
+                    data["login"] = login
+                json.dump(data, stream)
             os.replace(name, path)
         finally:
             Path(name).unlink(missing_ok=True)

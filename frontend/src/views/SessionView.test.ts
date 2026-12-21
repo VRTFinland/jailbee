@@ -246,10 +246,12 @@ describe("SessionView", () => {
         expect(tip.querySelector('.compact-label')).toBeNull()
         expect(tip.querySelector('[aria-current]')).toBeNull()
     })
-    it.each([['codex', 'codex'], ['claude', 'claude'], [null, 'claude']])('opens all quota for profile %s and refreshes on quota hover', async (profile, quotaAgent) => {
+    it.each([['claude', 'codex'], ['codex', 'claude'], [null, 'claude']])('uses the gathered account rather than display profile %s and refreshes on hover', async (profile, quotaAgent) => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        const row = {agent: quotaAgent!, account: 'session-work', display_label: 'session-work', group: null, repos: ['alpha'], containers: ['box'], observed_at: new Date().toISOString(), windows: [{name: 'seven_day', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}
-        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [{...row, agent: quotaAgent === 'codex' ? 'claude' : 'codex', account: 'other-agent', display_label: 'other-agent'}, {...row, account: 'other-box', display_label: 'other-box', containers: ['elsewhere']}, row]}
+        const row = {agent: quotaAgent!, account: 'session-work', display_label: 'session-work', group: null, repos: ['alpha'], containers: [], observed_at: new Date().toISOString(), windows: [{name: 'seven_day', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}
+        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [
+            {prefix: 'alpha', containers: [{name: 'box', card: {sessions: [{agent: 'claude', session_id: 's-1', quota_account: [quotaAgent, 'session-work', null]}]}} as never]},
+        ], quota: [{...row, agent: quotaAgent === 'codex' ? 'claude' : 'codex', account: 'other-agent', display_label: 'other-agent', containers: ['box']}, {...row, account: 'other-box', display_label: 'other-box', containers: ['elsewhere']}, row]}
         const cancel = vi.fn()
         const refresh = vi.spyOn(dashboard, 'refreshQuota').mockReturnValue(cancel)
         const {wrapper, router} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, {...transcript, profile})), dashboard)

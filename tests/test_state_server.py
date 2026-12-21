@@ -278,6 +278,7 @@ def test_a_late_joiner_gets_the_cached_latest_snapshot(sock_path):
 
 
 def test_quota_scope_is_enforced_on_broadcast_and_cached_replay(sock_path, monkeypatch):
+    from jailbee.agent_status import AgentSummary, SessionMark
     from jailbee.lifecycle import ContainerInfo
     from jailbee.quota import AccountQuota
     from jailbee.quota_records import QuotaWindow
@@ -303,22 +304,52 @@ def test_quota_scope_is_enforced_on_broadcast_and_cached_replay(sock_path, monke
         "claude", "private@example.test", "secret-group", ("hidden",), ("hidden-one",), T0, ()
     )
 
+    proxy = AccountQuota("codex", "manual-proxy", None, ("public",), (), T0, row.windows)
+    public.containers[0].agent_status = (
+        AgentSummary(
+            "claude",
+            "idle",
+            None,
+            None,
+            2,
+            sessions=(
+                SessionMark("idle", session_id="resumed", quota_account=proxy.key),
+                SessionMark("idle", session_id="no-longer-visible", quota_account=private.key),
+            ),
+        ),
+    )
+    hidden.containers[0].agent_status = (
+        AgentSummary(
+            "claude",
+            "idle",
+            None,
+            None,
+            1,
+            sessions=(SessionMark("idle", session_id="hidden-session", quota_account=private.key),),
+        ),
+    )
+
     class QuotaGatherer(FakeGatherer):
         def tick(self, **kw):
             snapshot = super().tick(**kw)
             if snapshot is None:
                 return None
-            return Snapshot(snapshot.seq, T0, True, [public, hidden], quota=[row, private])
+            return Snapshot(snapshot.seq, T0, True, [public, hidden], quota=[row, private, proxy])
 
     Running(QuotaGatherer(once=True), sock_path)
     first = Conn(sock_path, transport="web", excluded_prefixes=("hidden",)).recv()
     second = Conn(sock_path, transport="web", excluded_prefixes=("hidden",)).recv()
     for result in (first, second):
         assert isinstance(result, Snapshot)
-        assert len(result.quota) == 1
-        assert result.quota[0].account == "shared@example.test"
+        assert [r.account for r in result.quota] == ["shared@example.test", "manual-proxy"]
         assert result.quota[0].repos == ("public",)
         assert result.quota[0].containers == ("public-one",)
+        assert result.quota[1].containers == ()
+        sessions = result.groups[0].containers[0].agent_status[0].sessions
+        assert [(m.session_id, m.quota_account) for m in sessions] == [
+            ("resumed", proxy.key),
+            ("no-longer-visible", None),
+        ]
         assert b"private@example.test" not in encode(result)
 
 

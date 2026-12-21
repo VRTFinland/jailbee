@@ -956,6 +956,163 @@ def test_gather_resolves_host_and_scoped_litellm_aliases(mocker, tmp_path, make_
     assert [m.cache_ttl_seconds for m in info.agent_status[0].sessions] == [1800, 1800]
 
 
+def test_live_session_quota_follows_a_manual_proxy_relaunch(mocker, monkeypatch, tmp_path):
+    from jailbee import agent_snapshot
+    from jailbee.procstat import ActivitySampler, ProcSample
+    from jailbee.quota import AccountQuota
+    from jailbee.quota_records import QuotaWindow, fingerprint_token, proxy_fingerprint
+    from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+    from jailbee.state_service.protocol import decode, encode
+    from jailbee.web.view import front_page_view
+
+    instant = datetime(2026, 12, 21, tzinfo=UTC)
+    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    other = "4b537341-72fc-4431-83f1-12c38299da06"
+    info = _ci("alpha-main")  # The configured/default runner stays native.
+    overlay = tmp_path / ".claude"
+    home = overlay / "sessions"
+    home.mkdir(parents=True)
+    (overlay / ".credentials.json").write_text('{"claudeAiOauth":{"refreshToken":"native"}}')
+    monkeypatch.setattr(agent_snapshot, "PROC", tmp_path / "proc")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(overlay))
+    monkeypatch.delenv("CLAUDE_SECURESTORAGE_CONFIG_DIR", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    sessions = {}
+
+    def launch(pid, start, session_id=sid, *, proxy=False, hook=True):
+        (home / f"{pid}.json").write_text(
+            json.dumps(
+                {
+                    "pid": pid,
+                    "procStart": start,
+                    "status": "idle",
+                    "kind": "interactive",
+                    "sessionId": session_id,
+                    "cwd": "/home/dev/repo",
+                }
+            )
+        )
+        if hook:
+            if proxy:
+                monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://10.0.0.2:4101")
+                monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "proxy")
+                monkeypatch.setenv("JAILBEE_LITELLM_PROFILE", "codex-alt")
+                launcher = ["claude-jb", "-P", "codex-alt"]
+            else:
+                for name in (
+                    "ANTHROPIC_BASE_URL",
+                    "ANTHROPIC_AUTH_TOKEN",
+                    "JAILBEE_LITELLM_PROFILE",
+                ):
+                    monkeypatch.delenv(name, raising=False)
+                launcher = ["claude"]
+            monkeypatch.setattr(
+                agent_snapshot,
+                "_hook_process",
+                lambda *_: (
+                    str(pid),
+                    str(start),
+                    launcher,
+                    None,
+                ),
+            )
+            agent_snapshot.register_session(tmp_path, {"session_id": session_id, "cwd": "/work"})
+        sessions[1000 + pid] = ProcSample("claude", 0, start)
+
+    native = fingerprint_token("native")
+    proxy = proxy_fingerprint("http://10.0.0.2:4101", "proxy")
+    launch(21, 100)
+    sampler = mocker.Mock(spec=ActivitySampler)
+    sampler.sample.return_value = {}
+    sampler.processes.return_value = sessions
+    sampler.nspid.side_effect = lambda pid: pid - 1000
+    sampler.complete.return_value = True
+    mocker.patch("jailbee.state_service.gatherer.ActivitySampler", return_value=sampler)
+    group = RepoGroup(
+        "alpha", None, None, [info], agent_homes=((info.name, "claude", home.parent),)
+    )
+    windows = (QuotaWindow("seven_day", 62, instant + timedelta(minutes=5)),)
+    rows = [
+        AccountQuota("claude", "native", None, ("alpha",), (info.name,), instant, windows),
+        AccountQuota("codex", "alternate", None, ("alpha",), (), instant, ()),
+    ]
+    # The quota source proves which account owns each grant; its container-level
+    # membership still points only at the configured native runner.
+    from dataclasses import replace
+
+    rows = [
+        replace(rows[0], session_grants=((info.name, native),)),
+        replace(rows[1], session_grants=(("alpha/codex-alt", proxy),)),
+    ]
+    pending = []
+    mocker.patch("jailbee.state_service.gatherer.threading.Thread").side_effect = (
+        lambda *, target, args, daemon: mocker.Mock(start=lambda: pending.append((target, args)))
+    )
+    wall = [instant]
+    gather = Gatherer(
+        mocker.Mock(),
+        CAD,
+        gather=lambda *a, **k: [group],
+        clock=_Clock(),
+        sleep=lambda _: None,
+        wall_clock=lambda: wall[0],
+        quota_read=lambda _: rows,
+    )
+
+    def view():
+        snapshot = gather.tick(active=True, refresh=True, roots=[])
+        assert isinstance(snapshot, Snapshot)
+        wire = encode(snapshot)
+        assert native.encode() not in wire and proxy.encode() not in wire
+        result = decode(wire)
+        assert isinstance(result, Snapshot)
+        return front_page_view(result, RemoteRepoScope(frozenset()), wall[0])
+
+    def accounts():
+        return [
+            (s.session_id, s.quota_account) for s in view().repos[0].containers[0].card.sessions
+        ]
+
+    def settle_quota():
+        target, args = pending.pop()
+        target(*args)
+
+    assert accounts() == [(sid, None)]
+    settle_quota()
+    assert accounts() == [(sid, ("claude", "native", None))]
+    sessions.clear()
+    launch(22, 200, hook=False)  # Old marker cannot follow the resumed transcript.
+    assert accounts() == [(sid, None)]
+    launch(22, 200, proxy=True)
+    launch(23, 300, other)
+    assert dict(accounts()) == {
+        sid: ("codex", "alternate", None),
+        other: ("claude", "native", None),
+    }
+    assert [row.account for row in view().quota] == ["native"]  # Evidence alone is not a reading.
+    launch(24, 400, other, hook=False)
+    assert [key for session, key in accounts() if session == other] == [None, None]
+    del sessions[1024]
+
+    wall[0] += timedelta(minutes=6)
+    assert all(not row.windows for row in view().quota)
+    refreshed = (QuotaWindow("seven_day", 73, wall[0] + timedelta(days=1)),)
+    rows[1] = dataclasses.replace(rows[1], windows=refreshed)
+    gather.quota_requested()
+    view()
+    settle_quota()
+    assert dict(accounts())[sid] == ("codex", "alternate", None)
+    assert (
+        next(row for row in view().quota if row.agent == "codex").windows[0].used_percentage == 73
+    )
+
+    rows[1] = dataclasses.replace(rows[1], session_grants=(("alpha/codex-alt", "3" * 64),))
+    gather.quota_requested()
+    view()
+    settle_quota()
+    assert dict(accounts())[sid] is None
+
+
 def test_periodic_quota_collection_never_probes_codex(mocker, tmp_path):
     from jailbee.state_service.gatherer import _collect_quota
     from tests.web_fakes import repo_group
@@ -969,7 +1126,12 @@ def test_periodic_quota_collection_never_probes_codex(mocker, tmp_path):
     group.repo_root = str(tmp_path)
     assert _collect_quota([group], incus) == []
     collect.assert_called_once_with(
-        cfg, config.return_value, incus, probe_codex=False, prefixes={"alpha"}
+        cfg,
+        config.return_value,
+        incus,
+        probe_codex=False,
+        prefixes={"alpha"},
+        session_evidence=True,
     )
 
 

@@ -339,6 +339,8 @@ export class Dashboard {
     private bulkRequest: string | null = null
     private bulkTargets: string[] = []
     private actionSerial = 0
+    private quotaRequest = 0
+    private appliedQuotaRequest = 0
     private readonly actionRequests = new Set<string>()
     private readonly runReplies = new Map<string, (reply: RunReply) => void>()
     private readonly restartRequests = new Map<string, {accepted: boolean; entryId?: number; timer?: ReturnType<typeof setTimeout>}>()
@@ -601,6 +603,7 @@ export class Dashboard {
     }
 
     refreshQuota(complete?: (error: string | null) => void): () => void {
+        const request = ++this.quotaRequest
         let active = true
         let cancel: () => void = () => {}
         let stop: () => void = () => {}
@@ -615,7 +618,9 @@ export class Dashboard {
         }, {flush: 'sync'})
         cancel = this.actionView('quota', undefined, reply => {
             if (!active) return
-            if (!reply.error && this.state.view) {
+            if (!reply.error && this.state.view && request > this.appliedQuotaRequest) {
+                // A missing row is authoritative too: an earlier reply cannot bring it back.
+                this.appliedQuotaRequest = request
                 const previous = this.state.view.quota ?? []
                 this.state.view.quota = (reply.rows as unknown as QuotaRow[]).map(row => {
                     const newer = previous.find(known => known.agent === row.agent && known.account === row.account && known.group === row.group && Date.parse(known.observed_at) > Date.parse(row.observed_at))
@@ -1800,8 +1805,11 @@ export class Dashboard {
                 }
                 const names = new Set(incoming.repos.flatMap(repo => repo.containers.map(row => row.name)))
                 const prefixes = new Set(incoming.repos.map(repo => repo.prefix))
+                const liveQuotaAccounts = new Set(incoming.repos.flatMap(repo => repo.containers.flatMap(container =>
+                    (container.card?.sessions ?? []).flatMap(session => session.quota_account ? [JSON.stringify([repo.prefix, ...session.quota_account])] : []))))
                 const newer = (this.state.view?.quota ?? []).filter(row => Date.parse(row.observed_at) > Date.parse(incoming.gathered_at)
-                    && row.repos.some(prefix => prefixes.has(prefix)) && row.containers.some(name => names.has(name)))
+                    && row.repos.some(prefix => prefixes.has(prefix)) && (row.containers.some(name => names.has(name))
+                        || row.repos.some(prefix => liveQuotaAccounts.has(JSON.stringify([prefix, row.agent, row.account, row.group])))))
                     .map(row => ({...row, repos: row.repos.filter(prefix => prefixes.has(prefix)), containers: row.containers.filter(name => names.has(name))}))
                 const ids = new Set(newer.map(row => `${row.agent}:${row.account}:${row.group}`))
                 this.state.view = newer.length ? {...incoming, quota: [...(incoming.quota ?? []).filter(row => !ids.has(`${row.agent}:${row.account}:${row.group}`)), ...newer]} : incoming

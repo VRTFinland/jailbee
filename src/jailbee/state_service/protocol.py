@@ -134,7 +134,8 @@ from jailbee.update_check import UpdateNotice
 # 95 adds HostHistoryQuery and HostHistoryReply (#271).
 # 96 carries the state service's clock in HostHistoryReply.now (#271).
 # 97 adds host memory history with capacity in bytes.
-PROTOCOL = 97
+# 98 adds a resolved quota account key to live session marks.
+PROTOCOL = 98
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024

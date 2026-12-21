@@ -105,6 +105,36 @@ afterEach(() => {
 })
 
 describe("App", () => {
+    it('accepts late current-view titles but rejects obsolete or locked-view updates', async () => {
+        setToken('tok')
+        const {wrapper, router} = await mountAt('/settings')
+        const publish = (wrapper.vm.$ as unknown as {provides: Record<string, (key: string, labels: string[]) => void>}).provides['view-title']
+        publish('/settings', ['Delayed title'])
+        await flushPromises()
+        expect(document.title).toBe('Delayed title - JailBee')
+        await router.push('/')
+        await flushPromises()
+        publish('/settings', ['Obsolete title'])
+        await flushPromises()
+        expect(document.title).toBe('JailBee')
+        await router.push('/locked')
+        await flushPromises()
+        publish('/locked', ['Secret title'])
+        await flushPromises()
+        expect(document.title).toBe('JailBee')
+    })
+
+    it('updates the tab identity when navigating and clears it on lock', async () => {
+        setToken('tok')
+        const {router} = await mountAt('/containers/box/files/home/dev/repo/readme.md')
+        expect(document.title).toBe('readme.md - box - JailBee')
+        await router.push('/settings')
+        await flushPromises()
+        expect(document.title).toBe('Settings - JailBee')
+        await router.push('/locked')
+        await flushPromises()
+        expect(document.title).toBe('JailBee')
+    })
     it('keeps Mounts open on query and fragment changes but closes it on page leave', async () => {
         setToken('tok')
         const {dashboard, router} = await mountAt('/containers/box')

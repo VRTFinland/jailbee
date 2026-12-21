@@ -17,7 +17,6 @@ still runs the user's line: a statusline must never break the session.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -27,7 +26,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from jailbee.quota_records import write_record
+from jailbee.quota_records import fingerprint_token, proxy_fingerprint, write_record
 
 MAX_INPUT = 256 * 1024
 MAX_SETTINGS = 1024 * 1024
@@ -69,10 +68,22 @@ def _grant_fingerprint(secure_home: Path) -> str | None:
         data = json.loads((secure_home / ".credentials.json").read_text(encoding="utf-8"))
         oauth = data.get("claudeAiOauth") if isinstance(data, dict) else None
         token = oauth.get("refreshToken") if isinstance(oauth, dict) else None
-        if isinstance(token, str) and token:
-            return hashlib.sha256(token.encode("utf-8")).hexdigest()
+        if isinstance(token, str):
+            return fingerprint_token(token)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         pass
+    return None
+
+
+def launch_quota_grant(runner: str, profile: str, home: Path) -> str | None:
+    """Record only an identity fingerprint, not the process's credential."""
+    endpoint = os.environ.get("ANTHROPIC_BASE_URL")
+    token = os.environ.get("ANTHROPIC_AUTH_TOKEN")
+    if runner == "claude-jb" and os.environ.get("JAILBEE_LITELLM_PROFILE") == profile:
+        return proxy_fingerprint(endpoint, token)
+    if runner == "claude" and not (endpoint or token or os.environ.get("ANTHROPIC_API_KEY")):
+        config = Path(os.environ.get("CLAUDE_CONFIG_DIR", home / ".claude"))
+        return _grant_fingerprint(Path(os.environ.get("CLAUDE_SECURESTORAGE_CONFIG_DIR", config)))
     return None
 
 

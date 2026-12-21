@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch} from "vue"
+import {computed, inject, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch} from "vue"
 import QuickSettings from "./QuickSettings.vue"
 import Icon from "./ui/Icon.vue"
 import HostBar from "./ui/HostBar.vue"
@@ -7,11 +7,13 @@ import ContainerActions from "./ContainerActions.vue"
 import ContainerActionTrigger from "./ui/ContainerActionTrigger.vue"
 import BreadcrumbPopup from "./BreadcrumbPopup.vue"
 import {useDashboard} from "../dashboard"
+import {containerName} from "../containerNames"
 import logo from "../assets/jailbee-mark.png"
 import {useRoute, type RouteLocationRaw} from "vue-router"
 import {containerActions} from "../composables/contextActions"
 import {menuRepositories} from "../menuOrder"
 import {settings} from "../settings"
+import {routeViewKey} from '../viewKey'
 import type {ActionMenuEntry, ContainerRow, RepoRow} from '../protocol'
 
 const props = defineProps<{container?: string | null; cardConstrained?: boolean; title: string; fallbackTitle?: boolean; crumbs?: {label: string; to: RouteLocationRaw | null}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; profile?: string | null; models: string[]; id: string} | null; followCount?: number}>()
@@ -25,6 +27,17 @@ const bar = ref<HTMLElement | null>(null)
 // Without host data the header has no host row: the root attribute collapses the row's height token.
 watch(host, value => { document.documentElement.toggleAttribute("data-no-host", !value) }, {immediate: true})
 const route = useRoute()
+const publishTitle = inject<(key: string, labels: string[]) => void>('view-title', () => {})
+// Capture the mounted view's identity so delayed updates cannot rename a newer page.
+const titleKey = routeViewKey(route)
+watch(() => [props.title, dashboard?.state.view, ...(props.crumbs ?? []).map(crumb => crumb.label)] as const, () => {
+    const parents = [...(props.crumbs ?? [])].reverse()
+        .filter(crumb => crumb.to && typeof crumb.to === 'object' && 'name' in crumb.to && ['repo', 'container', 'session'].includes(String(crumb.to.name)))
+        .map(crumb => typeof crumb.to === 'object' && crumb.to && 'name' in crumb.to && crumb.to.name === 'container'
+            ? containerName(dashboard?.state.view, crumb.label) : crumb.label)
+        .filter(label => label !== 'Loading…' && label !== props.title)
+    publishTitle(titleKey, [props.title === 'Loading…' ? '' : props.title, ...parents])
+}, {immediate: true})
 const quickSettings = ref<{openContext(id: string): void} | null>(null)
 const home = computed(() => props.title === "JailBee")
 const repos = computed(() => dashboard?.state.view?.repos ?? [])

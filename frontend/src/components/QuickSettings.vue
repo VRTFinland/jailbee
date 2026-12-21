@@ -24,7 +24,7 @@ import {useSubmenus} from "./ui/useSubmenus"
 import {activityParts, dashboardNotificationRows, notificationSummary, questionsText} from "../actionNotifications"
 import QuickNotifications from './QuickNotifications.vue'
 import CompactQuotaList from './ui/CompactQuotaList.vue'
-import {quotaForContext, quotaWarning, sessionQuotaAgent} from '../quota'
+import {quotaForContext, quotaForSession, quotaWarning} from '../quota'
 
 // One tap flips dark <-> light; "auto" is resolved to what is shown now. E-ink is chosen in Settings only.
 const nextTheme = computed<Theme>(() => effectiveTheme(settings.theme) === "dark" ? "light" : "dark")
@@ -48,18 +48,24 @@ const triggerLabel = computed(() => ['Quick settings', notificationLabel.value, 
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
-const quotaContainer = computed(() => props.context === 'container' || props.context === 'session' ? props.container ?? null : null)
-const quotaAgent = computed(() => {
-    if (props.context === 'session') return props.session ? sessionQuotaAgent(props.session.agent, props.session.profile) : null
-    // Account membership is resolved on the host; runner descriptions are display text.
-    return null
-})
 const quotaRepoContainers = computed(() => route.name === 'repo' && props.context === 'containers'
     ? dashboard?.state.view?.repos.find(repo => repo.prefix === String(route.params.prefix))?.containers.map(row => row.name) ?? [] : [])
-const quotaRows = computed(() => quotaForContext(dashboard?.state.view?.quota ?? [], quotaContainer.value, quotaAgent.value, quotaRepoContainers.value))
 const quotaClock = ref(Date.now())
 let quotaTimer: ReturnType<typeof setTimeout> | undefined
-const quotaHigh = computed(() => { quotaClock.value; return quotaWarning(dashboard?.state.view?.quota ?? [], quotaContainer.value, quotaAgent.value, quotaRepoContainers.value) })
+const quotaRows = computed(() => {
+    const view = dashboard?.state.view
+    if (props.context === 'session' && props.session) {
+        return quotaForSession(view, String(route.params.prefix ?? ''), props.session.agent, props.session.id, quotaClock.value)
+    }
+    return quotaForContext(view?.quota ?? [], props.context === 'container' ? props.container ?? null : null, null, quotaRepoContainers.value)
+})
+const quotaHigh = computed(() => {
+    quotaClock.value
+    if (props.context === 'session') {
+        return quotaRows.value.some(row => row.current && row.windows.some(window => window.used_percentage >= 90 && Date.parse(window.resets_at) > Date.now()))
+    }
+    return quotaWarning(dashboard?.state.view?.quota ?? [], props.context === 'container' ? props.container ?? null : null, null, quotaRepoContainers.value)
+})
 watch([quotaRows, quotaClock], () => {
     clearTimeout(quotaTimer)
     const now = Date.now()

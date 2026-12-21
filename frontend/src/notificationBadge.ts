@@ -9,8 +9,9 @@ export function createNotificationBadge() {
     let objectUrl: string | null = null
     icon.rel = 'icon'
     if (!existing) document.head.append(icon)
-    function update(count: number) {
-        document.title = count > 0 ? `(${count}) JailBee` : 'JailBee'
+    function update(count: number, labels: string[] = []) {
+        const title = [...labels.filter(label => label && label !== 'JailBee'), 'JailBee'].join(' - ')
+        document.title = count > 0 ? `(${count}) ${title}` : title
         if (count === 0) {
             icon.setAttribute('href', original)
             if (originalType) icon.type = originalType
