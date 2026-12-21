@@ -785,6 +785,9 @@ def test_codex_collect_drops_stale_login_measurements_and_session_attribution(tm
     summary = info.agent_status[0]
     info.agent_status = (replace(summary, sessions=(replace(proxy, quota_grant=None), native)),)
     assert collect(False)[1] == [None, rows["claude"].key]
+    wrong_profile = replace(proxy, quota_grant=("claude-jb", "other-profile", launch))
+    info.agent_status = (replace(summary, sessions=(wrong_profile, native)),)
+    assert collect(False)[1] == [None, rows["claude"].key]
     # The same reader can be reopened under a different runner while another
     # session on the same container keeps its original account.
     info.agent_status = (replace(summary, sessions=(replace(native, session_id=SID), native)),)
