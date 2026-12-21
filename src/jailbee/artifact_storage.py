@@ -36,7 +36,7 @@ def open_tree(directory: str, *, root: int | None = None) -> Iterator[int]:
         os.close(fd)
 
 
-class NotRegularFile(OSError):
+class NotRegularFileError(OSError):
     """The preview source or revision is not a regular file."""
 
 
@@ -50,7 +50,7 @@ def open_regular(root: int, relative: str) -> Iterator[int]:
         fd = os.open(leaf, flags, dir_fd=directory)
         try:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
-                raise NotRegularFile("Expected a regular file")
+                raise NotRegularFileError("Expected a regular file")
             yield fd
         finally:
             os.close(fd)

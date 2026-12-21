@@ -329,7 +329,8 @@ def test_artifact_update_keeps_preview_on_previous_complete_bundle(files_client,
     published = publish_artifact(document)
     assert published.returncode == 0, published.stderr
     rendered = render_markdown(
-        published.stdout.strip(), link_base=LinkBase(str(tmp_path), "/containers/alpha-c", "alpha-c")
+        published.stdout.strip(),
+        link_base=LinkBase(str(tmp_path), "/containers/alpha-c", "alpha-c"),
     )
     anchor = ElementTree.fromstring(rendered).find(".//a")
     assert anchor is not None

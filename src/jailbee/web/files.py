@@ -59,7 +59,9 @@ os.close(fd)
 
 
 # Reuse the same descriptor traversal as publication; no container install dependency.
-_ARTIFACT = getsource(artifact_storage) + r"""
+_ARTIFACT = (
+    getsource(artifact_storage)
+    + r"""
 import sys
 try:
     parent, leaf = os.path.split(sys.argv[1])
@@ -82,11 +84,12 @@ except FileNotFoundError:
     print('not_found', end='\0')
 except PermissionError:
     print('permission_denied', end='\0')
-except NotRegularFile:
+except NotRegularFileError:
     print('unsupported_type', end='\0')
 except OSError as exc:
     print('invalid_path' if exc.errno in (errno.ELOOP, errno.ENOTDIR) else 'read_error', end='\0')
 # artifact"""
+)
 
 
 def read_artifact(

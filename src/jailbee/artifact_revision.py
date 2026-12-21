@@ -10,7 +10,7 @@ from struct import Struct
 from urllib.parse import quote
 
 from jailbee.artifact_preview import MAX_PREVIEW_BYTES, PreviewError, compile_preview
-from jailbee.artifact_storage import NotRegularFile, open_tree, read_regular, replace_revision
+from jailbee.artifact_storage import NotRegularFileError, open_tree, read_regular, replace_revision
 
 _HEADER = Struct("!4sIIII")
 _MAGIC = b"JBA1"
@@ -66,7 +66,9 @@ def _build(directory: int, path: Path) -> bytes:
     static = compile_preview(str(path), html, read, scripts=False).encode()
     static_input = max_input
     scripts = compile_preview(str(path), html, read, scripts=True).encode()
-    return _HEADER.pack(_MAGIC, static_input, max_input, len(static), len(scripts)) + static + scripts
+    return (
+        _HEADER.pack(_MAGIC, static_input, max_input, len(static), len(scripts)) + static + scripts
+    )
 
 
 def publish(path: Path) -> str:
@@ -92,7 +94,7 @@ def publish(path: Path) -> str:
         raise PreviewError("permission_denied", 403) from exc
     except BlockingIOError as exc:
         raise PreviewError("update_busy", 409) from exc
-    except NotRegularFile as exc:
+    except NotRegularFileError as exc:
         raise PreviewError("unsupported_type", 422) from exc
     except OSError as exc:
         if exc.errno in (errno.ELOOP, errno.ENOTDIR, errno.EINVAL):
