@@ -39,6 +39,13 @@ description: Create or link a local HTML artifact (such as an interactive mockup
 3. Link the entry point in your reply using its actual absolute container path:
    `[Open the demo](artifact:/tmp/jailbee-artifact.ABC12345/index.html)`.
    A relative `artifact:` target resolves from the session's working directory.
-   An ordinary HTML file link opens Source instead. No publication or upload is
-   needed. Keep the files in place while the user reviews them; links depend on
-   the live container and stop working when the underlying files disappear.
+   An ordinary HTML file link opens Source instead. No command or upload is
+   needed for a live preview.
+4. For a multi-file artifact under active editing, finish all the writes before
+   running `jb artifact update /actual/path/to/index.html`. Paste the printed
+   Markdown link; it is the same `artifact:` link as above. Once published,
+   Preview reads the last successful revision, not the files mid-edit. Run the
+   command again when the next version is ready, and reopen or refresh Preview.
+   If publishing fails, fix the reported problem and retry. Keep the entry
+   and its directory (including the private revision sidecar) in place while
+   the user reviews them. Nothing is uploaded or archived by the host.

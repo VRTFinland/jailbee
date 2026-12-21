@@ -2769,6 +2769,16 @@ out and warns — bump the pointer with `git add <sub> && git commit` in the
 superproject. A dirty or genuinely diverged submodule is left on its detached
 HEAD, also with a warning.
 
+## Local HTML artifacts
+
+Inside a container, `jb artifact update PATH` publishes the HTML entry and its
+supported local references as one bounded revision. Run it after completing
+all edits and paste the printed stable Markdown link into the transcript.
+Later edits or a failed update leave the last good revision in place. Reopen or
+refresh Preview after a successful update. A plain `artifact:` link without a
+published revision still opens the live files. See the `jailbee-artifact` skill
+for authoring guidance. No grant, upload, or host action is needed.
+
 ## Container notifications
 
 Inside a container, `jailbee notify [TITLE] [--body TEXT]` queues a plain-text

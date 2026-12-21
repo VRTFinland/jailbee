@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from inspect import getsource
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from jailbee import artifact_storage
+from jailbee.artifact_revision import MAX_REVISION_BYTES
 from jailbee.config import load_repo_config
 from jailbee.incus import Incus, IncusError
 from jailbee.web.file_links import valid_path
@@ -55,34 +58,32 @@ os.close(fd)
 """
 
 
-_ARTIFACT = r"""
-import errno, os, stat, sys
+# Reuse the same descriptor traversal as publication; no container install dependency.
+_ARTIFACT = getsource(artifact_storage) + r"""
+import sys
 try:
-    parts = sys.argv[1].split('/')[1:]
-    fd = os.open('/', os.O_RDONLY | os.O_DIRECTORY)
-    for index, part in enumerate(parts):
-        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-        if index != len(parts) - 1:
-            flags |= os.O_DIRECTORY
-        next_fd = os.open(part, flags, dir_fd=fd)
-        os.close(fd)
-        fd = next_fd
-    if not stat.S_ISREG(os.fstat(fd).st_mode):
-        print('unsupported_type', end='\0')
-    else:
-        data = bytearray()
-        limit = int(sys.argv[2]) + 1
-        while len(data) < limit:
-            chunk = os.read(fd, min(65536, limit - len(data)))
-            if not chunk:
-                break
-            data.extend(chunk)
-        sys.stdout.buffer.write(b'ok\0' + data)
-    os.close(fd)
+    parent, leaf = os.path.split(sys.argv[1])
+    with open_tree(parent) as directory, open_regular(directory, leaf) as fd:
+        # Require a readable live entry, but never mix its bytes into a published preview.
+        data = None
+        if len(sys.argv) > 3:
+            try:
+                data = read_regular(directory, revision_name(leaf), int(sys.argv[3]))
+            except FileNotFoundError:
+                pass
+        if data is None:
+            with os.fdopen(fd, 'rb', closefd=False) as stream:
+                data = stream.read(int(sys.argv[2]) + 1)
+            status = b'ok\0'
+        else:
+            status = b'rev\0'
+        sys.stdout.buffer.write(status + data)
 except FileNotFoundError:
     print('not_found', end='\0')
 except PermissionError:
     print('permission_denied', end='\0')
+except NotRegularFile:
+    print('unsupported_type', end='\0')
 except OSError as exc:
     print('invalid_path' if exc.errno in (errno.ELOOP, errno.ENOTDIR) else 'read_error', end='\0')
 # artifact"""
@@ -101,6 +102,32 @@ def read_artifact_bytes(
     incus: Incus, container: str, path: str, *, uid: int, gid: int, limit: int, timeout: int = 10
 ) -> bytes:
     """Read one bounded regular file through no-follow directory descriptors."""
+    _, data = _read_artifact_bytes(
+        incus, container, path, uid=uid, gid=gid, limit=limit, timeout=timeout
+    )
+    return data
+
+
+def read_preview_entry(
+    incus: Incus, container: str, path: str, *, uid: int, gid: int, limit: int
+) -> tuple[bool, bytes]:
+    """Read the current revision, or the live entry if it has not been published."""
+    if Path(path).suffix.lower() not in (".html", ".htm"):
+        raise FileError("invalid_path", 422)
+    return _read_artifact_bytes(incus, container, path, uid=uid, gid=gid, limit=limit, current=True)
+
+
+def _read_artifact_bytes(
+    incus: Incus,
+    container: str,
+    path: str,
+    *,
+    uid: int,
+    gid: int,
+    limit: int,
+    timeout: int = 10,
+    current: bool = False,
+) -> tuple[bool, bytes]:
     if uid <= 0 or gid < 0:
         raise FileError("configuration_error")
     if (
@@ -109,18 +136,21 @@ def read_artifact_bytes(
         or any(part in ("", ".", "..") for part in path.split("/")[1:])
     ):
         raise FileError("invalid_path", 422)
+    args = ["python3", "-I", "-c", _ARTIFACT, path, str(limit)]
+    cap = limit + 4
+    if current:
+        args.append(str(MAX_REVISION_BYTES))
+        cap = MAX_REVISION_BYTES + 5
     try:
         result = incus.exec_capped_bytes(
-            container,
-            ["python3", "-I", "-c", _ARTIFACT, path, str(limit)],
-            uid=uid,
-            gid=gid,
-            init_groups=True,
-            max_bytes=limit + 4,
-            timeout=timeout,
+            container, args, uid=uid, gid=gid, init_groups=True, max_bytes=cap, timeout=timeout
         )
     except IncusError as exc:
         raise FileError("read_error") from exc
+    if current and result.startswith(b"rev\0"):
+        if len(result) > MAX_REVISION_BYTES + 4:
+            raise FileError("too_large", 413)
+        return True, result[4:]
     if not result.startswith(b"ok\0"):
         code = result.removesuffix(b"\0").decode("ascii", errors="replace")
         status = {
@@ -133,7 +163,7 @@ def read_artifact_bytes(
     content = result[3:]
     if len(content) > limit:
         raise FileError("too_large", 413)
-    return content
+    return False, content
 
 
 def artifact_text(content: bytes) -> str:

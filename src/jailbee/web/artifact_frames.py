@@ -29,8 +29,8 @@ class ArtifactFrames:
 
     def issue(self, frame: Frame, clock: Callable[[], float]) -> str | None:
         now = clock()
-        for key, frame in list(self._pending.items()):
-            if frame.expires <= now:
+        for key, pending in list(self._pending.items()):
+            if pending.expires <= now:
                 del self._pending[key]
         if len(self._pending) >= 16:
             return None

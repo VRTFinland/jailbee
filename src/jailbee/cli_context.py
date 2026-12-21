@@ -15,7 +15,7 @@ SHARED_COMMANDS = frozenset(
     {"agent", "config", "version", "service", "issue", "pr", "outbox", "litellm", "quota"}
 )
 CONTAINER_COMMANDS: frozenset[str] = frozenset(
-    {"inbox", "host", "notify", "hook", "_agent-snapshot"}
+    {"artifact", "inbox", "host", "notify", "hook", "_agent-snapshot"}
 )
 HOST_COMMANDS: frozenset[str] = frozenset(
     {

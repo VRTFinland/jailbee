@@ -90,6 +90,8 @@ host_app = typer.Typer(no_args_is_help=True, help="Read live host state over the
 container_app.add_typer(host_app, name="host")
 hook_app = typer.Typer(no_args_is_help=True)
 container_app.add_typer(hook_app, name="hook", hidden=True)
+artifact_app = typer.Typer(no_args_is_help=True, help="Publish local HTML preview revisions.")
+container_app.add_typer(artifact_app, name="artifact")
 config_app = typer.Typer(no_args_is_help=True, help="Check the repository configuration.")
 container_app.add_typer(config_app, name="config", cls=SharedGroup)
 litellm_app = typer.Typer(
@@ -147,6 +149,28 @@ def root(
 def version() -> None:
     """Print the JailBee version."""
     typer.echo(display_version(__version__))
+
+
+@artifact_app.command("update")
+def artifact_update(
+    path: Annotated[Path | None, typer.Argument(help="Local HTML entry point.")] = None,
+) -> None:
+    """Publish the current HTML and its declared assets as one local revision."""
+    from jailbee.artifact_preview import PreviewError
+    from jailbee.artifact_revision import publish
+
+    if path is None:
+        from jailbee.prompting import ask_text
+
+        path = Path(
+            ask_text("HTML entry point", validate=lambda value: None if value else "Path is empty")
+        )
+    try:
+        link = publish(path)
+    except PreviewError as exc:
+        typer.echo(f"Artifact update failed: {exc.code.replace('_', ' ')}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(link)
 
 
 @container_app.command()

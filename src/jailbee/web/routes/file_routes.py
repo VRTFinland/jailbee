@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
 from jailbee.artifact_preview import MAX_PREVIEW_BYTES, PreviewError, compile_preview
+from jailbee.artifact_revision import decode_revision
 from jailbee.incus import Incus
 from jailbee.web import files
 from jailbee.web.artifact_frames import Frame
@@ -160,16 +161,16 @@ async def _check_preview_session(ctx: WebContext, token: str) -> None:
 
 async def _build_preview(
     ctx: WebContext, name: str, body: PreviewRequest, token: str
-) -> tuple[str, _ArtifactScope]:
+) -> tuple[str, str | None, _ArtifactScope]:
     async def current_scope() -> _ArtifactScope:
         return await _artifact_scope(
             ctx, name, prefix=body.prefix, agent=body.agent, session_id=body.session_id
         )
 
-    def compile_document(scope: _ArtifactScope, view_limit: int) -> str:
+    def compile_document(scope: _ArtifactScope, view_limit: int) -> tuple[str, str | None]:
         incus = (ctx.deps.incus_factory or Incus)()
         deadline = time.monotonic() + 10
-        html = files.read_artifact(
+        published, entry = files.read_preview_entry(
             incus,
             name,
             body.path,
@@ -177,6 +178,11 @@ async def _build_preview(
             gid=scope.gid,
             limit=min(MAX_PREVIEW_BYTES, view_limit),
         )
+
+        if published:
+            revision = decode_revision(entry, scripts=body.scripts, view_limit=view_limit)
+            return revision.html, revision.revision
+        html = files.artifact_text(entry)
 
         async def asset_limit() -> int:
             await _check_preview_session(ctx, token)
@@ -199,25 +205,28 @@ async def _build_preview(
                 timeout=math.ceil(left),
             )
 
-        return compile_preview(body.path, html, read_asset, scripts=body.scripts)
+        return compile_preview(body.path, html, read_asset, scripts=body.scripts), None
 
     try:
         async with ctx.preview_builds:
             await _check_preview_session(ctx, token)
             scope = await current_scope()
-            html = await run_in_threadpool(
+            html, revision = await run_in_threadpool(
                 compile_document, scope, ctx.deps.files.max_view_mib * 1048576
             )
+            await _check_preview_session(ctx, token)
+            if await current_scope() != scope:
+                raise HTTPException(404, detail={"code": "not_found"})
     except (files.FileError, PreviewError) as exc:
         raise HTTPException(exc.status, detail={"code": exc.code}) from exc
-    return html, scope
+    return html, revision, scope
 
 
 @router.post("/api/containers/{name}/files/artifact/frame")
 async def issue_preview_frame(
     name: str, ctx: Context, auth: RequireSession, body: PreviewRequest, response: Response
 ) -> dict[str, str]:
-    html, scope = await _build_preview(ctx, name, body, auth.token)
+    html, revision, scope = await _build_preview(ctx, name, body, auth.token)
     frame = Frame(
         html,
         auth.token,
@@ -235,7 +244,10 @@ async def issue_preview_frame(
         raise HTTPException(503, detail={"code": "preview_busy"})
     response.headers["Cache-Control"] = "no-store"
     mode = "scripts" if body.scripts else "static"
-    return {"url": f"/api/artifact-frame/{mode}/{key}"}
+    result = {"url": f"/api/artifact-frame/{mode}/{key}"}
+    if revision is not None:
+        result["revision"] = revision
+    return result
 
 
 @router.get("/api/artifact-frame/{mode}/{key}")

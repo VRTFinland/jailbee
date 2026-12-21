@@ -287,6 +287,168 @@ def issue_preview(client, path, *, scripts=True):
     )
 
 
+def artifact_command(path, *, before_main=""):
+    import os
+    import sys
+
+    # Substitute the installed image gates, not the command or its filesystem.
+    bootstrap = (
+        "from pathlib import Path\n"
+        "from jailbee import container_main, entry\n"
+        "container_main.container_deps.check = lambda: None\n"
+        "container_main.PACKAGE_DIR = Path.cwd()\n"
+        f"{before_main}\n"
+        "entry.main()\n"
+    )
+    env = {**os.environ, "JAILBEE_CONTEXT": "container"}
+    env.pop("JAILBEE_ROLE", None)
+    env.pop("JAILBEE_PROMPT_FD", None)
+    return [sys.executable, "-c", bootstrap, "artifact", "update", str(path)], env
+
+
+def publish_artifact(path):
+    import subprocess
+
+    args, env = artifact_command(path)
+    return subprocess.run(args, env=env, capture_output=True, text=True, timeout=10)
+
+
+def test_artifact_update_keeps_preview_on_previous_complete_bundle(files_client, tmp_path):
+    from urllib.parse import parse_qs, urlsplit
+    from xml.etree import ElementTree
+
+    from jailbee.web.file_links import LinkBase
+    from jailbee.web.markdown_render import render_markdown
+
+    client, fake, _, _ = files_client
+    preview_paths(fake, [])
+    document = tmp_path / "demo page.html"
+    image = tmp_path / "icon.svg"
+    document.write_text('<p>Before</p><img src="icon.svg">')
+    image.write_bytes(b"<svg>old</svg>")
+    published = publish_artifact(document)
+    assert published.returncode == 0, published.stderr
+    rendered = render_markdown(
+        published.stdout.strip(), link_base=LinkBase(str(tmp_path), "/containers/alpha-c", "alpha-c")
+    )
+    anchor = ElementTree.fromstring(rendered).find(".//a")
+    assert anchor is not None
+    query = parse_qs(urlsplit(anchor.attrib["href"]).fragment.partition("?")[2])
+    assert query == {"file": [str(document)], "mode": ["preview"]}
+
+    def open_current(*, scripts=True):
+        response = issue_preview(client, query["file"][0], scripts=scripts)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def load(issued):
+        frame = client.get(issued["url"], headers={"Sec-Fetch-Dest": "iframe"})
+        assert frame.status_code == 200
+        return frame.text
+
+    first = open_current()
+    before = load(first)
+    assert "Before" in before and "PHN2Zz5vbGQ8L3N2Zz4=" in before
+    document.write_text('<p>After</p><img src="icon.svg"><script src="demo.js"></script>')
+    assert load(open_current()) == before
+    image.write_bytes(b"<svg>new</svg>")
+    delayed = open_current()
+    assert delayed["revision"] == first["revision"]
+    failed = publish_artifact(document)
+    assert failed.returncode == 1 and "not found" in failed.stderr
+    assert load(open_current()) == before
+
+    (tmp_path / "demo.js").write_bytes(b"demo()")
+    replacement = publish_artifact(document)
+    assert replacement.returncode == 0, replacement.stderr
+    assert replacement.stdout == published.stdout
+    updated = open_current()
+    after = load(updated)
+    assert "After" in after and "PHN2Zz5uZXc8L3N2Zz4=" in after
+    assert "data:text/javascript;charset=utf-8;base64,ZGVtbygp" in after
+    assert load(delayed) == before
+    assert updated["revision"] != first["revision"]
+    static = open_current(scripts=False)
+    assert static["revision"] == updated["revision"]
+    static_html = load(static)
+    assert "PHN2Zz5uZXc8L3N2Zz4=" in static_html
+    assert '<script src="demo.js">' in static_html
+    assert "data:text/javascript" not in static_html
+
+    assert publish_artifact(document).returncode == 0
+    replay = open_current()
+    assert replay["revision"] == updated["revision"]
+    assert load(replay) == after
+
+
+def test_artifact_preview_does_not_advance_until_atomic_replace(files_client, tmp_path):
+    import selectors
+    import subprocess
+    from concurrent.futures import ThreadPoolExecutor
+
+    client, fake, _, _ = files_client
+    preview_paths(fake, [])
+    document = tmp_path / "demo.html"
+    document.write_text("<p>First</p>")
+    assert publish_artifact(document).returncode == 0
+    initial_files = set(tmp_path.iterdir())
+    document.write_text("<p>Second</p>")
+    # Pause the real CLI at the public filesystem commit boundary, then kill it.
+    args, env = artifact_command(
+        document,
+        before_main=(
+            "import os, sys\n"
+            "def before_replace(event, args):\n"
+            "    if event == 'os.rename':\n"
+            "        print('staged', flush=True)\n"
+            "        sys.stdin.buffer.read(1)\n"
+            "sys.addaudithook(before_replace)"
+        ),
+    )
+
+    def load():
+        issued = issue_preview(client, document)
+        assert issued.status_code == 200
+        response = client.get(issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"})
+        assert response.status_code == 200
+        return response.text
+
+    with subprocess.Popen(args, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as writer:
+        try:
+            with selectors.DefaultSelector() as selector:
+                selector.register(writer.stdout, selectors.EVENT_READ)
+                assert selector.select(10), "CLI did not reach atomic replace"
+                assert writer.stdout.readline() == b"staged\n"
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                readers = [pool.submit(load) for _ in range(2)]
+                assert [reader.result(timeout=10) for reader in readers] == ["<p>First</p>"] * 2
+        finally:
+            writer.kill()
+            writer.wait(timeout=10)
+    assert load() == "<p>First</p>"
+    assert publish_artifact(document).returncode == 0
+    assert load() == "<p>Second</p>"
+    assert set(tmp_path.iterdir()) == initial_files
+
+
+def test_artifact_update_refuses_symlink_and_preserves_last_good(files_client, tmp_path):
+    client, fake, _, _ = files_client
+    preview_paths(fake, [])
+    document = tmp_path / "demo.html"
+    document.write_text("<p>Ready</p>")
+    assert publish_artifact(document).returncode == 0
+    document.write_text('<img src="icon.svg">')
+    target = tmp_path / "real.svg"
+    target.write_text("<svg/>")
+    (tmp_path / "icon.svg").symlink_to(target.name)
+    refused = publish_artifact(document)
+    assert refused.returncode == 1 and "invalid path" in refused.stderr
+    issued = issue_preview(client, document)
+    assert issued.status_code == 200
+    frame = client.get(issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"})
+    assert frame.text == "<p>Ready</p>"
+
+
 def test_preview_embeds_only_referenced_local_image(files_client, tmp_path):
     client, fake, _, _ = files_client
     reads = []
