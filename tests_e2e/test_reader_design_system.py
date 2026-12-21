@@ -7,9 +7,38 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests_e2e.flows import pause_reader_follow
+from tests_e2e.flows import open_settings, pause_reader_follow
 from tests_e2e.server import E2EServer
 from tests_e2e.test_session_reading import TITLE, open_transcript
+
+
+def test_diff_preview_setting_persists_and_controls_reader(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    _, transcript = open_transcript(page, make_server, tmp_path)
+    with transcript.open("a") as stream:
+        stream.write(json.dumps({
+            "uuid": "preview-tool", "type": "assistant",
+            "message": {"role": "assistant", "content": [{
+                "type": "tool_use", "id": "preview-call", "name": "Write",
+                "input": {"file_path": "/work/example.txt", "content": "\n".join(f"line {i}" for i in range(16))},
+            }]},
+        }) + "\n")
+    page.reload()
+    diff = page.locator(".tool-diff")
+    expect(diff.locator("span:not(.ui-output-heading)")).to_have_count(10)
+    page.get_by_role("button", name="Show 6 more lines").click()
+    expect(diff.locator("span:not(.ui-output-heading)")).to_have_count(16)
+    page.get_by_role("button", name="Show less").click()
+    open_settings(page)
+    page.get_by_label("Diff preview").select_option("collapsed")
+    page.reload()
+    expect(page.get_by_label("Diff preview")).to_have_value("collapsed")
+    page.go_back()
+    toggle = page.locator("button.tool-summary").filter(has_text="example.txt")
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    toggle.click()
+    expect(diff.locator("span:not(.ui-output-heading)")).to_have_count(16)
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])

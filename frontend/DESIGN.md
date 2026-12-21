@@ -137,8 +137,9 @@ the URL. Scheme checks inspect only the preceding token, never rescan all earlie
 The browser renders that HTML without a second linkification pass. Edit, MultiEdit
 and Write calls open by default with the linked file path and server-rendered diff.
 The disclosure summary keeps the path and line counts when folded. Diffs preview
-40 lines (excluding the file heading) with a counted reveal button; other calls
-start folded. The Reader gallery shows an open edit.
+10 lines by default (excluding the file heading) with a counted reveal and Show less;
+Settings offers Collapsed, 5, 10, 15, 20, 40 and All. Other calls start folded.
+Server truncation remains separate from local folding. The Reader gallery shows an open edit.
 Numbered-question
 content is sent to the existing server sanitizer for rendering after the browser
 combines related question fragments and stored drafts; it is not delivered as HTML

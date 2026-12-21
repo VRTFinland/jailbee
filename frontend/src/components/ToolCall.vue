@@ -4,6 +4,7 @@
 // All HTML here is the server's sanitised rendering.
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import type {EntryDetails} from "../composables/useEntryDetails"
+import {settings} from "../settings"
 import Button from "./ui/Button.vue"
 import Disclosure from "./ui/Disclosure.vue"
 import TranscriptImage from "./ui/TranscriptImage.vue"
@@ -26,15 +27,21 @@ const props = withDefaults(
 )
 
 const isEdit = computed(() => ["Edit", "MultiEdit", "Write"].includes(props.call.name))
-const open = ref(isEdit.value)
+const defaultOpen = () => isEdit.value && settings.diffPreview !== "collapsed"
+const open = ref(defaultOpen())
 const showAll = ref(false)
 const element = ref<HTMLElement>()
 const nearViewport = ref(false)
 const explicitlyOpened = ref(false)
 let observer: IntersectionObserver | undefined
 const input = computed(() => props.details?.content.value[props.call.id])
+watch(() => settings.diffPreview, () => {
+    open.value = defaultOpen()
+    showAll.value = false
+    explicitlyOpened.value = false
+})
 watch(() => props.call.id, () => {
-    open.value = isEdit.value
+    open.value = defaultOpen()
     showAll.value = false
     explicitlyOpened.value = false
 })
@@ -57,19 +64,19 @@ onMounted(() => {
 })
 onBeforeUnmount(() => observer?.disconnect())
 
-const DIFF_LIMIT = 40
 const diffPreview = computed(() => {
-    if (!isEdit.value || !input.value) return null
+    const limit = settings.diffPreview
+    if (!isEdit.value || !input.value || typeof limit !== "number") return null
     // Each line in the server's diff is a span; the file heading is not a line.
     const template = document.createElement("template")
     template.innerHTML = input.value
     const diff = template.content.querySelector("pre.tool-diff")
     if (!diff) return null
     const lines = [...diff.children].filter(line => !line.classList.contains("ui-output-heading"))
-    if (lines.length <= DIFF_LIMIT) return null
-    const last = lines[DIFF_LIMIT - 1]!
+    if (lines.length <= limit) return null
+    const last = lines[limit - 1]!
     while (last.nextSibling) last.nextSibling.remove()
-    return {html: diff.outerHTML, total: lines.length}
+    return {html: diff.outerHTML, remaining: lines.length - limit}
 })
 </script>
 
@@ -96,7 +103,7 @@ const diffPreview = computed(() => {
                 <p v-else-if="props.details.failed.value[props.call.id]" class="muted">The input could not be loaded.</p>
                 <p v-else class="muted">Loading…</p>
                 <Button v-if="diffPreview" variant="text" :aria-expanded="showAll" @click="showAll = !showAll">
-                    {{ showAll ? "Show first 40 lines" : `Show all ${diffPreview.total} lines` }}
+                    {{ showAll ? "Show less" : `Show ${diffPreview.remaining} more lines` }}
                 </Button>
             </template>
             <div class="label">Result</div>

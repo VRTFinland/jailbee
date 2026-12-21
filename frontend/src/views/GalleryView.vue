@@ -137,7 +137,7 @@ const sampleEdit = {
     summary: '✎ src/reader.ts +1 −1', timestamp: null, model: null,
 } as const
 const sampleEditDetails: EntryDetails = {
-    content: ref({[sampleEdit.id]: '<pre class="tool-diff"><span class="ui-output-heading">src/reader.ts</span>\n<span class="ui-output-hunk">@@ -1 +1 @@</span>\n<span class="ui-output-removed">-const visible = false</span>\n<span class="ui-output-added">+const visible = true</span></pre>'}),
+    content: ref({[sampleEdit.id]: `<pre class="tool-diff"><span class="ui-output-heading">src/reader.ts</span>\n<span class="ui-output-hunk">@@ -1,12 +1,12 @@</span>\n<span class="ui-output-removed">-const visible = false</span>\n<span class="ui-output-added">+const visible = true</span>\n${Array.from({length: 10}, (_, i) => `<span> context line ${i + 1}</span>`).join('\n')}</pre>`}),
     failed: ref({}),
     async load() {},
     reset() {},

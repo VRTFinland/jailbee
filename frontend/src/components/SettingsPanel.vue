@@ -18,6 +18,8 @@ import Select from "./ui/Select.vue"
 import Switch from "./ui/Switch.vue"
 import {
     CONTENT_WIDTH_RANGE,
+    DIFF_PREVIEWS,
+    type DiffPreview,
     READER_SPEEDS,
     type ReaderSpeed,
     FONT_SIZE_RANGE,
@@ -346,6 +348,9 @@ function number(event: Event): number {
                 <Switch label="Show thinking" :model-value="settings.showThinking"
                     @update:model-value="updateSettings({showThinking: $event})" />
             </label>
+            <Select native label="Diff preview" class="setting-field" :model-value="String(settings.diffPreview)"
+                :options="DIFF_PREVIEWS.map(value => ({value: String(value), label: value === 'collapsed' ? 'Collapsed' : value === 'all' ? 'All' : `${value} lines`}))"
+                @update:model-value="updateSettings({diffPreview: DIFF_PREVIEWS.find(value => String(value) === $event) as DiffPreview})" />
             <Select native label="Agent context" aria-label="Agent context" class="setting-field" :model-value="settings.agentContext"
                 :options="[{value: 'hidden', label: 'Hidden'}, {value: 'collapsed', label: 'Collapsed'}, {value: 'shown', label: 'Shown'}]"
                 @update:model-value="updateSettings({agentContext: $event as MetaMode})" />

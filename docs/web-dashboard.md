@@ -1839,6 +1839,12 @@ menu closes it and returns focus to the icon. Navigation closes it without retur
 focus to the icon. Tab stays inside the open popover. Entering a submenu focuses
 its first row; going back restores focus to its originating row.
 
+**Diff preview** controls Edit, MultiEdit and Write calls in transcripts. The default
+opens ten diff lines, excluding the file heading; choose Collapsed, 5, 10, 15, 20,
+40 or All in Settings. A counted control reveals remaining lines and Show less folds
+them again. Collapsed calls load their content when opened. Server-side truncation is
+reported separately and cannot be undone by the preview control.
+
 **Agent context** controls the agent's own wrapper records in a transcript:
 task notifications, system reminders (including the ones Claude Code appends to
 the end of a tool result; a tag elsewhere in the output is the tool's own text), command output and shell input/output.
