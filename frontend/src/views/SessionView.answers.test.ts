@@ -105,13 +105,15 @@ describe("answer sets from real assistant records", () => {
         const sample = samples.answers.one_question.entries.find(entry => entry.kind === 'assistant')!
         const entry = (id: string, text: string) => ({...sample, id: `${id}:0`, message_id: id, text, html: `<p>${text}</p>`}) as RenderedEntry
         const q = (number: string) => `❓ **Q${number}** - **Question ${number}**: Choose.\na) Yes\nb) No`
-        const {panel, append} = await openAnswers('one_question', {}, undefined, [entry('one', `${q('2')}\n${q('2.1')}\n${q('3')}`)])
+        const {panel, append, posts} = await openAnswers('one_question', {}, undefined, [entry('one', `${q('2')}\n${q('2.1')}\n${q('3')}`)])
         await user().click(getByRole(panel(), 'button', {name: 'Q2 unanswered'}))
         await user().click(getByRole(panel(), 'radio', {name: 'a) Yes'}))
         await user().click(getByRole(panel(), 'button', {name: 'Write message'}))
         await user().type(getByRole(document.body, 'textbox', {name: 'Message agent'}), 'Answer parent')
         await user().click(getByRole(document.body, 'button', {name: 'Send message'}))
         await flushPromises()
+        expect(posts).toEqual(['Q2: a\n\nAnswer parent'])
+        await append([{kind: 'user', id: 'echo:0', timestamp: null, html: '', text: posts[0]!, meta: false, label: null, expandable: false}])
         await append([entry('two', q('2'))])
         const labels = [...getByRole(panel(), 'group', {name: 'Questions'}).querySelectorAll('button')].map(button => button.getAttribute('aria-label'))
         expect(labels).toEqual(['Q2.1 unanswered', 'Q3 unanswered', 'Q2 unanswered'])
@@ -206,6 +208,7 @@ describe("answering", () => {
         await user().click(getByRole(document.body, 'button', {name: 'Send message'}))
         await flushPromises()
         expect(posts).toEqual(['Q50: a\n\nContext'])
+        await append([{kind: 'user', id: 'echo:0', timestamp: null, html: '', text: posts[0]!, meta: false, label: null, expandable: false}])
         expect(shownQuestion(panel())).toContain('Show Q1 in conversation')
     })
     it("sends a long e-ink question's recommendation with its note", async () => {
@@ -264,6 +267,7 @@ describe("answering", () => {
         await append([{...incoming, id: 'entry-20:0', message_id: 'entry-20'} as RenderedEntry])
         resolve({code: 'delivered', message: 'Delivered'})
         await flushPromises()
+        await append([{kind: 'user', id: 'echo:0', timestamp: null, html: '', text: posts[0]!, meta: false, label: null, expandable: false}])
         expect(shownQuestion(panel())).toContain('Show Q1 in conversation')
     })
 

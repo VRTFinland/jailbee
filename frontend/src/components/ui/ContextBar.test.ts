@@ -1,4 +1,4 @@
-import {mount} from '@vue/test-utils'
+import {flushPromises, mount} from '@vue/test-utils'
 import {describe, expect, it, vi} from 'vitest'
 import {nextTick} from 'vue'
 import {createMemoryHistory, createRouter} from 'vue-router'
@@ -142,9 +142,8 @@ describe('ContextBar subagent popover', () => {
             await wrapper.get('button[aria-label*="working"]').trigger('click')
             await nextTick()
             const links = [...document.querySelectorAll<HTMLAnchorElement>('.subagent-row')]
-            expect(links.map(link => link.textContent)).toEqual([expect.stringContaining('Live task'), expect.stringContaining('Finished task')])
+            expect(links.map(link => link.textContent)).toEqual([expect.stringContaining('Live task')])
             expect(links[0]!.getAttribute('href')).toBe('/repos/repo/sessions/claude/session/subagents/live')
-            expect(links[1]!.dataset.finished).toBe('true')
             expect(links[0]!.textContent).toContain('1m')
             await vi.advanceTimersByTimeAsync(2000)
             expect(links[0]!.textContent).toContain('1m 2s')
@@ -167,6 +166,11 @@ describe('ContextBar subagent popover', () => {
         const wrapper = mount(ContextBar, {attachTo: document.body, global: {plugins: [router]}, props: {context, agentState: 'idle', subagents: [{agent_id: 'done', agent_type: 'Plan', description: 'Finished task', started_at: '2026-12-11T12:00:00Z', ended_at: '2026-12-11T12:00:20Z', status: 'finished'}], subagentRoute: {prefix: 'repo', agent: 'claude', sessionId: 'session'}}})
         try {
             await wrapper.get('button[aria-label="idle"]').trigger('click')
+            await nextTick()
+            expect(document.querySelector('.subagent-row')).toBeNull()
+            const completed = document.querySelector<HTMLElement>('[role="menuitem"][aria-expanded="false"]')!
+            expect(completed.textContent).toBe('Completed (1)')
+            completed.click()
             await nextTick()
             expect(document.querySelector('.subagent-row')?.textContent).toContain('Finished task')
             ;(document.querySelector('.subagent-row') as HTMLElement).click()
@@ -468,7 +472,7 @@ it('keeps the runner details open on the first touch tap after focus', async () 
 })
 
 describe('ContextBar shells', () => {
-    const shell = (fields: Partial<FollowShell> & Pick<FollowShell, 'task_id'>): FollowShell => ({kind: 'background', description: '', command: 'true', started_at: '2026-12-11T12:00:00Z', status: 'running', ...fields})
+    const shell = (fields: Partial<FollowShell> & Pick<FollowShell, 'task_id'>): FollowShell => ({call_id: `call-${fields.task_id}`, kind: 'background', description: '', command: 'true', started_at: '2026-12-11T12:00:00Z', status: 'running', ...fields})
     const subagent = {agent_id: 'a', agent_type: 'Explore', description: 'Find files', started_at: '2026-12-11T12:00:00Z', status: 'running' as const}
 
     it('draws a dashed ring only while a shell runs, and outside the subagent ring', async () => {
@@ -507,7 +511,7 @@ describe('ContextBar shells', () => {
         } finally { wrapper.unmount() }
     })
 
-    it('lists shells in their own menu section, running first, without links', async () => {
+    it('shows inline details for a shell when its exact tool call is unavailable', async () => {
         vi.useFakeTimers()
         vi.setSystemTime(new Date('2026-12-11T12:01:00Z'))
         const shells = [
@@ -518,46 +522,48 @@ describe('ContextBar shells', () => {
             shell({task_id: 'b3', description: 'Dev server', status: 'finished', ended_at: '2026-12-11T12:00:05Z', outcome: 'killed'}),
             shell({task_id: 'b4', description: 'Lint', status: 'finished', ended_at: '2026-12-11T12:00:05Z', outcome: 'completed', exit_code: 0}),
         ]
-        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, agentState: 'idle', shells}})
+        const revealShell = vi.fn(async () => false)
+        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, agentState: 'idle', shells, revealShell}})
         try {
             await wrapper.get('button.activity-led').trigger('click')
             await nextTick()
-            expect(document.querySelector('[role="menu"]')).not.toBeNull()
-            // One section only: no section headings.
-            expect([...document.querySelectorAll('.ui-menu-row-heading')].map(row => row.textContent)).toEqual(['idle · 2 shells running'])
-            const rows = [...document.querySelectorAll<HTMLElement>('.shell-row')]
-            expect(rows.map(row => row.querySelector('.shell-title')!.textContent)).toEqual(['wait for suite output', 'git status --short', 'Run the Chrome suite', 'old watch', 'Dev server', 'Lint'])
-            expect(rows.every(row => row.tagName !== 'A' && !row.querySelector('a'))).toBe(true)
-            // Informational rows: not announced as menu actions.
-            expect(rows.every(row => !row.closest('[role="menuitem"]'))).toBe(true)
-            expect(document.querySelector('[role="menu"]')!.getAttribute('aria-label')).toBe('Shells')
-            expect(rows[0]!.textContent).toContain('monitor')
-            expect(rows[0]!.textContent).toContain('1m')
-            expect(rows[0]!.querySelector('.shell-command')!.textContent).toContain('until grep -q passed out')
-            expect(rows[1]!.textContent).toContain('foreground')
-            expect(rows[1]!.textContent).toContain('30s')
-            expect(rows[1]!.querySelector('.shell-command')).toBeNull()
-            expect(rows[2]!.dataset.finished).toBe('true')
-            expect(rows[2]!.textContent).toContain('background')
-            expect(rows[2]!.textContent).toContain('failed (exit 2) 20s')
-            expect(rows[3]!.textContent).toContain('stream ended 10s')
-            expect(rows[4]!.textContent).toContain('killed 5s')
-            expect(rows[5]!.textContent).toContain('completed (exit 0) 5s')
+            const menu = document.querySelector('[role="menu"][aria-label="Shells"]')!
+            const items = () => [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+            expect(items().map(row => row.textContent)).toEqual(['wait for suite output1m 0s', 'git status --short30s', 'Completed (4)'])
+            items()[0]!.click()
+            await flushPromises()
+            expect(menu.querySelector('[role="status"]')?.textContent).toContain('until grep -q passed out')
+            expect(menu.querySelector('[role="status"]')?.textContent).toContain('monitor · running · 1m')
+            items()[2]!.click()
+            await nextTick()
+            items()[3]!.click()
+            await flushPromises()
+            expect(revealShell.mock.calls).toEqual([['call-m1'], ['call-b2']])
+            const detail = menu.querySelector('[role="status"]')!
+            expect(detail.textContent).toContain('true')
+            expect(detail.textContent).toContain('background · failed (exit 2) · 20s')
+            items()[2]!.click()
+            await nextTick()
+            expect(menu.querySelector('[role="status"]')).toBeNull()
             await vi.advanceTimersByTimeAsync(2000)
-            expect(rows[0]!.textContent).toContain('1m 2s')
+            expect(items()[0]!.textContent).toContain('1m 2s')
         } finally { wrapper.unmount(); vi.useRealTimers() }
     })
 
-    it('heads both sections when subagents and shells are listed', async () => {
-        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, agentState: 'busy', subagents: [subagent], shells: [shell({task_id: 'b1', description: 'Suite'})]}})
+    it('puts all running work before folded history and reveals a shell by provider call ID', async () => {
+        const revealShell = vi.fn(async () => true)
+        const wrapper = mount(ContextBar, {attachTo: document.body, props: {context, agentState: 'busy', subagents: [{...subagent, status: 'finished'}], shells: [shell({task_id: 'b1', description: 'Suite'})], revealShell}})
         try {
             await wrapper.get('button.activity-led').trigger('click')
+            const menu = document.querySelector('[role="menu"][aria-label="Agent activity"]')!
+            const rows = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+            expect(rows.map(row => row.textContent)).toEqual([expect.stringContaining('Suite'), 'Completed (1)'])
+            rows[1]!.click()
             await nextTick()
-            const headings = [...document.querySelectorAll('.ui-menu-row-heading')].map(row => row.textContent)
-            expect(headings).toEqual(['working · 1 subagent running · 1 shell running', 'Subagents', 'Shells'])
-            expect(document.querySelector('[role="menu"]')!.getAttribute('aria-label')).toBe('Agent activity')
-            expect(document.querySelector('.subagent-row')?.textContent).toContain('Find files')
-            expect(document.querySelector('.shell-row')?.textContent).toContain('Suite')
+            expect(menu.textContent).toContain('Find files')
+            rows[0]!.click()
+            await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull())
+            expect(revealShell).toHaveBeenCalledExactlyOnceWith('call-b1')
         } finally { wrapper.unmount() }
     })
 

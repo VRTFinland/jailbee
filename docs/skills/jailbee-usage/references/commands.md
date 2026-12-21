@@ -676,7 +676,7 @@ modes in the same card. Write message switches to the field; the pending-questio
 button switches back, retaining drafts. Sending from either mode combines included
 answers first, then a blank line and the message draft, with attachments. The
 answers chip removes them from that send without discarding the answer draft. Message mode includes only edited answers/notes or a set explicitly opened since arrival; unseen questions never join automatically. Untouched recommendations show **+ add answers to N questions**, opening answers for review. Sending only answers with an empty message field requires two activations.
-Partial answers require a second activation after a warning, visible on touch without focus; edits or five seconds disarm it. The answer preview lists attachment names and sizes; disabled Send explains validation and size failures. An active input-method composition counts as a draft. Clearing a deferred draft by hand keeps message mode; successful delivery can reveal deferred questions. After an answer delivery, a surviving set focuses its answer; otherwise the message field takes focus, unless a dialog or outside control owns it.
+Partial answers require a second activation after a warning, visible on touch without focus; edits or five seconds disarm it. The answer preview lists attachment names and sizes; disabled Send explains validation and size failures. An active input-method composition counts as a draft. Clearing a deferred draft by hand keeps message mode; successful delivery can reveal deferred questions. After a successful free-message send, a new question set triggers return at the earliest unanswered question, including an older skipped one; an update to the current set alone does not. After an answer delivery, a surviving set focuses its answer; otherwise the message field takes focus, unless a dialog or outside control owns it.
 
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer devices, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
@@ -703,8 +703,8 @@ Repository visibility applies, and the audit log records the message and device 
 stripped before paste and auditing; text blank after stripping is refused.
 A static ring around the activity indicator marks running Claude subagents; its
 tooltip and accessible name give their count, while only the main agent's core pulses.
-Open it for their live
-transcript links and faded rows for subagents finished this turn. A foreground
+Open it for a compact list of running work and select a subagent to open its
+transcript. Expand **Completed (N)** for work finished this turn. A foreground
 subagent is no longer shown after a later human message or turn end. These
 foreground and background retirement rules apply to unfinished rows only. Two
 consecutive complete group snapshots spanning at least five seconds without a live
@@ -719,10 +719,10 @@ Interrupted rows without a known completion time are dropped rather than shown a
 finished.
 A dashed ring outside it marks running Claude shells (background or
 timeout-backgrounded Bash, Monitors, foreground Bash awaiting its result) and the
-`shell` agent state; the tooltip counts subagents and shells separately. The same
-menu gains a Shells section (description or command, kind, age; finished-this-turn
-rows show outcome and exit code); shell rows are not links, and an exited session
-lists only finished shells.
+`shell` agent state; the tooltip counts subagents and shells separately. Select a
+shell in the same list to reveal its transcript tool call, without changing
+reader settings. If the call is unavailable, the row shows the command, status,
+elapsed time and any known exit code. An exited session lists only finished shells.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has
 a bounded wait and resets on reconnect/reload, without cancelling in-flight sends.
 

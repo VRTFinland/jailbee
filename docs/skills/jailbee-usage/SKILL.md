@@ -1117,7 +1117,7 @@ the default web and SSH policies); explicit true or false overrides this.
 reader also offers numbered questions in a non-modal answer sheet, with
 recommendations and shared drafts per source message (also retained in browser storage). It shows either the
 sheet or the message field: **Write message** switches to text and the **Back to
-questions (N)** question icon with its count badge switches back. Note/discard controls
+questions (N)** question icon with its count badge switches back. After a successful free-message send, a new question set can reopen the sheet at the earliest unanswered question, including an older skipped one; an update to the current set alone does not. A new draft or outside focus defers the return. Note/discard controls
 group on the left, navigation on the right; last Next becomes Send and requires
 two activations to send completed answers. There is no separate summary.
 New questions merge with edited drafts into one sequence in transcript order; a
@@ -1152,7 +1152,7 @@ fine-pointer devices; touch users choose when to open the keyboard. Interface sc
 is a browser-only preference; no YAML setting is
 needed. Quick settings exposes a dark/light toggle (hidden under e-ink) and scale controls. A per-device
 Text width sets the transcript, composer, answer panel and file Markdown width (50–120 characters or Full width); source code stays full-width. The reader's Horizontal position setting moves the transcript, composer and answer panel together without changing their width. It is disabled at Full width.
-The container card is on by default, including at Full width. It starts expanded on larger screens and minimized on phones. Both forms have a container action menu. Move the card by dragging its non-interactive surface; **Reset card position** returns it to the upper right. Settings can dim the idle card or turn it off entirely; the title bar then provides the container menu. E-ink mode enables the monochrome theme and e-ink profile together, disables card dimming and restores the previous theme when turned off.
+The container card is on by default, including at Full width. It starts expanded on larger screens and minimized on phones. Both forms have a container action menu with **Minimize card** or **Expand card**; the minimized card shows only a container icon and menu. Move the card by dragging its non-interactive surface; **Reset card position** returns it to the upper right. Idle opacity defaults to 85%; settings can change it or turn the card off entirely; the title bar then provides the container menu. E-ink mode enables the monochrome theme and e-ink profile together, disables card dimming and restores the previous theme when turned off.
 The sheet and message field share the card but are mutually exclusive modes.
 Hiding the card or switching modes preserves answers and the message draft.
 Both composer modes have one collapse-content **Hide composer** control. The first

@@ -146,7 +146,12 @@ let partialTimer: ReturnType<typeof setTimeout> | undefined
 function disarmPartial() { partialArmed.value = false; clearTimeout(partialTimer) }
 onBeforeUnmount(disarmPartial)
 watch([text, () => JSON.stringify(currentAnswers.value), files, () => JSON.stringify(props.set?.questions), excluded, () => props.answerKey, expanded, mode, () => props.available, displayedAvailable, () => props.sending, () => props.awaiting], disarmPartial, {flush: 'sync'})
-watch(() => props.answerKey, () => { excluded.value = false; locallyHandled.value = new Set(); localAnswers.value = props.set ? initialAnswers(props.set) : [] })
+watch(() => props.answerKey, () => {
+    resetAnswerReentry()
+    excluded.value = false
+    locallyHandled.value = new Set()
+    localAnswers.value = props.set ? initialAnswers(props.set) : []
+})
 watch(() => props.set?.questions.map(q => `${q.sourceId ?? ''}:${q.number}`) ?? [], (keys, previous) => {
     if (!props.set) return
     const old = localAnswers.value
@@ -165,17 +170,43 @@ function safeToFocusAnswers() {
     return !active.isContentEditable && !active.closest('input:not([type="radio"]):not([type="checkbox"]), textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], dialog')
 }
 const unseenQuestions = ref(false)
+let deliveredSources: Set<string> | null = null
+let returnToFirst = false
+function resetAnswerReentry() {
+    deliveredSources = null
+    returnToFirst = false
+}
+function freeMessageDelivered(sources: string[]) {
+    deliveredSources = new Set(sources)
+    if (props.set?.questions.some(question => question.sourceId && !deliveredSources!.has(question.sourceId))) {
+        returnToFirst = true
+        showIncomingAnswers()
+    }
+}
 function showIncomingAnswers() {
     // Streaming into an already visible answer panel must not interrupt its text entry.
     if (mode.value === 'answer' && expanded.value) { unseenQuestions.value = false; return }
-    if ((mode.value === 'message' && hasMessageDraft()) || !safeToFocusAnswers()) { unseenQuestions.value = true; return }
+    if (props.sending || props.awaiting || (mode.value === 'message' && hasMessageDraft()) || !safeToFocusAnswers()) { unseenQuestions.value = true; return }
     excluded.value = false
     unseenQuestions.value = !expanded.value
     mode.value = 'answer'
+    if (returnToFirst) {
+        resetAnswerReentry()
+        void nextTick(async () => { await nextTick(); answerPanel.value?.selectFirst() })
+    }
 }
-watch(() => props.set?.questions.map(q => JSON.stringify([q.sourceId, q.number, q.title, q.body, q.options.map(option => [option.letter, option.text]), q.recommendation])) ?? [], (current, previous) => {
-    if (current.some(key => !previous.includes(key))) { openedAnswers.value = false; showIncomingAnswers() }
+watch(() => props.set?.questions.map(questionKey) ?? [], (current, previous) => {
+    const oldSources = new Set(previous.map(key => key.slice(0, key.lastIndexOf(':'))))
+    const incoming = current.some(key => !oldSources.has(key.slice(0, key.lastIndexOf(':'))))
+    if (incoming) {
+        if (deliveredSources && current.some(key => !deliveredSources!.has(key.slice(0, key.lastIndexOf(':'))))) returnToFirst = true
+        openedAnswers.value = false
+        showIncomingAnswers()
+    }
 })
+watch(() => props.awaiting, (awaiting, wasAwaiting) => {
+    if (wasAwaiting && !awaiting && unseenQuestions.value && props.set && !hasMessageDraft()) showIncomingAnswers()
+}, {flush: 'post'})
 function openDeferredAnswers() {
     if (!text.value && unseenQuestions.value && props.set) showIncomingAnswers()
 }
@@ -234,6 +265,7 @@ async function focusMessageAfterDelivery() {
     await focusMessage()
 }
 async function openAnswers() {
+    resetAnswerReentry()
     openedAnswers.value = true
     unseenQuestions.value = false
     excluded.value = false
@@ -249,7 +281,7 @@ function resetExclusion() { excluded.value = false }
 function chooseTranscriptOption(index: number, value: string) {
     if (visibleQuestion() !== null) answerPanel.value?.chooseAt(index, value)
 }
-defineExpose({focusMessage, focusMessageAfterDelivery, focusAnswersAfterDelivery, openAnswers, openDeferredAnswers, resetExclusion, visibleQuestion, chooseTranscriptOption})
+defineExpose({focusMessage, focusMessageAfterDelivery, focusAnswersAfterDelivery, openAnswers, openDeferredAnswers, resetExclusion, visibleQuestion, chooseTranscriptOption, freeMessageDelivered})
 async function toggle(value: boolean) {
     expanded.value = value
     writeItem("jailbee.composerExpanded", value ? "1" : "0")

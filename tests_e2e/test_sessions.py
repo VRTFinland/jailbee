@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -278,6 +279,11 @@ def test_activity_popover_follows_running_subagent(
     expect(menu).to_be_visible()
     if not phone:
         expect(row).to_be_focused()
+        completed = menu.get_by_role("menuitem", name="Completed (1)")
+        expect(done).to_have_count(0)
+        page.keyboard.press("ArrowDown")
+        expect(completed).to_be_focused()
+        page.keyboard.press("Enter")
         page.keyboard.press("ArrowDown")
         expect(done).to_be_focused()
         page.keyboard.press("Home")
@@ -290,10 +296,18 @@ def test_activity_popover_follows_running_subagent(
         expect(row).to_be_focused()
 
     menu_box = menu.bounding_box()
-    assert menu_box is not None and menu_box["y"] + menu_box["height"] <= button_box["y"]
+    assert menu_box is not None
+    gap = button_box["y"] - (menu_box["y"] + menu_box["height"])
+    assert 0 <= gap <= 8, f"Activity menu is {gap}px above the indicator"
     assert menu_box["x"] >= 0 and menu_box["x"] + menu_box["width"] <= page.evaluate("innerWidth")
     description = menu.get_by_text(long_word, exact=False)
-    assert description.evaluate("node => node.scrollWidth <= node.clientWidth")
+    assert description.evaluate("node => getComputedStyle(node).textOverflow === 'ellipsis'")
+    row_box = row.bounding_box()
+    assert row_box is not None
+    if page.evaluate("matchMedia('(pointer: fine)').matches"):
+        assert 32 <= row_box["height"] <= 36
+    else:
+        assert row_box["height"] >= 44
     assert_no_horizontal_scroll(page)
     outside = page.touchscreen.tap if phone else page.mouse.click
     outside(10, 10)
@@ -309,6 +323,52 @@ def test_activity_popover_follows_running_subagent(
     expect(page.get_by_text("Review it.", exact=True)).to_be_visible()
     append_entry(server, directory / f"agent-{SUBAGENT_ID}.jsonl", "Popover live reply.")
     expect(page.get_by_text("Popover live reply.", exact=True)).to_be_visible()
+
+
+def test_shell_activity_reveals_exact_call_from_any_composer_height(
+    session_page: Page, agent_home: Path
+) -> None:
+    page = session_page
+    records = (agent_home / "follow-shells" / "current-turn.jsonl").read_text().splitlines()
+    with session_path(agent_home).open("a") as stream:
+        for line in records[7:10]:
+            record = json.loads(line)
+            record.update(timestamp=datetime.now(UTC).isoformat(), sessionId=SESSION_ID)
+            stream.write(json.dumps(record) + "\n")
+    open_container_view(page)
+    open_session(page)
+    trigger = page.get_by_role("button", name=re.compile("1 shell running"))
+    menu = page.get_by_role("menu", name="Shells")
+    field = page.get_by_role("textbox", name="Message agent")
+    show = page.get_by_role("button", name="Message agent", exact=True)
+    expect(field.or_(show)).to_be_visible()
+    if show.is_visible():
+        show.click()
+    expect(field).to_be_visible()
+    expect(trigger).to_be_visible()
+    call = page.get_by_role("button", name=re.compile("Run the full Python suite"))
+    expect(call).to_have_attribute("aria-expanded", "false")
+    for state in ("one line", "growing", "hidden"):
+        if state == "growing":
+            field.fill("one\ntwo\nthree\nfour\nfive")
+        elif state == "hidden":
+            page.get_by_role("button", name="Hide composer").click()
+            expect(field).to_have_count(0)
+        anchor = trigger.bounding_box()
+        trigger.click()
+        expect(menu).to_be_visible()
+        popup = menu.bounding_box()
+        assert anchor is not None and popup is not None
+        gap = anchor["y"] - popup["y"] - popup["height"]
+        assert 0 <= gap <= 8, f"Activity menu is {gap}px above the {state} composer indicator"
+        assert popup["y"] >= 0
+        if state != "hidden":
+            page.keyboard.press("Escape")
+            expect(menu).to_have_count(0)
+    menu.get_by_role("menuitem", name=re.compile("Run the full Python suite")).click()
+    expect(menu).to_have_count(0)
+    expect(call).to_have_attribute("aria-expanded", "true")
+    expect(call).to_be_in_viewport()
 
 
 def test_markdown_code_folded_tools_and_subagent_transcript(

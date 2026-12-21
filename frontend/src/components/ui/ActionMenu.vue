@@ -9,15 +9,17 @@ import {actionMenuEntries, type MenuEntry, type MenuItem} from "./menuTree"
 import type {ActionMenuEntry, ActionMenuItem, MenuSection} from "../../protocol"
 
 export type {ActionMenuItem}
-const props = defineProps<{label: string; items: ActionMenuEntry[]; sections?: MenuSection[]; running?: boolean; pointer?: {x: number; y: number}; viewportAnchor?: boolean; localAction?: {item: MenuItem; run: () => void}}>()
+const props = defineProps<{label: string; items: ActionMenuEntry[]; sections?: MenuSection[]; running?: boolean; pointer?: {x: number; y: number}; viewportAnchor?: boolean; localAction?: {item: MenuItem; run: () => void}; extraLocalAction?: {item: MenuItem; run: () => void}}>()
 const emit = defineEmits<{select: [id: string, containerName?: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const entries = computed<MenuEntry[]>(() => {
     const actions = actionMenuEntries(props.items, props.sections)
-    return props.localAction ? [...actions, {kind: 'group', items: [props.localAction.item]}] : actions
+    const local = [props.extraLocalAction, props.localAction].filter(action => action != null)
+    return local.length ? [...actions, {kind: 'group', items: local.map(action => action.item)}] : actions
 })
 function select(id: string, containerName?: string) {
-    if (!containerName && props.localAction?.item.value === id) props.localAction.run()
+    const local = [props.localAction, props.extraLocalAction].find(action => action?.item.value === id)
+    if (!containerName && local) local.run()
     else emit('select', id, containerName)
 }
 </script>

@@ -8,6 +8,111 @@ import {ICON_PATHS} from "./ui/material-symbols/paths"
 beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
 import AgentComposer from "./AgentComposer.vue"
 
+it('reopens at the earliest pending question after a delivered message and a new source', async () => {
+    const question = {number: '2', title: 'Earlier', body: '', options: [], recommendation: null, start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}}})
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        w.vm.freeMessageDelivered(['old'])
+        await w.setProps({set: {questions: [question, {...question, number: '3', title: 'New', sourceId: 'new'}]}, openQuestion: 'new:3'})
+        await flushPromises()
+        expect(w.get('[aria-label="Answer questions"]').text()).toContain('Earlier')
+    } finally { w.unmount() }
+})
+
+it.each(['clear', 'outside'])('retries a new question after transcript confirmation with %s focus', async guard => {
+    const old = {number: '2', title: 'Earlier', body: '', options: [], recommendation: null, start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [old]}}})
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.setProps({awaiting: true})
+        w.vm.freeMessageDelivered(['old'])
+        await w.setProps({set: {questions: [old, {...old, number: '3', title: 'New', sourceId: 'new'}]}, openQuestion: 'new:3'})
+        if (guard === 'outside') outside.focus()
+        await w.setProps({awaiting: false})
+        await flushPromises()
+        if (guard === 'outside') {
+            expect(document.activeElement).toBe(outside)
+            expect(w.find('.composer-controls textarea').exists()).toBe(true)
+            expect(w.get('[aria-label="Back to questions (2)"]').attributes('data-variant')).toBe('attention')
+        } else {
+            expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(true)
+            expect(w.get('[aria-label="Answer questions"]').text()).toContain('Earlier')
+        }
+    } finally { w.unmount(); outside.remove() }
+})
+
+it('opens a new set arriving before the echo of an answer-only send', async () => {
+    const old = {number: '1', title: 'First set', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [old]}}})
+    try {
+        await w.get('[aria-label="Send (Enter)"]').trigger('click')
+        await w.get('[aria-label="Press Enter again to send"]').trigger('click')
+        expect(w.emitted('send-answers')).toEqual([['Q1: a']])
+        await w.setProps({awaiting: true, set: null})
+        const field = w.get<HTMLTextAreaElement>('.composer-controls textarea')
+        field.element.focus()
+        expect(field.element.value).toBe('')
+        await w.setProps({set: {questions: [{...old, number: '2', title: 'New set', sourceId: 'new'}]}})
+        w.vm.openDeferredAnswers()
+        const panel = w.get('[aria-label="Answer questions"]')
+        expect(panel.isVisible()).toBe(false)
+        expect(w.get('[aria-label="Back to questions (1)"]').attributes('data-variant')).toBe('attention')
+
+        await w.setProps({awaiting: false})
+        await flushPromises()
+        expect(panel.isVisible()).toBe(true)
+        expect(panel.get('.question-title').text()).toContain('New set')
+        expect(document.activeElement).toBe(panel.get('input[type="radio"]:checked').element)
+    } finally { w.unmount() }
+})
+
+it.each([
+    ['opening answers manually', false],
+    ['opening answers manually', true],
+    ['switching sessions', false],
+    ['switching sessions', true],
+] as const)('respects the shared step after %s (arrival already deferred: %s)', async (boundary, deferred) => {
+    const old = {number: '1', title: 'Earlier', body: '', options: [], recommendation: null, start: 0, end: 1, sourceId: 'old'}
+    const second = {...old, number: '2', title: 'Shared step'}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, answerKey: 'session-a', set: {questions: [old, second]}, openQuestion: 'old:2'}})
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        w.vm.freeMessageDelivered(['old'])
+        await w.get('.composer-controls textarea').setValue('Next draft')
+        const arriving = {...old, number: '3', sourceId: 'arriving'}
+        if (deferred) await w.setProps({set: {questions: [old, second, arriving]}})
+        const panel = w.get('[aria-label="Answer questions"]')
+        expect(panel.isVisible()).toBe(false)
+        if (boundary === 'opening answers manually') {
+            await w.get(`[aria-label="Back to questions (${deferred ? 3 : 2})"]`).trigger('click')
+            expect(panel.get('.question-title').text()).toContain('Shared step')
+            await w.get('[aria-label="Write message"]').trigger('click')
+        } else {
+            await w.setProps({answerKey: 'session-b', set: null, openQuestion: null})
+        }
+        await w.get('.composer-controls textarea').setValue('')
+        const sourceId = boundary === 'switching sessions' ? 'other-session' : 'old'
+        await w.setProps({set: {questions: [{...old, sourceId}, {...second, sourceId}, {...arriving, sourceId: 'later'}]}, openQuestion: `${sourceId}:2`})
+        await flushPromises()
+        const reopened = w.get('[aria-label="Answer questions"]')
+        expect(reopened.isVisible()).toBe(true)
+        expect(reopened.get('.question-title').text()).toContain('Shared step')
+    } finally { w.unmount() }
+})
+
+it('keeps message mode when the current question streams an update', async () => {
+    const question = {number: '1', title: 'Choose', body: '', options: [], recommendation: null, start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}}})
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.setProps({set: {questions: [{...question, body: 'More context'}]}})
+        expect(w.find('.composer-controls textarea').exists()).toBe(true)
+    } finally { w.unmount() }
+})
+
 it('sends only the free message when recommendations have not been accepted', async () => {
     const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set}})
@@ -623,8 +728,9 @@ it('opens deferred questions after delivery clears the message draft', async () 
     await w.setProps({sending: true, set: {questions: [q, {...q, number: '2', sourceId: 'new'}]}})
     expect(w.find('.composer-controls').exists()).toBe(true)
     await w.setProps({sending: false, awaiting: true, draft: ''})
-    await w.vm.openDeferredAnswers()
-    await nextTick()
+    w.vm.freeMessageDelivered(['old'])
+    await w.setProps({awaiting: false})
+    await flushPromises()
     expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(true)
     w.unmount()
 })
@@ -693,11 +799,11 @@ describe("incoming questions", () => {
         w.unmount()
         outside.remove()
     })
-    it('opens when a question joins the same source while writing', async () => {
+    it('keeps message mode when a question joins the same source while writing', async () => {
         const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [question]}, answerKey: 'stable'}})
         await w.get('[aria-label="Write message"]').trigger('click')
         await w.setProps({set: {questions: [question, {...question, number: '2', title: 'Second'}]}})
-        expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(true)
+        expect(w.find('.composer-controls textarea').exists()).toBe(true)
         w.unmount()
     })
     it('opens answers when the empty message field is focused', async () => {

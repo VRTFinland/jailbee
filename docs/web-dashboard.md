@@ -1114,7 +1114,7 @@ The composer starts collapsed on mobile widths and expanded on desktop. Use
 draft. An explicit show/hide choice is remembered on this device when browser
 storage is available. The card shows either the answer sheet or the message field,
 never both. **Write message** switches to the field without losing answers;
-the **Back to questions (N)** question icon and count badge switch back. New questions open answer mode when the message draft is empty. A draft, including a word still being composed by an input method, keeps message mode and emphasizes the question button until opened; an open dialog or focus elsewhere also prevents an automatic switch. Clearing the draft by hand keeps message mode. A successful delivery can open deferred questions.
+the **Back to questions (N)** question icon and count badge switch back. New questions open answer mode when the message draft is empty. A draft, including a word still being composed by an input method, keeps message mode and emphasizes the question button until opened; an open dialog or focus elsewhere also prevents an automatic switch. Clearing the draft by hand keeps message mode. After a successful free-message delivery, a genuinely new question set can reopen the sheet; it starts at the earliest unanswered question, including an older skipped question. Existing questions alone and updates to their current set do not trigger this return. A successful delivery can also reveal deferred questions.
 When collapsed, only a floating edit icon remains at the reader's bottom-right,
 with a badge counting pending questions; there is no bar or reserved status row. Unavailability reasons appear on expansion. If you hide the composer
 during a send, expanding again shows its result only while it is still fresh
@@ -1810,15 +1810,16 @@ control while retaining its browser-local preference. These settings change live
 The per-device **Container card in conversations** switch is on by default. The
 card floats at the top right of the transcript, including at Full width. Click
 its background or the three-dot button to open container actions; links and
-other controls still work independently. Collapse it beside the menu or restore
-it using the status icon. Drag the background or the minimized card's grip to
+other controls still work independently. Use **Minimize card** or **Expand card**
+in that menu to change its size. The minimized card shows a container icon and
+menu only. Drag the background or the minimized card's icon to
 move it; on touchscreens, hold briefly before dragging. It snaps near edges
 and corners. **Reset card position** in the card menu returns it to the upper
 right. Phones start minimized; the browser remembers placement and collapse state
 separately for phone and larger layouts. A growing composer or answer panel
 constrains the card temporarily without changing its saved placement.
-**Container card opacity** adjusts the idle card from 30% to 100% (the default).
-The card is opaque on hover, during use or with its menu open; e-ink stays opaque.
+**Container card opacity** adjusts the idle card from 30% to 100% (85% by default).
+The card is opaque on hover, during use or with its menu open; e-ink and forced colours stay opaque.
 When the card is turned off or there is not enough room above the composer,
 **Container actions for …** in the title bar opens the same container actions.
 The card returns with its saved position and collapse state when space allows.
@@ -1950,9 +1951,10 @@ floating jump control. The context and prompt-cache strip sits on the top edge o
 the bottom panel, also while the composer is collapsed and in subagent views.
 When identified Claude subagents are active, a static ring surrounds the activity
 indicator; the tooltip and accessible name give their count. The core alone pulses
-while the main agent is working. Open it to see their type, task and elapsed time, followed by faded subagents
-finished this turn. Each row opens its live transcript. Escape or an outside
-click closes the list.
+while the main agent is working. Open the indicator for a compact list of running
+work with its type, task and elapsed time. **Completed (N)** expands work that
+finished this turn. A subagent row opens its live transcript. Escape or an
+outside click closes the list.
 
 While Claude shell work runs, a dashed ring sits outside the subagent ring: a
 `run_in_background` Bash command (also one moved to the background when it hit
@@ -1961,11 +1963,10 @@ result. The ring also shows for the `shell` agent state, so a session waiting on
 a background job no longer looks idle; the tooltip then says "shell running".
 Otherwise the tooltip and accessible name count subagents and shells
 separately, for example "working · 3m · 2 subagents running · 1 shell running".
-The same menu lists the shells in a **Shells** section: description (or the
-command when there is none), kind (background, monitor or foreground) and how
-long it has run. Shells finished this turn stay, faded, with their outcome
-(completed or failed with the exit code, killed, or stream ended) and duration.
-Shell rows are not links. The list comes from the transcript's start, result,
+Selecting a shell reveals its tool call in the transcript without changing
+reader settings. If the call isn't available, the row expands inline to show
+the command, status, duration and exit code when known.
+The list comes from the transcript's start, result,
 task-notification and TaskStop records; a Monitor event does not end a monitor,
 but its expiry notice does, and so does passing its timeout. Shells that a
 resumed session reports as left over from the previous process are listed as

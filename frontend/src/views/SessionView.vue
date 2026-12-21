@@ -583,8 +583,10 @@ async function sendFreeMessage(text: string) {
         }
         return
     }
+    const sourcesAtSend = answerSequence.value?.sourceIds.slice() ?? []
     if (await sendMessage(text, !!files.length) && sourceSession === answerSessionKey.value) {
         if (attachments.value === files) attachments.value = []
+        composerEl.value?.freeMessageDelivered(sourcesAtSend)
         composerEl.value?.resetExclusion()
         await nextTick()
         composerEl.value?.openDeferredAnswers()
@@ -599,6 +601,7 @@ async function sendAnswers(text: string) {
     answerEchoes.value.push(echo)
     const files = attachments.value
     const sentDraft = draft.value
+    const sourcesAtSend = answerSequence.value?.sourceIds.slice() ?? []
     const delivered = await sendMessage(text, !!files.length)
     if (!delivered) answerEchoes.value = answerEchoes.value.filter(item => item.id !== echo.id)
     else { answerEchoes.value = answerEchoes.value.slice(-100); persistEchoes() }
@@ -606,6 +609,7 @@ async function sendAnswers(text: string) {
         if (attachments.value === files) attachments.value = []
         if (draft.value === sentDraft) draft.value = ''
         answerSets.complete(sent)
+        if (sentDraft.trim()) composerEl.value?.freeMessageDelivered(sourcesAtSend)
         composerEl.value?.resetExclusion()
         if (builtAnswers === built) {
             builtAnswers = null
@@ -1568,9 +1572,9 @@ watch(
                         <div v-if="modelFeedback" class="ui-notice" role="status">{{ modelFeedback }}</div>
                         <Button v-if="modelDeferred && modelOutcome?.request_id" variant="text" :disabled="requestingModel || dashboard?.state.connected === false" @click="void cancelModelChange()">Cancel pending model change</Button>
                     </template>
-                    <template #strip><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="modelOutcome?.last_confirmed_model ?? latestModel" :model-label-kind="modelOutcome?.last_confirmed_model ? 'last-confirmed' : 'transcript'" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" :change-model="modelPickerEligible" @change-model="openModelPicker" /></template>
+                    <template #strip><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :reveal-shell="revealToolCall" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="modelOutcome?.last_confirmed_model ?? latestModel" :model-label-kind="modelOutcome?.last_confirmed_model ? 'last-confirmed' : 'transcript'" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" :change-model="modelPickerEligible" @change-model="openModelPicker" /></template>
                 </AgentComposer>
-                <div v-else ref="agentStrip" class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
+                <div v-else ref="agentStrip" class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :reveal-shell="revealToolCall" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
             </template>
             <FileDrawer :container="fileContainer || sessionContainer || ''" />
             <ModelPicker v-model:open="modelPickerOpen" :choices="modelChoices" :loading="loadingModelChoices" :pending="modelDeferred" :last-confirmed="modelOutcome?.last_confirmed_model" @select="selectModelFromPicker" @close-auto-focus="restoreModelPickerFocus" />
