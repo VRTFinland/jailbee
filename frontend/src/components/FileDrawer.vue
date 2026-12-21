@@ -96,10 +96,13 @@ function navigate(file: string, targetLine?: string) {
     if (size.value === "minimized") size.value = restoredSize.value
     void router.push(destination(file, targetLine))
 }
-const fullPageHref = computed(() => !props.container ? "#" : router.resolve({
-    name: "container-files", params: {name: props.container, path: path.value.split("/").filter(Boolean)},
-    query: {...(line.value ? {line: line.value} : {}), ...(reader.value?.source ? {mode: "source"} : {})},
-}).href)
+function fullPageHref(file: string, query = {}) {
+    return router.resolve({name: "container-files", params: {name: props.container, path: file.split("/").filter(Boolean)}, query: {...query, ...(file.startsWith("~/") ? {home: "1"} : {})}}).href
+}
+const openTabHref = computed(() => props.container ? fullPageHref(path.value, {
+    ...(line.value ? {line: line.value} : {}),
+    ...(metadata.value?.kind === "markdown" ? {mode: reader.value?.source ? "source" : "rendered"} : {}),
+}) : undefined)
 const menuItems = computed(() => [
     {value: "refresh", label: "Refresh file"},
     ...(metadata.value?.kind !== "directory" ? [{value: "download", label: "Download file", disabled: !metadata.value}] : []),
@@ -116,7 +119,7 @@ function action(value: string) {
     <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush preserve-scroll hide-header @keydown="onKeydown">
         <header ref="header" class="file-header">
             <div class="file-heading">
-                <FilePathHeader :path="headerPath" :href="file => router.resolve(destination(file)).href" @navigate="navigate" />
+                <FilePathHeader :path="headerPath" :href="props.container ? fullPageHref : undefined" @navigate="navigate" />
                 <div class="file-window-controls">
                     <IconButton icon="remove" label="Minimize dialog" @click="size = 'minimized'" />
                     <IconButton v-if="!phone" :icon="size === 'maximized' ? 'collapse-content' : 'expand-content'" :label="size === 'maximized' ? 'Restore dialog size' : 'Maximize dialog'" @click="action('maximize')" />
@@ -132,7 +135,7 @@ function action(value: string) {
                     <IconButton icon="forward" label="Next file" :disabled="index < 0 || index === siblings.length - 1" @click="step(1)" />
                 </div>
                 <div class="file-actions">
-                    <a class="open-tab ui-state-layer ui-focus-ring" :href="fullPageHref" target="_blank" rel="noopener noreferrer" aria-label="Open in new tab" title="Open in new tab"><Icon name="open-in-new" /></a>
+                    <a v-if="openTabHref" class="open-tab ui-state-layer ui-focus-ring" :href="openTabHref" target="_blank" rel="noopener noreferrer" aria-label="Open in new tab" title="Open in new tab"><Icon name="open-in-new" /></a>
                     <template v-if="metadata?.kind === 'markdown'">
                         <IconButton icon="article" label="Rendered" :aria-pressed="!reader?.source" @click="reader && (reader.source = false)" />
                         <IconButton icon="code" label="Source" :aria-pressed="!!reader?.source" @click="reader && (reader.source = true)" />

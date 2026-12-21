@@ -6,7 +6,7 @@ import IconButton from "./ui/IconButton.vue"
 import ContainerFolderListing from "./ContainerFolderListing.vue"
 
 import type {FileEntry} from "../fileTypes"
-const props = withDefaults(defineProps<{container: string; path: string; line?: string; controls?: boolean; hidden?: boolean; fetchEntry?: (path: string, hidden: boolean) => Promise<FileEntry>}>(), {controls: true, line: ""})
+const props = withDefaults(defineProps<{container: string; path: string; line?: string; mode?: "source" | "rendered"; controls?: boolean; hidden?: boolean; fetchEntry?: (path: string, hidden: boolean) => Promise<FileEntry>}>(), {controls: true, line: ""})
 // undefined while loading, null on failure, otherwise the routed entry.
 const emit = defineEmits<{entry: [FileEntry | null | undefined]; navigate: [string, string?]; hiddenChange: [boolean]; swipe: [number]}>()
 const entry = ref<FileEntry | null>(null)
@@ -145,8 +145,9 @@ function navigate(event: MouseEvent) {
     event.preventDefault()
     emit("navigate", anchor.dataset.containerFile!, anchor.dataset.line)
 }
-watch(() => [props.container, props.path], () => { source.value = !!props.line; void refresh() }, {immediate: true})
-watch(() => props.line, () => { if (props.line) source.value = true; void nextTick(scrollToLine) })
+const startsInSource = () => props.mode === "source" || (props.mode !== "rendered" && !!props.line)
+watch(() => [props.container, props.path], () => { source.value = startsInSource(); void refresh() }, {immediate: true})
+watch(() => [props.line, props.mode], () => { source.value = startsInSource(); void nextTick(scrollToLine) })
 watch(source, () => { clearMarkdownImages(); void nextTick(() => { scrollToLine(); if (!source.value) void hydrateImages(generation) }) })
 onBeforeUnmount(() => { generation++; clearPreview(); clearMarkdownImages() })
 defineExpose({refresh, download, source})
@@ -164,7 +165,7 @@ defineExpose({refresh, download, source})
         </div>
         <p v-if="error" role="alert">{{ error }}</p>
         <p v-else-if="!entry || ((entry.kind === 'pdf' || entry.kind === 'image') && !previewUrl)" role="status">Loading file...</p>
-        <ContainerFolderListing v-else-if="entry.kind === 'directory'" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; emit('hiddenChange', $event); refresh()" />
+        <ContainerFolderListing v-else-if="entry.kind === 'directory'" :container="container" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; emit('hiddenChange', $event); refresh()" />
         <div v-else-if="entry.kind === 'markdown' && !source" class="markdown" @click="navigate" v-html="entry.html" />
         <img v-else-if="entry.kind === 'image' && previewUrl" :src="previewUrl" :alt="entry.path" class="file-image" @pointerdown="pointerDown" @pointerup="pointerEnd" @pointercancel="pointerEnd" @lostpointercapture="pointerEnd">
         <template v-else-if="entry.kind === 'pdf'">

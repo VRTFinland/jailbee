@@ -623,8 +623,11 @@ session working directory; absolute and `~/` paths work too. Markdown file links
 resolve relative to that file's folder. Line targets include `#L42`, `#L42-L50`,
 `:42` and `:42:7` (column ignored). **Files** (container menu or page) on a running container opens a
 folder browser at its checkout; the drawer can be minimized or maximized, opens
-maximized on phones, and browser Back traverses opened files. Folders and files
-share one path header: use the visible ancestor link or the … menu for earlier
+maximized on phones, and browser Back traverses opened files. The path and
+controls stay visible while scrolling. **Open in new tab** keeps the drawer open
+and preserves the current file, Markdown mode and cited lines. Modifier-click or
+middle-click a file or folder link to open it directly in another tab. Folders
+and files share one path header: use the visible ancestor link or the … menu for earlier
 folders. The current name is plain text. With a file open, use Previous file and
 Next file, Left and Right (outside editing and text selection), or swipe an
 image on a phone. The position counts visible files in listing order and stepping

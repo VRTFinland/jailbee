@@ -19,6 +19,7 @@ const props = defineProps<{
     clampSecondary?: boolean
     selected?: boolean
     to?: RouteLocationRaw
+    href?: string
     /** Full-row activation for history-aware document navigation. */
     action?: boolean
     /** Let the body receive pointer events directly instead of stretching the title button over it. */
@@ -53,12 +54,13 @@ function clickBody(event: MouseEvent) {
 </script>
 
 <template>
-    <li class="list-row" :class="{selected, wrap, 'one-line': oneLine, 'filter-context': context, attention, linked: to !== undefined || action, 'ui-state-layer': to !== undefined || action}"
+    <li class="list-row" :class="{selected, wrap, 'one-line': oneLine, 'filter-context': context, attention, linked: to !== undefined || href !== undefined || action, 'ui-state-layer': to !== undefined || href !== undefined || action}"
         :data-compact="compact || undefined" :data-direct-surface="directSurface || undefined" :aria-current="selected && to === undefined ? 'true' : undefined" @click="clickBody">
         <span v-if="$slots.leading" class="list-row-leading"><slot name="leading" /></span>
         <span class="list-row-title">
             <router-link v-if="to !== undefined" :to="to" class="list-row-link"
                 :aria-label="linkLabel" :aria-describedby="linkDescription" :aria-current="selected ? 'true' : undefined"><slot name="title">{{ title }}</slot></router-link>
+            <a v-else-if="href !== undefined" :href="href" class="list-row-link" :aria-label="linkLabel" @click="$emit('activate', $event)"><slot name="title">{{ title }}</slot></a>
             <button v-else-if="action" type="button" class="list-row-link" :data-submenu="submenu" :aria-expanded="submenu ? expanded : undefined" :aria-describedby="linkDescription" :aria-label="linkLabel" :aria-current="selected ? 'true' : undefined" @click="$emit('activate', $event)"><slot name="title">{{ title }}</slot></button>
             <slot v-else name="title">{{ title }}</slot>
         </span>

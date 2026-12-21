@@ -83,7 +83,7 @@ def test_full_page_file_uses_reader_shortcuts(
     expect(page.get_by_role("button", name="Next page")).to_be_attached()
     expected_step = page.evaluate("""() => Math.floor((
         innerHeight -
-        document.querySelector('.title-bar').getBoundingClientRect().bottom
+        document.querySelector('.file-page-header').getBoundingClientRect().bottom
     ) / 2)""")
     page.keyboard.press("m")
     assert page.evaluate("window.scrollY") == pytest.approx(expected_step, abs=1)

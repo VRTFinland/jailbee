@@ -494,7 +494,10 @@ PDFs with a matching file signature open in the browser's inline PDF viewer.
 Browsers without inline PDF support offer **Open** in a new tab and **Download**.
 PDF previews use the download size limit, not the text view limit. Other binary
 files and files above the view limit can be downloaded up to the download limit.
-Refresh reloads the file.
+Refresh reloads the file. The path and viewer actions stay visible as you scroll.
+**Open in new tab** opens the current file or folder in a separate viewer,
+including its Markdown mode and cited lines, without closing the drawer.
+Modifier-click or middle-click a file or folder link to open it directly in another tab.
 Minimize the drawer to keep the underlying view available, or maximize it for more
 space; the browser remembers the normal/maximized choice. On phones it opens as a
 maximized bottom sheet. Opening files and folders adds browser history entries;

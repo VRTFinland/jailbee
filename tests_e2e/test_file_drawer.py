@@ -194,6 +194,37 @@ def test_minimize_next_link_history_and_deep_link(
         expect(second).to_have_attribute("data-size", "maximized")
 
 
+def test_folder_rows_open_natively_and_full_page_header_stays_visible(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_files(page, make_server, tmp_path, monkeypatch)
+    page.get_by_role("link", name="First file", exact=True).click()
+    drawer = page.get_by_role("dialog", name=f"{ROOT}/docs/one.md", exact=True)
+    drawer.get_by_role("link", name="docs", exact=True).click()
+    folder = page.get_by_role("dialog", name=f"{ROOT}/docs", exact=True)
+    row = folder.get_by_role("link", name="Open two.md")
+    expect(row).to_be_visible()
+    expect(row).to_have_attribute("href", f"/#/containers/alpha-c/files{ROOT}/docs/two.md")
+    with page.context.expect_page() as tab:
+        row.click(button="middle")
+    new_page = tab.value
+    expect(new_page.get_by_role("heading", name="File heading")).to_be_visible()
+    expect(folder).to_be_visible()
+    row.click()
+    expect(page.get_by_role("dialog", name=f"{ROOT}/docs/two.md", exact=True)).to_be_visible()
+    header = new_page.locator(".file-page-header")
+    before = header.bounding_box()
+    new_page.evaluate("window.scrollTo(0, 500)")
+    assert new_page.evaluate("window.scrollY") > 0
+    after = header.bounding_box()
+    assert before is not None and after is not None
+    assert abs(after["y"] - before["y"]) <= 2
+
+
 def test_open_current_file_in_new_tab_keeps_drawer(
     page: Page,
     make_server: Callable[..., E2EServer],

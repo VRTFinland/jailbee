@@ -12,7 +12,11 @@ async function settle() {
     await new Promise(resolve => setTimeout(resolve, 30))
 }
 async function render(url = "/session?file=%2Frepo%2Fone.md&line=42-50") {
-    const router = createRouter({history: createMemoryHistory(), routes: [{path: "/:pathMatch(.*)*", component: {template: "<div />"}}]})
+    const view = {template: "<div />"}
+    const router = createRouter({history: createMemoryHistory(), routes: [
+        {path: "/containers/:name/files/:path(.*)*", name: "container-files", component: view},
+        {path: "/:pathMatch(.*)*", component: view},
+    ]})
     await router.push(url)
     const wrapper = mount(FileDrawer, {props: {container: "alpha-c"}, global: {plugins: [router]}, attachTo: document.body})
     mounted.push(wrapper)
@@ -157,11 +161,11 @@ describe("FileDrawer navigation", () => {
             return Response.json({path, kind: "text", lines: []})
         })
         vi.stubGlobal("fetch", fetch)
-        const {router} = await render("/session?file=/repo/docs/alias.md")
+        await render("/session?file=/repo/docs/alias.md")
         expect(document.body.textContent).toContain("Target contents")
         expect(document.body.textContent).toContain("1 / 2")
         const header = getByRole(document.body, "navigation", {name: "File breadcrumb"})
-        expect(getByRole(header, "link").getAttribute("href")).toBe(router.resolve({query: {file: "/repo/docs"}}).href)
+        expect(getByRole(header, "link").getAttribute("href")).toBe("/containers/alpha-c/files/repo/docs")
         expect(header.textContent).toContain("alias.md")
     })
 
@@ -219,7 +223,7 @@ describe("FileDrawer navigation", () => {
         vi.stubGlobal("fetch", fetch)
         const {router} = await render("/session?file=~/docs/first.txt")
         const header = getByRole(document.body, "navigation", {name: "File breadcrumb"})
-        expect(getByRole(header, "link", {name: "docs"}).getAttribute("href")).toBe(router.resolve({query: {file: "~/docs"}}).href)
+        expect(getByRole(header, "link", {name: "docs"}).getAttribute("href")).toBe("/containers/alpha-c/files/~/docs?home=1")
         getByRole(document.body, "button", {name: "Next file"}).click()
         await settle()
         expect(router.currentRoute.value.query.file).toBe("~/docs/second.txt")
@@ -246,7 +250,7 @@ describe("FileDrawer navigation", () => {
         await wrapper.setProps({hidden: false})
         getByRole(document.body, "switch", {name: "Show hidden files"}).click()
         await settle()
-        getByRole(document.body, "button", {name: "Open one.md"}).click()
+        getByRole(document.body, "link", {name: "Open one.md"}).click()
         await settle()
         expect(document.body.textContent).toContain("2 / 3")
         getByRole(document.body, "button", {name: "Previous file"}).click()

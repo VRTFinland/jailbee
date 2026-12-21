@@ -4,10 +4,17 @@ import ListRow from "./ui/ListRow.vue"
 import Switch from "./ui/Switch.vue"
 import type {DirectoryEntry} from "../fileTypes"
 
-const props = defineProps<{path: string; entries: DirectoryEntry[]; total: number; truncated: boolean; hidden?: boolean}>()
+const props = defineProps<{path: string; container: string; entries: DirectoryEntry[]; total: number; truncated: boolean; hidden?: boolean}>()
 const emit = defineEmits<{navigate: [path: string]; "hidden-change": [show: boolean]}>()
 const hidden = ref(false)
 function toggle(value: boolean) { hidden.value = value; emit("hidden-change", value) }
+function entryPath(name: string) { return (props.path === '/' ? '' : props.path) + '/' + name }
+function href(path: string) { return `/#/containers/${encodeURIComponent(props.container)}/files${path.split('/').map(encodeURIComponent).join('/')}` }
+function activate(event: MouseEvent, path: string) {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    emit('navigate', path)
+}
 function age(mtime: number) {
     const days = Math.max(0, Math.floor((Date.now() / 1000 - mtime) / 86400))
     return days ? `${days}d ago` : "today"
@@ -19,7 +26,7 @@ function age(mtime: number) {
         <div class="options"><span>Show hidden files</span><Switch :model-value="props.hidden ?? hidden" label="Show hidden files" @update:model-value="toggle" /></div>
         <p>Folders first, A–Z · {{ total }} items</p>
         <ul class="rows">
-            <ListRow v-for="entry in entries" :key="entry.name" wrap :action="entry.navigable !== false" :link-label="`Open ${entry.name}`" @activate="emit('navigate', (path === '/' ? '' : path) + '/' + entry.name)">
+            <ListRow v-for="entry in entries" :key="entry.name" wrap :href="entry.navigable !== false ? href(entryPath(entry.name)) : undefined" :link-label="`Open ${entry.name}`" @activate="activate($event, entryPath(entry.name))">
                 <template #title>
                     <template v-if="entry.navigable !== false"><span aria-hidden="true">{{ entry.type === 'directory' ? '▸' : '·' }}</span> {{ entry.name }}</template>
                     <span v-else title="This entry cannot be opened">{{ entry.name }} (cannot open)</span>
