@@ -1285,10 +1285,42 @@ def test_web_output_and_merge_actions_resolve_policy_checked_streaming_commands(
             assert factory.only.runs[-1].transport == "web"
         # Never expose commands outside the configured allowlist.
         assert not any(
-            item["label"] in {"Restart", "Stop", "Destroy", "Create/update PR"}
+            item["label"] in {"Restart", "Stop", "Destroy", "Push PR…"}
             for item in enabled_items(items)
         )
         assert len(factory.only.runs) == len(expected)
+
+
+def test_pr_push_label_changes_without_changing_menu_identity_or_dispatch():
+    initial = snapshot("alpha-one")
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["pr push"]}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+
+        def menu_item(label):
+            send(ws, "get_action_menus")
+            menu = receive(ws, "action_menus")["containers"]["alpha-one"]
+            return next(item for item in enabled_items(flat_items(menu)) if item["label"] == label)
+
+        initial_id = menu_item("Push PR…")["id"]
+        for seq, (match, label) in enumerate((("absent", "Create PR"), (42, "Update PR #42")), 2):
+            updated = snapshot("alpha-one", seq=seq)
+            updated.groups[0].containers[0].pr_push_match = match
+            factory.only.push(updated)
+            assert menu_item(label)["id"] == initial_id
+        send(ws, "run_menu_item", request_id="push", item_id=initial_id)
+        receive(ws, "action_started")
+        assert factory.only.runs[-1].argv == ["pr", "push", "alpha-one"]
+        assert factory.only.runs[-1].transport == "web"
 
 
 def test_member_output_delta_and_replay():

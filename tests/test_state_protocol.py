@@ -210,6 +210,8 @@ def _full_snapshot() -> Snapshot:
             agent_runner="grok/sonnet",
             agent_source="container",
             pr_slug="acme/widgets",
+            pr_push_candidate=("feature/publish", 7),
+            pr_push_match=7,
         )
     )
     group = RepoGroup(
@@ -532,7 +534,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (97, "1ac6c3c521306c98d2344db0039711408351c5ca4cc232b7700fd95b110af611")
+WIRE_SCHEMA = (98, "1a458bd36bee45f51d8ab8b3493764f4b2f67a0707e50b023209f19149b6e44a")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

@@ -8,7 +8,8 @@ fetch for every bound PR whose last attempt is older than the repo's
 fetched, the last failure — onto each container's `SyncTarget` so the card can
 say so. The fetch never prompts (`pr.fetch_pr_head_unattended`), runs off the
 gather's critical path, and a failure keeps the old ref and waits for the next
-interval. With `pr.autofetch` off nothing is fetched.
+interval. The same cadence checks candidate publish heads for the shared menu.
+With `pr.autofetch` off neither lookup runs.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from jailbee.dashboard.model import RepoGroup
+    from jailbee.lifecycle import ContainerInfo
 
 log = logging.getLogger(__name__)
 
@@ -50,6 +52,15 @@ class AutofetchPolicy:
     remote: str
     enabled: bool
     interval: float
+    publish_repo: str | None = None
+    ai_branch: bool = False
+
+
+@dataclass
+class _PublishObservation:
+    attempted: float
+    in_flight: bool = True
+    match: int | Literal["absent"] | None = None
 
 
 @dataclass
@@ -68,17 +79,28 @@ class _PrState:
 def read_policy(repo_root: Path) -> AutofetchPolicy | None:
     """The repo's autofetch policy from its config; None when it cannot be loaded."""
     from jailbee.config.loader import load_repo_config
+    from jailbee.git import get_remote_push_urls, get_remote_url
+    from jailbee.github_repo import github_slug, is_github_slug
 
     try:
         cfg = load_repo_config(repo_root)
     except Exception:
         log.debug("autofetch: config of %s not loadable", repo_root, exc_info=True)
         return None
+    repo = None
+    if cfg.pr.autofetch:
+        raw = github_slug(get_remote_url(cfg.repo_root, cfg.upstream_remote, timeout=10) or "")
+        if raw and is_github_slug(raw):
+            destinations = get_remote_push_urls(cfg.repo_root, cfg.upstream_remote)
+            if {(github_slug(url) or "").lower() for url in destinations} == {raw.lower()}:
+                repo = raw.lower()
     return AutofetchPolicy(
         repo_root=cfg.repo_root,
         remote=cfg.upstream_remote,
         enabled=cfg.pr.autofetch,
         interval=float(cfg.pr.autofetch_interval),
+        publish_repo=repo,
+        ai_branch=cfg.pr.ai_branch,
     )
 
 
@@ -119,14 +141,14 @@ class PrHeadAutofetcher:
         self._lock = threading.Lock()
         self._states: dict[tuple[Path, int], _PrState] = {}
         self._policies: dict[str, tuple[float, AutofetchPolicy | None]] = {}
+        self._publish: dict[tuple[Path, str, str], _PublishObservation] = {}
 
     def annotate(self, groups: Iterable[RepoGroup]) -> None:
-        """Start the fetches that are due and write fetch facts onto the sync targets.
-
-        Never raises into the gather: a repo whose policy cannot be read is
-        left as it is.
-        """
+        """Schedule due lookups and annotate sync targets and PR menu evidence."""
+        active: set[tuple[Path, str, str]] = set()
         for group in groups:
+            for c in group.containers:
+                c.pr_push_match = None
             if group.repo_root is None:
                 continue
             policy = self._policy_for(group.repo_root)
@@ -136,6 +158,7 @@ class PrHeadAutofetcher:
                 self._maybe_fetch(policy, number)
                 self._maybe_metadata(policy, number)
             for c in group.containers:
+                self._annotate_publish(c, policy, active)
                 if c.pr_number is not None:
                     state = self._state(policy.repo_root, c.pr_number)
                     with self._lock:
@@ -156,6 +179,65 @@ class PrHeadAutofetcher:
                         fetch_error_at=state.error_at,
                     )
                 c.git_status = replace(gs, sync_target=target)
+        with self._lock:
+            self._publish = {
+                key: value
+                for key, value in self._publish.items()
+                if key in active or value.in_flight
+            }
+
+    def _annotate_publish(
+        self, c: ContainerInfo, policy: AutofetchPolicy, active: set[tuple[Path, str, str]]
+    ) -> None:
+        from jailbee.pr import PrResolveError, open_publish_pr
+
+        repo, candidate = policy.publish_repo, c.pr_push_candidate
+        if (
+            not policy.enabled
+            or repo is None
+            or candidate is None
+            or c.state != "Running"
+            or c.mode == "mount"
+            or c.outbox_pr != 0
+        ):
+            return
+        head, number = candidate
+        # An unbound push first attempts adoption in gh's default repository,
+        # then pins the create/update to the configured upstream repository.
+        if number is None and (c.pr_slug or "").lower() != repo:
+            return
+        key = (policy.repo_root, repo, head)
+        active.add(key)
+        now = self._clock()
+        with self._lock:
+            value = self._publish.get(key)
+            if value is not None and (value.in_flight or now - value.attempted < policy.interval):
+                match = value.match
+                if match is not None and not value.in_flight:
+                    if number is not None:
+                        c.pr_push_match = match if match == number else None
+                    elif match != "absent" or not policy.ai_branch:
+                        c.pr_push_match = match
+                return
+            value = self._publish[key] = _PublishObservation(now)
+
+        def job() -> None:
+            match = None
+            try:
+                match = open_publish_pr(policy.repo_root, repo, head)
+            except PrResolveError:
+                log.debug("PR push target lookup failed", exc_info=True)
+            finally:
+                with self._lock:
+                    value.match = match
+                    value.in_flight = False
+
+        try:
+            self._submit(job)
+        except Exception:
+            with self._lock:
+                value.in_flight = False
+            log.debug("PR push target lookup submission failed", exc_info=True)
 
     def _settle_error(self, state: _PrState, sha: str | None) -> None:
         """Drop a failure the ref has moved past (a manual fetch succeeded). Lock held."""
