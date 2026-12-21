@@ -1108,8 +1108,9 @@ reader also opens container files from transcript links or the container menu's
 `[commit](commit:a1b2c3d)` and `[changes](commit:a1b2c3d..e4f5a6b)` open a
 read-only commit or range view in that container's repository, with metadata,
 changed-file counts and unified diffs. Binary changes have no diff; large diffs
-expand on demand. File paths open the current checkout's file reader. Fenced
-`mermaid` blocks render as diagrams in web Markdown (files, transcripts and Outbox
+expand on demand. File paths open the current checkout's file reader. Use
+**jailbee-artifact** to link a local interactive HTML preview from a transcript.
+Fenced `mermaid` blocks render as diagrams in web Markdown (files, transcripts and Outbox
 previews), using a lazy bundled renderer and the current theme; invalid diagrams
 keep their source. The terminal dashboard keeps Mermaid code blocks unchanged.
 The reader uses the same send when

@@ -706,6 +706,20 @@ def test_sync_copies_to_every_enabled_agents_skills_dir(tmp_path: Path, monkeypa
         assert (skills / "jailbee-repo-setup" / "SKILL.md").is_file()
 
 
+def test_sync_ships_artifact_authoring_to_supported_agents(tmp_path: Path) -> None:
+    shared = tmp_path / "shared"
+    cfg = make_config(
+        tmp_path / "repo",
+        shared_dir=shared,
+        agents={name: {"enabled": True} for name in ("claude", "codex", "gemini", "opencode")},
+    )
+    agent_skills.sync_agent_skills(cfg)
+    for directory in ("claude/skills", "codex/skills", "gemini/skills", "opencode-skills"):
+        skill = shared / directory / "jailbee-artifact" / "SKILL.md"
+        assert skill.is_file(), directory
+        assert "name: jailbee-artifact\n" in skill.read_text()
+
+
 def test_sync_skips_a_disabled_agent(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(agent_skills, "_skills_root", lambda: _fake_skills_root(tmp_path))
     shared = tmp_path / "shared"
