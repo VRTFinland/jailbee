@@ -142,8 +142,13 @@ def _call(client: TestClient, method: str, path: str, auth: dict[str, str]) -> A
     concrete = re.sub(r"\{[^}]+\}", "x", path)
     body: dict[str, Any] = {}
     if path == "/api/containers/{name}/files/artifact/revision":
-        body = {"path": "report.html", "scripts": False, "revision": "0" * 64,
-                "proof": "0" * 64, "dependencies": []}
+        body = {
+            "path": "report.html",
+            "scripts": False,
+            "revision": "0" * 64,
+            "proof": "0" * 64,
+            "dependencies": [],
+        }
     return client.request(method, concrete, headers=auth, json=body)
 
 
@@ -198,17 +203,24 @@ def test_frame_ticket_is_refused_when_its_session_is_locked(
     auth = login(client, pin)
     token = auth["Authorization"].removeprefix("Bearer ")
     frame = Frame(
-        "<p>private</p>", token, False, clock.monotonic() + 30, "x", None, None, None,
-        "repo", "/repo", SourceAccess("report.html", (), 1000, 1000),
+        "<p>private</p>",
+        token,
+        False,
+        clock.monotonic() + 30,
+        "x",
+        None,
+        None,
+        None,
+        "repo",
+        "/repo",
+        SourceAccess("report.html", (), 1000, 1000),
     )
     key = client.app.state.web.artifact_frames.issue(frame, clock.monotonic)
     assert key is not None
     assert turn_on(client, auth).status_code == 200
     assert client.post("/api/session/lock/now", headers=auth).status_code == 200
 
-    response = client.get(
-        f"/api/artifact-frame/static/{key}", headers={"Sec-Fetch-Dest": "iframe"}
-    )
+    response = client.get(f"/api/artifact-frame/static/{key}", headers={"Sec-Fetch-Dest": "iframe"})
 
     assert response.status_code == 404
     assert response.json() == {"detail": {"code": "not_found"}}
