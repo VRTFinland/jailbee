@@ -62,6 +62,69 @@ async def file_roots(ctx: Context, _auth: RequireSession) -> dict[str, object]:
     }
 
 
+async def read_artifact_html(
+    ctx: Context,
+    name: str,
+    path: str,
+    *,
+    prefix: str | None = None,
+    agent: str | None = None,
+    session_id: str | None = None,
+) -> str:
+    """Authorize and read HTML for a dashboard-controlled preview transport."""
+    from jailbee.web.session_file_links import session_link_base
+
+    if not ctx.deps.files.enabled:
+        raise HTTPException(404, detail={"code": "feature_disabled"})
+    found = find_container(await ctx.snapshot(), name, ctx.scope)
+    if found is None:
+        raise HTTPException(404, detail={"code": "not_found"})
+    group, container = found
+    if any(value is not None for value in (prefix, agent, session_id)):
+        if not all((prefix, agent, session_id)):
+            raise HTTPException(422, detail={"code": "invalid_session"})
+        if prefix != group.prefix:
+            raise HTTPException(404, detail={"code": "not_found"})
+        assert prefix is not None and agent is not None and session_id is not None
+        base = await run_in_threadpool(session_link_base, ctx, prefix, agent, session_id)
+        if base is None or base.container != name:
+            raise HTTPException(404, detail={"code": "not_found"})
+    if container.state != "Running":
+        raise HTTPException(409, detail={"code": "container_stopped"})
+    if group.repo_root is None:
+        raise HTTPException(502, detail={"code": "configuration_error"})
+    try:
+        uid, gid = await run_in_threadpool(files.container_identity, group.repo_root)
+        return await run_in_threadpool(
+            files.read_artifact,
+            (ctx.deps.incus_factory or Incus)(),
+            name,
+            path,
+            uid=uid,
+            gid=gid,
+            limits=ctx.deps.files,
+        )
+    except files.FileError as exc:
+        raise HTTPException(exc.status, detail={"code": exc.code}) from exc
+
+
+@router.get("/api/containers/{name}/files/artifact")
+async def artifact_file(
+    name: str,
+    ctx: Context,
+    _auth: RequireSession,
+    path: Annotated[str, Query(max_length=4096)],
+    prefix: str | None = None,
+    agent: str | None = None,
+    session_id: str | None = None,
+) -> dict[str, str]:
+    return {
+        "html": await read_artifact_html(
+            ctx, name, path, prefix=prefix, agent=agent, session_id=session_id
+        )
+    }
+
+
 @router.get("/api/containers/{name}/files/entry")
 async def file_entry(
     name: str,

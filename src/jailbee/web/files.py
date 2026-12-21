@@ -55,6 +55,83 @@ os.close(fd)
 """
 
 
+_ARTIFACT = r"""
+import errno, os, stat, sys
+try:
+    parts = sys.argv[1].split('/')[1:]
+    fd = os.open('/', os.O_RDONLY | os.O_DIRECTORY)
+    for index, part in enumerate(parts):
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        if index != len(parts) - 1:
+            flags |= os.O_DIRECTORY
+        next_fd = os.open(part, flags, dir_fd=fd)
+        os.close(fd)
+        fd = next_fd
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        print('unsupported_type', end='\0')
+    else:
+        data = bytearray()
+        limit = int(sys.argv[2]) + 1
+        while len(data) < limit:
+            chunk = os.read(fd, min(65536, limit - len(data)))
+            if not chunk:
+                break
+            data.extend(chunk)
+        sys.stdout.buffer.write(b'ok\0' + data)
+    os.close(fd)
+except FileNotFoundError:
+    print('not_found', end='\0')
+except PermissionError:
+    print('permission_denied', end='\0')
+except OSError as exc:
+    print('invalid_path' if exc.errno in (errno.ELOOP, errno.ENOTDIR) else 'read_error', end='\0')
+# artifact"""
+
+
+def read_artifact(
+    incus: Incus, container: str, path: str, *, uid: int, gid: int, limits: RemoteWebFilesConfig
+) -> str:
+    """Read one bounded regular file through no-follow directory descriptors."""
+    if uid <= 0 or gid < 0:
+        raise FileError("configuration_error")
+    if (
+        not valid_path(path)
+        or not path.startswith("/")
+        or any(part in ("", ".", "..") for part in path.split("/")[1:])
+        or Path(path).suffix.lower() not in (".html", ".htm")
+    ):
+        raise FileError("invalid_path", 422)
+    limit = limits.max_view_mib * 1048576
+    try:
+        result = incus.exec_capped_bytes(
+            container,
+            ["python3", "-I", "-c", _ARTIFACT, path, str(limit)],
+            uid=uid,
+            gid=gid,
+            init_groups=True,
+            max_bytes=limit + 4,
+            timeout=10,
+        )
+    except IncusError as exc:
+        raise FileError("read_error") from exc
+    if not result.startswith(b"ok\0"):
+        code = result.removesuffix(b"\0").decode("ascii", errors="replace")
+        status = {
+            "not_found": 404,
+            "permission_denied": 403,
+            "invalid_path": 422,
+            "unsupported_type": 422,
+        }.get(code, 502)
+        raise FileError(code if status != 502 else "read_error", status)
+    content = result[3:]
+    if len(content) > limit:
+        raise FileError("too_large", 413)
+    try:
+        return content.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise FileError("invalid_encoding", 422) from exc
+
+
 class FileError(Exception):
     def __init__(self, code: str, status: int = 502) -> None:
         self.code = code

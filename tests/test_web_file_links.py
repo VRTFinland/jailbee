@@ -56,6 +56,26 @@ def test_commit_links_resolve_only_safe_revisions() -> None:
     assert 'href="unknown:' not in html
 
 
+def test_attributed_artifact_links_open_preview() -> None:
+    from jailbee.web.file_links import LinkBase
+
+    base = LinkBase("/repo", "/repos/a/sessions/agent/s1", "a-c")
+    root = ET.fromstring(render_markdown("[preview](artifact:docs/demo.html)", link_base=base))
+    link = root.find("a")
+    assert link is not None
+    assert link.attrib["data-container-file"] == "/repo/docs/demo.html"
+    assert link.attrib["data-container"] == "a-c"
+    assert link.attrib["data-mode"] == "preview"
+    assert parse_qs(urlsplit(link.attrib["href"]).fragment.split("?", 1)[1]) == {
+        "file": ["/repo/docs/demo.html"],
+        "mode": ["preview"],
+    }
+    assert "href=" not in render_markdown("[preview](artifact:demo.html)")
+    assert "href=" not in render_markdown(
+        "[bad](artifact:https://example.invalid/x.html)", link_base=base
+    )
+
+
 def test_no_base_never_exposes_a_broken_path_href() -> None:
     assert 'href="docs/x.md"' not in render_markdown("[spec](docs/x.md)")
 

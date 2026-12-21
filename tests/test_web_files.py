@@ -23,6 +23,8 @@ class FileIncus:
         assert (uid, gid, init_groups) == (1000, 1000, True)
         assert timeout == 10
         assert cmd[:2] == ["python3", "-I"]
+        if cmd[3].endswith("# artifact"):
+            return (b"ok\x00" + self.content)[:max_bytes]
         return self.metadata if cmd[3].endswith("# metadata") else self.content[:max_bytes]
 
 
@@ -103,6 +105,21 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
             )
         )
     )
+    artifact_url = "/api/containers/alpha-c/files/artifact"
+    artifact_params = {
+        "path": "/home/dev/repo/a.html",
+        "prefix": "alpha",
+        "agent": "claude",
+        "session_id": sid,
+    }
+    assert client.get(artifact_url, params=artifact_params).status_code == 200
+    assert (
+        client.get(artifact_url, params={**artifact_params, "session_id": "missing"}).status_code
+        == 404
+    )
+    assert (
+        client.get(artifact_url, params={**artifact_params, "prefix": "other"}).status_code == 404
+    )
     response = client.get(f"/api/repos/alpha/sessions/claude/{sid}")
     assert response.status_code == 200
     html = response.json()["entries"][0]["html"]
@@ -129,6 +146,49 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
                 assert 'data-container-file="/home/dev/repo/nested/docs/spec.md"' in html
                 assert "commits/main?directory=%2Fhome%2Fdev%2Frepo%2Fnested%2Fdocs" in html
                 break
+
+
+def test_artifact_returns_json_and_enforces_reader_policy(files_client):
+    from dataclasses import replace
+
+    client, fake, ctx, _ = files_client
+    fake.content = b"<h1>Preview</h1>"
+    url = "/api/containers/alpha-c/files/artifact"
+    params = {"path": "/home/dev/repo/demo.html"}
+    response = client.get(url, params=params)
+    assert response.status_code == 200
+    assert response.json() == {"html": "<h1>Preview</h1>"}
+    assert response.headers["content-type"].startswith("application/json")
+    assert client.get(url, params={"path": "/home/dev/repo/demo.txt"}).status_code == 422
+    assert client.get(url, params={**params, "prefix": "alpha"}).status_code == 422
+    ctx.deps = replace(ctx.deps, auth_enabled=True)
+    assert client.get(url, params=params).status_code == 401
+
+
+def test_artifact_descriptor_refuses_symlinks_and_bounds_reads(files_client, tmp_path):
+    import subprocess
+    import sys
+
+    client, fake, _, _ = files_client
+    directory = tmp_path / "files"
+    directory.mkdir()
+    document = directory / "demo.html"
+    document.write_text("<p>safe</p>")
+    (directory / "link.html").symlink_to(document)
+    (tmp_path / "linked").symlink_to(directory, target_is_directory=True)
+
+    def execute(name, cmd, **kwargs):
+        return subprocess.run(
+            [sys.executable, "-I", *cmd[2:]], capture_output=True, check=True
+        ).stdout
+
+    fake.exec_capped_bytes = execute
+    url = "/api/containers/alpha-c/files/artifact"
+    assert client.get(url, params={"path": str(document)}).json() == {"html": "<p>safe</p>"}
+    for path in (directory / "link.html", tmp_path / "linked" / "demo.html"):
+        assert client.get(url, params={"path": str(path)}).status_code == 422
+    document.write_bytes(b"x" * (1048576 * 5))
+    assert client.get(url, params={"path": str(document)}).status_code == 413
 
 
 def test_authenticated_file_entry_and_download(files_client):
