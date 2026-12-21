@@ -339,6 +339,8 @@ export class Dashboard {
     private bulkRequest: string | null = null
     private bulkTargets: string[] = []
     private actionSerial = 0
+    private quotaRequest = 0
+    private appliedQuotaRequest = 0
     private readonly actionRequests = new Set<string>()
     private readonly runReplies = new Map<string, (reply: RunReply) => void>()
     private readonly restartRequests = new Map<string, {accepted: boolean; entryId?: number; timer?: ReturnType<typeof setTimeout>}>()
@@ -601,6 +603,7 @@ export class Dashboard {
     }
 
     refreshQuota(complete?: (error: string | null) => void): () => void {
+        const request = ++this.quotaRequest
         let active = true
         let cancel: () => void = () => {}
         let stop: () => void = () => {}
@@ -615,7 +618,9 @@ export class Dashboard {
         }, {flush: 'sync'})
         cancel = this.actionView('quota', undefined, reply => {
             if (!active) return
-            if (!reply.error && this.state.view) {
+            if (!reply.error && this.state.view && request > this.appliedQuotaRequest) {
+                // A missing row is authoritative too: an earlier reply cannot bring it back.
+                this.appliedQuotaRequest = request
                 const previous = this.state.view.quota ?? []
                 this.state.view.quota = (reply.rows as unknown as QuotaRow[]).map(row => {
                     const newer = previous.find(known => known.agent === row.agent && known.account === row.account && known.group === row.group && Date.parse(known.observed_at) > Date.parse(row.observed_at))

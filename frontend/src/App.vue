@@ -166,9 +166,14 @@ watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notification
         dashboard.resolveNotification(notice.key)
     }
 }, {deep: true, immediate: true})
+const tabLabels = computed(() => {
+    if (route.meta.public === true) return []
+    const labels = viewTitle.value?.key === viewKey.value ? viewTitle.value.labels : []
+    const file = route.meta.fileDrawer === true && typeof route.query.file === 'string' && route.query.file
+    return file ? [file.split('/').filter(Boolean).at(-1) ?? '/', ...labels] : labels
+})
 // The tab counts what the notification list lists as waiting, from the same rows.
-watch(() => [dashboard ? attentionCount(dashboardNotificationRows(dashboard.state)) : 0,
-    route.meta.public === true ? [] : viewTitle.value?.key === viewKey.value ? viewTitle.value.labels : []] as const,
+watch([() => dashboard ? attentionCount(dashboardNotificationRows(dashboard.state)) : 0, tabLabels],
     ([count, labels]) => notificationBadge.update(count, labels), {immediate: true})
 const settingsOpen = ref(false)
 let settingsTrigger: HTMLElement | null = null

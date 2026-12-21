@@ -3239,8 +3239,9 @@ from the host for the task that needs it. See SKILL.md, "Lending a credential".
 `jailbee quota` reports agent subscription windows. On the host it collects live
 Claude records and, on demand, probes each ChatGPT account's cheapest eligible
 proxy route with a 1-token request (another route only when no headers arrive).
-Successful results are cached per account for 15 minutes. Host CLI and web share
-one cache; each container keeps a separate local proxy-identity cache. In a container
+Successful results are cached per account for 15 minutes for on-demand requests.
+Host CLI and web share one cache tied to the current ChatGPT login; each
+container keeps a separate local proxy-identity cache. In a container
 it reports the current agent; `-P PROFILE` selects LiteLLM and `--json` emits
 JSON. `jailbee litellm quota` remains the proxy-only command. Claude collection
 uses the managed statusline, costs no requests and binds each observation to
@@ -3265,15 +3266,17 @@ missing and expired windows stay unknown. Labels use the email local part, addin
 the domain and organisation prefix only on collision within the same agent; the full identifier remains
 in a tooltip. Click an account for the unchanged full Accounts view. A
 current-context window at least 90% marks the trigger. In the reader, hover, focus
-or tap the underlined runner label to see all accounts immediately, with the
-session-container/native-or-proxy-agent account first and highlighted,
-with an updating spinner until refresh succeeds or fails. The model names the
-runner, not a separate quota allocation. Escape or an outside tap closes it;
-cached values survive a refresh error. Opening the menu, runner tooltip or
-Accounts requests quota on demand. Periodic state-service gathers never probe
-ChatGPT; they only serve cached windows. Claude statusline collection continues
-in the background. Web repository scope removes excluded accounts and memberships
-before delivery.
+or tap the quota figures to see all visible accounts immediately. The verified
+live session's account comes first and is highlighted when a window is known.
+Missing, ambiguous or stale session evidence and missing or expired windows
+leave session quota unknown, without guessing from the container or model.
+A spinner marks the on-demand refresh; Escape or an outside tap closes it.
+A request error preserves cached values, but a successful refresh drops readings
+that no longer match the current login. Opening the menu, quota breakdown or
+Accounts requests quota on demand. Periodic state-service gathers check login
+evidence and serve cached ChatGPT windows without sending completion requests.
+Claude statusline collection continues in the background. Web repository scope
+removes excluded accounts and memberships before delivery.
 The host `jailbee quota` command uses the same short account labels, followed by
 `(full identifier)` when they differ, for example `claude dev (dev@example.test)`.
 On repository routes, accounts used by that repository's containers are current

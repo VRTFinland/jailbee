@@ -143,7 +143,10 @@ def test_minimize_next_link_history_and_deep_link(
     page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.set_viewport_size({"width": width, "height": 800})
     url = open_files(page, make_server, tmp_path, monkeypatch)
+    reader_title = "Read files - c - alpha - JailBee"
+    expect(page).to_have_title(reader_title)
     page.get_by_role("link", name="First file", exact=True).click()
+    expect(page).to_have_title(f"one.md - {reader_title}")
     first = page.get_by_role("dialog", name=f"{ROOT}/docs/one.md", exact=True)
     expect(first).to_be_visible()
     for control in (
@@ -167,10 +170,13 @@ def test_minimize_next_link_history_and_deep_link(
     else:
         expect(second).not_to_have_attribute("aria-modal", "true")
     expect(second.locator('[data-line="42"]')).to_contain_class("file-line selected")
+    expect(page).to_have_title(f"two.md - {reader_title}")
     page.go_back()
     expect(first).to_be_visible()
+    expect(page).to_have_title(f"one.md - {reader_title}")
     page.go_back()
     expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(page).to_have_title(reader_title)
     page.go_forward()
     expect(first).to_be_visible()
     page.goto(url + "?" + urlencode({"file": f"{ROOT}/docs/two.md", "line": "42"}))
@@ -181,6 +187,9 @@ def test_minimize_next_link_history_and_deep_link(
         expect(second).to_have_attribute("data-size", "maximized")
         page.reload()
         expect(second).to_have_attribute("data-size", "maximized")
+    expect(page).to_have_title(f"two.md - {reader_title}")
+    second.get_by_role("button", name="Close dialog").click()
+    expect(page).to_have_title(reader_title)
 
 
 def test_eink_file_pages_preserve_transcript_and_restore_scroll(

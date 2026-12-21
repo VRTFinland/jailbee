@@ -280,6 +280,7 @@ def _codex(
     session_evidence: bool,
 ) -> list[AccountQuota]:
     from jailbee import litellm_quota, litellm_state
+    from jailbee.litellm import chatgpt_login_fingerprint
     from jailbee.litellm_render import tier_alias
     from jailbee.loose_bridge import loose_bridge_host_ip
 
@@ -326,7 +327,10 @@ def _codex(
     for account, models in candidates.items():
         try:
             cache = litellm_state.state_dir() / litellm_state.check_account(account) / "quota.json"
-            cached = litellm_quota.read_cache(cache, instant.timestamp(), fresh=probe_codex)
+            login = chatgpt_login_fingerprint(incus, account)
+            if login is None:
+                continue
+            cached = litellm_quota.read_cache(cache, instant.timestamp(), fresh=probe_codex, login=login)
             observed = datetime.fromtimestamp(cached[0], UTC) if cached else instant
             parsed = cached[1] if cached else None
             key, endpoint = "", None
@@ -341,7 +345,11 @@ def _codex(
             grant = quota_records.proxy_fingerprint(endpoint, key) if session_evidence else None
             if parsed is None and probe_codex and endpoint and key:
                 with litellm_quota.cache_lock(cache):
-                    cached = litellm_quota.read_cache(cache, instant.timestamp(), concurrent=True)
+                    if chatgpt_login_fingerprint(incus, account) != login:
+                        continue
+                    cached = litellm_quota.read_cache(
+                        cache, instant.timestamp(), concurrent=True, login=login
+                    )
                     if cached:
                         observed = datetime.fromtimestamp(cached[0], UTC)
                         parsed = cached[1]
@@ -356,8 +364,12 @@ def _codex(
                                     }
                             parsed = litellm_quota.parse_headers(headers) if headers else None
                             if parsed:
-                                litellm_quota.write_cache(cache, instant.timestamp(), parsed)
                                 break
+                        # A response can race a logout, re-login or OAuth token rotation.
+                        if chatgpt_login_fingerprint(incus, account) != login:
+                            continue
+                        if parsed:
+                            litellm_quota.write_cache(cache, instant.timestamp(), parsed, login=login)
             windows = []
             for name in ("primary", "secondary"):
                 window = parsed.get(name) if parsed else None

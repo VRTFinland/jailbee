@@ -947,8 +947,10 @@ notifications asks for permission. A hidden dashboard
 tab shows system notifications; a visible tab relies on its in-app indicators.
 The tab title starts with a nonzero notification count, then the current view's
 most specific title, its parent context and JailBee (for example,
-`(3) Fix tests - work - JailBee`). While a title loads, safe context or JailBee
-is shown instead of a previous view's title; the lock screen shows JailBee.
+`(3) Fix tests - work - JailBee`). A live session title updates in place, and
+an open file drawer puts the file name first until the drawer closes. While a
+title loads, safe context or JailBee is shown instead of a previous view's
+title; the lock screen shows JailBee.
 The count reflects what the notification list on the ⋮ menu shows as waiting for
 you (every row but running actions) even without browser permission, and while
 that count is above zero the favicon is the JailBee icon
@@ -1771,10 +1773,16 @@ the bar shows context usage beside the quota figures and underlined runner
 label. Hover or focus the context figure for context, activity and cache details;
 the tooltip opens near the pointer when hovering. Hover, focus or tap the quota
 figures to see the account breakdown, including reset times, even when the runner
-label is hidden. Cached values show immediately while a spinner marks the
-on-demand refresh. Errors keep cached values and stop the spinner. The session
-container's native or proxy account comes first and is highlighted. The runner
-label's own tooltip shows the agent, profile and full model id when known.
+label is hidden. The account verified for this live session comes first and is
+highlighted, even if other sessions in the same container use a different
+runner. Missing, ambiguous or stale session evidence and missing or expired
+windows leave the strip unknown; the other visible accounts stay in the
+breakdown. Cached values show while a spinner marks an on-demand refresh.
+A request error leaves the previous values in place; a successful refresh
+removes readings it can no longer verify, including after a proxy login changes.
+Periodic gathers only reuse cached ChatGPT windows for the current login;
+they never send completion requests. The runner label's own tooltip shows the
+agent, profile and full model id when known.
 In the transcript reader, the session breadcrumb lists sessions in the current container.
 Select a row to open its transcript. The **Recent sessions** submenu lists every
 live session except the current one, with a state dot, title and container name.

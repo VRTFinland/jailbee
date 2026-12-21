@@ -29,13 +29,14 @@ export const routes: RouteRecordRaw[] = [
     {path: "/repos/:prefix", name: "repo", component: FrontPage},
     {path: "/repos/:prefix/sessions", name: "repo-sessions", component: RepoSessionsView},
     {path: "/containers/:name", name: "container", component: ContainerView},
-    {path: "/containers/:name/files/:path(.*)*", name: "container-files", component: ContainerFilesView},
-    {path: "/containers/:name/commits/:rev", name: "container-commit", component: CommitView},
-    {path: "/repos/:prefix/sessions/:agent/:sessionId", name: "session", component: SessionView},
+    {path: "/containers/:name/files/:path(.*)*", name: "container-files", component: ContainerFilesView, meta: {fileDrawer: true}},
+    {path: "/containers/:name/commits/:rev", name: "container-commit", component: CommitView, meta: {fileDrawer: true}},
+    {path: "/repos/:prefix/sessions/:agent/:sessionId", name: "session", component: SessionView, meta: {fileDrawer: true}},
     {
         path: "/repos/:prefix/sessions/:agent/:sessionId/subagents/:agentId",
         name: "subagent",
         component: SessionView,
+        meta: {fileDrawer: true},
     },
     {path: "/settings", name: "settings", component: SettingsView},
     // The design system gallery (#167): behind login, linked from no menu.

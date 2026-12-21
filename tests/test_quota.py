@@ -228,6 +228,7 @@ def test_codex_quota_uses_host_account_and_cheapest_subscription_route(tmp_path,
     )
     incus = mocker.MagicMock()
     incus.list_containers.return_value = []
+    incus.exec.return_value = "a" * 64
     rows = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
     assert len(rows) == 1
     assert rows[0].agent == "codex" and rows[0].account == "default"
@@ -313,6 +314,7 @@ def _live_quota_setup(tmp_path, mocker):
         },
     )
     incus = mocker.MagicMock()
+    incus.exec.return_value = "a" * 64
     incus.list_containers.return_value = [
         {
             "name": "native",
@@ -696,6 +698,103 @@ def test_codex_collect_cache_and_passive_reads(tmp_path, mocker, monkeypatch):
     fetch.assert_called_once()
     quota.collect(cfg, GlobalConfig(), incus, now=instant + timedelta(minutes=20))
     assert fetch.call_count == 2
+
+
+def test_codex_collect_drops_stale_login_measurements_and_session_attribution(tmp_path, mocker):
+    import subprocess
+    import sys
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.incus import IncusError
+    from tests.web_fakes import container, repo_group
+
+    cfg, directory, fetch, incus = _live_quota_setup(tmp_path, mocker)
+    auth = tmp_path / "auth.json"
+
+    def write_login(token):
+        auth.write_text(json.dumps({"access_token": "access", "refresh_token": token,
+                                    "account_id": token, "expires_at": 1797000000}))
+
+    def proxy_exec(name, cmd, **kwargs):
+        assert name == "jailbee-litellm"
+        assert cmd[-1].endswith("/default/auth/auth.json")
+        return subprocess.check_output([sys.executable, *cmd[1:-1], str(auth)], text=True)
+
+    incus.exec.side_effect = proxy_exec
+    write_login("first-login")
+    instant = datetime(2026, 12, 3, tzinfo=UTC)
+    _write_sample(directory, SID, "2026-12-02T00:00:00+00:00", 1797000000)
+    launch = quota_records.proxy_fingerprint("http://10.0.0.1:4000", "secret")
+    assert launch
+    proxy = SessionMark("idle", session_id=SID, quota_grant=("claude-jb", "codex", launch))
+    native = replace(
+        proxy,
+        session_id=SID[:-1] + "0",
+        quota_grant=("claude", "claude", quota_records.fingerprint_token("token")),
+    )
+    group = repo_group(
+        cfg.container_prefix,
+        container("native", agent_status=(AgentSummary("claude", "idle", None, None, 2,
+                                                       sessions=(proxy, native)),)),
+    )
+
+    def collect(probe, *, at=instant):
+        rows = quota.collect(cfg, GlobalConfig(), incus, now=at, probe_codex=probe,
+                             session_evidence=True)
+        quota.annotate_session_accounts([group], rows)
+        marks = group.containers[0].agent_status[0].sessions
+        return {r.agent: r for r in rows}, [mark.quota_account for mark in marks]
+
+    rows, accounts = collect(True)
+    assert rows["codex"].windows[0].used_percentage == 42
+    assert rows["codex"].containers == ("proxy",)  # Default membership is not live attribution.
+    assert rows["codex"].session_grants == ((f"{cfg.container_prefix}/codex", launch),)
+    assert accounts == [rows["codex"].key, rows["claude"].key]
+    assert collect(False)[0]["codex"].windows == rows["codex"].windows
+    fetch.assert_called_once()
+
+    info = group.containers[0]
+    summary = info.agent_status[0]
+    info.agent_status = (replace(summary, sessions=(replace(proxy, quota_grant=None), native)),)
+    assert collect(False)[1] == [None, rows["claude"].key]
+    # The same reader can be reopened under a different runner while another
+    # session on the same container keeps its original account.
+    info.agent_status = (replace(summary, sessions=(replace(native, session_id=SID), native)),)
+    assert collect(False)[1] == [rows["claude"].key, rows["claude"].key]
+    info.agent_status = (summary,)
+
+    # The proxy endpoint and key survive logout and re-login.
+    auth.unlink()
+    for probe in (False, True):
+        rows, accounts = collect(probe)
+        assert set(rows) == {"claude"}
+        assert accounts == [None, rows["claude"].key]
+    fetch.assert_called_once()
+
+    write_login("second-login")
+    rows, _ = collect(False)
+    assert rows["codex"].windows == ()
+    fetch.assert_called_once()
+
+    # Relogin during an explicit probe: don't label its response with either login.
+    def switched_fetch(*args):
+        write_login("third-login")
+        return fetch.return_value
+
+    fetch.side_effect = switched_fetch
+    assert set(collect(True)[0]) == {"claude"}
+    assert collect(False)[0]["codex"].windows == ()
+
+    fetch.side_effect = None
+    fetch.return_value["llm_provider-x-codex-primary-used-percent"] = "73"
+    rows, _ = collect(True, at=instant + timedelta(minutes=1))
+    assert rows["codex"].windows[0].used_percentage == 73
+    assert collect(False, at=instant + timedelta(minutes=1))[0]["codex"].windows == rows["codex"].windows
+
+    incus.exec.side_effect = IncusError("proxy unavailable")
+    assert set(collect(False, at=instant + timedelta(minutes=1))[0]) == {"claude"}
 
 
 def test_concurrent_codex_collects_share_probe(tmp_path, mocker, monkeypatch):

@@ -1058,6 +1058,31 @@ def auth_state(incus: Incus, account: str, provider: str = "chatgpt") -> LoginSt
     return "present" if out == "present" else "missing"
 
 
+_CHATGPT_LOGIN_PROBE = (
+    "import hashlib, json, sys\n"
+    "try:\n"
+    "    with open(sys.argv[1]) as auth:\n"
+    "        data = json.load(auth)\n"
+    "except (OSError, ValueError):\n"
+    "    data = None\n"
+    "token = data.get('refresh_token') if isinstance(data, dict) else None\n"
+    "if isinstance(token, str) and token.strip():\n"
+    "    print(hashlib.sha256(token.encode()).hexdigest())\n"
+)
+
+
+def chatgpt_login_fingerprint(incus: Incus, account: str) -> str | None:
+    """Read an opaque login generation without copying OAuth tokens to the host."""
+    account_dir = litellm_state.check_account(account)
+    path = f"{CONTAINER_STATE_DIR}/{account_dir}/{_AUTH_DIRS['chatgpt']}/auth.json"
+    try:
+        out = incus.exec(LITELLM_CONTAINER, [_PY, "-c", _CHATGPT_LOGIN_PROBE, path], timeout=15)
+    except IncusError:
+        return None
+    fingerprint = out.strip()
+    return fingerprint if re.fullmatch(r"[0-9a-f]{64}", fingerprint) else None
+
+
 def litellm_logout(incus: Incus, account: str, provider: str = "chatgpt") -> bool:
     """Delete the provider's token in the volume; True if there was one."""
     _require_running(incus)
