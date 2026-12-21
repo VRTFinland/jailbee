@@ -11,13 +11,14 @@ from playwright.sync_api import expect
 
 from jailbee.agent_status import AgentSummary
 from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from playwright.sync_api import Page
+    from playwright.sync_api import Page, Route
     from pytest import MonkeyPatch
 
     from tests_e2e.server import E2EServer
@@ -31,6 +32,8 @@ def open_files(
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
+    *,
+    artifact: bytes | None = None,
 ) -> str:
     from jailbee.config import Config
     from jailbee.web import files
@@ -55,7 +58,8 @@ def open_files(
                         "type": "text",
                         "text": (
                             "[First file](docs/one.md) [Second file](docs/two.md#L42) "
-                            "[First image](images/one.svg)"
+                            "[First image](images/one.svg) "
+                            "[Artifact](artifact:demo.html) [HTML source](demo.html)"
                         ),
                     }
                 ],
@@ -80,6 +84,8 @@ def open_files(
         def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
             assert kwargs["uid"] != 0
             path = cmd[4]
+            if cmd[3].endswith("# artifact"):
+                return b"ok\0" + (artifact or b"<p>Preview</p>")
             body = image if path.endswith(".svg") else content
             if cmd[3].endswith("# metadata"):
                 kind = "directory" if path in listings else "file"
@@ -101,6 +107,73 @@ def open_files(
     page.goto(url)
     expect(page.get_by_role("link", name="First file", exact=True)).to_be_visible()
     return url
+
+
+def test_artifact_preview_is_interactive_and_isolated(
+    page: Page,
+    browser_errors: BrowserErrors,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    html = b"""<button id="run">Run</button><p id="result">Waiting</p>
+<script>
+document.querySelector('#run').onclick = async () => {
+  let parent = 'blocked';
+  try { parent = window.parent.document.title; } catch (_) {}
+  let storage = 'blocked';
+  try { storage = localStorage.getItem('sentinel'); } catch (_) {}
+  let network = 'blocked';
+  try { await fetch('https://sentinel.invalid/probe'); network = 'allowed'; } catch (_) {}
+  document.querySelector('#result').textContent = [parent, storage, network].join(',');
+};
+</script>"""
+    browser_errors.expect("console", "violates the following Content Security Policy")
+    browser_errors.expect("console", "Refused to connect")
+    browser_errors.expect("csp", "connect-src blocked https://sentinel.invalid/probe")
+    attempts: list[str] = []
+    def intercept(route: Route) -> None:
+        attempts.append(route.request.url)
+        route.abort()
+
+    page.route("https://sentinel.invalid/**", intercept)
+    open_files(page, make_server, tmp_path, monkeypatch, artifact=html)
+    page.get_by_role("link", name="HTML source", exact=True).click()
+    drawer = page.get_by_role("dialog", name=f"{ROOT}/demo.html", exact=True)
+    expect(drawer.get_by_role("button", name="Source")).to_have_attribute("aria-pressed", "true")
+    drawer.get_by_role("button", name="Close dialog").click()
+    page.get_by_role("link", name="Artifact", exact=True).click()
+    expect(drawer.get_by_role("button", name="Preview")).to_have_attribute("aria-pressed", "true")
+    frame = page.frame_locator('iframe[title="HTML preview: demo.html"]')
+    frame.get_by_role("button", name="Run").click()
+    expect(frame.locator("#result")).to_have_text("blocked,blocked,blocked")
+    assert attempts == []
+
+
+def test_artifact_scripts_setting_disables_execution(
+    page: Page,
+    browser_errors: BrowserErrors,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    browser_errors.expect("console", "Blocked script execution")
+    page.add_init_script("if (window === window.top) localStorage.setItem('jailbee.runArtifactScripts', '0')")
+    open_files(
+        page, make_server, tmp_path, monkeypatch,
+        artifact=b'<p id="status">Static</p><script>document.querySelector("#status").textContent="Executed"</script>',
+    )
+    page.get_by_role("link", name="Artifact", exact=True).click()
+    frame = page.frame_locator('iframe[title="HTML preview: demo.html"]')
+    expect(frame.locator("#status")).to_have_text("Static")
+    expect(page.get_by_text("Scripts are off.")).to_be_visible()
+    page.get_by_role("link", name="Settings", exact=True).click()
+    toggle = page.get_by_role("switch", name="Run scripts in HTML previews")
+    expect(toggle).not_to_be_checked()
+    toggle.click()
+    expect(toggle).to_be_checked()
+    page.go_back()
+    expect(page.frame_locator('iframe[title="HTML preview: demo.html"]').locator("#status")).to_have_text("Executed")
 
 
 @pytest.mark.parametrize(

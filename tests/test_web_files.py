@@ -186,6 +186,44 @@ def test_preview_frame_is_single_use_and_scripts_are_explicit(files_client):
         assert client.get(frame_url, headers=headers).status_code == 404
 
 
+def test_preview_reports_missing_and_stopped_container(files_client):
+    client, fake, _, source = files_client
+    fake.exec_capped_bytes = lambda *args, **kwargs: b"not_found\0"
+    url = "/api/containers/alpha-c/files/artifact/frame"
+    body = {"path": "/missing.html", "scripts": True}
+    response = client.post(url, json=body)
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "not_found"
+    source.push(snapshot_of(repo_group("alpha", container("alpha-c", state="Stopped"))))
+    response = client.post(url, json=body)
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "container_stopped"
+
+
+@pytest.mark.parametrize("revocation", ["logout", "lock"])
+def test_issued_preview_refuses_revoked_or_locked_session(files_client, revocation):
+    from dataclasses import replace
+
+    client, fake, ctx, _ = files_client
+    fake.content = b"<p>Preview</p>"
+    ctx.deps = replace(ctx.deps, auth_enabled=True)
+    token = ctx.sessions.create("preview test")
+    headers = {"Authorization": f"Bearer {token}"}
+    issued = client.post(
+        "/api/containers/alpha-c/files/artifact/frame",
+        headers=headers,
+        json={"path": "/demo.html", "scripts": True},
+    )
+    assert issued.status_code == 200
+    if revocation == "logout":
+        assert client.post("/api/logout", headers=headers).status_code == 200
+    else:
+        ctx.session_lock.configure(token, "2468")
+        ctx.session_lock.lock_now(token)
+    response = client.get(issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"})
+    assert response.status_code == 404
+
+
 def test_artifact_descriptor_refuses_symlinks_and_bounds_reads(files_client, tmp_path):
     import subprocess
     import sys

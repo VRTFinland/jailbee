@@ -547,6 +547,23 @@ Binary changes are listed without a diff. Large file diffs are initially collaps
 scope and file-reader policy apply. The view works on phones; added and removed
 lines keep their `+` and `-` markers in e-ink mode.
 
+### HTML previews
+
+An attributed Markdown link such as `[Report](artifact:report.html)` opens the
+HTML file in Preview; an ordinary file link opens HTML source. Relative targets
+resolve against the session's working directory; absolute container paths are
+also supported. Preview and Source can be selected in the file panel. Refresh
+reloads the document and resets its interactive state. The file reader's
+session, repository scope, container-user permissions and size limits apply.
+
+Previews use an opaque-origin sandbox. Inline scripts run by default; disable
+**Run scripts in HTML previews** in Settings to render without scripts. The
+sandbox cannot access dashboard storage or the parent document, and CSP blocks
+fetches and external subresources. This single-file preview does not load local
+external scripts, stylesheets or other relative assets. Self-navigation,
+WebRTC ICE and speculative connections are best-effort restrictions rather
+than guarantees; do not preview untrusted HTML when those risks are unacceptable.
+
 ### Mermaid diagrams
 
 Fenced `mermaid` blocks render as diagrams in web Markdown, including files,
