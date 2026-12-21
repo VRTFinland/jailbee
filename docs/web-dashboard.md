@@ -1806,15 +1806,16 @@ control while retaining its browser-local preference. These settings change live
 The per-device **Container card in conversations** switch is on by default. The
 card floats at the top right of the transcript, including at Full width. Click
 its background or the three-dot button to open container actions; links and
-other controls still work independently. Collapse it beside the menu or restore
-it using the status icon. Drag the background or the minimized card's grip to
+other controls still work independently. Use **Minimize card** or **Expand card**
+in that menu to change its size. The minimized card shows a container icon and
+menu only. Drag the background or the minimized card's icon to
 move it; on touchscreens, hold briefly before dragging. It snaps near edges
 and corners. **Reset card position** in the card menu returns it to the upper
 right. Phones start minimized; the browser remembers placement and collapse state
 separately for phone and larger layouts. A growing composer or answer panel
 constrains the card temporarily without changing its saved placement.
-**Container card opacity** adjusts the idle card from 30% to 100% (the default).
-The card is opaque on hover, during use or with its menu open; e-ink stays opaque.
+**Container card opacity** adjusts the idle card from 30% to 100% (85% by default).
+The card is opaque on hover, during use or with its menu open; e-ink and forced colours stay opaque.
 When the card is turned off or there is not enough room above the composer,
 **Container actions for …** in the title bar opens the same container actions.
 The card returns with its saved position and collapse state when space allows.

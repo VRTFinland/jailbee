@@ -330,11 +330,12 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   layouts and minimized on phones; the browser remembers each layout's choice.
   The reader card surface opens the shared menu without taking over inner links.
   Non-control surfaces support dragging after deliberate movement, preceded by
-  a hold on touch; ordinary pans still scroll. Minimized chrome pairs a drag
-  grip and status restore button with the same menu trigger. The preferred
+  a hold on touch; ordinary pans still scroll. Minimized chrome pairs a draggable
+  container icon with the same menu trigger; Minimize and Expand are menu actions.
+  The preferred
   position is browser-local per screen class; bounds respond to the header and
   composer without rewriting it. The shared menu appends a local Reset card
-  position action. Idle opacity is a browser setting, overridden by hover,
+  position action. Idle opacity defaults to 85% and is a browser setting, overridden by hover,
   focus, dragging, an open menu, e-ink or forced colours. Readers use the
   title-bar container actions button when the card is turned off or there is
   no room for its controls above the composer. The Reader gallery shows both
