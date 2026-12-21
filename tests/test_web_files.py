@@ -113,21 +113,20 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
         "session_id": sid,
     }
     assert client.get(artifact_url, params=artifact_params).status_code == 200
-    issued = client.post(
-        f"{artifact_url}/frame", json={**artifact_params, "scripts": True}
-    )
+    issued = client.post(f"{artifact_url}/frame", json={**artifact_params, "scripts": True})
     assert issued.status_code == 200
     source.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
-    assert client.get(
-        issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"}
-    ).status_code == 404
+    assert client.get(issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"}).status_code == 404
     source.push(
         snapshot_of(
             repo_group(
                 "alpha",
                 container(
-                    "alpha-c", repo_dir="/home/dev/repo",
-                    agent_status=[AgentSummary("claude", "busy", None, None, 1, session_ids=(sid,))],
+                    "alpha-c",
+                    repo_dir="/home/dev/repo",
+                    agent_status=[
+                        AgentSummary("claude", "busy", None, None, 1, session_ids=(sid,))
+                    ],
                 ),
             )
         )

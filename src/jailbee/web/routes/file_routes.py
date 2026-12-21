@@ -148,9 +148,16 @@ async def issue_preview_frame(
     if found is None or found[0].repo_root is None or found[1].state != "Running":
         raise HTTPException(404, detail={"code": "not_found"})
     frame = Frame(
-        html, auth.token, body.scripts, ctx.deps.monotonic() + 30,
-        name, body.prefix, body.agent, body.session_id,
-        found[0].prefix, str(found[0].repo_root),
+        html,
+        auth.token,
+        body.scripts,
+        ctx.deps.monotonic() + 30,
+        name,
+        body.prefix,
+        body.agent,
+        body.session_id,
+        found[0].prefix,
+        str(found[0].repo_root),
     )
     key = ctx.artifact_frames.issue(frame, ctx.deps.monotonic)
     if key is None:
