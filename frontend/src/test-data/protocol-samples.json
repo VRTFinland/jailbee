@@ -172,8 +172,8 @@
        "danger": false,
        "hotkey": "P",
        "icon": "pr-push",
-       "id": "Create/update PR",
-       "label": "Create/update PR",
+       "id": "Push PR…",
+       "label": "Push PR…",
        "section": "Pull request",
        "target": "alpha-one"
       },
