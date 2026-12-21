@@ -22,9 +22,13 @@ const path = computed(() => {
 })
 const entry = ref<FileEntry | null>()
 const reader = ref<InstanceType<typeof ContainerFileReader> | null>(null)
-const mode = computed(() => route.query.file ? undefined : fileMode(route.query.mode))
+const mode = computed(() => fileMode(route.query.file ? route.query.pageMode : route.query.mode))
+const line = computed(() => {
+    const value = route.query.file ? route.query.pageLine : route.query.line
+    return typeof value === "string" ? value : ""
+})
 function setMode(mode: FileMode) {
-    void router.replace({query: {...route.query, mode}, hash: route.hash})
+    void router.replace({query: {...route.query, [route.query.file ? "pageMode" : "mode"]: mode}, hash: route.hash})
 }
 const hidden = ref(false)
 function target(path: string) {
@@ -32,7 +36,7 @@ function target(path: string) {
 }
 const {headerPath, siblings, index, truncated, status, step, onKeydown, refresh: refreshSiblings} = useFileStepping(
     path, name, hidden, entry,
-    next => { const {line: _line, ...query} = route.query; void router.replace({...target(next), query, hash: route.hash}) },
+    next => { const {line: _line, mode: _mode, ...query} = route.query; void router.replace({...target(next), query, hash: route.hash}) },
     () => !route.query.file,
 )
 const steppingControls = ref<HTMLElement | null>(null)
@@ -61,6 +65,10 @@ function navigate(next: string, line?: string, mode?: FileMode) {
     if (directory) void router.push(target(next))
     else {
         const {line: _line, mode: _mode, ...query} = route.query
+        if (!route.query.file) {
+            if (_mode !== undefined) query.pageMode = _mode
+            if (_line !== undefined) query.pageLine = _line
+        }
         void router.push({query: {...query, file: next, ...(line ? {line} : {}), ...(mode ? {mode} : {})}})
     }
 }
@@ -92,7 +100,7 @@ function navigate(next: string, line?: string, mode?: FileMode) {
             </div>
         </div>
         <main class="page">
-            <ContainerFileReader ref="reader" :container="name" :path="path" :line="!route.query.file && typeof route.query.line === 'string' ? route.query.line : ''" :mode="mode" :controls="false" :hidden="hidden" @hidden-change="hidden = $event" @swipe="step" @entry="entry = $event" @navigate="navigate" />
+            <ContainerFileReader ref="reader" :container="name" :path="path" :line="line" :mode="mode" :controls="false" :hidden="hidden" @hidden-change="hidden = $event" @swipe="step" @entry="entry = $event" @navigate="navigate" />
         </main>
         <PageNav :pager="pager" />
         <FileDrawer :container="name" :hidden="hidden" />

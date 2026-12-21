@@ -88,7 +88,11 @@ const open = computed({
     get: () => !!path.value,
     set: (value: boolean) => {
         if (value) return
-        const {file: _file, line: _line, attachment: _attachment, image: _image, mode: _mode, ...query} = route.query
+        const {file: _file, line: _line, attachment: _attachment, image: _image, mode: _mode, pageMode, pageLine, ...query} = route.query
+        if (route.name === "container-files") {
+            if (pageMode !== undefined) query.mode = pageMode
+            if (pageLine !== undefined) query.line = pageLine
+        }
         void router.replace({query, hash: route.hash})
     },
 })
