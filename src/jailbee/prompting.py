@@ -446,6 +446,12 @@ def _channel_end() -> pc.CommandEnd | None:
     return _CHANNELS[0] if _CHANNELS else None
 
 
+def action_host_disconnected() -> bool:
+    """Whether the adopted prompt channel lost its host; false in a terminal."""
+    channel = _channel_end()
+    return channel is not None and channel.peer_closed()
+
+
 def member_output_marker() -> str:
     """The adopted action runner's private stdout member marker, if requested."""
     channel = _channel_end()

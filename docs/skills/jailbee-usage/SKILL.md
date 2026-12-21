@@ -1703,8 +1703,8 @@ latest outcome in `DOCKER`.
   command) turns it off. An editable install is never advised.
 - **Background jobs:** `jailbee job ls [--all-repos]` (in-flight/failed jobs with
   phase, pid, age, error, log path), `jailbee job log [<name>] [--follow]` (print or
-  follow the worker log), `jailbee job clear [<name>] [--all]` (acknowledge a dead
-  job; refuses one whose worker is still alive). See "Background operations"
+  follow the worker log until the job ends), `jailbee job clear [<name>] [--all]`
+  (acknowledge a dead job; refuses one whose worker is still alive). See "Background operations"
   below.
 
 ## Shell completion

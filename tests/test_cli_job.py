@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from sqlmodel import Session
 from typer.testing import CliRunner
 
@@ -25,7 +26,15 @@ def _cfg(tmp_path: Path, mocker, prefix: str = "myrepo"):
     return cfg
 
 
-def _seed(name: str, *, prefix: str = "myrepo", phase: str, pid: int = 4242, log_path: str = "/l"):
+def _seed(
+    name: str,
+    *,
+    prefix: str = "myrepo",
+    phase: str,
+    pid: int = 4242,
+    log_path: str = "/l",
+    started_at: datetime = NOW,
+):
     from jailbee import background
     from jailbee.db import get_engine
 
@@ -37,7 +46,7 @@ def _seed(name: str, *, prefix: str = "myrepo", phase: str, pid: int = 4242, log
             branch=None,
             pid=pid,
             log_path=log_path,
-            now=NOW,
+            now=started_at,
         )
         if phase == background.PHASE_FAILED:
             background.fail_job(s, name, "autostart step 'deps' failed", now=NOW)
@@ -395,17 +404,64 @@ def test_job_log_unknown_name_exits_one(tmp_path, mocker) -> None:
     assert "no background job for 'nope'" in _out(result)
 
 
-def test_job_log_follow_delegates_to_follow_log(tmp_path, mocker) -> None:
-    from jailbee import background
+@pytest.mark.parametrize(
+    "ending", ["failed", "dead", "cleared", "replaced", "new-log", "failed-stage", "db-error"]
+)
+def test_job_log_follow_stops_when_the_original_job_ends(tmp_path, mocker, ending) -> None:
+    import os
+    from functools import partial
+
+    from sqlalchemy.exc import OperationalError
+
+    from jailbee import background, jobs
+    from jailbee.db import get_engine
 
     _cfg(tmp_path, mocker)
+    name = "myrepo-feat-x"
     log = tmp_path / "worker.log"
-    log.write_text("x\n")
-    _seed("myrepo-feat-x", phase=background.PHASE_FAILED, log_path=str(log))
-    follow = mocker.patch("jailbee.jobs.follow_log")
+    log.write_text("worker output\n")
+    phase = background.PHASE_FAILED if ending == "failed" else background.PHASE_STARTING
+    _seed(name, phase=phase, pid=2**31 - 1 if ending == "dead" else os.getpid(), log_path=str(log))
+    if ending == "failed-stage":
+        with Session(get_engine()) as session:
+            background.adopt_autostart(session, name, now=NOW)
+            background.set_phase(session, name, background.PHASE_FAILED, now=NOW)
+    if ending == "db-error":
+        list_jobs = background.list_jobs
+        reads = 0
+
+        def fail_second_read(*args):
+            nonlocal reads
+            reads += 1
+            if reads == 2:
+                raise OperationalError("SELECT", None, OSError("job tracking unavailable"))
+            return list_jobs(*args)
+
+        mocker.patch("jailbee.background.list_jobs", side_effect=fail_second_read)
+
+    expect_sleep = ending not in {"failed", "dead"}
+    slept = False
+
+    def sleep(_seconds: float) -> None:
+        nonlocal slept
+        assert expect_sleep and not slept, "follow outlived its job"
+        slept = True
+        if ending in {"replaced", "new-log"}:
+            _seed(
+                name,
+                phase=phase,
+                pid=os.getpid(),
+                log_path=str(tmp_path / "new.log" if ending == "new-log" else log),
+                started_at=NOW + timedelta(seconds=1) if ending == "replaced" else NOW,
+            )
+        else:
+            with Session(get_engine()) as session:
+                background.delete_job(session, name)
+
+    mocker.patch("jailbee.jobs.follow_log", new=partial(jobs.follow_log, sleep=sleep))
 
     result = CliRunner().invoke(app, ["job", "log", "feat-x", "--follow"])
 
-    assert result.exit_code == 0, _out(result)
-    follow.assert_called_once()
-    assert follow.call_args.args[0] == log
+    assert result.exit_code == 0, repr(result.exception)
+    assert result.stdout == "worker output\n"
+    assert slept == expect_sleep

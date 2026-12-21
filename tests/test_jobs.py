@@ -133,18 +133,26 @@ def test_follow_log_writes_existing_content_then_appended_content(tmp_path: Path
     log = tmp_path / "job.log"
     log.write_text("first\n")
     written: list[str] = []
-    appended = {"done": False}
+    slept = False
 
     def fake_sleep(_seconds: float) -> None:
-        if appended["done"]:
-            raise KeyboardInterrupt
+        nonlocal slept
+        assert not slept, "follow waited again after the worker finished"
         with log.open("a") as fh:
             fh.write("second\n")
-        appended["done"] = True
+        slept = True
 
-    jobs.follow_log(log, write=written.append, sleep=fake_sleep)
+    def still_running() -> bool:
+        if not slept:
+            return True
+        # The worker writes between the empty read and the completion check.
+        with log.open("a") as fh:
+            fh.write("final\n")
+        return False
 
-    assert "".join(written) == "first\nsecond\n"
+    jobs.follow_log(log, write=written.append, still_running=still_running, sleep=fake_sleep)
+
+    assert "".join(written) == "first\nsecond\nfinal\n"
 
 
 def test_follow_log_returns_on_keyboard_interrupt(tmp_path: Path) -> None:
@@ -157,5 +165,5 @@ def test_follow_log_returns_on_keyboard_interrupt(tmp_path: Path) -> None:
         raise KeyboardInterrupt
 
     written: list[str] = []
-    jobs.follow_log(log, write=written.append, sleep=fake_sleep)  # must not raise
+    jobs.follow_log(log, write=written.append, still_running=lambda: True, sleep=fake_sleep)
     assert written == ["only\n"]

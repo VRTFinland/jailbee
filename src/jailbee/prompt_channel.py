@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import json
 import logging
+import select
 import socket
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -207,6 +208,15 @@ class Channel:
         finally:
             self._sock.close()
 
+    def peer_closed(self) -> bool:
+        """Check for a hangup without reading or starting the handshake."""
+        if self.eof or self._sock.fileno() < 0:
+            return True
+        poller = select.poll()
+        # Hangup/error events are reported even without requesting read readiness.
+        poller.register(self._sock, 0)
+        return bool(poller.poll(0))
+
     def _log(self, direction: str, obj: dict[str, Any]) -> None:
         if not log.isEnabledFor(logging.DEBUG):
             return
@@ -279,6 +289,10 @@ class CommandEnd:
 
     def close(self) -> None:
         self._ch.close()
+
+    def peer_closed(self) -> bool:
+        """Whether the action host has disconnected."""
+        return self._ch.peer_closed()
 
     def ask(self, prompt_fields: Callable[[int], Prompt]) -> Answer | Cancel:
         """Send the prompt built for a fresh id and wait. EOF is `Cancel`.
