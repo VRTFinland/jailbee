@@ -2,19 +2,27 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+import math
+import time
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Annotated
 from urllib.parse import quote
 
+import anyio.from_thread
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
+from jailbee.artifact_preview import MAX_PREVIEW_BYTES, PreviewError, compile_preview
 from jailbee.incus import Incus
 from jailbee.web import files
 from jailbee.web.artifact_frames import Frame
 from jailbee.web.container_sessions import find_container
 from jailbee.web.deps import Context, RequireSession
+
+if TYPE_CHECKING:
+    from jailbee.web.context import WebContext
 
 router = APIRouter()
 
@@ -64,16 +72,22 @@ async def file_roots(ctx: Context, _auth: RequireSession) -> dict[str, object]:
     }
 
 
-async def read_artifact_html(
+@dataclass(frozen=True)
+class _ArtifactScope:
+    repo_prefix: str
+    repo_root: str
+    uid: int
+    gid: int
+
+
+async def _artifact_scope(
     ctx: Context,
     name: str,
-    path: str,
     *,
-    prefix: str | None = None,
-    agent: str | None = None,
-    session_id: str | None = None,
-) -> str:
-    """Authorize and read HTML for a dashboard-controlled preview transport."""
+    prefix: str | None,
+    agent: str | None,
+    session_id: str | None,
+) -> _ArtifactScope:
     from jailbee.web.session_file_links import session_link_base
 
     if not ctx.deps.files.enabled:
@@ -97,17 +111,9 @@ async def read_artifact_html(
         raise HTTPException(502, detail={"code": "configuration_error"})
     try:
         uid, gid = await run_in_threadpool(files.container_identity, group.repo_root)
-        return await run_in_threadpool(
-            files.read_artifact,
-            (ctx.deps.incus_factory or Incus)(),
-            name,
-            path,
-            uid=uid,
-            gid=gid,
-            limits=ctx.deps.files,
-        )
     except files.FileError as exc:
         raise HTTPException(exc.status, detail={"code": exc.code}) from exc
+    return _ArtifactScope(group.prefix, str(group.repo_root), uid, gid)
 
 
 @router.get("/api/containers/{name}/files/artifact")
@@ -120,11 +126,20 @@ async def artifact_file(
     agent: str | None = None,
     session_id: str | None = None,
 ) -> dict[str, str]:
-    return {
-        "html": await read_artifact_html(
-            ctx, name, path, prefix=prefix, agent=agent, session_id=session_id
+    scope = await _artifact_scope(ctx, name, prefix=prefix, agent=agent, session_id=session_id)
+    try:
+        html = await run_in_threadpool(
+            files.read_artifact,
+            (ctx.deps.incus_factory or Incus)(),
+            name,
+            path,
+            uid=scope.uid,
+            gid=scope.gid,
+            limit=ctx.deps.files.max_view_mib * 1048576,
         )
-    }
+    except files.FileError as exc:
+        raise HTTPException(exc.status, detail={"code": exc.code}) from exc
+    return {"html": html}
 
 
 class PreviewRequest(BaseModel):
@@ -135,18 +150,74 @@ class PreviewRequest(BaseModel):
     session_id: str | None = Field(default=None, max_length=255)
 
 
+async def _check_preview_session(ctx: WebContext, token: str) -> None:
+    if ctx.deps.auth_enabled and (
+        not await run_in_threadpool(ctx.sessions.is_active, token)
+        or await run_in_threadpool(ctx.session_lock.state, token) == "locked"
+    ):
+        raise HTTPException(404, detail={"code": "not_found"})
+
+
+async def _build_preview(
+    ctx: WebContext, name: str, body: PreviewRequest, token: str
+) -> tuple[str, _ArtifactScope]:
+    async def current_scope() -> _ArtifactScope:
+        return await _artifact_scope(
+            ctx, name, prefix=body.prefix, agent=body.agent, session_id=body.session_id
+        )
+
+    def compile_document(scope: _ArtifactScope, view_limit: int) -> str:
+        incus = (ctx.deps.incus_factory or Incus)()
+        deadline = time.monotonic() + 10
+        html = files.read_artifact(
+            incus,
+            name,
+            body.path,
+            uid=scope.uid,
+            gid=scope.gid,
+            limit=min(MAX_PREVIEW_BYTES, view_limit),
+        )
+
+        async def asset_limit() -> int:
+            await _check_preview_session(ctx, token)
+            if await current_scope() != scope:
+                raise HTTPException(404, detail={"code": "not_found"})
+            return ctx.deps.files.max_view_mib * 1048576
+
+        def read_asset(path: str, remaining: int) -> bytes:
+            cap = anyio.from_thread.run(asset_limit)
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise files.FileError("preview_timeout", 504)
+            return files.read_artifact_bytes(
+                incus,
+                name,
+                path,
+                uid=scope.uid,
+                gid=scope.gid,
+                limit=min(cap, remaining),
+                timeout=math.ceil(left),
+            )
+
+        return compile_preview(body.path, html, read_asset, scripts=body.scripts)
+
+    try:
+        async with ctx.preview_builds:
+            await _check_preview_session(ctx, token)
+            scope = await current_scope()
+            html = await run_in_threadpool(
+                compile_document, scope, ctx.deps.files.max_view_mib * 1048576
+            )
+    except (files.FileError, PreviewError) as exc:
+        raise HTTPException(exc.status, detail={"code": exc.code}) from exc
+    return html, scope
+
+
 @router.post("/api/containers/{name}/files/artifact/frame")
 async def issue_preview_frame(
     name: str, ctx: Context, auth: RequireSession, body: PreviewRequest, response: Response
 ) -> dict[str, str]:
-    html = await read_artifact_html(
-        ctx, name, body.path, prefix=body.prefix, agent=body.agent, session_id=body.session_id
-    )
-    if len(html.encode()) > 4 * 1048576:
-        raise HTTPException(413, detail={"code": "too_large"})
-    found = find_container(await ctx.snapshot(), name, ctx.scope)
-    if found is None or found[0].repo_root is None or found[1].state != "Running":
-        raise HTTPException(404, detail={"code": "not_found"})
+    html, scope = await _build_preview(ctx, name, body, auth.token)
     frame = Frame(
         html,
         auth.token,
@@ -156,8 +227,8 @@ async def issue_preview_frame(
         body.prefix,
         body.agent,
         body.session_id,
-        found[0].prefix,
-        str(found[0].repo_root),
+        scope.repo_prefix,
+        scope.repo_root,
     )
     key = ctx.artifact_frames.issue(frame, ctx.deps.monotonic)
     if key is None:

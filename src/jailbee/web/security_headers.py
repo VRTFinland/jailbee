@@ -57,8 +57,8 @@ def artifact_policy(scripts: bool) -> bytes:
         (
             "sandbox allow-scripts" if scripts else "sandbox",
             "default-src 'none'",
-            "script-src 'unsafe-inline'" if scripts else "script-src 'none'",
-            "style-src 'unsafe-inline'",
+            "script-src 'unsafe-inline' data:" if scripts else "script-src 'none'",
+            "style-src 'unsafe-inline' data:",
             "img-src data:",
             "font-src data:",
             "connect-src 'none'",
