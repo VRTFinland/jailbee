@@ -241,9 +241,9 @@ or it clearly didn't.
    the command itself: a surviving command may still be running in tmux.
    This command covers detached autostart jobs, not a create/boot job that
    has not reached the detach boundary.
-3. **`jailbee job log [<name>] [--follow]`.** Shows the worker's output —
-   there is no separate `jailbee autostart log`. Use `jailbee tmux <name>`
-   to inspect individual step windows.
+3. **`jailbee job log [<name>] [--follow]`.** Shows the worker's output.
+   `--follow` stops automatically when the job ends. There is no separate
+   `jailbee autostart log`; use `jailbee tmux <name>` to inspect step windows.
 4. **`jailbee job clear <name>`.** Drops a failed or stale job record,
    without stopping processes or repairing the container's network, mounts
    or partially completed work. Inspect those before retrying.

@@ -1374,6 +1374,38 @@ def lookup_background_job(cfg: Config, name: str) -> BackgroundJob | None:
     return None
 
 
+def background_job_still_running(cfg: Config, original: BackgroundJob) -> bool:
+    """Whether the job that owns the open log is still running."""
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from jailbee import background
+
+    def worker_alive(row: BackgroundJob) -> bool:
+        return background.worker_alive(row.pid, pid_start=row.pid_start)
+
+    try:
+        current = lookup_background_job(cfg, original.container_name)
+    except (OSError, SQLAlchemyError):
+        # A tracking failure is not evidence that the worker stopped.
+        return original.observed_live is not False and worker_alive(original)
+
+    if (
+        current is None
+        or current.started_at != original.started_at
+        or current.log_path != original.log_path
+    ):
+        return False
+    if (
+        current.op_kind == background.JOB_AUTOSTART
+        and current.phase == background.PHASE_FAILED
+        and current.error_msg is None
+    ):
+        # Detached stages use their configured names as phases. A recorded
+        # failure carries an error; a stage named "failed" does not.
+        return worker_alive(current)
+    return not background.clearable(current.phase, current.pid, live=current.observed_live)
+
+
 POLL_INTERVAL_SEC = 0.5
 
 

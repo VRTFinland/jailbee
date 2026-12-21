@@ -2079,7 +2079,7 @@ mid-job still shows as dead on the next snapshot while its tracking row remains.
 | Command | Notes |
 |---|---|
 | `jailbee job ls [--all-repos] [-o json] [--fields …]` | List in-flight and failed background jobs with phase, pid, age, error and log path |
-| `jailbee job log [NAME] [--follow]` | Print (or follow) the worker log of a background job — including a detached autostart supervisor's; there is no separate `jailbee autostart log` |
+| `jailbee job log [NAME] [--follow]` | Print the worker log of a background job, including a detached autostart run. `--follow` streams the log until the job ends. The exit status reports whether the log was read, not whether the job succeeded. |
 | `jailbee job clear [<name>] [--all]` | Acknowledge a dead background job — clears the `failed`/stale record without touching the container. Refuses a job whose worker is still alive. Leftover *boot* records need no acknowledging: a `jailbee start`/`jailbee restart` that completes clears its own |
 
 A `failed` job is a database record, not a container state: the container

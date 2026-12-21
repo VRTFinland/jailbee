@@ -147,23 +147,23 @@ def follow_log(
     path: Path,
     *,
     write: Callable[[str], None],
+    still_running: Callable[[], bool],
     sleep: Callable[[float], None] = time.sleep,
     poll_interval: float = _LOG_POLL_SEC,
 ) -> None:
-    """Write the log, then keep writing what the worker appends.
-
-    A poll loop rather than a `tail -f` subprocess, so it is unit-testable
-    (inject ``sleep``) and needs no external binary. Returns cleanly on
-    Ctrl-C, which surfaces as KeyboardInterrupt out of ``sleep``.
-    """
-    with path.open("r", errors="replace") as fh:
-        write(fh.read())
-        while True:
-            chunk = fh.read()
-            if chunk:
-                write(chunk)
-                continue
-            try:
+    """Write the log until the worker finishes or the user interrupts."""
+    try:
+        with path.open("r", errors="replace") as fh:
+            while True:
+                chunk = fh.read()
+                if chunk:
+                    write(chunk)
+                    continue
+                if not still_running():
+                    # The worker may have written since the read reached EOF.
+                    if final := fh.read():
+                        write(final)
+                    return
                 sleep(poll_interval)
-            except KeyboardInterrupt:
-                return
+    except KeyboardInterrupt:
+        return

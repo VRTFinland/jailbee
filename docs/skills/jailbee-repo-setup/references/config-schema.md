@@ -721,11 +721,11 @@ stage. `jailbee autostart status <container>` / `jailbee autostart cancel
 <container>` inspect and stop a detached run; `--wait` (foreground
 everything) / `--no-wait` (hand off after the first stage) override the
 config per invocation on `new`/`start`/`restart`. `jailbee job log
-<container>` prints the supervisor's own output — there's no separate
-autostart log command. Two narrow gaps worth knowing: `jailbee destroy`
-does not refuse while a detached run is in flight (`stop`/`restart` do),
-and on `jailbee new --background` autostart GUI apps launch after every
-deferred stage finishes rather than right at the hand-off.
+<container>` prints the supervisor's own output; `--follow` streams it until
+the job ends. There's no separate autostart log command. Two narrow gaps worth
+knowing: `jailbee destroy` does not refuse while a detached run is in flight
+(`stop`/`restart` do), and on `jailbee new --background` autostart GUI apps launch
+after every deferred stage finishes rather than right at the hand-off.
 
 **Source, in clone mode:** `jailbee new <branch>` reads this block from the target branch's committed `.jailbee/config.yaml` at the commit it clones, not from the operator's checkout. Every other key in this document stays operator-controlled regardless of branch. A branch step that widens `network` to `loose` prompts for confirmation (`--yes` skips); no committed config, or one that fails validation, falls back to the operator's own autostart. See `docs/config.md#where-does-the-autostart-config-come-from` in the JailBee repo.
 

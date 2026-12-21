@@ -444,6 +444,83 @@ entry.main()
     assert (tmp_path / "removed").exists() is answer
 
 
+def test_job_log_follower_exits_if_action_host_disappears(tmp_path):
+    import select
+
+    from tests.load_env import scaled
+
+    # Use the runner's inherited socket and the real CLI against a live job row.
+    # The marker lets the first poll finish only after the parent socket closes.
+    code = """
+import os
+import time
+from datetime import UTC, datetime
+from functools import partial
+from pathlib import Path
+
+from sqlmodel import Session
+
+from jailbee import background, cli, entry, jobs
+from jailbee.config import Config
+from jailbee.db import get_engine
+
+cli._load_or_exit = lambda _: Config(container_prefix='demo')
+Path('worker.log').write_text('worker output\\n')
+with Session(get_engine()) as session:
+    background.start_job(session, container_name='demo-one', container_prefix='demo',
+                         branch=None, pid=os.getpid(), log_path='worker.log', now=datetime.now(UTC))
+
+slept = False
+def sleep(_seconds):
+    global slept
+    assert not slept, 'follower kept polling without its action host'
+    slept = True
+    Path('following').touch()
+    deadline = time.monotonic() + float(os.environ['TEST_WAIT'])
+    while not Path('host-gone').exists():
+        assert time.monotonic() < deadline, 'test did not disconnect the action host'
+        time.sleep(0.01)
+
+jobs.follow_log = partial(jobs.follow_log, sleep=sleep)
+entry.main()
+"""
+    parent, child_sock = socket.socketpair()
+    child = runner.popen_spawn(
+        [sys.executable, "-c", code, "job", "log", "--follow", "one"],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "JAILBEE_CONTEXT": "host",
+            "XDG_STATE_HOME": str(tmp_path / "state"),
+            "TEST_WAIT": str(scaled(10)),
+            "COLUMNS": "88",
+        },
+        prompt_sock=child_sock,
+    )
+    try:
+        from tests.test_state_client import _until
+
+        _until((tmp_path / "following").exists, timeout=scaled(10))
+        parent.close()
+        (tmp_path / "host-gone").touch()
+        assert child.stdout is not None
+        poller = select.poll()
+        poller.register(child.stdout, 0)  # Wait for the pipe to close, not for log bytes.
+        assert poller.poll(int(scaled(10) * 1000)), "log follower did not exit"
+        output = child.stdout.read()
+        assert child.wait() == 0, output.decode()
+        assert output == b"worker output\n"
+    finally:
+        parent.close()
+        try:
+            child.kill()
+        except ProcessLookupError:
+            pass
+        child.wait()
+        if child.stdout is not None:
+            child.stdout.close()
+
+
 def test_interrupt_runs_python_finally_cleanup(tmp_path):
     import select
 
