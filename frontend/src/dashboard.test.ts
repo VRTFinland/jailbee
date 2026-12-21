@@ -777,6 +777,55 @@ describe("Dashboard", () => {
         }
     })
 
+    it('updates one running batch toast in place, only in the initiating tab', () => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        const observer = setup()
+        try {
+            dashboard.start()
+            observer.dashboard.start()
+            const socket = sockets[0]!
+            const other = observer.sockets[0]!
+            socket.hello()
+            other.hello()
+            dashboard.runBulkAction('restart', ['one', 'two'])
+            const request = socket.sent.find(msg => msg.type === 'run_bulk_action')!
+            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 7, entry_ids: [7, 8]})
+            const one = {entry_id: 7, batch_id: 99, batch_members: ['one'], argv: ['restart', 'one'], target: 'one', origin: 'web', state: 'running', finished: false}
+            const two = {...one, entry_id: 8, batch_members: ['two'], argv: ['restart', 'two'], target: 'two'}
+            const replay = (entries: ActionEntry[]) => {
+                socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries})
+                other.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries})
+            }
+            // Even when the first target finishes quickly, a sibling keeps the batch running.
+            const done = {...one, state: 'done', finished: true, output: 'Restarted one'}
+            replay([two, one])
+            vi.advanceTimersByTime(600)
+            replay([two, done])
+            expect(dashboard.state.toasts).toEqual([])
+            vi.advanceTimersByTime(399)
+            expect(dashboard.state.toasts).toEqual([])
+            vi.advanceTimersByTime(1)
+            expect(dashboard.state.toasts).toEqual([expect.objectContaining({kind: 'running', showOutput: true})])
+            const [running] = dashboard.state.toasts
+            expect(observer.dashboard.state.toasts).toEqual([])
+
+            socket.drop()
+            socket.hello()
+            replay([done, {...two, state: 'failed', finished: true, output: 'Restart failed on two'}])
+            expect(dashboard.state.toasts).toHaveLength(1)
+            expect(dashboard.state.toasts[0]).toBe(running)
+            expect(running?.kind).toBe('failed')
+            expect(observer.dashboard.state.toasts).toEqual([])
+            dashboard.openToast(running!.entryId)
+            expect(dashboard.state.activeAction).toBe(7)
+        } finally {
+            dashboard.stop()
+            observer.dashboard.stop()
+            vi.useRealTimers()
+        }
+    })
+
     it("shows only the terminal result of a menu action", () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()

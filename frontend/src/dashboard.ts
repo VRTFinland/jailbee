@@ -351,6 +351,9 @@ export class Dashboard {
     private progressTimer: ReturnType<typeof setTimeout> | undefined
     private runningToastTimer: ReturnType<typeof setTimeout> | undefined
     private readonly actionPresentations = new Map<number, ActionPresentation>()
+    // Each admitted member points to the same ordered batch. Its first ID is
+    // the toast key even if a different member starts or appears first.
+    private readonly actionBatches = new Map<number, readonly number[]>()
     private readonly progressStarted = new Map<string, number>()
     private readonly progressTimes = new Map<number, number>()
     private readonly cancellingQuestions = new Set<string>()
@@ -501,6 +504,7 @@ export class Dashboard {
         clearTimeout(this.runningToastTimer)
         this.runningToastTimer = undefined
         this.actionPresentations.clear()
+        this.actionBatches.clear()
         this.actionRuns.clear()
         clearTimeout(this.questionKeyGuard)
         this.automaticQuestionOnly = false
@@ -1180,7 +1184,9 @@ export class Dashboard {
         this.automaticQuestionOnly = guarded && this.state.activeAction !== question.entry_id
         this.state.activeQuestion = question
         this.state.pendingProgress = null
-        if (this.actionPresentations.get(question.entry_id) === 'background') this.dismissToast(question.entry_id)
+        if (this.actionPresentations.get(question.entry_id) === 'background') {
+            this.dismissToast(this.actionBatches.get(question.entry_id)?.[0] ?? question.entry_id)
+        }
         this.showProgress(question.entry_id)
         this.state.questionSending = false
     }
@@ -1472,37 +1478,56 @@ export class Dashboard {
     actionLabel(entryId: number): string | undefined { return this.toastEntries.get(entryId) }
 
     openToast(entryId: number): void {
-        this.showProgress(entryId)
+        const available = this.actionBatches.get(entryId)?.find(id => this.state.actionEntries.some(entry =>
+            entry.entry_id === id && !this.state.pendingDismiss.includes(`entry:${id}`)))
+        this.showProgress(available ?? entryId)
         this.state.notificationMenuOpen = false
         this.automaticQuestionOnly = false
         this.dismissToast(entryId)
     }
 
-    private updateToasts(): void {
+    private actionFeedbackGroups(): Map<number, ActionEntry[]> {
+        const groups = new Map<number, ActionEntry[]>()
+        const legacyBatches = new Map<number, number>()
         for (const entry of this.state.actionEntries) {
-            const batch = entry.batch_id == null ? [entry] : this.state.actionEntries.filter(member => member.batch_id === entry.batch_id)
-            if (batch[0] !== entry || batch.some(member => !member.finished)) continue
-            const background = this.actionPresentations.get(entry.entry_id) === 'background'
+            const tracked = this.actionBatches.get(entry.entry_id)
+            let id = tracked?.[0] ?? entry.entry_id
+            if (!tracked && entry.batch_id != null) {
+                id = legacyBatches.get(entry.batch_id) ?? id
+                legacyBatches.set(entry.batch_id, id)
+            }
+            const group = groups.get(id)
+            if (group) group.push(entry)
+            else groups.set(id, [entry])
+        }
+        return groups
+    }
+
+    private updateToasts(): void {
+        for (const [id, batch] of this.actionFeedbackGroups()) {
+            const expected = this.actionBatches.get(id)
+            if ((expected && batch.length !== expected.length) || batch.some(member => !member.finished)) continue
+            const background = this.actionPresentations.get(id) === 'background'
             const legacyShowOutput = !background && batch.some(member => this.backgrounded.has(member.entry_id))
             const showOutput = background || legacyShowOutput
-            const label = this.toastEntries.get(entry.entry_id) ?? (showOutput ? entry.argv.join(' ') : undefined)
+            const label = this.toastEntries.get(id) ?? (showOutput ? batch[0]!.argv.join(' ') : undefined)
             if (!label) continue
-            if (batch.every(member => member.state === 'cancelled')) { this.dismissToast(entry.entry_id); continue }
+            if (batch.every(member => member.state === 'cancelled')) { this.dismissToast(id); continue }
             const kind = batch.every(member => member.state === 'done' && !member.status && !member.error && !member.refused) ? 'done' : 'failed'
-            const toast = this.state.toasts.find(item => item.entryId === entry.entry_id)
-            const previousKind = this.toastStates.get(entry.entry_id)
-            this.toastStates.set(entry.entry_id, kind)
+            const toast = this.state.toasts.find(item => item.entryId === id)
+            const previousKind = this.toastStates.get(id)
+            this.toastStates.set(id, kind)
             const allowed = legacyShowOutput || (this.state.notificationSettings ?? defaultNotificationSettings()).toast_types.includes(kind === 'done' ? 'action_succeeded' : 'action_failed')
             const suppressed = batch.some(member => legacyShowOutput ? this.state.activeAction === member.entry_id
                 : toast?.kind === 'running' ? this.actionFeedbackOpen(member) : this.suppressActionToast(member))
             if (!allowed || suppressed) {
                 // Consume this state even while suppressed: closing the drawer is not news.
-                if (toast) this.dismissToast(entry.entry_id)
+                if (toast) this.dismissToast(id)
                 continue
             }
-            if (!toast && (previousKind === kind || this.noticeToastSeen.has(actionNoticeKey(entry.entry_id)))) continue
+            if (!toast && (previousKind === kind || this.noticeToastSeen.has(actionNoticeKey(id)))) continue
             if (toast) toast.kind = kind
-            else this.pushActionToast({entryId: entry.entry_id, label, kind, ...(showOutput ? {showOutput} : {})})
+            else this.pushActionToast({entryId: id, label, kind, ...(showOutput ? {showOutput} : {})})
         }
     }
 
@@ -1518,11 +1543,11 @@ export class Dashboard {
         this.runningToastTimer = undefined
         if (!this.active || this.held || !this.state.connected || this.replayPending) return
         let next = Infinity
-        for (const entry of this.state.actionEntries) {
-            const id = entry.entry_id
-            if (this.actionPresentations.get(id) !== 'background' || entry.finished || entry.state !== 'running'
-                || this.toastStates.has(id) || this.state.activeAction === id
-                || this.state.commandQuestions.some(question => question.entry_id === id)) continue
+        for (const [id, batch] of this.actionFeedbackGroups()) {
+            if (this.actionPresentations.get(id) !== 'background' || this.toastStates.has(id)
+                || !batch.some(entry => !entry.finished && entry.state === 'running')
+                || batch.some(entry => this.state.activeAction === entry.entry_id
+                    || this.state.commandQuestions.some(question => question.entry_id === entry.entry_id))) continue
             const due = (this.progressTimes.get(id) ?? Date.now()) + 1000 - Date.now()
             if (due > 0) { next = Math.min(next, due); continue }
             const label = this.toastEntries.get(id)
@@ -1703,6 +1728,7 @@ export class Dashboard {
                     this.toastRequests.delete(message.request_id)
                     for (const id of message.entry_ids ?? [message.entry_id]) {
                         this.actionRuns.add(id)
+                        if (message.entry_ids?.length) this.actionBatches.set(id, message.entry_ids)
                         if (pending?.presentation && pending.presentation !== 'legacy') this.actionPresentations.set(id, pending.presentation)
                         if (toastLabel) this.toastEntries.set(id, toastLabel)
                         if (!this.progressTimes.has(id)) this.progressTimes.set(id, started)
