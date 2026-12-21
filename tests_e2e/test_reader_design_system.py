@@ -58,6 +58,91 @@ def test_diff_preview_setting_persists_and_controls_reader(
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
+def test_tool_disclosure_joins_header_and_body(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, theme: str
+) -> None:
+    _, transcript = open_transcript(page, make_server, tmp_path)
+    with transcript.open("a") as stream:
+        for number in (1, 2):
+            stream.write(
+                json.dumps(
+                    {
+                        "uuid": f"joined-{number}",
+                        "type": "assistant",
+                        "message": {
+                            "role": "assistant",
+                            "content": [
+                                {
+                                    "type": "tool_use",
+                                    "id": f"joined-call-{number}",
+                                    "name": "Bash",
+                                    "input": {"command": f"echo joined-{number}"},
+                                }
+                            ],
+                        },
+                    }
+                )
+                + "\n"
+            )
+    page.evaluate("theme => localStorage.setItem('jailbee.theme', theme)", theme)
+    page.reload()
+    first = page.get_by_role("button", name="Bash echo joined-1", exact=True)
+    second = page.get_by_role("button", name="Bash echo joined-2", exact=True)
+    first.click()
+    second.click()
+    for button in (first, second):
+        expect(button).to_have_attribute("aria-expanded", "true")
+        assert button.evaluate("""el => {
+            const body = el.parentElement.querySelector('.tool-body');
+            const h = el.getBoundingClientRect(), b = body.getBoundingClientRect();
+            const hs = getComputedStyle(el), bs = getComputedStyle(body);
+            return Math.abs(h.bottom - b.top) < 1 &&
+                hs.borderBottomLeftRadius === '0px' && bs.borderTopLeftRadius === '0px' &&
+                parseFloat(hs.borderBottomWidth) > 0;
+        }""")
+    first.click()
+    expect(first).to_have_attribute("aria-expanded", "false")
+    expect(second).to_have_attribute("aria-expanded", "true")
+
+
+def test_thinking_disclosure_joins_and_folds(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    page.add_init_script("localStorage.setItem('jailbee.showThinking', '1')")
+    _, transcript = open_transcript(page, make_server, tmp_path)
+    with transcript.open("a") as stream:
+        stream.write(
+            json.dumps(
+                {
+                    "uuid": "joined-thinking",
+                    "type": "assistant",
+                    "message": {
+                        "role": "assistant",
+                        "content": [{"type": "thinking", "thinking": "Consider the next step."}],
+                    },
+                }
+            )
+            + "\n"
+        )
+    page.reload()
+    button = page.get_by_role("button", name="Thinking", exact=True)
+    expect(button).to_have_attribute("aria-expanded", "true")
+    expect(page.get_by_text("Consider the next step.")).to_be_visible()
+    assert button.evaluate("""el => {
+        const body = el.nextElementSibling;
+        return body &&
+            Math.abs(el.getBoundingClientRect().bottom - body.getBoundingClientRect().top) < 1 &&
+            getComputedStyle(el).borderBottomLeftRadius === '0px' &&
+            getComputedStyle(body).borderTopLeftRadius === '0px';
+    }""")
+    button.click()
+    expect(button).to_have_attribute("aria-expanded", "false")
+    expect(page.get_by_text("Consider the next step.")).to_have_count(0)
+    button.click()
+    expect(page.get_by_text("Consider the next step.")).to_be_visible()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark", "eink"])
 def test_expanded_tool_input_uses_the_current_theme_palette(
     page: Page,
     make_server: Callable[..., E2EServer],

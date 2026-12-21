@@ -1028,7 +1028,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <Button variant="text" truncate>A long prompt excerpt that stays on one line instead of expanding the jump navigation</Button>
                         <Disclosure label="Bash: make web-e2e" />
                         <Disclosure label="Bash: failed command" error />
-                        <Disclosure label="Bash: expanded command" :open="true" />
+                        <Disclosure label="Thinking" :open="true"><template #body><p>Considering the next step.</p></template></Disclosure>
                         <ToolCall :call="sampleEdit" :details="sampleEditDetails" :result="null" />
                         <div class="reader-controls">
                             <Button compact variant="text">3 / 18</Button>
