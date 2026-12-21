@@ -9,7 +9,13 @@ from pathlib import Path
 from struct import Struct
 from urllib.parse import quote
 
-from jailbee.artifact_preview import MAX_ASSETS, MAX_PREVIEW_BYTES, PreviewError, compile_preview
+from jailbee.artifact_preview import (
+    DEFAULT_VIEW_MIB,
+    MAX_ASSETS,
+    MAX_PREVIEW_BYTES,
+    PreviewError,
+    compile_preview,
+)
 from jailbee.artifact_storage import NotRegularFileError, open_tree, read_regular, replace_revision
 
 _SOURCE_HEADER = Struct("!HI")
@@ -73,9 +79,7 @@ def compile_revision(data: bytes, path: str, *, scripts: bool, view_limit: int) 
         return content
 
     html = _artifact_text(read(path, MAX_PREVIEW_BYTES))
-    compiled = compile_preview(path, html, read_asset, scripts=scripts)
-    if len(compiled.encode()) > view_limit:
-        raise PreviewError("too_large", 413)
+    compiled = compile_preview(path, html, read_asset, scripts=scripts, view_limit=view_limit)
     return PublishedPreview(compiled, sha256(data).hexdigest(), tuple(dependencies))
 
 
@@ -88,7 +92,8 @@ def _artifact_text(content: bytes) -> str:
 
 def _build(directory: int, path: Path) -> bytes:
     sources: dict[bytes, bytes] = {}
-    remaining = MAX_PREVIEW_BYTES
+    view_limit = DEFAULT_VIEW_MIB * 1048576
+    remaining = view_limit
 
     def read(source: str, limit: int) -> bytes:
         nonlocal remaining
@@ -104,9 +109,9 @@ def _build(directory: int, path: Path) -> bytes:
             raise PreviewError("too_large", 413)
         return sources[key]
 
-    html = _artifact_text(read(str(path), MAX_PREVIEW_BYTES))
+    html = _artifact_text(read(str(path), view_limit))
     for scripts in (False, True):
-        compile_preview(str(path), html, read, scripts=scripts)
+        compile_preview(str(path), html, read, scripts=scripts, view_limit=view_limit)
     return b"".join(
         [_MAGIC]
         + [

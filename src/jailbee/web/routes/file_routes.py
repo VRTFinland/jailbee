@@ -264,7 +264,9 @@ async def _build_preview(
             )
 
         html = files.artifact_text(entry)
-        compiled = compile_preview(body.path, html, read_asset, scripts=body.scripts)
+        compiled = compile_preview(
+            body.path, html, read_asset, scripts=body.scripts, view_limit=view_limit
+        )
         return compiled, None, SourceAccess(body.path, tuple(dependencies), scope.uid, scope.gid)
 
     try:

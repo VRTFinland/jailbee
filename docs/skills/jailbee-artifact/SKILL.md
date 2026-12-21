@@ -44,6 +44,8 @@ description: Create or link a local HTML artifact (such as an interactive mockup
 4. For a multi-file artifact under active editing, finish all the writes before
    running `jb artifact update /actual/path/to/index.html`. Paste the printed
    Markdown link; it is the same `artifact:` link as above. Once published,
+   Updates cap both the total source bytes and the rendered preview at the
+   default viewer limit of 2 MiB. A stricter remote file policy still applies.
    Preview reads the last successful revision, not the files mid-edit. Run the
    command again when the next version is ready. Open previews follow successful
    changes automatically; a refresh may reset the artifact's JavaScript state.

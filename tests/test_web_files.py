@@ -274,7 +274,8 @@ def preview_paths(fake, reads):
     import sys
 
     def execute(name, cmd, **kwargs):
-        reads.append(cmd[4])
+        if cmd[5] not in {"check", "revision"}:
+            reads.append(cmd[4])
         assert (kwargs["uid"], kwargs["gid"], kwargs["init_groups"]) == (1000, 1000, True)
         return subprocess.run(
             [sys.executable, "-I", *cmd[2:]], capture_output=True, check=True
@@ -532,7 +533,27 @@ def test_published_preview_checks_original_dependency_access(files_client, tmp_p
     assert scripts.status_code == expected
 
 
-def test_published_preview_respects_configured_view_size(files_client, tmp_path):
+def test_oversized_default_publication_keeps_last_good(files_client, tmp_path):
+    client, fake, _, _ = files_client
+    preview_paths(fake, [])
+    entry = tmp_path / "demo.html"
+    entry.write_text("<p>Last good preview</p>")
+    assert publish_artifact(entry).returncode == 0
+    before = issue_preview(client, entry).json()
+    entry.write_text('<img src="image.svg">')
+    # The source fits 2 MiB, but its embedded representation does not.
+    (tmp_path / "image.svg").write_bytes(b"x" * (1600 * 1024))
+    failed = publish_artifact(entry)
+    assert failed.returncode == 1, failed.stdout
+    after = issue_preview(client, entry)
+    assert after.status_code == 200
+    assert after.json()["revision"] == before["revision"]
+    frame = client.get(after.json()["url"], headers={"Sec-Fetch-Dest": "iframe"})
+    assert frame.text == "<p>Last good preview</p>"
+
+
+@pytest.mark.parametrize("published", [False, True])
+def test_preview_respects_configured_view_size(files_client, tmp_path, published):
     from dataclasses import replace
 
     client, fake, ctx, _ = files_client
@@ -541,7 +562,8 @@ def test_published_preview_respects_configured_view_size(files_client, tmp_path)
     document.write_text('<img src="first.svg"><img src="second.svg">')
     for name in ("first.svg", "second.svg"):
         (tmp_path / name).write_bytes(b"x" * (512 * 1024))
-    assert publish_artifact(document).returncode == 0
+    if published:
+        assert publish_artifact(document).returncode == 0
     assert issue_preview(client, document).status_code == 200
     ctx.deps = replace(ctx.deps, files=ctx.deps.files.model_copy(update={"max_view_mib": 1}))
     refused = issue_preview(client, document)
@@ -741,7 +763,10 @@ def test_preview_refuses_more_than_24_distinct_assets(files_client, tmp_path):
 
 @pytest.mark.parametrize("kind", ["aggregate", "repeated"])
 def test_preview_caps_total_read_and_compiled_output_bytes(files_client, tmp_path, kind):
-    client, fake, _, _ = files_client
+    from dataclasses import replace
+
+    client, fake, ctx, _ = files_client
+    ctx.deps = replace(ctx.deps, files=ctx.deps.files.model_copy(update={"max_view_mib": 8}))
     reads = []
     preview_paths(fake, reads)
     document = tmp_path / "demo.html"

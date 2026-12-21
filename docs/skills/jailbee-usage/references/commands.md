@@ -2774,6 +2774,8 @@ HEAD, also with a warning.
 Inside a container, `jb artifact update PATH` publishes the HTML entry and its
 supported local references as one bounded revision. Run it after completing
 all edits and paste the printed stable Markdown link into the transcript.
+The command caps total source bytes and rendered preview at 2 MiB to fit the
+default viewer. The remote viewer still enforces its own file policy.
 Later edits or a failed update leave the last good revision in place. Open
 previews follow successful changes automatically. A plain `artifact:` link
 without a published revision reads live files on open or manual refresh, with

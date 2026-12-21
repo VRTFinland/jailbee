@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
+DEFAULT_VIEW_MIB = 2
 MAX_PREVIEW_BYTES = 4 * 1048576
 MAX_ASSETS = 24
 _IMAGE_TYPES = {
@@ -109,13 +110,14 @@ class _Compiler(HTMLParser):
     )
 
     def __init__(
-        self, path: str, html: str, read: Callable[[str, int], bytes], *, scripts: bool
+        self, path: str, html: str, read: Callable[[str, int], bytes], *, scripts: bool, limit: int
     ) -> None:
         super().__init__(convert_charrefs=False)
         self.base = PurePosixPath(path).parent
         self.read = read
         self.scripts = scripts
-        self.remaining = MAX_PREVIEW_BYTES - len(html.encode())
+        self.limit = limit
+        self.remaining = limit - len(html.encode())
         self.assets: dict[PurePosixPath, bytes] = {}
         self.stylesheets: dict[PurePosixPath, str] = {}
         self.inert_depth = 0
@@ -154,7 +156,7 @@ class _Compiler(HTMLParser):
             css = self.load(path).decode("utf-8-sig")
         except UnicodeDecodeError as exc:
             raise PreviewError("invalid_encoding", 422) from exc
-        remaining = MAX_PREVIEW_BYTES - len(css.encode())
+        remaining = self.limit - len(css.encode())
         in_import = False
 
         def rewrite(token: re.Match[str]) -> str:
@@ -230,10 +232,10 @@ class _Compiler(HTMLParser):
 
 
 def compile_preview(
-    path: str, html: str, read: Callable[[str, int], bytes], *, scripts: bool
+    path: str, html: str, read: Callable[[str, int], bytes], *, scripts: bool, view_limit: int
 ) -> str:
     """Use a scoped reader callback; the returned document needs no asset endpoint."""
-    compiler = _Compiler(path, html, read, scripts=scripts)
+    compiler = _Compiler(path, html, read, scripts=scripts, limit=min(view_limit, MAX_PREVIEW_BYTES))
     if compiler.remaining < 0:
         raise PreviewError("too_large", 413)
     compiler.feed(html)
