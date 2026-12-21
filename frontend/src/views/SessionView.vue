@@ -1178,16 +1178,18 @@ const openThinking = ref<Record<string, boolean>>({})
 function thinkingOpen(id: string): boolean {
     return openThinking.value[id] ?? !settings.compactTranscript
 }
-watch(() => settings.compactTranscript, async () => {
-    // Capture the entry before any of the disclosures reflow.
+async function preserveDisclosurePosition(modeChange: boolean) {
+    // Capture the current entry each time, including when a lazy body arrives.
+    // A reader who scrolls away during the request gets a new anchor, not a jump back.
     const view = transcript.value
-    const anchor = positionReady && !following.value ? firstVisibleEntry() : null
+    const generation = jumpGeneration
+    const anchor = positionReady && !following.value && !readerMovement.active() ? firstVisibleEntry() : null
     const top = anchor?.getBoundingClientRect().top ?? 0
-    openThinking.value = {}
+    if (modeChange) openThinking.value = {}
     await nextTick()
-    if (!positionReady || unmounted || transcript.value !== view) return
+    if (!positionReady || unmounted || transcript.value !== view || generation !== jumpGeneration) return
     pager.measure()
-    if (following.value) scrollToEnd('instant')
+    if (following.value && modeChange) scrollToEnd('instant')
     else if (anchor?.isConnected) {
         const box = anchor.getBoundingClientRect()
         const offset = box.top - (top + box.height <= readableTop.value ? readableTop.value : top)
@@ -1197,7 +1199,10 @@ watch(() => settings.compactTranscript, async () => {
         }
     }
     measureVisibility()
-}, {flush: 'pre'})
+}
+watch([() => settings.compactTranscript, loadedContent, contentFailed], ([compact], [previous]) => {
+    void preserveDisclosurePosition(compact !== previous)
+}, {deep: true})
 async function showThinkingText(id: string) {
     await details.load(id)
     await nextTick()

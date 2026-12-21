@@ -5,13 +5,14 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Browser, Page, expect
+from playwright.sync_api import Browser, Page, Route, expect
 
 from tests.web_fakes import wait_until
 from tests_e2e.flows import (
     open_quick_settings,
     open_settings,
     pause_reader_follow,
+    wait_for_browser_event,
     wait_for_scroll_settled,
 )
 from tests_e2e.server import E2EServer
@@ -136,6 +137,34 @@ def test_compact_keeps_the_anchor_and_restores_the_configured_preview(
     expect(lines).to_have_count(15)
 
 
+@pytest.mark.parametrize("eink_mode", [False, True], ids=["scroll", "eink"])
+def test_leaving_compact_keeps_the_anchor_when_the_diff_arrives(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, eink_mode: bool
+) -> None:
+    page.add_init_script("localStorage.setItem('jailbee.compactTranscript', '1')")
+    if eink_mode:
+        page.add_init_script("localStorage.setItem('jailbee.einkMode', '1')")
+    page.emulate_media(reduced_motion="reduce")
+    held: list[Route] = []
+    page.route("**/entries/write-delayed*", lambda route: held.append(route))
+    open_transcript(page, make_server, tmp_path, first_entries=edit_record("delayed"))
+    page.locator("html").evaluate("el => el.style.overflowAnchor = 'none'")
+    anchor = page.locator(".entry.assistant").filter(has=page.get_by_text("Reply 1", exact=True))
+    anchor.evaluate("el => window.scrollBy(0, el.getBoundingClientRect().top - 35)")
+    wait_for_scroll_settled(page)
+    original_top = anchor.evaluate("el => el.getBoundingClientRect().top")
+    open_quick_settings(page)
+    compact = page.get_by_role("button", name="Compact transcript", exact=True)
+    compact.click()
+    expect(compact).to_have_attribute("aria-pressed", "false")
+    page.keyboard.press("Escape")
+    wait_for_browser_event(page, lambda: bool(held), "edit input request")
+    held[0].fulfill(response=held[0].fetch())
+    expect(page.locator(".tool-diff span:not(.ui-output-heading)")).to_have_count(10)
+    wait_for_scroll_settled(page)
+    assert abs(anchor.evaluate("el => el.getBoundingClientRect().top") - original_top) <= 2
+
+
 def test_compact_uses_a_named_touch_toggle_when_the_icon_row_cannot_fit(
     browser: Browser, make_server: Callable[..., E2EServer], tmp_path: Path
 ) -> None:
@@ -193,7 +222,8 @@ def test_tool_disclosure_joins_header_and_body(
             const h = el.getBoundingClientRect(), b = body.getBoundingClientRect();
             const hs = getComputedStyle(el), bs = getComputedStyle(body);
             const visible = (style, side) => parseFloat(style[`border${side}Width`]) > 0 &&
-                style[`border${side}Style`] !== 'none' && style[`border${side}Color`] !== 'rgba(0, 0, 0, 0)';
+                style[`border${side}Style`] !== 'none' &&
+                style[`border${side}Color`] !== 'rgba(0, 0, 0, 0)';
             return Math.abs(h.bottom - b.top) < 1 && Math.abs(h.left - b.left) < 1 &&
                 Math.abs(h.right - b.right) < 1 &&
                 hs.borderBottomLeftRadius === '0px' && bs.borderTopLeftRadius === '0px' &&
