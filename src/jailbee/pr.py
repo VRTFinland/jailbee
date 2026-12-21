@@ -214,6 +214,46 @@ def _pr_info_from_json(stdout: str) -> PrInfo:
     )
 
 
+def open_publish_pr(repo_root: Path, repo: str, head: str) -> int | Literal["absent"]:
+    """Find one open PR on this repository's own head, or prove there is none.
+
+    This is advisory dashboard evidence, not the command's execution-time lookup.
+    A failed or incomplete query must not look like a confirmed empty result.
+    """
+    limit = 100
+    cmd = [
+        "gh", "pr", "list", "--repo", f"github.com/{repo}", "--state", "open",
+        "--head", head, "--json", "number,headRefName,state,isCrossRepository",
+        "--limit", str(limit),
+    ]
+    try:
+        proc = subprocess.run(
+            cmd, cwd=repo_root, capture_output=True, text=True, check=False, timeout=10,
+        )
+        if proc.returncode != 0:
+            raise PrResolveError(f"Cannot determine the open PR for {head}")
+        rows = json.loads(proc.stdout)
+        if not isinstance(rows, list) or len(rows) >= limit:
+            raise ValueError("incomplete PR list")
+        matches = []
+        for row in rows:
+            number = row["number"]
+            same_repo = row["isCrossRepository"] is False
+            if (
+                type(number) is not int or number < 1
+                or type(row["isCrossRepository"]) is not bool
+                or row["headRefName"] != head or row["state"] != "OPEN"
+            ):
+                raise ValueError("unexpected PR metadata")
+            if same_repo:
+                matches.append(number)
+        if len(matches) > 1:
+            raise ValueError("multiple open PRs for the publish head")
+        return matches[0] if matches else "absent"
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
+        raise PrResolveError(f"Cannot determine the open PR for {head}") from exc
+
+
 def find_open_pr_for_branch_strict(repo_root: Path, branch: str, *, repo: str) -> PrInfo | None:
     """Find an open same-repository head, failing closed on lookup errors."""
     cmd = [

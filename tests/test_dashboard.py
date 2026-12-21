@@ -1482,7 +1482,7 @@ def test_submodule_pr_absent_when_bridge_impossible():
 
 
 def test_submodule_pr_groups_under_pr_and_keeps_its_output():
-    leaves = [("Create/update PR", "pr push"), ("Create/update submodule PR…", "submodule pr push")]
+    leaves = [("Push PR…", "pr push"), ("Create/update submodule PR…", "submodule pr push")]
     assert dmenus.group_menu_actions(leaves) == [dmenus.MenuGroup("PR →", tuple(leaves))]
     assert "submodule pr push" in dmenus.PRINTING_VERBS
 
@@ -1516,7 +1516,7 @@ def test_group_menu_actions_separates_git_and_pr():
     leaves = [
         ("Attach tmux", "tmux"),
         ("Open PR", "pr open"),
-        ("Create/update PR", "pr push"),
+        ("Push PR…", "pr push"),
         ("Apply PR actions", "review apply"),
         ("Merge this container into…", "merge"),
         ("Send commits to host", "git pull"),
@@ -1541,7 +1541,7 @@ def test_group_menu_actions_collects_registry_launches_at_first_occurrence():
         ("Launch Chrome", "chrome"),
         ("Open shell", "shell"),
         ("Launch Figma", "apps run figma --container"),
-        ("Create/update PR", "pr push"),
+        ("Push PR…", "pr push"),
         ("Show diff", "git diff"),
     ]
     assert dmenus.group_menu_actions(leaves) == [
@@ -1560,7 +1560,7 @@ def test_group_menu_actions_keeps_relative_order_and_unclassified_leaves():
         ("Apply issue actions", "issue apply"),
         ("Open PR", "pr open"),
         ("Merge this container into…", "merge"),
-        ("Create/update PR", "pr push"),
+        ("Push PR…", "pr push"),
     ]
     assert dmenus.group_menu_actions(leaves) == [
         dmenus.MenuGroup("Git →", (leaves[0], leaves[4])),
@@ -1598,7 +1598,7 @@ def test_grouped_git_leaves_respect_known_clean_and_unknown_status():
 
 def test_menu_actions_workflow_labels_name_their_verb():
     labels = {verb: label for label, verb in dmenus.menu_actions(_ctx())}
-    assert labels["pr push"] == "Create/update PR"
+    assert labels["pr push"] == "Push PR…"
     assert labels["git push"] == "Update from base (git push)"
     assert labels["git pull"] == "Send commits to host (git pull)"
     assert labels["git diff"] == "Show diff (git diff)"
@@ -1906,7 +1906,7 @@ def _grouped_menu():
         "alpha-x",
         [
             ("Attach tmux", "tmux"),
-            ("Create/update PR", "pr push"),
+            ("Push PR…", "pr push"),
             ("Show diff (git diff)", "git diff"),
         ],
     )
@@ -1922,7 +1922,7 @@ def test_menu_levels_are_the_root_and_each_group():
         "Git →",
         "PR →",
     ]
-    assert tmenu.menu_entries(root, "PR →") == (("Create/update PR", "pr push"),)
+    assert tmenu.menu_entries(root, "PR →") == (("Push PR…", "pr push"),)
     assert tmenu.menu_entries(root, "Git →") == (("Show diff (git diff)", "git diff"),)
     assert tmenu.menu_title(root, "PR →") == "alpha-x → PR"
 
@@ -2002,7 +2002,7 @@ def test_menu_hotkeys_inside_submenus_are_scoped_to_that_level():
         "Bind to PR…": "B",
         "Unbind PR #7": "U",
         "Fetch PR from GitHub": "F",
-        "Create/update PR": "P",
+        "Push PR…": "P",
     }
     assert _hotkeys(root, "Lifecycle →") == {"Restart": "r", "Stop": "H", "Destroy": "D"}
     assert _hotkeys(root, "Network →") == {"Network: loose": "l", "Egress…": "e"}
@@ -4196,7 +4196,7 @@ def test_render_menu_submenu_title_and_contextual_back_hint(tmp_path):
     assert "Enter open/run" in frame(root)
     assert "Esc back" in frame(root)
     assert "x → PR" in frame(submenu)
-    assert "Create/update PR" in frame(submenu)
+    assert "Push PR…" in frame(submenu)
     assert "Enter open/run" in frame(submenu)
     assert "Esc back" in frame(submenu)
     assert "Git →" not in frame(submenu)
@@ -5338,7 +5338,7 @@ def test_group_menu_actions_terminal_order_hoists_pending_and_puts_git_first():
         ("Attach tmux", "tmux"),
         ("Open shell", "shell"),
         ("Open PR", "pr open"),
-        ("Create/update PR", "pr push"),
+        ("Push PR…", "pr push"),
         ("Apply 2 PR action(s) (review apply)", "review apply"),
         ("Merge this container into…", "merge"),
         ("Update from base (git push)", "git push"),
@@ -5427,7 +5427,7 @@ def test_terminal_order_stopped_menu_groups_restart_with_and_destroy(tmp_path):
 
 def test_group_menu_actions_default_order_without_terminal_order():
     leaves = [
-        ("Create/update PR", "pr push"),
+        ("Push PR…", "pr push"),
         ("Apply 2 PR action(s) (review apply)", "review apply"),
         ("Merge this container into…", "merge"),
     ]

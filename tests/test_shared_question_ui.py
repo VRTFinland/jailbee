@@ -321,7 +321,7 @@ def test_pr_push_clicked_in_the_menu_opens_its_question_as_a_modal(mocker, tmp_p
                 index = next(
                     i
                     for i in range(options.option_count)
-                    if "Create/update PR" in str(options.get_option_at_index(i).prompt)
+                    if "Push PR…" in str(options.get_option_at_index(i).prompt)
                 )
                 widget, offset = _option_target(app, index)
                 await pilot.click(widget, offset=offset)
@@ -371,7 +371,7 @@ def test_pr_push_second_question_opens_as_a_modal(mocker, tmp_path):
 
 
 def test_pr_push_question_opens_after_input_during_its_preflight(mocker, tmp_path):
-    """The user starts Create/update PR, moves the cursor while `pr push`
+    """The user starts Push PR…, moves the cursor while `pr push`
     pushes and drafts the description, then its question arrives."""
     from tests.dashboard_pilot import container_menu_keys
 
