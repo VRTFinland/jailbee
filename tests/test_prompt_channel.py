@@ -12,6 +12,8 @@ import logging
 import socket
 import threading
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from typing import Any
 
 import pytest
@@ -30,6 +32,7 @@ from jailbee.prompting import (
     choose_many,
     choose_one,
 )
+from tests.load_env import scaled
 
 JOIN = 5.0
 
@@ -210,6 +213,42 @@ def test_eof_is_cancel(channel: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     finally:
         prompting.drop_channel()
         cmd_sock.close()
+
+
+def test_peer_closed_detects_read_eof_without_a_full_hangup() -> None:
+    cmd_sock, ui_sock = socket.socketpair()
+    with closing(pc.CommandEnd(cmd_sock)) as command, ui_sock:
+        ui_sock.shutdown(socket.SHUT_WR)
+        assert command.peer_closed()
+
+
+def test_peer_closed_leaves_pending_protocol_data_for_ask() -> None:
+    cmd_sock, ui_sock = socket.socketpair()
+    cmd_sock.settimeout(scaled(5.0))
+    ui_sock.settimeout(scaled(5.0))
+    with closing(pc.CommandEnd(cmd_sock)) as command:
+        with closing(pc.Channel(ui_sock, "ui")) as ui:
+            assert ui.send({"type": "hello", "version": pc.PROTOCOL_VERSION, "role": "ui"})
+            assert not command.peer_closed()
+
+            def answer() -> None:
+                assert ui.recv() == {
+                    "type": "hello",
+                    "version": pc.PROTOCOL_VERSION,
+                    "role": "command",
+                }
+                prompt = ui.recv()
+                assert prompt is not None
+                assert pc.Prompt.from_json(prompt).question == "Go?"
+                assert ui.send({"type": "answer", "id": prompt["id"], "value": True})
+
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                peer = pool.submit(answer)
+                result = command.ask(lambda id_: pc.Prompt(id_, "confirm", "Go?"))
+                peer.result()
+            assert result == pc.Answer(1, True)
+
+        assert command.peer_closed()
 
 
 def test_ui_dying_mid_question_cancels(channel: Any, monkeypatch: pytest.MonkeyPatch) -> None:

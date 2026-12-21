@@ -209,13 +209,21 @@ class Channel:
             self._sock.close()
 
     def peer_closed(self) -> bool:
-        """Check for a hangup without reading or starting the handshake."""
+        """Check for a hangup or EOF without consuming protocol bytes."""
         if self.eof or self._sock.fileno() < 0:
             return True
         poller = select.poll()
-        # Hangup/error events are reported even without requesting read readiness.
-        poller.register(self._sock, 0)
-        return bool(poller.poll(0))
+        poller.register(self._sock, select.POLLIN)
+        for _, events in poller.poll(0):
+            if events & (select.POLLHUP | select.POLLERR):
+                return True
+            if events & select.POLLIN:
+                # Readability can mean either pending protocol bytes or EOF.
+                try:
+                    return self._sock.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT) == b""
+                except BlockingIOError:
+                    return False
+        return False
 
     def _log(self, direction: str, obj: dict[str, Any]) -> None:
         if not log.isEnabledFor(logging.DEBUG):
