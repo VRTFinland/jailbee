@@ -421,12 +421,13 @@ for an expired solicited reply). Child checkpoint text is still relayed normally
 agent without resuming, using its checkpoint text. `checkpoint-applied` reports
 the outcome. `compact` waits for verifiable idle, submits the agent's compact
 command, then waits for completion and idle before continuing the same session.
+At the deadline, an already submitted compact gets one final check: the broker
+continues only if compaction completed and the same session is verifiably idle.
 Both actions degrade to `none` without the current `restart` grant; a busy
 agent is never interrupted. Unsupported compact falls back to fresh, retrying
 while busy only until the configured bound. `checkpoint-failed` reports a
-timed-out compact or fresh restart with the last reason the agent was not
-idle; the broker then tells the child that no action is coming so it continues
-in its session. After the first idle timeout for either action, the note reopens
+failure. If the broker timed out before it could submit the compact or restart,
+it also tells the child to continue in its session. The first such timeout reopens
 the reply window once while context stays high and names its deadline; you get a
 new `checkpoint-requested`, but the sender gets no new request. An expired window
 or a second timeout leaves the cycle disarmed until context drops; there is no
@@ -465,7 +466,8 @@ restarts the idle agent in its own pane with the current runner and checkpoint
 text, without resuming. An unsupported self-session restart degrades to `none`
 with an explicit reason. Ambiguous sessions are left untouched. `none` alerts
 without acting; `off` disables your own alert. The live `restart` grant, idle
-checks, and checkpoint timeout still apply. If your own checkpoint action times
+checks, and checkpoint timeout still apply. Failures also queue a notification
+for the host dashboard. If your own checkpoint action times
 out waiting for idle, the same one-time retry-window rules apply to both actions:
 continue in this session and, if the note names a deadline, send one new
 checkpoint before it once your background work is done. Acceptance means

@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import json
 import logging
+import select
 import socket
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -207,6 +208,23 @@ class Channel:
         finally:
             self._sock.close()
 
+    def peer_closed(self) -> bool:
+        """Check for a hangup or EOF without consuming protocol bytes."""
+        if self.eof or self._sock.fileno() < 0:
+            return True
+        poller = select.poll()
+        poller.register(self._sock, select.POLLIN)
+        for _, events in poller.poll(0):
+            if events & (select.POLLHUP | select.POLLERR):
+                return True
+            if events & select.POLLIN:
+                # Readability can mean either pending protocol bytes or EOF.
+                try:
+                    return self._sock.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT) == b""
+                except BlockingIOError:
+                    return False
+        return False
+
     def _log(self, direction: str, obj: dict[str, Any]) -> None:
         if not log.isEnabledFor(logging.DEBUG):
             return
@@ -279,6 +297,10 @@ class CommandEnd:
 
     def close(self) -> None:
         self._ch.close()
+
+    def peer_closed(self) -> bool:
+        """Whether the action host has disconnected."""
+        return self._ch.peer_closed()
 
     def ask(self, prompt_fields: Callable[[int], Prompt]) -> Answer | Cancel:
         """Send the prompt built for a fresh id and wait. EOF is `Cancel`.

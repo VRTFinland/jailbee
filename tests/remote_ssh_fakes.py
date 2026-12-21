@@ -8,9 +8,11 @@ argv on the local machine, so the container scripts execute for real against a
 from __future__ import annotations
 
 import subprocess
+import sys
+from contextlib import asynccontextmanager
 from typing import Any
 
-from jailbee.incus import ExecResult
+from jailbee.incus import ExecResult, Incus
 
 
 def raw_container(
@@ -63,3 +65,17 @@ class LocalIncus:
             cmd, input=input_bytes, capture_output=True, timeout=timeout, check=False
         )
         return ExecResult(done.returncode, done.stdout, done.stderr)
+
+    @asynccontextmanager
+    async def exec_stream(self, name: str, cmd: list[str], *, uid: int, gid: int):
+        self.calls.append((name, cmd, uid, gid))
+        # Bypass the Incus CLI, but exercise its pipe lifecycle and the real script.
+        async with _LocalStreamIncus(binary=sys.executable).exec_stream(
+            name, cmd[1:], uid=uid, gid=gid
+        ) as streams:
+            yield streams
+
+
+class _LocalStreamIncus(Incus):
+    def _exec_args(self, name, cmd, **kwargs):
+        return cmd

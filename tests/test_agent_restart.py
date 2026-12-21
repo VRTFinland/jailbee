@@ -13,7 +13,15 @@ from tests.test_prompt_channel import channel as channel
 SID = "11111111-1111-4111-8111-111111111111"
 
 
-def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
+@pytest.mark.parametrize(
+    ("resume", "project"),
+    [
+        (False, "-repo-with-spaces-frontend"),
+        (True, "-repo-with-spaces"),
+        (True, "-repo-with-spaces-frontend"),
+    ],
+)
+def test_restart_replays_recorded_runner_from_repo_root(tmp_path, mocker, resume, project):
     cfg = Mock()
     cfg.shared_dir = tmp_path
     cfg.container_user.uid = 1000
@@ -23,6 +31,9 @@ def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
     from jailbee.accounts.adapters.base import get_adapter
 
     adapter = get_adapter("claude")
+    transcript = tmp_path / "claude" / "projects" / project / f"{SID}.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text('{"type":"last-prompt","lastPrompt":"Continue the task"}\n')
     sessions = tmp_path / "sessions"
     sessions.mkdir()
     (sessions / "42.json").write_text(
@@ -33,6 +44,7 @@ def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
     mocker.patch("jailbee.agent_input.wired_adapters", return_value=[adapter])
     incus = Mock()
     incus.list_containers.return_value = [{"name": "box", "status": "Running"}]
+    incus.config_get.return_value = "/repo with spaces"
     commands = []
 
     def execute(container, argv, **kwargs):
@@ -52,7 +64,7 @@ def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
                 {
                     "agent": "claude",
                     "session_id": SID,
-                    "cwd": "/repo with spaces",
+                    "cwd": "/repo with spaces/.local/superpowers",
                     "launcher": [
                         "claude-jb",
                         "-P",
@@ -81,17 +93,31 @@ def test_restart_closes_then_launches_fresh_recorded_runner(tmp_path, mocker):
     incus.exec_capped.side_effect = metadata
     mocker.patch("jailbee.orchestration.labels.child_env", return_value={})
     mocker.patch("jailbee.orchestration.labels.orchestrator_env", return_value={})
-    result = agent_input.restart_session(cfg, incus, "box", SID)
+    result = agent_input.restart_session(cfg, incus, "box", SID, resume=resume)
+    if resume and project.endswith("-frontend"):
+        assert result.code == "unavailable_agent"
+        assert "belongs to another directory; start a fresh session instead" in result.message
+        assert not any("respawn-pane" in c or "kill-window" in c for c in commands)
+        return
+
     assert result.code == "restarted"
-    assert result.session_id != SID
     run = next(c for c in commands if "respawn-pane" in c)
     assert "respawn-pane -k -t %1" in run
     assert "-c '/repo with spaces'" in run
+    assert "-e 'REPO_DIR=/repo with spaces'" in run
+    assert ".local/superpowers" not in run
     assert "-e API_MODE=configured" in run
     assert not any("kill-window" in c for c in commands)
     assert "claude-jb -P work --model sonnet" in run
-    assert f"--session-id {result.session_id}" in run
-    assert "--resume" not in run and "old prompt" not in run
+    assert "old prompt" not in run
+    if resume:
+        assert result.session_id == SID
+        assert f"--resume {SID}" in run
+        assert "--session-id" not in run
+    else:
+        assert result.session_id != SID
+        assert f"--session-id {result.session_id}" in run
+        assert "--resume" not in run
     # Execute the actual host-shipped script, not a canned container response.
     import subprocess
     import sys

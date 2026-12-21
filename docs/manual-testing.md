@@ -3396,8 +3396,8 @@ jailbee shell feat-dashsmoke -- bash -lc 'cd ~/*/ && echo x >> README.md && git 
 #     with nothing ahead of its base, expect the entry to be ABSENT from the
 #     menu.
 #  "Job log" -> present only while a job row exists; on a live background job
-#     it follows the worker log (Ctrl-C ends it), on a finished one it prints
-#     once.
+#     it follows the worker log until the job ends (or Ctrl-C stops the
+#     viewer); on a finished one it prints once.
 #  A --mount container offers none of pr/git push/git pull/git diff (no clone
 #     of its own): jailbee new feat/mnt --mount, then Enter on that row.
 #  h (or ?) -> keybinding help below the table; h again or Esc closes it.

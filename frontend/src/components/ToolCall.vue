@@ -22,6 +22,8 @@ const props = withDefaults(
         imageUrl?: (image: ImageRef) => string
         /** Fetches the arguments on first expand; without it they are not shown. */
         details?: EntryDetails
+        /** A new request object opens this call without changing its defaults. */
+        reveal?: object
     }>(),
     {subagents: () => [], sessionRef: undefined, details: undefined},
 )
@@ -52,6 +54,7 @@ function setOpen(value: boolean) {
     explicitlyOpened.value = value
     open.value = value
 }
+watch(() => props.reveal, request => { if (request) setOpen(true) }, {immediate: true})
 onMounted(() => {
     if (typeof IntersectionObserver === "undefined") {
         nearViewport.value = true

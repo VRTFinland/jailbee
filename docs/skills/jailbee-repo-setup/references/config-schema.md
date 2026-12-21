@@ -63,6 +63,13 @@ wins for that child only.
 | `self_action` | `fresh` \| `compact` \| `none` \| `off` | `compact` | Applies only to the orchestrator's own session. `fresh` starts a new session in the same pane with the current runner; `compact` continues the existing session. Both require the current `restart` grant. Unsupported self-session restart degrades to `none` with an explicit reason; ambiguous sessions are left untouched. `none` alerts without acting; `off` sends no self-alert. |
 | `timeout` | Positive duration | `30m` | Bounds the wait for a checkpoint and, separately, for idle before a fresh restart and for idle and completion during compaction. Accepts seconds or `s`, `m`, `h`, like `orchestration.follow`. Expiry emits an event; a solicited late reply emits `checkpoint-late` and triggers no automatic action. A fresh restart or compact command that times out waiting for idle reopens the reply window once for one more checkpoint before the stated deadline, without a new request, only while context stays high; this also applies to the orchestrator's own checkpoint. Oversized continuation text fails explicitly. |
 
+## `remote.ssh.max_file_size` (host-global)
+
+Maximum extent of an SFTP/SCP write or requested resize, in integer bytes.
+Default: `68719476736` (64 GiB). Valid range: 1 to 9223372036854775807.
+Set it under `remote.ssh` in the host's `~/.config/jailbee/global.yaml`.
+New transfer channels pick up changes without a restart.
+
 ## `remote.web.files` (host-global)
 
 Read-only container files in the web dashboard. This is a block, unlike the
@@ -714,11 +721,11 @@ stage. `jailbee autostart status <container>` / `jailbee autostart cancel
 <container>` inspect and stop a detached run; `--wait` (foreground
 everything) / `--no-wait` (hand off after the first stage) override the
 config per invocation on `new`/`start`/`restart`. `jailbee job log
-<container>` prints the supervisor's own output — there's no separate
-autostart log command. Two narrow gaps worth knowing: `jailbee destroy`
-does not refuse while a detached run is in flight (`stop`/`restart` do),
-and on `jailbee new --background` autostart GUI apps launch after every
-deferred stage finishes rather than right at the hand-off.
+<container>` prints the supervisor's own output; `--follow` streams it until
+the job ends. There's no separate autostart log command. Two narrow gaps worth
+knowing: `jailbee destroy` does not refuse while a detached run is in flight
+(`stop`/`restart` do), and on `jailbee new --background` autostart GUI apps launch
+after every deferred stage finishes rather than right at the hand-off.
 
 **Source, in clone mode:** `jailbee new <branch>` reads this block from the target branch's committed `.jailbee/config.yaml` at the commit it clones, not from the operator's checkout. Every other key in this document stays operator-controlled regardless of branch. A branch step that widens `network` to `loose` prompts for confirmation (`--yes` skips); no committed config, or one that fails validation, falls back to the operator's own autostart. See `docs/config.md#where-does-the-autostart-config-come-from` in the JailBee repo.
 

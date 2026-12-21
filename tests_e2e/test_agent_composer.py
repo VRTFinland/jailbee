@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import Mock
@@ -573,6 +574,114 @@ def test_pending_model_disappearing_shows_request_lost(
     notice = page.get_by_role("status").filter(has_text="request was lost")
     expect(notice).to_be_visible(timeout=scaled(6000))
     expect(notice).to_contain_text("Check the terminal before retrying")
+
+
+def _advance(page: Page, ms: int) -> None:
+    """Run the fake clock in steps so each poll's real fetch can land between them."""
+    for _ in range(ms // 500):  # timing-policy: Pace fake time to let real fetches settle.
+        page.clock.run_for(500)
+        time.sleep(scaled(0.05))
+    page.clock.run_for(ms % 500)
+
+
+def _model_state_route(page: Page) -> tuple[dict[str, str | None], list[str]]:
+    """Answer GET model-change from a mutable state and record each poll."""
+    state: dict[str, str | None] = {"code": "model_idle", "message": "", "model": None}
+    polls: list[str] = []
+
+    def reply(route: Route) -> None:
+        if route.request.method == "GET":
+            polls.append(str(state["code"]))
+        route.fulfill(json=state)
+
+    page.route("**/model-change", reply)
+    return state, polls
+
+
+def _open_live_session(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jailbee.web.protocol import ChatAvailability
+
+    monkeypatch.setattr(
+        "jailbee.web.chat.availability",
+        lambda *args: ChatAvailability(available=True, code="available", message="Available"),
+    )
+    page.clock.install()
+    page.add_init_script(TRACK_CHAT_READY)
+    open_transcript(page, make_server, tmp_path)
+    wait_for_chat_ready(page)
+
+
+def test_idle_model_state_is_polled_slowly(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _state, polls = _model_state_route(page)
+    _open_live_session(page, make_server, tmp_path, monkeypatch)
+    wait_until(lambda: len(polls) >= 1)
+    before = len(polls)
+    _advance(page, 10_000)
+    assert len(polls) - before <= 1
+    _advance(page, 15_000)
+    wait_until(lambda: len(polls) - before >= 1)
+
+
+def test_pending_model_state_from_another_device_is_polled_quickly(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state, polls = _model_state_route(page)
+    _open_live_session(page, make_server, tmp_path, monkeypatch)
+    wait_until(lambda: len(polls) >= 1)
+    state.update(code="model_deferred", message="Waiting for dialog", model="opus", request_id="r1")
+    _advance(page, 25_000)
+    expect(page.get_by_role("status").filter(has_text="Waiting for dialog")).to_be_visible()
+    before = len(polls)
+    _advance(page, 6_500)
+    wait_until(lambda: len(polls) - before >= 3)
+
+
+def test_hidden_reader_pauses_model_polling(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state, polls = _model_state_route(page)
+    _open_live_session(page, make_server, tmp_path, monkeypatch)
+    wait_until(lambda: len(polls) >= 1)
+    # Polling fast while pending, so a hidden page's silence is meaningful.
+    state.update(code="model_deferred", message="Waiting for dialog", model="opus", request_id="r1")
+    _advance(page, 25_000)
+    expect(page.get_by_role("status").filter(has_text="Waiting for dialog")).to_be_visible()
+
+    def set_visibility(hidden: bool) -> None:
+        page.evaluate(
+            """hidden => {
+                Object.defineProperty(document, 'hidden', {configurable: true, get: () => hidden});
+                Object.defineProperty(document, 'visibilityState', {
+                    configurable: true, get: () => hidden ? 'hidden' : 'visible'
+                });
+                document.dispatchEvent(new Event('visibilitychange'));
+            }""",
+            hidden,
+        )
+
+    set_visibility(True)
+    _advance(page, 2_500)  # let an in-flight poll land
+    before = len(polls)
+    _advance(page, 30_000)
+    assert len(polls) == before
+    set_visibility(False)
+    wait_until(lambda: len(polls) > before)
 
 
 def test_chat_availability_does_not_flash_checking_after_browser_reload(

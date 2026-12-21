@@ -6,6 +6,7 @@ this interface, which makes them unit-testable with mocks.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import copy
 import json
@@ -15,7 +16,7 @@ import selectors
 import subprocess
 import tempfile
 import time
-from collections.abc import Collection, Generator, Mapping
+from collections.abc import AsyncIterator, Collection, Generator, Mapping
 from dataclasses import dataclass
 from typing import Any, BinaryIO
 
@@ -910,6 +911,45 @@ class Incus:
         if max_bytes is not None and len(result.stdout) > max_bytes:
             raise IncusError(f"`incus {_render_args(args)}` output exceeded {max_bytes} bytes")
         return ExecResult(result.returncode, result.stdout, result.stderr)
+
+    @contextlib.asynccontextmanager
+    async def exec_stream(
+        self, name: str, cmd: list[str], *, uid: int, gid: int
+    ) -> AsyncIterator[tuple[asyncio.StreamWriter, asyncio.StreamReader]]:
+        """Expose binary stdin/stdout for a caller-managed request/reply protocol."""
+        args = self._exec_args(name, cmd, uid=uid, gid=gid, cwd=None, env=None, init_groups=False)
+        if self.dry_run:
+            raise IncusError("streaming exec unavailable in dry-run mode")
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                self.binary,
+                *args,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+        except FileNotFoundError as exc:
+            raise _missing_binary_error(self.binary) from exc
+        assert proc.stdin is not None and proc.stdout is not None
+        try:
+            yield proc.stdin, proc.stdout
+        finally:
+            proc.stdin.close()
+            # Do not keep a writer slot or buffer output during process cleanup.
+            try:
+                async with asyncio.timeout(0.25):
+                    while await proc.stdout.read(65536):
+                        pass
+                    await proc.wait()
+            except TimeoutError:
+                pass
+            finally:
+                if proc.returncode is None:
+                    with contextlib.suppress(ProcessLookupError):
+                        proc.kill()
+                    while await proc.stdout.read(65536):
+                        pass
+                    await proc.wait()
 
     _EXEC_CAPPED_CHUNK = 64 * 1024
 

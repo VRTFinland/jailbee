@@ -17,7 +17,8 @@ import logging
 import stat as stat_mod
 import time
 from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass
+from contextlib import AsyncExitStack
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 import asyncssh
@@ -43,10 +44,12 @@ from asyncssh.constants import (
     FILEXFER_TYPE_UNKNOWN,
 )
 
-from jailbee.remote_ssh.container_fs import ContainerFS, FileStat, FSError
+from jailbee.config.models_remote import DEFAULT_SFTP_MAX_FILE_SIZE
+from jailbee.remote_ssh.container_fs import MAX_STREAM_WRITE_BYTES, ContainerFS, FileStat, FSError
 
 if TYPE_CHECKING:
     from jailbee.incus import Incus
+    from jailbee.remote_ssh.container_fs import ContainerWriter
     from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 
 log = logging.getLogger(__name__)
@@ -54,13 +57,15 @@ log = logging.getLogger(__name__)
 T = TypeVar("T")
 F = TypeVar("F", bound=Callable[..., Any])
 
-# Largest file one upload may grow to, and the largest single read served.
-MAX_FILE_BYTES = 2 * 1024**3
+# Largest single read served.
 MAX_READ_BYTES = 1024 * 1024
 # How long a container listing is trusted before `incus list` is asked again.
 _CATALOG_TTL_SECONDS = 5.0
 # Concurrent `incus exec` calls this service lets through, across every session.
 MAX_CONCURRENT_EXECS = 8
+# Idle writers must leave room for ordinary execs, including their own lookups.
+_MAX_STREAM_WRITERS = MAX_CONCURRENT_EXECS // 2
+_WRITER_IDLE_SECONDS = 1.0
 
 
 class _InvalidPath(SFTPFailure):
@@ -139,6 +144,12 @@ class ContainerRef:
     repo_dir: str
 
 
+@dataclass(frozen=True)
+class SFTPPolicy:
+    scope: RemoteRepoScope
+    max_file_size: int = DEFAULT_SFTP_MAX_FILE_SIZE
+
+
 @dataclass
 class SFTPService:
     """What every SFTP session of one server run shares."""
@@ -146,8 +157,11 @@ class SFTPService:
     incus: Incus
     # Called once per SFTP channel. `None` means the policy could not be
     # established (or file transfer is off now): that session sees nothing.
-    scope_source: Callable[[], RemoteRepoScope | None]
+    policy_source: Callable[[], SFTPPolicy | None]
     gate: asyncio.Semaphore
+    writer_slots: asyncio.Semaphore = field(
+        default_factory=lambda: asyncio.Semaphore(_MAX_STREAM_WRITERS)
+    )
 
     def server(self, chan: asyncssh.SSHServerChannel[bytes]) -> JailbeeSFTPServer:
         return JailbeeSFTPServer(chan, self)
@@ -195,6 +209,10 @@ class _Catalog:
         self._refs, self._listed_at = refs, time.monotonic()
         return refs
 
+    @property
+    def expires_at(self) -> float:
+        return self._listed_at + _CATALOG_TTL_SECONDS
+
     def fs(self, ref: ContainerRef) -> ContainerFS:
         cached = self._fs.get(ref.name)
         if cached is not None:
@@ -216,11 +234,20 @@ class _Catalog:
         return fs
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class _Handle:
     parts: tuple[str, ...]
     writable: bool
     append: bool
+
+
+@dataclass
+class _ActiveWriter:
+    handle: _Handle
+    writer: ContainerWriter
+    resources: AsyncExitStack
+    expires: float
+    idle_timer: asyncio.TimerHandle | None = None
 
 
 def _result_of(exc: BaseException) -> str:
@@ -249,42 +276,42 @@ def _audited(op: str) -> Callable[[F], F]:
 
             @functools.wraps(fn)
             async def agen(self: JailbeeSFTPServer, *args: Any) -> AsyncIterator[Any]:
-                result = "ok"
+                error: BaseException | None = None
                 try:
                     async for item in fn(self, *args):
                         yield item
                 except BaseException as exc:
-                    result = _result_of(exc)
+                    error = exc
                     raise
                 finally:
-                    self._audit(op, args, result)
+                    self._audit(op, args, error)
 
             return cast("F", agen)
         if inspect.iscoroutinefunction(fn):
 
             @functools.wraps(fn)
             async def coro(self: JailbeeSFTPServer, *args: Any) -> Any:
-                result = "ok"
+                error: BaseException | None = None
                 try:
                     return await fn(self, *args)
                 except BaseException as exc:
-                    result = _result_of(exc)
+                    error = exc
                     raise
                 finally:
-                    self._audit(op, args, result)
+                    self._audit(op, args, error)
 
             return cast("F", coro)
 
         @functools.wraps(fn)
         def sync(self: JailbeeSFTPServer, *args: Any) -> Any:
-            result = "ok"
+            error: BaseException | None = None
             try:
                 return fn(self, *args)
             except BaseException as exc:
-                result = _result_of(exc)
+                error = exc
                 raise
             finally:
-                self._audit(op, args, result)
+                self._audit(op, args, error)
 
         return cast("F", sync)
 
@@ -295,15 +322,32 @@ class JailbeeSFTPServer(SFTPServer):
     def __init__(self, chan: asyncssh.SSHServerChannel[bytes], service: SFTPService) -> None:
         super().__init__(chan)
         self._service = service
-        self._catalog = _Catalog(service.incus, service.scope_source())
+        policy = service.policy_source()
+        self._catalog = _Catalog(service.incus, policy.scope if policy is not None else None)
+        self._max_file_size = (
+            policy.max_file_size if policy is not None else DEFAULT_SFTP_MAX_FILE_SIZE
+        )
+        # AsyncSSH dispatches requests serially. Only idle cleanup can race a write.
+        self._writer_lock = asyncio.Lock()
+        self._active_writer: _ActiveWriter | None = None
+        self._writer_cleanup_tasks: set[asyncio.Task[None]] = set()
 
     # ---- plumbing -----------------------------------------------------------
 
     async def _blocking(self, fn: Callable[..., T], *args: Any) -> T:
-        async with self._service.gate:
-            return await asyncio.to_thread(fn, *args)
+        # Cancelling the channel does not stop its worker thread or its exec.
+        async def run() -> T:
+            async with self._service.gate:
+                return await asyncio.to_thread(fn, *args)
 
-    def _audit(self, op: str, args: tuple[Any, ...], result: str) -> None:
+        worker = asyncio.create_task(run())
+        try:
+            return await asyncio.shield(worker)
+        except asyncio.CancelledError:
+            await asyncio.gather(worker, return_exceptions=True)
+            raise
+
+    def _audit(self, op: str, args: tuple[Any, ...], error: BaseException | None) -> None:
         subject = args[0] if args else None
         parts: tuple[str, ...] | None = None
         if isinstance(subject, _Handle):
@@ -322,25 +366,32 @@ class JailbeeSFTPServer(SFTPServer):
         if op in ("rename", "posix_rename") and len(args) > 1 and isinstance(args[1], bytes):
             new = repr(args[1].decode("utf-8", "backslashreplace"))
         log.info(
-            "SFTP source=%r fingerprint=%s container=%r op=%s path=%r new=%s result=%s",
+            "SFTP source=%r fingerprint=%s container=%r op=%s path=%r new=%s result=%s reason=%r",
             self.channel.get_extra_info("peername"),
             self.channel.get_extra_info("jailbee_key_fingerprint"),
             container,
             op,
             vpath,
             new,
-            result,
+            _result_of(error) if error is not None else "ok",
+            error.reason[:200] if isinstance(error, asyncssh.SFTPError) else None,
         )
+
+    async def _filesystem(self, parts: tuple[str, ...]) -> ContainerFS:
+        def resolve() -> ContainerFS:
+            ref = self._catalog.containers().get(parts[0]) if parts else None
+            if ref is None:
+                raise FSError("not_found", "no such file or directory")
+            return self._catalog.fs(ref)
+
+        return await self._blocking(resolve)
 
     async def _on_container(
         self, op: str, parts: tuple[str, ...], call: Callable[[ContainerFS, str], T]
     ) -> T:
         container = parts[0] if parts else None
         try:
-            ref = (await self._blocking(self._catalog.containers)).get(parts[0]) if parts else None
-            if ref is None:
-                raise FSError("not_found", "no such file or directory")
-            fs = await self._blocking(self._catalog.fs, ref)
+            fs = await self._filesystem(parts)
             return await self._blocking(call, fs, "/".join(parts[1:]))
         except FSError as exc:
             raise _sftp_error(exc) from None
@@ -420,7 +471,7 @@ class JailbeeSFTPServer(SFTPServer):
         self._need_inside_repo(parts)
         mode = attrs.permissions & 0o7777 if attrs.permissions is not None else None
         size, atime, mtime = attrs.size, attrs.atime, attrs.mtime
-        if size is not None and size > MAX_FILE_BYTES:
+        if size is not None and size > self._max_file_size:
             raise SFTPFailure("file too large")
         if mode is None and size is None and atime is None and mtime is None:
             return  # ownership and the rest are ignored, never an error
@@ -437,6 +488,75 @@ class JailbeeSFTPServer(SFTPServer):
         )
 
     # ---- file content -------------------------------------------------------
+
+    async def _stop_writer(self) -> None:
+        active, self._active_writer = self._active_writer, None
+        if active is not None:
+            if active.idle_timer is not None:
+                active.idle_timer.cancel()
+            await active.resources.aclose()
+
+    async def _expire_writer(self, active: _ActiveWriter, timer: asyncio.TimerHandle) -> None:
+        async with self._writer_lock:
+            if active is self._active_writer and active.idle_timer is timer:
+                await self._stop_writer()
+
+    async def _write_once(self, handle: _Handle, offset: int, data: bytes) -> None:
+        def write(fs: ContainerFS, rel: str) -> None:
+            start = fs.stat(rel, follow=True).size if handle.append else offset
+            if start + len(data) > self._max_file_size:
+                raise SFTPFailure("file too large")
+            fs.write(rel, start, data)
+
+        await self._on_container("write", handle.parts, write)
+
+    async def _write_stream(self, handle: _Handle, offset: int, data: bytes) -> None:
+        loop = asyncio.get_running_loop()
+        async with self._writer_lock:
+            try:
+                active = self._active_writer
+                if active and (active.handle is not handle or time.monotonic() >= active.expires):
+                    await self._stop_writer()
+                    active = None
+                if active is None:
+                    if self._service.writer_slots.locked():
+                        await self._write_once(handle, offset, data)
+                        return
+                    async with AsyncExitStack() as resources:
+                        await resources.enter_async_context(self._service.writer_slots)
+                        fs = await self._filesystem(handle.parts)
+                        await resources.enter_async_context(self._service.gate)
+                        writer = await resources.enter_async_context(
+                            fs.writer(
+                                "/".join(handle.parts[1:]),
+                                append=handle.append,
+                                max_file_size=self._max_file_size,
+                            )
+                        )
+                        active = _ActiveWriter(
+                            handle, writer, resources.pop_all(), self._catalog.expires_at
+                        )
+                        self._active_writer = active
+                if active.idle_timer is not None:
+                    active.idle_timer.cancel()
+                    active.idle_timer = None
+                await active.writer.write(offset, data)
+
+                def expire(writer: _ActiveWriter) -> None:
+                    task = loop.create_task(self._expire_writer(writer, timer))
+                    self._writer_cleanup_tasks.add(task)
+                    task.add_done_callback(self._writer_cleanup_tasks.discard)
+
+                timer = loop.call_later(_WRITER_IDLE_SECONDS, expire, active)
+                active.idle_timer = timer
+            except BaseException as exc:
+                await self._stop_writer()
+                if isinstance(exc, FSError):
+                    raise _sftp_error(exc) from None
+                if isinstance(exc, asyncssh.SFTPError) or not isinstance(exc, Exception):
+                    raise
+                log.exception("SFTP internal error op=write container=%r", handle.parts[0])
+                raise SFTPFailure("internal error") from None
 
     @_audited("open")
     async def open(self, path: bytes, pflags: int, attrs: SFTPAttrs) -> object:
@@ -470,22 +590,21 @@ class JailbeeSFTPServer(SFTPServer):
         handle = _as_handle(file_obj)
         if not handle.writable:
             raise SFTPPermissionDenied("not opened for writing")
-        if handle.append:
-            offset = (
-                await self._on_container(
-                    "write", handle.parts, lambda fs, rel: fs.stat(rel, follow=True)
-                )
-            ).size
-        if offset + len(data) > MAX_FILE_BYTES:
+        if not handle.append and offset + len(data) > self._max_file_size:
             raise SFTPFailure("file too large")
-        await self._on_container("write", handle.parts, lambda fs, rel: fs.write(rel, offset, data))
+        if len(data) > MAX_STREAM_WRITE_BYTES or (handle.append and not data):
+            await self._write_once(handle, offset, data)
+        elif data:
+            await self._write_stream(handle, 0 if handle.append else offset, data)
         return len(data)
 
-    def close(self, file_obj: object) -> None:
-        return None  # handles hold no container state
+    async def close(self, file_obj: object) -> None:
+        async with self._writer_lock:
+            if self._active_writer is not None and self._active_writer.handle is file_obj:
+                await self._stop_writer()
 
     def fsync(self, file_obj: object) -> None:
-        return None
+        return None  # every write is already acknowledged by the container
 
     # ---- namespace changes --------------------------------------------------
 

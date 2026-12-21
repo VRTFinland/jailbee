@@ -380,6 +380,11 @@ def busy(procs, child, what='non-waiter process'):
     # Name what keeps the agent busy; the host formats it for the restart refusal.
     return None, [what, procs[child][2], child]
 
+def opaque_claude_wrapper(argv):
+    # The command is not in argv. Never read the process environment.
+    return (len(argv) == 3 and pathlib.Path(argv[0]).name == 'bash' and argv[1] == '-c'
+            and '${__CLAUDE_CC_COMMAND_TEXT?}' in argv[2])
+
 # (waiters only, no children, snapshot, busy process); no snapshot fails closed.
 def background(pid, start):
     procs, children = process_tree()
@@ -394,8 +399,11 @@ def background(pid, start):
             if procs[child][2] not in ('bash', 'sh', 'dash', 'zsh', 'fish'):
                 return False, False, *busy(procs, child)
             raw = pathlib.Path('/proc', str(child), 'cmdline').read_bytes()
-            if not waiter_shell(raw.rstrip(b'\0').decode('utf-8').split('\0'), home()):
-                return False, False, *busy(procs, child, 'unrecognised shell wrapper')
+            argv = raw.rstrip(b'\0').decode('utf-8').split('\0')
+            if not waiter_shell(argv, home()):
+                reason = ('opaque Claude command wrapper' if opaque_claude_wrapper(argv)
+                          else 'unrecognised shell wrapper')
+                return False, False, *busy(procs, child, reason)
             commands[child] = raw
             leaves.extend(descendants)
         else:
@@ -406,6 +414,8 @@ def background(pid, start):
         raw = pathlib.Path('/proc', str(child), 'cmdline').read_bytes()
         argv = raw.rstrip(b'\0').decode('utf-8').split('\0')
         if not waiter(argv):
+            if opaque_claude_wrapper(argv):
+                return False, False, *busy(procs, child, 'opaque Claude command wrapper')
             return False, False, *busy(procs, child)
         commands[child] = raw
     # Revalidate child sets too: stable identities alone miss a new fork.
@@ -551,7 +561,7 @@ def _probe(incus: Incus, name: str, args: list[str], *, uid: int) -> AgentStatus
         return None
 
 
-_BLOCKERS = ("non-waiter process", "unrecognised shell wrapper")
+_BLOCKERS = ("non-waiter process", "unrecognised shell wrapper", "opaque Claude command wrapper")
 
 
 def _blocker(raw: object) -> str | None:

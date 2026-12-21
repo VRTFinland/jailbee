@@ -492,24 +492,30 @@ container's repository directory. File operations run inside the container,
 not directly against the host filesystem. The path checks reject targets
 resolving outside the repository:
 
-- every operation is one `incus exec` of a fixed script; names and offsets
-  reach it as arguments, never as script text;
+- file operations run fixed scripts via `incus exec`; names, offsets and
+  payloads are passed as data, never as script text. Uploads can reuse an exec,
+  but each write is checked and completed before it is acknowledged;
 - the target is resolved inside the container and refused when it leaves the
   repository; `lstat` can show an escaping symlink and unlink can remove the
   link itself without removing its target;
 - links cannot be created, file names must be UTF-8, the top of the tree is
   read-only, and files cannot be moved between containers;
-- files are written as the user who owns the repository (never root), a file
-  cannot grow past 2 GiB, and at most eight `incus exec` calls run at once
-  across all sessions;
+- files are written as the user who owns the repository (never root). Writes
+  extending past the per-file limit and requests to resize beyond it are
+  refused. The limit defaults to 64 GiB and is set in bytes by
+  [`remote.ssh.max_file_size`](config.md#remotessh); edits apply to new
+  transfer channels. At most eight `incus exec` calls run at once across all
+  sessions; streaming writers can occupy at most four of those slots and
+  release them when idle;
 - containers that are stopped, belong to an `excluded_repos` repo, or are not
   JailBee-managed are not listed and cannot be entered; neither are containers
   created with `--mount`, since their repository directory is the host's own
   checkout;
 - every operation that touches a container, and every one that is refused,
   writes exactly one audit line with the key fingerprint, container, path
-  (and the new path of a rename), operation and outcome; path canonicalisation,
-  `close` and `fsync` touch nothing and are not audited.
+  (and the new path of a rename), operation, outcome and any SFTP error reason.
+  Path canonicalisation, `close` and `fsync` do not access files and are not
+  audited.
 
 This is not an inode-level or race-free boundary against a process already
 running inside the container: path resolution and the operation are separate,

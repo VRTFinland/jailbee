@@ -365,6 +365,9 @@ class _RecordingAdapter:
     def session_exists(self, cfg, container, session_id):
         return False
 
+    def resume_directory_error(self, paths, repo_dir):
+        return None
+
     def blockers(self, cfg, incus, containers):
         return []
 

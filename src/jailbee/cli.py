@@ -3648,15 +3648,15 @@ def _new_worker(
         )
         raise typer.Exit(1) from e
 
-    # Released before the GUI autostart, not after it: the container is
-    # ready, and an app launch waiting on a display must not hold the job
-    # "running" in every view (#210).
+    success(f"Container '{created}' is ready")
+    # Release after the readiness message (log followers stop here), but
+    # before the GUI autostart: an app waiting on a display must not hold
+    # the job "running" in every view (#210).
     _track_job(
         engine,
         lambda s: background.delete_job(s, container_name),
         "clear the finished job row",
     )
-    success(f"Container '{created}' is ready")
     _finalize_new(cfg, incus, created, launch_gui=opts.autostart)
 
 
@@ -4932,7 +4932,7 @@ def _post_start_actions(
     if no_autostart:
         from jailbee.agent_resume import boot_entries
 
-        boot_entries(cfg, incus, name)
+        boot_entries(cfg, incus, name, repo_dir)
         if marker_written:
             record(incus, name, "skipped", expected_start=boot_identity)
         return
@@ -10927,15 +10927,15 @@ def job_log(
         ),
     ] = None,
     follow: Annotated[
-        bool, typer.Option("--follow", "-f", help="Keep printing as the worker writes.")
+        bool, typer.Option("--follow", "-f", help="Follow the log until the job ends.")
     ] = False,
     config: ConfigOption = None,
 ) -> None:
     """Print the worker log of a background job."""
     from pathlib import Path as _Path
 
-    from jailbee import jobs
-    from jailbee.lifecycle import lookup_background_job, short_name
+    from jailbee import jobs, prompting
+    from jailbee.lifecycle import background_job_still_running, lookup_background_job, short_name
     from jailbee.tui import console
 
     cfg = _load_or_exit(config)
@@ -10962,7 +10962,13 @@ def job_log(
         raise typer.Exit(1)
 
     if follow:
-        jobs.follow_log(path, write=lambda chunk: console.out(chunk, end=""))
+        jobs.follow_log(
+            path,
+            write=lambda chunk: console.out(chunk, end=""),
+            still_running=lambda: (
+                not prompting.action_host_disconnected() and background_job_still_running(cfg, row)
+            ),
+        )
         return
     console.out(path.read_text(errors="replace"), end="")
 

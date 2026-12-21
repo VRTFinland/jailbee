@@ -27,7 +27,7 @@ import {sessionCache} from "../components/ui/sessionCache"
 import TitleBar from "../components/TitleBar.vue"
 // One agent session as a readable document. Every `html` field is rendered
 // and sanitised by the server; it is inserted as is.
-import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchPostEffect} from "vue"
+import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, watchPostEffect} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import {apiFetch, Unauthorized} from "../api"
 import PageNav from "../components/PageNav.vue"
@@ -286,6 +286,8 @@ watch(answerSessionKey, () => {
     requestingModel.value = false
 }, {flush: "sync"})
 
+const MODEL_POLL_PENDING_MS = 2000
+const MODEL_POLL_IDLE_MS = 20000
 const modelChangeUrl = () => `/api/repos/${transcriptPath.value}/model-change`
 async function requestModelChange(model: string): Promise<boolean> {
     if (!modelRequestAvailable.value || chat.busy.value) return false
@@ -345,9 +347,28 @@ async function cancelModelChange() {
 
 watch([answerSessionKey, () => transcript.value?.chat?.code, () => dashboard?.state.connected], ([, code, connected], _, onCleanup) => {
     if (agentId.value !== null || agent.value !== 'claude' || !code || ['permission_denied', 'no_live_session'].includes(code) || connected === false) return
+    // A pending change (possibly from another device) is followed closely; an idle
+    // session is checked only now and then, and a hidden page not at all.
     let stopped = false
-    let timer: ReturnType<typeof setTimeout>
+    let inFlight = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const pending = () => requestingModel.value || ['model_deferred', 'model_awaiting'].includes(modelOutcome.value?.code ?? '')
+    function schedule() {
+        clearTimeout(timer)
+        timer = undefined
+        if (stopped || inFlight || document.visibilityState === 'hidden') return
+        timer = setTimeout(poll, pending() ? MODEL_POLL_PENDING_MS : MODEL_POLL_IDLE_MS)
+    }
+    function visibility() {
+        if (document.visibilityState === 'hidden') schedule()
+        else if (!inFlight) void poll()
+    }
+    const stopPendingWatch = watch(pending, schedule)
+    document.addEventListener('visibilitychange', visibility)
     async function poll() {
+        clearTimeout(timer)
+        timer = undefined
+        inFlight = true
         const generation = modelGeneration
         try {
             if (!requestingModel.value) {
@@ -360,10 +381,16 @@ watch([answerSessionKey, () => transcript.value?.chat?.code, () => dashboard?.st
                 }
             }
         } catch { /* The host still enforces the send gate while disconnected. */ }
-        if (!stopped) timer = setTimeout(poll, 2000)
+        inFlight = false
+        schedule()
     }
     void poll()
-    onCleanup(() => { stopped = true; clearTimeout(timer) })
+    onCleanup(() => {
+        stopped = true
+        clearTimeout(timer)
+        stopPendingWatch()
+        document.removeEventListener('visibilitychange', visibility)
+    })
 })
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
@@ -1042,6 +1069,32 @@ function selectJump(target: string) {
     void jump(target as "start" | "latest" | "end" | `entry:${string}`)
 }
 
+const toolReveal = shallowRef<{entryId: string}>()
+
+/** An activity row identifies a provider call, not a transcript entry. */
+async function revealToolCall(callId: string): Promise<boolean> {
+    if (unmounted || !transcript.value || loadedAnswerSession.value !== answerSessionKey.value) return false
+    const call = (entry: RenderedEntry) => entry.kind === 'tool_call' && entry.call_id === callId
+    const entry = shown.value.find(call) ?? pending.value.find(call)
+    if (!entry) return false
+    const current = beginJump()
+    following.value = false
+    if (!shown.value.includes(entry)) await applyPending()
+    if (!current()) return false
+    const target = document.getElementById(entryDomId(entry.id))
+    if (!target || !transcriptEl.value?.contains(target)) return false
+    const request = {entryId: entry.id}
+    toolReveal.value = request
+    await nextTick()
+    if (toolReveal.value === request) toolReveal.value = undefined
+    if (!current()) return false
+    pager.measure()
+    const destination = Math.max(0, target.getBoundingClientRect().top + window.scrollY - readableTop.value)
+    scrollProgrammatically(() => eink.value ? pager.goToElement(target) : window.scrollTo(0, destination), false, destination)
+    return true
+}
+defineExpose({revealToolCall})
+
 const LATEST_ANSWER_MAX_PAGES = 5
 
 async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${string}` = "auto") {
@@ -1443,6 +1496,7 @@ watch(
                             :id="entryDomId(e.id)"
                             :call="e"
                             :timestamp-title="stamp?.full"
+                            :reveal="toolReveal?.entryId === e.id ? toolReveal : undefined"
                             :result="byCall.results.get(e.call_id) ?? null"
                             :subagents="byCall.subagents.get(e.call_id) ?? []"
                             :session-ref="sessionRef"

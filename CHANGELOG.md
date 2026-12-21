@@ -41,7 +41,10 @@ before editing `## Unreleased`.
   not already applied. A new cycle waits for the context level to drop
   ([#257](https://github.com/VRTFinland/jailbee/issues/257),
   [#261](https://github.com/VRTFinland/jailbee/issues/261)). Orchestration
-  skills describe checkpointing and how to keep child sessions lean.
+  skills describe checkpointing and how to keep child sessions lean. Compact
+  continues the same idle session even when Claude does not refresh its idle
+  timestamp, with one final guarded check at the deadline. Failed self-checkpoints
+  also notify the host dashboard ([#279](https://github.com/VRTFinland/jailbee/issues/279)).
 - Web command progress ([#251](https://github.com/VRTFinland/jailbee/issues/251)):
   slow commands open one dialog with the equivalent `jb` command and live output.
   Prompt-channel questions appear in place; bulk commands show one selectable row
@@ -1185,6 +1188,10 @@ before editing `## Unreleased`.
 
 ### Changed
 
+- Remote SSH uploads use fewer Incus execs, and the SFTP/SCP file-size limit
+  rises from 2 GiB to 64 GiB by default. Override it with
+  `remote.ssh.max_file_size` (bytes). The audit log names the reason when a
+  write or resize exceeds the limit.
 - Web container cards keep a stable height
   ([#267](https://github.com/VRTFinland/jailbee/issues/267)): the runner line and
   the metrics row are always drawn, with a dash where a value does not apply, and
@@ -1387,11 +1394,12 @@ before editing `## Unreleased`.
 
 ### Fixed
 
-- Claude Code 2.1.345's Bash/Monitor wrapper, which adds an `LD_LIBRARY_PATH`
-  sanitizer `eval`, is recognised again around the inbox monitor: a child with
-  only the monitor reads idle instead of `alive:shell`, and agent-only restarts
-  are no longer refused as "process state unknown". The refusal now names the
-  busy process ([#257](https://github.com/VRTFinland/jailbee/issues/257)).
+- Claude Code's updated Bash/Monitor wrappers are recognised around inbox
+  waiters, including the `LD_LIBRARY_PATH` sanitizer and the newer `rm` guard.
+  A child with only the waiter is no longer treated as busy for agent-only
+  restarts. An opaque wrapper whose command is absent from argv still blocks
+  restart with an explicit reason ([#257](https://github.com/VRTFinland/jailbee/issues/257),
+  [#279](https://github.com/VRTFinland/jailbee/issues/279)).
 - An orchestrator inbox no longer keeps the broker's obsolete agent-exit and
   API-error `blocked` notices unread: they are marked read when the child is
   destroyed, when its `done` report is delivered and when a restart of it is

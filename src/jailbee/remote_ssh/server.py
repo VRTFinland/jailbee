@@ -46,7 +46,7 @@ from jailbee.remote_ssh.router import (
 )
 from jailbee.remote_ssh.running import clear_running, installed_version, record_running
 from jailbee.remote_ssh.session import WaypipeSession, host_restricted, terminal_identity
-from jailbee.remote_ssh.sftp import MAX_CONCURRENT_EXECS, SFTPService
+from jailbee.remote_ssh.sftp import MAX_CONCURRENT_EXECS, SFTPPolicy, SFTPService
 
 if TYPE_CHECKING:
     from asyncssh.misc import MaybeAwait
@@ -733,13 +733,10 @@ async def serve_async(
             await asyncio.sleep(update_poll_seconds)
         update.stop()
 
-    def sftp_scope() -> RemoteRepoScope | None:
-        """The repository scope for one new SFTP channel, from a fresh policy load.
+    def sftp_policy() -> SFTPPolicy | None:
+        """Reload repository scope and the size cap for each new channel.
 
-        Like `handle_process`, this rereads global.yaml so `excluded_repos`
-        edits reach new channels without a restart. Fails closed: `None` (the
-        session sees nothing) when the policy cannot be established or file
-        transfer is no longer on.
+        Fail closed if policy cannot be established or file transfer is off.
         """
         try:
             fresh, _ = load_global_config(default_global_config_path())
@@ -752,10 +749,10 @@ async def serve_async(
         if not current.files_enabled():
             log.warning("SFTP: file transfer is off in the current policy; refusing the session")
             return None
-        return RemoteRepoScope(frozenset(current.excluded_repos))
+        return SFTPPolicy(RemoteRepoScope(frozenset(current.excluded_repos)), current.max_file_size)
 
     sftp_service = (
-        SFTPService(Incus(), sftp_scope, asyncio.Semaphore(MAX_CONCURRENT_EXECS))
+        SFTPService(Incus(), sftp_policy, asyncio.Semaphore(MAX_CONCURRENT_EXECS))
         if config.files_enabled()
         else None
     )

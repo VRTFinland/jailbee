@@ -279,6 +279,12 @@ def test_files_defaults_off_and_accepts_true() -> None:
     assert RemoteSSHConfig(files=True).files is True
 
 
+@pytest.mark.parametrize("value", [0, -1, True, 1.5, "64GiB", 2**63])
+def test_ssh_size_limit_requires_positive_integer_bytes(value) -> None:
+    with pytest.raises(ValidationError, match="max_file_size"):
+        RemoteSSHConfig.model_validate({"max_file_size": value})
+
+
 def test_network_defaults_off_and_accepts_true() -> None:
     from jailbee.config.models_remote import RemoteSSHConfig
 

@@ -366,6 +366,13 @@ SANITIZED_CASES = {
 
 
 CLAUDE_CASES = {
+    **{
+        label: (
+            r'\eval "\builtin unset -v __CLAUDE_CC_COMMAND_TEXT; ${__CLAUDE_CC_COMMAND_TEXT?}"',
+            False,
+        )
+        for label in ("claude-opaque-wrapper", "claude-opaque-wrapper-leaf")
+    },
     "claude-follow": (CLAUDE_SCRIPT.replace("inbox wait", "inbox follow"), True),
     "claude-follow-queued": (
         claude_script("jailbee inbox follow; make deploy"),
@@ -628,6 +635,8 @@ def test_probe_checks_real_waiter_command_and_descendants(
         files["/proc/124/cmdline"] = ("\0".join(argv) + "\0").encode()
     shell_reads = 0
     pids = [123] if extra == "no-children" else [123, 124, 125]
+    if extra == "claude-opaque-wrapper-leaf":
+        pids.remove(125)
     if extra in ("sibling", "descendant"):
         pids.append(126)
         files["/proc/126/stat"] = stat(126, 124 if extra == "sibling" else 125)
@@ -638,6 +647,7 @@ def test_probe_checks_real_waiter_command_and_descendants(
     def read(path, *args, **kwargs):
         nonlocal reads, cmd_reads, shell_reads
         key = str(path)
+        assert not key.endswith("/environ")
         if key == "/proc/124/cmdline":
             shell_reads += 1
             if extra == "shell-unreadable":
@@ -679,6 +689,8 @@ def test_probe_checks_real_waiter_command_and_descendants(
     status = probe(incus, "kid", uid=1000, background=True)
     assert status is not None and status.alive
     assert status.waiters_only is expected
+    if extra in ("claude-opaque-wrapper", "claude-opaque-wrapper-leaf"):
+        assert status.process_blocker == "opaque Claude command wrapper `bash` (pid 124)"
     if expected is not None:
         assert status.processes_clear is (extra == "no-children")
     if expected is True or extra == "no-children":

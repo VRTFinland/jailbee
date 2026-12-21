@@ -40,10 +40,10 @@ always pass them.
 ## Claude session resume
 
 On normal `jailbee stop` and `jailbee restart`, interactive Claude sessions
-resume in their own window with the original launcher, options and working
-directory. This includes sessions started outside the managed autostart
-window, including SSH sessions; shell environment, non-Claude processes and
-background sessions are not restored. A matching JailBee launcher marker
+resume in their own window with the original launcher and options, starting
+in the container's repository root. This includes sessions started outside the
+managed autostart window, such as SSH sessions. Shell environment, non-Claude
+processes and background sessions are not restored. A matching JailBee launcher marker
 preserves the original `claude-jb` flags. Without a valid marker, a captured
 process command line naming `claude` or `claude-jb` is used; otherwise resume
 falls back to plain `claude`. Plain `claude` sessions do not need a marker. The `autostart.resume_agent_sessions` setting defaults
@@ -1703,8 +1703,8 @@ latest outcome in `DOCKER`.
   command) turns it off. An editable install is never advised.
 - **Background jobs:** `jailbee job ls [--all-repos]` (in-flight/failed jobs with
   phase, pid, age, error, log path), `jailbee job log [<name>] [--follow]` (print or
-  follow the worker log), `jailbee job clear [<name>] [--all]` (acknowledge a dead
-  job; refuses one whose worker is still alive). See "Background operations"
+  follow the worker log until the job ends), `jailbee job clear [<name>] [--all]`
+  (acknowledge a dead job; refuses one whose worker is still alive). See "Background operations"
   below.
 
 ## Shell completion

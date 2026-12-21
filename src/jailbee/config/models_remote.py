@@ -16,6 +16,7 @@ CommandMode = Literal["disabled", "allowlist", "full"]
 # signature that names a transport uses (a dashboard adds ``"none"`` for the
 # local keyboard, see `dashboard.commands.Transport`).
 RemoteTransport = Literal["ssh", "web"]
+DEFAULT_SFTP_MAX_FILE_SIZE = 64 * 1024**3
 
 _COMMAND_PATH_RE = re.compile(r"^[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)*$")
 
@@ -297,6 +298,13 @@ class RemoteSSHConfig(RemotePolicy):
         ge=1,
         le=65535,
         description="TCP port the SSH server listens on.",
+    )
+    max_file_size: int = Field(
+        default=DEFAULT_SFTP_MAX_FILE_SIZE,
+        strict=True,
+        ge=1,
+        le=2**63 - 1,
+        description="Maximum file size in bytes for SFTP/SCP writes and truncation.",
     )
     dashboard: bool = Field(
         default=True,

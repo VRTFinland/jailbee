@@ -8513,6 +8513,7 @@ def test_new_worker_success_deletes_op_and_finalizes(make_cfg, tmp_path, monkeyp
     import json
     from datetime import UTC, datetime
 
+    from rich.console import Console
     from sqlmodel import Session
 
     from jailbee import background
@@ -8520,6 +8521,15 @@ def test_new_worker_success_deletes_op_and_finalizes(make_cfg, tmp_path, monkeyp
     from jailbee.lifecycle import NewContainerOptions
 
     name = f"{cfg.container_prefix}-feat-foo"
+    log_path = tmp_path / "worker.log"
+    delete_job = background.delete_job
+    output_at_completion = []
+
+    def delete_after_ready(session, container_name):
+        output_at_completion.append(log_path.read_text())
+        delete_job(session, container_name)
+
+    mocker.patch("jailbee.background.delete_job", side_effect=delete_after_ready)
     with Session(get_engine()) as s:
         background.start_job(
             s,
@@ -8549,10 +8559,15 @@ def test_new_worker_success_deletes_op_and_finalizes(make_cfg, tmp_path, monkeyp
 
     from jailbee.cli import app
 
-    result = CliRunner().invoke(app, ["_new-worker", "--job", str(job_file)])
-    assert result.exit_code == 0
+    with log_path.open("w") as log:
+        mocker.patch("jailbee.tui.console", Console(file=log))
+        result = CliRunner().invoke(app, ["_new-worker", "--job", str(job_file)])
+    assert result.exit_code == 0, result.output
     nc_mock.assert_called_once()
     fin_mock.assert_called_once()
+    # Log followers may stop as soon as the worker removes its row.
+    assert len(output_at_completion) == 1
+    assert f"Container '{name}' is ready" in output_at_completion[0]
     with Session(get_engine()) as s:
         assert background.list_jobs(s, cfg.container_prefix) == {}
 
