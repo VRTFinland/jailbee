@@ -155,7 +155,7 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
     }
     function rows(level: number, selector: string) {
         const all = Array.from(panel(level)?.querySelectorAll<HTMLElement>(selector) ?? [])
-            .filter(row => !row.closest('[hidden], [inert], [data-folded]') && ownLevel(row) === level)
+            .filter(row => !row.closest('[hidden], [inert], [data-folded]') && ownLevel(row) === level && row.checkVisibility?.() !== false)
         const actions = all.filter(row => !row.closest('.ui-menu-card-header'))
         return actions.some(row => !row.hasAttribute('data-back')) ? actions : all
     }

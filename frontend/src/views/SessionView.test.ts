@@ -1101,6 +1101,45 @@ describe("SessionView", () => {
         expect(wrapper.get(".tool-result").text()).toContain("ok")
     })
 
+    it("reveals the matching shell call by provider ID and leaves missing calls alone", async () => {
+        updateSettings({readerSpeed: 'off'})
+        const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, {
+            ...transcript, entries: [...transcript.entries, {
+                kind: 'tool_call', id: 'other-entry', call_id: 'other-call', timestamp: null,
+                name: 'Bash', summary: 'Bash: pytest', model: 'm',
+            }],
+        })))
+        const call = wrapper.get('#entry-c1 button.tool-summary')
+        const other = wrapper.get('#entry-other-entry button.tool-summary')
+        const scrollsBefore = scroll.mock.calls.length
+        expect(typeof wrapper.vm.revealToolCall).toBe('function')
+        expect(await wrapper.vm.revealToolCall('c1')).toBe(false)
+        expect(scroll.mock.calls).toHaveLength(scrollsBefore)
+        expect(call.attributes('aria-expanded')).toBe('false')
+        vi.spyOn(wrapper.get('#entry-c1').element, 'getBoundingClientRect').mockReturnValue({top: 350} as DOMRect)
+        expect(await wrapper.vm.revealToolCall('toolu_1')).toBe(true)
+        expect(call.attributes('aria-expanded')).toBe('true')
+        expect(other.attributes('aria-expanded')).toBe('false')
+        expect(wrapper.get('#entry-c1 .tool-result').text()).toBe('ok')
+        expect(scroll).toHaveBeenLastCalledWith(0, 350)
+    })
+
+    it("keeps following the transcript when a known tool call has no jump target", async () => {
+        updateSettings({readerSpeed: "off"})
+        const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
+        getByRole(wrapper.element, "button", {name: "Jump to end"})
+        wrapper.get("#entry-c1").element.removeAttribute("id")
+        scroll.mockClear()
+
+        expect(await wrapper.vm.revealToolCall("toolu_1")).toBe(false)
+        await flushPromises()
+        expect(getByRole(wrapper.element, "button", {name: "Jump to end"})).toBeTruthy()
+        expect(scroll).not.toHaveBeenCalled()
+        expect(wrapper.get("button.tool-summary").attributes("aria-expanded")).toBe("false")
+    })
+
     it("renders an unattached tool result as document content inside its entry", async () => {
         const result = {kind: "tool_result" as const, id: "orphan", timestamp: null, call_id: "missing",
             html: "<p>Unattached output</p>", truncated: false, full_length: 17, is_error: false}
@@ -1124,6 +1163,36 @@ describe("SessionView", () => {
         await wrapper.vm.$nextTick()
         expect(wrapper.get(".entry.thinking").text()).toContain("Thinking")
         updateSettings({showThinking: false})
+    })
+
+    it("folds and resets transcript details without hiding prose or changing the thinking preference", async () => {
+        updateSettings({showThinking: true})
+        vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+        try {
+            const {wrapper} = await mountSession(vi.fn<typeof fetch>(async input =>
+                jsonResponse(200, String(input).includes('/entries/') ? {html: '<p>Detail</p>'} : transcript)))
+            const thought = wrapper.get('.entry.thinking button')
+            const shell = wrapper.get('#entry-c1 button.tool-summary')
+            expect(thought.attributes('aria-expanded')).toBe('true')
+            await shell.trigger('click')
+            updateSettings({compactTranscript: true})
+            await flushPromises()
+            expect(thought.attributes('aria-expanded')).toBe('false')
+            expect(shell.attributes('aria-expanded')).toBe('false')
+            expect(wrapper.get('#entry-a1').text()).toContain('Plan')
+            expect(await wrapper.vm.revealToolCall('toolu_1')).toBe(true)
+            expect(shell.attributes('aria-expanded')).toBe('true')
+            expect(thought.attributes('aria-expanded')).toBe('false')
+            await thought.trigger('click')
+            expect(thought.attributes('aria-expanded')).toBe('true')
+            await thought.trigger('click')
+            updateSettings({compactTranscript: false})
+            await flushPromises()
+            expect(thought.attributes('aria-expanded')).toBe('true')
+            expect(shell.attributes('aria-expanded')).toBe('false')
+        } finally {
+            updateSettings({compactTranscript: false, showThinking: false})
+        }
     })
 
     it("retries a thinking block whose text could not be loaded", async () => {

@@ -23,7 +23,14 @@ describe('quick settings row', () => {
         const wrapper = await open(context)
         const row = wrapper.get('[role="group"][aria-label="Display shortcuts"]')
         expect(wrapper.get('.quick-panel').element.querySelector('.menu-row')).toBe(row.element)
-        expect(row.findAll('button')).toHaveLength(4)
+        const icons = row.findAll('button[aria-label]').map(button => button.attributes('aria-label'))
+        expect(icons).toEqual([
+            expect.stringMatching(/^Theme:/),
+            expect.stringContaining('Decrease scale'),
+            expect.stringContaining('Increase scale'),
+            ...(context === 'session' ? ['Compact transcript'] : []),
+            'Settings',
+        ])
         expect(row.get('button[aria-label="Settings"]').attributes('title')).toBe('Settings · F2')
         row.get('button').element.focus()
         expect(document.activeElement).toBe(row.get('button').element)
@@ -53,7 +60,13 @@ describe('quick settings row', () => {
         updateSettings({theme: 'light', displayProfile: 'eink'})
         const wrapper = await open('session')
         expect(wrapper.find('[aria-label^="Theme:"]').exists()).toBe(false)
-        expect(wrapper.get('[role="group"][aria-label="Display shortcuts"]').findAll('button')).toHaveLength(3)
+        const row = wrapper.get('[role="group"][aria-label="Display shortcuts"]')
+        expect(row.findAll('button[aria-label]').map(button => button.attributes('aria-label'))).toEqual([
+            expect.stringContaining('Decrease scale'),
+            expect.stringContaining('Increase scale'),
+            'Compact transcript',
+            'Settings',
+        ])
         updateSettings({theme: 'eink'})
         await flushPromises()
         expect(wrapper.find('[aria-label^="Theme:"]').exists()).toBe(false)

@@ -46,7 +46,11 @@ export function toastDurationMs(value: ToastDuration): number {
 export const READER_SPEEDS = ['off', 'fast', 'normal', 'slow'] as const
 export type ReaderSpeed = (typeof READER_SPEEDS)[number]
 
+export const DIFF_PREVIEWS = ["collapsed", 5, 10, 15, 20, 40, "all"] as const
+export type DiffPreview = (typeof DIFF_PREVIEWS)[number]
+
 export interface Settings {
+    diffPreview: DiffPreview
     readerSpeed: ReaderSpeed
     toastDuration: ToastDuration
     contentWidth: ContentWidth
@@ -60,6 +64,7 @@ export interface Settings {
     bodyFontSize: number
     codeFontSize: number
     showThinking: boolean
+    compactTranscript: boolean
     einkFollow: boolean
     followNewMessages: boolean
     agentContext: MetaMode
@@ -124,6 +129,8 @@ export function effectiveTheme(theme: Theme): Exclude<Theme, "auto"> {
 }
 
 const FIELDS: {[K in keyof Settings]: Field<K>} = {
+    diffPreview: {key: "jailbee.diffPreview", parse: raw => DIFF_PREVIEWS.find(value => String(value) === raw), serialize: String, fallback: () => 10},
+    compactTranscript: {key: "jailbee.compactTranscript", parse: raw => raw === "1" ? true : raw === "0" ? false : undefined, serialize: v => v ? "1" : "0", fallback: () => false},
     readerSpeed: {key: 'jailbee.readerSpeed', parse: raw => READER_SPEEDS.find(speed => speed === raw), serialize: String, fallback: () => 'fast'},
     toastDuration: {key: "jailbee.toastDuration", parse: raw => TOAST_DURATIONS.find(value => String(value) === raw), serialize: String, fallback: () => 10},
     menuOrder: {key: "jailbee.menuOrder", parse: raw => MENU_ORDERS.find(order => order === raw), serialize: String, fallback: () => "recent"},
@@ -274,6 +281,7 @@ function loadAll(): Settings {
         writeItem("jailbee.previousTheme", previousTheme)
     }
     return {
+        diffPreview: load("diffPreview"),
         readerSpeed: load('readerSpeed'),
         einkMode,
         previousTheme,
@@ -286,6 +294,7 @@ function loadAll(): Settings {
         bodyFontSize: load("bodyFontSize"),
         codeFontSize: load("codeFontSize"),
         showThinking: load("showThinking"),
+        compactTranscript: load("compactTranscript"),
         einkFollow: load("einkFollow"),
         followNewMessages: load("followNewMessages"),
         agentContext: load("agentContext"),

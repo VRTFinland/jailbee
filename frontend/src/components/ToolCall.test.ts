@@ -1,9 +1,11 @@
+import {getByRole} from "@testing-library/dom"
 import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it, vi} from "vitest"
 import type {RenderedSubagent, RenderedToolCall, RenderedToolResult} from "../protocol"
 import ToolCall from "./ToolCall.vue"
 import {ref} from "vue"
 import type {EntryDetails} from "../composables/useEntryDetails"
+import {updateSettings, type DiffPreview} from "../settings"
 
 /** Details that answer the call's input at once, recording what was asked. */
 function fakeDetails(fail = false, html = '<div class="highlight"><pre>{"command": "pytest"}</pre></div>'): EntryDetails & {asked: string[]} {
@@ -41,7 +43,7 @@ const result: RenderedToolResult = {
     is_error: false,
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); updateSettings({diffPreview: 10}) })
 
 describe("ToolCall", () => {
     it("describes a tool result image", async () => {
@@ -64,6 +66,16 @@ describe("ToolCall", () => {
         await flushPromises()
         expect(fetchImage).not.toHaveBeenCalled()
         expect(wrapper.text()).not.toContain("Loading image")
+        wrapper.unmount()
+    })
+
+    it("keeps a manually opened Bash call open when the diff preview changes", async () => {
+        const wrapper = mount(ToolCall, {props: {call, result}})
+        const toggle = wrapper.get("button.tool-summary")
+        await toggle.trigger("click")
+        updateSettings({diffPreview: "collapsed"})
+        await flushPromises()
+        expect(toggle.attributes("aria-expanded")).toBe("true")
         wrapper.unmount()
     })
 
@@ -160,6 +172,18 @@ describe("ToolCall", () => {
         wrapper.unmount()
     })
 
+    it.each([["Bash", "true"], ["Edit", "false"]])("keeps the manual %s disclosure state when the call is replaced", async (name, expanded) => {
+        const initial = {...call, name}
+        const wrapper = mount(ToolCall, {props: {call: initial, result}})
+        const toggle = wrapper.get("button.tool-summary")
+        await toggle.trigger("click")
+        expect(toggle.attributes("aria-expanded")).toBe(expanded)
+
+        await wrapper.setProps({call: {...initial}})
+        expect(toggle.attributes("aria-expanded")).toBe(expanded)
+        wrapper.unmount()
+    })
+
     it("reloads an open edit after the transcript clears its detail cache", async () => {
         const details = fakeDetails(false, '<pre class="tool-diff"><span class="ui-output-added">+new line</span></pre>')
         const wrapper = mount(ToolCall, {props: {call: {...call, name: "Edit"}, result, details}})
@@ -171,7 +195,7 @@ describe("ToolCall", () => {
         wrapper.unmount()
     })
 
-    it("shows exactly forty diff lines before revealing the remaining lines", async () => {
+    it("shows ten diff lines before revealing the remaining lines", async () => {
         const lines = Array.from({length: 42}, (_, i) => `<span class="ui-output-added">+line ${i + 1}</span>`)
         const html = `<pre class="tool-diff"><span class="ui-output-heading"><a href="#file">/work/src/app.py</a></span>\n${lines.join("\n")}</pre>`
         const details = fakeDetails(false, html)
@@ -179,16 +203,62 @@ describe("ToolCall", () => {
         await flushPromises()
         const diff = () => wrapper.get(".tool-diff")
         expect(diff().get("a").attributes("href")).toBe("#file")
-        expect(diff().findAll(".ui-output-added")).toHaveLength(40)
-        expect(diff().text()).toContain("+line 40")
-        expect(diff().text()).not.toContain("+line 41")
-        const reveal = wrapper.findAll("button").find(button => button.text() === "Show all 42 lines")!
+        expect(diff().findAll(".ui-output-added")).toHaveLength(10)
+        expect(diff().text()).toContain("+line 10")
+        expect(diff().text()).not.toContain("+line 11")
+        const reveal = wrapper.findAll("button").find(button => button.text() === "Show 32 more lines")!
         await reveal.trigger("click")
         expect(diff().findAll(".ui-output-added")).toHaveLength(42)
         expect(diff().text()).toContain("+line 42")
         expect(reveal.attributes("aria-expanded")).toBe("true")
+        expect(reveal.text()).toBe("Show less")
         await reveal.trigger("click")
-        expect(diff().findAll(".ui-output-added")).toHaveLength(40)
+        expect(diff().findAll(".ui-output-added")).toHaveLength(10)
+        wrapper.unmount()
+    })
+
+    it.each([5, 10, 15, 20, 40] as DiffPreview[])("respects the %s line preference at the boundary", async limit => {
+        updateSettings({diffPreview: limit})
+        const count = limit as number
+        const html = `<pre class="tool-diff"><span class="ui-output-heading">file</span>${Array.from({length: count + 1}, (_, i) => `<span>line ${i + 1}</span>`).join("\n")}</pre>`
+        const details = fakeDetails(false, html)
+        const wrapper = mount(ToolCall, {props: {call: {...call, name: "Edit"}, result, details}})
+        await flushPromises()
+        expect(wrapper.get(".tool-diff").element.children).toHaveLength(count + 1)
+        expect(getByRole(wrapper.element, "button", {name: "Show 1 more line"})).toBeTruthy()
+        expect(wrapper.text()).toContain("Truncated; the full result has 12000 characters")
+        wrapper.unmount()
+    })
+
+    it.each([9, 10])("does not offer a reveal for %s lines", async count => {
+        const html = `<pre class="tool-diff"><span class="ui-output-heading">file</span>${Array.from({length: count}, (_, i) => `<span>line ${i}</span>`).join("\n")}</pre>`
+        const wrapper = mount(ToolCall, {props: {call: {...call, name: "Edit"}, result, details: fakeDetails(false, html)}})
+        await flushPromises()
+        expect(wrapper.get(".tool-diff").element.children).toHaveLength(count + 1)
+        expect(wrapper.text()).not.toContain("more lines")
+        wrapper.unmount()
+    })
+
+    it("shows all lines without a reveal in All mode", async () => {
+        updateSettings({diffPreview: "all"})
+        const html = `<pre class="tool-diff">${Array.from({length: 42}, (_, i) => `<span>line ${i}</span>`).join("\n")}</pre>`
+        const wrapper = mount(ToolCall, {props: {call: {...call, name: "Write"}, result, details: fakeDetails(false, html)}})
+        await flushPromises()
+        expect(wrapper.get(".tool-diff").element.children).toHaveLength(42)
+        expect(wrapper.text()).not.toContain("more lines")
+        wrapper.unmount()
+    })
+
+    it("keeps collapsed edits lazy and allows manual opening", async () => {
+        updateSettings({diffPreview: "collapsed"})
+        const details = fakeDetails()
+        const wrapper = mount(ToolCall, {props: {call: {...call, name: "Edit"}, result, details}})
+        await flushPromises()
+        expect(details.asked).toEqual([])
+        expect(wrapper.get("button.tool-summary").attributes("aria-expanded")).toBe("false")
+        await wrapper.get("button.tool-summary").trigger("click")
+        await flushPromises()
+        expect(details.asked).toEqual([call.id])
         wrapper.unmount()
     })
 

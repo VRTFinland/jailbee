@@ -27,7 +27,7 @@ import {sessionCache} from "../components/ui/sessionCache"
 import TitleBar from "../components/TitleBar.vue"
 // One agent session as a readable document. Every `html` field is rendered
 // and sanitised by the server; it is inserted as is.
-import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchPostEffect} from "vue"
+import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, watchPostEffect} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import {apiFetch, Unauthorized} from "../api"
 import PageNav from "../components/PageNav.vue"
@@ -1069,6 +1069,45 @@ function selectJump(target: string) {
     void jump(target as "start" | "latest" | "end" | `entry:${string}`)
 }
 
+const toolReveal = shallowRef<{entryId: string}>()
+
+/** An activity row identifies a provider call, not a transcript entry. */
+async function revealToolCall(callId: string): Promise<boolean> {
+    if (unmounted || !transcript.value || loadedAnswerSession.value !== answerSessionKey.value) return false
+    const call = (entry: RenderedEntry) => entry.kind === 'tool_call' && entry.call_id === callId
+    const rendered = shown.value.find(call)
+    const entry = rendered ?? pending.value.find(call)
+    const root = transcriptEl.value
+    if (!entry || !root) return false
+    const findTarget = () => {
+        const element = document.getElementById(entryDomId(entry.id))
+        return root.contains(element) ? element : null
+    }
+    let target = findTarget()
+    if (rendered && !target) return false
+
+    // A buffered match is also a destination. Once accepted, a newer jump
+    // can supersede this one without turning it into an unresolved call.
+    const current = beginJump()
+    following.value = false
+    if (!rendered) {
+        await applyPending()
+        if (!current()) return true
+        target = findTarget()
+    }
+    if (!target) return true
+    const request = {entryId: entry.id}
+    toolReveal.value = request
+    await nextTick()
+    if (toolReveal.value === request) toolReveal.value = undefined
+    if (!current()) return true
+    pager.measure()
+    const destination = Math.max(0, target.getBoundingClientRect().top + window.scrollY - readableTop.value)
+    scrollProgrammatically(() => eink.value ? pager.goToElement(target) : window.scrollTo(0, destination), false, destination)
+    return true
+}
+defineExpose({revealToolCall})
+
 const LATEST_ANSWER_MAX_PAGES = 5
 
 async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${string}` = "auto") {
@@ -1146,21 +1185,45 @@ async function expandMeta(id: string, event: Event) {
     pager.measure()
 }
 
-// Thinking shows only with the Show thinking setting, and then each block
-// starts expanded (the reader may collapse it). Its text stays out of the list
-// payload: a block fetches it once it comes near the viewport.
+// Ordinary thinking still requires Show thinking. Compact changes only the
+// disclosure default; opening a block loads its text as before.
 const openThinking = ref<Record<string, boolean>>({})
 function thinkingOpen(id: string): boolean {
-    return openThinking.value[id] ?? true
+    return openThinking.value[id] ?? !settings.compactTranscript
 }
+async function preserveDisclosurePosition(modeChange: boolean) {
+    // Capture the current entry each time, including when a lazy body arrives.
+    // A reader who scrolls away during the request gets a new anchor, not a jump back.
+    const view = transcript.value
+    const generation = jumpGeneration
+    const anchor = positionReady && !following.value && !readerMovement.active() ? firstVisibleEntry() : null
+    const top = anchor?.getBoundingClientRect().top ?? 0
+    if (modeChange) openThinking.value = {}
+    await nextTick()
+    if (!positionReady || unmounted || transcript.value !== view || generation !== jumpGeneration) return
+    pager.measure()
+    if (following.value && modeChange) scrollToEnd('instant')
+    else if (anchor?.isConnected) {
+        const box = anchor.getBoundingClientRect()
+        const offset = box.top - (top + box.height <= readableTop.value ? readableTop.value : top)
+        if (Math.abs(offset) >= 1) {
+            const y = window.scrollY + offset
+            scrollProgrammatically(() => eink.value ? pager.goToPosition(y) : window.scrollTo(0, y))
+        }
+    }
+    measureVisibility()
+}
+watch([() => settings.compactTranscript, loadedContent, contentFailed], ([compact], [previous]) => {
+    void preserveDisclosurePosition(compact !== previous)
+}, {deep: true})
 async function showThinkingText(id: string) {
     await details.load(id)
     await nextTick()
     pager.measure()
 }
-async function toggleThinking(id: string, open: boolean) {
+async function toggleThinking(id: string, open: boolean, redacted: boolean) {
     openThinking.value[id] = open
-    if (open) await showThinkingText(id)
+    if (open && !redacted) await showThinkingText(id)
 }
 let thinkingObserver: IntersectionObserver | null = null
 const thinkingTargets = new Map<string, Element>()
@@ -1452,24 +1515,24 @@ watch(
                             :id="entryDomId(e.id)"
                             kind="thinking"
                         >
-                            <template v-if="e.redacted">
-                                <div class="label">Thinking</div>
-                                <p class="muted">(redacted)</p>
-                            </template>
-                            <template v-else>
-                                <Disclosure label="Thinking" :open="thinkingOpen(e.id)" @update:open="toggleThinking(e.id, $event)" />
-                                <div v-if="thinkingOpen(e.id)" :ref="el => watchThinking(el, e.id)" class="thinking-body">
-                                    <TranscriptHtml v-if="e.id in loadedContent" class="prose" :html="loadedContent[e.id]!" />
-                                    <p v-else-if="contentFailed[e.id]" class="muted">The thinking could not be loaded. <Button class="retry-thinking" variant="text" @click="void showThinkingText(e.id)">Retry</Button></p>
-                                    <p v-else class="muted">Loading…</p>
-                                </div>
-                            </template>
+                            <Disclosure label="Thinking" :open="thinkingOpen(e.id)" @update:open="toggleThinking(e.id, $event, e.redacted)">
+                                <template #body>
+                                    <div v-if="e.redacted" class="thinking-body"><p class="muted">(redacted)</p></div>
+                                    <div v-else :ref="el => watchThinking(el, e.id)" class="thinking-body">
+                                        <TranscriptHtml v-if="e.id in loadedContent" class="prose" :html="loadedContent[e.id]!" />
+                                        <p v-else-if="contentFailed[e.id]" class="muted">The thinking could not be loaded. <Button class="retry-thinking" variant="text" @click="void showThinkingText(e.id)">Retry</Button></p>
+                                        <p v-else class="muted">Loading…</p>
+                                    </div>
+                                </template>
+                            </Disclosure>
                         </TranscriptEntry>
                         <ToolCall
                             v-else-if="e.kind === 'tool_call'"
                             :id="entryDomId(e.id)"
                             :call="e"
                             :timestamp-title="stamp?.full"
+                            :reveal="toolReveal?.entryId === e.id ? toolReveal : undefined"
+                            :compact="settings.compactTranscript"
                             :result="byCall.results.get(e.call_id) ?? null"
                             :subagents="byCall.subagents.get(e.call_id) ?? []"
                             :session-ref="sessionRef"
@@ -1584,9 +1647,6 @@ watch(
     display: flex;
     justify-content: center;
     margin: var(--md-space-8) 0;
-}
-.entry.thinking .prose {
-    margin-top: var(--md-space-8);
 }
 .entry.orphan :deep(pre) {
     white-space: pre-wrap;

@@ -63,4 +63,14 @@ withDefaults(defineProps<{kind?: "user" | "assistant" | "thinking" | "orphan" | 
     color: var(--md-on-surface-variant);
     font-style: italic;
 }
+.thinking:has(> .disclosure-body) {
+    padding-left: 0;
+    border-left: 0;
+}
+.thinking :deep(.thinking-body) {
+    padding: var(--md-space-8) var(--md-space-16);
+}
+.thinking :deep(.thinking-body > p) {
+    margin: 0;
+}
 </style>

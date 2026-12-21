@@ -137,7 +137,7 @@ const sampleEdit = {
     summary: '✎ src/reader.ts +1 −1', timestamp: null, model: null,
 } as const
 const sampleEditDetails: EntryDetails = {
-    content: ref({[sampleEdit.id]: '<pre class="tool-diff"><span class="ui-output-heading">src/reader.ts</span>\n<span class="ui-output-hunk">@@ -1 +1 @@</span>\n<span class="ui-output-removed">-const visible = false</span>\n<span class="ui-output-added">+const visible = true</span></pre>'}),
+    content: ref({[sampleEdit.id]: `<pre class="tool-diff"><span class="ui-output-heading">src/reader.ts</span>\n<span class="ui-output-hunk">@@ -1,12 +1,12 @@</span>\n<span class="ui-output-removed">-const visible = false</span>\n<span class="ui-output-added">+const visible = true</span>\n${Array.from({length: 10}, (_, i) => `<span> context line ${i + 1}</span>`).join('\n')}</pre>`}),
     failed: ref({}),
     async load() {},
     reset() {},
@@ -1028,8 +1028,18 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <Button variant="text" truncate>A long prompt excerpt that stays on one line instead of expanding the jump navigation</Button>
                         <Disclosure label="Bash: make web-e2e" />
                         <Disclosure label="Bash: failed command" error />
-                        <Disclosure label="Bash: expanded command" :open="true" />
+                        <Disclosure label="Details" detail="Uptime 2h" :open="true" />
+                        <TranscriptEntry kind="thinking">
+                            <Disclosure label="Thinking" :open="true">
+                                <template #body><div class="thinking-body"><p>Considering the next step.</p></div></template>
+                            </Disclosure>
+                        </TranscriptEntry>
                         <ToolCall :call="sampleEdit" :details="sampleEditDetails" :result="null" />
+                        <div class="reader-controls" role="group" aria-label="Compact reading example">
+                            <IconButton icon="collapse-content" label="Compact transcript" aria-pressed="true" variant="tonal" />
+                            <IconButton icon="settings" label="Settings" />
+                        </div>
+                        <ToolCall :call="sampleEdit" :details="sampleEditDetails" :result="null" compact />
                         <div class="reader-controls">
                             <Button compact variant="text">3 / 18</Button>
                             <Button narrow variant="text">33 / 180</Button>

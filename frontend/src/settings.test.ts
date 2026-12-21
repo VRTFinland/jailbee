@@ -18,6 +18,18 @@ describe("settings", () => {
         reloadSettings()
     })
 
+    it("persists every diff preview choice and rejects invalid stored values", () => {
+        expect(settings.diffPreview).toBe(10)
+        for (const value of ["collapsed", 5, 10, 15, 20, 40, "all"] as const) {
+            updateSettings({diffPreview: value})
+            reloadSettings()
+            expect(settings.diffPreview).toBe(value)
+        }
+        localStorage.setItem("jailbee.diffPreview", "invalid")
+        reloadSettings()
+        expect(settings.diffPreview).toBe(10)
+    })
+
     it("defaults to showing unavailable menu items and persists the hide choice", () => {
         expect(settings.hideUnavailableMenuItems).toBe(false)
         updateSettings({hideUnavailableMenuItems: true})

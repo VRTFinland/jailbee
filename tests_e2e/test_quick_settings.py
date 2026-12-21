@@ -269,6 +269,13 @@ def test_menu_structure_and_keyboard_order(
     page.keyboard.press("Tab")
     expect(display.get_by_role("button", name="Increase scale", exact=False)).to_be_focused()
     page.keyboard.press("Tab")
+    compact = display.get_by_role("button", name="Compact transcript", exact=True)
+    if surface == "reader":
+        expect(compact).to_be_focused()
+        expect(compact).to_have_attribute("aria-pressed", "false")
+        page.keyboard.press("Tab")
+    else:
+        expect(compact).to_have_count(0)
     settings = display.get_by_role("button", name="Settings", exact=True)
     expect(settings).to_be_focused()
     expect(settings).to_have_attribute("title", "Settings · F2")

@@ -165,7 +165,12 @@ describe("details fetched when opened", () => {
         expect(thought.html()).toContain("<p>Hmm, auth</p>")
         expect(thought.get("button").attributes("aria-expanded")).toBe("true")
         expect(redacted.text()).toContain("(redacted)")
-        expect(redacted.find("button").exists()).toBe(false)
+        const redactedToggle = redacted.get("button")
+        expect(redactedToggle.attributes("aria-expanded")).toBe("true")
+        await redactedToggle.trigger("click")
+        expect(redacted.text()).not.toContain("(redacted)")
+        await redactedToggle.trigger("click")
+        expect(redacted.text()).toContain("(redacted)")
         expect(requested(fetchMock as ReturnType<typeof pagedFetch>).filter(url => url.includes("/entries/"))).toEqual([`${BASE}/entries/t1`])
 
         await thought.get("button").trigger("click")

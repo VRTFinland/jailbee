@@ -80,9 +80,13 @@ container files. Disallowed schemes such as `javascript:` and `data:` never
 become clickable links.
 
 `Edit`, `MultiEdit` and `Write` open inline as diffs, with a link to the
-edited file when the session is attributed to a container. Collapse an edit
-back to its file path and added/removed counts. Long diffs show their first 40
-lines until you choose **Show all N lines**. Other tool calls start collapsed.
+edited file when the session is attributed to a container. When folded, an edit
+still shows its file path and added/removed counts. Other tool calls start folded.
+
+Turn on **Compact transcript** in the reader's Quick settings to fold tool calls
+and any visible thinking. You can still open individual entries. Turning Compact
+off restores your diff preview and thinking defaults. Compact is remembered in
+this browser independently of **Diff preview** and **Show thinking**.
 
 The container session list defaults to **Live only**. The visible
 switch changes to **All sessions** for this visit, revealing earlier sessions
@@ -1839,6 +1843,12 @@ menu closes it and returns focus to the icon. Navigation closes it without retur
 focus to the icon. Tab stays inside the open popover. Entering a submenu focuses
 its first row; going back restores focus to its originating row.
 
+**Diff preview** controls Edit, MultiEdit and Write calls in transcripts. The default
+opens ten diff lines, excluding the file heading; choose Collapsed, 5, 10, 15, 20,
+40 or All in Settings. A counted control reveals remaining lines and Show less folds
+them again. Collapsed calls load their content when opened. Server-side truncation is
+reported separately and cannot be undone by the preview control.
+
 **Agent context** controls the agent's own wrapper records in a transcript:
 task notifications, system reminders (including the ones Claude Code appends to
 the end of a tool result; a tag elsewhere in the output is the tool's own text), command output and shell input/output.
@@ -1880,6 +1890,8 @@ endpoints return the tail page with a `start` cursor and the session's
 `prompts`; `before=<start>` (with optional `limit` and `until=<entry id>`)
 returns older pages, and the `entries/{entry_id}` endpoint above also serves a
 thinking block's text and a tool call's arguments.
+Verified user-facing progress updates appear as assistant prose regardless of
+Show thinking; ordinary thinking remains governed by that setting.
 After opening, the usual follow behaviour applies: new messages stay in view at
 the end without pulling the reader down when they have scrolled up.
 

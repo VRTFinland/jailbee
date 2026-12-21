@@ -1212,7 +1212,9 @@ Its other daily rows are **Jump to**, **Keyboard shortcuts** and **Settings**;
 container-list filters stay. Normal menus scroll; e-ink menus/submenus page.
 Back or Escape returns from a submenu; Escape in the main view closes it.
 Font sizes, theme, follow, thinking, agent context, device name and log out live
-only in Settings. The title bar is always visible; its former visibility
+only in Settings. Verified user-facing progress appears as assistant prose even
+when thinking is hidden; ordinary thinking still follows that setting. The title
+bar is always visible; its former visibility
 preference has been removed. No separate floating jump control is added.
 For disabled reasons, delivery status and auditing,
 see [web messaging](references/commands.md#web-dashboard).
