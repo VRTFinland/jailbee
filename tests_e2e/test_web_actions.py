@@ -21,6 +21,7 @@ from jailbee.state_service.protocol import (
     ActionQuestion,
     ActionQuestionResolved,
     DismissBatchReply,
+    MemberProgress,
     UserNotification,
 )
 from tests.load_env import scaled
@@ -1029,6 +1030,78 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     queue = open_notifications(page)
     expect(queue.get_by_text("done · one", exact=True)).to_be_visible()
     expect(queue.get_by_text("done · two", exact=True)).to_be_visible()
+
+
+def test_selection_batch_toast_opens_mixed_target_logs_and_shared_output(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["git pull"])
+        )
+    )
+    names = ("alpha-one", "alpha-two", "alpha-three")
+    server.push(snapshot(*names))
+    page.set_viewport_size({"width": 1280, "height": 844})
+    log_in_with_pin(page, server.url, server.pin.current)
+    for name in names:
+        page.locator(f'tr[data-container="{name}"] td').nth(3).click(modifiers=["Control"])
+    bar = page.get_by_role("toolbar", name="Selected containers")
+    bar.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Send commits to host (git pull)").click()
+    source = server.snapshots.only
+    wait_until(lambda: bool(source.batches))
+    (request,) = source.batches[0].requests
+    assert request.batch_members == list(names)
+    assert source.batches[0].mode == "sequential"
+    entry = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        request.transport,
+        request.repo_root,
+        request.prefix,
+        batch_id=request.batch_id,
+        batch_members=request.batch_members,
+        started_at=START,
+        member_progress={name: MemberProgress() for name in names},
+    )
+    source.entries[entry.entry_id] = entry
+    server.push(snapshot(*names, seq=2))
+    toast = page.get_by_label("Action feedback").locator(".toast")
+    expect(toast).to_have_attribute("data-kind", "running")
+    toast.evaluate("el => el.dataset.originalToast = 'yes'")
+    dialog = page.locator("[role=dialog][data-command-surface]")
+    expect(dialog).to_have_count(0)
+
+    source.entries[entry.entry_id] = replace(
+        entry,
+        state="failed",
+        status=1,
+        finished=True,
+        output="Shared batch report",
+        member_progress={
+            "alpha-one": MemberProgress("done", "First target updated"),
+            "alpha-two": MemberProgress("failed", "Second target hit a conflict"),
+            "alpha-three": MemberProgress(),
+        },
+    )
+    server.push(snapshot(*names, seq=3))
+    expect(toast).to_have_attribute("data-kind", "failed")
+    expect(toast).to_have_attribute("data-original-toast", "yes")
+    expect(toast).to_contain_text("1 succeeded · 1 failed · 1 not run")
+    toast.get_by_role("button", name="Show output", exact=True).click()
+    expect(dialog).to_contain_text("Shared batch report")
+    rows = dialog.get_by_label("Bulk progress")
+    expect(rows.get_by_role("button", name="three Not run")).to_be_visible()
+    rows.get_by_role("button", name="one Done").click()
+    expect(dialog).to_contain_text("First target updated")
+    rows.get_by_role("button", name="two Failed").click()
+    expect(dialog).to_contain_text("Second target hit a conflict")
+    rows.get_by_role("button", name="All output").click()
+    expect(dialog).to_contain_text("Shared batch report")
 
 
 def test_merge_target_mode_picks_in_the_table_and_the_cli_asks_through_the_tab(
