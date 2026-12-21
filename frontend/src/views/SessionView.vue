@@ -601,6 +601,7 @@ async function sendAnswers(text: string) {
     answerEchoes.value.push(echo)
     const files = attachments.value
     const sentDraft = draft.value
+    const sourcesAtSend = answerSequence.value?.sourceIds.slice() ?? []
     const delivered = await sendMessage(text, !!files.length)
     if (!delivered) answerEchoes.value = answerEchoes.value.filter(item => item.id !== echo.id)
     else { answerEchoes.value = answerEchoes.value.slice(-100); persistEchoes() }
@@ -608,6 +609,7 @@ async function sendAnswers(text: string) {
         if (attachments.value === files) attachments.value = []
         if (draft.value === sentDraft) draft.value = ''
         answerSets.complete(sent)
+        if (sentDraft.trim()) composerEl.value?.freeMessageDelivered(sourcesAtSend)
         composerEl.value?.resetExclusion()
         if (builtAnswers === built) {
             builtAnswers = null
