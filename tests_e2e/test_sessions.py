@@ -374,10 +374,12 @@ def test_shell_activity_reveals_exact_call_from_any_composer_height(
 
 @pytest.mark.parametrize("available", [True, False], ids=["reveal", "inline-fallback"])
 def test_shell_activity_in_compact_mode(
-    session_page: Page, agent_home: Path, available: bool
+    session_page: Page, server: E2EServer, agent_home: Path, available: bool
 ) -> None:
     page = session_page
     page.emulate_media(reduced_motion="reduce")
+    if available:
+        append_entry(server, session_path(agent_home), "Earlier transcript paragraph.\n\n" * 40)
     records = (agent_home / "follow-shells" / "current-turn.jsonl").read_text().splitlines()
     with session_path(agent_home).open("a") as stream:
         for line in records[7:10]:
@@ -406,7 +408,8 @@ def test_shell_activity_in_compact_mode(
     call = page.get_by_role("button", name=re.compile("Run the full Python suite"))
     if available:
         expect(call).to_have_attribute("aria-expanded", "false")
-        page.evaluate("window.scrollTo(0, 0)")
+        pause_reader_follow(page, from_end=False)
+        expect(call).not_to_be_in_viewport()
     else:
         expect(call).to_have_count(0)
     trigger.click()
