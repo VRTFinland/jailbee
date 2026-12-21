@@ -1034,7 +1034,7 @@ def test_live_session_quota_follows_a_manual_proxy_relaunch(mocker, monkeypatch,
     windows = (QuotaWindow("seven_day", 62, instant + timedelta(minutes=5)),)
     rows = [
         AccountQuota("claude", "native", None, ("alpha",), (info.name,), instant, windows),
-        AccountQuota("codex", "alternate", None, ("alpha",), (), instant, windows),
+        AccountQuota("codex", "alternate", None, ("alpha",), (), instant, ()),
     ]
     # The quota source proves which account owns each grant; its container-level
     # membership still points only at the configured native runner.
@@ -1089,6 +1089,7 @@ def test_live_session_quota_follows_a_manual_proxy_relaunch(mocker, monkeypatch,
         sid: ("codex", "alternate", None),
         other: ("claude", "native", None),
     }
+    assert [row.account for row in view().quota] == ["native"]  # Evidence alone is not a reading.
     launch(24, 400, other, hook=False)
     assert [key for session, key in accounts() if session == other] == [None, None]
     del sessions[1024]

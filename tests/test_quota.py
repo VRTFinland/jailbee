@@ -213,7 +213,6 @@ def test_codex_quota_uses_host_account_and_cheapest_subscription_route(tmp_path,
     mocker.patch.object(type(cfg), "litellm_view", return_value=LiteLLMRepoView(config=config))
     mocker.patch("jailbee.accounts.overview.build").return_value.rows = []
     mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[])
-    mocker.patch("jailbee.loose_bridge.loose_bridge_host_ip", return_value="10.0.0.1")
     mocker.patch("jailbee.litellm_state.known_port", return_value=4000)
     key = tmp_path / "key"
     key.write_text("secret")
@@ -228,12 +227,13 @@ def test_codex_quota_uses_host_account_and_cheapest_subscription_route(tmp_path,
     )
     incus = mocker.MagicMock()
     incus.list_containers.return_value = []
+    incus.network_get.return_value = "10.0.0.254/24"
     incus.exec.return_value = "a" * 64
     rows = quota.collect(cfg, GlobalConfig(), incus, now=datetime(2026, 12, 3, tzinfo=UTC))
     assert len(rows) == 1
     assert rows[0].agent == "codex" and rows[0].account == "default"
     assert rows[0].windows[0].used_percentage == 42
-    fetch.assert_called_once_with("http://10.0.0.1:4000", "secret", "jb.codex.cheap")
+    fetch.assert_called_once_with("http://10.0.0.2:4000", "secret", "jb.codex.cheap")
 
 
 def test_switched_grant_does_not_inherit_old_account_quota(tmp_path, mocker):
@@ -300,7 +300,6 @@ def _live_quota_setup(tmp_path, mocker):
     mocker.patch("jailbee.accounts.engine.registered_repos", return_value=[])
     directory = (cfg.shared_dir / "claude").joinpath(*quota_records.QUOTA_DIR)
     directory.mkdir(parents=True)
-    mocker.patch("jailbee.loose_bridge.loose_bridge_host_ip", return_value="10.0.0.1")
     mocker.patch("jailbee.litellm_state.known_port", return_value=4000)
     key = tmp_path / "key"
     key.write_text("secret")
@@ -315,7 +314,9 @@ def _live_quota_setup(tmp_path, mocker):
     )
     incus = mocker.MagicMock()
     incus.exec.return_value = "a" * 64
+    incus.network_get.return_value = "10.0.0.254/24"
     incus.list_containers.return_value = [
+        {"name": "jailbee-litellm", "status": "Running"},
         {
             "name": "native",
             "profiles": [cfg.container_prefix + "-base"],
@@ -708,18 +709,20 @@ def test_codex_collect_drops_stale_login_measurements_and_session_attribution(tm
 
     from jailbee.agent_status import AgentSummary, SessionMark
     from jailbee.incus import IncusError
+    from jailbee.litellm import container_sync_payload
     from tests.web_fakes import container, repo_group
 
     cfg, directory, fetch, incus = _live_quota_setup(tmp_path, mocker)
     auth = tmp_path / "auth.json"
 
-    def write_login(token):
+    def write_login(account, token="refresh"):
         auth.write_text(
             json.dumps(
                 {
-                    "access_token": "access",
+                    "access_token": f"access-{token}",
                     "refresh_token": token,
-                    "account_id": token,
+                    "id_token": f"id-{token}",
+                    "account_id": account,
                     "expires_at": 1797000000,
                 }
             )
@@ -734,7 +737,10 @@ def test_codex_collect_drops_stale_login_measurements_and_session_attribution(tm
     write_login("first-login")
     instant = datetime(2026, 12, 3, tzinfo=UTC)
     _write_sample(directory, SID, "2026-12-02T00:00:00+00:00", 1797000000)
-    launch = quota_records.proxy_fingerprint("http://10.0.0.1:4000", "secret")
+    payload = container_sync_payload(incus, GlobalConfig(), view=cfg.litellm_view())
+    assert payload is not None
+    launch_url = payload["json"]["profiles"]["codex"]["base_url"]
+    launch = quota_records.proxy_fingerprint(launch_url, "secret")
     assert launch
     proxy = SessionMark("idle", session_id=SID, quota_grant=("claude-jb", "codex", launch))
     native = replace(
@@ -758,12 +764,21 @@ def test_codex_collect_drops_stale_login_measurements_and_session_attribution(tm
         marks = group.containers[0].agent_status[0].sessions
         return {r.agent: r for r in rows}, [mark.quota_account for mark in marks]
 
+    def refreshing_fetch(*args):
+        write_login("first-login", "rotated-in-probe")
+        return fetch.return_value
+
+    fetch.side_effect = refreshing_fetch
     rows, accounts = collect(True)
+    assert "codex" in rows
     assert rows["codex"].windows[0].used_percentage == 42
     assert rows["codex"].containers == ("proxy",)  # Default membership is not live attribution.
     assert rows["codex"].session_grants == ((f"{cfg.container_prefix}/codex", launch),)
     assert accounts == [rows["codex"].key, rows["claude"].key]
-    assert collect(False)[0]["codex"].windows == rows["codex"].windows
+    write_login("first-login", "rotated-after-probe")
+    cached, cached_accounts = collect(False)
+    assert cached == rows
+    assert cached_accounts == accounts
     fetch.assert_called_once()
 
     info = group.containers[0]
@@ -776,15 +791,8 @@ def test_codex_collect_drops_stale_login_measurements_and_session_attribution(tm
     assert collect(False)[1] == [rows["claude"].key, rows["claude"].key]
     info.agent_status = (summary,)
 
-    # The proxy endpoint and key survive logout and re-login.
-    auth.unlink()
-    for probe in (False, True):
-        rows, accounts = collect(probe)
-        assert set(rows) == {"claude"}
-        assert accounts == [None, rows["claude"].key]
-    fetch.assert_called_once()
-
-    write_login("second-login")
+    # The proxy endpoint and key survive re-login; the previous readings do not.
+    write_login("second-login", "rotated-after-probe")
     rows, _ = collect(False)
     assert rows["codex"].windows == ()
     fetch.assert_called_once()
@@ -808,7 +816,46 @@ def test_codex_collect_drops_stale_login_measurements_and_session_attribution(tm
     )
 
     incus.exec.side_effect = IncusError("proxy unavailable")
-    assert set(collect(False, at=instant + timedelta(minutes=1))[0]) == {"claude"}
+    fetch.reset_mock()
+    for probe in (False, True):
+        offline, accounts = collect(probe, at=instant + timedelta(minutes=20))
+        assert "codex" in offline
+        assert offline["codex"].windows == rows["codex"].windows
+        assert offline["codex"].observed_at == rows["codex"].observed_at
+        assert offline["codex"].session_grants == ()
+        assert accounts == [None, rows["claude"].key]
+    fetch.assert_not_called()
+
+
+@pytest.mark.parametrize("reason", ["another-repo", "stopped", "another-native-grant"])
+def test_native_session_attribution_requires_matching_live_grant(reason):
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from tests.web_fakes import container, repo_group
+
+    account_grant = quota_records.fingerprint_token("holder")
+    session_grant = quota_records.fingerprint_token(
+        "old-holder" if reason == "another-native-grant" else "holder"
+    )
+    row = quota.AccountQuota(
+        "claude",
+        "native",
+        None,
+        ("other" if reason == "another-repo" else "repo",),
+        ("box",),
+        datetime(2026, 12, 3, tzinfo=UTC),
+        (),
+        session_grants=(("box", account_grant),),
+    )
+    mark = SessionMark("idle", session_id=SID, quota_grant=("claude", "claude", session_grant))
+    info = container(
+        "box",
+        state="Stopped" if reason == "stopped" else "Running",
+        agent_status=(AgentSummary("claude", "idle", None, None, 1, sessions=(mark,)),),
+    )
+
+    quota.annotate_session_accounts([repo_group("repo", info)], [row])
+
+    assert info.agent_status[0].sessions[0].quota_account is None
 
 
 def test_concurrent_codex_collects_share_probe(tmp_path, mocker, monkeypatch):

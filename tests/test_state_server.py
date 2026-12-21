@@ -311,8 +311,11 @@ def test_quota_scope_is_enforced_on_broadcast_and_cached_replay(sock_path, monke
             "idle",
             None,
             None,
-            1,
-            sessions=(SessionMark("idle", session_id="resumed", quota_account=proxy.key),),
+            2,
+            sessions=(
+                SessionMark("idle", session_id="resumed", quota_account=proxy.key),
+                SessionMark("idle", session_id="no-longer-visible", quota_account=private.key),
+            ),
         ),
     )
     hidden.containers[0].agent_status = (
@@ -342,7 +345,11 @@ def test_quota_scope_is_enforced_on_broadcast_and_cached_replay(sock_path, monke
         assert result.quota[0].repos == ("public",)
         assert result.quota[0].containers == ("public-one",)
         assert result.quota[1].containers == ()
-        assert result.groups[0].containers[0].agent_status[0].sessions[0].quota_account == proxy.key
+        sessions = result.groups[0].containers[0].agent_status[0].sessions
+        assert [(m.session_id, m.quota_account) for m in sessions] == [
+            ("resumed", proxy.key),
+            ("no-longer-visible", None),
+        ]
         assert b"private@example.test" not in encode(result)
 
 

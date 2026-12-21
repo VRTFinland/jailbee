@@ -14,6 +14,7 @@ import {useRoute, useRouter} from "vue-router"
 import {useDashboard} from "./dashboard"
 import {containerName, displayNotification} from './containerNames'
 import {rememberResumePath, takeResumePath} from "./router"
+import {routeViewKey} from './viewKey'
 import {updateReady} from "./reloadDrafts"
 import {rootZoom} from "./composables/rootZoom"
 import {useComposerDock} from "./composables/composerDock"
@@ -68,7 +69,7 @@ const mountsOpen = ref(false)
 provide('open-mounts', (name: string) => { mountsName.value = name; mountsOpen.value = true })
 watch(() => route.path, () => { mountsOpen.value = false })
 // File paths within one container share a reader and its stepping controls.
-const viewKey = computed(() => route.name === 'container-files' ? `container-files:${route.params.name}` : route.path)
+const viewKey = computed(() => routeViewKey(route))
 const dashboard = useDashboard()
 const destroyTargets = computed(() => (dashboard?.state.destroyConfirmation?.targets ?? [])
     .map(name => containerName(dashboard?.state.view, name)))

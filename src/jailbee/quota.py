@@ -280,9 +280,8 @@ def _codex(
     session_evidence: bool,
 ) -> list[AccountQuota]:
     from jailbee import litellm_quota, litellm_state
-    from jailbee.litellm import chatgpt_login_fingerprint
+    from jailbee.litellm import chatgpt_login_fingerprint, proxy_base_url, proxy_host_ip
     from jailbee.litellm_render import tier_alias
-    from jailbee.loose_bridge import loose_bridge_host_ip
 
     candidates: dict[str, set[tuple[int, str]]] = {}
     users: dict[str, set[str]] = {}
@@ -320,7 +319,7 @@ def _codex(
     ip = None
     if probe_codex or session_evidence:
         try:
-            ip = loose_bridge_host_ip(incus, 1)
+            ip = proxy_host_ip(incus)
         except Exception:
             pass
     results = []
@@ -328,19 +327,17 @@ def _codex(
         try:
             cache = litellm_state.state_dir() / litellm_state.check_account(account) / "quota.json"
             login = chatgpt_login_fingerprint(incus, account)
-            if login is None:
-                continue
+            # Without a verified login, cached windows are only for the all-accounts view.
             cached = litellm_quota.read_cache(
-                cache, instant.timestamp(), fresh=probe_codex, login=login
+                cache, instant.timestamp(), fresh=probe_codex and login is not None, login=login
             )
             observed = datetime.fromtimestamp(cached[0], UTC) if cached else instant
             parsed = cached[1] if cached else None
             key, endpoint = "", None
-            if ip and (session_evidence or (parsed is None and probe_codex)):
+            if login is not None and ip and (session_evidence or (parsed is None and probe_codex)):
                 try:
-                    port = litellm_state.known_port(account)
-                    if port is not None:
-                        endpoint = f"http://{ip}:{port}"
+                    endpoint = proxy_base_url(ip, litellm_state.known_port(account))
+                    if endpoint is not None:
                         key = litellm_state.master_key_path(account).read_text().strip()
                 except (OSError, RuntimeError, ValueError):
                     pass
@@ -367,7 +364,7 @@ def _codex(
                             parsed = litellm_quota.parse_headers(headers) if headers else None
                             if parsed:
                                 break
-                        # A response can race a logout, re-login or OAuth token rotation.
+                        # Discard responses that race a logout or account switch.
                         if chatgpt_login_fingerprint(incus, account) != login:
                             continue
                         if parsed:

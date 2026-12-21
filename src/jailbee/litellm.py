@@ -889,6 +889,15 @@ def litellm_reconcile(
     )
 
 
+def proxy_host_ip(incus: Incus) -> str | None:
+    return loose_bridge_host_ip(incus, _IP_INDEX)
+
+
+def proxy_base_url(ip: str | None, port: int | None) -> str | None:
+    """The endpoint shared by dev-container launches and host quota probes."""
+    return f"http://{ip}:{port}" if ip and port is not None else None
+
+
 def container_sync_payload(
     incus: Incus,
     gcfg: GlobalConfig,
@@ -910,17 +919,17 @@ def container_sync_payload(
     scope = view.scope if view is not None else None
     if not cfg.enabled or _container(incus) is None:
         return None
-    ip = loose_bridge_host_ip(incus, _IP_INDEX)
+    ip = proxy_host_ip(incus)
     if ip is None:
         return None
     base_urls: dict[str, str] = {}
     key_paths: dict[str, str] = {}
     for account in cfg.accounts:
-        port = litellm_state.known_port(account)
+        endpoint = proxy_base_url(ip, litellm_state.known_port(account))
         key_path = litellm_state.master_key_path(account)
-        if port is None or not key_path.exists():
+        if endpoint is None or not key_path.exists():
             continue
-        base_urls[account] = f"http://{ip}:{port}"
+        base_urls[account] = endpoint
         key_paths[account] = str(key_path)
     profiles = container_profiles(cfg, base_urls=base_urls, scope=scope)
     effective = cfg.effective_profiles()
@@ -1065,14 +1074,14 @@ _CHATGPT_LOGIN_PROBE = (
     "        data = json.load(auth)\n"
     "except (OSError, ValueError):\n"
     "    data = None\n"
-    "token = data.get('refresh_token') if isinstance(data, dict) else None\n"
-    "if isinstance(token, str) and token.strip():\n"
-    "    print(hashlib.sha256(token.encode()).hexdigest())\n"
+    "account_id = data.get('account_id') if isinstance(data, dict) else None\n"
+    "if isinstance(account_id, str) and account_id.strip():\n"
+    "    print(hashlib.sha256(account_id.encode()).hexdigest())\n"
 )
 
 
 def chatgpt_login_fingerprint(incus: Incus, account: str) -> str | None:
-    """Read an opaque login generation without copying OAuth tokens to the host."""
+    """Read an opaque account identity that survives OAuth token refreshes."""
     account_dir = litellm_state.check_account(account)
     path = f"{CONTAINER_STATE_DIR}/{account_dir}/{_AUTH_DIRS['chatgpt']}/auth.json"
     try:
