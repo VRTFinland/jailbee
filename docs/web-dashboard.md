@@ -556,13 +556,21 @@ also supported. Preview and Source can be selected in the file panel. Refresh
 reloads the document and resets its interactive state. The file reader's
 session, repository scope, container-user permissions and size limits apply.
 
-Previews use an opaque-origin sandbox. Inline scripts run by default; disable
+Previews use an opaque-origin sandbox. Classic scripts run by default; disable
 **Run scripts in HTML previews** in Settings to render without scripts. The
 sandbox cannot access dashboard storage or the parent document, and CSP blocks
-fetches and external subresources. This single-file preview does not load local
-external scripts, stylesheets or other relative assets. Self-navigation,
-WebRTC ICE and speculative connections are best-effort restrictions rather
-than guarantees; do not preview untrusted HTML when those risks are unacceptable.
+fetches and external subresources. Self-navigation, WebRTC ICE and speculative
+connections are best-effort restrictions rather than guarantees; do not preview
+untrusted HTML when those risks are unacceptable.
+
+An artifact may be self-contained or reference local classic scripts,
+stylesheets, images and fonts. Keep its entry point and intended assets in a
+fresh dedicated directory. Use paths relative to the HTML or to the stylesheet
+referencing them; symlinks and paths outside the entry directory are refused.
+The dashboard bundles supported references within its preview limits, then
+opens the bundle without giving it access to the file API. Module imports and
+runtime requests for local files (including JSON) are not supported. The
+`jailbee-artifact` skill includes authoring examples.
 
 ### Mermaid diagrams
 
