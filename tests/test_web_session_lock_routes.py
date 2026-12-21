@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from jailbee.db import get_engine
 from jailbee.web.app import WebDeps, create_app
+from jailbee.web.artifact_frames import Frame, SourceAccess
 from jailbee.web.auth import PinHolder
 from tests.web_fakes import FakeClock, FakeSourceFactory, pin_sequence
 
@@ -139,7 +140,11 @@ def test_locking_one_session_leaves_the_others_open(client: TestClient, pin: Pin
 
 def _call(client: TestClient, method: str, path: str, auth: dict[str, str]) -> Any:
     concrete = re.sub(r"\{[^}]+\}", "x", path)
-    return client.request(method, concrete, headers=auth, json={})
+    body: dict[str, Any] = {}
+    if path == "/api/containers/{name}/files/artifact/revision":
+        body = {"path": "report.html", "scripts": False, "revision": "0" * 64,
+                "proof": "0" * 64, "dependencies": []}
+    return client.request(method, concrete, headers=auth, json=body)
 
 
 def _flatten(routes: list[Any]) -> list[APIRoute]:
@@ -172,12 +177,42 @@ def test_every_route_but_the_allowlist_answers_423_while_locked(
     for method, path in _api_routes(client):
         if (method, path) in PUBLIC | ALLOWED_WHILE_LOCKED:
             continue
+        # Frame redemption authenticates via its one-use ticket, not the bearer header.
+        if (method, path) == ("GET", "/api/artifact-frame/{mode}/{key}"):
+            continue
         response = _call(client, method, path, auth)
         if response.status_code != 423 or response.json() != {"detail": "locked"}:
             refused.append((method, path, response.status_code))
     assert refused == []
     # Nothing on the way unlocked the session.
     assert client.get("/api/session/lock", headers=auth).json()["state"] == "locked"
+
+
+def test_frame_ticket_is_refused_when_its_session_is_locked(
+    client: TestClient, pin: PinHolder, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def unexpected_scope(*args: Any, **kwargs: Any) -> Any:
+        pytest.fail("a locked frame must not reach scope validation")
+
+    monkeypatch.setattr("jailbee.web.routes.file_routes._artifact_scope", unexpected_scope)
+    auth = login(client, pin)
+    token = auth["Authorization"].removeprefix("Bearer ")
+    frame = Frame(
+        "<p>private</p>", token, False, clock.monotonic() + 30, "x", None, None, None,
+        "repo", "/repo", SourceAccess("report.html", (), 1000, 1000),
+    )
+    key = client.app.state.web.artifact_frames.issue(frame, clock.monotonic)
+    assert key is not None
+    assert turn_on(client, auth).status_code == 200
+    assert client.post("/api/session/lock/now", headers=auth).status_code == 200
+
+    response = client.get(
+        f"/api/artifact-frame/static/{key}", headers={"Sec-Fetch-Dest": "iframe"}
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": {"code": "not_found"}}
+    assert "private" not in response.text
 
 
 def test_the_allowlist_works_while_locked(client: TestClient, pin: PinHolder) -> None:

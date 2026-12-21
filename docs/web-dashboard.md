@@ -549,8 +549,13 @@ lines keep their `+` and `-` markers in e-ink mode.
 
 ### HTML previews
 
-An attributed Markdown link such as `[Report](artifact:report.html)` opens the
-HTML file in Preview; an ordinary file link opens HTML source. Relative targets
+An attributed Markdown link such as the following opens the HTML file in Preview:
+
+```markdown
+[Report](artifact:report.html)
+```
+
+An ordinary file link opens HTML source. Relative targets
 resolve against the session's working directory; absolute container paths are
 also supported. Preview and Source can be selected in the file panel. A plain
 link reads the live file on open or manual refresh, with no background checks.
