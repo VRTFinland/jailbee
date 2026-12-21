@@ -482,8 +482,18 @@ def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> lis
                 found.append(AssistantText(id=entry_id, timestamp=when, text=text, model=model))
             elif block_type == "thinking":
                 thought = block.get("thinking")
+                is_update = (
+                    record.get("thinkingDisplay") == "updates"
+                    and record.get("staysIfReplyIsCut") is True
+                    and message.get("type") == "message"
+                    and message.get("role") == "assistant"
+                    and len(content) == 1
+                    and isinstance(thought, str)
+                    and bool(thought.strip())
+                )
+                entry_type = AssistantText if is_update else Thinking
                 found.append(
-                    Thinking(
+                    entry_type(
                         id=entry_id,
                         timestamp=when,
                         text=thought if isinstance(thought, str) else "",

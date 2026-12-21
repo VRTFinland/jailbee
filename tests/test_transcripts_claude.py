@@ -99,6 +99,72 @@ def test_assistant_records_share_api_message_id(tmp_path: Path, source: ClaudeSo
     ]
 
 
+def test_verified_progress_is_assistant_text(tmp_path: Path, source: ClaudeSource) -> None:
+    path = tmp_path / "session.jsonl"
+    record = {
+        "type": "assistant",
+        "uuid": "u-2",
+        "thinkingDisplay": "updates",
+        "staysIfReplyIsCut": True,
+        "message": {
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "content": [{"type": "thinking", "thinking": "Checking the parser."}],
+        },
+    }
+    _write(path, record)
+    (entry,) = source.read(path).entries
+    assert isinstance(entry, AssistantText)
+    assert (entry.id, entry.message_id, entry.text) == ("u-2:0", "msg_1", "Checking the parser.")
+    first = source.read(path)
+    record["uuid"] = "u-3"
+    with path.open("a") as stream:
+        stream.write(json.dumps(record) + "\n")
+    live = source.read_from(path, first.offset)
+    assert [e.id for e in live.entries] == ["u-3:0"]
+    assert list(first.entries) + list(live.entries) == list(source.read(path).entries)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"thinkingDisplay": "other"},
+        {"thinkingDisplay": None},
+        {"staysIfReplyIsCut": False},
+        {"staysIfReplyIsCut": 1},
+        {"message.type": "other"},
+        {"message.role": "user"},
+        {"thinking": "  "},
+        {"thinking": None},
+        {"extra": True},
+    ],
+)
+def test_ambiguous_progress_remains_thinking(
+    tmp_path: Path, source: ClaudeSource, change: dict[str, object]
+) -> None:
+    path = tmp_path / "session.jsonl"
+    block: dict[str, object] = {"type": "thinking", "thinking": "Private thought"}
+    message: dict[str, object] = {"type": "message", "role": "assistant", "content": [block]}
+    record: dict[str, object] = {
+        "type": "assistant",
+        "thinkingDisplay": "updates",
+        "staysIfReplyIsCut": True,
+        "message": message,
+    }
+    for key, value in change.items():
+        if key.startswith("message."):
+            message[key.removeprefix("message.")] = value
+        elif key == "thinking":
+            block[key] = value
+        elif key == "extra":
+            message["content"] = [block, {"type": "text", "text": "Other"}]
+        else:
+            record[key] = value
+    _write(path, record)
+    assert isinstance(source.read(path).entries[0], Thinking)
+
+
 def test_thinking_is_an_entry_with_its_model(home: Path, source: ClaudeSource) -> None:
     entries = source.read(_transcript(home)).entries
 
