@@ -1428,9 +1428,9 @@ def test_merge_stream_reports_target_boundaries(merge_repo, mocker, capfd, abort
         os.close(stderr)
     assert status == 1
     events, output = [], []
-    MemberStream("test-marker", ("sampleapp-t1", "sampleapp-t2"), output.append, events.append).feed(
-        capfd.readouterr().out, final=True
-    )
+    MemberStream(
+        "test-marker", ("sampleapp-t1", "sampleapp-t2"), output.append, events.append
+    ).feed(capfd.readouterr().out, final=True)
     outcomes = [(event.name, event.state) for event in events if event.state]
     assert outcomes[:2] == [("sampleapp-t1", "running"), ("sampleapp-t1", "failed")]
     if abort:

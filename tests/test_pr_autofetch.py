@@ -164,6 +164,7 @@ def test_shared_menu_classifies_publish_head_evidence(mocker, rows, returncode, 
     rig = _Rig()
     policy = AutofetchPolicy(ROOT, "origin", True, 30, publish_repo="publish/alpha")
     fetcher = PrHeadAutofetcher(policy=lambda _: policy, fetch=rig._fetch, submit=lambda job: job())
+
     def run(argv, **kwargs):
         if argv[:3] == ["gh", "repo", "view"]:
             return CompletedProcess(argv, 0, '{"url":"https://github.com/publish/alpha"}', "")
@@ -214,9 +215,13 @@ def test_shared_menu_stays_neutral_when_the_publish_target_is_not_fixed(
             return CompletedProcess(argv, 0, f"git@github.com:{repo}/alpha.git\n", "")
         if argv == ["gh", "repo", "view", "--json", "url"]:
             repo = "other" if ambiguity == "gh-default" else "publish"
-            return CompletedProcess(argv, 0, json.dumps({"url": f"https://github.com/{repo}/alpha"}), "")
+            return CompletedProcess(
+                argv, 0, json.dumps({"url": f"https://github.com/{repo}/alpha"}), ""
+            )
         assert argv[:3] == ["gh", "pr", "list"]
-        return CompletedProcess(argv, 0, json.dumps([] if ambiguity == "ai-branch" else [_branch_pr(9)]), "")
+        return CompletedProcess(
+            argv, 0, json.dumps([] if ambiguity == "ai-branch" else [_branch_pr(9)]), ""
+        )
 
     proc = mocker.patch("jailbee.pr.subprocess.run", side_effect=run)
     fetcher = PrHeadAutofetcher(submit=lambda job: job())

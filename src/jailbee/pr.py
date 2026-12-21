@@ -240,7 +240,9 @@ def implicit_gh_repo(repo_root: Path) -> str | None:
 
 def gh_repo_overridden() -> bool:
     """Whether the launcher's gh environment can change an unpinned PR lookup."""
-    return bool(os.environ.get("GH_REPO") or os.environ.get("GH_HOST", "").lower() not in {"", "github.com"})
+    return bool(
+        os.environ.get("GH_REPO") or os.environ.get("GH_HOST", "").lower() not in {"", "github.com"}
+    )
 
 
 def open_publish_pr(repo_root: Path, repo: str, head: str) -> int | Literal["absent"]:

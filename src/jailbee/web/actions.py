@@ -1255,7 +1255,9 @@ class BrowserActions:
             targets = merge_rules.order_targets(rows, set(message.targets))
             group = next(g for g in snapshot.groups if g.prefix == started.prefix)
             argv = merge_rules.merge_argv(started.sources, targets, no_confirm=False)
-            run = _ResolvedRun(argv, _repo_cwd(group), group.prefix, ", ".join(targets), list(targets))
+            run = _ResolvedRun(
+                argv, _repo_cwd(group), group.prefix, ", ".join(targets), list(targets)
+            )
             return self._run_resolved(message.request_id, [run], "sequential")
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
             self.audit("action_refused", str(exc))

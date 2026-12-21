@@ -1137,7 +1137,13 @@ def test_merge_target_mode_picks_in_the_table_and_the_cli_asks_through_the_tab(
     wait_until(lambda: bool(source.batches))
     (request,) = source.batches[0].requests
     assert request.argv == [
-        "merge", "alpha-one", "--into", "alpha-two", "--into", "alpha-three", "--confirm"
+        "merge",
+        "alpha-one",
+        "--into",
+        "alpha-two",
+        "--into",
+        "alpha-three",
+        "--confirm",
     ]
     assert request.batch_members == ["alpha-two", "alpha-three"]
     expect(page.get_by_role("toolbar", name="Merge targets")).to_have_count(0)
