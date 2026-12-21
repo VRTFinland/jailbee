@@ -624,7 +624,9 @@ def test_preview_loads_stylesheet_references_relative_to_css(files_client, tmp_p
     assert 'url("data:font/woff2;base64,Zm9udA==")' in css
     assert 'content: "url(unrelated.svg)"' in css
     assert 'media="screen"' in frame.text
-    assert reads == ([str(document)] if published else [str(document), str(style), str(icon), str(font)])
+    assert reads == (
+        [str(document)] if published else [str(document), str(style), str(icon), str(font)]
+    )
 
 
 def test_preview_preserves_deferred_classic_script_and_skips_reads_if_disabled(

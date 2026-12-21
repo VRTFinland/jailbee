@@ -249,7 +249,9 @@ def compile_preview(
     path: str, html: str, read: Callable[[str, int], bytes], *, scripts: bool, view_limit: int
 ) -> str:
     """Use a scoped reader callback; the returned document needs no asset endpoint."""
-    compiler = _Compiler(path, html, read, scripts=scripts, limit=min(view_limit, MAX_PREVIEW_BYTES))
+    compiler = _Compiler(
+        path, html, read, scripts=scripts, limit=min(view_limit, MAX_PREVIEW_BYTES)
+    )
     if compiler.remaining < 0:
         raise PreviewError("too_large", 413)
     compiler.feed(html)
