@@ -136,7 +136,9 @@ def test_shared_menu_uses_cached_match_for_unbound_publish_head(mocker, make_cfg
 
 def test_shared_menu_checks_gh_default_when_unbinding_on_the_same_head(mocker):
     policy = AutofetchPolicy(ROOT, "origin", True, 30, publish_repo="publish/alpha")
-    fetcher = PrHeadAutofetcher(policy=lambda _: policy, fetch=lambda *_: None, submit=lambda job: job())
+    fetcher = PrHeadAutofetcher(
+        policy=lambda _: policy, fetch=lambda *_: None, submit=lambda job: job()
+    )
 
     def run(argv, **kwargs):
         if argv[:3] == ["gh", "repo", "view"]:
@@ -395,6 +397,7 @@ def test_shared_menu_keeps_previous_label_until_refresh_finishes(mocker):
         jobs.pop(0)()
     fetcher.annotate([group])
     assert _push_label(group, c.name) == "Create PR"
+
 
 def test_metadata_is_cached_and_annotates_bound_containers_without_sync_targets():
     rig = _Rig()

@@ -2100,6 +2100,7 @@ def test_declining_merge_marks_all_targets_not_run_without_failure_notice(runtim
 
         def __init__(self, sock):
             self.command = CommandEnd(sock)
+
             def ask():
                 try:
                     self.command.ask(lambda n: Prompt(n, "confirm", "Merge now?"))

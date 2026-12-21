@@ -302,7 +302,9 @@ class PrHeadAutofetcher:
                 default_repo = implicit.read(policy, self._clock) if implicit is not None else repo
                 if default_repo is None:
                     return  # Failed lookup: preserve recent evidence, not an asserted mismatch.
-                match = open_publish_pr(policy.repo_root, repo, head) if default_repo == repo else None
+                match = (
+                    open_publish_pr(policy.repo_root, repo, head) if default_repo == repo else None
+                )
             except PrResolveError:
                 log.debug("PR push target lookup failed", exc_info=True)
             else:
