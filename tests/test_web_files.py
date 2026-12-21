@@ -357,6 +357,52 @@ def test_artifact_update_keeps_preview_on_previous_complete_bundle(files_client,
     assert load(replay) == after
 
 
+def test_published_revision_check_is_scoped_and_does_not_issue_a_frame(files_client, tmp_path):
+    from dataclasses import replace
+
+    client, fake, ctx, _ = files_client
+    preview_paths(fake, [])
+    entry = tmp_path / "demo.html"
+    image = tmp_path / "icon.svg"
+    entry.write_text('<img src="icon.svg">')
+    image.write_text("<svg/>")
+    assert publish_artifact(entry).returncode == 0
+    issued = issue_preview(client, entry).json()
+    assert client.get(issued["url"], headers={"Sec-Fetch-Dest": "iframe"}).status_code == 200
+    request = {"path": str(entry), "scripts": True, **issued["watch"]}
+    endpoint = "/api/containers/alpha-c/files/artifact/revision"
+
+    def check(**overrides):
+        return client.post(endpoint, json={**request, **overrides})
+
+    for _ in range(17):  # More than the one-use delivery queue could hold.
+        checked = check()
+        assert checked.status_code == 200, checked.text
+        assert checked.json() == {"revision": issued["revision"]}
+    assert issue_preview(client, entry).status_code == 200
+    assert check(proof="f" * 64).status_code == 404
+    assert check(dependencies=[]).status_code == 404
+    assert check(scripts=False).status_code == 404
+    assert check(revision="f" * 64).status_code == 404
+    assert check(path=str(tmp_path / "other.html")).status_code == 404
+    duplicate = client.post(
+        f"{endpoint.removesuffix('revision')}frame",
+        json={"path": str(entry), "scripts": True, "known_revision": issued["revision"]},
+    )
+    assert duplicate.json() == {"revision": issued["revision"]}
+
+    entry.write_text("<p>New revision does not need the old image</p>")
+    assert publish_artifact(entry).returncode == 0
+    assert check().json()["revision"] != issued["revision"]
+    image.unlink()
+    refused = check()
+    assert refused.status_code == 404
+    assert refused.json() == {"detail": {"code": "not_found"}}
+
+    ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(enabled=False))
+    assert check().json() == {"detail": {"code": "feature_disabled"}}
+
+
 def test_artifact_preview_does_not_advance_until_atomic_replace(files_client, tmp_path):
     import selectors
     import subprocess

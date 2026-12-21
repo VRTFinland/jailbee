@@ -114,9 +114,12 @@ Left and Right also work on the file path header, but not inside a menu, another
 dialog or a text input, or while text is selected. PDF previews use an
 authenticated Blob URL in the browser's own iframe viewer, or Open and Download
 controls when inline PDF support is unavailable. PDF and image drawers leave their
-edges and keys to the native viewer instead of drawing file page-turn zones. The
-File reader gallery group uses the real reader with inert source and Markdown
-samples, covering width, wrapping and syntax highlighting in every theme/profile.
+edges and keys to the native viewer instead of drawing file page-turn zones.
+An HTML artifact replacement loads out of view and outside the tab order. Keep
+showing the working frame until delivery succeeds; use an inline reader alert on
+failure. Confirmed access loss removes the frame. The File reader gallery group
+uses the real reader with inert source and Markdown samples, covering width,
+wrapping and syntax highlighting in every theme/profile.
 
 `components/CommitReview.vue` is shared by the commit route and the Commit review gallery group. It accepts a structured `commit`, `container` and an optional `fetchDiff` callback. Range entries link to individual commits before the combined endpoint diff; changed paths link to the current-checkout file reader except for deleted files, which remain plain text. Binary files never render patches. Deferred files load only through their Show diff button, retain the fetched patch when collapsed, and ignore results after navigation. Unified diffs preserve literal `+`/`-` prefixes alongside semantic git indicator colours, so e-ink does not depend on colour. Long headers wrap; patches scroll horizontally inside their own focusable region, never the phone page. Only server-highlighted, validated patches enter its HTML slot.
 

@@ -19,7 +19,7 @@ from tests_e2e.flows import log_in_with_pin
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from playwright.sync_api import Page, Route
+    from playwright.sync_api import Page, Response, Route
     from pytest import MonkeyPatch
 
     from tests_e2e.server import E2EServer
@@ -227,8 +227,9 @@ def test_multifile_artifact_runs_deferred_script_with_styles_images_and_font(
     expect(status).to_have_text("loaded")
 
 
-def test_published_artifact_link_previews_last_ready_bundle(
+def test_published_artifact_viewers_follow_only_complete_revisions(
     page: Page,
+    browser_errors: BrowserErrors,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
@@ -255,18 +256,99 @@ def test_published_artifact_link_previews_last_ready_bundle(
         published_link=first.stdout.strip(),
         published_directory=directory,
     )
-    write("Second")
+    def assert_view(viewer: Page, label: str) -> None:
+        frame = viewer.frame_locator('iframe[title="HTML preview: demo.html"]:visible')
+        expect(frame.get_by_role("heading")).to_have_text(label, timeout=16_000)
+        expect(frame.locator("#status")).to_have_text(f"{label} asset")
+
     page.get_by_role("link", name="Open artifact", exact=True).click()
     drawer = page.get_by_role("dialog", name=str(entry), exact=True)
-    frame = page.frame_locator('iframe[title="HTML preview: demo.html"]')
-    expect(frame.get_by_role("heading")).to_have_text("First")
-    expect(frame.locator("#status")).to_have_text("First asset")
+    assert_view(page, "First")
+    original_files = set(directory.iterdir())
+    entry.write_text('<h1>Staged</h1><p id="status"></p><script defer src="missing.js"></script>')
+    with page.expect_popup() as popup:
+        drawer.get_by_role("link", name="Open in new tab").click()
+    tab = popup.value
+    assert_view(tab, "First")
+
+    def is_check(response: Response) -> bool:
+        return response.url.endswith("/files/artifact/revision")
+
+    with page.expect_response(is_check, timeout=16_000) as staged:
+        failed = publish_artifact(entry)
+        assert failed.returncode == 1, failed.stdout
+    assert staged.value.ok
+    first_revision = staged.value.json()["revision"]
+    assert_view(page, "First")
+    assert_view(tab, "First")
+
+    # A refused iframe still fires load; keep the prior working document.
+    browser_errors.expect("console", "503 (Service Unavailable)", at_least=1)
+    browser_errors.expect("console", "404 (Not Found)", times=2)
+    frame_route = "**/api/artifact-frame/**"
+    page.route(frame_route, lambda route: route.fulfill(status=503, body="Unavailable"), times=1)
+    write("Second")
     second = publish_artifact(entry)
     assert second.returncode == 0, second.stderr
     assert second.stdout == first.stdout
-    drawer.get_by_role("button", name="Refresh file").click()
-    expect(frame.get_by_role("heading")).to_have_text("Second")
-    expect(frame.locator("#status")).to_have_text("Second asset")
+    expect(page.get_by_text("The previous preview is still open.")).to_be_visible(timeout=16_000)
+    assert_view(page, "First")
+    assert_view(tab, "Second")
+    assert_view(page, "Second")
+
+    # Hold a frame request after it was issued. Its entry and deferred script
+    # must both remain pinned even if another publication completes meanwhile.
+    delayed: list[Route] = []
+    page.route(frame_route, lambda route: delayed.append(route), times=1)
+    with page.expect_request(lambda request: "/api/artifact-frame/" in request.url, timeout=16_000):
+        write("Third")
+        assert publish_artifact(entry).returncode == 0
+    assert_view(page, "Second")
+    write("Fourth")
+    assert publish_artifact(entry).returncode == 0
+    assert len(delayed) == 1
+    delayed[0].continue_()
+    assert_view(page, "Third")
+    assert_view(page, "Fourth")
+    assert_view(tab, "Fourth")
+
+    # Replay an identical publish. Neither viewer should request a new frame.
+    deliveries: list[str] = []
+    for viewer in (page, tab):
+        viewer.on("request", lambda request: deliveries.append(request.url) if "/api/artifact-frame/" in request.url else None)
+    with tab.expect_response(is_check, timeout=16_000) as replay:
+        assert publish_artifact(entry).returncode == 0
+    assert replay.value.json()["revision"] != first_revision
+    assert_view(tab, "Fourth")
+    assert deliveries == []
+    assert set(directory.iterdir()) == original_files
+
+    drawer.get_by_role("button", name="Close dialog").click()
+    endpoint = "**/files/artifact/revision"
+    checks_after_close: list[str] = []
+
+    def record_check(route: Route) -> None:
+        checks_after_close.append(route.request.url)
+        route.continue_()
+
+    page.route(endpoint, record_check)
+    page.clock.install()
+    page.clock.run_for(12_000)
+    assert checks_after_close == []
+    page.get_by_role("link", name="Artifact", exact=True).click()  # Unpublished live file.
+    live = page.frame_locator('iframe[title="HTML preview: demo.html"]:visible')
+    expect(live.get_by_text("Preview", exact=True)).to_be_visible()
+    page.clock.run_for(12_000)
+    assert checks_after_close == []
+    page.clock.resume()
+    page.get_by_role("dialog").get_by_role("button", name="Close dialog").click()
+    page.get_by_role("link", name="Open artifact", exact=True).click()
+    assert_view(page, "Fourth")
+
+    script.unlink()  # Confirmed access loss for the displayed revision.
+    for viewer in (page, tab):
+        expect(viewer.get_by_text("The HTML file or one of its local assets is missing or unavailable.")).to_be_visible(timeout=16_000)
+        expect(viewer.locator('iframe[title="HTML preview: demo.html"]')).to_have_count(0)
 
 
 def test_artifact_scripts_setting_disables_execution(

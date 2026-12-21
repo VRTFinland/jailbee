@@ -67,11 +67,26 @@ import sys
 try:
     parent, leaf = os.path.split(sys.argv[1])
     with open_tree(parent) as directory, open_regular(directory, leaf) as fd:
-        if sys.argv[2] == 'check':
-            for relative in sys.argv[3:]:
+        if sys.argv[2] in ('check', 'revision'):
+            revision = sys.argv[2] == 'revision'
+            for relative in sys.argv[4 if revision else 3:]:
                 with open_regular(directory, relative):
                     pass
-            sys.stdout.buffer.write(b'ok\0')
+            if revision:
+                # Hash the pinned file here: no bundle transfer or compile on a check.
+                limit = int(sys.argv[3])
+                with open_regular(directory, revision_name(leaf)) as rev:
+                    digest = sha256()
+                    left = limit + 1
+                    while left and (block := os.read(rev, min(left, 65536))):
+                        digest.update(block)
+                        left -= len(block)
+                if left:
+                    sys.stdout.buffer.write(b'ok\0' + digest.hexdigest().encode())
+                else:
+                    sys.stdout.buffer.write(b'too_large\0')
+            else:
+                sys.stdout.buffer.write(b'ok\0')
         else:
             # Require a readable live entry, but never mix its bytes into a revision.
             data = None
@@ -166,15 +181,42 @@ def check_preview_sources(
     timeout: int,
 ) -> None:
     """Check the live entry and compiler-selected paths without returning their bytes."""
-    if len(dependencies) > MAX_ASSETS or any(
-        not _artifact_path(relative) for relative in dependencies
-    ):
-        raise FileError("invalid_path", 422)
+    _validate_preview_dependencies(dependencies)
     result = _artifact_command(
         incus, container, path, ["check", *dependencies], uid=uid, gid=gid, cap=32, timeout=timeout
     )
     if result != b"ok\0":
         raise FileError("read_error")
+
+
+def check_preview_revision(
+    incus: Incus, container: str, path: str, dependencies: tuple[str, ...], *, uid: int, gid: int
+) -> str:
+    """Check the displayed source permissions and fingerprint the current bundle."""
+    _validate_preview_dependencies(dependencies)
+    result = _artifact_command(
+        incus,
+        container,
+        path,
+        ["revision", str(MAX_REVISION_BYTES), *dependencies],
+        uid=uid,
+        gid=gid,
+        cap=68,
+        timeout=10,
+    )
+    revision = result[3:]
+    if not result.startswith(b"ok\0") or len(revision) != 64 or any(
+        char not in b"0123456789abcdef" for char in revision
+    ):
+        raise FileError("read_error")
+    return revision.decode("ascii")
+
+
+def _validate_preview_dependencies(dependencies: tuple[str, ...]) -> None:
+    if len(dependencies) > MAX_ASSETS or any(
+        not _artifact_path(relative) for relative in dependencies
+    ):
+        raise FileError("invalid_path", 422)
 
 
 def _artifact_path(path: str) -> bool:
@@ -215,6 +257,7 @@ def _artifact_command(
             "permission_denied": 403,
             "invalid_path": 422,
             "unsupported_type": 422,
+            "too_large": 413,
         }.get(code, 502)
         raise FileError(code if status != 502 else "read_error", status)
     return result

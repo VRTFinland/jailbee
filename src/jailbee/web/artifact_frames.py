@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hmac
+import json
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -35,6 +37,12 @@ class ArtifactFrames:
 
     def __init__(self) -> None:
         self._pending: dict[str, Frame] = {}
+        self._watch_key = secrets.token_bytes(32)
+
+    def watch_proof(self, binding: tuple[object, ...], dependencies: tuple[str, ...]) -> str:
+        """Bind compiler-selected paths to this viewer without retaining a watch or bundle."""
+        data = json.dumps((binding, dependencies), separators=(",", ":")).encode()
+        return hmac.digest(self._watch_key, data, "sha256").hex()
 
     def issue(self, frame: Frame, clock: Callable[[], float]) -> str | None:
         now = clock()

@@ -552,9 +552,19 @@ lines keep their `+` and `-` markers in e-ink mode.
 An attributed Markdown link such as `[Report](artifact:report.html)` opens the
 HTML file in Preview; an ordinary file link opens HTML source. Relative targets
 resolve against the session's working directory; absolute container paths are
-also supported. Preview and Source can be selected in the file panel. Refresh
-reloads the document and resets its interactive state. The file reader's
-session, repository scope, container-user permissions and size limits apply.
+also supported. Preview and Source can be selected in the file panel. A plain
+link reads the live file on open or manual refresh, with no background checks.
+The file reader's session, repository scope, container-user permissions and
+size limits apply.
+
+Run `jb artifact update PATH` in the container after completing a set of edits.
+The same link now opens the last complete publication. Open panels and tabs
+show new publications automatically, not staged edits or unchanged republishes.
+If a replacement fails to load, the previous preview stays visible and the
+dashboard reports the failure and retries. Refresh can reset the artifact's
+JavaScript state, whether it happens automatically or manually. Closing the
+preview or leaving it stops following; confirmed access loss also clears the
+preview. Only the current revision is kept, not a browsable history.
 
 Previews use an opaque-origin sandbox. Classic scripts run by default; disable
 **Run scripts in HTML previews** in Settings to render without scripts. The

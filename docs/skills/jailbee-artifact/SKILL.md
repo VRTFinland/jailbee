@@ -45,7 +45,8 @@ description: Create or link a local HTML artifact (such as an interactive mockup
    running `jb artifact update /actual/path/to/index.html`. Paste the printed
    Markdown link; it is the same `artifact:` link as above. Once published,
    Preview reads the last successful revision, not the files mid-edit. Run the
-   command again when the next version is ready, and reopen or refresh Preview.
+   command again when the next version is ready. Open previews follow successful
+   changes automatically; a refresh may reset the artifact's JavaScript state.
    If publishing fails, fix the reported problem and retry. Keep the entry,
    referenced files and private revision sidecar readable while the user reviews
    the artifact. Preview checks access to the original files without using their

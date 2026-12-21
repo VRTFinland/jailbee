@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import math
 import time
 from dataclasses import dataclass
@@ -14,13 +15,13 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
-from jailbee.artifact_preview import MAX_PREVIEW_BYTES, PreviewError, compile_preview
+from jailbee.artifact_preview import MAX_ASSETS, MAX_PREVIEW_BYTES, PreviewError, compile_preview
 from jailbee.artifact_revision import compile_revision
 from jailbee.incus import Incus
 from jailbee.web import files
 from jailbee.web.artifact_frames import Frame, SourceAccess
 from jailbee.web.container_sessions import find_container
-from jailbee.web.deps import Context, RequireSession
+from jailbee.web.deps import Context, RequireSession, bearer_token
 
 if TYPE_CHECKING:
     from jailbee.web.context import WebContext
@@ -143,30 +144,54 @@ async def artifact_file(
     return {"html": html}
 
 
-class PreviewRequest(BaseModel):
+class PreviewTarget(BaseModel):
     path: str = Field(max_length=4096)
     scripts: bool
     prefix: str | None = Field(default=None, max_length=255)
     agent: str | None = Field(default=None, max_length=255)
     session_id: str | None = Field(default=None, max_length=255)
 
+    async def scope(self, ctx: WebContext, name: str) -> _ArtifactScope:
+        return await _artifact_scope(
+            ctx, name, prefix=self.prefix, agent=self.agent, session_id=self.session_id
+        )
 
-async def _check_preview_session(ctx: WebContext, token: str) -> None:
-    if ctx.deps.auth_enabled and (
-        not await run_in_threadpool(ctx.sessions.is_active, token)
-        or await run_in_threadpool(ctx.session_lock.state, token) == "locked"
-    ):
+    def binding(self, name: str, scope: _ArtifactScope, token: str) -> tuple[object, ...]:
+        return (
+            token, name, scope.repo_prefix, scope.repo_root, scope.uid, scope.gid,
+            self.path, self.scripts, self.prefix, self.agent, self.session_id,
+        )
+
+
+_Revision = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class PreviewRequest(PreviewTarget):
+    known_revision: _Revision | None = None
+
+
+class PreviewRevisionRequest(PreviewTarget):
+    revision: _Revision
+    proof: _Revision
+    dependencies: tuple[Annotated[str, Field(max_length=4096)], ...] = Field(max_length=MAX_ASSETS)
+
+
+async def _check_preview_session(ctx: WebContext, token: str, *, background_check: bool = False) -> None:
+    if not ctx.deps.auth_enabled:
+        return
+    if not await run_in_threadpool(ctx.sessions.is_active, token):
+        if background_check:
+            raise HTTPException(401, detail="Missing or invalid token")
+        raise HTTPException(404, detail={"code": "not_found"})
+    if await run_in_threadpool(ctx.session_lock.state, token) == "locked":
+        if background_check:
+            raise HTTPException(423, detail="locked")
         raise HTTPException(404, detail={"code": "not_found"})
 
 
 async def _build_preview(
     ctx: WebContext, name: str, body: PreviewRequest, token: str
 ) -> tuple[str, str | None, _ArtifactScope, SourceAccess | None]:
-    async def current_scope() -> _ArtifactScope:
-        return await _artifact_scope(
-            ctx, name, prefix=body.prefix, agent=body.agent, session_id=body.session_id
-        )
-
     def compile_document(
         scope: _ArtifactScope, view_limit: int
     ) -> tuple[str, str | None, SourceAccess | None]:
@@ -183,7 +208,7 @@ async def _build_preview(
 
         async def asset_limit() -> int:
             await _check_preview_session(ctx, token)
-            if await current_scope() != scope:
+            if await body.scope(ctx, name) != scope:
                 raise HTTPException(404, detail={"code": "not_found"})
             return ctx.deps.files.max_view_mib * 1048576
 
@@ -228,23 +253,62 @@ async def _build_preview(
     try:
         async with ctx.preview_builds:
             await _check_preview_session(ctx, token)
-            scope = await current_scope()
+            scope = await body.scope(ctx, name)
             html, revision, access = await run_in_threadpool(
                 compile_document, scope, ctx.deps.files.max_view_mib * 1048576
             )
             await _check_preview_session(ctx, token)
-            if await current_scope() != scope:
+            if await body.scope(ctx, name) != scope:
                 raise HTTPException(404, detail={"code": "not_found"})
     except (files.FileError, PreviewError) as exc:
         raise HTTPException(exc.status, detail={"code": exc.code}) from exc
     return html, revision, scope, access
 
 
+@router.post("/api/containers/{name}/files/artifact/revision")
+async def preview_revision(
+    name: str, ctx: Context, request: Request, body: PreviewRevisionRequest, response: Response
+) -> dict[str, str]:
+    # A passive check must not keep an idle login alive or write the session DB.
+    token = (bearer_token(request) or "") if ctx.deps.auth_enabled else ""
+    await _check_preview_session(ctx, token, background_check=True)
+    try:
+        async with ctx.preview_builds:
+            scope = await body.scope(ctx, name)
+            proof = ctx.artifact_frames.watch_proof(
+                (*body.binding(name, scope, token), body.revision), body.dependencies
+            )
+            if not hmac.compare_digest(proof, body.proof):
+                raise HTTPException(404, detail={"code": "not_found"})
+            revision = await run_in_threadpool(
+                files.check_preview_revision,
+                (ctx.deps.incus_factory or Incus)(),
+                name,
+                body.path,
+                body.dependencies,
+                uid=scope.uid,
+                gid=scope.gid,
+            )
+            await _check_preview_session(ctx, token, background_check=True)
+            if await body.scope(ctx, name) != scope:
+                raise HTTPException(404, detail={"code": "not_found"})
+    except files.FileError as exc:
+        raise HTTPException(exc.status, detail={"code": exc.code}) from exc
+    response.headers["Cache-Control"] = "no-store"
+    return {"revision": revision}
+
+
 @router.post("/api/containers/{name}/files/artifact/frame")
 async def issue_preview_frame(
     name: str, ctx: Context, auth: RequireSession, body: PreviewRequest, response: Response
-) -> dict[str, str]:
+) -> dict[str, object]:
     html, revision, scope, access = await _build_preview(ctx, name, body, auth.token)
+    response.headers["Cache-Control"] = "no-store"
+    if body.known_revision is not None and revision is None:
+        # A following viewer must not silently switch to mutable files.
+        raise HTTPException(404, detail={"code": "not_found"})
+    if revision is not None and revision == body.known_revision:
+        return {"revision": revision}
     frame = Frame(
         html,
         auth.token,
@@ -261,11 +325,17 @@ async def issue_preview_frame(
     key = ctx.artifact_frames.issue(frame, ctx.deps.monotonic)
     if key is None:
         raise HTTPException(503, detail={"code": "preview_busy"})
-    response.headers["Cache-Control"] = "no-store"
     mode = "scripts" if body.scripts else "static"
-    result = {"url": f"/api/artifact-frame/{mode}/{key}"}
-    if revision is not None:
+    result: dict[str, object] = {"url": f"/api/artifact-frame/{mode}/{key}"}
+    if revision is not None and access is not None:
         result["revision"] = revision
+        result["watch"] = {
+            "revision": revision,
+            "dependencies": access.dependencies,
+            "proof": ctx.artifact_frames.watch_proof(
+                (*body.binding(name, scope, auth.token), revision), access.dependencies
+            ),
+        }
     return result
 
 
@@ -282,7 +352,13 @@ async def preview_frame(mode: str, key: str, ctx: Context, request: Request) -> 
         await _check_published_frame(ctx, frame, access)
     else:
         await _check_live_frame(ctx, frame)
-    return Response(frame.html, media_type="text/html", headers={"Cache-Control": "no-store"})
+    # The dashboard can verify this successful delivery through Resource Timing
+    # even with scripts off. An iframe load event also fires for HTTP errors.
+    return Response(
+        frame.html,
+        media_type="text/html",
+        headers={"Cache-Control": "no-store", "Server-Timing": f"jailbee-preview;dur={len(frame.html.encode())}"},
+    )
 
 
 async def _check_live_frame(ctx: WebContext, frame: Frame) -> None:
