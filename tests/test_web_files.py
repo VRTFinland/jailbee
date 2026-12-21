@@ -165,6 +165,27 @@ def test_artifact_returns_json_and_enforces_reader_policy(files_client):
     assert client.get(url, params=params).status_code == 401
 
 
+def test_preview_frame_is_single_use_and_scripts_are_explicit(files_client):
+    client, fake, _, _ = files_client
+    fake.content = b"<h1>Preview</h1>"
+    url = "/api/containers/alpha-c/files/artifact/frame"
+    for enabled in (True, False):
+        issued = client.post(url, json={"path": "/demo.html", "scripts": enabled})
+        assert issued.status_code == 200
+        frame_url = issued.json()["url"]
+        assert client.get(frame_url).status_code == 404
+        headers = {"Sec-Fetch-Dest": "iframe"}
+        frame = client.get(frame_url, headers=headers)
+        assert frame.status_code == 200
+        assert frame.text == "<h1>Preview</h1>"
+        policy = frame.headers["content-security-policy"]
+        assert "connect-src 'none'" in policy
+        assert "default-src 'none'" in policy
+        assert ("sandbox allow-scripts" in policy) is enabled
+        assert ("script-src 'none'" in policy) is not enabled
+        assert client.get(frame_url, headers=headers).status_code == 404
+
+
 def test_artifact_descriptor_refuses_symlinks_and_bounds_reads(files_client, tmp_path):
     import subprocess
     import sys

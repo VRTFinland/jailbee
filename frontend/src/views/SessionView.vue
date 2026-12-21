@@ -429,8 +429,8 @@ function openContainerFile(event: MouseEvent) {
     if (loadedAnswerSession.value !== answerSessionKey.value) return
     fileContainer.value = link.dataset.container!
     const {line: _line, image: _image, attachment: _attachment, mode: _mode, ...query} = route.query
-    const line = link.dataset.line
-    void router.push({query: {...query, file: link.dataset.containerFile!, ...(line ? {line} : {})}, hash: route.hash})
+    const {line, mode} = link.dataset
+    void router.push({query: {...query, file: link.dataset.containerFile!, ...(line ? {line} : {}), ...(mode === 'preview' ? {mode} : {})}, hash: route.hash})
 }
 const crumbs = computed(() => [
     {label: "JailBee", to: {name: "front"}},
@@ -1527,7 +1527,7 @@ watch(
                 </AgentComposer>
                 <div v-else ref="agentStrip" class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
             </template>
-            <FileDrawer :container="fileContainer || sessionContainer || ''" :attachment-base="`${sessionApi}/attachments`" :image-url="viewerImageUrl" />
+            <FileDrawer :container="fileContainer || sessionContainer || ''" :attachment-base="`${sessionApi}/attachments`" :image-url="viewerImageUrl" :session="{prefix, agent, session_id: sessionId}" />
             <ModelPicker v-model:open="modelPickerOpen" :choices="modelChoices" :loading="loadingModelChoices" :pending="modelDeferred" :last-confirmed="modelOutcome?.last_confirmed_model" @select="selectModelFromPicker" @close-auto-focus="restoreModelPickerFocus" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
             <PageNav :pager="pager" />

@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
@@ -123,6 +124,47 @@ async def artifact_file(
             ctx, name, path, prefix=prefix, agent=agent, session_id=session_id
         )
     }
+
+
+class PreviewRequest(BaseModel):
+    path: str = Field(max_length=4096)
+    scripts: bool
+    prefix: str | None = Field(default=None, max_length=255)
+    agent: str | None = Field(default=None, max_length=255)
+    session_id: str | None = Field(default=None, max_length=255)
+
+
+@router.post("/api/containers/{name}/files/artifact/frame")
+async def issue_preview_frame(
+    name: str, ctx: Context, auth: RequireSession, body: PreviewRequest, response: Response
+) -> dict[str, str]:
+    html = await read_artifact_html(
+        ctx, name, body.path, prefix=body.prefix, agent=body.agent, session_id=body.session_id
+    )
+    if len(html.encode()) > 4 * 1048576:
+        raise HTTPException(413, detail={"code": "too_large"})
+    key = ctx.artifact_frames.issue(html, auth.token, body.scripts, ctx.deps.monotonic)
+    if key is None:
+        raise HTTPException(503, detail={"code": "preview_busy"})
+    response.headers["Cache-Control"] = "no-store"
+    mode = "scripts" if body.scripts else "static"
+    return {"url": f"/api/artifact-frame/{mode}/{key}"}
+
+
+@router.get("/api/artifact-frame/{mode}/{key}")
+async def preview_frame(mode: str, key: str, ctx: Context, request: Request) -> Response:
+    missing = HTTPException(404, detail={"code": "not_found"})
+    if mode not in ("scripts", "static") or request.headers.get("Sec-Fetch-Dest") != "iframe":
+        raise missing
+    frame = ctx.artifact_frames.consume(key, mode == "scripts", ctx.deps.monotonic)
+    if frame is None or not ctx.deps.files.enabled:
+        raise missing
+    if ctx.deps.auth_enabled and (
+        not await run_in_threadpool(ctx.sessions.is_active, frame.token)
+        or await run_in_threadpool(ctx.session_lock.state, frame.token) == "locked"
+    ):
+        raise missing
+    return Response(frame.html, media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/api/containers/{name}/files/entry")

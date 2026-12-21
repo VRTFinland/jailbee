@@ -7,6 +7,17 @@ export interface DirectoryEntry {
     navigable?: boolean
 }
 
+export type FileMode = "source" | "rendered" | "preview"
+export type FileSession = {prefix: string; agent: string; session_id: string}
+
+export function fileMode(value: unknown): FileMode | undefined {
+    return value === "source" || value === "rendered" || value === "preview" ? value : undefined
+}
+
+export function isHtml(path: string): boolean {
+    return /\.html?$/i.test(path)
+}
+
 interface Metadata {path: string; size: number; mtime: number}
 export type FileEntry = Metadata & (
     | {kind: "directory"; entries: DirectoryEntry[]; total: number; truncated: boolean}

@@ -51,6 +51,21 @@ MERMAID_SECURITY_POLICY = "; ".join(
     )
 )
 
+def artifact_policy(scripts: bool) -> bytes:
+    return "; ".join((
+        "sandbox allow-scripts" if scripts else "sandbox",
+        "default-src 'none'",
+        "script-src 'unsafe-inline'" if scripts else "script-src 'none'",
+        "style-src 'unsafe-inline'",
+        "img-src data:",
+        "font-src data:",
+        "connect-src 'none'",
+        "form-action 'none'",
+        "base-uri 'none'",
+        "frame-ancestors 'self'",
+    )).encode()
+
+
 HEADERS: tuple[tuple[bytes, bytes], ...] = (
     (b"content-security-policy", CONTENT_SECURITY_POLICY.encode()),
     (b"x-content-type-options", b"nosniff"),
@@ -81,8 +96,16 @@ class SecurityHeaders:
                         b"x-frame-options": b"SAMEORIGIN",
                     }
                     headers = [(k, overrides.get(k, v)) for k, v in headers]
-                # Container bytes must never inherit the app's script/style permissions.
+                # Only a successfully authorized frame gets the preview policy.
                 path = scope.get("path", "")
+                if path.startswith("/api/artifact-frame/") and message["status"] == 200:
+                    scripts = path.startswith("/api/artifact-frame/scripts/")
+                    overrides = {
+                        b"content-security-policy": artifact_policy(scripts),
+                        b"x-frame-options": b"SAMEORIGIN",
+                    }
+                    headers = [(k, overrides.get(k, v)) for k, v in headers]
+                    headers.append((b"x-dns-prefetch-control", b"off"))
                 if (path.startswith("/api/containers/") and path.endswith("/files/raw")) or (
                     path.startswith("/api/repos/") and path.endswith("/attachments/raw")
                 ):

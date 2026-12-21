@@ -60,6 +60,7 @@ export interface Settings {
     bodyFontSize: number
     codeFontSize: number
     showThinking: boolean
+    runArtifactScripts: boolean
     einkFollow: boolean
     followNewMessages: boolean
     agentContext: MetaMode
@@ -223,6 +224,12 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
         serialize: (v) => (v ? "1" : "0"),
         fallback: () => false,
     },
+    runArtifactScripts: {
+        key: "jailbee.runArtifactScripts",
+        parse: (raw) => raw === "0" ? false : undefined,
+        serialize: (enabled) => enabled ? "1" : "0",
+        fallback: () => true,
+    },
     followNewMessages: {
         key: "jailbee.followNewMessages",
         parse: (raw) => (raw === "1" ? true : raw === "0" ? false : undefined),
@@ -286,6 +293,7 @@ function loadAll(): Settings {
         bodyFontSize: load("bodyFontSize"),
         codeFontSize: load("codeFontSize"),
         showThinking: load("showThinking"),
+        runArtifactScripts: load("runArtifactScripts"),
         einkFollow: load("einkFollow"),
         followNewMessages: load("followNewMessages"),
         agentContext: load("agentContext"),
@@ -338,6 +346,11 @@ export function updateSettings(patch: Partial<Settings>): void {
 
 /** Mirror `settings` onto `root` (theme and profile attributes, font-size variables). */
 export function startSettings(root: HTMLElement = document.documentElement): void {
+    window.addEventListener('storage', event => {
+        if (event.key === FIELDS.runArtifactScripts.key || event.key === null) {
+            settings.runArtifactScripts = load('runArtifactScripts')
+        }
+    })
     const applyTheme = () => {
         schemeChanges.value++
         root.dataset.theme = effectiveTheme(settings.theme)

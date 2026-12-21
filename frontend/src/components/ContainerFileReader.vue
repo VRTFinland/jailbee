@@ -5,10 +5,12 @@ import Button from "./ui/Button.vue"
 import IconButton from "./ui/IconButton.vue"
 import ContainerFolderListing from "./ContainerFolderListing.vue"
 
-import type {FileEntry} from "../fileTypes"
-const props = withDefaults(defineProps<{container: string; path: string; line?: string; mode?: "source" | "rendered"; controls?: boolean; hidden?: boolean; fetchEntry?: (path: string, hidden: boolean) => Promise<FileEntry>; rawBase?: string; imageUrl?: string}>(), {controls: true, line: ""})
+import ArtifactPreview from "./ArtifactPreview.vue"
+import {isHtml, type FileEntry, type FileMode, type FileSession} from "../fileTypes"
+const props = withDefaults(defineProps<{container: string; path: string; line?: string; mode?: FileMode; session?: FileSession; controls?: boolean; hidden?: boolean; fetchEntry?: (path: string, hidden: boolean) => Promise<FileEntry>; rawBase?: string; imageUrl?: string}>(), {controls: true, line: ""})
+const previewRefresh = ref(0)
 // undefined while loading, null on failure, otherwise the routed entry.
-const emit = defineEmits<{entry: [FileEntry | null | undefined]; navigate: [string, string?]; hiddenChange: [boolean]; swipe: [number]}>()
+const emit = defineEmits<{entry: [FileEntry | null | undefined]; navigate: [string, string?, FileMode?]; hiddenChange: [boolean]; swipe: [number]}>()
 const entry = ref<FileEntry | null>(null)
 const source = ref(false)
 const error = ref("")
@@ -94,6 +96,7 @@ async function download() {
 }
 async function refresh() {
     const current = ++generation
+    previewRefresh.value++
     activeTouches.clear()
     swipeStart = null
     clearPreview()
@@ -145,7 +148,8 @@ function navigate(event: MouseEvent) {
     const anchor = (event.target as Element).closest<HTMLAnchorElement>("a[data-container-file]")
     if (!anchor || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    emit("navigate", anchor.dataset.containerFile!, anchor.dataset.line)
+    if (anchor.dataset.mode === 'preview') emit("navigate", anchor.dataset.containerFile!, anchor.dataset.line, 'preview')
+    else emit("navigate", anchor.dataset.containerFile!, anchor.dataset.line)
 }
 const startsInSource = () => props.mode === "source" || (props.mode !== "rendered" && !!props.line)
 watch(() => [props.container, props.path, props.imageUrl, props.rawBase], () => { source.value = startsInSource(); void refresh() }, {immediate: true})
@@ -165,7 +169,8 @@ defineExpose({refresh, download, source})
             <IconButton icon="refresh" label="Refresh" @click="refresh" />
             <IconButton v-if="entry.kind !== 'directory'" icon="download" label="Download" @click="download" />
         </div>
-        <p v-if="error" role="alert">{{ error }}</p>
+        <ArtifactPreview v-if="mode === 'preview' && isHtml(path) && !rawBase && !imageUrl" :container="container" :path="path" :session="session" :refresh="previewRefresh" />
+        <p v-else-if="error" role="alert">{{ error }}</p>
         <p v-else-if="!entry || ((entry.kind === 'pdf' || entry.kind === 'image') && !previewUrl)" role="status">Loading file...</p>
         <ContainerFolderListing v-else-if="entry.kind === 'directory'" :container="container" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; emit('hiddenChange', $event); refresh()" />
         <div v-else-if="entry.kind === 'markdown' && !source" class="markdown" @click="navigate" v-html="entry.html" />

@@ -346,6 +346,11 @@ function number(event: Event): number {
                 <Switch label="Show thinking" :model-value="settings.showThinking"
                     @update:model-value="updateSettings({showThinking: $event})" />
             </label>
+            <label id="html-preview-scripts" class="switch-row">
+                <span>Run scripts in HTML previews</span>
+                <Switch label="Run scripts in HTML previews" :model-value="settings.runArtifactScripts"
+                    @update:model-value="updateSettings({runArtifactScripts: $event})" />
+            </label>
             <Select native label="Agent context" aria-label="Agent context" class="setting-field" :model-value="settings.agentContext"
                 :options="[{value: 'hidden', label: 'Hidden'}, {value: 'collapsed', label: 'Collapsed'}, {value: 'shown', label: 'Shown'}]"
                 @update:model-value="updateSettings({agentContext: $event as MetaMode})" />

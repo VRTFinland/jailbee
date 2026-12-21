@@ -13,9 +13,9 @@ import Menu from "./ui/Menu.vue"
 import ContainerFileReader from "./ContainerFileReader.vue"
 import PageNav from "./PageNav.vue"
 import {usePager} from "../composables/usePager"
-import type {FileEntry} from "../fileTypes"
+import {fileMode, isHtml, type FileEntry, type FileMode, type FileSession} from "../fileTypes"
 
-const props = defineProps<{container: string; line?: string; hidden?: boolean; attachmentBase?: string; imageUrl?: string}>()
+const props = defineProps<{container: string; line?: string; hidden?: boolean; attachmentBase?: string; imageUrl?: string; session?: FileSession}>()
 const route = useRoute()
 const router = useRouter()
 const upload = computed(() => !!props.attachmentBase && typeof route.query.attachment === "string")
@@ -92,21 +92,26 @@ const open = computed({
         void router.replace({query, hash: route.hash})
     },
 })
-function destination(file: string, targetLine?: string) {
-    const {line: _line, ...query} = route.query
-    return {query: {...query, file, ...(targetLine ? {line: targetLine} : {})}, hash: route.hash}
+const mode = computed(() => fileMode(route.query.mode))
+const html = computed(() => !attachment.value && isHtml(path.value))
+function setMode(mode: FileMode) {
+    void router.replace({query: {...route.query, mode}, hash: route.hash})
 }
-function navigate(file: string, targetLine?: string) {
+function destination(file: string, targetLine?: string, mode?: FileMode) {
+    const {line: _line, mode: _mode, ...query} = route.query
+    return {query: {...query, file, ...(targetLine ? {line: targetLine} : {}), ...(mode ? {mode} : {})}, hash: route.hash}
+}
+function navigate(file: string, targetLine?: string, mode?: FileMode) {
     if (attachment.value) return
     if (size.value === "minimized") size.value = restoredSize.value
-    void router.push(destination(file, targetLine))
+    void router.push(destination(file, targetLine, mode))
 }
 function fullPageHref(file: string, query = {}) {
     return router.resolve({name: "container-files", params: {name: props.container, path: file.split("/").filter(Boolean)}, query: {...query, ...(file.startsWith("~/") ? {home: "1"} : {})}}).href
 }
-const openTabHref = computed(() => attachment.value ? router.resolve({query: {...route.query, mode: reader.value?.source ? "source" : "rendered"}, hash: route.hash}).href : props.container ? fullPageHref(path.value, {
+const openTabHref = computed(() => attachment.value || (html.value && props.session) ? router.resolve({query: {...route.query, mode: html.value ? mode.value : reader.value?.source ? "source" : "rendered"}, hash: route.hash}).href : props.container ? fullPageHref(path.value, {
     ...(line.value ? {line: line.value} : {}),
-    ...(metadata.value?.kind === "markdown" ? {mode: reader.value?.source ? "source" : "rendered"} : {}),
+    ...(html.value ? {mode: mode.value ?? "source"} : metadata.value?.kind === "markdown" ? {mode: reader.value?.source ? "source" : "rendered"} : {}),
 }) : undefined)
 const menuItems = computed(() => [
     {value: "refresh", label: "Refresh file"},
@@ -141,7 +146,11 @@ function action(value: string) {
                 </div>
                 <div class="file-actions">
                     <a v-if="openTabHref" class="open-tab ui-state-layer ui-focus-ring" :href="openTabHref" target="_blank" rel="noopener noreferrer" aria-label="Open in new tab" title="Open in new tab"><Icon name="open-in-new" /></a>
-                    <template v-if="metadata?.kind === 'markdown'">
+                    <template v-if="html">
+                        <IconButton icon="article" label="Preview" :aria-pressed="mode === 'preview'" @click="setMode('preview')" />
+                        <IconButton icon="code" label="Source" :aria-pressed="mode !== 'preview'" @click="setMode('source')" />
+                    </template>
+                    <template v-else-if="metadata?.kind === 'markdown'">
                         <IconButton icon="article" label="Rendered" :aria-pressed="!reader?.source" @click="reader && (reader.source = false)" />
                         <IconButton icon="code" label="Source" :aria-pressed="!!reader?.source" @click="reader && (reader.source = true)" />
                     </template>
@@ -153,7 +162,7 @@ function action(value: string) {
             </div>
         </header>
         <PageNav v-if="paging" :pager="pager" file />
-        <ContainerFileReader v-if="props.container || attachment" ref="reader" :container="props.container" :path="path" :line="line" :mode="route.query.mode === 'source' ? 'source' : route.query.mode === 'rendered' ? 'rendered' : undefined" :fetch-entry="upload ? fetchAttachment : undefined" :raw-base="upload ? attachmentBase : undefined" :image-url="imageUrl" :controls="false" :hidden="hidden" @hidden-change="drawerHidden = $event" @swipe="step" @entry="metadata = $event" @navigate="navigate" />
+        <ContainerFileReader v-if="props.container || attachment" ref="reader" :container="props.container" :path="path" :line="line" :mode="mode" :session="session" :fetch-entry="upload ? fetchAttachment : undefined" :raw-base="upload ? attachmentBase : undefined" :image-url="imageUrl" :controls="false" :hidden="hidden" @hidden-change="drawerHidden = $event" @swipe="step" @entry="metadata = $event" @navigate="navigate" />
         <p v-else role="alert">This session has no attributed container.</p>
     </Dialog>
 </template>

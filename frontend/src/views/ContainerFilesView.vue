@@ -3,7 +3,7 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import TitleBar from "../components/TitleBar.vue"
 import ContainerFileReader from "../components/ContainerFileReader.vue"
-import type {FileEntry} from "../fileTypes"
+import {fileMode, isHtml, type FileEntry, type FileMode} from "../fileTypes"
 import PageNav from "../components/PageNav.vue"
 import {usePager} from "../composables/usePager"
 import FileDrawer from "../components/FileDrawer.vue"
@@ -22,10 +22,10 @@ const path = computed(() => {
 })
 const entry = ref<FileEntry | null>()
 const reader = ref<InstanceType<typeof ContainerFileReader> | null>(null)
-const mode = computed(() => {
-    const value = route.query.mode
-    return value === "source" || value === "rendered" ? value : undefined
-})
+const mode = computed(() => route.query.file ? undefined : fileMode(route.query.mode))
+function setMode(mode: FileMode) {
+    void router.replace({query: {...route.query, mode}, hash: route.hash})
+}
 const hidden = ref(false)
 function target(path: string) {
     return {name: "container-files", params: {name: name.value, path: path.split("/").filter(Boolean)}, query: path.startsWith("~/") ? {home: "1"} : {}}
@@ -54,14 +54,14 @@ const crumbs = computed(() => {
     ]
 })
 const ancestorHref = (path: string) => router.resolve(target(path)).href
-function navigate(next: string, line?: string) {
+function navigate(next: string, line?: string, mode?: FileMode) {
     const directory = next === "/" || next === path.value || path.value.startsWith(next + "/") ||
         (entry.value?.kind === "directory" && (next === entry.value.path || entry.value.path.startsWith(next + "/") ||
             entry.value.entries.some(item => item.name === next.slice(next.lastIndexOf("/") + 1) && item.type === "directory")))
     if (directory) void router.push(target(next))
     else {
-        const {line: _line, ...query} = route.query
-        void router.push({query: {...query, file: next, ...(line ? {line} : {})}})
+        const {line: _line, mode: _mode, ...query} = route.query
+        void router.push({query: {...query, file: next, ...(line ? {line} : {}), ...(mode ? {mode} : {})}})
     }
 }
 </script>
@@ -78,7 +78,11 @@ function navigate(next: string, line?: string) {
                         <span role="status" aria-live="polite"><template v-if="index >= 0">{{ index + 1 }} / {{ siblings.length }}<template v-if="truncated"> (partial)</template></template><template v-else>{{ status }}</template></span>
                         <IconButton icon="forward" label="Next file" :disabled="index < 0 || index === siblings.length - 1" @click="step(1)" />
                     </template>
-                    <template v-if="entry?.kind === 'markdown'">
+                    <template v-if="isHtml(path)">
+                        <IconButton icon="article" label="Preview" :aria-pressed="mode === 'preview'" @click="setMode('preview')" />
+                        <IconButton icon="code" label="Source" :aria-pressed="mode !== 'preview'" @click="setMode('source')" />
+                    </template>
+                    <template v-else-if="entry?.kind === 'markdown'">
                         <IconButton icon="article" label="Rendered" :aria-pressed="!reader?.source" @click="reader && (reader.source = false)" />
                         <IconButton icon="code" label="Source" :aria-pressed="!!reader?.source" @click="reader && (reader.source = true)" />
                     </template>
