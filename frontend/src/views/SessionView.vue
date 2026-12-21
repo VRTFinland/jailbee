@@ -286,6 +286,8 @@ watch(answerSessionKey, () => {
     requestingModel.value = false
 }, {flush: "sync"})
 
+const MODEL_POLL_PENDING_MS = 2000
+const MODEL_POLL_IDLE_MS = 20000
 const modelChangeUrl = () => `/api/repos/${transcriptPath.value}/model-change`
 async function requestModelChange(model: string): Promise<boolean> {
     if (!modelRequestAvailable.value || chat.busy.value) return false
@@ -345,9 +347,28 @@ async function cancelModelChange() {
 
 watch([answerSessionKey, () => transcript.value?.chat?.code, () => dashboard?.state.connected], ([, code, connected], _, onCleanup) => {
     if (agentId.value !== null || agent.value !== 'claude' || !code || ['permission_denied', 'no_live_session'].includes(code) || connected === false) return
+    // A pending change (possibly from another device) is followed closely; an idle
+    // session is checked only now and then, and a hidden page not at all.
     let stopped = false
-    let timer: ReturnType<typeof setTimeout>
+    let inFlight = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const pending = () => requestingModel.value || ['model_deferred', 'model_awaiting'].includes(modelOutcome.value?.code ?? '')
+    function schedule() {
+        clearTimeout(timer)
+        timer = undefined
+        if (stopped || inFlight || document.visibilityState === 'hidden') return
+        timer = setTimeout(poll, pending() ? MODEL_POLL_PENDING_MS : MODEL_POLL_IDLE_MS)
+    }
+    function visibility() {
+        if (document.visibilityState === 'hidden') schedule()
+        else if (!inFlight) void poll()
+    }
+    const stopPendingWatch = watch(pending, schedule)
+    document.addEventListener('visibilitychange', visibility)
     async function poll() {
+        clearTimeout(timer)
+        timer = undefined
+        inFlight = true
         const generation = modelGeneration
         try {
             if (!requestingModel.value) {
@@ -360,10 +381,16 @@ watch([answerSessionKey, () => transcript.value?.chat?.code, () => dashboard?.st
                 }
             }
         } catch { /* The host still enforces the send gate while disconnected. */ }
-        if (!stopped) timer = setTimeout(poll, 2000)
+        inFlight = false
+        schedule()
     }
     void poll()
-    onCleanup(() => { stopped = true; clearTimeout(timer) })
+    onCleanup(() => {
+        stopped = true
+        clearTimeout(timer)
+        stopPendingWatch()
+        document.removeEventListener('visibilitychange', visibility)
+    })
 })
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
