@@ -55,7 +55,7 @@ def test_new_questions_reopen_at_older_pending_question(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _, transcript, incus = open_questions(page, make_server, tmp_path, monkeypatch)
+    server, transcript, incus = open_questions(page, make_server, tmp_path, monkeypatch)
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("button", name="Write message").click()
     field = page.get_by_role("textbox", name="Message agent")
@@ -64,9 +64,11 @@ def test_new_questions_reopen_at_older_pending_question(
     wait_until(lambda: incus.exec_with_input.called)
     with transcript.open("a") as stream:
         stream.write(record(3, "user", "Please clarify."))
+    server.watches.open[-1].fire()
     expect(field).to_have_value("")
     with transcript.open("a") as stream:
         stream.write(record(4, "assistant", "❓ **Q3** - **New**: Choose.\n\na) One\nb) Two"))
+    server.watches.open[-1].fire()
     expect(panel).to_be_visible()
     expect(panel.locator(".question-title")).to_contain_text("Q1")
 
