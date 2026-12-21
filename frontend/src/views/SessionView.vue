@@ -1457,12 +1457,13 @@ watch(
                                 <p class="muted">(redacted)</p>
                             </template>
                             <template v-else>
-                                <Disclosure label="Thinking" :open="thinkingOpen(e.id)" @update:open="toggleThinking(e.id, $event)" />
-                                <div v-if="thinkingOpen(e.id)" :ref="el => watchThinking(el, e.id)" class="thinking-body">
+                                <Disclosure label="Thinking" :open="thinkingOpen(e.id)" @update:open="toggleThinking(e.id, $event)">
+                                <template #body><div :ref="el => watchThinking(el, e.id)" class="thinking-body">
                                     <TranscriptHtml v-if="e.id in loadedContent" class="prose" :html="loadedContent[e.id]!" />
                                     <p v-else-if="contentFailed[e.id]" class="muted">The thinking could not be loaded. <Button class="retry-thinking" variant="text" @click="void showThinkingText(e.id)">Retry</Button></p>
                                     <p v-else class="muted">Loading…</p>
-                                </div>
+                                </div></template>
+                                </Disclosure>
                             </template>
                         </TranscriptEntry>
                         <ToolCall

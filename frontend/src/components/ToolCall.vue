@@ -75,21 +75,9 @@ const diffPreview = computed(() => {
 
 <template>
     <div ref="element" class="tool-call">
-        <Disclosure :open="open" @update:open="setOpen" class="tool-summary" :title="timestampTitle" :label="props.call.description || props.call.summary" :detail="props.call.description ? props.call.summary : null" :error="props.result?.is_error" />
-        <ul v-if="props.subagents.length" class="subagents">
-            <li v-for="s in props.subagents" :key="s.id" class="tool-subagent">
-                <router-link
-                    v-if="props.sessionRef"
-                    class="subagent-link"
-                    :to="{name: 'subagent', params: {...props.sessionRef, agentId: s.agent_id}}"
-                >
-                    Subagent: {{ s.description || s.agent_id }}
-                </router-link>
-                <template v-else>Subagent: {{ s.description || s.agent_id }}</template>
-                <span v-if="s.agent_type" class="muted">({{ s.agent_type }})</span>
-            </li>
-        </ul>
-        <div v-if="open" class="tool-body">
+        <Disclosure :open="open" @update:open="setOpen" class="tool-summary" :title="timestampTitle" :label="props.call.description || props.call.summary" :detail="props.call.description ? props.call.summary : null" :error="props.result?.is_error">
+            <template #body>
+        <div class="tool-body">
             <template v-if="props.details">
                 <div class="label">Input</div>
                 <TranscriptHtml v-if="input !== undefined" class="tool-input" :html="!showAll && diffPreview ? diffPreview.html : input" />
@@ -111,6 +99,22 @@ const diffPreview = computed(() => {
             </div>
             <p v-else class="muted">No result yet.</p>
         </div>
+            </template>
+        </Disclosure>
+        <ul v-if="props.subagents.length" class="subagents">
+            <li v-for="s in props.subagents" :key="s.id" class="tool-subagent">
+                <router-link
+                    v-if="props.sessionRef"
+                    class="subagent-link"
+                    :to="{name: 'subagent', params: {...props.sessionRef, agentId: s.agent_id}}"
+                >
+                    Subagent: {{ s.description || s.agent_id }}
+                </router-link>
+                <template v-else>Subagent: {{ s.description || s.agent_id }}</template>
+                <span v-if="s.agent_type" class="muted">({{ s.agent_type }})</span>
+            </li>
+        </ul>
+
     </div>
 </template>
 
@@ -126,10 +130,6 @@ const diffPreview = computed(() => {
 }
 .tool-body {
     padding: var(--md-space-8) var(--md-space-16);
-    border: 1px solid var(--md-outline-variant);
-    border-top: none;
-    background: var(--md-surface-container-low);
-    border-radius: 0 0 var(--md-shape-medium) var(--md-shape-medium);
 }
 .label {
     font-size: var(--md-type-label-medium-size);
