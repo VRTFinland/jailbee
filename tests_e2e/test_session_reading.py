@@ -48,7 +48,7 @@ def record(number: int, kind: str, text: str) -> str:
 
 
 def open_transcript(
-    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, *, first_entries: str = ""
 ) -> tuple[E2EServer, Path]:
     home = tmp_path / "agent-home"
     project = home / "projects" / "-work-repo"
@@ -56,6 +56,7 @@ def open_transcript(
     transcript = project / f"{SESSION}.jsonl"
     transcript.write_text(
         record(0, "user", TITLE)
+        + first_entries
         + "".join(
             record(i, "assistant", f"Reply {i}\n\n" + "A readable paragraph.\n\n" * 24)
             for i in range(1, 25)

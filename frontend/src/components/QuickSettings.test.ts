@@ -118,6 +118,27 @@ it.each(['containers', 'container', 'session'] as const)('shows display controls
     expect(wrapper.text()).not.toContain('Stop all')
 })
 
+it('provides a persistent Compact transcript toggle before Settings, only in the reader', async () => {
+    const control = '[aria-label="Display shortcuts"] button[aria-label="Compact transcript"]'
+    try {
+        expect((await menu('container')).find(control).exists()).toBe(false)
+        const reader = await menu('session')
+        expect(reader.find(control).exists()).toBe(true)
+        const compact = reader.get(control)
+        expect(compact.attributes('aria-pressed')).toBe('false')
+        expect(compact.element.nextElementSibling?.getAttribute('aria-label')).toBe('Settings')
+        await compact.trigger('click')
+        expect(compact.attributes('aria-pressed')).toBe('true')
+        expect(compact.attributes('data-variant')).toBe('tonal')
+        reloadSettings()
+        await flushPromises()
+        expect(compact.attributes('aria-pressed')).toBe('true')
+    } finally {
+        localStorage.removeItem('jailbee.compactTranscript')
+        reloadSettings()
+    }
+})
+
 it('opens the settings overlay from the icon button', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})

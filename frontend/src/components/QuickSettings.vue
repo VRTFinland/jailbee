@@ -376,11 +376,20 @@ onBeforeUnmount(() => {
             <SubmenuLevels :label="(rootView === 'session' ? 'Session' : 'Quick settings')" :navigation="navigation" v-slot="{entry, title, replace, active}">
             <SubmenuBack v-if="replace" :title="title" class="menu-row" data-action="back" @click="back" />
             <template v-if="!entry && rootView === 'main'">
-            <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts">
-                <IconButton v-if="showThemeToggle" icon="theme-toggle" :label="`Theme: ${settings.theme}. Switch to ${nextTheme}`" @click="updateSettings({theme: nextTheme})" />
-                <IconButton icon="remove" :label="`Interface scale: ${settings.interfaceScale}%. Decrease scale`" :disabled="scaleIndex === 0" @click="stepScale(-1)" />
-                <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
-                <IconButton icon="settings" label="Settings" title="Settings · F2" @click="showSettings" />
+            <div role="group" aria-label="Display shortcuts" class="menu-row display-controls" :data-theme-shortcut="showThemeToggle || undefined">
+                <div class="display-shortcuts">
+                    <IconButton v-if="showThemeToggle" icon="theme-toggle" :label="`Theme: ${settings.theme}. Switch to ${nextTheme}`" @click="updateSettings({theme: nextTheme})" />
+                    <IconButton icon="remove" :label="`Interface scale: ${settings.interfaceScale}%. Decrease scale`" :disabled="scaleIndex === 0" @click="stepScale(-1)" />
+                    <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
+                    <IconButton v-if="context === 'session'" class="compact-shortcut" icon="collapse-content" label="Compact transcript"
+                        :variant="settings.compactTranscript ? 'tonal' : 'text'" :aria-pressed="settings.compactTranscript"
+                        @click="updateSettings({compactTranscript: !settings.compactTranscript})" />
+                    <IconButton icon="settings" label="Settings" title="Settings · F2" @click="showSettings" />
+                </div>
+                <div v-if="context === 'session'" class="compact-fallback">
+                    <MenuRow action icon="collapse-content" :selected="settings.compactTranscript"
+                        @click="updateSettings({compactTranscript: !settings.compactTranscript})">Compact transcript</MenuRow>
+                </div>
             </div>
             <div v-if="quotaRows.length" role="group" aria-label="Quota" class="quick-quota"><CompactQuotaList :rows="quotaRows" row-class="menu-row" action @click="openAccounts" /></div>
             <MenuRowList v-if="showSessionMenu" :rows="sessionRootRows" :expanded="path[0]?.label" @open="(item, origin) => enter('session', item.label, origin)" />
@@ -427,7 +436,18 @@ onBeforeUnmount(() => {
 .session-divider { border-top: 1px solid var(--md-outline-variant); }
 .quick-settings { position: relative; flex: none; z-index: var(--md-layer-sticky); margin-left: auto; }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
+.display-controls { container: display-controls / inline-size; }
 .display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
+.compact-fallback { display: none; }
+/* Four or five 44px targets, with 4px gaps. Measured inside the scaled popup. */
+@container display-controls (width < 236px) {
+    .display-controls[data-theme-shortcut] .compact-shortcut { display: none; }
+    .display-controls[data-theme-shortcut] .compact-fallback { display: block; }
+}
+@container display-controls (width < 188px) {
+    .compact-shortcut { display: none; }
+    .compact-fallback { display: block; }
+}
 .prompt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }
 </style>

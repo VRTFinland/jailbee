@@ -80,9 +80,13 @@ container files. Disallowed schemes such as `javascript:` and `data:` never
 become clickable links.
 
 `Edit`, `MultiEdit` and `Write` open inline as diffs, with a link to the
-edited file when the session is attributed to a container. Collapse an edit
-back to its file path and added/removed counts. Long diffs show their first 40
-lines until you choose **Show all N lines**. Other tool calls start collapsed.
+edited file when the session is attributed to a container. When folded, an edit
+still shows its file path and added/removed counts. Other tool calls start folded.
+
+Turn on **Compact transcript** in the reader's Quick settings to fold tool calls
+and any visible thinking. You can still open individual entries. Turning Compact
+off restores your diff preview and thinking defaults. Compact is remembered in
+this browser independently of **Diff preview** and **Show thinking**.
 
 The container session list defaults to **Live only**. The visible
 switch changes to **All sessions** for this visit, revealing earlier sessions

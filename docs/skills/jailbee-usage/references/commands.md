@@ -817,6 +817,8 @@ link opens an overlay (drawer on wide screens, bottom sheet on phones); Escape,
 remains available as a direct page. Both edit per-device preferences without Save,
 including fonts, content width (a shared 50-120 character slider, five-character steps, then Full width; transcript, composer, answers and file Markdown, including maximized readers; source code stays full-width), interface scale, theme, follow, thinking and agent context. The slider is only in Settings; old named widths migrate.
 Diff preview offers Collapsed, 5, 10 (default), 15, 20, 40 or All for Edit, MultiEdit and Write. The file heading does not count; a counted reveal and Show less fold locally, independently of server truncation. Collapsed content loads on opening.
+
+In the transcript reader, Quick settings offers Compact transcript. It folds tool calls and visible thinking without hiding assistant prose. Individual items still open on request. The browser remembers Compact independently of Diff preview and Show thinking.
 E-ink mode enables the monochrome theme and e-ink profile together, hides theme choice while on, and restores the previous theme when off. Existing e-ink theme/profile choices migrate to this switch. Settings shows the last key's key/code for checking hardware buttons.
 Quick settings also offers a dark/light toggle (Auto follows the system scheme, dark when none is reported; the toggle is hidden under e-ink) and scale controls; these browser-only
 settings have no YAML fields. Session menus offer

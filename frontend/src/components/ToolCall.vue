@@ -24,12 +24,13 @@ const props = withDefaults(
         details?: EntryDetails
         /** A new request object opens this call without changing its defaults. */
         reveal?: object
+        compact?: boolean
     }>(),
     {subagents: () => [], sessionRef: undefined, details: undefined},
 )
 
 const isEdit = computed(() => ["Edit", "MultiEdit", "Write"].includes(props.call.name))
-const defaultOpen = () => isEdit.value && settings.diffPreview !== "collapsed"
+const defaultOpen = () => isEdit.value && !props.compact && settings.diffPreview !== "collapsed"
 const open = ref(defaultOpen())
 const showAll = ref(false)
 const element = ref<HTMLElement>()
@@ -37,12 +38,7 @@ const nearViewport = ref(false)
 const explicitlyOpened = ref(false)
 let observer: IntersectionObserver | undefined
 const input = computed(() => props.details?.content.value[props.call.id])
-watch(() => settings.diffPreview, () => {
-    open.value = defaultOpen()
-    showAll.value = false
-    explicitlyOpened.value = false
-})
-watch(() => props.call.id, () => {
+watch(() => [props.call.id, props.compact, props.compact ? null : settings.diffPreview], () => {
     open.value = defaultOpen()
     showAll.value = false
     explicitlyOpened.value = false

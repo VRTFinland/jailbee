@@ -1172,21 +1172,40 @@ async function expandMeta(id: string, event: Event) {
     pager.measure()
 }
 
-// Thinking shows only with the Show thinking setting, and then each block
-// starts expanded (the reader may collapse it). Its text stays out of the list
-// payload: a block fetches it once it comes near the viewport.
+// Ordinary thinking still requires Show thinking. Compact changes only the
+// disclosure default; opening a block loads its text as before.
 const openThinking = ref<Record<string, boolean>>({})
 function thinkingOpen(id: string): boolean {
-    return openThinking.value[id] ?? true
+    return openThinking.value[id] ?? !settings.compactTranscript
 }
+watch(() => settings.compactTranscript, async () => {
+    // Capture the entry before any of the disclosures reflow.
+    const view = transcript.value
+    const anchor = positionReady && !following.value ? firstVisibleEntry() : null
+    const top = anchor?.getBoundingClientRect().top ?? 0
+    openThinking.value = {}
+    await nextTick()
+    if (!positionReady || unmounted || transcript.value !== view) return
+    pager.measure()
+    if (following.value) scrollToEnd('instant')
+    else if (anchor?.isConnected) {
+        const box = anchor.getBoundingClientRect()
+        const offset = box.top - (top + box.height <= readableTop.value ? readableTop.value : top)
+        if (Math.abs(offset) >= 1) {
+            const y = window.scrollY + offset
+            scrollProgrammatically(() => eink.value ? pager.goToPosition(y) : window.scrollTo(0, y))
+        }
+    }
+    measureVisibility()
+}, {flush: 'pre'})
 async function showThinkingText(id: string) {
     await details.load(id)
     await nextTick()
     pager.measure()
 }
-async function toggleThinking(id: string, open: boolean) {
+async function toggleThinking(id: string, open: boolean, redacted: boolean) {
     openThinking.value[id] = open
-    if (open) await showThinkingText(id)
+    if (open && !redacted) await showThinkingText(id)
 }
 let thinkingObserver: IntersectionObserver | null = null
 const thinkingTargets = new Map<string, Element>()
@@ -1478,19 +1497,16 @@ watch(
                             :id="entryDomId(e.id)"
                             kind="thinking"
                         >
-                            <template v-if="e.redacted">
-                                <div class="label">Thinking</div>
-                                <p class="muted">(redacted)</p>
-                            </template>
-                            <template v-else>
-                                <Disclosure label="Thinking" :open="thinkingOpen(e.id)" @update:open="toggleThinking(e.id, $event)">
-                                <template #body><div :ref="el => watchThinking(el, e.id)" class="thinking-body">
-                                    <TranscriptHtml v-if="e.id in loadedContent" class="prose" :html="loadedContent[e.id]!" />
-                                    <p v-else-if="contentFailed[e.id]" class="muted">The thinking could not be loaded. <Button class="retry-thinking" variant="text" @click="void showThinkingText(e.id)">Retry</Button></p>
-                                    <p v-else class="muted">Loading…</p>
-                                </div></template>
-                                </Disclosure>
-                            </template>
+                            <Disclosure label="Thinking" :open="thinkingOpen(e.id)" @update:open="toggleThinking(e.id, $event, e.redacted)">
+                                <template #body>
+                                    <div v-if="e.redacted" class="thinking-body"><p class="muted">(redacted)</p></div>
+                                    <div v-else :ref="el => watchThinking(el, e.id)" class="thinking-body">
+                                        <TranscriptHtml v-if="e.id in loadedContent" class="prose" :html="loadedContent[e.id]!" />
+                                        <p v-else-if="contentFailed[e.id]" class="muted">The thinking could not be loaded. <Button class="retry-thinking" variant="text" @click="void showThinkingText(e.id)">Retry</Button></p>
+                                        <p v-else class="muted">Loading…</p>
+                                    </div>
+                                </template>
+                            </Disclosure>
                         </TranscriptEntry>
                         <ToolCall
                             v-else-if="e.kind === 'tool_call'"
@@ -1498,6 +1514,7 @@ watch(
                             :call="e"
                             :timestamp-title="stamp?.full"
                             :reveal="toolReveal?.entryId === e.id ? toolReveal : undefined"
+                            :compact="settings.compactTranscript"
                             :result="byCall.results.get(e.call_id) ?? null"
                             :subagents="byCall.subagents.get(e.call_id) ?? []"
                             :session-ref="sessionRef"

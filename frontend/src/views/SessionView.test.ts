@@ -1150,6 +1150,36 @@ describe("SessionView", () => {
         updateSettings({showThinking: false})
     })
 
+    it("folds and resets transcript details without hiding prose or changing the thinking preference", async () => {
+        updateSettings({showThinking: true})
+        vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+        try {
+            const {wrapper} = await mountSession(vi.fn<typeof fetch>(async input =>
+                jsonResponse(200, String(input).includes('/entries/') ? {html: '<p>Detail</p>'} : transcript)))
+            const thought = wrapper.get('.entry.thinking button')
+            const shell = wrapper.get('#entry-c1 button.tool-summary')
+            expect(thought.attributes('aria-expanded')).toBe('true')
+            await shell.trigger('click')
+            updateSettings({compactTranscript: true})
+            await flushPromises()
+            expect(thought.attributes('aria-expanded')).toBe('false')
+            expect(shell.attributes('aria-expanded')).toBe('false')
+            expect(wrapper.get('#entry-a1').text()).toContain('Plan')
+            expect(await wrapper.vm.revealToolCall('toolu_1')).toBe(true)
+            expect(shell.attributes('aria-expanded')).toBe('true')
+            expect(thought.attributes('aria-expanded')).toBe('false')
+            await thought.trigger('click')
+            expect(thought.attributes('aria-expanded')).toBe('true')
+            await thought.trigger('click')
+            updateSettings({compactTranscript: false})
+            await flushPromises()
+            expect(thought.attributes('aria-expanded')).toBe('true')
+            expect(shell.attributes('aria-expanded')).toBe('false')
+        } finally {
+            updateSettings({compactTranscript: false, showThinking: false})
+        }
+    })
+
     it("retries a thinking block whose text could not be loaded", async () => {
         reloadSettings()
         updateSettings({showThinking: true})

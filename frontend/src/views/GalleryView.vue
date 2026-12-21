@@ -1030,6 +1030,11 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <Disclosure label="Bash: failed command" error />
                         <Disclosure label="Thinking" :open="true"><template #body><p>Considering the next step.</p></template></Disclosure>
                         <ToolCall :call="sampleEdit" :details="sampleEditDetails" :result="null" />
+                        <div class="reader-controls" role="group" aria-label="Compact reading example">
+                            <IconButton icon="collapse-content" label="Compact transcript" aria-pressed="true" variant="tonal" />
+                            <IconButton icon="settings" label="Settings" />
+                        </div>
+                        <ToolCall :call="sampleEdit" :details="sampleEditDetails" :result="null" compact />
                         <div class="reader-controls">
                             <Button compact variant="text">3 / 18</Button>
                             <Button narrow variant="text">33 / 180</Button>
