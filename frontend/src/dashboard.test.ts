@@ -826,6 +826,37 @@ describe("Dashboard", () => {
         }
     })
 
+    it('summarizes fast batch results per target and does not count unstarted targets as failures', () => {
+        vi.useFakeTimers()
+        const {dashboard, sockets} = setup()
+        try {
+            dashboard.start()
+            const socket = sockets[0]!
+            socket.hello()
+            dashboard.runBulkAction('pull', ['one', 'two', 'three', 'four'])
+            const request = socket.sent.find(msg => msg.type === 'run_bulk_action')!
+            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 7, entry_ids: [7, 8]})
+            const repo: ActionEntry = {
+                entry_id: 7, batch_id: 99, batch_members: ['one', 'two', 'three'], argv: ['pull', 'one', 'two', 'three'],
+                target: 'one, two, three', origin: 'web', state: 'failed', finished: true, status: 1,
+                member_progress: {one: {state: 'done', output: 'Updated one'}, two: {state: 'failed', output: 'Conflict'}, three: {state: 'queued', output: ''}},
+            }
+            // A partial replay cannot tell us the outcome of an acknowledged sibling.
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [repo]})
+            expect(dashboard.state.toasts).toEqual([])
+            const skipped: ActionEntry = {
+                entry_id: 8, batch_id: 99, batch_members: ['four'], argv: ['pull', 'four'], target: 'four',
+                origin: 'web', state: 'interrupted', finished: true, started_at: null, error: 'batch stopped',
+            }
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [repo, skipped]})
+            vi.advanceTimersByTime(1000)
+            expect(dashboard.state.toasts).toEqual([expect.objectContaining({kind: 'failed', detail: '1 succeeded · 1 failed · 2 not run', showOutput: true})])
+        } finally {
+            dashboard.stop()
+            vi.useRealTimers()
+        }
+    })
+
     it("shows only the terminal result of a menu action", () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()

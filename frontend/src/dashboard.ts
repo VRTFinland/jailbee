@@ -74,7 +74,25 @@ export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was se
 
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
-export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'; notice?: UserNotification; showOutput?: boolean}
+export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'; detail?: string; notice?: UserNotification; showOutput?: boolean}
+
+function actionSucceeded(entry: ActionEntry): boolean {
+    return entry.state === 'done' && !entry.status && !entry.error && !entry.refused
+}
+
+function batchResult(batch: readonly ActionEntry[]): {kind: 'done' | 'failed'; detail: string} {
+    let succeeded = 0, failed = 0, notRun = 0
+    for (const entry of batch) {
+        for (const name of entry.batch_members?.length ? entry.batch_members : [entry.target]) {
+            const progress = entry.member_progress?.[name]?.state
+            if (progress === 'queued' || (!progress && entry.state === 'interrupted' && entry.started_at == null)) notRun++
+            else if (progress === 'done' || (!progress && actionSucceeded(entry))) succeeded++
+            else failed++
+        }
+    }
+    const detail = [`${succeeded} succeeded`, ...(failed ? [`${failed} failed`] : []), ...(notRun ? [`${notRun} not run`] : [])].join(' · ')
+    return {kind: failed || notRun ? 'failed' : 'done', detail}
+}
 
 /**
  * A run request the browser sent: `sent` until the server's first reply (`action_accepted`, or
@@ -1513,7 +1531,8 @@ export class Dashboard {
             const label = this.toastEntries.get(id) ?? (showOutput ? batch[0]!.argv.join(' ') : undefined)
             if (!label) continue
             if (batch.every(member => member.state === 'cancelled')) { this.dismissToast(id); continue }
-            const kind = batch.every(member => member.state === 'done' && !member.status && !member.error && !member.refused) ? 'done' : 'failed'
+            const result = expected ? batchResult(batch) : undefined
+            const kind = result?.kind ?? (batch.every(actionSucceeded) ? 'done' : 'failed')
             const toast = this.state.toasts.find(item => item.entryId === id)
             const previousKind = this.toastStates.get(id)
             this.toastStates.set(id, kind)
@@ -1526,8 +1545,12 @@ export class Dashboard {
                 continue
             }
             if (!toast && (previousKind === kind || this.noticeToastSeen.has(actionNoticeKey(id)))) continue
-            if (toast) toast.kind = kind
-            else this.pushActionToast({entryId: id, label, kind, ...(showOutput ? {showOutput} : {})})
+            if (toast) {
+                toast.kind = kind
+                if (result) toast.detail = result.detail
+            } else {
+                this.pushActionToast({entryId: id, label, kind, ...(result ? {detail: result.detail} : {}), ...(showOutput ? {showOutput} : {})})
+            }
         }
     }
 
