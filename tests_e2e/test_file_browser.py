@@ -52,6 +52,7 @@ def test_browser_navigation_and_back(
     box = row.bounding_box()
     assert box is not None and box["height"] >= 44
     row.click(position={"x": box["width"] - 8, "y": box["height"] - 8})
+    expect(page).to_have_title("docs - c - JailBee")
     page.get_by_role("button", name="Open readme.txt").click()
     expect(page.get_by_role("dialog")).to_contain_text("hello")
     page.go_back()

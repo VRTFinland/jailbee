@@ -93,6 +93,11 @@ watch(() => [route.query.commandQuestion, dashboard?.state.commandQuestionsSynce
     void router.replace({query, hash: route.hash})
 }, {immediate: true})
 const notificationBadge = createNotificationBadge()
+const viewTitle = ref<{key: string; labels: string[]} | null>(null)
+provide('view-title', (key: string, labels: string[]) => {
+    if (key === viewKey.value && route.meta.public !== true) viewTitle.value = {key, labels}
+})
+watch(viewKey, () => { viewTitle.value = null }, {flush: 'sync'})
 const pushActive = ref(false)
 let pushEpoch = 0
 watch(() => dashboard?.state.notificationSettings?.browser_enabled, async enabled => {
@@ -162,8 +167,9 @@ watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notification
     }
 }, {deep: true, immediate: true})
 // The tab counts what the notification list lists as waiting, from the same rows.
-watch(() => dashboard ? attentionCount(dashboardNotificationRows(dashboard.state)) : 0,
-    count => notificationBadge.update(count), {immediate: true})
+watch(() => [dashboard ? attentionCount(dashboardNotificationRows(dashboard.state)) : 0,
+    route.meta.public === true ? [] : viewTitle.value?.key === viewKey.value ? viewTitle.value.labels : []] as const,
+    ([count, labels]) => notificationBadge.update(count, labels), {immediate: true})
 const settingsOpen = ref(false)
 let settingsTrigger: HTMLElement | null = null
 let scrollRestoration: ScrollRestoration | null = null

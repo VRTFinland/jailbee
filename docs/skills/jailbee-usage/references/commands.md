@@ -472,6 +472,9 @@ suggestions, in its own style, instead of a generic router message.
 ## Web dashboard
 
 Host-side only; included in every install. Full guide: `docs/web-dashboard.md`.
+The browser tab shows a nonzero notification count first, then the current view's
+most specific title and parent context, with JailBee last. While a title loads,
+or on the lock screen, it uses safe context or JailBee rather than an old title.
 
 Actions follow `remote.web.commands.mode`, which defaults to `full` as for SSH;
 `disabled` hides them. With `remote.web.auth.enabled: false` (no login), unset

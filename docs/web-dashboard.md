@@ -945,9 +945,13 @@ a notification type and remains visible regardless of Toast choices. Preferences
 to the web login session, so your phone and computer can differ. Enabling browser
 notifications asks for permission. A hidden dashboard
 tab shows system notifications; a visible tab relies on its in-app indicators.
-The tab title (`(3) JailBee`) counts what the notification list on the ⋮ menu
-shows as waiting for you (every row but running actions) even without browser
-permission, and while that count is above zero the favicon is the JailBee icon
+The tab title starts with a nonzero notification count, then the current view's
+most specific title, its parent context and JailBee (for example,
+`(3) Fix tests - work - JailBee`). While a title loads, safe context or JailBee
+is shown instead of a previous view's title; the lock screen shows JailBee.
+The count reflects what the notification list on the ⋮ menu shows as waiting for
+you (every row but running actions) even without browser permission, and while
+that count is above zero the favicon is the JailBee icon
 with a honey-yellow dot. Whatever is counted can be found, opened and dismissed
 in that list. Dismissing an action entry, from the web queue or the terminal
 dashboard, resolves its notification, so the count clears. Clicking opens the relevant session, with its questions when

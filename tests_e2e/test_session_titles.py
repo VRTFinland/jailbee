@@ -75,6 +75,7 @@ def test_session_titles_by_the_typed_prompt_and_transcript_marks_clear_as_meta(
     # The repository view lists no sessions; open the transcript by its URL.
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
     expect(page.get_by_role("heading", name=prompt, exact=True)).to_be_visible()
+    expect(page).to_have_title(f"{prompt} - work - JailBee")
     # A typed slash command is a label line in every Agent context mode.
     expect(page.locator(".entry.user.meta")).to_have_text("Command: /clear")
     expect(page.locator(".entry.user:not(.meta)")).to_have_text(prompt)
