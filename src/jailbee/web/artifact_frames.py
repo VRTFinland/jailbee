@@ -21,9 +21,7 @@ class ArtifactFrames:
     def __init__(self) -> None:
         self._pending: dict[str, Frame] = {}
 
-    def issue(
-        self, html: str, token: str, scripts: bool, clock: Callable[[], float]
-    ) -> str | None:
+    def issue(self, html: str, token: str, scripts: bool, clock: Callable[[], float]) -> str | None:
         now = clock()
         for key, frame in list(self._pending.items()):
             if frame.expires <= now:

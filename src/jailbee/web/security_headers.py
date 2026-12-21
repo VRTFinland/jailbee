@@ -51,19 +51,22 @@ MERMAID_SECURITY_POLICY = "; ".join(
     )
 )
 
+
 def artifact_policy(scripts: bool) -> bytes:
-    return "; ".join((
-        "sandbox allow-scripts" if scripts else "sandbox",
-        "default-src 'none'",
-        "script-src 'unsafe-inline'" if scripts else "script-src 'none'",
-        "style-src 'unsafe-inline'",
-        "img-src data:",
-        "font-src data:",
-        "connect-src 'none'",
-        "form-action 'none'",
-        "base-uri 'none'",
-        "frame-ancestors 'self'",
-    )).encode()
+    return "; ".join(
+        (
+            "sandbox allow-scripts" if scripts else "sandbox",
+            "default-src 'none'",
+            "script-src 'unsafe-inline'" if scripts else "script-src 'none'",
+            "style-src 'unsafe-inline'",
+            "img-src data:",
+            "font-src data:",
+            "connect-src 'none'",
+            "form-action 'none'",
+            "base-uri 'none'",
+            "frame-ancestors 'self'",
+        )
+    ).encode()
 
 
 HEADERS: tuple[tuple[bytes, bytes], ...] = (
