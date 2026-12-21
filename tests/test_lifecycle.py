@@ -866,7 +866,10 @@ def test_list_containers_reads_the_containers_own_branch_label(make_cfg, tmp_pat
         ({"pr": "7", "pr_author": "1"}, None),
         ({"pr": "broken"}, None),
         ({"pr_inheritance_pending": "1"}, None),
-        ({"pr": "7", "stacked_pr_branch": "feature/stack", "stacked_pr": "8"}, ("feature/stack", 8)),
+        (
+            {"pr": "7", "stacked_pr_branch": "feature/stack", "stacked_pr": "8"},
+            ("feature/stack", 8),
+        ),
     ],
 )
 def test_list_containers_reads_the_publish_head_not_the_review_binding(
@@ -875,10 +878,12 @@ def test_list_containers_reads_the_publish_head_not_the_review_binding(
     cfg = make_cfg(tmp_path, container_prefix="myrepo")
     incus = MagicMock()
     incus.list_containers.return_value = [
-        _container(user_config={
-            "user.jailbee.branch": "feature/local",
-            **{f"user.jailbee.{name}": value for name, value in labels.items()},
-        }),
+        _container(
+            user_config={
+                "user.jailbee.branch": "feature/local",
+                **{f"user.jailbee.{name}": value for name, value in labels.items()},
+            }
+        ),
     ]
     info = list_containers(cfg, incus)[0]
     assert info.pr_push_candidate == candidate

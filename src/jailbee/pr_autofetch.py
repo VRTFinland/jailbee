@@ -181,7 +181,9 @@ class PrHeadAutofetcher:
                 c.git_status = replace(gs, sync_target=target)
         with self._lock:
             self._publish = {
-                key: value for key, value in self._publish.items() if key in active or value.in_flight
+                key: value
+                for key, value in self._publish.items()
+                if key in active or value.in_flight
             }
 
     def _annotate_publish(
@@ -191,8 +193,12 @@ class PrHeadAutofetcher:
 
         repo, candidate = policy.publish_repo, c.pr_push_candidate
         if (
-            not policy.enabled or repo is None or candidate is None
-            or c.state != "Running" or c.mode == "mount" or c.outbox_pr != 0
+            not policy.enabled
+            or repo is None
+            or candidate is None
+            or c.state != "Running"
+            or c.mode == "mount"
+            or c.outbox_pr != 0
         ):
             return
         head, number = candidate

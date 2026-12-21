@@ -222,13 +222,28 @@ def open_publish_pr(repo_root: Path, repo: str, head: str) -> int | Literal["abs
     """
     limit = 100
     cmd = [
-        "gh", "pr", "list", "--repo", f"github.com/{repo}", "--state", "open",
-        "--head", head, "--json", "number,headRefName,state,isCrossRepository",
-        "--limit", str(limit),
+        "gh",
+        "pr",
+        "list",
+        "--repo",
+        f"github.com/{repo}",
+        "--state",
+        "open",
+        "--head",
+        head,
+        "--json",
+        "number,headRefName,state,isCrossRepository",
+        "--limit",
+        str(limit),
     ]
     try:
         proc = subprocess.run(
-            cmd, cwd=repo_root, capture_output=True, text=True, check=False, timeout=10,
+            cmd,
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
         )
         if proc.returncode != 0:
             raise PrResolveError(f"Cannot determine the open PR for {head}")
@@ -240,9 +255,11 @@ def open_publish_pr(repo_root: Path, repo: str, head: str) -> int | Literal["abs
             number = row["number"]
             same_repo = row["isCrossRepository"] is False
             if (
-                type(number) is not int or number < 1
+                type(number) is not int
+                or number < 1
                 or type(row["isCrossRepository"]) is not bool
-                or row["headRefName"] != head or row["state"] != "OPEN"
+                or row["headRefName"] != head
+                or row["state"] != "OPEN"
             ):
                 raise ValueError("unexpected PR metadata")
             if same_repo:

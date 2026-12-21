@@ -79,7 +79,9 @@ def _target(c: ContainerInfo) -> SyncTarget:
 
 
 def _push_label(group: RepoGroup, name: str) -> str:
-    label, verb = next(item for item in actions_for_container([group], name) if item[1] == "pr push")
+    label, verb = next(
+        item for item in actions_for_container([group], name) if item[1] == "pr push"
+    )
     target = RepoTarget.of(group)
     assert target is not None
     assert action_cli_argv(target, verb, name) == ["pr", "push", name]
@@ -143,8 +145,17 @@ def test_shared_menu_uses_cached_match_for_unbound_publish_head(mocker, make_cfg
         ([], 1, None, "Push PR…"),
     ],
     ids=[
-        "absent", "closed-binding", "fork-only", "bound-fork", "matching-binding",
-        "wrong-binding", "ambiguous", "wrong-head", "no-head-repo", "truncated", "query-failed",
+        "absent",
+        "closed-binding",
+        "fork-only",
+        "bound-fork",
+        "matching-binding",
+        "wrong-binding",
+        "ambiguous",
+        "wrong-head",
+        "no-head-repo",
+        "truncated",
+        "query-failed",
     ],
 )
 def test_shared_menu_classifies_publish_head_evidence(mocker, rows, returncode, bound, expected):
@@ -172,9 +183,16 @@ def test_shared_menu_stays_neutral_when_the_publish_target_is_not_fixed(
     mocker, make_cfg, tmp_path, ambiguity
 ):
     cfg = make_cfg(tmp_path)
-    cfg = cfg.model_copy(update={"pr": cfg.pr.model_copy(update={
-        "ai_branch": ambiguity == "ai-branch", "autofetch": ambiguity != "disabled",
-    })})
+    cfg = cfg.model_copy(
+        update={
+            "pr": cfg.pr.model_copy(
+                update={
+                    "ai_branch": ambiguity == "ai-branch",
+                    "autofetch": ambiguity != "disabled",
+                }
+            )
+        }
+    )
     mocker.patch("jailbee.config.loader.load_repo_config", return_value=cfg)
 
     def run(argv, **kwargs):
@@ -194,7 +212,9 @@ def test_shared_menu_stays_neutral_when_the_publish_target_is_not_fixed(
     fetcher.annotate([group])
     fetcher.annotate([group])
     assert _push_label(group, c.name) == "Push PR…"
-    assert any(call.args[0][0] == "gh" for call in proc.call_args_list) == (ambiguity == "ai-branch")
+    assert any(call.args[0][0] == "gh" for call in proc.call_args_list) == (
+        ambiguity == "ai-branch"
+    )
 
 
 def test_shared_menu_drops_expired_evidence_on_lookup_timeout(mocker):
@@ -202,10 +222,13 @@ def test_shared_menu_drops_expired_evidence_on_lookup_timeout(mocker):
     jobs = []
     policy = AutofetchPolicy(ROOT, "origin", True, 30, publish_repo="publish/alpha")
     fetcher = PrHeadAutofetcher(policy=lambda _: policy, clock=clock, submit=jobs.append)
-    query = mocker.patch("jailbee.pr.subprocess.run", side_effect=[
-        CompletedProcess([], 0, json.dumps([_branch_pr(9)]), ""),
-        TimeoutExpired("gh", 10),
-    ])
+    query = mocker.patch(
+        "jailbee.pr.subprocess.run",
+        side_effect=[
+            CompletedProcess([], 0, json.dumps([_branch_pr(9)]), ""),
+            TimeoutExpired("gh", 10),
+        ],
+    )
     c = _container(pr=None)
     c.pr_slug = "publish/alpha"
     c.pr_push_candidate = ("feature/one", None)
