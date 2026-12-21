@@ -74,7 +74,9 @@ def _data_url(media: str, data: bytes) -> str:
     return f"data:{media};base64,{b64encode(data).decode('ascii')}"
 
 
-def _asset_path(base: PurePosixPath, url: str) -> PurePosixPath | None:
+def _asset_path(
+    base: PurePosixPath, url: str, *, stylesheet_dir: PurePosixPath | None = None
+) -> PurePosixPath | None:
     url = url.strip(" \t\r\n\f")
     if not url or url.startswith("#") or _EXTERNAL.match(url):
         return None
@@ -86,9 +88,19 @@ def _asset_path(base: PurePosixPath, url: str) -> PurePosixPath | None:
         raise PreviewError("invalid_path", 422) from exc
     if not path:
         return None
-    if not _valid_path(path) or path.startswith("/") or "\\" in path or ".." in path.split("/"):
+    if not _valid_path(path) or path.startswith("/") or "\\" in path:
         raise PreviewError("invalid_path", 422)
-    resolved = base / path
+    # Resolve CSS URLs relative to the stylesheet, but pass only canonical
+    # descendants of the entry directory to the descriptor reader.
+    parts = list(stylesheet_dir.relative_to(base).parts) if stylesheet_dir is not None else []
+    for part in PurePosixPath(path).parts:
+        if part == "..":
+            if stylesheet_dir is None or not parts:
+                raise PreviewError("invalid_path", 422)
+            parts.pop()
+        else:
+            parts.append(part)
+    resolved = base.joinpath(*parts)
     if not _valid_path(str(resolved)):
         raise PreviewError("invalid_path", 422)
     return resolved
@@ -140,8 +152,10 @@ class _Compiler(HTMLParser):
             self.assets[path] = data
         return self.assets[path]
 
-    def data_url(self, base: PurePosixPath, url: str, types: dict[str, str]) -> str | None:
-        path = _asset_path(base, url)
+    def data_url(
+        self, url: str, types: dict[str, str], *, stylesheet_dir: PurePosixPath | None = None
+    ) -> str | None:
+        path = _asset_path(self.base, url, stylesheet_dir=stylesheet_dir)
         if path is None or (media := types.get(path.suffix.lower())) is None:
             return None
         return _data_url(media, self.load(path))
@@ -168,7 +182,7 @@ class _Compiler(HTMLParser):
             value = token["value"]
             if not in_import and value is not None and (match := _CSS_URL_VALUE.fullmatch(value)):
                 url = next(v for v in match.groups() if v is not None)
-                data = self.data_url(path.parent, url, _CSS_TYPES)
+                data = self.data_url(url, _CSS_TYPES, stylesheet_dir=path.parent)
                 if data is not None:
                     result = f'url("{data}")'
                     remaining -= len(result) - len(token[0].encode())
@@ -195,7 +209,7 @@ class _Compiler(HTMLParser):
             values.setdefault(name, value)
         if tag == "img" and (src := values.get("src")):
             key = "src"
-            data = self.data_url(self.base, src, _IMAGE_TYPES)
+            data = self.data_url(src, _IMAGE_TYPES)
         elif (
             tag == "script"
             and self.scripts
@@ -203,7 +217,7 @@ class _Compiler(HTMLParser):
             and (values.get("type") or "").strip().lower() in _CLASSIC_TYPES
         ):
             key = "src"
-            data = self.data_url(self.base, src, _SCRIPT_TYPES)
+            data = self.data_url(src, _SCRIPT_TYPES)
         elif tag == "link" and (values.get("rel") or "").lower().split() == ["stylesheet"]:
             key = "href"
             data = self.stylesheet(values.get("href") or "")

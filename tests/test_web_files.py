@@ -590,7 +590,8 @@ def test_preview_embeds_only_referenced_local_image(files_client, tmp_path):
     assert reads == [str(document), str(image)]
 
 
-def test_preview_loads_stylesheet_references_relative_to_css(files_client, tmp_path):
+@pytest.mark.parametrize("published", [False, True])
+def test_preview_loads_stylesheet_references_relative_to_css(files_client, tmp_path, published):
     import base64
     import re
 
@@ -603,13 +604,15 @@ def test_preview_loads_stylesheet_references_relative_to_css(files_client, tmp_p
     icon = style.parent / "media" / "icon.svg"
     icon.parent.mkdir(parents=True)
     icon.write_bytes(b"<svg/>")
-    font = style.parent / "local font.woff2"
+    font = tmp_path / "local font.woff2"
     font.write_bytes(b"font")
     style.write_text(
         '/* url(missing.svg) */ .a { content: "url(unrelated.svg)"; '
         "background-image: url(media/icon.svg); } "
-        '@font-face { font-family: MyFont; src: url("local%20font.woff2") format("woff2"); }'
+        '@font-face { font-family: MyFont; src: url("../local%20font.woff2") format("woff2"); }'
     )
+    if published:
+        assert publish_artifact(document).returncode == 0
     issued = issue_preview(client, document)
     assert issued.status_code == 200
     frame = client.get(issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"})
@@ -621,7 +624,7 @@ def test_preview_loads_stylesheet_references_relative_to_css(files_client, tmp_p
     assert 'url("data:font/woff2;base64,Zm9udA==")' in css
     assert 'content: "url(unrelated.svg)"' in css
     assert 'media="screen"' in frame.text
-    assert reads == [str(document), str(style), str(icon), str(font)]
+    assert reads == ([str(document)] if published else [str(document), str(style), str(icon), str(font)])
 
 
 def test_preview_preserves_deferred_classic_script_and_skips_reads_if_disabled(
@@ -668,7 +671,7 @@ def test_preview_refuses_non_descendant_references_before_reading(
     assert reads == [str(document)]
 
 
-def test_preview_rejects_parent_reference_in_nested_stylesheet(files_client, tmp_path):
+def test_preview_rejects_stylesheet_reference_outside_entry_directory(files_client, tmp_path):
     client, fake, _, _ = files_client
     reads = []
     preview_paths(fake, reads)
@@ -676,8 +679,7 @@ def test_preview_rejects_parent_reference_in_nested_stylesheet(files_client, tmp
     document.write_text('<link rel="stylesheet" href="assets/demo.css">')
     style = tmp_path / "assets" / "demo.css"
     style.parent.mkdir()
-    style.write_text("p { background-image: url(%2e%2e/icon.svg); }")
-    (tmp_path / "icon.svg").write_bytes(b"outside CSS directory")
+    style.write_text("p { background-image: url(../%2e%2e/icon.svg); }")
     response = issue_preview(client, document)
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "invalid_path"
