@@ -34,7 +34,7 @@ function leaveFocus(event: FocusEvent) {
 }
 onMounted(resume)
 onUnmounted(pause)
-watch(() => [props.label, props.detail, props.duration], () => { pause(); remaining = props.duration; resume() })
+watch(() => [props.kind, props.label, props.detail, props.duration], () => { pause(); remaining = props.duration; resume() })
 </script>
 
 <template>

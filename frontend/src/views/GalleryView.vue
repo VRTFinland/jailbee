@@ -901,11 +901,11 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                     <div class="group">
                         <h3 class="group-title">Toasts</h3>
                         <Toast label="Unavailable action" kind="info" detail="Open global config from a local terminal" />
-                        <Toast label="Refresh from PR head" kind="running" />
-                        <Toast label="Refresh from PR head" kind="done" />
+                        <Toast label="Start container" kind="running" show-output />
+                        <Toast label="Start container" kind="done" show-output />
                         <Toast label="Publish" kind="question" />
                         <Toast label="Agent needs attention" kind="question" detail="Permission needed" notification />
-                        <Toast label="Refresh failed" kind="failed" />
+                        <Toast label="Restart container" kind="failed" show-output />
                     </div>
                     <div class="group">
                         <h3 class="group-title">Command question</h3>

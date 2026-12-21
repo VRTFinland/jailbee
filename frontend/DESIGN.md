@@ -47,7 +47,7 @@ All live in `src/components/ui/`.
 | Compact account quota row | `CompactQuota` | Shows the agent, an account label only if that agent has multiple rows (ellipsis, full identifier in a native tooltip), and full-width 5h and 7d meters with overlaid percentages. A window shows High from 90%; its own fill follows the load levels. Missing and expired windows remain unknown. Context-selected accounts come first with a highlighted row. Never invent model-specific windows. High usage has a visible word as well as a status colour; forced colours preserve the meter. Optional `action` emits `click`; the compact quota rows use 4px vertical padding and a 32px minimum height. Quick settings places it last; Accounts retains `QuotaRow`. The Compact quota gallery covers both windows, weekly-only, high, missing and expired readings. |
 | Loading placeholders | `Skeleton` | Decorative row or text placeholder. Use a named status around the set; reduced motion and e-ink disable animation, with dashed outlines in e-ink. The Skeleton gallery group shows both variants. |
 | Work in progress, icon-sized | `Spinner` | A small ring whose primary arc turns; static and dashed under reduced motion and e-ink. Decorative unless `label` names it (`role="img"`); `inheritColor` uses a containing control's foreground so it stays visible on inverted button surfaces. Used by the quick menu's running notification rows; shown in the Notification trigger gallery group. |
-| Transient action feedback | `Toast` | Running, done, failed, waiting and informational (`kind="info"`, dismiss only, no nonexistent Open action) states; optional `detail` preserves a notification's wording and `notification` selects Open instead of an action question's Answer. Attention notifications share the action stack (at most three), once per id, and with `expire` close after `duration` milliseconds (default 10 s, `Infinity` until dismissed; the caller passes the Toast duration setting through `toastDurationMs`, the primitive reads no settings), pausing while hovered or focused and resuming with remaining time; action feedback shows terminal results only; the quick menu open at its notifications and the already visible target suppress attention toasts. Open or Answer and dismiss controls preserve access to the underlying notification. E-ink uses distinct borders without motion or shadow. The Toasts gallery shows notification feedback too. |
+| Transient action feedback | `Toast` | Running, done, failed, waiting and informational (`kind="info"`, dismiss only, no nonexistent Open action) states; optional `detail` preserves a notification's wording and `notification` selects Open instead of an action question's Answer. Attention notifications share the action stack (at most three), once per id, and with `expire` close after `duration` milliseconds (default 10 s, `Infinity` until dismissed; the caller passes the Toast duration setting through `toastDurationMs`, the primitive reads no settings), pausing while hovered or focused and resuming with remaining time; background commands can show Running and transition in place, with a fresh result timeout. The quick menu open at its notifications and the already visible target suppress redundant result attention. Open or Answer and dismiss controls preserve access to the underlying notification. E-ink uses distinct borders without motion or shadow. The Toasts gallery shows notification feedback too. |
 | A notification's event time | `NotificationTime` | `at` is a notice's `created_at` or an action's server-owned timestamp (start while running, finish when terminal). Relative text through one day, or under seven days with `relativeDays`; a local date when older, exact local time in the hover tooltip. Missing/invalid times are omitted, never invented. `now` pins gallery samples; live rows use the same second tick as quota ages. Used in notification lists, never toasts; the Notification rows gallery shows it. |
 | A notification row's leading mark | `NotificationMark` | `kind` (`running`, `question`, `waiting`, `failed`, `done`) is the one mapping to a symbol and colour role: the `Spinner` for running, primary for a question or a waiting agent, error for a failure, quiet `on-surface-variant` for done. Decorative unless `label` names it. Used by the quick menu's notification rows; shown in the Notification trigger gallery group. |
 | A single-choice filter row | `FilterChips` | `label` names the group, `options` carry `value`, `label` and an optional `count` shown after the label; `v-model` is the chosen value. Each chip is a toggle with `aria-pressed`; the chosen one is tonal (bold with a thicker hairline in e-ink). Shown in the Notification trigger gallery group. |
@@ -170,10 +170,20 @@ opened from a gallery panel keeps that panel's look.
 Code-block copy feedback keeps focus on the copy button and announces successful
 copies through a persistent status region beside it; failed copies show no success.
 
-`ActionLogDialog` composes one fixed dialog for pending, running, asking and
-finished commands. Continue in background only closes it. A question replaces
-the output without replacing the dialog; only a question offers Cancel. Bulk
-rows select output for a target. The Command progress gallery shows these states.
+Ordinary mutations stay in the background. The existing card and notification
+indicators reflect the request and its shared state. After one second a still
+running command can show one toast with **Show output**, only in the tab that
+started it. A visible toast transitions in place to the result when allowed by
+the user's result preferences. The retained notification log does not expire
+with the toast. Show diff, Job log, Autostart Status and other explicit output
+requests open `ActionLogDialog` immediately and keep it open when they finish.
+
+The dialog also handles manually opened logs and command questions. An automatic
+mutation question closes after the server resolves it; a manually opened log
+stays open and the next attended question can still appear. Continue in
+background only closes the log; Later defers a question and only a question
+offers Cancel. Bulk rows select output for a target. See the Toasts and Command
+progress gallery groups.
 
 Confirmed merges reuse `BusyPill` on each source card without a second running
 ring on the expanded card's action menu. Their label names the merge target and lasts through

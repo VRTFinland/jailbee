@@ -34,6 +34,16 @@ describe('Toast', () => {
             expect(wrapper.emitted('close')).toHaveLength(1)
         })
 
+        it('gives an in-place result a full display interval', async () => {
+            const wrapper = mount(Toast, {props: {kind: 'running', label: 'Start container', expire: true}})
+            vi.advanceTimersByTime(9000)
+            await wrapper.setProps({kind: 'failed'})
+            vi.advanceTimersByTime(9999)
+            expect(wrapper.emitted('close')).toBeUndefined()
+            vi.advanceTimersByTime(1)
+            expect(wrapper.emitted('close')).toHaveLength(1)
+        })
+
         it('stays open with an infinite duration', () => {
             const wrapper = toast(Infinity)
             vi.advanceTimersByTime(24 * 3600 * 1000)

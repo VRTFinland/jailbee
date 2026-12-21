@@ -163,6 +163,7 @@
        "icon": "git-diff",
        "id": "Show diff (git diff)",
        "label": "Show diff (git diff)",
+       "output": true,
        "section": "Git",
        "target": "alpha-one"
       },
@@ -452,6 +453,7 @@
          "icon": "doctor",
          "id": "Doctor",
          "label": "Doctor",
+         "output": true,
          "section": "",
          "target": "repo:alpha"
         },
@@ -462,6 +464,7 @@
          "icon": "disk-usage",
          "id": "Disk usage",
          "label": "Disk usage",
+         "output": true,
          "section": "",
          "target": "repo:alpha"
         }
@@ -771,6 +774,7 @@
        "icon": "doctor",
        "id": "Doctor",
        "label": "Doctor",
+       "output": true,
        "section": "",
        "target": "repo:alpha"
       },
@@ -781,6 +785,7 @@
        "icon": "disk-usage",
        "id": "Disk usage",
        "label": "Disk usage",
+       "output": true,
        "section": "",
        "target": "repo:alpha"
       }
@@ -1014,6 +1019,7 @@
        "icon": "doctor",
        "id": "Doctor",
        "label": "Doctor",
+       "output": true,
        "section": "",
        "target": "repo:alpha"
       },
@@ -1024,6 +1030,7 @@
        "icon": "disk-usage",
        "id": "Disk usage",
        "label": "Disk usage",
+       "output": true,
        "section": "",
        "target": "repo:alpha"
       }
@@ -1226,7 +1233,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 80
+  "v": 81
  },
  "action_state": {
   "entries": [
@@ -1256,7 +1263,7 @@
    }
   ],
   "type": "action_state",
-  "v": 80
+  "v": 81
  },
  "answers": {
   "content_blocks": {
@@ -1805,7 +1812,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 80,
+  "v": 81,
   "view": {
    "columns": [
     {
@@ -4308,7 +4315,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 80,
+  "v": 81,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -4540,7 +4547,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 80
+  "v": 81
  },
  "transcript": {
   "agent": "claude",

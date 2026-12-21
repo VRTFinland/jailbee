@@ -70,7 +70,7 @@ def test_new_container_form_dispatches_background_create(mocker):
         )
         assert response.status_code == 200
         (run,) = factory.only.runs
-        assert response.json()["entry_id"] == run.entry_id
+        assert response.json() == {"entry_id": run.entry_id, "initiated": True}
         assert run.argv == ["new", "--background", "--", "work/topic", "dev"]
         assert (run.cwd, run.prefix, run.target, run.transport) == (
             "/repos/alpha",
@@ -118,7 +118,7 @@ def test_new_container_retry_after_admission_timeout_reuses_pending_action(mocke
         )
         response = client.post(url, json=payload)
         assert response.status_code == 200
-        assert response.json()["entry_id"] == run.entry_id
+        assert response.json() == {"entry_id": run.entry_id, "initiated": False}
         assert factory.only.runs == [run]
 
         other = {"branch": "other", "base": "dev"}
@@ -1081,6 +1081,7 @@ def test_extra_lifecycle_autostart_and_memory_are_reachable_and_allowlist_filter
         for label, argv in expected.items():
             item = next((i for i in flat_items(items) if i["label"] == label), None)
             assert item is not None, label
+            assert item.get("output", False) is (label == "Status")
             send(ws, "run_menu_item", request_id=label, item_id=item["id"])
             receive(ws, "action_started")
             assert factory.only.runs[-1].argv == argv
@@ -1277,6 +1278,7 @@ def test_web_output_and_merge_actions_resolve_policy_checked_streaming_commands(
         for label, argv in expected.items():
             item = next((item for item in flat_items(items) if item["label"] == label), None)
             assert item is not None, label
+            assert item.get("output", False) is (not label.startswith("Update and merge"))
             send(ws, "run_menu_item", request_id=label, item_id=item["id"])
             receive(ws, "action_started")
             assert factory.only.runs[-1].argv == argv

@@ -327,6 +327,18 @@ class BrowserActions:
                     ),
                     "danger": verb in DANGER_VERBS,
                 }
+                if verb in {
+                    "git diff",
+                    "job log",
+                    "job log --follow",
+                    "service logs",
+                    "extra:service:logs",
+                    "extra:service:follow",
+                    f"extra:{dact.AUTOSTART_STATUS}",
+                    dact.REPO_DOCTOR,
+                    dact.REPO_DISK_USAGE,
+                }:
+                    item["output"] = True
                 item["target"] = name
                 icon = "mount" if verb == "view:mounts" else icon_key(verb)
                 if icon is not None:

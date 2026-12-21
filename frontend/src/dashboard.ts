@@ -82,7 +82,8 @@ export interface ActionToast {entryId: number; label: string; kind: 'running' | 
  * It hands the dialog off to the shared entry when that entry arrives. With no
  * reply after `STILL_WAITING_MS`, the dialog shows a neutral waiting message.
  */
-export interface PendingAction {requestId: string; label: string; target: string; entryId?: number; accepted?: boolean; waiting?: boolean}
+type ActionPresentation = 'background' | 'output' | 'legacy'
+export interface PendingAction {requestId: string; label: string; target: string; presentation?: ActionPresentation; entryId?: number; accepted?: boolean; waiting?: boolean}
 
 /** How long a run request may go unacknowledged before the progress dialog says it is still waiting. */
 export const STILL_WAITING_MS = 30_000
@@ -348,6 +349,8 @@ export class Dashboard {
     private readonly backgroundRequests = new Set<string>()
     private readonly actionOpened = new Set<number>()
     private progressTimer: ReturnType<typeof setTimeout> | undefined
+    private runningToastTimer: ReturnType<typeof setTimeout> | undefined
+    private readonly actionPresentations = new Map<number, ActionPresentation>()
     private readonly progressStarted = new Map<string, number>()
     private readonly progressTimes = new Map<number, number>()
     private readonly cancellingQuestions = new Set<string>()
@@ -357,6 +360,8 @@ export class Dashboard {
     private socket: SocketLike | null = null
     private attention: Omit<QuestionAttention, 'type' | 'v'> | null = null
     private questionKeyGuard: ReturnType<typeof setTimeout> | undefined
+    private automaticQuestionOnly = false
+    private readonly firstCreationQuestions = new Set<number>()
     private readonly follows = new Map<string, Follow>()
     private readonly drafts = new Map<string, DraftHandlers>()
     private unkeptWriter: string | undefined
@@ -439,6 +444,7 @@ export class Dashboard {
                         if (!restart?.accepted && pending.entryId === undefined) this.finishPending(pending.requestId)
                     }
                 }
+                this.scheduleRunningToast()
                 // An answer in flight may not have arrived; the replayed questions say what is still open.
                 this.state.questionSending = false
                 // A request whose reply was in flight is lost with the socket; its caller hears so.
@@ -492,6 +498,13 @@ export class Dashboard {
         this.pendingTimers.clear()
         clearTimeout(this.progressTimer)
         this.progressTimer = undefined
+        clearTimeout(this.runningToastTimer)
+        this.runningToastTimer = undefined
+        this.actionPresentations.clear()
+        this.actionRuns.clear()
+        clearTimeout(this.questionKeyGuard)
+        this.automaticQuestionOnly = false
+        this.firstCreationQuestions.clear()
         this.state.pendingActions = []
         this.state.pendingProgress = null
         this.toastRequests.clear()
@@ -680,7 +693,7 @@ export class Dashboard {
         return this.requestRun("agent-session", "check the sessions list and try again.", request_id => ({
             type: "open_agent_session", v: PROTOCOL_VERSION, request_id, container,
             ...(agent ? {agent} : {}), ...(sessionId ? {session_id: sessionId} : {}),
-        }), undefined, {label: sessionId ? 'Resume session' : 'Open session', target: container})
+        }), undefined, {label: sessionId ? 'Resume session' : 'Open session', target: container, presentation: 'background'})
     }
 
     /**
@@ -705,7 +718,7 @@ export class Dashboard {
             const run = this.restartRuns.get(this.restartKey(container, sessionId))
             if (run) run.requestId = request_id
             return {type: "restart_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId, choose}
-        }, undefined, {label: "Restart session", target: container}, true)
+        }, undefined, {label: 'Restart session', target: container, presentation: 'background'}, true)
     }
 
     private restartKey(container: string, sessionId?: string): string {
@@ -736,7 +749,7 @@ export class Dashboard {
     closeAgentSession(container: string, sessionId: string): Promise<RunReply> {
         return this.requestRun("agent-session", "check the session and try again.", request_id => ({
             type: "close_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId,
-        }), undefined, {label: "Close session", target: container})
+        }), undefined, {label: 'Close session', target: container, presentation: 'background'})
     }
 
     /**
@@ -745,10 +758,10 @@ export class Dashboard {
      * With `onSlow`, the caller is told instead and the request stays registered until a reply or disconnect.
      * Acknowledged requests use the shared pending state instead of the six-second timer.
      */
-    private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage, onSlow?: () => void, pending?: {label: string; target: string}, acknowledged = false): Promise<RunReply> {
+    private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage, onSlow?: () => void, pending?: {label: string; target: string; presentation?: ActionPresentation}, acknowledged = false): Promise<RunReply> {
         const request_id = `${prefix}-${crypto.randomUUID()}`
         if (pending) {
-            this.startPending(request_id, pending.label, pending.target)
+            this.startPending(request_id, pending.label, pending.target, pending.presentation)
             this.toastRequests.set(request_id, pending.label)
         }
         return new Promise(resolve => {
@@ -774,14 +787,15 @@ export class Dashboard {
     runMenuItemTracked(item_id: string): Promise<RunReply> {
         const menus = [...Object.values(this.state.actionMenus)]
         const item = menus.flatMap(flatMenuItems).find(entry => entry.id === item_id)
+        const restart = item?.view === 'restart-session' || item?.view === 'restart-as'
         return this.requestRun('action', 'check the action and try again.', request_id => {
-            if ((item?.view === 'restart-session' || item?.view === 'restart-as') && item.target) {
+            if (restart && item.target) {
                 this.restartRequests.set(request_id, {accepted: false})
                 const run = this.restartRuns.get(this.restartKey(item.target))
                 if (run) run.requestId = request_id
             }
             return {type: 'run_menu_item', v: PROTOCOL_VERSION, request_id, item_id}
-        }, undefined, item ? {label: item.label, target: item.target ?? ''} : undefined, (item?.view === 'restart-session' || item?.view === 'restart-as'))
+        }, undefined, item ? {label: item.label, target: item.target ?? '', presentation: restart ? 'background' : 'legacy'} : undefined, restart)
     }
 
     runMenuItem(item_id: string): void {
@@ -798,18 +812,21 @@ export class Dashboard {
         this.actionRequests.add(request_id)
         const menus = [...Object.values(this.state.actionMenus), ...Object.values(this.state.repositoryMenus), this.state.globalActions]
         const item = menus.flatMap(flatMenuItems).find(item => item.id === item_id)
-        if (item) this.startPending(request_id, item.label, item.target ?? '')
+        const pending = item && this.startPending(request_id, item.label, item.target ?? '', item.output ? 'output' : 'background')
         if (item) this.toastRequests.set(request_id, item.label)
         if (!this.sendUserRequest({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})) {
             this.actionRequests.delete(request_id)
             this.progressStarted.delete(request_id)
             this.toastRequests.delete(request_id)
             this.finishPending(request_id)
+        } else if (pending?.presentation === 'output') {
+            this.state.pendingProgress = pending
+            this.state.notificationMenuOpen = false
         }
     }
 
-    private startPending(requestId: string, label: string, target: string): void {
-        const pending: PendingAction = {requestId, label, target}
+    private startPending(requestId: string, label: string, target: string, presentation: ActionPresentation = 'legacy'): PendingAction {
+        const pending = reactive<PendingAction>({requestId, label, target, presentation})
         this.state.pendingActions.push(pending)
         this.progressStarted.set(requestId, Date.now())
         this.scheduleProgress()
@@ -819,6 +836,7 @@ export class Dashboard {
             const current = this.state.pendingActions.find(p => p.requestId === requestId)
             if (current && !current.accepted) current.waiting = true
         }, STILL_WAITING_MS))
+        return pending
     }
 
     /** The server's first reply to a run request: it is accepted, no longer waiting. */
@@ -872,25 +890,49 @@ export class Dashboard {
         return this.state.bulkActions.find(action => action.verb === verb)
     }
 
+    /** The HTTP create form closes as soon as the state service admits its command. */
+    trackCreation(entryId: number, started: number): void {
+        if (!this.active || this.held) return
+        this.actionRuns.add(entryId)
+        this.actionPresentations.set(entryId, 'background')
+        this.toastEntries.set(entryId, 'Create container')
+        this.progressTimes.set(entryId, started)
+        if (!this.state.actionEntries.find(entry => entry.entry_id === entryId)?.finished) {
+            this.firstCreationQuestions.add(entryId)
+            this.offerCreationQuestion(entryId)
+        }
+        this.reportActionFinishes()
+    }
+
+    private offerCreationQuestion(entryId: number): void {
+        const question = this.state.commandQuestions.find(q => q.entry_id === entryId)
+        if (!question || !this.firstCreationQuestions.delete(entryId)) return
+        const attention = this.attention
+        if (this.state.activeQuestion || this.state.activeAction !== null
+            || this.state.pendingProgress || !attention || attention.suspended || !attention.on_top
+            || (attention.overlay === 'other' && attention.top_surface !== 'new-container')) return
+        this.openQuestion(question, {guarded: true})
+    }
+
     /** Merge `sources` into `targets`; the CLI's own confirmation arrives as a command question. */
     runMerge(sources: string[], targets: string[]): void {
         const request_id = `merge-${crypto.randomUUID()}`
         const label = this.bulkAction('merge')?.label ?? 'Merge'
         this.sendTracked({type: 'run_merge', v: PROTOCOL_VERSION, request_id, sources: [...sources], targets: [...targets]},
-            label, `${sources.join(', ')} into ${targets.join(', ')}`)
+            label, `${sources.join(', ')} into ${targets.join(', ')}`, 'legacy')
     }
 
     private sendBulkAction(verb: string, targets: string[]): void {
         const request_id = `bulk-${crypto.randomUUID()}`
         const label = this.bulkAction(verb)?.label ?? verb
-        this.sendTracked({type: 'run_bulk_action', v: PROTOCOL_VERSION, request_id, verb, targets}, label, `${targets.length} containers`)
+        this.sendTracked({type: 'run_bulk_action', v: PROTOCOL_VERSION, request_id, verb, targets}, label, `${targets.length} containers`, 'legacy')
     }
 
     /** A user request whose reply starts an action: progress and toast until it does. */
-    private sendTracked(message: RunBulkAction | RunMerge, label: string, target: string): void {
+    private sendTracked(message: RunBulkAction | RunMerge, label: string, target: string, presentation: ActionPresentation): void {
         const request_id = message.request_id
         this.actionRequests.add(request_id)
-        this.startPending(request_id, label, target)
+        this.startPending(request_id, label, target, presentation)
         this.toastRequests.set(request_id, label)
         if (!this.sendUserRequest(message)) {
             this.actionRequests.delete(request_id)
@@ -922,6 +964,7 @@ export class Dashboard {
         if (pending) this.backgroundRequests.add(pending.requestId)
         this.state.pendingProgress = null
         this.questionAttention({suspended: document.hidden, on_top: true, overlay: 'none'})
+        this.scheduleRunningToast()
         this.scheduleProgress()
     }
 
@@ -1134,8 +1177,10 @@ export class Dashboard {
         clearTimeout(this.questionKeyGuard)
         this.state.questionKeysGuarded = guarded
         if (guarded) this.questionKeyGuard = setTimeout(() => { this.state.questionKeysGuarded = false }, QUESTION_KEY_GUARD_MS)
+        this.automaticQuestionOnly = guarded && this.state.activeAction !== question.entry_id
         this.state.activeQuestion = question
         this.state.pendingProgress = null
+        if (this.actionPresentations.get(question.entry_id) === 'background') this.dismissToast(question.entry_id)
         this.showProgress(question.entry_id)
         this.state.questionSending = false
     }
@@ -1157,6 +1202,7 @@ export class Dashboard {
         } else if (this.sendUserRequest(message)) {
             this.state.questionSending = true
         }
+        this.scheduleRunningToast()
     }
 
     /**
@@ -1393,8 +1439,12 @@ export class Dashboard {
         return this.state.notificationMenuOpen
     }
 
+    private actionFeedbackOpen(entry: ActionEntry): boolean {
+        return this.notificationListOpen || this.state.activeAction === entry.entry_id || this.state.activeQuestion?.entry_id === entry.entry_id
+    }
+
     private suppressActionToast(entry: ActionEntry): boolean {
-        if (this.notificationListOpen || this.state.activeAction === entry.entry_id || this.state.activeQuestion?.entry_id === entry.entry_id) return true
+        if (this.actionFeedbackOpen(entry)) return true
         const route = this.toastRoute
         const repo = this.state.view?.repos.find(repo => repo.prefix === entry.target)
         return (route.name === 'container' && route.params.name === entry.target)
@@ -1424,6 +1474,7 @@ export class Dashboard {
     openToast(entryId: number): void {
         this.showProgress(entryId)
         this.state.notificationMenuOpen = false
+        this.automaticQuestionOnly = false
         this.dismissToast(entryId)
     }
 
@@ -1431,42 +1482,71 @@ export class Dashboard {
         for (const entry of this.state.actionEntries) {
             const batch = entry.batch_id == null ? [entry] : this.state.actionEntries.filter(member => member.batch_id === entry.batch_id)
             if (batch[0] !== entry || batch.some(member => !member.finished)) continue
-            const showOutput = batch.some(member => this.backgrounded.has(member.entry_id))
+            const background = this.actionPresentations.get(entry.entry_id) === 'background'
+            const legacyShowOutput = !background && batch.some(member => this.backgrounded.has(member.entry_id))
+            const showOutput = background || legacyShowOutput
             const label = this.toastEntries.get(entry.entry_id) ?? (showOutput ? entry.argv.join(' ') : undefined)
             if (!label) continue
             if (batch.every(member => member.state === 'cancelled')) { this.dismissToast(entry.entry_id); continue }
             const kind = batch.every(member => member.state === 'done' && !member.status && !member.error && !member.refused) ? 'done' : 'failed'
-            let toast = this.state.toasts.find(item => item.entryId === entry.entry_id)
+            const toast = this.state.toasts.find(item => item.entryId === entry.entry_id)
             const previousKind = this.toastStates.get(entry.entry_id)
             this.toastStates.set(entry.entry_id, kind)
-            if ((!showOutput && !(this.state.notificationSettings ?? defaultNotificationSettings()).toast_types.includes(kind === 'done' ? 'action_succeeded' : 'action_failed')) || batch.some(member => showOutput ? this.state.activeAction === member.entry_id : this.suppressActionToast(member))) {
+            const allowed = legacyShowOutput || (this.state.notificationSettings ?? defaultNotificationSettings()).toast_types.includes(kind === 'done' ? 'action_succeeded' : 'action_failed')
+            const suppressed = batch.some(member => legacyShowOutput ? this.state.activeAction === member.entry_id
+                : toast?.kind === 'running' ? this.actionFeedbackOpen(member) : this.suppressActionToast(member))
+            if (!allowed || suppressed) {
                 // Consume this state even while suppressed: closing the drawer is not news.
                 if (toast) this.dismissToast(entry.entry_id)
                 continue
             }
             if (!toast && (previousKind === kind || this.noticeToastSeen.has(actionNoticeKey(entry.entry_id)))) continue
-            if (!toast) {
-                if (this.state.toasts.length >= 3) {
-                    const oldest = this.state.toasts.find(item => item.kind === 'done') ?? this.state.toasts[0]!
-                    this.dismissToast(oldest.entryId)
-                }
-                toast = {entryId: entry.entry_id, label, kind, ...(showOutput ? {showOutput} : {})}
-                this.state.toasts.push(toast)
-            } else toast.kind = kind
+            if (toast) toast.kind = kind
+            else this.pushActionToast({entryId: entry.entry_id, label, kind, ...(showOutput ? {showOutput} : {})})
         }
     }
 
     private reportActionFinishes(): void {
         this.updateToasts()
+        this.scheduleRunningToast()
         this.scheduleProgress()
+    }
+
+    /** Only actions correlated to this tab's request may show running feedback. */
+    private scheduleRunningToast(): void {
+        clearTimeout(this.runningToastTimer)
+        this.runningToastTimer = undefined
+        if (!this.active || this.held || !this.state.connected || this.replayPending) return
+        let next = Infinity
+        for (const entry of this.state.actionEntries) {
+            const id = entry.entry_id
+            if (this.actionPresentations.get(id) !== 'background' || entry.finished || entry.state !== 'running'
+                || this.toastStates.has(id) || this.state.activeAction === id
+                || this.state.commandQuestions.some(question => question.entry_id === id)) continue
+            const due = (this.progressTimes.get(id) ?? Date.now()) + 1000 - Date.now()
+            if (due > 0) { next = Math.min(next, due); continue }
+            const label = this.toastEntries.get(id)
+            if (!label) continue
+            this.toastStates.set(id, 'running')
+            this.pushActionToast({entryId: id, label, kind: 'running', showOutput: true})
+        }
+        if (next !== Infinity) this.runningToastTimer = setTimeout(() => this.scheduleRunningToast(), next)
+    }
+
+    private pushActionToast(toast: ActionToast): void {
+        if (this.state.toasts.length >= 3) {
+            const oldest = this.state.toasts.find(item => item.kind === 'done') ?? this.state.toasts[0]!
+            this.dismissToast(oldest.entryId)
+        }
+        this.state.toasts.push(toast)
     }
 
     private scheduleProgress(): void {
         clearTimeout(this.progressTimer)
         this.progressTimer = undefined
         if (!this.active || this.held || this.state.activeAction !== null || this.state.activeQuestion || this.state.pendingProgress) return
-        const entry = this.state.actionEntries.find(item => this.actionRuns.has(item.entry_id) && !item.finished && !this.actionOpened.has(item.entry_id))
-        const pending = this.state.pendingActions.find(item => !this.backgroundRequests.has(item.requestId) && !this.state.actionEntries.some(entry => entry.entry_id === item.entryId))
+        const entry = this.state.actionEntries.find(item => this.actionRuns.has(item.entry_id) && !this.actionPresentations.has(item.entry_id) && !item.finished && !this.actionOpened.has(item.entry_id))
+        const pending = this.state.pendingActions.find(item => item.presentation === 'legacy' && !this.backgroundRequests.has(item.requestId) && !this.state.actionEntries.some(entry => entry.entry_id === item.entryId))
         if (!entry && !pending) return
         const start = entry ? this.progressTimes.get(entry.entry_id) : this.progressStarted.get(pending!.requestId)
         this.progressTimer = setTimeout(() => {
@@ -1476,6 +1556,15 @@ export class Dashboard {
             else if (pending) this.state.pendingProgress = pending
             this.state.notificationMenuOpen = false
         }, Math.max(0, 1000 - (Date.now() - (start ?? Date.now()))))
+    }
+
+    private clearQuestion(): void {
+        const id = this.state.activeQuestion?.entry_id
+        if (this.automaticQuestionOnly && id !== undefined && this.state.activeAction === id
+            && this.actionPresentations.get(id) === 'background') this.state.activeAction = null
+        this.automaticQuestionOnly = false
+        this.state.activeQuestion = null
+        this.state.questionSending = false
     }
 
     private showProgress(id: number): void {
@@ -1546,31 +1635,35 @@ export class Dashboard {
                 this.state.commandQuestionsSynced = true
                 const active = this.state.activeQuestion
                 if (active) {
-                    this.state.activeQuestion = message.questions.find(q => q.entry_id === active.entry_id && q.question_id === active.question_id) ?? null
-                    if (!this.state.activeQuestion) this.state.questionSending = false
+                    const current = message.questions.find(q => q.entry_id === active.entry_id && q.question_id === active.question_id)
+                    // A replay can confirm that a resolution was missed during disconnect.
+                    if (current) this.state.activeQuestion = current
+                    else this.clearQuestion()
                 }
-                const question = message.questions.find(q => q.show_now && !this.cancellingQuestions.has(`${q.entry_id}:${q.question_id}`))
+                const question = message.questions.find(q => q.show_now && !this.cancellingQuestions.has(`${q.entry_id}:${q.question_id}`)
+                    && (this.actionPresentations.get(q.entry_id) !== 'background'
+                        || (!this.state.pendingProgress && (this.state.activeAction === null || this.state.activeAction === q.entry_id))))
                 if (question && !this.state.activeQuestion) this.openQuestion(question, {guarded: true})
-                this.updateToasts()
+                for (const id of this.firstCreationQuestions) this.offerCreationQuestion(id)
+                this.reportActionFinishes()
                 break
             }
             case 'question_resolved':
                 this.cancellingQuestions.delete(`${message.entry_id}:${message.question_id}`)
                 this.state.commandQuestions = this.state.commandQuestions.filter(q => q.entry_id !== message.entry_id || q.question_id !== message.question_id)
                 if (this.state.activeQuestion?.entry_id === message.entry_id && this.state.activeQuestion.question_id === message.question_id) {
-                    this.state.activeQuestion = null
-                    this.state.questionSending = false
+                    this.clearQuestion()
                 }
-                this.updateToasts()
+                this.reportActionFinishes()
                 break
             case 'question_refused':
                 if (this.cancellingQuestions.delete(`${message.entry_id}:${message.question_id}`)) {
                     this.dismissToast(message.entry_id)
                     if ((this.state.notificationSettings ?? defaultNotificationSettings()).toast_types.includes('action_failed')) this.state.toasts.push({entryId: message.entry_id, label: message.reason, kind: 'failed'})
                 }
-                this.state.questionSending = false
                 this.reportActionNotice(message.reason)
                 if (this.state.activeQuestion?.entry_id === message.entry_id && this.state.activeQuestion.question_id === message.question_id) {
+                    this.state.questionSending = false
                     this.state.activeQuestion.can_answer = false
                     this.state.activeQuestion.reason = message.reason
                 }
@@ -1598,10 +1691,7 @@ export class Dashboard {
                 const restart = this.restartRequests.get(message.request_id)
                 if (restart) restart.entryId = message.entry_id
                 const pending = this.state.pendingActions.find(p => p.requestId === message.request_id)
-                if (pending) {
-                    pending.entryId = message.entry_id
-                    if (this.state.actionEntries.some(e => e.entry_id === message.entry_id)) this.finishPending(message.request_id)
-                }
+                if (pending) pending.entryId = message.entry_id
                 if (message.request_id.startsWith('outbox-')) {
                     this.actionRuns.add(message.entry_id)
                     this.updateToasts()
@@ -1613,8 +1703,9 @@ export class Dashboard {
                     this.toastRequests.delete(message.request_id)
                     for (const id of message.entry_ids ?? [message.entry_id]) {
                         this.actionRuns.add(id)
+                        if (pending?.presentation && pending.presentation !== 'legacy') this.actionPresentations.set(id, pending.presentation)
                         if (toastLabel) this.toastEntries.set(id, toastLabel)
-                        this.progressTimes.set(id, started)
+                        if (!this.progressTimes.has(id)) this.progressTimes.set(id, started)
                     }
                     if (this.backgroundRequests.delete(message.request_id)) {
                         for (const id of message.entry_ids ?? [message.entry_id]) {
@@ -1622,6 +1713,7 @@ export class Dashboard {
                             this.backgrounded.add(id)
                         }
                     }
+                    if (pending && this.state.actionEntries.some(e => e.entry_id === message.entry_id)) this.finishPending(message.request_id)
                     this.reportActionFinishes()
                 }
                 for (const run of this.restartRuns.values()) if (run.requestId === message.request_id) run.entryId = message.entry_id
@@ -1730,9 +1822,17 @@ export class Dashboard {
                 }
                 for (const pending of [...this.state.pendingActions]) {
                     const entry = message.entries.find(e => e.entry_id === pending.entryId || e.request_id === pending.requestId)
+                    if (entry && pending.presentation && pending.presentation !== 'legacy') {
+                        this.actionRuns.add(entry.entry_id)
+                        this.actionPresentations.set(entry.entry_id, pending.presentation)
+                        this.toastEntries.set(entry.entry_id, pending.label)
+                        this.progressTimes.set(entry.entry_id, this.progressStarted.get(pending.requestId) ?? Date.now())
+                        pending.entryId = entry.entry_id
+                    }
                     if (entry || (this.replayPending && pending.entryId !== undefined)) this.finishPending(pending.requestId)
                 }
                 this.replayPending = false
+                for (const entry of message.entries) if (entry.finished) this.firstCreationQuestions.delete(entry.entry_id)
                 if (!message.entries.some(entry => entry.entry_id === this.state.activeAction) && this.state.activeQuestion?.entry_id !== this.state.activeAction) this.state.activeAction = null
                 for (const id of Object.keys(this.state.expandedActions)) {
                     if (!message.entries.some(entry => entry.entry_id === Number(id))) delete this.state.expandedActions[Number(id)]
