@@ -10,6 +10,8 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Web dashboard tabs identify the current view ([#281](https://github.com/VRTFinland/jailbee/issues/281)). The notification count, when nonzero, comes first, then the conversation, subagent, file, container or page name, its context and JailBee. Loading or locking never keeps a previous conversation's title.
+
 - The web transcript reader smooths nearby jumps and live follow ([#278](https://github.com/VRTFinland/jailbee/issues/278)). Live updates track the latest transcript end without restarting the animation, and manual scrolling interrupts it. Settings offers Off, Fast (default), Normal and Slow; reduced motion and e-ink keep movement instant.
 - Change a live web session's model ([#276](https://github.com/VRTFinland/jailbee/issues/276)) from the context model control or a standalone `/model` command without restarting; the outcome is reported clearly, and known pending prompts can defer the change.
 - The terminal dashboard's details panel can sit right of the table ([#268](https://github.com/VRTFinland/jailbee/issues/268)): `L` cycles its side between bottom (the default), right and auto, which picks right when the unscrolled table and the panel both fit the terminal. On the right the action menu opens at the top of the column above the details, and `+`/`-`/`=` and dragging the panel's left border change its width. The side and width persist with the other view settings.
@@ -64,8 +66,11 @@ before editing `## Unreleased`.
   container ([#252](https://github.com/VRTFinland/jailbee/issues/252)).
 - `make test-loaded` runs suites under local CPU contention; `make web-e2e-gallery` runs gallery comparisons in bounded serial batches ([#245](https://github.com/VRTFinland/jailbee/issues/245)).
 - The web session strip shows account quota, cache idle minutes and agent activity
-  in place of the title-bar status pill. The quota figures open the account
-  breakdown, including when the model label is hidden; the model label shows
+  in place of the title-bar status pill. Quota follows the verified account
+  of the live session, including after a runner switch in tmux, and stays
+  unknown if the account cannot be verified ([#281](https://github.com/VRTFinland/jailbee/issues/281)).
+  The quota figures open the full account breakdown, including when the model
+  label is hidden; the model label shows
   runner details. The context tooltip opens near the pointer. The session
   breadcrumb shows permitted New session choices on first open and opens the
   new session after creation. Desktop command questions can maximize, and
