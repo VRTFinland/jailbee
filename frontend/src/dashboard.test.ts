@@ -810,15 +810,17 @@ describe("Dashboard", () => {
             const [running] = dashboard.state.toasts
             expect(observer.dashboard.state.toasts).toEqual([])
 
+            // An archived finished row can disappear before its sibling finishes.
+            replay([two])
             socket.drop()
             socket.hello()
-            replay([done, {...two, state: 'failed', finished: true, output: 'Restart failed on two'}])
+            replay([{...two, state: 'failed', finished: true, output: 'Restart failed on two'}])
             expect(dashboard.state.toasts).toHaveLength(1)
             expect(dashboard.state.toasts[0]).toBe(running)
-            expect(running?.kind).toBe('failed')
+            expect(running).toMatchObject({kind: 'failed', detail: '1 succeeded · 1 failed'})
             expect(observer.dashboard.state.toasts).toEqual([])
             dashboard.openToast(running!.entryId)
-            expect(dashboard.state.activeAction).toBe(7)
+            expect(dashboard.state.activeAction).toBe(8)
         } finally {
             dashboard.stop()
             observer.dashboard.stop()

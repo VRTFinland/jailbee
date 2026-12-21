@@ -80,16 +80,26 @@ function actionSucceeded(entry: ActionEntry): boolean {
     return entry.state === 'done' && !entry.status && !entry.error && !entry.refused
 }
 
-function batchResult(batch: readonly ActionEntry[]): {kind: 'done' | 'failed'; detail: string} {
+interface MemberResult {succeeded: number; failed: number; notRun: number; cancelled: boolean}
+
+function memberResult(entry: ActionEntry): MemberResult {
     let succeeded = 0, failed = 0, notRun = 0
-    for (const entry of batch) {
-        for (const name of entry.batch_members?.length ? entry.batch_members : [entry.target]) {
-            const progress = entry.member_progress?.[name]?.state
-            if (progress === 'queued' || (!progress && entry.state === 'interrupted' && entry.started_at == null)) notRun++
-            else if (progress === 'done' || (!progress && actionSucceeded(entry))) succeeded++
-            else failed++
-        }
+    for (const name of entry.batch_members?.length ? entry.batch_members : [entry.target]) {
+        const progress = entry.member_progress?.[name]?.state
+        if (progress === 'queued' || (!progress && entry.state === 'interrupted' && entry.started_at == null)) notRun++
+        else if (progress === 'done' || (!progress && actionSucceeded(entry))) succeeded++
+        else failed++
     }
+    return {succeeded, failed, notRun, cancelled: entry.state === 'cancelled'}
+}
+
+function batchResult(members: readonly MemberResult[]): {kind: 'done' | 'failed'; detail: string} {
+    const totals = members.reduce((sum, member) => ({
+        succeeded: sum.succeeded + member.succeeded,
+        failed: sum.failed + member.failed,
+        notRun: sum.notRun + member.notRun,
+    }), {succeeded: 0, failed: 0, notRun: 0})
+    const {succeeded, failed, notRun} = totals
     const detail = [`${succeeded} succeeded`, ...(failed ? [`${failed} failed`] : []), ...(notRun ? [`${notRun} not run`] : [])].join(' · ')
     return {kind: failed || notRun ? 'failed' : 'done', detail}
 }
@@ -372,6 +382,8 @@ export class Dashboard {
     // Each admitted member points to the same ordered batch. Its first ID is
     // the toast key even if a different member starts or appears first.
     private readonly actionBatches = new Map<number, readonly number[]>()
+    // Finished rows can be archived while siblings still run. Keep counts, not private log output.
+    private readonly batchMemberResults = new Map<number, MemberResult>()
     private readonly progressStarted = new Map<string, number>()
     private readonly progressTimes = new Map<number, number>()
     private readonly cancellingQuestions = new Set<string>()
@@ -523,6 +535,7 @@ export class Dashboard {
         this.runningToastTimer = undefined
         this.actionPresentations.clear()
         this.actionBatches.clear()
+        this.batchMemberResults.clear()
         this.actionRuns.clear()
         clearTimeout(this.questionKeyGuard)
         this.automaticQuestionOnly = false
@@ -1524,14 +1537,26 @@ export class Dashboard {
     private updateToasts(): void {
         for (const [id, batch] of this.actionFeedbackGroups()) {
             const expected = this.actionBatches.get(id)
-            if ((expected && batch.length !== expected.length) || batch.some(member => !member.finished)) continue
+            let result: ReturnType<typeof batchResult> | undefined
+            if (expected) {
+                if (['done', 'failed', 'cancelled'].includes(this.toastStates.get(id) ?? '')) continue
+                for (const entry of batch) if (entry.finished) this.batchMemberResults.set(entry.entry_id, memberResult(entry))
+                const results = expected.flatMap(member => this.batchMemberResults.get(member) ?? [])
+                if (results.length !== expected.length) continue
+                for (const member of expected) this.batchMemberResults.delete(member)
+                if (results.every(member => member.cancelled)) {
+                    this.toastStates.set(id, 'cancelled')
+                    this.dismissToast(id)
+                    continue
+                }
+                result = batchResult(results)
+            } else if (batch.some(member => !member.finished)) continue
             const background = this.actionPresentations.get(id) === 'background'
             const legacyShowOutput = !background && batch.some(member => this.backgrounded.has(member.entry_id))
             const showOutput = background || legacyShowOutput
             const label = this.toastEntries.get(id) ?? (showOutput ? batch[0]!.argv.join(' ') : undefined)
             if (!label) continue
-            if (batch.every(member => member.state === 'cancelled')) { this.dismissToast(id); continue }
-            const result = expected ? batchResult(batch) : undefined
+            if (!expected && batch.every(member => member.state === 'cancelled')) { this.dismissToast(id); continue }
             const kind = result?.kind ?? (batch.every(actionSucceeded) ? 'done' : 'failed')
             const toast = this.state.toasts.find(item => item.entryId === id)
             const previousKind = this.toastStates.get(id)
