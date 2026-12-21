@@ -919,13 +919,13 @@ export class Dashboard {
         const request_id = `merge-${crypto.randomUUID()}`
         const label = this.bulkAction('merge')?.label ?? 'Merge'
         this.sendTracked({type: 'run_merge', v: PROTOCOL_VERSION, request_id, sources: [...sources], targets: [...targets]},
-            label, `${sources.join(', ')} into ${targets.join(', ')}`, 'legacy')
+            label, `${sources.join(', ')} into ${targets.join(', ')}`, 'background')
     }
 
     private sendBulkAction(verb: string, targets: string[]): void {
         const request_id = `bulk-${crypto.randomUUID()}`
         const label = this.bulkAction(verb)?.label ?? verb
-        this.sendTracked({type: 'run_bulk_action', v: PROTOCOL_VERSION, request_id, verb, targets}, label, `${targets.length} containers`, 'legacy')
+        this.sendTracked({type: 'run_bulk_action', v: PROTOCOL_VERSION, request_id, verb, targets}, label, `${targets.length} containers`, 'background')
     }
 
     /** A user request whose reply starts an action: progress and toast until it does. */

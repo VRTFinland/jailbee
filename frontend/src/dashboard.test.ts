@@ -754,7 +754,7 @@ describe("Dashboard", () => {
         }
     })
 
-    it('opens one pending bulk dialog, then keeps it through the last member finish', () => {
+    it('runs a pending selection action in the background without opening a progress dialog', () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
         try {
@@ -764,20 +764,13 @@ describe("Dashboard", () => {
             dashboard.runBulkAction('restart', ['one', 'two'])
             const request = socket.sent.find(msg => msg.type === 'run_bulk_action')!
             vi.advanceTimersByTime(1000)
-            expect(dashboard.state.pendingProgress?.requestId).toBe(request.request_id)
+            expect(dashboard.state.pendingProgress).toBeNull()
             socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 7, entry_ids: [7, 8]})
             const entries = [7, 8].map(entry_id => ({entry_id, batch_id: 99, argv: ['restart'], target: String(entry_id), origin: 'web', state: 'running', finished: false}))
             socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries})
-            expect(dashboard.state.activeAction).toBe(7)
-            expect(dashboard.state.pendingProgress).toBeNull()
-            dashboard.backgroundAction()
-            const done = {...entries[0]!, state: 'done', finished: true}
-            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [done, entries[1]!]})
             vi.advanceTimersByTime(1000)
             expect(dashboard.state.activeAction).toBeNull()
-            expect(dashboard.state.toasts).toEqual([])
-            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [done, {...entries[1]!, state: 'failed', finished: true}]})
-            expect(dashboard.state.toasts).toEqual([expect.objectContaining({entryId: 7, kind: 'failed', showOutput: true})])
+            expect(dashboard.state.pendingProgress).toBeNull()
         } finally {
             dashboard.stop()
             vi.useRealTimers()
