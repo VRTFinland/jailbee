@@ -844,6 +844,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                                 </template>
                             </ListRow>
                             <ListRow title="docs" secondary="Folder · full-row action" action link-label="Open docs" />
+                            <ListRow title="guide.html" secondary="Native file link" href="/#/containers/sample-reader/files/guide.html" link-label="Open guide.html" />
                             <ListRow title="Follow live">
                                 <template #trailing>
                                     <Switch v-model="followLive[`${palette.id}-${theme.id}-${profile.id}`]" label="Follow live" />
@@ -981,6 +982,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                     <div class="group">
                         <h3 class="group-title">Images</h3>
                         <TranscriptImage url="/icon-192.png" />
+                        <TranscriptImage url="/icon-192.png" href="/icon-192.png" alt="Linked pasted image" />
                     </div>
                     <div class="group reader-sample">
                         <h3 class="group-title">Reader</h3>
@@ -1020,6 +1022,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <CompactionDivider trigger="manual" />
                         <TranscriptEntry kind="user"><PastedText :html="'<pre>First line\nSecond line\nThird line\nFourth line\nFifth line</pre>'" /><PastedText :html="'<pre>A short paste</pre>'" /><PastedText :html="'<pre>Expanded first line\nSecond line\nThird line\nLast line</pre>'" :open="true" /></TranscriptEntry>
                         <TranscriptEntry kind="user"><TranscriptAttachments :html="'<p>Review these files.</p><p>[attachment: /tmp/jailbee-uploads/session/123-deadbeef-report.txt]\n[attachment: /tmp/jailbee-uploads/session/124-1234abcd-screen.png]</p>'" /></TranscriptEntry>
+                        <TranscriptEntry kind="user"><TranscriptAttachments :html="'<p>Read the linked review.</p><p>[attachment: /tmp/jailbee-uploads/session/125-feedbeef-review.txt]</p>'" :text="'Read the linked review.\n[attachment: /tmp/jailbee-uploads/session/125-feedbeef-review.txt]'" /></TranscriptEntry>
                         <TranscriptEntry>I'll update the reader and run the suite.</TranscriptEntry>
                         <TranscriptEntry><p class="question-highlight"><span data-question-option="a" class="question-option-selected">a) Use <code>deploy</code> and <a href="#"><code>src/app.py</code></a></span></p></TranscriptEntry>
                         <TranscriptEntry kind="user" meta>Agent context</TranscriptEntry>
