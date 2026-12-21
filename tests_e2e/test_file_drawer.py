@@ -101,6 +101,12 @@ def open_files(
                         timeout=10,
                     )
                     return result.stdout[: int(str(kwargs["max_bytes"]))]
+                if cmd[5] == "check":
+                    if path != f"{ROOT}/demo.html" or any(
+                        relative not in (assets or {}) for relative in cmd[6:]
+                    ):
+                        return b"not_found\0"
+                    return b"ok\0"
                 if path == f"{ROOT}/demo.html":
                     return b"ok\0" + (artifact or b"<p>Preview</p>")
                 asset = (assets or {}).get(path.removeprefix(f"{ROOT}/"))

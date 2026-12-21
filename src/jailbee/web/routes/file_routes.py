@@ -6,6 +6,7 @@ import hmac
 import math
 import time
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Annotated
 from urllib.parse import quote
 
@@ -202,10 +203,10 @@ async def _check_preview_session(
 
 async def _build_preview(
     ctx: WebContext, name: str, body: PreviewRequest, token: str
-) -> tuple[str, str | None, _ArtifactScope, SourceAccess | None]:
+) -> tuple[str, str | None, _ArtifactScope, SourceAccess]:
     def compile_document(
         scope: _ArtifactScope, view_limit: int
-    ) -> tuple[str, str | None, SourceAccess | None]:
+    ) -> tuple[str, str | None, SourceAccess]:
         incus = (ctx.deps.incus_factory or Incus)()
         deadline = time.monotonic() + 10
         published, entry = files.read_preview_entry(
@@ -246,7 +247,11 @@ async def _build_preview(
             access = SourceAccess(body.path, preview.dependencies, scope.uid, scope.gid)
             return preview.html, preview.revision, access
 
+        dependencies: list[str] = []
+        base = PurePosixPath(body.path).parent
+
         def read_asset(path: str, remaining: int) -> bytes:
+            dependencies.append(str(PurePosixPath(path).relative_to(base)))
             cap = anyio.from_thread.run(asset_limit)
             return files.read_artifact_bytes(
                 incus,
@@ -259,7 +264,8 @@ async def _build_preview(
             )
 
         html = files.artifact_text(entry)
-        return compile_preview(body.path, html, read_asset, scripts=body.scripts), None, None
+        compiled = compile_preview(body.path, html, read_asset, scripts=body.scripts)
+        return compiled, None, SourceAccess(body.path, tuple(dependencies), scope.uid, scope.gid)
 
     try:
         async with ctx.preview_builds:
@@ -338,7 +344,7 @@ async def issue_preview_frame(
         raise HTTPException(503, detail={"code": "preview_busy"})
     mode = "scripts" if body.scripts else "static"
     result: dict[str, object] = {"url": f"/api/artifact-frame/{mode}/{key}"}
-    if revision is not None and access is not None:
+    if revision is not None:
         result["revision"] = revision
         result["watch"] = {
             "revision": revision,
@@ -358,11 +364,7 @@ async def preview_frame(mode: str, key: str, ctx: Context, request: Request) -> 
     frame = ctx.artifact_frames.consume(key, mode == "scripts", ctx.deps.monotonic)
     if frame is None or not ctx.deps.files.enabled:
         raise missing
-    await _check_preview_session(ctx, frame.token)
-    if (access := frame.source_access) is not None:
-        await _check_published_frame(ctx, frame, access)
-    else:
-        await _check_live_frame(ctx, frame)
+    await _check_frame_sources(ctx, frame)
     # The dashboard can verify this successful delivery through Resource Timing
     # even with scripts off. An iframe load event also fires for HTTP errors.
     return Response(
@@ -375,33 +377,19 @@ async def preview_frame(mode: str, key: str, ctx: Context, request: Request) -> 
     )
 
 
-async def _check_live_frame(ctx: WebContext, frame: Frame) -> None:
-    missing = HTTPException(404, detail={"code": "not_found"})
-    found = find_container(await ctx.snapshot(), frame.name, ctx.scope)
-    if (
-        found is None
-        or found[0].prefix != frame.repo_prefix
-        or str(found[0].repo_root) != frame.repo_root
-        or found[1].state != "Running"
-    ):
-        raise missing
-    if frame.session_id is not None:
-        from jailbee.web.session_file_links import session_link_base
+async def _check_frame_sources(ctx: WebContext, frame: Frame) -> None:
+    access = frame.source_access
 
-        assert frame.prefix is not None and frame.agent is not None
-        base = await run_in_threadpool(
-            session_link_base, ctx, frame.prefix, frame.agent, frame.session_id
-        )
-        if base is None or base.container != frame.name:
-            raise missing
-
-
-async def _check_published_frame(ctx: WebContext, frame: Frame, access: SourceAccess) -> None:
     async def verify_scope() -> None:
         await _check_preview_session(ctx, frame.token)
-        scope = await _artifact_scope(
-            ctx, frame.name, prefix=frame.prefix, agent=frame.agent, session_id=frame.session_id
-        )
+        try:
+            scope = await _artifact_scope(
+                ctx, frame.name, prefix=frame.prefix, agent=frame.agent, session_id=frame.session_id
+            )
+        except HTTPException as exc:
+            if exc.status_code == 409:
+                raise HTTPException(404, detail={"code": "not_found"}) from exc
+            raise
         if scope != _ArtifactScope(frame.repo_prefix, frame.repo_root, access.uid, access.gid):
             raise HTTPException(404, detail={"code": "not_found"})
 

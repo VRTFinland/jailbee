@@ -25,6 +25,8 @@ class FileIncus:
         assert timeout == 10
         assert cmd[:2] == ["python3", "-I"]
         if cmd[3].endswith("# artifact"):
+            if cmd[5] == "check":
+                return b"ok\x00"
             return (b"ok\x00" + self.content)[:max_bytes]
         return self.metadata if cmd[3].endswith("# metadata") else self.content[:max_bytes]
 
@@ -286,6 +288,30 @@ def issue_preview(client, path, *, scripts=True):
         "/api/containers/alpha-c/files/artifact/frame",
         json={"path": str(path), "scripts": scripts},
     )
+
+
+@pytest.mark.parametrize("change", ["entry_not_regular", "asset_unreadable"])
+def test_issued_live_preview_requires_current_source_access(files_client, tmp_path, change):
+    client, fake, _, _ = files_client
+    preview_paths(fake, [])
+    entry = tmp_path / "demo.html"
+    image = tmp_path / "icon.svg"
+    entry.write_text('<img src="icon.svg">')
+    image.write_text("<svg/>")
+    issued = issue_preview(client, entry)
+    assert issued.status_code == 200
+    assert "revision" not in issued.json()
+
+    if change == "entry_not_regular":
+        entry.unlink()
+        entry.mkdir()
+        expected = "unsupported_type"
+    else:
+        image.chmod(0)
+        expected = "permission_denied"
+    response = client.get(issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"})
+    assert response.status_code != 200
+    assert response.json()["detail"]["code"] == expected
 
 
 def test_artifact_update_keeps_preview_on_previous_complete_bundle(files_client, tmp_path):

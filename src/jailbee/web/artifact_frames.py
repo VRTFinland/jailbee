@@ -21,7 +21,7 @@ class Frame:
     session_id: str | None
     repo_prefix: str
     repo_root: str
-    source_access: SourceAccess | None = None
+    source_access: SourceAccess
 
 
 @dataclass(frozen=True)
