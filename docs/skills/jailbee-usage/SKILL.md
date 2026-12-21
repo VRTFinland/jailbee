@@ -1117,7 +1117,7 @@ the default web and SSH policies); explicit true or false overrides this.
 reader also offers numbered questions in a non-modal answer sheet, with
 recommendations and shared drafts per source message (also retained in browser storage). It shows either the
 sheet or the message field: **Write message** switches to text and the **Back to
-questions (N)** question icon with its count badge switches back. Note/discard controls
+questions (N)** question icon with its count badge switches back. After a successful free-message send, a new question set can reopen the sheet at the earliest unanswered question, including an older skipped one; an update to the current set alone does not. A new draft or outside focus defers the return. Note/discard controls
 group on the left, navigation on the right; last Next becomes Send and requires
 two activations to send completed answers. There is no separate summary.
 New questions merge with edited drafts into one sequence in transcript order; a

@@ -1110,7 +1110,7 @@ The composer starts collapsed on mobile widths and expanded on desktop. Use
 draft. An explicit show/hide choice is remembered on this device when browser
 storage is available. The card shows either the answer sheet or the message field,
 never both. **Write message** switches to the field without losing answers;
-the **Back to questions (N)** question icon and count badge switch back. New questions open answer mode when the message draft is empty. A draft, including a word still being composed by an input method, keeps message mode and emphasizes the question button until opened; an open dialog or focus elsewhere also prevents an automatic switch. Clearing the draft by hand keeps message mode. A successful delivery can open deferred questions.
+the **Back to questions (N)** question icon and count badge switch back. New questions open answer mode when the message draft is empty. A draft, including a word still being composed by an input method, keeps message mode and emphasizes the question button until opened; an open dialog or focus elsewhere also prevents an automatic switch. Clearing the draft by hand keeps message mode. After a successful free-message delivery, a genuinely new question set can reopen the sheet; it starts at the earliest unanswered question, including an older skipped question. Existing questions alone and updates to their current set do not trigger this return. A successful delivery can also reveal deferred questions.
 When collapsed, only a floating edit icon remains at the reader's bottom-right,
 with a badge counting pending questions; there is no bar or reserved status row. Unavailability reasons appear on expansion. If you hide the composer
 during a send, expanding again shows its result only while it is still fresh

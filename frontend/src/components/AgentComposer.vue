@@ -177,7 +177,7 @@ function freeMessageDelivered(sources: string[]) {
 function showIncomingAnswers() {
     // Streaming into an already visible answer panel must not interrupt its text entry.
     if (mode.value === 'answer' && expanded.value) { unseenQuestions.value = false; return }
-    if ((mode.value === 'message' && hasMessageDraft()) || !safeToFocusAnswers()) { unseenQuestions.value = true; return }
+    if (props.sending || props.awaiting || (mode.value === 'message' && hasMessageDraft()) || !safeToFocusAnswers()) { unseenQuestions.value = true; return }
     excluded.value = false
     unseenQuestions.value = !expanded.value
     mode.value = 'answer'
