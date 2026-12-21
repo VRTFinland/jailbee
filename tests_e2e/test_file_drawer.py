@@ -174,7 +174,7 @@ document.querySelector('#run').onclick = async () => {
     drawer.get_by_role("button", name="Close dialog").click()
     page.get_by_role("link", name="Artifact", exact=True).click()
     expect(drawer.get_by_role("button", name="Preview")).to_have_attribute("aria-pressed", "true")
-    frame = page.frame_locator('iframe[title="HTML preview: demo.html"]')
+    frame = drawer.frame_locator('iframe[title="HTML preview: demo.html"]:not([inert])')
     frame.get_by_role("button", name="Run").click()
     expect(frame.locator("#result")).to_have_text("blocked,blocked,blocked,blocked")
     assert attempts == []
