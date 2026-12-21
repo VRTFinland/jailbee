@@ -691,7 +691,7 @@ def test_the_real_thread_path_records_a_raising_fetch_and_frees_the_slot():
     deadline = time.monotonic() + scaled(5)
     while not done.is_set() and time.monotonic() < deadline:
         fetcher.annotate([_group(c)])
-        done.wait(0.01)
+        done.wait(scaled(0.01))
     assert done.is_set()
     state = fetcher._states[(ROOT, 7)]
     deadline = time.monotonic() + scaled(5)
