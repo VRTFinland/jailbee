@@ -1147,14 +1147,26 @@ def test_merge_target_mode_picks_in_the_table_and_the_cli_asks_through_the_tab(
         request.repo_root,
         request.prefix,
         state="awaiting",
+        batch_id=request.batch_id,
+        batch_members=request.batch_members,
+        started_at=START,
     )
     source.questions[request.entry_id] = ActionQuestion(
         request.entry_id, 1, Prompt(1, "confirm", "Merge one into three?"), True
     )
     server.push(snapshot("alpha-one", "alpha-two", "alpha-three", seq=2))
-    expect(page.locator("[role=dialog][data-command-surface]")).to_contain_text(
-        "Merge one into three?"
+    dialog = page.locator("[role=dialog][data-command-surface]")
+    expect(dialog).to_contain_text("Merge one into three?")
+    dialog.get_by_role("button", name="Yes", exact=True).click()
+    wait_until(lambda: source.answers == [(request.entry_id, 1, True)])
+    expect(dialog).to_contain_text("Merge one into three?")
+    source.resolutions.append(ActionQuestionResolved(request.entry_id, 1, "web"))
+    source.questions.clear()
+    source.entries[request.entry_id] = replace(
+        source.entries[request.entry_id], state="done", status=0, finished=True
     )
+    server.push(snapshot("alpha-one", "alpha-two", "alpha-three", seq=3))
+    expect(dialog).to_have_count(0)
 
 
 def test_phone_selection_more_keeps_destroy_last_and_controls_on_one_line(
