@@ -209,7 +209,6 @@ describe("answering", () => {
         await flushPromises()
         expect(posts).toEqual(['Q50: a\n\nContext'])
         await append([{kind: 'user', id: 'echo:0', timestamp: null, html: '', text: posts[0]!, meta: false, label: null, expandable: false}])
-        await user().click(getByRole(document.body, 'button', {name: 'Back to questions (1)'}))
         expect(shownQuestion(panel())).toContain('Show Q1 in conversation')
     })
     it("sends a long e-ink question's recommendation with its note", async () => {

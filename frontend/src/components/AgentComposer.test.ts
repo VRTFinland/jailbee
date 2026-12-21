@@ -44,6 +44,65 @@ it.each(['clear', 'outside'])('retries a new question after transcript confirmat
     } finally { w.unmount(); outside.remove() }
 })
 
+it('opens a new set arriving before the echo of an answer-only send', async () => {
+    const old = {number: '1', title: 'First set', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [old]}}})
+    try {
+        await w.get('[aria-label="Send (Enter)"]').trigger('click')
+        await w.get('[aria-label="Press Enter again to send"]').trigger('click')
+        expect(w.emitted('send-answers')).toEqual([['Q1: a']])
+        await w.setProps({awaiting: true, set: null})
+        const field = w.get<HTMLTextAreaElement>('.composer-controls textarea')
+        field.element.focus()
+        expect(field.element.value).toBe('')
+        await w.setProps({set: {questions: [{...old, number: '2', title: 'New set', sourceId: 'new'}]}})
+        w.vm.openDeferredAnswers()
+        const panel = w.get('[aria-label="Answer questions"]')
+        expect(panel.isVisible()).toBe(false)
+        expect(w.get('[aria-label="Back to questions (1)"]').attributes('data-variant')).toBe('attention')
+
+        await w.setProps({awaiting: false})
+        await flushPromises()
+        expect(panel.isVisible()).toBe(true)
+        expect(panel.get('.question-title').text()).toContain('New set')
+        expect(document.activeElement).toBe(panel.get('input[type="radio"]:checked').element)
+    } finally { w.unmount() }
+})
+
+it.each([
+    ['opening answers manually', false],
+    ['opening answers manually', true],
+    ['switching sessions', false],
+    ['switching sessions', true],
+] as const)('respects the shared step after %s (arrival already deferred: %s)', async (boundary, deferred) => {
+    const old = {number: '1', title: 'Earlier', body: '', options: [], recommendation: null, start: 0, end: 1, sourceId: 'old'}
+    const second = {...old, number: '2', title: 'Shared step'}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, answerKey: 'session-a', set: {questions: [old, second]}, openQuestion: 'old:2'}})
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        w.vm.freeMessageDelivered(['old'])
+        await w.get('.composer-controls textarea').setValue('Next draft')
+        const arriving = {...old, number: '3', sourceId: 'arriving'}
+        if (deferred) await w.setProps({set: {questions: [old, second, arriving]}})
+        const panel = w.get('[aria-label="Answer questions"]')
+        expect(panel.isVisible()).toBe(false)
+        if (boundary === 'opening answers manually') {
+            await w.get(`[aria-label="Back to questions (${deferred ? 3 : 2})"]`).trigger('click')
+            expect(panel.get('.question-title').text()).toContain('Shared step')
+            await w.get('[aria-label="Write message"]').trigger('click')
+        } else {
+            await w.setProps({answerKey: 'session-b', set: null, openQuestion: null})
+        }
+        await w.get('.composer-controls textarea').setValue('')
+        const sourceId = boundary === 'switching sessions' ? 'other-session' : 'old'
+        await w.setProps({set: {questions: [{...old, sourceId}, {...second, sourceId}, {...arriving, sourceId: 'later'}]}, openQuestion: `${sourceId}:2`})
+        await flushPromises()
+        const reopened = w.get('[aria-label="Answer questions"]')
+        expect(reopened.isVisible()).toBe(true)
+        expect(reopened.get('.question-title').text()).toContain('Shared step')
+    } finally { w.unmount() }
+})
+
 it('keeps message mode when the current question streams an update', async () => {
     const question = {number: '1', title: 'Choose', body: '', options: [], recommendation: null, start: 0, end: 1, sourceId: 'old'}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}}})

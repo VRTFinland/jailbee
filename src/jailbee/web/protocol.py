@@ -151,7 +151,7 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 79 (#271) adds the host load history request and its reply (with the
 #    host clock's ``now``).
 # 80 adds used memory and capacity in bytes to host history.
-# 81 adds the provider call_id to FollowShell for transcript navigation.
+# 81 adds ``TranscriptAppend.shells[].call_id`` for transcript navigation.
 PROTOCOL_VERSION = 81
 
 CLOSE_UNAUTHORIZED = 4001

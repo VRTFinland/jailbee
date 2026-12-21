@@ -57,16 +57,19 @@ def test_new_questions_reopen_at_earliest_pending_question(
     monkeypatch: pytest.MonkeyPatch,
     complete_q2: bool,
 ) -> None:
+    questions = "❓ **Q2** - **Owner**: Who should own this?"
+    if not complete_q2:
+        questions += "\n\n❓ **Q8** - **Fallback**: Who should be the backup?"
     server, transcript, incus = open_questions(
-        page,
-        make_server,
-        tmp_path,
-        monkeypatch,
-        blocks=[{"type": "text", "text": "❓ **Q2** - **Owner**: Who should own this?"}],
+        page, make_server, tmp_path, monkeypatch, blocks=[{"type": "text", "text": questions}]
     )
     panel = page.get_by_role("complementary", name="Answer questions")
     if complete_q2:
         panel.get_by_role("textbox", name="Answer", exact=True).fill("Platform")
+    else:
+        # Q2 is unanswered but no longer the retained/open step before sending.
+        panel.get_by_role("button", name="Next (Enter)").click()
+        expect(panel.locator(".question-title")).to_contain_text("Q8")
     panel.get_by_role("button", name="Write message").click()
     field = page.get_by_role("textbox", name="Message agent")
     field.fill("Please clarify.")
@@ -90,6 +93,47 @@ def test_new_questions_reopen_at_earliest_pending_question(
     server.watches.open[-1].fire()
     expect(panel).to_be_visible()
     expect(panel.locator(".question-title")).to_contain_text("Q3" if complete_q2 else "Q2")
+
+
+def test_clearing_a_new_draft_after_delivery_keeps_message_mode(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server, transcript, incus = open_questions(
+        page,
+        make_server,
+        tmp_path,
+        monkeypatch,
+        blocks=[{"type": "text", "text": "❓ **Q2** - **Owner**: Who should own this?"}],
+    )
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("button", name="Write message").click()
+    field = page.get_by_role("textbox", name="Message agent")
+    sent = "Please clarify."
+    field.fill(sent)
+    field.press("Enter")
+    wait_until(lambda: incus.exec_with_input.called)
+    assert incus.exec_with_input.call_args.args[2] == sent
+    with transcript.open("a") as stream:
+        stream.write(record(3, "user", sent))
+    server.watches.open[-1].fire()
+    expect(field).to_have_value("")
+    expect(field).to_be_editable()
+
+    field.fill("An unsent follow-up")
+    with transcript.open("a") as stream:
+        stream.write(record(4, "assistant", "❓ **Q3** - **New**: What changed?"))
+    server.watches.open[-1].fire()
+    back = page.get_by_role("button", name="Back to questions (2)")
+    expect(back).to_have_attribute("data-variant", "attention")
+    field.fill("")
+    expect(field).to_have_value("")
+    expect(field).to_be_focused()
+    expect(panel).to_be_hidden()
+    expect(back).to_have_attribute("data-variant", "attention")
+    assert incus.exec_with_input.call_count == 1
 
 
 def test_direct_model_command_is_not_an_ordinary_message(

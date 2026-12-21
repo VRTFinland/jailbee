@@ -573,6 +573,26 @@ it("opens the question another device has open, without scrolling the conversati
     expect(wrapper.emitted('update:openQuestion')).toBeUndefined()
 })
 
+it('keeps the first pending question on re-entry despite a late shared step', async () => {
+    const questions = ['2', '3', '4'].map(number => ({...q(number, ['First'], {recommendation: 'a'}), sourceId: 'm'}))
+    const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true, openQuestion: 'm:3'}})
+    try {
+        expect(wrapper.get('.question-title').text()).toContain('Q3')
+        wrapper.vm.selectFirst()
+        await wrapper.setProps({openQuestion: 'm:2'})
+        expect(wrapper.get('.question-title').text()).toContain('Q2')
+        // A shared draft can arrive after this tab has already selected Q2.
+        await wrapper.setProps({openQuestion: 'm:4'})
+        expect(wrapper.get('.question-title').text()).toContain('Q2')
+        expect(wrapper.emitted('show')).toBeUndefined()
+
+        await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
+        expect(wrapper.get('.question-title').text()).toContain('Q3')
+        await wrapper.setProps({openQuestion: 'm:2'})
+        expect(wrapper.get('.question-title').text()).toContain('Q2')
+    } finally { wrapper.unmount() }
+})
+
 it("reports a step the user opens as the open question, not one only displayed", async () => {
     const questions = ["1", "2"].map(number => ({number, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m"}))
     const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true}})

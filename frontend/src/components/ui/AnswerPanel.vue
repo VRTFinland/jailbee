@@ -50,6 +50,10 @@ function updateAnswer(index: number, key: 'value' | 'note', value: string, other
 const questionKey = (question: PanelQuestion) => `${question.sourceId ?? ''}:${question.number}`
 const sharedStep = () => props.openQuestion === null ? -1 : props.set.questions.findIndex(question => questionKey(question) === props.openQuestion)
 const step = ref(Math.max(0, sharedStep()))
+// Keep the post-send destination until local navigation, hiding, or completion
+// removes it. Shared drafts arriving during re-entry must not move this view.
+let keepFirstOnReentry = false
+watch(() => props.visible, visible => { if (!visible) keepFirstOnReentry = false })
 const phone = usePhoneWidth()
 // One radio group per panel instance: two panels on a page (the gallery, a
 // second device view) must not uncheck each other's answers.
@@ -67,11 +71,14 @@ watch(() => props.set.questions.map(questionKey), (keys, previous) => {
     localAnswers.value = initialAnswers(props.set).map((answer, index) => oldAnswers[previous.indexOf(keys[index]!)] ?? answer)
     confirmingDiscard.value = false
     disarm()
+    if (keepFirstOnReentry && retained >= 0) { step.value = retained; return }
+    keepFirstOnReentry = false
     const shared = sharedStep()
     step.value = shared >= 0 ? shared : retained >= 0 ? retained : 0
 })
 // Another device opened a question: follow it, without placing the conversation (view-local).
 watch(() => props.openQuestion, () => {
+    if (keepFirstOnReentry) return
     const shared = sharedStep()
     if (shared >= 0 && shared !== step.value) { disarm(); step.value = shared }
 })
@@ -83,6 +90,7 @@ const sourceSuffix = computed(() => {
     return current.older || duplicate ? ` · ${current.sourceLabel}` : ""
 })
 function selectStep(index: number, place = true) {
+    keepFirstOnReentry = false
     const moved = index !== step.value
     if (moved) disarm()
     step.value = index
@@ -143,8 +151,12 @@ function chooseAt(index: number, value: string) {
     selectStep(index, false)
     choose(value)
 }
+function selectFirst() {
+    selectStep(0, false)
+    keepFirstOnReentry = true
+}
 const sendControl = ref<InstanceType<typeof SendControl> | null>(null)
-defineExpose({openAnswers, focusAnswer, currentStep: () => step.value, chooseAt, selectFirst: () => selectStep(0, false), showSendReason: () => sendControl.value?.showReason()})
+defineExpose({openAnswers, focusAnswer, currentStep: () => step.value, chooseAt, selectFirst, showSendReason: () => sendControl.value?.showReason()})
 const eink = computed(() => root.value?.closest('[data-profile]')?.getAttribute('data-profile') === 'eink')
 const unanswered = computed(() => answers.value.findIndex(answer => !answer.value.trim()))
 const lastStep = computed(() => step.value === props.set.questions.length - 1)
