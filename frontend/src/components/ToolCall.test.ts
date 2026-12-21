@@ -68,6 +68,16 @@ describe("ToolCall", () => {
         wrapper.unmount()
     })
 
+    it("keeps a manually opened Bash call open when the diff preview changes", async () => {
+        const wrapper = mount(ToolCall, {props: {call, result}})
+        const toggle = wrapper.get("button.tool-summary")
+        await toggle.trigger("click")
+        updateSettings({diffPreview: "collapsed"})
+        await flushPromises()
+        expect(toggle.attributes("aria-expanded")).toBe("true")
+        wrapper.unmount()
+    })
+
     it("is folded to its one-line summary", () => {
         const wrapper = mount(ToolCall, {props: {call, result}})
         const toggle = wrapper.get("button.tool-summary")

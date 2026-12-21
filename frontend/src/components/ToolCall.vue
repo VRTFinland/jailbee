@@ -38,7 +38,7 @@ const nearViewport = ref(false)
 const explicitlyOpened = ref(false)
 let observer: IntersectionObserver | undefined
 const input = computed(() => props.details?.content.value[props.call.id])
-watch(() => [props.call.id, props.compact, props.compact ? null : settings.diffPreview], () => {
+watch(() => [props.call.id, props.compact, props.compact || !isEdit.value ? null : settings.diffPreview], () => {
     open.value = defaultOpen()
     showAll.value = false
     explicitlyOpened.value = false

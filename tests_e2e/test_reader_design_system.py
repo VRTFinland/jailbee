@@ -189,12 +189,16 @@ def test_tool_disclosure_joins_header_and_body(
     for button in (first, second):
         expect(button).to_have_attribute("aria-expanded", "true")
         assert button.evaluate("""el => {
-            const body = el.parentElement.querySelector('.tool-body');
+            const body = el.nextElementSibling;
             const h = el.getBoundingClientRect(), b = body.getBoundingClientRect();
             const hs = getComputedStyle(el), bs = getComputedStyle(body);
-            return Math.abs(h.bottom - b.top) < 1 &&
+            const visible = (style, side) => parseFloat(style[`border${side}Width`]) > 0 &&
+                style[`border${side}Style`] !== 'none' && style[`border${side}Color`] !== 'rgba(0, 0, 0, 0)';
+            return Math.abs(h.bottom - b.top) < 1 && Math.abs(h.left - b.left) < 1 &&
+                Math.abs(h.right - b.right) < 1 &&
                 hs.borderBottomLeftRadius === '0px' && bs.borderTopLeftRadius === '0px' &&
-                parseFloat(hs.borderBottomWidth) > 0;
+                visible(hs, 'Bottom') && visible(bs, 'Left') && visible(bs, 'Right') &&
+                visible(bs, 'Bottom') && parseFloat(bs.borderTopWidth) === 0;
         }""")
     first.click()
     expect(first).to_have_attribute("aria-expanded", "false")
