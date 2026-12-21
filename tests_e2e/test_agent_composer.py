@@ -578,7 +578,7 @@ def test_pending_model_disappearing_shows_request_lost(
 
 def _advance(page: Page, ms: int) -> None:
     """Run the fake clock in steps so each poll's real fetch can land between them."""
-    for _ in range(ms // 500):
+    for _ in range(ms // 500):  # timing-policy: Pace fake time to let real fetches settle.
         page.clock.run_for(500)
         time.sleep(scaled(0.05))
     page.clock.run_for(ms % 500)
