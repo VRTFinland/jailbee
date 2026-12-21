@@ -163,6 +163,7 @@
        "icon": "git-diff",
        "id": "Show diff (git diff)",
        "label": "Show diff (git diff)",
+       "output": true,
        "section": "Git",
        "target": "alpha-one"
       },
@@ -171,8 +172,8 @@
        "danger": false,
        "hotkey": "P",
        "icon": "pr-push",
-       "id": "Create/update PR",
-       "label": "Create/update PR",
+       "id": "Push PR…",
+       "label": "Push PR…",
        "section": "Pull request",
        "target": "alpha-one"
       },
@@ -452,6 +453,7 @@
          "icon": "doctor",
          "id": "Doctor",
          "label": "Doctor",
+         "output": true,
          "section": "",
          "target": "repo:alpha"
         },
@@ -462,6 +464,7 @@
          "icon": "disk-usage",
          "id": "Disk usage",
          "label": "Disk usage",
+         "output": true,
          "section": "",
          "target": "repo:alpha"
         }
@@ -771,6 +774,7 @@
        "icon": "doctor",
        "id": "Doctor",
        "label": "Doctor",
+       "output": true,
        "section": "",
        "target": "repo:alpha"
       },
@@ -781,6 +785,7 @@
        "icon": "disk-usage",
        "id": "Disk usage",
        "label": "Disk usage",
+       "output": true,
        "section": "",
        "target": "repo:alpha"
       }
@@ -1014,6 +1019,7 @@
        "icon": "doctor",
        "id": "Doctor",
        "label": "Doctor",
+       "output": true,
        "section": "",
        "target": "repo:alpha"
       },
@@ -1024,6 +1030,7 @@
        "icon": "disk-usage",
        "id": "Disk usage",
        "label": "Disk usage",
+       "output": true,
        "section": "",
        "target": "repo:alpha"
       }

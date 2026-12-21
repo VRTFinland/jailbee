@@ -7,6 +7,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.orchestration.view import ChildView, GrantView
+from jailbee.state_service.protocol import ActionEntry
 from tests.web_fakes import START, container, repo_group, snapshot_of, wait_until
 from tests_e2e.flows import long_press_card, show_container_cards
 from tests_e2e.server import E2EServer
@@ -79,10 +80,28 @@ def test_container_page_children_are_live_compact_cards_with_menus(
             )
 
         wait_until(completed)
-        assert server.snapshots.only.runs[-1].target == f"work-{name}"
+        request = server.snapshots.only.runs[-1]
+        assert request.target == f"work-{name}"
         expect(menu).to_have_count(0)
-        progress = logged_in.get_by_role("dialog", name=f"{action} work-{name}")
-        expect(progress).to_be_visible()
+        server.snapshots.only.entries[request.entry_id] = ActionEntry(
+            request.entry_id,
+            request.argv,
+            request.cwd,
+            request.target,
+            request.origin,
+            "web",
+            request.repo_root,
+            request.prefix,
+        )
+        server.snapshots.only.on_update()
+        feedback = logged_in.get_by_label("Action feedback").locator(
+            '.toast[data-kind="running"]', has_text=action
+        )
+        expect(feedback.get_by_role("button", name="Show output", exact=True)).to_be_visible()
+        progress = logged_in.locator('[role="dialog"][data-command-surface]')
+        expect(progress).to_have_count(0)
+        feedback.get_by_role("button", name="Show output", exact=True).click()
+        expect(progress).to_contain_text(f"$ jb {' '.join(argv)}")
         progress.get_by_role("button", name="Continue in background", exact=True).click()
         expect(progress).to_have_count(0)
     assert len(server.snapshots.only.runs) == 2

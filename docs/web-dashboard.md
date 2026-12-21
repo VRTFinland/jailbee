@@ -652,6 +652,11 @@ pages without a floating card, in the **Container actions for …** title-bar me
 Legacy `?details=<name>` links redirect to that container view, preserving the
 section when supplied. The container page also uses compact cards for its Children section, with their own
 state and action menus. Both dashboards name the merge action **Merge this container into…**.
+The pull request action uses the dashboard's available evidence for the actual
+push target and head: **Create PR** when no open match is known to exist,
+**Update PR #N** for a known matching open pull request, and **Push PR…** when
+the target or status is uncertain. Opening the menu does not query GitHub; the
+command checks again before acting.
 After accepting the merge target picker or explicit confirmation, its source card
 and three-dot action button show **Merging into target…** until the action finishes
 or fails. This shared progress also appears after a reload or on another device.
@@ -782,17 +787,22 @@ The first Outbox load shows skeleton rows and a Refresh spinner until the
 reply; manual Refresh also spins. The automatic 30-second refresh keeps loaded
 content visible without a spinner. Their timeout comes from the server handshake; closing and reopening a
 view does not queue behind the abandoned dialog's lock.
-Commands started in this tab open a progress dialog if they take about a second
-or longer, or as soon as they ask a question. Quick commands that do not ask
-only show a result toast. The dialog names the action and its target and shows
-the corresponding `jb` command with live output, including clickable HTTPS
-links. It keeps a fixed size as output arrives (a full-height sheet on a
-phone). The output follows the newest line; scrolling up pauses that until you
-scroll back to the bottom. **Continue in background** only closes the dialog
-and does not stop the command. The finish toast's **Show output** and the
-action's notification reopen the same dialog. The dialog stays open on success
-or failure until you choose **Close**. Failures stay marked until dismissed.
-Closing the browser never aborts a running action or answers its question.
+Start, restart, stop, create, destroy, merge, PR and Git mutations run in the
+background. Accepted work appears in the usual busy indicators immediately.
+**Show diff**, **Job log** and **Autostart Status** open their output directly,
+even if the command finishes quickly. Open a background action's log from its
+toast or notification. The dialog shows the target, equivalent `jb` command
+and live output, including clickable HTTPS links. Its fixed size (a full-height
+sheet on phones) does not change as output arrives. Scroll up to pause following
+and back down to resume.
+
+A command question still appears when its originating surface can take it.
+After an answer is accepted, an automatically opened mutation question closes;
+a later question can open again. An explicitly opened log stays open until you
+close it. **Continue in background** closes the dialog without stopping the
+command. Failures and their logs remain available in Notifications after
+reconnecting. Closing the browser never aborts a running action or answers its
+question.
 
 Shift-click, Ctrl-click or long-press a card to enter selection mode. Click to
 toggle cards, Shift-click to select a range, then choose a bulk action from
@@ -822,8 +832,10 @@ command question in this tab, as every command question does. The server
 rechecks every target against the same rules and refuses one that has stopped,
 vanished or moved out of reach in the meantime. With no eligible target the
 mode does not start and a notice says why.
-A bulk command has one progress dialog, a command line with `<container>` as the
-target, and one row per target. Select a row to read that target's output.
+A bulk command shows one toast for the whole run, with success, failure and
+not-run counts when it finishes. Its **Show output** button or notification
+opens a log with the command line and one row per target. Select a row to read
+that target's output.
 For Git commands that run once per repository, **All output** shows the
 invocation's shared setup and summary; the individual rows show only their
 own output. A target the command never reached is marked **Not run**.
@@ -903,9 +915,11 @@ floating toasts. Selected notification types raise a toast once; questions,
 waiting agents, failed actions and explicit agent messages default on. Existing
 notifications on connection do not replay. Every toast expires after 10 seconds by default (Settings → Notifications → Toast duration: 5 s, 10 s, 20 s or until dismissed, saved per device), pausing while hovered or
 focused and resuming with its remaining time; the stack limit can displace it
-sooner. Open navigates to the notification's target. Actions show only their
-final result, not a running or pending-question toast. Toast types are configurable;
-successful actions are off by default. No notification toast appears while the
+sooner. Open navigates to the notification's target. A background action still
+running after one second shows a single toast with log access in the initiating
+tab. A visible running toast becomes the result in place if that result type is
+enabled. Fast actions skip running feedback. Successful action results are off
+by default. A command question is not replaced by a running toast. No notification toast appears while the
 ⋮ menu is open at its notifications or while its target view is already visible. Action
 feedback retains access to its log or pending question through Open or Answer.
 Container labels on cross-repository surfaces use `repo/short` when the short

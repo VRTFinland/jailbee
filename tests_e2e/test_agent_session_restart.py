@@ -103,9 +103,9 @@ def test_restart_replaces_the_session_and_reader_follows(
         page.get_by_role("dialog", name="Original session", exact=True).get_by_role(
             "button", name="Restart as…" if choose else "Restart session", exact=True
         ).click()
-    preparing = page.locator("[role=dialog][data-command-surface]")
-    expect(preparing).to_contain_text("Waiting for command to start")
     wait_until(lambda: bool(server.snapshots.only.runs), timeout=scaled(12))
+    # The slow dispatch stays in the background until the CLI asks a question.
+    expect(page.locator("[role=dialog][data-command-surface]")).to_have_count(0)
     source = server.snapshots.only
     [run] = source.runs
     assert run.argv == [

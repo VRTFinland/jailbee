@@ -273,7 +273,7 @@ def detect_upstream_remote(repo_root: Path) -> str | None:
     return None
 
 
-def get_remote_url(repo_root: Path, remote: str) -> str | None:
+def get_remote_url(repo_root: Path, remote: str, *, timeout: float | None = None) -> str | None:
     """Return the URL of the host repo's `remote`, or None.
 
     Used by `jailbee new` to rewrite the in-container clone's origin from the
@@ -290,8 +290,9 @@ def get_remote_url(repo_root: Path, remote: str) -> str | None:
             capture_output=True,
             text=True,
             check=False,
+            timeout=timeout,
         )
-    except (FileNotFoundError, OSError):
+    except (OSError, subprocess.TimeoutExpired):
         return None
 
     if result.returncode != 0:
@@ -299,6 +300,22 @@ def get_remote_url(repo_root: Path, remote: str) -> str | None:
 
     url = result.stdout.strip()
     return url or None
+
+
+def get_remote_push_urls(repo_root: Path, remote: str) -> list[str]:
+    """Return every effective destination, including push URL rewrites."""
+    try:
+        result = subprocess.run(
+            ["git", "remote", "get-url", "--push", "--all", remote],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return result.stdout.splitlines() if result.returncode == 0 else []
 
 
 def set_origin_url(repo_root: Path, url: str) -> None:

@@ -2,8 +2,8 @@
 // on any change either side could misread.
 
 // 80 adds used memory and capacity in bytes to host history.
-// 81 adds TranscriptAppend.shells[].call_id and a resolved quota account key
-// to live card sessions.
+// 81 adds TranscriptAppend.shells[].call_id, a resolved quota account key
+// to live card sessions and output intent to command-backed action menu items.
 export const PROTOCOL_VERSION = 81
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
@@ -109,7 +109,7 @@ export interface RestartAgentSession {type: "restart_agent_session"; v: number; 
 /** Close a live session via the policy-checked command runner. */
 export interface CloseAgentSession {type: "close_agent_session"; v: number; request_id: string; container: string; session_id: string}
 /** `icon` is a stable icon key (see `components/ui/menu-icons.json`); unknown keys render without an icon. */
-export interface ActionMenuItem {id: string; label: string; short_title?: string; section: string; danger: boolean; icon?: string; hotkey?: string; context?: 'container' | 'repository' | 'global' | 'session'; /** Explicit scope for a browser view, including repo:<prefix>. */ target?: string; /** The role of a container menu's background-job item (Job log, Clear failed job, Cancel autostart); absent on every other item. */ job_action?: 'log' | 'clear' | 'cancel'; disabled?: boolean; /** Why a disabled item is disabled (a remote-policy refusal). */ reason?: string; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions' | 'orchestration' | 'settings' | 'shortcuts' | 'lock' | 'session-history' | 'more-sessions' | 'jump' | 'jump-end' | 'close-session' | 'restart-session' | 'restart-as' | 'outbox' | 'mounts'}
+export interface ActionMenuItem {id: string; label: string; short_title?: string; section: string; danger: boolean; /** Activating this command explicitly requests its output. */ output?: boolean; icon?: string; hotkey?: string; context?: 'container' | 'repository' | 'global' | 'session'; /** Explicit scope for a browser view, including repo:<prefix>. */ target?: string; /** The role of a container menu's background-job item (Job log, Clear failed job, Cancel autostart); absent on every other item. */ job_action?: 'log' | 'clear' | 'cancel'; disabled?: boolean; /** Why a disabled item is disabled (a remote-policy refusal). */ reason?: string; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions' | 'orchestration' | 'settings' | 'shortcuts' | 'lock' | 'session-history' | 'more-sessions' | 'jump' | 'jump-end' | 'close-session' | 'restart-session' | 'restart-as' | 'outbox' | 'mounts'}
 /** A labelled group of leaves, drawn as a submenu; `icon` is an icon key. A container menu is the terminal
  * dashboard's tree (Git, PR, Lifecycle, Network, Snapshots, …) and names no section. `section` (repository
  * menus) places a group among that section's leaves, else it sits at the top level. */

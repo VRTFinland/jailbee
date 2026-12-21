@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from subprocess import CompletedProcess, TimeoutExpired
 
-from jailbee.dashboard.model import RepoGroup
+import pytest
+
+from jailbee.dashboard.dispatch import action_cli_argv
+from jailbee.dashboard.menus import actions_for_container
+from jailbee.dashboard.model import RepoGroup, RepoTarget
 from jailbee.git_status import GitStatus
 from jailbee.host_target import SyncTarget
 from jailbee.lifecycle import ContainerInfo
@@ -70,6 +76,327 @@ class _Rig:
 def _target(c: ContainerInfo) -> SyncTarget:
     assert c.git_status is not None and c.git_status.sync_target is not None
     return c.git_status.sync_target
+
+
+def _push_label(group: RepoGroup, name: str) -> str:
+    label, verb = next(
+        item for item in actions_for_container([group], name) if item[1] == "pr push"
+    )
+    target = RepoTarget.of(group)
+    assert target is not None
+    assert action_cli_argv(target, verb, name) == ["pr", "push", name]
+    return label
+
+
+def _branch_pr(number: int, *, branch: str = "feature/one", fork: bool = False) -> dict:
+    return {"number": number, "headRefName": branch, "state": "OPEN", "isCrossRepository": fork}
+
+
+def test_shared_menu_uses_cached_match_for_unbound_publish_head(mocker, make_cfg, tmp_path):
+    cfg = make_cfg(tmp_path)
+    mocker.patch("jailbee.config.loader.load_repo_config", return_value=cfg)
+    jobs = []
+    queries = []
+
+    def run(argv, **kwargs):
+        if argv[:3] == ["git", "remote", "get-url"]:
+            assert argv[-1] == cfg.upstream_remote
+            return CompletedProcess(argv, 0, "git@github.com:publish/alpha.git\n", "")
+        queries.append(argv)
+        if argv == ["gh", "repo", "view", "--json", "url"]:
+            return CompletedProcess(argv, 0, '{"url":"https://github.com/Publish/alpha"}', "")
+        assert argv[:3] == ["gh", "pr", "list"]
+        assert argv[argv.index("--repo") + 1] == "github.com/publish/alpha"
+        assert argv[argv.index("--head") + 1] == "feature/one"
+        assert argv[argv.index("--state") + 1] == "open"
+        return CompletedProcess(argv, 0, json.dumps([_branch_pr(42)]), "")
+
+    proc = mocker.patch("jailbee.pr.subprocess.run", side_effect=run)
+    fetcher = PrHeadAutofetcher(submit=jobs.append)
+    c = _container(pr=None)
+    c.branch = "feature/one"
+    c.pr_push_candidate = (c.branch, None)
+    c.outbox_pr = 0
+    c.pr_slug = "Publish/alpha"
+    group = _group(c, root=str(tmp_path))
+
+    fetcher.annotate([group])
+    assert _push_label(group, c.name) == "Push PR…"
+    assert not proc.called  # Neither git nor gh runs on the gather thread.
+    assert len(jobs) == 1
+    jobs.pop()()
+    fetcher.annotate([group])
+    assert len(jobs) == 1
+    jobs.pop()()
+    fetcher.annotate([group])
+    assert _push_label(group, c.name) == "Update PR #42"
+    assert not jobs
+    assert [query[1:3] for query in queries] == [["repo", "view"], ["pr", "list"]]
+
+
+def test_shared_menu_checks_gh_default_when_unbinding_on_the_same_head(mocker):
+    policy = AutofetchPolicy(ROOT, "origin", True, 30, publish_repo="publish/alpha")
+    fetcher = PrHeadAutofetcher(
+        policy=lambda _: policy, fetch=lambda *_: None, submit=lambda job: job()
+    )
+
+    def run(argv, **kwargs):
+        if argv[:3] == ["gh", "repo", "view"]:
+            return CompletedProcess(argv, 0, '{"url":"https://github.com/fork/alpha"}', "")
+        assert argv[:3] == ["gh", "pr", "list"]
+        return CompletedProcess(argv, 0, json.dumps([_branch_pr(9)]), "")
+
+    mocker.patch("jailbee.pr.subprocess.run", side_effect=run)
+    c = _container(pr=9)
+    c.pr_slug = "publish/alpha"
+    c.pr_push_candidate = ("feature/one", 9)
+    c.outbox_pr = 0
+    group = _group(c)
+    fetcher.annotate([group])
+    fetcher.annotate([group])
+    assert _push_label(group, c.name) == "Update PR #9"
+
+    c.pr_number = None
+    c.pr_push_candidate = ("feature/one", None)
+    fetcher.annotate([group])
+    fetcher.annotate([group])
+    assert _push_label(group, c.name) == "Push PR…"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("state", "Stopped"), ("mode", "mount"), ("outbox_pr", 1)],
+    ids=["stopped", "mount", "outbox"],
+)
+def test_ineligible_container_does_not_query_publish_head(mocker, field, value):
+    policy = AutofetchPolicy(ROOT, "origin", True, 30, publish_repo="publish/alpha")
+    fetcher = PrHeadAutofetcher(policy=lambda _: policy, submit=lambda job: job())
+    query = mocker.patch("jailbee.pr.subprocess.run")
+    c = _container(pr=None)
+    c.pr_push_candidate = ("feature/one", None)
+    c.outbox_pr = 0
+    setattr(c, field, value)
+    fetcher.annotate([_group(c)])
+    query.assert_not_called()
+
+
+def test_gh_default_repo_is_shared_by_distinct_heads_in_one_repo(mocker):
+    policy = AutofetchPolicy(ROOT, "origin", True, 30, publish_repo="publish/alpha")
+    fetcher = PrHeadAutofetcher(policy=lambda _: policy, submit=lambda job: job())
+
+    def run(argv, **kwargs):
+        if argv[:3] == ["gh", "repo", "view"]:
+            return CompletedProcess(argv, 0, '{"url":"https://github.com/publish/alpha"}', "")
+        assert argv[:3] == ["gh", "pr", "list"]
+        return CompletedProcess(argv, 0, "[]", "")
+
+    query = mocker.patch("jailbee.pr.subprocess.run", side_effect=run)
+    containers = [_container(f"alpha-{n}", pr=None) for n in range(6)]
+    for c in containers:
+        c.pr_push_candidate = (c.name, None)
+        c.outbox_pr = 0
+    group = _group(*containers)
+    fetcher.annotate([group])
+    fetcher.annotate([group])
+    assert all(_push_label(group, c.name) == "Create PR" for c in containers)
+    assert [call.args[0][1:3] for call in query.call_args_list] == [["repo", "view"]] + [
+        ["pr", "list"]
+    ] * len(containers)
+
+
+@pytest.mark.parametrize(
+    ("rows", "returncode", "bound", "expected"),
+    [
+        ([], 0, None, "Create PR"),
+        ([], 0, 7, "Push PR…"),  # A closed bound PR does not take the create path.
+        ([_branch_pr(9, fork=True)], 0, None, "Create PR"),
+        ([_branch_pr(9, fork=True)], 0, 9, "Push PR…"),
+        ([_branch_pr(9, fork=True), _branch_pr(7)], 0, 7, "Update PR #7"),
+        ([_branch_pr(9)], 0, 7, "Push PR…"),
+        ([_branch_pr(7), _branch_pr(9)], 0, None, "Push PR…"),
+        ([_branch_pr(9, branch="feature/two")], 0, None, "Push PR…"),
+        ([{"number": 9, "headRefName": "feature/one", "state": "OPEN"}], 0, None, "Push PR…"),
+        ([_branch_pr(n, fork=True) for n in range(1, 101)], 0, None, "Push PR…"),
+        ([], 1, None, "Push PR…"),
+    ],
+    ids=[
+        "absent",
+        "closed-binding",
+        "fork-only",
+        "bound-fork",
+        "matching-binding",
+        "wrong-binding",
+        "ambiguous",
+        "wrong-head",
+        "no-head-repo",
+        "truncated",
+        "query-failed",
+    ],
+)
+def test_shared_menu_classifies_publish_head_evidence(mocker, rows, returncode, bound, expected):
+    rig = _Rig()
+    policy = AutofetchPolicy(ROOT, "origin", True, 30, publish_repo="publish/alpha")
+    fetcher = PrHeadAutofetcher(policy=lambda _: policy, fetch=rig._fetch, submit=lambda job: job())
+
+    def run(argv, **kwargs):
+        if argv[:3] == ["gh", "repo", "view"]:
+            return CompletedProcess(argv, 0, '{"url":"https://github.com/publish/alpha"}', "")
+        assert argv[:3] == ["gh", "pr", "list"]
+        return CompletedProcess(argv, returncode, json.dumps(rows), "")
+
+    query = mocker.patch("jailbee.pr.subprocess.run", side_effect=run)
+    c = _container(pr=bound)
+    c.pr_push_candidate = ("feature/one", bound)
+    c.pr_slug = "publish/alpha"
+    c.pr_state = "closed" if not rows and bound else "open" if bound else None
+    c.outbox_pr = 0
+    group = _group(c)
+
+    fetcher.annotate([group])
+    fetcher.annotate([group])
+    assert _push_label(group, c.name) == expected
+    assert query.call_count == (2 if bound is None else 1)
+    assert all(call.kwargs["timeout"] == 10 for call in query.call_args_list)
+
+
+@pytest.mark.parametrize(
+    "ambiguity", ["push-url", "gh-default", "gh-host", "gh-repo", "outbox", "ai-branch", "disabled"]
+)
+def test_shared_menu_stays_neutral_when_the_publish_target_is_not_fixed(
+    mocker, monkeypatch, make_cfg, tmp_path, ambiguity
+):
+    if ambiguity == "gh-repo":
+        monkeypatch.setenv("GH_REPO", "other/alpha")
+    if ambiguity == "gh-host":
+        monkeypatch.setenv("GH_HOST", "github.example.test")
+    cfg = make_cfg(tmp_path)
+    cfg = cfg.model_copy(
+        update={
+            "pr": cfg.pr.model_copy(
+                update={
+                    "ai_branch": ambiguity == "ai-branch",
+                    "autofetch": ambiguity != "disabled",
+                }
+            )
+        }
+    )
+    mocker.patch("jailbee.config.loader.load_repo_config", return_value=cfg)
+
+    def run(argv, **kwargs):
+        if argv[:3] == ["git", "remote", "get-url"]:
+            repo = "fork" if "--push" in argv and ambiguity == "push-url" else "publish"
+            return CompletedProcess(argv, 0, f"git@github.com:{repo}/alpha.git\n", "")
+        if argv == ["gh", "repo", "view", "--json", "url"]:
+            repo = "other" if ambiguity == "gh-default" else "publish"
+            return CompletedProcess(
+                argv, 0, json.dumps({"url": f"https://github.com/{repo}/alpha"}), ""
+            )
+        assert argv[:3] == ["gh", "pr", "list"]
+        return CompletedProcess(
+            argv, 0, json.dumps([] if ambiguity == "ai-branch" else [_branch_pr(9)]), ""
+        )
+
+    proc = mocker.patch("jailbee.pr.subprocess.run", side_effect=run)
+    fetcher = PrHeadAutofetcher(submit=lambda job: job())
+    c = _container(pr=None)
+    c.pr_slug = "publish/alpha"  # Git's heuristic agrees, even if gh does not.
+    c.pr_push_candidate = ("feature/one", None)
+    c.outbox_pr = 1 if ambiguity == "outbox" else 0
+    group = _group(c, root=str(tmp_path))
+    fetcher.annotate([group])
+    fetcher.annotate([group])
+    assert _push_label(group, c.name) == "Push PR…"
+    assert [call.args[0][1:3] for call in proc.call_args_list if call.args[0][0] == "gh"] == {
+        "ai-branch": [["repo", "view"], ["pr", "list"]],
+        "gh-default": [["repo", "view"]],
+    }.get(ambiguity, [])
+
+
+def test_shared_menu_drops_expired_evidence_on_lookup_timeout(mocker):
+    clock = _Time()
+    jobs = []
+    policy = AutofetchPolicy(ROOT, "origin", True, 30, publish_repo="publish/alpha")
+    fetcher = PrHeadAutofetcher(policy=lambda _: policy, clock=clock, submit=jobs.append)
+    head_queries = 0
+
+    def run(argv, **kwargs):
+        nonlocal head_queries
+        if argv[:3] == ["gh", "repo", "view"]:
+            return CompletedProcess(argv, 0, '{"url":"https://github.com/publish/alpha"}', "")
+        assert argv[:3] == ["gh", "pr", "list"]
+        head_queries += 1
+        if head_queries > 1:
+            raise TimeoutExpired("gh", 10)
+        return CompletedProcess(argv, 0, json.dumps([_branch_pr(9)]), "")
+
+    mocker.patch("jailbee.pr.subprocess.run", side_effect=run)
+    c = _container(pr=None)
+    c.pr_slug = "publish/alpha"
+    c.pr_push_candidate = ("feature/one", None)
+    c.outbox_pr = 0
+    group = _group(c)
+    fetcher.annotate([group])
+    jobs.pop(0)()  # Policy lookup.
+    fetcher.annotate([group])
+    jobs.pop(0)()  # Publish head lookup.
+    fetcher.annotate([group])
+    assert _push_label(group, c.name) == "Update PR #9"
+
+    clock.t += 30
+    fetcher.annotate([group])
+    for _ in range(len(jobs)):
+        jobs.pop(0)()
+    fetcher.annotate([group])
+    assert _push_label(group, c.name) == "Update PR #9"
+    assert head_queries == 2
+
+    clock.t += 30
+    fetcher.annotate([group])
+    for _ in range(len(jobs)):
+        jobs.pop(0)()
+    fetcher.annotate([group])
+    assert head_queries == 3
+    assert _push_label(group, c.name) == "Push PR…"
+
+
+def test_shared_menu_keeps_previous_label_until_refresh_finishes(mocker):
+    clock = _Time()
+    jobs = []
+    policy = AutofetchPolicy(ROOT, "origin", True, 30, publish_repo="publish/alpha")
+    fetcher = PrHeadAutofetcher(policy=lambda _: policy, clock=clock, submit=jobs.append)
+    rows = [_branch_pr(9)]
+
+    def run(argv, **kwargs):
+        if argv[:3] == ["gh", "repo", "view"]:
+            return CompletedProcess(argv, 0, '{"url":"https://github.com/publish/alpha"}', "")
+        assert argv[:3] == ["gh", "pr", "list"]
+        return CompletedProcess(argv, 0, json.dumps(rows), "")
+
+    mocker.patch("jailbee.pr.subprocess.run", side_effect=run)
+    c = _container(pr=None)
+    c.pr_slug = "publish/alpha"
+    c.pr_push_candidate = ("feature/one", None)
+    c.outbox_pr = 0
+    group = _group(c)
+    fetcher.annotate([group])
+    jobs.pop(0)()  # Policy lookup.
+    fetcher.annotate([group])
+    jobs.pop(0)()  # Publish head lookup.
+    fetcher.annotate([group])
+    assert _push_label(group, c.name) == "Update PR #9"
+
+    clock.t += 30
+    fetcher.annotate([group])
+    assert len(jobs) == 2  # Policy and publish refreshes are both pending.
+    assert _push_label(group, c.name) == "Update PR #9"
+    fetcher.annotate([group])
+    assert _push_label(group, c.name) == "Update PR #9"
+
+    rows.clear()
+    for _ in range(len(jobs)):
+        jobs.pop(0)()
+    fetcher.annotate([group])
+    assert _push_label(group, c.name) == "Create PR"
 
 
 def test_metadata_is_cached_and_annotates_bound_containers_without_sync_targets():
@@ -225,14 +552,17 @@ def test_a_fetch_still_running_is_not_started_twice():
         submit=pending.append,
     )
     rig.annotate(_container())
-    rig.mono.t += 100
+    pending.pop(0)()  # Policy lookup.
     rig.annotate(_container())
     assert len(pending) == 1
 
-    pending[0]()
     rig.mono.t += 100
     rig.annotate(_container())
-    assert len(pending) == 2
+    assert len(pending) == 2  # Only the policy refresh was added.
+    pending.pop(0)()
+    pending.pop(0)()
+    rig.annotate(_container())
+    assert len(pending) == 1
 
 
 def test_the_policy_is_reread_only_every_half_minute():
@@ -319,6 +649,25 @@ def test_read_policy_is_none_when_the_config_cannot_load(tmp_path, mocker):
     assert read_policy(tmp_path) is None
 
 
+def test_cold_gather_queues_all_repo_lookups_without_starting_a_thread_per_repo(mocker):
+    workers = []
+    reads = []
+
+    def thread(*, target, name, daemon):
+        assert daemon
+        return mocker.Mock(start=lambda: workers.append(target))
+
+    mocker.patch("jailbee.pr_autofetch.threading.Thread", side_effect=thread)
+    fetcher = PrHeadAutofetcher(policy=lambda root: reads.append(root))
+    repos = [ROOT / str(n) for n in range(12)]
+    fetcher.annotate([_group(root=str(repo)) for repo in repos])
+    assert not reads
+    assert 0 < len(workers) <= 4
+    for drain in workers:
+        drain()
+    assert reads == repos
+
+
 def test_the_real_thread_path_records_a_raising_fetch_and_frees_the_slot():
     import threading
     import time
@@ -338,8 +687,12 @@ def test_the_real_thread_path_records_a_raising_fetch_and_frees_the_slot():
         clock=mono,
         wall=lambda: 42.0,
     )
-    fetcher.annotate([_group(_container())])
-    assert done.wait(5)
+    c = _container()
+    deadline = time.monotonic() + scaled(5)
+    while not done.is_set() and time.monotonic() < deadline:
+        fetcher.annotate([_group(c)])
+        done.wait(scaled(0.01))
+    assert done.is_set()
     state = fetcher._states[(ROOT, 7)]
     deadline = time.monotonic() + scaled(5)
     while time.monotonic() < deadline:
@@ -475,7 +828,7 @@ def test_metadata_submit_failure_retries():
 
     def submit(job):
         count.append(1)
-        if len(count) == 2:
+        if len(count) == 3:  # After policy and fetch submissions.
             raise RuntimeError("executor stopped")
         job()
 

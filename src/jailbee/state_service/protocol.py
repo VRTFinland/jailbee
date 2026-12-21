@@ -134,7 +134,8 @@ from jailbee.update_check import UpdateNotice
 # 95 adds HostHistoryQuery and HostHistoryReply (#271).
 # 96 carries the state service's clock in HostHistoryReply.now (#271).
 # 97 adds host memory history with capacity in bytes.
-# 98 adds a resolved quota account key to live session marks.
+# 98 adds a resolved quota account key to live session marks and carries
+#    the dashboard's advisory PR push match.
 PROTOCOL = 98
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.

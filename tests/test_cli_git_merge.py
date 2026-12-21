@@ -1394,51 +1394,57 @@ def test_git_merge_warns_about_dangling_gitlinks_per_source(merge_repo, mocker):
     assert "from c2 record" not in out
 
 
-def test_merge_progress_repeats_sources_for_each_target(merge_repo, mocker):
-    import sys
-    from contextlib import contextmanager
-    from types import ModuleType
+@pytest.mark.parametrize("abort", [False, True], ids=["mixed", "undispatched"])
+def test_merge_stream_reports_target_boundaries(merge_repo, mocker, capfd, abort):
+    import os
 
-    events = []
-    module = ModuleType("jailbee.dashboard.member_progress")
+    from typer.main import get_command
 
-    from jailbee.dashboard.member_progress import MemberOutput
+    from jailbee.dashboard.member_progress import MemberStream
 
-    @contextmanager
-    def member_output(name, *, deferred=False):
-        assert deferred
-        events.append((name, "start"))
-        member = MemberOutput()
-        try:
-            yield member
-        except BaseException:
-            events.append((name, "failure"))
-            raise
-        else:
-            events.append((name, "failure" if member.failed else "success"))
-
-    module.member_result = lambda name, *, failed: events.append(
-        (name, "failed" if failed else "done")
-    )
-    module.member_output = member_output
-    mocker.patch.dict(sys.modules, {module.__name__: module})
+    mocker.patch("jailbee.prompting.member_output_marker", return_value="test-marker")
+    calls = []
 
     def merge(cfg, incus, source, target, **kwargs):
+        calls.append((source, target))
         if (source, target) == ("c1", "t1"):
-            raise SyncError("failed")
+            if abort:
+                raise typer.Exit(1)
+            raise SyncError("conflict specific to t1")
         return _result(source=source)
 
     mocker.patch("jailbee.sync.merge_container_into_container", side_effect=merge)
-    result = runner.invoke(app, ["git", "merge", "c1", "c2", "--into", "t1", "--into", "t2"])
 
-    assert result.exit_code == 1
-    assert events == [
-        ("sampleapp-c1", "start"),
-        ("sampleapp-c1", "failure"),
-        ("sampleapp-c1", "start"),
-        ("sampleapp-c1", "success"),
-        ("sampleapp-c2", "start"),
-        ("sampleapp-c2", "success"),
-        ("sampleapp-c1", "failed"),
-        ("sampleapp-c2", "failed"),
-    ]
+    # The runner merges stdout and stderr on one pipe, without Click's isolation.
+    stderr = os.dup(2)
+    try:
+        os.dup2(1, 2)
+        status = get_command(app).main(
+            ["git", "merge", "c1", "c2", "--into", "t1", "--into", "t2"],
+            standalone_mode=False,
+        )
+    finally:
+        os.dup2(stderr, 2)
+        os.close(stderr)
+    assert status == 1
+    events, output = [], []
+    MemberStream(
+        "test-marker", ("sampleapp-t1", "sampleapp-t2"), output.append, events.append
+    ).feed(capfd.readouterr().out, final=True)
+    outcomes = [(event.name, event.state) for event in events if event.state]
+    assert outcomes[:2] == [("sampleapp-t1", "running"), ("sampleapp-t1", "failed")]
+    if abort:
+        assert calls == [("c1", "t1")]
+        assert len(outcomes) == 2  # t2 stays queued, so it counts as not run.
+    else:
+        assert calls == [("c1", "t1"), ("c1", "t2"), ("c2", "t2")]
+        assert outcomes[2:] == [("sampleapp-t2", "running"), ("sampleapp-t2", "done")]
+        logs = {
+            name: "".join(event.output for event in events if event.name == name)
+            for name in ("sampleapp-t1", "sampleapp-t2")
+        }
+        assert "conflict specific to t1" in logs["sampleapp-t1"]
+        assert "into t2" in logs["sampleapp-t2"]
+        assert "conflict specific to t1" not in logs["sampleapp-t2"]
+        assert "into t2" not in logs["sampleapp-t1"]
+        assert "conflict specific to t1" in "".join(output)

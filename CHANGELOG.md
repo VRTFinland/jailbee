@@ -47,11 +47,13 @@ before editing `## Unreleased`.
   continues the same idle session even when Claude does not refresh its idle
   timestamp, with one final guarded check at the deadline. Failed self-checkpoints
   also notify the host dashboard ([#279](https://github.com/VRTFinland/jailbee/issues/279)).
-- Web command progress ([#251](https://github.com/VRTFinland/jailbee/issues/251)):
-  slow commands open one dialog with the equivalent `jb` command and live output.
-  Prompt-channel questions appear in place; bulk commands show one selectable row
-  per target. Quick commands only toast, and backgrounded runs can be reopened
-  from the finish toast or the notifications list without interrupting them.
+- Web command feedback ([#251](https://github.com/VRTFinland/jailbee/issues/251),
+  [#281](https://github.com/VRTFinland/jailbee/issues/281)): mutations run in the
+  background, with a running toast in the initiating tab after one second.
+  Bulk commands report one result and retain per-target logs. Questions still
+  open when input is needed; Show diff, Job log and Autostart Status open their
+  output directly. In both dashboards, PR actions say Create PR, Update PR with
+  the number, or Push PR… when there is not enough evidence to tell.
 - Session restart and review ([#248](https://github.com/VRTFinland/jailbee/issues/248)):
   **Restart as…** in both dashboards and runner options on `jailbee agent restart`
   change the agent, profile or model tier in the existing pane, with a choice

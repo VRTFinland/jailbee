@@ -183,7 +183,7 @@ it('keeps the container menu restart for another container', async () => {
     const wrapper = mount(defineComponent({setup: () => useContextActions(), template: '<div />'}), {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     mounted.push(wrapper)
     wrapper.vm.select({id: 'restart', label: 'Restart session', section: '', danger: false, view: 'restart-session'}, 'other')
-    expect(menu).toHaveBeenCalledWith('restart')
+    expect(menu).toHaveBeenCalledWith('restart', {label: 'Restart session', target: 'other', restart: true})
     expect(restart).not.toHaveBeenCalled()
     await flushPromises()
     vi.unstubAllGlobals()

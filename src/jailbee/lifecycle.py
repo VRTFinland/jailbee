@@ -208,6 +208,10 @@ class ContainerInfo:
     # sets only the label; the dashboard gatherer fills in the repo default.
     agent_runner: str | None = None
     agent_source: str | None = None
+    # The default push's candidate head and required PR number, if fixed by the
+    # labels. The state service supplies a separate observation of open PRs.
+    pr_push_candidate: tuple[str, int | None] | None = None
+    pr_push_match: int | Literal["absent"] | None = None
 
     @property
     def display_name(self) -> str:
@@ -617,6 +621,33 @@ def _root_pool(raw: dict[str, Any]) -> str | None:
     return None
 
 
+def _pr_push_candidate(
+    labels: Mapping[str, str], branch: str | None
+) -> tuple[str, int | None] | None:
+    from jailbee.pr_flow import PR_INHERITANCE_PENDING, PR_LABEL_PREFIX, STACKED_LABEL_PREFIX
+
+    if labels.get(PR_INHERITANCE_PENDING):
+        return None
+    own, stacked = PR_LABEL_PREFIX, STACKED_LABEL_PREFIX
+    try:
+        own_number = int(labels[own]) if labels.get(own) else None
+        stacked_number = int(labels[stacked]) if labels.get(stacked) else None
+    except (ValueError, TypeError):
+        return None
+    if stacked_number is not None or labels.get(f"{stacked}_branch"):
+        prefix, number = stacked, stacked_number
+    else:
+        prefix, number = own, own_number
+    head = labels.get(f"{prefix}_branch")
+    if number is not None:
+        if prefix == own and not (labels.get(f"{own}_author") or labels.get(f"{own}_adopted")):
+            return None  # The command will ask whether to adopt or stack.
+        return (head, number) if number > 0 and head else None
+    if prefix == stacked or head or labels.get(f"{own}_author") or labels.get(f"{own}_adopted"):
+        return None  # Incomplete binding; the ordinary unbound path is not known.
+    return (branch, None) if branch else None
+
+
 def list_containers(
     cfg: Config,
     incus: Incus,
@@ -828,6 +859,7 @@ def list_containers(
                 branch=branch,
                 pr_number=pr_number,
                 pr_author=pr_author,
+                pr_push_candidate=_pr_push_candidate(config, branch),
                 credential_group=credential_group_raw or None,
                 autostart_profile=config.get("user.jailbee.autostart_profile") or None,
                 created_at=_parse_incus_timestamp(raw.get("created_at")),

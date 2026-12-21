@@ -327,6 +327,18 @@ class BrowserActions:
                     ),
                     "danger": verb in DANGER_VERBS,
                 }
+                if verb in {
+                    "git diff",
+                    "job log",
+                    "job log --follow",
+                    "service logs",
+                    "extra:service:logs",
+                    "extra:service:follow",
+                    f"extra:{dact.AUTOSTART_STATUS}",
+                    dact.REPO_DOCTOR,
+                    dact.REPO_DISK_USAGE,
+                }:
+                    item["output"] = True
                 item["target"] = name
                 icon = "mount" if verb == "view:mounts" else icon_key(verb)
                 if icon is not None:
@@ -1243,8 +1255,9 @@ class BrowserActions:
             targets = merge_rules.order_targets(rows, set(message.targets))
             group = next(g for g in snapshot.groups if g.prefix == started.prefix)
             argv = merge_rules.merge_argv(started.sources, targets, no_confirm=False)
-            members = list(started.sources)
-            run = _ResolvedRun(argv, _repo_cwd(group), group.prefix, ", ".join(members), members)
+            run = _ResolvedRun(
+                argv, _repo_cwd(group), group.prefix, ", ".join(targets), list(targets)
+            )
             return self._run_resolved(message.request_id, [run], "sequential")
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
             self.audit("action_refused", str(exc))

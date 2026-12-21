@@ -70,7 +70,7 @@ def test_new_container_form_dispatches_background_create(mocker):
         )
         assert response.status_code == 200
         (run,) = factory.only.runs
-        assert response.json()["entry_id"] == run.entry_id
+        assert response.json() == {"entry_id": run.entry_id, "initiated": True}
         assert run.argv == ["new", "--background", "--", "work/topic", "dev"]
         assert (run.cwd, run.prefix, run.target, run.transport) == (
             "/repos/alpha",
@@ -118,7 +118,7 @@ def test_new_container_retry_after_admission_timeout_reuses_pending_action(mocke
         )
         response = client.post(url, json=payload)
         assert response.status_code == 200
-        assert response.json()["entry_id"] == run.entry_id
+        assert response.json() == {"entry_id": run.entry_id, "initiated": False}
         assert factory.only.runs == [run]
 
         other = {"branch": "other", "base": "dev"}
@@ -1081,6 +1081,7 @@ def test_extra_lifecycle_autostart_and_memory_are_reachable_and_allowlist_filter
         for label, argv in expected.items():
             item = next((i for i in flat_items(items) if i["label"] == label), None)
             assert item is not None, label
+            assert item.get("output", False) is (label == "Status")
             send(ws, "run_menu_item", request_id=label, item_id=item["id"])
             receive(ws, "action_started")
             assert factory.only.runs[-1].argv == argv
@@ -1277,16 +1278,79 @@ def test_web_output_and_merge_actions_resolve_policy_checked_streaming_commands(
         for label, argv in expected.items():
             item = next((item for item in flat_items(items) if item["label"] == label), None)
             assert item is not None, label
+            assert item.get("output", False) is (not label.startswith("Update and merge"))
             send(ws, "run_menu_item", request_id=label, item_id=item["id"])
             receive(ws, "action_started")
             assert factory.only.runs[-1].argv == argv
             assert factory.only.runs[-1].transport == "web"
         # Never expose commands outside the configured allowlist.
         assert not any(
-            item["label"] in {"Restart", "Stop", "Destroy", "Create/update PR"}
+            item["label"] in {"Restart", "Stop", "Destroy", "Push PR…"}
             for item in enabled_items(items)
         )
         assert len(factory.only.runs) == len(expected)
+
+
+def test_pr_push_label_changes_without_changing_menu_identity_or_dispatch(monkeypatch):
+    monkeypatch.delenv("GH_REPO", raising=False)
+    monkeypatch.delenv("GH_HOST", raising=False)
+    initial = snapshot("alpha-one")
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["pr push"]}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+
+        def menu_item(label):
+            menu = receive(ws, "action_menus")["containers"]["alpha-one"]
+            by_label = {item["label"]: item for item in enabled_items(flat_items(menu))}
+            assert label in by_label
+            return by_label[label]
+
+        send(ws, "get_action_menus")
+        initial_id = menu_item("Push PR…")["id"]
+        for seq, (match, label) in enumerate((("absent", "Create PR"), (42, "Update PR #42")), 2):
+            updated = snapshot("alpha-one", seq=seq)
+            row = updated.groups[0].containers[0]
+            row.pr_push_candidate = ("feature/one", None)
+            row.pr_push_match = match
+            factory.only.push(updated)
+            assert menu_item(label)["id"] == initial_id
+        send(ws, "run_menu_item", request_id="push", item_id=initial_id)
+        receive(ws, "action_started")
+        assert factory.only.runs[-1].argv == ["pr", "push", "alpha-one"]
+        assert factory.only.runs[-1].transport == "web"
+
+
+def test_web_pr_menu_disregards_unbound_evidence_when_gh_repo_is_overridden(monkeypatch):
+    # The gatherer and the server that launches gh can have different environments.
+    monkeypatch.setenv("GH_REPO", "other/repo")
+    initial = snapshot("alpha-one")
+    row = initial.groups[0].containers[0]
+    row.pr_push_candidate = ("feature/one", None)
+    row.pr_push_match = 42
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=initial),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["pr push"]}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        labels = {item["label"] for item in enabled_items(flat_items(items))}
+        assert "Push PR…" in labels and "Update PR #42" not in labels
 
 
 def test_member_output_delta_and_replay():
@@ -2805,7 +2869,7 @@ def test_run_merge_runs_the_core_argv_in_listing_order_and_lets_the_cli_ask():
     ]
     assert request.cwd == "/repos/alpha"
     assert request.prefix == "alpha"
-    assert request.batch_members == ["alpha-two"]
+    assert request.batch_members == ["alpha-one", "alpha-three"]
     assert reply["entry_ids"] == [request.entry_id]
 
 

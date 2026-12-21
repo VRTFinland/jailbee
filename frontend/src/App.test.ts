@@ -641,7 +641,7 @@ describe("App", () => {
                 if (JSON.parse(String(options.body)).branch === 'blocked') {
                     return Response.json({detail: 'Creation not allowed for this repository.'}, {status: 409})
                 }
-                return Response.json({entry_id: 10})
+                return Response.json({entry_id: 10, initiated: true})
             }
             return Response.json({default_branch: 'dev', branches: ['dev', 'feature/local']})
         })
@@ -662,6 +662,13 @@ describe("App", () => {
             expect(Array.from(base.list!.options, option => option.value)).toEqual(['dev', 'feature/local'])
             expect(socket.sent.some(m => m.type === 'run_menu_item')).toBe(false)
             if (path === '/') {
+                await new DOMWrapper(branch).setValue('blocked')
+                await new DOMWrapper(base).setValue('origin/unlisted')
+                getByRole(dialog, 'button', {name: 'Create'}).click()
+                await flushPromises()
+                expect(getByRole(dialog, 'alert').textContent?.trim()).toBe('Creation not allowed for this repository.')
+                expect(branch.value).toBe('blocked')
+                expect(base.value).toBe('origin/unlisted')
                 await new DOMWrapper(branch).setValue('work/review')
                 await new DOMWrapper(base).setValue('origin/unlisted')
                 getByRole(dialog, 'button', {name: 'Create'}).click()
@@ -669,20 +676,11 @@ describe("App", () => {
                 expect(fetch).toHaveBeenCalledWith('/api/repos/alpha/new-container', expect.objectContaining({
                     method: 'POST', body: JSON.stringify({branch: 'work/review', base: 'origin/unlisted'}),
                 }))
-                push({type: 'action_state', v: 17, entries: [{entry_id: 10, argv: ['new'], target: 'work/review', origin: 'Browser', state: 'failed', finished: true, status: 1, output: 'That branch already has a container.'}]})
+                expect(dialog.isConnected).toBe(false)
+            } else {
+                getByRole(dialog, 'button', {name: 'Cancel'}).click()
                 await flushPromises()
-                expect(getByRole(dialog, 'alert').textContent).toContain('That branch already has a container.')
-                expect(branch.value).toBe('work/review')
-                expect(base.value).toBe('origin/unlisted')
-                await new DOMWrapper(branch).setValue('blocked')
-                getByRole(dialog, 'button', {name: 'Create'}).click()
-                await flushPromises()
-                expect(getByRole(dialog, 'alert').textContent?.trim()).toBe('Creation not allowed for this repository.')
-                expect(branch.value).toBe('blocked')
-                expect(base.value).toBe('origin/unlisted')
             }
-            getByRole(dialog, 'button', {name: 'Cancel'}).click()
-            await flushPromises()
         }
         push(contextMenus({commands: false}))
         await flushPromises()

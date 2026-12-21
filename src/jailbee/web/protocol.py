@@ -151,8 +151,9 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 79 (#271) adds the host load history request and its reply (with the
 #    host clock's ``now``).
 # 80 adds used memory and capacity in bytes to host history.
-# 81 adds ``TranscriptAppend.shells[].call_id`` for transcript navigation and
-#    a resolved quota account key to live card sessions.
+# 81 adds ``TranscriptAppend.shells[].call_id`` for transcript navigation,
+#    a resolved quota account key to live card sessions and output intent
+#    to command-backed action menu items.
 PROTOCOL_VERSION = 81
 
 CLOSE_UNAUTHORIZED = 4001

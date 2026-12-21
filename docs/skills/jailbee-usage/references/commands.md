@@ -582,9 +582,10 @@ close is sent to every device that was sent the alert, even if it has not shown
 it yet. A cache-cooling push arriving after the cache expires is dropped.
 Toast choices work without HTTPS or browser notification support; the
 Notifications list keeps every type regardless of either column. Every toast expires after 10 seconds by default (Settings → Notifications → Toast duration: 5, 10, 20 s or until dismissed; per device),
-pausing while hovered or focused and resuming with its remaining time. Actions
-show their final result, not a running or pending-question toast. Open navigates
-to the target. The ⋮ menu open at its notifications or
+pausing while hovered or focused and resuming with its remaining time. A web
+background action still running after one second shows one toast in its
+initiating tab. A visible toast becomes the result in place if that result type
+is enabled. Open navigates to the target. The ⋮ menu open at its notifications or
 the already visible target suppresses web notification toasts; the terminal
 dashboard suppresses them while its notification panel is open. Existing feeds
 do not replay on connection. Compact cards keep live PR/session links, direct-action
@@ -1995,14 +1996,20 @@ Enter, because the dashboard repaints over the screen the moment it returns.
 Prompts those commands would normally ask (`git push`'s merge/rebase picker,
 `pr`'s branch-name confirmation) use the shared prompt channel for background
 actions. The terminal dashboard shows the running action in its queue and status
-line until its first question arrives. The web dashboard opens a progress
-dialog after about a second, or as soon as a command question arrives. It
-shows the equivalent `jb` command and live output; a question uses the same
-dialog. Quick commands without questions only toast. **Continue in background**
-closes the dialog without stopping the command. **Show output** on the finish
-toast or the notification list reopens its output. Bulk commands share one
-dialog with selectable output per target. **All output** retains setup and
-summary text for multi-container Git commands. Web action menus are pushed when
+line until its first question arrives. In the web dashboard, mutations normally
+run in the background. **Show diff**, **Job log** and **Autostart Status** open
+output directly. Command questions can open automatically; the dialog closes
+when a mutation answer is accepted unless you opened the log yourself.
+**Continue in background** closes the log without stopping the command.
+**Show output** on the toast or the notification list reopens retained output.
+The initiating tab shows one bulk toast with success, failure and not-run counts.
+Other tabs may show a normal failure notice once per batch. Each target has a
+selectable log; **All output** retains shared setup and summary text for
+multi-container Git commands. The shared PR menu says **Create PR** for known
+absence, **Update PR #N** for a known matching open PR, and **Push PR…** when
+the target or status cannot be verified or background lookups are disabled
+with `pr.autofetch: false`. The command rechecks the target and status when
+run. Web action menus are pushed when
 they change, never re-requested. Cancel on a question records **Cancelled**,
 not a failed action; Stop in the notification list records **interrupted**. **Clear archive** clears finished informational
 history; **Dismiss all (N)** batches eligible archive entries, dismissable failed
@@ -2335,8 +2342,10 @@ On a terminal, pending source proposals add a source picker: the container's own
 branch first, then each proposal's title, head, base and file name. A selected
 manifest follows the existing source publication gates and confirmation; cancel
 publishes nothing. Own-branch descriptions and already-published source receipts
-are not separate candidates. No sources means no extra prompt. The terminal dashboard's
-**Create/update PR** offers the choice.
+are not separate candidates. No sources means no extra prompt. The dashboard's
+PR action offers the choice. It shows **Create PR** when it can confirm that the
+unbound publish head has no matching open PR, **Update PR #N** for a confirmed
+match, or **Push PR…** when it cannot determine the outcome or `pr.autofetch` is off.
 
 Off a terminal, publish the own branch as before and print the pending count and
 `--source-manifest <file>` / `jailbee outbox NAME` hints on stderr. Any explicit

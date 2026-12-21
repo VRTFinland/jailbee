@@ -63,6 +63,7 @@ class MenuContext:
     current_network: str | None = None
     pr_number: int | None = None
     pr_author: bool = False
+    pr_push_match: int | Literal["absent"] | None = None
     job_clearable: bool = False
     has_job: bool = False
     job_running: bool = False
@@ -650,7 +651,14 @@ def menu_actions(ctx: MenuContext) -> list[tuple[str, str]]:
         # `pr open` is a browser on the host's display.
         actions.append(("Open PR", "pr open"))
     if _bridge_possible(ctx):
-        actions.append(("Create/update PR", "pr push"))
+        match = ctx.pr_push_match
+        if match is None:
+            label = "Push PR…"
+        elif match == "absent":
+            label = "Create PR"
+        else:
+            label = f"Update PR #{match}"
+        actions.append((label, "pr push"))
         if ctx.git_status is not None and ctx.git_status.submodules:
             # The submodule command opens its own picker. A submodule whose
             # gitlink is not yet bumped is missing from this probe.
@@ -897,6 +905,13 @@ def container_actions_and_refusals(
             else []
         ), []
     from jailbee import background
+    from jailbee.pr import gh_repo_overridden
+
+    match = container.pr_push_match
+    if match is not None and container.pr_push_candidate and container.pr_push_candidate[1] is None:
+        # The launcher need not share the state service's gh environment.
+        if gh_repo_overridden():
+            match = None
 
     job_clearable = (
         container.job_phase is not None
@@ -915,6 +930,7 @@ def container_actions_and_refusals(
             current_network=container.network,
             pr_number=container.pr_number,
             pr_author=container.pr_author,
+            pr_push_match=match,
             job_clearable=job_clearable,
             # A stop row has no log: the stopping command is its own process.
             has_job=container.job_phase is not None and container.job_kind != background.JOB_STOP,

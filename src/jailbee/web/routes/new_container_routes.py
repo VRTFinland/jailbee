@@ -42,6 +42,7 @@ class BranchChoices(BaseModel):
 
 class CreationAction(BaseModel):
     entry_id: int
+    initiated: bool = False
 
 
 async def _repository(ctx: Context, prefix: str) -> RepoGroup:
@@ -100,6 +101,8 @@ async def new_container(
         key = (prefix, payload.branch)
         entries = source.action_entries()
         pending = ctx.pending_creations.get(key)
+
+        initiated = False
         for pending_key, (_, pending_id) in list(ctx.pending_creations.items()):
             if pending_id in entries or source.action_rejection(pending_id) is not None:
                 del ctx.pending_creations[pending_key]
@@ -151,6 +154,7 @@ async def new_container(
             except (RuntimeError, OSError) as exc:
                 raise HTTPException(503, "Could not reach the dashboard runner") from exc
             ctx.pending_creations[key] = (payload.base, entry_id)
+            initiated = True
             await run_in_threadpool(
                 auth_admin.record_event,
                 ctx.deps.engine,
@@ -168,7 +172,7 @@ async def new_container(
                 await subscriber.wait()
         if ctx.pending_creations.get(key) == (payload.base, entry_id):
             del ctx.pending_creations[key]
-        return CreationAction(entry_id=entry_id)
+        return CreationAction(entry_id=entry_id, initiated=initiated)
     except TimeoutError as exc:
         raise HTTPException(504, "Creation could not be confirmed; check the action queue") from exc
     finally:
