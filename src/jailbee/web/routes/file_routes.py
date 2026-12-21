@@ -194,7 +194,9 @@ async def _build_preview(
             return math.ceil(left)
 
         if published:
-            preview = compile_revision(entry, body.path, scripts=body.scripts, view_limit=view_limit)
+            preview = compile_revision(
+                entry, body.path, scripts=body.scripts, view_limit=view_limit
+            )
             anyio.from_thread.run(asset_limit)
             files.check_preview_sources(
                 incus,

@@ -52,9 +52,7 @@ def _decode_sources(data: bytes) -> dict[bytes, bytes]:
     return sources
 
 
-def compile_revision(
-    data: bytes, path: str, *, scripts: bool, view_limit: int
-) -> PublishedPreview:
+def compile_revision(data: bytes, path: str, *, scripts: bool, view_limit: int) -> PublishedPreview:
     sources = _decode_sources(data)
     entry = Path(path)
     dependencies: list[str] = []
