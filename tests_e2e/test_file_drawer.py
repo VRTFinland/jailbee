@@ -375,9 +375,6 @@ def test_artifact_scripts_setting_disables_execution(
     monkeypatch: MonkeyPatch,
 ) -> None:
     browser_errors.expect("console", "Blocked script execution", at_least=1)
-    page.add_init_script(
-        "if (window === window.top) localStorage.setItem('jailbee.runArtifactScripts', '0')"
-    )
     open_files(
         page,
         make_server,
@@ -389,18 +386,23 @@ def test_artifact_scripts_setting_disables_execution(
         ),
     )
     page.get_by_role("link", name="Artifact", exact=True).click()
-    frame = page.frame_locator('iframe[title="HTML preview: demo.html"]')
-    expect(frame.locator("#status")).to_have_text("Static")
-    expect(page.get_by_text("Scripts are off.")).to_be_visible()
-    page.get_by_role("link", name="Settings", exact=True).click()
-    toggle = page.get_by_role("switch", name="Run scripts in HTML previews")
+    frame = page.frame_locator('iframe[title="HTML preview: demo.html"]:not([inert])')
+    expect(frame.locator("#status")).to_have_text("Executed")
+    preview_url = page.url
+    settings_tab = page.context.new_page()
+    settings_tab.goto(preview_url.partition("#")[0] + "#/settings")
+    toggle = settings_tab.get_by_role("switch", name="Run scripts in HTML previews")
+    expect(toggle).to_be_checked()
+    toggle.click()
     expect(toggle).not_to_be_checked()
+    expect(page.get_by_text("Scripts are off.")).to_be_visible()
+    expect(frame.locator("#status")).to_have_text("Static")
+    expect(page).to_have_url(preview_url)
     toggle.click()
     expect(toggle).to_be_checked()
-    page.go_back()
-    expect(
-        page.frame_locator('iframe[title="HTML preview: demo.html"]').locator("#status")
-    ).to_have_text("Executed")
+    expect(frame.locator("#status")).to_have_text("Executed")
+    expect(page).to_have_url(preview_url)
+    settings_tab.close()
 
 
 @pytest.mark.parametrize(
