@@ -17,13 +17,29 @@ def test_diff_preview_setting_persists_and_controls_reader(
 ) -> None:
     _, transcript = open_transcript(page, make_server, tmp_path)
     with transcript.open("a") as stream:
-        stream.write(json.dumps({
-            "uuid": "preview-tool", "type": "assistant",
-            "message": {"role": "assistant", "content": [{
-                "type": "tool_use", "id": "preview-call", "name": "Write",
-                "input": {"file_path": "/work/example.txt", "content": "\n".join(f"line {i}" for i in range(16))},
-            }]},
-        }) + "\n")
+        stream.write(
+            json.dumps(
+                {
+                    "uuid": "preview-tool",
+                    "type": "assistant",
+                    "message": {
+                        "role": "assistant",
+                        "content": [
+                            {
+                                "type": "tool_use",
+                                "id": "preview-call",
+                                "name": "Write",
+                                "input": {
+                                    "file_path": "/work/example.txt",
+                                    "content": "\n".join(f"line {i}" for i in range(16)),
+                                },
+                            }
+                        ],
+                    },
+                }
+            )
+            + "\n"
+        )
     page.reload()
     diff = page.locator(".tool-diff")
     expect(diff.locator("span:not(.ui-output-heading)")).to_have_count(10)
