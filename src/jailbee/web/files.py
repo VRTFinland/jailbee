@@ -205,8 +205,10 @@ def check_preview_revision(
         timeout=10,
     )
     revision = result[3:]
-    if not result.startswith(b"ok\0") or len(revision) != 64 or any(
-        char not in b"0123456789abcdef" for char in revision
+    if (
+        not result.startswith(b"ok\0")
+        or len(revision) != 64
+        or any(char not in b"0123456789abcdef" for char in revision)
     ):
         raise FileError("read_error")
     return revision.decode("ascii")

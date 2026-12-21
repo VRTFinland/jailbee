@@ -256,6 +256,7 @@ def test_published_artifact_viewers_follow_only_complete_revisions(
         published_link=first.stdout.strip(),
         published_directory=directory,
     )
+
     def assert_view(viewer: Page, label: str) -> None:
         frame = viewer.frame_locator('iframe[title="HTML preview: demo.html"]:visible')
         expect(frame.get_by_role("heading")).to_have_text(label, timeout=16_000)
@@ -315,7 +316,12 @@ def test_published_artifact_viewers_follow_only_complete_revisions(
     # Replay an identical publish. Neither viewer should request a new frame.
     deliveries: list[str] = []
     for viewer in (page, tab):
-        viewer.on("request", lambda request: deliveries.append(request.url) if "/api/artifact-frame/" in request.url else None)
+        viewer.on(
+            "request",
+            lambda request: (
+                deliveries.append(request.url) if "/api/artifact-frame/" in request.url else None
+            ),
+        )
     with tab.expect_response(is_check, timeout=16_000) as replay:
         assert publish_artifact(entry).returncode == 0
     assert replay.value.json()["revision"] != first_revision
@@ -347,7 +353,11 @@ def test_published_artifact_viewers_follow_only_complete_revisions(
 
     script.unlink()  # Confirmed access loss for the displayed revision.
     for viewer in (page, tab):
-        expect(viewer.get_by_text("The HTML file or one of its local assets is missing or unavailable.")).to_be_visible(timeout=16_000)
+        expect(
+            viewer.get_by_text(
+                "The HTML file or one of its local assets is missing or unavailable."
+            )
+        ).to_be_visible(timeout=16_000)
         expect(viewer.locator('iframe[title="HTML preview: demo.html"]')).to_have_count(0)
 
 

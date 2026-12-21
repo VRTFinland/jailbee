@@ -158,8 +158,17 @@ class PreviewTarget(BaseModel):
 
     def binding(self, name: str, scope: _ArtifactScope, token: str) -> tuple[object, ...]:
         return (
-            token, name, scope.repo_prefix, scope.repo_root, scope.uid, scope.gid,
-            self.path, self.scripts, self.prefix, self.agent, self.session_id,
+            token,
+            name,
+            scope.repo_prefix,
+            scope.repo_root,
+            scope.uid,
+            scope.gid,
+            self.path,
+            self.scripts,
+            self.prefix,
+            self.agent,
+            self.session_id,
         )
 
 
@@ -176,7 +185,9 @@ class PreviewRevisionRequest(PreviewTarget):
     dependencies: tuple[Annotated[str, Field(max_length=4096)], ...] = Field(max_length=MAX_ASSETS)
 
 
-async def _check_preview_session(ctx: WebContext, token: str, *, background_check: bool = False) -> None:
+async def _check_preview_session(
+    ctx: WebContext, token: str, *, background_check: bool = False
+) -> None:
     if not ctx.deps.auth_enabled:
         return
     if not await run_in_threadpool(ctx.sessions.is_active, token):
@@ -357,7 +368,10 @@ async def preview_frame(mode: str, key: str, ctx: Context, request: Request) -> 
     return Response(
         frame.html,
         media_type="text/html",
-        headers={"Cache-Control": "no-store", "Server-Timing": f"jailbee-preview;dur={len(frame.html.encode())}"},
+        headers={
+            "Cache-Control": "no-store",
+            "Server-Timing": f"jailbee-preview;dur={len(frame.html.encode())}",
+        },
     )
 
 
