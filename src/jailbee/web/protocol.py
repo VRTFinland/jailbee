@@ -151,7 +151,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 79 (#271) adds the host load history request and its reply (with the
 #    host clock's ``now``).
 # 80 adds used memory and capacity in bytes to host history.
-PROTOCOL_VERSION = 80
+# 81 adds the provider call_id to FollowShell for transcript navigation.
+PROTOCOL_VERSION = 81
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -1339,6 +1340,7 @@ class FollowShell(BaseModel):
     """One shell's status in a session-follow update."""
 
     task_id: str
+    call_id: str
     kind: Literal["background", "monitor", "foreground"]
     description: str
     command: str

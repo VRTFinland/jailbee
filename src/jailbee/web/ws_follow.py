@@ -115,6 +115,7 @@ def _wire_shells(rows: tuple[ShellActivity, ...]) -> list[FollowShell]:
     return [
         FollowShell(
             task_id=row.task_id,
+            call_id=row.tool_use_id,
             kind=row.kind,
             description=row.description,
             command=row.command

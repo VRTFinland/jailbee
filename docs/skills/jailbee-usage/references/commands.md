@@ -703,8 +703,8 @@ Repository visibility applies, and the audit log records the message and device 
 stripped before paste and auditing; text blank after stripping is refused.
 A static ring around the activity indicator marks running Claude subagents; its
 tooltip and accessible name give their count, while only the main agent's core pulses.
-Open it for their live
-transcript links and faded rows for subagents finished this turn. A foreground
+Open it for a compact list of running work and select a subagent to open its
+transcript. Expand **Completed (N)** for work finished this turn. A foreground
 subagent is no longer shown after a later human message or turn end. These
 foreground and background retirement rules apply to unfinished rows only. Two
 consecutive complete group snapshots spanning at least five seconds without a live
@@ -719,10 +719,10 @@ Interrupted rows without a known completion time are dropped rather than shown a
 finished.
 A dashed ring outside it marks running Claude shells (background or
 timeout-backgrounded Bash, Monitors, foreground Bash awaiting its result) and the
-`shell` agent state; the tooltip counts subagents and shells separately. The same
-menu gains a Shells section (description or command, kind, age; finished-this-turn
-rows show outcome and exit code); shell rows are not links, and an exited session
-lists only finished shells.
+`shell` agent state; the tooltip counts subagents and shells separately. Select a
+shell in the same list to reveal its transcript tool call, without changing
+reader settings. If the call is unavailable, the row shows the command, status,
+elapsed time and any known exit code. An exited session lists only finished shells.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has
 a bounded wait and resets on reconnect/reload, without cancelling in-flight sends.
 

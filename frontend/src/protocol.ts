@@ -2,7 +2,7 @@
 // on any change either side could misread.
 
 // 80 adds used memory and capacity in bytes to host history.
-export const PROTOCOL_VERSION = 80
+export const PROTOCOL_VERSION = 81
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -421,10 +421,10 @@ export interface FollowSubagent {
 export type ShellKind = 'background' | 'monitor' | 'foreground'
 export type ShellOutcome = 'completed' | 'failed' | 'killed' | 'ended'
 
-/** A shell the main agent runs, or finished this turn. Not a link: shells
- *  have no transcript of their own. */
+/** A shell the main agent runs, or finished this turn. */
 export interface FollowShell {
     task_id: string
+    call_id: string
     kind: ShellKind
     description: string
     command: string

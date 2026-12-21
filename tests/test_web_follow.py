@@ -1924,6 +1924,7 @@ def test_follow_sends_shells_and_resends_them_only_on_change(
         shells = initial["shells"]
         assert shells[0] == {
             "task_id": "bzzwbt02g",
+            "call_id": "toolu_suite",
             "kind": "background",
             "description": "Run the full Python suite",
             "command": "cd /work/repo; uv run pytest -q 2>&1 | tail -20",
@@ -1932,6 +1933,7 @@ def test_follow_sends_shells_and_resends_them_only_on_change(
         }
         assert shells[4] == {
             "task_id": "b7fail001",
+            "call_id": "toolu_chrome",
             "kind": "background",
             "description": "Run the Chrome acceptance suite",
             "command": "make web-e2e",

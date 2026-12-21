@@ -16,7 +16,7 @@ import {quotaLevel, quotaWindow} from '../../quota'
 import {useMediaQuery} from '../../composables/usePhoneWidth'
 import {useClock} from '../../composables/useClock'
 
-const props = defineProps<{context: CardContext | null; agent?: string | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; modelLabelKind?: 'transcript' | 'last-confirmed'; changeModel?: boolean; agentState?: string | null; agentAge?: number | null; subagents?: FollowSubagent[]; shells?: FollowShell[]; subagentRoute?: {prefix: string; agent: string; sessionId: string}; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
+const props = defineProps<{context: CardContext | null; agent?: string | null; cache?: CacheState | null; cacheAge?: number | null; profile?: string | null; model?: string | null; modelLabelKind?: 'transcript' | 'last-confirmed'; changeModel?: boolean; agentState?: string | null; agentAge?: number | null; subagents?: FollowSubagent[]; shells?: FollowShell[]; revealShell?: (callId: string) => Promise<boolean>; subagentRoute?: {prefix: string; agent: string; sessionId: string}; quota?: QuotaRow[]; quotaKey?: string; refreshQuota?: (complete: (error: string | null) => void) => () => void}>()
 const emit = defineEmits<{changeModel: [origin: HTMLElement]}>()
 const modelLabel = computed(() => props.model ? `${props.modelLabelKind === 'last-confirmed' ? 'Last: ' : ''}${props.model}` : 'Model')
 const modelKind = computed(() => props.modelLabelKind === 'last-confirmed' ? 'Last dashboard-confirmed model' : props.modelLabelKind === 'transcript' ? 'Last transcript model' : 'Model')
@@ -187,14 +187,44 @@ const runningCount = computed(() => props.subagents?.filter(agent => agent.statu
 const runningShells = computed(() => props.shells?.filter(shell => shell.status === 'running').length ?? 0)
 // The process-based `shell` state is authoritative for "something runs", even without parsed rows.
 const shellRunning = computed(() => runningShells.value > 0 || props.agentState === 'shell')
-function runningFirst<T extends {status: 'running' | 'finished'}>(items: T[] | undefined) { return [...(items ?? [])].sort((a, b) => Number(a.status === 'finished') - Number(b.status === 'finished')) }
-const orderedSubagents = computed(() => runningFirst(props.subagents))
-const orderedShells = computed(() => runningFirst(props.shells))
-const bothSections = computed(() => orderedSubagents.value.length > 0 && orderedShells.value.length > 0)
-const menuLabel = computed(() => bothSections.value ? 'Agent activity' : orderedSubagents.value.length ? 'Subagents' : 'Shells')
-watch(() => orderedSubagents.value.length + orderedShells.value.length, count => { if (!count) activityOpen.value = false })
+const activityRows = computed(() => [
+    ...(props.subagents ?? []).map(item => ({key: `agent:${item.agent_id}`, title: item.description || item.agent_type || 'Subagent', item, kind: 'agent'} as const)),
+    ...(props.shells ?? []).map(item => ({key: `shell:${item.task_id}`, title: item.description || item.command || 'Shell', item, kind: 'shell'} as const)),
+])
+const completed = computed(() => activityRows.value.filter(row => row.item.status === 'finished'))
+const showCompleted = ref(false)
+const shellDetails = ref<string>()
+const menuRows = computed(() => [
+    ...activityRows.value.filter(row => row.item.status === 'running'),
+    ...(completed.value.length ? [{key: 'completed', kind: 'completed', title: `Completed (${completed.value.length})`} as const] : []),
+    ...(showCompleted.value ? completed.value : []),
+])
+const menuLabel = computed(() => props.subagents?.length ? props.shells?.length ? 'Agent activity' : 'Subagents' : 'Shells')
+watch(() => activityRows.value.length, count => { if (!count) activityOpen.value = false })
+let selection = 0
+watch(activityOpen, () => {
+    ++selection
+    showCompleted.value = false
+    shellDetails.value = undefined
+}, {flush: 'sync'})
+function toggleCompleted() {
+    showCompleted.value = !showCompleted.value
+    ++selection
+    if (!showCompleted.value && completed.value.some(row => row.key === shellDetails.value)) shellDetails.value = undefined
+}
+async function selectShell(key: string, callId: string) {
+    const request = ++selection
+    if (shellDetails.value === key) { shellDetails.value = undefined; return }
+    const shown = !!callId && await props.revealShell?.(callId)
+    if (request !== selection || !menuRows.value.some(row => row.key === key)) return
+    if (shown) activityOpen.value = false
+    else shellDetails.value = key
+}
 const OUTCOMES: Record<ShellOutcome, string> = {completed: 'completed', failed: 'failed', killed: 'killed', ended: 'stream ended'}
-function shellOutcome(shell: FollowShell) { return shell.outcome ? `${OUTCOMES[shell.outcome]}${shell.exit_code == null ? '' : ` (exit ${shell.exit_code})`} ` : '' }
+function shellStatus(shell: FollowShell) {
+    const status = shell.outcome ? OUTCOMES[shell.outcome] : shell.status
+    return shell.exit_code == null ? status : `${status} (exit ${shell.exit_code})`
+}
 function duration(item: {started_at: string; status: 'running' | 'finished'; ended_at?: string}) {
     const start = Date.parse(item.started_at)
     const end = item.status === 'finished' ? Date.parse(item.ended_at ?? '') : now.value
@@ -214,21 +244,30 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
     <div ref="strip" class="context-strip ui-load-track" :data-crowded="crowded || undefined" :data-level="known ? level : undefined" @keydown.esc="closeDetails">
         <div v-if="known" class="context-fill ui-load-fill" aria-hidden="true" :style="{width: `${Math.min(100, percent ?? 0)}%`}" />
         <div ref="left" class="context-facts">
-            <Menu v-if="activity && (subagents?.length || shells?.length)" v-model:open="activityOpen" :label="menuLabel" :items="[]" side="top">
+            <Menu v-if="activity && activityRows.length" v-model:open="activityOpen" :label="menuLabel" :items="[]" side="top" viewport-anchor>
                 <template #trigger><button type="button" class="activity-led ui-load-figure ui-focus-ring" :data-activity="activity.status" :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined" :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined"><span v-if="runningCount" class="subagent-ring" aria-hidden="true" /><span v-if="shellRunning" class="shell-ring" aria-hidden="true" /><span class="activity-dot" aria-hidden="true" /></button></template>
                 <template #leading>
-                    <MenuRow heading>{{ activityLabel }}</MenuRow>
-                    <MenuRow v-if="bothSections" heading>Subagents</MenuRow>
-                    <DropdownMenuItem v-for="item in orderedSubagents" :key="item.agent_id" as-child :disabled="!subagentRoute">
-                        <MenuRow :to="subagentRoute ? {name: 'subagent', params: {...subagentRoute, agentId: item.agent_id}} : undefined" :data-finished="item.status === 'finished' || undefined" class="subagent-row">
-                            <span class="subagent-title">{{ item.agent_type }}</span><span>{{ item.status === 'finished' ? 'done ' : '' }}{{ duration(item) }}</span><span class="subagent-description">{{ item.description }}</span>
-                        </MenuRow>
-                    </DropdownMenuItem>
-                    <MenuRow v-if="bothSections" heading>Shells</MenuRow>
-                    <!-- Shell rows are informational: plain rows, not menu items with no action. -->
-                    <MenuRow v-for="item in orderedShells" :key="item.task_id" :data-finished="item.status === 'finished' || undefined" class="shell-row">
-                        <span class="shell-title">{{ item.description || item.command }}</span><span>{{ shellOutcome(item) }}{{ duration(item) }}</span><span class="shell-kind">{{ item.kind }}</span><span v-if="item.description && item.command" class="shell-command">{{ item.command }}</span>
-                    </MenuRow>
+                    <template v-for="row in menuRows" :key="row.key">
+                        <DropdownMenuItem v-if="row.kind === 'completed'" as-child @select.prevent="toggleCompleted">
+                            <MenuRow action class="activity-row" :icon="showCompleted ? 'collapse' : 'expand'" :aria-expanded="showCompleted">{{ row.title }}</MenuRow>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem v-else-if="row.kind === 'agent'" as-child :disabled="!subagentRoute">
+                            <MenuRow :to="subagentRoute ? {name: 'subagent', params: {...subagentRoute, agentId: row.item.agent_id}} : undefined" icon="child" class="activity-row subagent-row" :title="row.title" :aria-label="`Subagent ${row.title}${duration(row.item) ? `, ${duration(row.item)}` : ''}`">
+                                <span class="activity-title">{{ row.title }}</span><span>{{ duration(row.item) }}</span>
+                            </MenuRow>
+                        </DropdownMenuItem>
+                        <template v-else>
+                            <DropdownMenuItem as-child @select.prevent="selectShell(row.key, row.item.call_id)">
+                                <MenuRow action icon="job" class="activity-row shell-row" :title="row.title" :aria-expanded="shellDetails === row.key" :aria-label="`${row.item.kind} shell: ${row.title}${duration(row.item) ? `, ${duration(row.item)}` : ''}`">
+                                    <span class="activity-title">{{ row.title }}</span><span>{{ duration(row.item) }}</span>
+                                </MenuRow>
+                            </DropdownMenuItem>
+                            <div v-if="shellDetails === row.key" class="shell-details" role="status">
+                                <code v-if="row.item.command">{{ row.item.command }}</code>
+                                <div>{{ row.item.kind }} · {{ shellStatus(row.item) }}<template v-if="duration(row.item)"> · {{ duration(row.item) }}</template></div>
+                            </div>
+                        </template>
+                    </template>
                 </template>
             </Menu>
             <span v-else-if="activity" class="activity-led ui-load-figure" role="img" :data-activity="activity.status"
@@ -282,14 +321,11 @@ span.activity-led, .activity-dot {
     background: var(--activity-fill, transparent);
 }
 .activity-dot { border-radius: inherit; }
-.subagent-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--md-space-4) var(--md-space-16); white-space: normal; overflow-wrap: anywhere; }
-.subagent-row[data-finished] { opacity: var(--md-context-opacity); }
-.subagent-title { font-weight: var(--md-type-emphasis-weight); }
-.subagent-description { grid-column: 1 / -1; }
-.shell-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--md-space-4) var(--md-space-16); white-space: normal; overflow-wrap: anywhere; }
-.shell-row[data-finished] { opacity: var(--md-context-opacity); }
-.shell-title { font-weight: var(--md-type-emphasis-weight); }
-.shell-command { grid-column: 1 / -1; font-family: var(--md-font-mono); }
+.activity-row { padding-block: 0; }
+@media (pointer: fine) { .activity-row { min-height: var(--md-space-32); } }
+.activity-title { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-details { padding: var(--md-space-4) var(--md-space-16); white-space: normal; overflow-wrap: anywhere; }
+.shell-details code { font-family: var(--md-font-mono); white-space: pre-wrap; }
 button.activity-led { display: inline-grid; grid-template-rows: var(--md-activity-led-size); padding: 0; border: 0; background: transparent; cursor: pointer; }
 button.activity-led::before { content: ''; position: absolute; bottom: 0; left: 0; width: var(--md-target-min); height: var(--md-target-min); }
 .activity-dot, .subagent-ring, .shell-ring { grid-area: 1 / 1; }
@@ -333,7 +369,6 @@ span.activity-led[data-pulse], .activity-led[data-pulse] .activity-dot { animati
 .cache-icon[data-cache="cooling"] { color: var(--md-cache-cooling); }
 .cache-icon[data-cache="cold"] { color: var(--md-cache-cold); }
 @scope ([data-theme="eink"]) to ([data-theme]) {
-    :is(.subagent-row, .shell-row)[data-finished] { opacity: 1; text-decoration: underline dashed; }
     .shell-ring { outline-color: var(--md-indicator-surface); }
     :is(.quota-value, .cache-icon)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
     .quota-separator { opacity: 1; }
@@ -341,7 +376,6 @@ span.activity-led[data-pulse], .activity-led[data-pulse] .activity-dot { animati
     .activity-led[data-pulse] .activity-dot { animation: none; }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
-    :is(.subagent-row, .shell-row)[data-finished] { opacity: 1; text-decoration: underline dashed; }
     .shell-ring { outline-color: var(--md-indicator-surface); }
     :is(.quota-value, .cache-icon)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
     .quota-separator { opacity: 1; }

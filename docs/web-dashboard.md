@@ -1938,9 +1938,10 @@ floating jump control. The context and prompt-cache strip sits on the top edge o
 the bottom panel, also while the composer is collapsed and in subagent views.
 When identified Claude subagents are active, a static ring surrounds the activity
 indicator; the tooltip and accessible name give their count. The core alone pulses
-while the main agent is working. Open it to see their type, task and elapsed time, followed by faded subagents
-finished this turn. Each row opens its live transcript. Escape or an outside
-click closes the list.
+while the main agent is working. Open the indicator for a compact list of running
+work with its type, task and elapsed time. **Completed (N)** expands work that
+finished this turn. A subagent row opens its live transcript. Escape or an
+outside click closes the list.
 
 While Claude shell work runs, a dashed ring sits outside the subagent ring: a
 `run_in_background` Bash command (also one moved to the background when it hit
@@ -1949,11 +1950,10 @@ result. The ring also shows for the `shell` agent state, so a session waiting on
 a background job no longer looks idle; the tooltip then says "shell running".
 Otherwise the tooltip and accessible name count subagents and shells
 separately, for example "working · 3m · 2 subagents running · 1 shell running".
-The same menu lists the shells in a **Shells** section: description (or the
-command when there is none), kind (background, monitor or foreground) and how
-long it has run. Shells finished this turn stay, faded, with their outcome
-(completed or failed with the exit code, killed, or stream ended) and duration.
-Shell rows are not links. The list comes from the transcript's start, result,
+Selecting a shell reveals its tool call in the transcript without changing
+reader settings. If the call isn't available, the row expands inline to show
+the command, status, duration and exit code when known.
+The list comes from the transcript's start, result,
 task-notification and TaskStop records; a Monitor event does not end a monitor,
 but its expiry notice does, and so does passing its timeout. Shells that a
 resumed session reports as left over from the previous process are listed as
