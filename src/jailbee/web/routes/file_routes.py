@@ -12,6 +12,7 @@ from starlette.responses import Response
 
 from jailbee.incus import Incus
 from jailbee.web import files
+from jailbee.web.artifact_frames import Frame
 from jailbee.web.container_sessions import find_container
 from jailbee.web.deps import Context, RequireSession
 
@@ -143,7 +144,15 @@ async def issue_preview_frame(
     )
     if len(html.encode()) > 4 * 1048576:
         raise HTTPException(413, detail={"code": "too_large"})
-    key = ctx.artifact_frames.issue(html, auth.token, body.scripts, ctx.deps.monotonic)
+    found = find_container(await ctx.snapshot(), name, ctx.scope)
+    if found is None or found[0].repo_root is None or found[1].state != "Running":
+        raise HTTPException(404, detail={"code": "not_found"})
+    frame = Frame(
+        html, auth.token, body.scripts, ctx.deps.monotonic() + 30,
+        name, body.prefix, body.agent, body.session_id,
+        found[0].prefix, str(found[0].repo_root),
+    )
+    key = ctx.artifact_frames.issue(frame, ctx.deps.monotonic)
     if key is None:
         raise HTTPException(503, detail={"code": "preview_busy"})
     response.headers["Cache-Control"] = "no-store"
@@ -164,6 +173,23 @@ async def preview_frame(mode: str, key: str, ctx: Context, request: Request) -> 
         or await run_in_threadpool(ctx.session_lock.state, frame.token) == "locked"
     ):
         raise missing
+    found = find_container(await ctx.snapshot(), frame.name, ctx.scope)
+    if (
+        found is None
+        or found[0].prefix != frame.repo_prefix
+        or str(found[0].repo_root) != frame.repo_root
+        or found[1].state != "Running"
+    ):
+        raise missing
+    if frame.session_id is not None:
+        from jailbee.web.session_file_links import session_link_base
+
+        assert frame.prefix is not None and frame.agent is not None
+        base = await run_in_threadpool(
+            session_link_base, ctx, frame.prefix, frame.agent, frame.session_id
+        )
+        if base is None or base.container != frame.name:
+            raise missing
     return Response(frame.html, media_type="text/html", headers={"Cache-Control": "no-store"})
 
 

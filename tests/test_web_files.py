@@ -113,6 +113,25 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
         "session_id": sid,
     }
     assert client.get(artifact_url, params=artifact_params).status_code == 200
+    issued = client.post(
+        f"{artifact_url}/frame", json={**artifact_params, "scripts": True}
+    )
+    assert issued.status_code == 200
+    source.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
+    assert client.get(
+        issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"}
+    ).status_code == 404
+    source.push(
+        snapshot_of(
+            repo_group(
+                "alpha",
+                container(
+                    "alpha-c", repo_dir="/home/dev/repo",
+                    agent_status=[AgentSummary("claude", "busy", None, None, 1, session_ids=(sid,))],
+                ),
+            )
+        )
+    )
     assert (
         client.get(artifact_url, params={**artifact_params, "session_id": "missing"}).status_code
         == 404
@@ -198,6 +217,30 @@ def test_preview_reports_missing_and_stopped_container(files_client):
     response = client.post(url, json=body)
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "container_stopped"
+
+
+@pytest.mark.parametrize("change", ["stopped", "removed", "repo_changed", "disabled"])
+def test_issued_preview_rechecks_current_container_policy(files_client, change):
+    from dataclasses import replace
+
+    client, _, ctx, source = files_client
+    issued = client.post(
+        "/api/containers/alpha-c/files/artifact/frame",
+        json={"path": "/demo.html", "scripts": True},
+    )
+    assert issued.status_code == 200
+    if change == "disabled":
+        ctx.deps = replace(ctx.deps, files=ctx.deps.files.model_copy(update={"enabled": False}))
+    elif change == "removed":
+        source.push(snapshot_of(repo_group("alpha")))
+    elif change == "stopped":
+        source.push(snapshot_of(repo_group("alpha", container("alpha-c", state="Stopped"))))
+    else:
+        group = repo_group("other", container("alpha-c"))
+        group.repo_root = "/repos/alpha"
+        source.push(snapshot_of(group))
+    response = client.get(issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"})
+    assert response.status_code == 404
 
 
 @pytest.mark.parametrize("revocation", ["logout", "lock"])

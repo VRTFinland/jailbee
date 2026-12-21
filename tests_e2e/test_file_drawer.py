@@ -125,12 +125,15 @@ document.querySelector('#run').onclick = async () => {
   try { storage = localStorage.getItem('sentinel'); } catch (_) {}
   let network = 'blocked';
   try { await fetch('https://sentinel.invalid/probe'); network = 'allowed'; } catch (_) {}
-  document.querySelector('#result').textContent = [parent, storage, network].join(',');
+  let api = 'blocked';
+  try { await fetch('/api/preview-probe'); api = 'allowed'; } catch (_) {}
+  document.querySelector('#result').textContent = [parent, storage, network, api].join(',');
 };
 </script>"""
-    browser_errors.expect("console", "violates the following Content Security Policy")
-    browser_errors.expect("console", "Refused to connect")
+    browser_errors.expect("console", "violates the following Content Security Policy", at_least=1)
+    browser_errors.expect("console", "Refused to connect", at_least=1)
     browser_errors.expect("csp", "connect-src blocked https://sentinel.invalid/probe")
+    browser_errors.expect("csp", "connect-src blocked http://", at_least=1)
     attempts: list[str] = []
 
     def intercept(route: Route) -> None:
@@ -138,6 +141,7 @@ document.querySelector('#run').onclick = async () => {
         route.abort()
 
     page.route("https://sentinel.invalid/**", intercept)
+    page.route("**/api/preview-probe", intercept)
     open_files(page, make_server, tmp_path, monkeypatch, artifact=html)
     page.get_by_role("link", name="HTML source", exact=True).click()
     drawer = page.get_by_role("dialog", name=f"{ROOT}/demo.html", exact=True)
@@ -147,8 +151,17 @@ document.querySelector('#run').onclick = async () => {
     expect(drawer.get_by_role("button", name="Preview")).to_have_attribute("aria-pressed", "true")
     frame = page.frame_locator('iframe[title="HTML preview: demo.html"]')
     frame.get_by_role("button", name="Run").click()
-    expect(frame.locator("#result")).to_have_text("blocked,blocked,blocked")
+    expect(frame.locator("#result")).to_have_text("blocked,blocked,blocked,blocked")
     assert attempts == []
+    drawer.get_by_role("button", name="Refresh file").click()
+    expect(frame.locator("#result")).to_have_text("Waiting")
+    with page.expect_popup() as popup:
+        drawer.get_by_role("link", name="Open in new tab").click()
+    new_page = popup.value
+    new_frame = new_page.frame_locator('iframe[title="HTML preview: demo.html"]')
+    expect(new_frame.locator("#result")).to_have_text("Waiting")
+    new_page.reload()
+    expect(new_frame.locator("#result")).to_have_text("Waiting")
 
 
 def test_artifact_scripts_setting_disables_execution(
@@ -158,7 +171,7 @@ def test_artifact_scripts_setting_disables_execution(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
 ) -> None:
-    browser_errors.expect("console", "Blocked script execution")
+    browser_errors.expect("console", "Blocked script execution", at_least=1)
     page.add_init_script(
         "if (window === window.top) localStorage.setItem('jailbee.runArtifactScripts', '0')"
     )
