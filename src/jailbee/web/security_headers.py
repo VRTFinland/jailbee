@@ -82,8 +82,9 @@ class SecurityHeaders:
                     }
                     headers = [(k, overrides.get(k, v)) for k, v in headers]
                 # Container bytes must never inherit the app's script/style permissions.
-                if scope.get("path", "").startswith("/api/containers/") and scope["path"].endswith(
-                    "/files/raw"
+                path = scope.get("path", "")
+                if (path.startswith("/api/containers/") and path.endswith("/files/raw")) or (
+                    path.startswith("/api/repos/") and path.endswith("/attachments/raw")
                 ):
                     headers = [
                         (

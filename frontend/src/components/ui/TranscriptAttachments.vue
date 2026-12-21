@@ -8,13 +8,14 @@ import {useRoute, useRouter} from "vue-router"
 const props = defineProps<{html: string; text?: string | null}>()
 const route = useRoute()
 const router = useRouter()
-function href(path: string) {
-    return router.resolve({query: {...route.query, file: undefined, line: undefined, attachment: path}, hash: route.hash}).href
+function target(path: string) {
+    const {file: _file, image: _image, line: _line, mode: _mode, ...query} = route.query
+    return {query: {...query, attachment: path}, hash: route.hash}
 }
 function open(event: MouseEvent, path: string) {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    void router.push({query: {...route.query, file: undefined, line: undefined, attachment: path}, hash: route.hash})
+    void router.push(target(path))
 }
 
 // Only plain trailing paragraph text can be upload lines; code and other markup stay literal.
@@ -64,7 +65,7 @@ const content = computed(() => {
     <TranscriptHtml v-if="content.html" class="prose" :html="content.html" />
     <div v-if="content.names.length" class="attachments" aria-label="Attachments">
         <template v-for="(name, index) in content.names" :key="index">
-            <a v-if="content.paths[index]" :href="href(content.paths[index]!)" @click="open($event, content.paths[index]!)"><StatusChip status="unknown" :label="name" /></a>
+            <a v-if="content.paths[index]" :href="router.resolve(target(content.paths[index]!)).href" @click="open($event, content.paths[index]!)"><StatusChip status="unknown" :label="name" /></a>
             <StatusChip v-else status="unknown" :label="name" />
         </template>
     </div>

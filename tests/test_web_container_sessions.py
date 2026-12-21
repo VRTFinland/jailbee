@@ -1218,6 +1218,102 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_nam
         assert record["path"] in message
 
 
+def test_sent_attachments_require_matching_delivery_and_current_access(home, monkeypatch, tmp_path):
+    import subprocess
+    import sys
+    from unittest.mock import Mock
+
+    from jailbee.agent_input import Outcome
+    from jailbee.incus import ExecResult
+
+    incus = Mock()
+    incus.exec_bytes.return_value = ExecResult(0, b"", b"")
+
+    def read(owner, command, *, uid, gid, init_groups, max_bytes, timeout):
+        assert (owner, uid, gid, init_groups) == ("alpha-1", 1000, 1000, True)
+        executable, isolate, flag, script, *args = command
+        assert (executable, isolate, flag) == ("python3", "-I", "-c")
+        result = subprocess.run(
+            [sys.executable, isolate, flag, script.replace("'/tmp'", repr(str(tmp_path))), *args],
+            capture_output=True,
+            timeout=timeout,
+            check=True,
+        )
+        return result.stdout[:max_bytes]
+
+    incus.exec_capped_bytes.side_effect = read
+    monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
+    send = Mock(return_value=Outcome("delivered", "Delivered"))
+    monkeypatch.setattr("jailbee.agent_input.send", send)
+    monkeypatch.setattr("jailbee.web.files.container_identity", lambda _: (1000, 1000))
+    source = FakeSourceFactory(
+        initial=snapshot_of(
+            repo_group(
+                "alpha", container("alpha-1", uuid="instance-a", agent_status=live(SESSION_A))
+            )
+        )
+    )
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(
+        snapshot_source=source,
+        engine=get_engine(),
+        pin=pin,
+        agent_chat=True,
+        agent_homes={"alpha": [("claude", home)]}.get,
+        incus_factory=lambda: incus,
+    )
+    session = f"/api/repos/alpha/sessions/claude/{SESSION_A}"
+    with TestClient(create_app(deps)) as client:
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}
+        ).json()["token"]
+        client.headers["Authorization"] = f"Bearer {token}"
+        sent = client.post(f"{session}/messages", files=[("files", ("duplicate.txt", b"abc"))] * 2)
+        assert sent.json()["code"] == "delivered"
+        paths = [
+            line.removeprefix("[attachment: ").removesuffix("]")
+            for line in send.call_args.args[-1].splitlines()
+        ]
+        assert len(set(paths)) == 2
+        stored = [tmp_path / path.removeprefix("/tmp/") for path in paths]
+        for path in stored:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"abc")
+        for path in paths:
+            entry = client.get(f"{session}/attachments/entry", params={"path": path})
+            assert entry.status_code == 200
+            assert entry.json()["text"] == "abc"
+        raw = client.get(f"{session}/attachments/raw", params={"path": paths[0]})
+        assert raw.content == b"abc"
+        assert raw.headers["content-type"] == "application/octet-stream"
+        assert "sandbox" in raw.headers["content-security-policy"]
+        stored[0].write_bytes(b"xyz")
+        changed = client.get(f"{session}/attachments/raw", params={"path": paths[0]})
+        assert changed.status_code == 404
+        stored[0].unlink()
+        stored[0].symlink_to(stored[1])
+        replaced = client.get(f"{session}/attachments/raw", params={"path": paths[0]})
+        assert replaced.status_code == 404
+        reads = incus.exec_capped_bytes.call_count
+        assert (
+            client.get(f"{session}/attachments/entry", params={"path": "duplicate.txt"}).status_code
+            == 404
+        )
+        assert (
+            client.get(
+                f"{session.replace(SESSION_A, SESSION_B)}/attachments/raw",
+                params={"path": paths[0]},
+            ).status_code
+            == 404
+        )
+        assert incus.exec_capped_bytes.call_count == reads
+        assert client.post("/api/logout").json() == {"ok": True}
+        assert (
+            client.get(f"{session}/attachments/raw", params={"path": paths[0]}).status_code == 401
+        )
+        assert incus.exec_capped_bytes.call_count == reads
+
+
 @pytest.mark.parametrize(
     "obstacle", ["none", "root_symlink", "session_symlink", "existing_file", "partial_write"]
 )

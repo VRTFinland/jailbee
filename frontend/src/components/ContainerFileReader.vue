@@ -6,7 +6,7 @@ import IconButton from "./ui/IconButton.vue"
 import ContainerFolderListing from "./ContainerFolderListing.vue"
 
 import type {FileEntry} from "../fileTypes"
-const props = withDefaults(defineProps<{container: string; path: string; line?: string; mode?: "source" | "rendered"; controls?: boolean; hidden?: boolean; fetchEntry?: (path: string, hidden: boolean) => Promise<FileEntry>; rawBase?: string}>(), {controls: true, line: ""})
+const props = withDefaults(defineProps<{container: string; path: string; line?: string; mode?: "source" | "rendered"; controls?: boolean; hidden?: boolean; fetchEntry?: (path: string, hidden: boolean) => Promise<FileEntry>; rawBase?: string; imageUrl?: string}>(), {controls: true, line: ""})
 // undefined while loading, null on failure, otherwise the routed entry.
 const emit = defineEmits<{entry: [FileEntry | null | undefined]; navigate: [string, string?]; hiddenChange: [boolean]; swipe: [number]}>()
 const entry = ref<FileEntry | null>(null)
@@ -73,7 +73,7 @@ function rawUrl(inline = false, path = props.path) {
 }
 async function blob(inline = false, path = props.path, requireImage = false) {
     const token = getToken()
-    const response = await fetch(rawUrl(inline, path), {headers: token ? {Authorization: `Bearer ${token}`} : {}})
+    const response = await fetch(props.imageUrl ?? rawUrl(inline, path), {cache: "no-store", headers: token ? {Authorization: `Bearer ${token}`} : {}})
     if (!response.ok) throw new Error(response.status === 413 ? '{"code":"too_large"}' : `Download failed (${response.status})`)
     if (requireImage && !/^image\//i.test(response.headers.get("Content-Type") ?? "")) throw new Error("Not a viewable image")
     return response.blob()
@@ -103,14 +103,16 @@ async function refresh() {
     error.value = ""
     try {
         const query = new URLSearchParams({path: props.path, show_hidden: String(hidden.value)})
-        const data = await (props.fetchEntry
+        const image = props.imageUrl ? await blob(true, props.path, true) : null
+        if (current !== generation) return
+        const data: FileEntry = image ? {kind: 'image', path: props.path, size: image.size, mtime: 0} : await (props.fetchEntry
             ? props.fetchEntry(props.path, hidden.value)
             : apiFetch<FileEntry>(`/api/containers/${encodeURIComponent(props.container)}/files/entry?${query}`))
         if (current !== generation) return
         entry.value = data
         emit("entry", data)
         if (data.kind === "image" || data.kind === "pdf") {
-            const result = await blob(true)
+            const result = image ?? await blob(true)
             if (current === generation) previewUrl.value = URL.createObjectURL(data.kind === "pdf" ? new Blob([result], {type: "application/pdf"}) : result)
         }
         await nextTick()
@@ -146,7 +148,7 @@ function navigate(event: MouseEvent) {
     emit("navigate", anchor.dataset.containerFile!, anchor.dataset.line)
 }
 const startsInSource = () => props.mode === "source" || (props.mode !== "rendered" && !!props.line)
-watch(() => [props.container, props.path], () => { source.value = startsInSource(); void refresh() }, {immediate: true})
+watch(() => [props.container, props.path, props.imageUrl, props.rawBase], () => { source.value = startsInSource(); void refresh() }, {immediate: true})
 watch(() => [props.line, props.mode], () => { source.value = startsInSource(); void nextTick(scrollToLine) })
 watch(source, () => { clearMarkdownImages(); void nextTick(() => { scrollToLine(); if (!source.value) void hydrateImages(generation) }) })
 onBeforeUnmount(() => { generation++; clearPreview(); clearMarkdownImages() })
@@ -167,6 +169,9 @@ defineExpose({refresh, download, source})
         <p v-else-if="!entry || ((entry.kind === 'pdf' || entry.kind === 'image') && !previewUrl)" role="status">Loading file...</p>
         <ContainerFolderListing v-else-if="entry.kind === 'directory'" :container="container" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; emit('hiddenChange', $event); refresh()" />
         <div v-else-if="entry.kind === 'markdown' && !source" class="markdown" @click="navigate" v-html="entry.html" />
+        <div v-else-if="entry.kind === 'image' && previewUrl && imageUrl" class="image-inspection" tabindex="0" role="region" aria-label="Original size image, scroll to inspect">
+            <img :src="previewUrl" :alt="entry.path">
+        </div>
         <img v-else-if="entry.kind === 'image' && previewUrl" :src="previewUrl" :alt="entry.path" class="file-image" @pointerdown="pointerDown" @pointerup="pointerEnd" @pointercancel="pointerEnd" @lostpointercapture="pointerEnd">
         <template v-else-if="entry.kind === 'pdf'">
             <iframe v-if="previewUrl && pdfViewerEnabled" :src="previewUrl" :title="entry.path" class="file-pdf" />
@@ -195,6 +200,8 @@ defineExpose({refresh, download, source})
 .file-line code { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-inline-start: var(--md-space-16); text-indent: calc(-1 * var(--md-space-16)); }
 .line-number { width: var(--line-digits); box-sizing: content-box; text-align: right; color: var(--md-on-surface-variant); padding-inline: var(--md-space-8); user-select: none; }
 .file-image { max-width: 100%; height: auto; touch-action: pan-y pinch-zoom; }
+.image-inspection { overflow: auto; max-height: var(--md-layout-image-full-height); }
+.image-inspection img { display: block; max-width: none; height: auto; }
 .file-pdf { width: 100%; height: var(--md-layout-image-full-height); border: 0; }
 .file-info { padding: var(--md-space-16); }
 </style>

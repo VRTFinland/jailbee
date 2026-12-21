@@ -15,11 +15,12 @@ import PageNav from "./PageNav.vue"
 import {usePager} from "../composables/usePager"
 import type {FileEntry} from "../fileTypes"
 
-const props = defineProps<{container: string; line?: string; hidden?: boolean; attachmentBase?: string}>()
+const props = defineProps<{container: string; line?: string; hidden?: boolean; attachmentBase?: string; imageUrl?: string}>()
 const route = useRoute()
 const router = useRouter()
-const attachment = computed(() => !!props.attachmentBase && typeof route.query.attachment === "string")
-const path = computed(() => attachment.value ? String(route.query.attachment) : typeof route.query.file === "string" ? route.query.file : "")
+const upload = computed(() => !!props.attachmentBase && typeof route.query.attachment === "string")
+const attachment = computed(() => upload.value || !!props.imageUrl)
+const path = computed(() => props.imageUrl ? "Pasted image.png" : upload.value ? String(route.query.attachment) : typeof route.query.file === "string" ? route.query.file : "")
 const fetchAttachment = (path: string) => apiFetch<FileEntry>(`${props.attachmentBase}/entry?${new URLSearchParams({path})}`)
 const line = computed(() => props.line ?? (typeof route.query.line === "string" ? route.query.line : undefined))
 const phone = ref(window.innerWidth < 768)
@@ -87,7 +88,7 @@ const open = computed({
     get: () => !!path.value,
     set: (value: boolean) => {
         if (value) return
-        const {file: _file, line: _line, attachment: _attachment, mode: _mode, ...query} = route.query
+        const {file: _file, line: _line, attachment: _attachment, image: _image, mode: _mode, ...query} = route.query
         void router.replace({query, hash: route.hash})
     },
 })
@@ -152,7 +153,7 @@ function action(value: string) {
             </div>
         </header>
         <PageNav v-if="paging" :pager="pager" file />
-        <ContainerFileReader v-if="props.container || attachment" ref="reader" :container="props.container" :path="path" :line="line" :mode="route.query.mode === 'source' ? 'source' : route.query.mode === 'rendered' ? 'rendered' : undefined" :fetch-entry="attachment ? fetchAttachment : undefined" :raw-base="attachment ? attachmentBase : undefined" :controls="false" :hidden="hidden" @hidden-change="drawerHidden = $event" @swipe="step" @entry="metadata = $event" @navigate="navigate" />
+        <ContainerFileReader v-if="props.container || attachment" ref="reader" :container="props.container" :path="path" :line="line" :mode="route.query.mode === 'source' ? 'source' : route.query.mode === 'rendered' ? 'rendered' : undefined" :fetch-entry="upload ? fetchAttachment : undefined" :raw-base="upload ? attachmentBase : undefined" :image-url="imageUrl" :controls="false" :hidden="hidden" @hidden-change="drawerHidden = $event" @swipe="step" @entry="metadata = $event" @navigate="navigate" />
         <p v-else role="alert">This session has no attributed container.</p>
     </Dialog>
 </template>

@@ -1049,7 +1049,11 @@ The host can disable uploads or change their limits in
 [`remote.web.uploads`](config.md#remoteweb); restart the web server afterwards.
 Behind a reverse proxy, its body size limit applies too: see
 [Behind a reverse proxy](#behind-a-reverse-proxy).
-Files remain until the container's `/tmp` is cleared.
+Files remain until the container's `/tmp` is cleared. Pasted transcript images
+and sent uploads open in the file drawer. Use **Open in new tab** to inspect a
+copy without moving the transcript. A sent upload is readable only while its
+successful delivery record is retained and the original container and file
+are available. A filename by itself is not a file reference.
 
 The message draft is shared by every browser and device signed in to the
 dashboard: the state service keeps it per session, text typed on one device

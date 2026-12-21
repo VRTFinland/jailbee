@@ -1097,10 +1097,13 @@ dialog, sending is refused with `waiting_at_dialog` and the message `The agent i
 waiting at a dialog in the terminal; answer it there first.` No paste or Enter is
 sent; the command exits nonzero. A busy Claude queues the message as the next turn. A paste joins real text already
 typed in the terminal; Claude replaces its ghost suggestion. The web transcript
-reader displays pasted Claude user images as lazy thumbnails; open one to see
-it full size and close it to return to the same place. PNG, JPEG, GIF and WebP
-transcript images are supported. Separately, the web file reader opens container
-files from transcript links or the container menu's **Files** item; see the
+reader displays pasted Claude user images as lazy thumbnails. Open one in the
+file drawer to inspect it full size, open it in a new tab, or close it to return
+to the same place. PNG, JPEG, GIF and WebP transcript images are supported. Sent
+uploads also open in the drawer when their delivery record and original file are
+still available. A filename by itself is not a trusted file reference. The file
+reader also opens container files from transcript links or the container menu's
+**Files** item; see the
 [web dashboard reference](references/commands.md#web-dashboard). Markdown links
 `[commit](commit:a1b2c3d)` and `[changes](commit:a1b2c3d..e4f5a6b)` open a
 read-only commit or range view in that container's repository, with metadata,

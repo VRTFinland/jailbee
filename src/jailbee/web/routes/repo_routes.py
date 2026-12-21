@@ -6,6 +6,7 @@ import asyncio
 import json
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -13,10 +14,12 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
 from jailbee.agent_input import Outcome, sanitize_text
+from jailbee.incus import Incus
 from jailbee.transcripts.base import session_display_title
 from jailbee.transcripts.claude import read_image
-from jailbee.web import auth_admin, chat, model_choices, uploads
+from jailbee.web import auth_admin, chat, files, model_choices, uploads
 from jailbee.web.container_sessions import (
+    find_container,
     live_session_containers,
     live_session_profile,
     live_session_state,
@@ -306,7 +309,101 @@ async def session_image(
         media_type=image[0],
         headers={
             "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, max-age=31536000, immutable",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+async def _attachment(
+    ctx: Context, prefix: str, agent: str, session_id: str, path: str
+) -> tuple[uploads.Delivery, files.FileData]:
+    if not ctx.deps.files.enabled:
+        raise HTTPException(404, detail={"code": "feature_disabled"})
+    missing = HTTPException(404, detail={"code": "not_found"})
+    if not ctx.scope.allows(prefix):
+        raise missing
+    record = await run_in_threadpool(
+        uploads.delivery, ctx.deps.engine, prefix, agent, session_id, path
+    )
+    if record is None:
+        raise missing
+    await ctx.homes_ready(prefix)
+    snapshot = await ctx.snapshot()
+    exists = await run_in_threadpool(ctx.repo_sessions.transcript_exists, prefix, agent, session_id)
+    if (
+        not exists
+        and live_session_containers(snapshot, prefix).get((agent, session_id)) != record.owner
+    ):
+        raise missing
+    found = find_container(snapshot, record.owner, ctx.scope)
+    if found is None or found[0].prefix != prefix or found[1].uuid != record.uuid:
+        raise missing
+    group, container = found
+    if container.state != "Running":
+        raise HTTPException(409, detail={"code": "container_stopped"})
+    if group.repo_root is None:
+        raise missing
+    if record.size > ctx.deps.files.max_download_mib * 1048576:
+        raise HTTPException(413, detail={"code": "too_large"})
+    try:
+        uid, gid = await run_in_threadpool(files.container_identity, group.repo_root)
+        data = await run_in_threadpool(
+            uploads.read,
+            (ctx.deps.incus_factory or Incus)(),
+            record.owner,
+            path,
+            uid=uid,
+            gid=gid,
+            size=record.size,
+            digest=record.digest,
+        )
+    except files.FileError as exc:
+        raise HTTPException(exc.status, detail={"code": exc.code}) from exc
+    return record, data
+
+
+@router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/attachments/entry")
+async def attachment_entry(
+    prefix: str,
+    agent: str,
+    session_id: str,
+    ctx: Context,
+    _auth: RequireSession,
+    path: Annotated[str, Query(max_length=4096)],
+) -> dict[str, object]:
+    from jailbee.web.file_content import is_pdf, render_file
+
+    record, data = await _attachment(ctx, prefix, agent, session_id, path)
+    result: dict[str, object] = {"path": data.path, "size": data.size, "mtime": data.mtime}
+    if is_pdf(data.path, data.content):
+        return {**result, "kind": "pdf"}
+    if data.size > ctx.deps.files.max_view_mib * 1048576:
+        return {**result, "kind": "binary", "too_large": True}
+    return {**result, **await run_in_threadpool(render_file, data.path, data.content, record.owner)}
+
+
+@router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/attachments/raw")
+async def attachment_raw(
+    prefix: str,
+    agent: str,
+    session_id: str,
+    ctx: Context,
+    _auth: RequireSession,
+    path: Annotated[str, Query(max_length=4096)],
+    inline: bool = False,
+) -> Response:
+    from jailbee.web.file_content import image_type
+
+    _, data = await _attachment(ctx, prefix, agent, session_id, path)
+    media_type = image_type(data.path, data.content) if inline else None
+    disposition = "inline" if media_type else "attachment"
+    filename = quote(data.path.rsplit("/", 1)[-1], safe="")
+    return Response(
+        data.content,
+        media_type=media_type or "application/octet-stream",
+        headers={
+            "Content-Disposition": f"{disposition}; filename*=UTF-8''{filename}",
+            "Cache-Control": "private, no-store",
         },
     )
 
@@ -475,6 +572,8 @@ async def send_message(
     if not found and not await _live_here(ctx, prefix, agent, session_id):
         raise HTTPException(status_code=404, detail="Unknown session")
     attachments = []
+    attachment_owner: str | None = None
+    attachment_uuid: str | None = None
     if request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
         if not ctx.deps.uploads.enabled:
             raise HTTPException(status_code=403, detail="Uploads are disabled")
@@ -492,10 +591,13 @@ async def send_message(
                     _refuse_direct_model_message(text)
 
                 def deliver() -> Outcome:
-                    nonlocal attachments
+                    nonlocal attachments, attachment_owner, attachment_uuid
                     if isinstance(current := chat.target(ctx, prefix, agent, session_id), Outcome):
                         return current
                     _, incus, owner = current
+                    found_owner = find_container(ctx.hub.latest(), owner, ctx.scope)
+                    if found_owner is not None and found_owner[0].prefix == prefix:
+                        attachment_owner, attachment_uuid = owner, found_owner[1].uuid
                     try:
                         attachments = uploads.write(incus, owner, session_id, files)
                     except uploads.UploadWriteError as exc:
@@ -540,6 +642,8 @@ async def send_message(
                 "session_id": session_id,
                 "text": text,
                 "attachments": attachments,
+                "owner": attachment_owner,
+                "owner_uuid": attachment_uuid,
             }
         ),
     )
