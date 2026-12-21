@@ -8,6 +8,16 @@ import {ICON_PATHS} from "./ui/material-symbols/paths"
 beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
 import AgentComposer from "./AgentComposer.vue"
 
+it('keeps message mode when the current question streams an update', async () => {
+    const question = {number: '1', title: 'Choose', body: '', options: [], recommendation: null, start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}}})
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.setProps({set: {questions: [{...question, body: 'More context'}]}})
+        expect(w.find('.composer-controls textarea').exists()).toBe(true)
+    } finally { w.unmount() }
+})
+
 it('sends only the free message when recommendations have not been accepted', async () => {
     const set = {questions: [{number: '1', title: 'Choose', body: '', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set}})
