@@ -196,6 +196,9 @@ watch(() => props.set?.questions.map(questionKey) ?? [], (current, previous) => 
         showIncomingAnswers()
     }
 })
+watch(() => props.awaiting, (awaiting, wasAwaiting) => {
+    if (wasAwaiting && !awaiting && returnToFirst && props.set) showIncomingAnswers()
+})
 function openDeferredAnswers() {
     if (!text.value && unseenQuestions.value && props.set) showIncomingAnswers()
 }

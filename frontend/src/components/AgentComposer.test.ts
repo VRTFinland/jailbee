@@ -20,6 +20,30 @@ it('reopens at the earliest pending question after a delivered message and a new
     } finally { w.unmount() }
 })
 
+it.each(['clear', 'outside'])('retries a new question after transcript confirmation with %s focus', async guard => {
+    const old = {number: '2', title: 'Earlier', body: '', options: [], recommendation: null, start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [old]}}})
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.setProps({awaiting: true})
+        w.vm.freeMessageDelivered(['old'])
+        await w.setProps({set: {questions: [old, {...old, number: '3', title: 'New', sourceId: 'new'}]}, openQuestion: 'new:3'})
+        if (guard === 'outside') outside.focus()
+        await w.setProps({awaiting: false})
+        await flushPromises()
+        if (guard === 'outside') {
+            expect(document.activeElement).toBe(outside)
+            expect(w.find('.composer-controls textarea').exists()).toBe(true)
+            expect(w.get('[aria-label="Back to questions (2)"]').attributes('data-variant')).toBe('attention')
+        } else {
+            expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(true)
+            expect(w.get('[aria-label="Answer questions"]').text()).toContain('Earlier')
+        }
+    } finally { w.unmount(); outside.remove() }
+})
+
 it('keeps message mode when the current question streams an update', async () => {
     const question = {number: '1', title: 'Choose', body: '', options: [], recommendation: null, start: 0, end: 1, sourceId: 'old'}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}}})
@@ -645,8 +669,9 @@ it('opens deferred questions after delivery clears the message draft', async () 
     await w.setProps({sending: true, set: {questions: [q, {...q, number: '2', sourceId: 'new'}]}})
     expect(w.find('.composer-controls').exists()).toBe(true)
     await w.setProps({sending: false, awaiting: true, draft: ''})
-    await w.vm.openDeferredAnswers()
-    await nextTick()
+    w.vm.freeMessageDelivered(['old'])
+    await w.setProps({awaiting: false})
+    await flushPromises()
     expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(true)
     w.unmount()
 })
