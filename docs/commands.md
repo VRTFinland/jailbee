@@ -462,8 +462,10 @@ create/update is journaled in the store: when a run is interrupted during it,
 the proposal reads `uncertain` and the next push asks before publishing again
 (an orchestrator request is refused). Without pending sources there is no extra
 question.
-The terminal dashboard's **Create/update PR** offers the same choice through
-the CLI picker.
+The dashboard's PR action offers the same choice. It shows **Create PR** when
+it can confirm that the unbound publish head has no matching open PR,
+**Update PR #N** for a confirmed match, or **Push PR…** when it cannot determine
+the outcome or `pr.autofetch` is off.
 
 A single matching own-branch description proposal is also used off a terminal.
 Explicit `--branch`, `--pr`, `--as`, `--stacked`, `--title`, `--body` and

@@ -1898,7 +1898,10 @@ jailbee pr push feat-foo --web      # …and open it in the browser
 When source proposals are pending, a terminal run first offers the container's
 own branch and each pending proposal (title, head, base and file). Cancel aborts;
 picking a proposal uses the existing source publication confirmation and receipts.
-The terminal dashboard's **Create/update PR** offers the same choice. Off a terminal, the own branch still publishes, with the
+The dashboard offers the same choice. It shows **Create PR** when it can confirm
+that the unbound publish head has no matching open PR, **Update PR #N** for a
+confirmed match, or **Push PR…** when it cannot determine the outcome or
+`pr.autofetch` is off. Off a terminal, the own branch still publishes, with the
 pending source count and explicit-publication hints on stderr. Only `--config`,
 `--force` and `--yes` preserve the picker; other explicit options (including
 `--no-ai`, `--no-outbox`, `--title`, `--base` and draft/ready flags) select the own

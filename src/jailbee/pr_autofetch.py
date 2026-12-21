@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -43,6 +44,9 @@ def read_pr_state(root: Path, number: int, remote: str) -> PrState:
 POLICY_TTL = 30.0
 """Seconds a repo's autofetch policy is reused before its config is read again."""
 
+PUBLISH_MAX_AGE_INTERVALS = 2
+"""Keep successful label evidence for less than two intervals, even on failure."""
+
 
 @dataclass(frozen=True)
 class AutofetchPolicy:
@@ -57,10 +61,18 @@ class AutofetchPolicy:
 
 
 @dataclass
+class _PolicyObservation:
+    attempted: float
+    in_flight: bool = True
+    policy: AutofetchPolicy | None = None
+
+
+@dataclass
 class _PublishObservation:
     attempted: float
     in_flight: bool = True
     match: int | Literal["absent"] | None = None
+    observed_at: float | None = None
 
 
 @dataclass
@@ -110,8 +122,56 @@ def _fetch_unattended(repo_root: Path, number: int, remote: str) -> None:
     fetch_pr_head_unattended(repo_root, number, remote=remote)
 
 
-def _in_thread(job: Callable[[], None]) -> None:
-    threading.Thread(target=job, name="pr-autofetch", daemon=True).start()
+class _LookupWorkers:
+    """Drain queued work with at most four daemon threads per autofetcher."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._pending: deque[Callable[[], None]] = deque()
+        self._running = 0
+
+    def submit(self, job: Callable[[], None]) -> None:
+        with self._lock:
+            self._pending.append(job)
+            if self._running < 4:
+                self._running += 1
+                try:
+                    threading.Thread(target=self._drain, name="pr-autofetch", daemon=True).start()
+                except Exception:
+                    self._running -= 1
+                    self._pending.pop()
+                    raise
+
+    def _drain(self) -> None:
+        while True:
+            with self._lock:
+                if not self._pending:
+                    self._running -= 1
+                    return
+                job = self._pending.popleft()
+            try:
+                job()
+            except Exception:
+                log.debug("PR lookup worker failed", exc_info=True)
+
+
+class _ImplicitRepo:
+    """One cached gh default per repository and upstream; worker access only."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.attempted: float | None = None
+        self.repo: str | None = None
+
+    def read(self, policy: AutofetchPolicy, clock: Callable[[], float]) -> str | None:
+        from jailbee.pr import implicit_gh_repo
+
+        with self.lock:
+            now = clock()
+            if self.attempted is None or now - self.attempted >= policy.interval:
+                self.repo = implicit_gh_repo(policy.repo_root)
+                self.attempted = clock()
+            return self.repo
 
 
 class PrHeadAutofetcher:
@@ -130,18 +190,19 @@ class PrHeadAutofetcher:
         metadata: Callable[[Path, int, str], PrState] | None = None,
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
-        submit: Callable[[Callable[[], None]], None] = _in_thread,
+        submit: Callable[[Callable[[], None]], None] | None = None,
     ) -> None:
         self._policy = policy
         self._fetch = fetch
         self._metadata = metadata
         self._clock = clock
         self._wall = wall
-        self._submit = submit
+        self._submit = submit if submit is not None else _LookupWorkers().submit
         self._lock = threading.Lock()
         self._states: dict[tuple[Path, int], _PrState] = {}
-        self._policies: dict[str, tuple[float, AutofetchPolicy | None]] = {}
+        self._policies: dict[str, _PolicyObservation] = {}
         self._publish: dict[tuple[Path, str, str, bool], _PublishObservation] = {}
+        self._implicit_repos: dict[tuple[Path, str, str], _ImplicitRepo] = {}
 
     def annotate(self, groups: Iterable[RepoGroup]) -> None:
         """Schedule due lookups and annotate sync targets and PR menu evidence."""
@@ -189,7 +250,7 @@ class PrHeadAutofetcher:
     def _annotate_publish(
         self, c: ContainerInfo, policy: AutofetchPolicy, active: set[tuple[Path, str, str, bool]]
     ) -> None:
-        from jailbee.pr import PrResolveError, gh_repo_overridden, implicit_gh_repo, open_publish_pr
+        from jailbee.pr import PrResolveError, gh_repo_overridden, open_publish_pr
 
         repo, candidate = policy.publish_repo, c.pr_push_candidate
         if (
@@ -213,26 +274,43 @@ class PrHeadAutofetcher:
         now = self._clock()
         with self._lock:
             value = self._publish.get(key)
-            if value is not None and (value.in_flight or now - value.attempted < policy.interval):
-                match = value.match
-                if match is not None and not value.in_flight:
+            if value is None:
+                value = self._publish[key] = _PublishObservation(now)
+            else:
+                if (
+                    value.observed_at is not None
+                    and now - value.observed_at < PUBLISH_MAX_AGE_INTERVALS * policy.interval
+                ):
+                    match = value.match
                     if number is not None:
                         c.pr_push_match = match if match == number else None
                     elif match != "absent" or not policy.ai_branch:
                         c.pr_push_match = match
-                return
-            value = self._publish[key] = _PublishObservation(now)
+                if value.in_flight or now - value.attempted < policy.interval:
+                    return
+                value.attempted = now
+                value.in_flight = True
+            implicit = None
+            if unbound:
+                repo_key = (policy.repo_root, policy.remote, repo)
+                implicit = self._implicit_repos.get(repo_key)
+                if implicit is None:
+                    implicit = self._implicit_repos[repo_key] = _ImplicitRepo()
 
         def job() -> None:
-            match = None
             try:
-                if not unbound or implicit_gh_repo(policy.repo_root) == repo:
-                    match = open_publish_pr(policy.repo_root, repo, head)
+                default_repo = implicit.read(policy, self._clock) if implicit is not None else repo
+                if default_repo is None:
+                    return  # Failed lookup: preserve recent evidence, not an asserted mismatch.
+                match = open_publish_pr(policy.repo_root, repo, head) if default_repo == repo else None
             except PrResolveError:
                 log.debug("PR push target lookup failed", exc_info=True)
-            finally:
+            else:
                 with self._lock:
                     value.match = match
+                    value.observed_at = self._clock()
+            finally:
+                with self._lock:
                     value.in_flight = False
 
         try:
@@ -255,13 +333,32 @@ class PrHeadAutofetcher:
     def _policy_for(self, repo_root: str) -> AutofetchPolicy | None:
         now = self._clock()
         with self._lock:
-            cached = self._policies.get(repo_root)
-        if cached is not None and now - cached[0] < POLICY_TTL:
-            return cached[1]
-        policy = self._policy(Path(repo_root))
+            value = self._policies.get(repo_root)
+            if value is None:
+                value = self._policies[repo_root] = _PolicyObservation(now)
+            elif value.in_flight or now - value.attempted < POLICY_TTL:
+                return value.policy
+            else:
+                value.attempted = now
+                value.in_flight = True
+
+        def job() -> None:
+            try:
+                policy = self._policy(Path(repo_root))
+                with self._lock:
+                    value.policy = policy
+            finally:
+                with self._lock:
+                    value.in_flight = False
+
+        try:
+            self._submit(job)
+        except Exception:
+            with self._lock:
+                value.in_flight = False
+            log.debug("PR policy lookup submission failed", exc_info=True)
         with self._lock:
-            self._policies[repo_root] = (now, policy)
-        return policy
+            return value.policy
 
     def _state(self, repo_root: Path, number: int) -> _PrState:
         with self._lock:

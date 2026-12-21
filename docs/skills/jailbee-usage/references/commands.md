@@ -2331,8 +2331,10 @@ On a terminal, pending source proposals add a source picker: the container's own
 branch first, then each proposal's title, head, base and file name. A selected
 manifest follows the existing source publication gates and confirmation; cancel
 publishes nothing. Own-branch descriptions and already-published source receipts
-are not separate candidates. No sources means no extra prompt. The terminal dashboard's
-**Create/update PR** offers the choice.
+are not separate candidates. No sources means no extra prompt. The dashboard's
+PR action offers the choice. It shows **Create PR** when it can confirm that the
+unbound publish head has no matching open PR, **Update PR #N** for a confirmed
+match, or **Push PR…** when it cannot determine the outcome or `pr.autofetch` is off.
 
 Off a terminal, publish the own branch as before and print the pending count and
 `--source-manifest <file>` / `jailbee outbox NAME` hints on stderr. Any explicit
