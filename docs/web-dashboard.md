@@ -1880,6 +1880,8 @@ endpoints return the tail page with a `start` cursor and the session's
 `prompts`; `before=<start>` (with optional `limit` and `until=<entry id>`)
 returns older pages, and the `entries/{entry_id}` endpoint above also serves a
 thinking block's text and a tool call's arguments.
+Verified user-facing progress updates appear as assistant prose regardless of
+Show thinking; ordinary thinking remains governed by that setting.
 After opening, the usual follow behaviour applies: new messages stay in view at
 the end without pulling the reader down when they have scrolled up.
 
