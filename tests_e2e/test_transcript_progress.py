@@ -12,9 +12,15 @@ from tests_e2e.flows import log_in_with_pin, open_quick_settings
 from tests_e2e.server import E2EServer
 
 
-@pytest.mark.parametrize(("show_thinking", "compact"), [(False, False), (True, False), (True, True)])
+@pytest.mark.parametrize(
+    ("show_thinking", "compact"), [(False, False), (True, False), (True, True)]
+)
 def test_progress_survives_reload_and_live_follow(
-    make_server: Callable[..., E2EServer], tmp_path: Path, page: Page, show_thinking: bool, compact: bool
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    page: Page,
+    show_thinking: bool,
+    compact: bool,
 ) -> None:
     session = "33333333-3333-4333-8333-333333333333"
     project = tmp_path / "claude" / "projects" / "-work"
@@ -37,7 +43,8 @@ def test_progress_survives_reload_and_live_follow(
 
     def assistant(uid: str, block: dict[str, object]) -> dict[str, object]:
         return {
-            "type": "assistant", "uuid": uid,
+            "type": "assistant",
+            "uuid": uid,
             "message": {"id": "shared", "type": "message", "role": "assistant", "content": [block]},
         }
 
@@ -45,7 +52,15 @@ def test_progress_survives_reload_and_live_follow(
         {"type": "user", "uuid": "start", "message": {"role": "user", "content": "Start"}},
         assistant("ordinary", {"type": "thinking", "thinking": "Ordinary thinking."}),
         progress("first", "Initial progress."),
-        assistant("tool", {"type": "tool_use", "name": "Bash", "id": "toolu_test", "input": {"command": "echo check"}}),
+        assistant(
+            "tool",
+            {
+                "type": "tool_use",
+                "name": "Bash",
+                "id": "toolu_test",
+                "input": {"command": "echo check"},
+            },
+        ),
         assistant("after", {"type": "text", "text": "After the call."}),
     ]
     path.write_text("".join(json.dumps(record) + "\n" for record in records))
@@ -70,11 +85,11 @@ def test_progress_survives_reload_and_live_follow(
     call = page.get_by_role("button", name="Bash echo check", exact=True)
     expect(call).to_be_visible()
     assert paragraph.first.evaluate(
-        "(el, call) => Boolean(el.compareDocumentPosition(call) & Node.DOCUMENT_POSITION_FOLLOWING)",
+        "(el, call) => !!(el.compareDocumentPosition(call) & Node.DOCUMENT_POSITION_FOLLOWING)",
         call.element_handle(),
     )
     assert paragraph.last.evaluate(
-        "(el, call) => Boolean(call.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)",
+        "(el, call) => !!(call.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)",
         call.element_handle(),
     )
     wait_until(lambda: len(server.watches.open) == 1)

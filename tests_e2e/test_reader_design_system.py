@@ -8,8 +8,12 @@ import pytest
 from playwright.sync_api import Browser, Page, expect
 
 from tests.web_fakes import wait_until
-from tests_e2e.flows import open_quick_settings, open_settings, pause_reader_follow
-from tests_e2e.flows import wait_for_scroll_settled
+from tests_e2e.flows import (
+    open_quick_settings,
+    open_settings,
+    pause_reader_follow,
+    wait_for_scroll_settled,
+)
 from tests_e2e.server import E2EServer
 from tests_e2e.test_session_reading import TITLE, open_transcript
 
@@ -60,14 +64,29 @@ def test_diff_preview_setting_persists_and_controls_reader(
 
 
 def edit_record(tag: str) -> str:
-    return json.dumps({
-        "uuid": f"write-{tag}",
-        "type": "assistant",
-        "message": {"role": "assistant", "content": [{
-            "type": "tool_use", "name": "Write", "id": f"call-{tag}",
-            "input": {"file_path": f"/work/{tag}.txt", "content": "\n".join(f"line {i}" for i in range(20))},
-        }]},
-    }) + "\n"
+    return (
+        json.dumps(
+            {
+                "uuid": f"write-{tag}",
+                "type": "assistant",
+                "message": {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "name": "Write",
+                            "id": f"call-{tag}",
+                            "input": {
+                                "file_path": f"/work/{tag}.txt",
+                                "content": "\n".join(f"line {i}" for i in range(20)),
+                            },
+                        }
+                    ],
+                },
+            }
+        )
+        + "\n"
+    )
 
 
 def test_compact_keeps_the_anchor_and_restores_the_configured_preview(
@@ -75,7 +94,9 @@ def test_compact_keeps_the_anchor_and_restores_the_configured_preview(
 ) -> None:
     page.add_init_script("localStorage.setItem('jailbee.diffPreview', '15')")
     page.emulate_media(reduced_motion="reduce")
-    server, transcript = open_transcript(page, make_server, tmp_path, first_entries=edit_record("initial"))
+    server, transcript = open_transcript(
+        page, make_server, tmp_path, first_entries=edit_record("initial")
+    )
     anchor = page.locator(".entry.assistant").filter(has=page.get_by_text("Reply 6", exact=True))
     anchor.evaluate("el => window.scrollBy(0, el.getBoundingClientRect().top - 130)")
     wait_for_scroll_settled(page)
@@ -101,7 +122,11 @@ def test_compact_keeps_the_anchor_and_restores_the_configured_preview(
     page.reload()
     expect(incoming).to_have_attribute("aria-expanded", "false")
     incoming.click()
-    lines = page.locator(".tool-call").filter(has=incoming).locator(".tool-diff span:not(.ui-output-heading)")
+    lines = (
+        page.locator(".tool-call")
+        .filter(has=incoming)
+        .locator(".tool-diff span:not(.ui-output-heading)")
+    )
     expect(lines).to_have_count(15)
     incoming.click()
     open_quick_settings(page)
@@ -114,7 +139,9 @@ def test_compact_keeps_the_anchor_and_restores_the_configured_preview(
 def test_compact_uses_a_named_touch_toggle_when_the_icon_row_cannot_fit(
     browser: Browser, make_server: Callable[..., E2EServer], tmp_path: Path
 ) -> None:
-    with browser.new_context(viewport={"width": 260, "height": 700}, has_touch=True, is_mobile=True) as device:
+    with browser.new_context(
+        viewport={"width": 260, "height": 700}, has_touch=True, is_mobile=True
+    ) as device:
         page = device.new_page()
         page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '120')")
         open_transcript(page, make_server, tmp_path)
