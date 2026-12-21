@@ -8,6 +8,18 @@ import {ICON_PATHS} from "./ui/material-symbols/paths"
 beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
 import AgentComposer from "./AgentComposer.vue"
 
+it('reopens at the earliest pending question after a delivered message and a new source', async () => {
+    const question = {number: '2', title: 'Earlier', body: '', options: [], recommendation: null, start: 0, end: 1, sourceId: 'old'}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}}})
+    try {
+        await w.get('[aria-label="Write message"]').trigger('click')
+        w.vm.freeMessageDelivered(['old'])
+        await w.setProps({set: {questions: [question, {...question, number: '3', title: 'New', sourceId: 'new'}]}, openQuestion: 'new:3'})
+        await flushPromises()
+        expect(w.get('[aria-label="Answer questions"]').text()).toContain('Earlier')
+    } finally { w.unmount() }
+})
+
 it('keeps message mode when the current question streams an update', async () => {
     const question = {number: '1', title: 'Choose', body: '', options: [], recommendation: null, start: 0, end: 1, sourceId: 'old'}
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [question]}}})

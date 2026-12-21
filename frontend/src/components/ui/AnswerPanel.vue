@@ -144,7 +144,7 @@ function chooseAt(index: number, value: string) {
     choose(value)
 }
 const sendControl = ref<InstanceType<typeof SendControl> | null>(null)
-defineExpose({openAnswers, focusAnswer, currentStep: () => step.value, chooseAt, showSendReason: () => sendControl.value?.showReason()})
+defineExpose({openAnswers, focusAnswer, currentStep: () => step.value, chooseAt, selectFirst: () => selectStep(0, false), showSendReason: () => sendControl.value?.showReason()})
 const eink = computed(() => root.value?.closest('[data-profile]')?.getAttribute('data-profile') === 'eink')
 const unanswered = computed(() => answers.value.findIndex(answer => !answer.value.trim()))
 const lastStep = computed(() => step.value === props.set.questions.length - 1)
