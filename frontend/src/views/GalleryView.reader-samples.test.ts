@@ -28,7 +28,8 @@ describe("GalleryView reader and action samples", {timeout: 60_000}, () => {
     it("shows real deferred opt-in and reviewed included answers in every panel", async () => {
         const wrapper = mountGallery()
         await flushPromises()
-        const panels = wrapper.element.querySelectorAll('section[data-palette][aria-label]')
+        const root: Element = wrapper.element
+        const panels = root.querySelectorAll('section[data-palette][aria-label]')
         expect(panels.length).toBeGreaterThan(0)
         for (const panel of panels) {
             const incoming = panel.querySelector<HTMLElement>('[data-incoming-composer]:not([data-reviewed])')
