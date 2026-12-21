@@ -27,7 +27,7 @@ import {sessionCache} from "../components/ui/sessionCache"
 import TitleBar from "../components/TitleBar.vue"
 // One agent session as a readable document. Every `html` field is rendered
 // and sanitised by the server; it is inserted as is.
-import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchPostEffect} from "vue"
+import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, watchPostEffect} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import {apiFetch, Unauthorized} from "../api"
 import PageNav from "../components/PageNav.vue"
@@ -1069,6 +1069,32 @@ function selectJump(target: string) {
     void jump(target as "start" | "latest" | "end" | `entry:${string}`)
 }
 
+const toolReveal = shallowRef<{entryId: string}>()
+
+/** An activity row identifies a provider call, not a transcript entry. */
+async function revealToolCall(callId: string): Promise<boolean> {
+    if (unmounted || !transcript.value || loadedAnswerSession.value !== answerSessionKey.value) return false
+    const call = (entry: RenderedEntry) => entry.kind === 'tool_call' && entry.call_id === callId
+    const entry = shown.value.find(call) ?? pending.value.find(call)
+    if (!entry) return false
+    const current = beginJump()
+    following.value = false
+    if (!shown.value.includes(entry)) await applyPending()
+    if (!current()) return false
+    const target = document.getElementById(entryDomId(entry.id))
+    if (!target || !transcriptEl.value?.contains(target)) return false
+    const request = {entryId: entry.id}
+    toolReveal.value = request
+    await nextTick()
+    if (toolReveal.value === request) toolReveal.value = undefined
+    if (!current()) return false
+    pager.measure()
+    const destination = Math.max(0, target.getBoundingClientRect().top + window.scrollY - readableTop.value)
+    scrollProgrammatically(() => eink.value ? pager.goToElement(target) : window.scrollTo(0, destination), false, destination)
+    return true
+}
+defineExpose({revealToolCall})
+
 const LATEST_ANSWER_MAX_PAGES = 5
 
 async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${string}` = "auto") {
@@ -1471,6 +1497,7 @@ watch(
                             :id="entryDomId(e.id)"
                             :call="e"
                             :timestamp-title="stamp?.full"
+                            :reveal="toolReveal?.entryId === e.id ? toolReveal : undefined"
                             :result="byCall.results.get(e.call_id) ?? null"
                             :subagents="byCall.subagents.get(e.call_id) ?? []"
                             :session-ref="sessionRef"
