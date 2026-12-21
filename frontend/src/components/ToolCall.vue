@@ -38,7 +38,7 @@ const nearViewport = ref(false)
 const explicitlyOpened = ref(false)
 let observer: IntersectionObserver | undefined
 const input = computed(() => props.details?.content.value[props.call.id])
-watch(() => [props.call.id, props.compact, props.compact || !isEdit.value ? null : settings.diffPreview], () => {
+watch([() => props.call.id, () => props.compact, () => props.compact || !isEdit.value ? null : settings.diffPreview], () => {
     open.value = defaultOpen()
     showAll.value = false
     explicitlyOpened.value = false
@@ -90,7 +90,7 @@ const diffPreview = computed(() => {
                 <p v-else-if="props.details.failed.value[props.call.id]" class="muted">The input could not be loaded.</p>
                 <p v-else class="muted">Loading…</p>
                 <Button v-if="diffPreview" variant="text" :aria-expanded="showAll" @click="showAll = !showAll">
-                    {{ showAll ? "Show less" : `Show ${diffPreview.remaining} more lines` }}
+                    {{ showAll ? "Show less" : `Show ${diffPreview.remaining} more ${diffPreview.remaining === 1 ? "line" : "lines"}` }}
                 </Button>
             </template>
             <div class="label">Result</div>

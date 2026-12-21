@@ -98,6 +98,7 @@ def test_compact_keeps_the_anchor_and_restores_the_configured_preview(
     server, transcript = open_transcript(
         page, make_server, tmp_path, first_entries=edit_record("initial")
     )
+    page.locator("html").evaluate("el => el.style.overflowAnchor = 'none'")
     anchor = page.locator(".entry.assistant").filter(has=page.get_by_text("Reply 6", exact=True))
     anchor.evaluate("el => window.scrollBy(0, el.getBoundingClientRect().top - 130)")
     wait_for_scroll_settled(page)
@@ -263,10 +264,13 @@ def test_thinking_disclosure_joins_and_folds(
         return body &&
             Math.abs(el.getBoundingClientRect().bottom - body.getBoundingClientRect().top) < 1 &&
             getComputedStyle(el).borderBottomLeftRadius === '0px' &&
-            getComputedStyle(body).borderTopLeftRadius === '0px';
+            getComputedStyle(body).borderTopLeftRadius === '0px' &&
+            getComputedStyle(el.parentElement).borderLeftWidth === '0px' &&
+            getComputedStyle(body.firstElementChild).padding === getComputedStyle(el).padding;
     }""")
     button.click()
     expect(button).to_have_attribute("aria-expanded", "false")
+    assert button.evaluate("el => parseFloat(getComputedStyle(el.parentElement).borderLeftWidth)") > 0
     expect(page.get_by_text("Consider the next step.")).to_have_count(0)
     button.click()
     expect(page.get_by_text("Consider the next step.")).to_be_visible()

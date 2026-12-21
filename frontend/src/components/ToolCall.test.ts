@@ -1,3 +1,4 @@
+import {getByRole} from "@testing-library/dom"
 import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it, vi} from "vitest"
 import type {RenderedSubagent, RenderedToolCall, RenderedToolResult} from "../protocol"
@@ -171,6 +172,18 @@ describe("ToolCall", () => {
         wrapper.unmount()
     })
 
+    it.each([["Bash", "true"], ["Edit", "false"]])("keeps the manual %s disclosure state when the call is replaced", async (name, expanded) => {
+        const initial = {...call, name}
+        const wrapper = mount(ToolCall, {props: {call: initial, result}})
+        const toggle = wrapper.get("button.tool-summary")
+        await toggle.trigger("click")
+        expect(toggle.attributes("aria-expanded")).toBe(expanded)
+
+        await wrapper.setProps({call: {...initial}})
+        expect(toggle.attributes("aria-expanded")).toBe(expanded)
+        wrapper.unmount()
+    })
+
     it("reloads an open edit after the transcript clears its detail cache", async () => {
         const details = fakeDetails(false, '<pre class="tool-diff"><span class="ui-output-added">+new line</span></pre>')
         const wrapper = mount(ToolCall, {props: {call: {...call, name: "Edit"}, result, details}})
@@ -212,7 +225,7 @@ describe("ToolCall", () => {
         const wrapper = mount(ToolCall, {props: {call: {...call, name: "Edit"}, result, details}})
         await flushPromises()
         expect(wrapper.get(".tool-diff").element.children).toHaveLength(count + 1)
-        expect(wrapper.text()).toContain("Show 1 more lines")
+        expect(getByRole(wrapper.element, "button", {name: "Show 1 more line"})).toBeTruthy()
         expect(wrapper.text()).toContain("Truncated; the full result has 12000 characters")
         wrapper.unmount()
     })

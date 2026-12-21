@@ -1075,19 +1075,32 @@ const toolReveal = shallowRef<{entryId: string}>()
 async function revealToolCall(callId: string): Promise<boolean> {
     if (unmounted || !transcript.value || loadedAnswerSession.value !== answerSessionKey.value) return false
     const call = (entry: RenderedEntry) => entry.kind === 'tool_call' && entry.call_id === callId
-    const entry = shown.value.find(call) ?? pending.value.find(call)
-    if (!entry) return false
+    const rendered = shown.value.find(call)
+    const entry = rendered ?? pending.value.find(call)
+    const root = transcriptEl.value
+    if (!entry || !root) return false
+    const findTarget = () => {
+        const element = document.getElementById(entryDomId(entry.id))
+        return root.contains(element) ? element : null
+    }
+    let target = findTarget()
+    if (rendered && !target) return false
+
+    // A buffered match is also a destination. Once accepted, a newer jump
+    // can supersede this one without turning it into an unresolved call.
     const current = beginJump()
     following.value = false
-    if (!shown.value.includes(entry)) await applyPending()
-    if (!current()) return false
-    const target = document.getElementById(entryDomId(entry.id))
-    if (!target || !transcriptEl.value?.contains(target)) return false
+    if (!rendered) {
+        await applyPending()
+        if (!current()) return true
+        target = findTarget()
+    }
+    if (!target) return true
     const request = {entryId: entry.id}
     toolReveal.value = request
     await nextTick()
     if (toolReveal.value === request) toolReveal.value = undefined
-    if (!current()) return false
+    if (!current()) return true
     pager.measure()
     const destination = Math.max(0, target.getBoundingClientRect().top + window.scrollY - readableTop.value)
     scrollProgrammatically(() => eink.value ? pager.goToElement(target) : window.scrollTo(0, destination), false, destination)
@@ -1634,9 +1647,6 @@ watch(
     display: flex;
     justify-content: center;
     margin: var(--md-space-8) 0;
-}
-.entry.thinking .prose {
-    margin-top: var(--md-space-8);
 }
 .entry.orphan :deep(pre) {
     white-space: pre-wrap;

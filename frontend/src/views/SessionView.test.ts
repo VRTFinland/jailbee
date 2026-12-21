@@ -1125,6 +1125,21 @@ describe("SessionView", () => {
         expect(scroll).toHaveBeenLastCalledWith(0, 350)
     })
 
+    it("keeps following the transcript when a known tool call has no jump target", async () => {
+        updateSettings({readerSpeed: "off"})
+        const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
+        getByRole(wrapper.element, "button", {name: "Jump to end"})
+        wrapper.get("#entry-c1").element.removeAttribute("id")
+        scroll.mockClear()
+
+        expect(await wrapper.vm.revealToolCall("toolu_1")).toBe(false)
+        await flushPromises()
+        expect(getByRole(wrapper.element, "button", {name: "Jump to end"})).toBeTruthy()
+        expect(scroll).not.toHaveBeenCalled()
+        expect(wrapper.get("button.tool-summary").attributes("aria-expanded")).toBe("false")
+    })
+
     it("renders an unattached tool result as document content inside its entry", async () => {
         const result = {kind: "tool_result" as const, id: "orphan", timestamp: null, call_id: "missing",
             html: "<p>Unattached output</p>", truncated: false, full_length: 17, is_error: false}
