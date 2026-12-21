@@ -714,8 +714,16 @@ def test_codex_collect_drops_stale_login_measurements_and_session_attribution(tm
     auth = tmp_path / "auth.json"
 
     def write_login(token):
-        auth.write_text(json.dumps({"access_token": "access", "refresh_token": token,
-                                    "account_id": token, "expires_at": 1797000000}))
+        auth.write_text(
+            json.dumps(
+                {
+                    "access_token": "access",
+                    "refresh_token": token,
+                    "account_id": token,
+                    "expires_at": 1797000000,
+                }
+            )
+        )
 
     def proxy_exec(name, cmd, **kwargs):
         assert name == "jailbee-litellm"
@@ -736,13 +744,16 @@ def test_codex_collect_drops_stale_login_measurements_and_session_attribution(tm
     )
     group = repo_group(
         cfg.container_prefix,
-        container("native", agent_status=(AgentSummary("claude", "idle", None, None, 2,
-                                                       sessions=(proxy, native)),)),
+        container(
+            "native",
+            agent_status=(AgentSummary("claude", "idle", None, None, 2, sessions=(proxy, native)),),
+        ),
     )
 
     def collect(probe, *, at=instant):
-        rows = quota.collect(cfg, GlobalConfig(), incus, now=at, probe_codex=probe,
-                             session_evidence=True)
+        rows = quota.collect(
+            cfg, GlobalConfig(), incus, now=at, probe_codex=probe, session_evidence=True
+        )
         quota.annotate_session_accounts([group], rows)
         marks = group.containers[0].agent_status[0].sessions
         return {r.agent: r for r in rows}, [mark.quota_account for mark in marks]
@@ -791,7 +802,10 @@ def test_codex_collect_drops_stale_login_measurements_and_session_attribution(tm
     fetch.return_value["llm_provider-x-codex-primary-used-percent"] = "73"
     rows, _ = collect(True, at=instant + timedelta(minutes=1))
     assert rows["codex"].windows[0].used_percentage == 73
-    assert collect(False, at=instant + timedelta(minutes=1))[0]["codex"].windows == rows["codex"].windows
+    assert (
+        collect(False, at=instant + timedelta(minutes=1))[0]["codex"].windows
+        == rows["codex"].windows
+    )
 
     incus.exec.side_effect = IncusError("proxy unavailable")
     assert set(collect(False, at=instant + timedelta(minutes=1))[0]) == {"claude"}

@@ -93,10 +93,14 @@ def test_open_session_tab_adopts_live_title_changes_without_losing_badge(
     project.mkdir(parents=True)
     transcript = project / f"{SESSION}.jsonl"
     transcript.write_text("")
-    server = make_server(agent_homes=lambda prefix: [("claude", home)] if prefix == "work" else None)
+    server = make_server(
+        agent_homes=lambda prefix: [("claude", home)] if prefix == "work" else None
+    )
     session = AgentSession("claude", 10, 500, "idle", None, START, None, SESSION)
     tick = 0
-    lookup = ActivityReader(monotonic=lambda: tick).lookup_for({("work-main", "claude"): home}, lambda _: {})
+    lookup = ActivityReader(monotonic=lambda: tick).lookup_for(
+        {("work-main", "claude"): home}, lambda _: {}
+    )
 
     def push() -> None:
         nonlocal tick
@@ -115,8 +119,14 @@ def test_open_session_tab_adopts_live_title_changes_without_losing_badge(
     expect(page.locator('[data-container="work-main"]')).to_be_visible()
     source = server.snapshots.only
     notice = UserNotification(
-        key="failed:another-task", type="action_failed", container="work-main", session=None,
-        title="Another task failed", body=None, created_at=datetime.now(UTC), prefix="work",
+        key="failed:another-task",
+        type="action_failed",
+        container="work-main",
+        session=None,
+        title="Another task failed",
+        body=None,
+        created_at=datetime.now(UTC),
+        prefix="work",
     )
     source.user_notifications = {notice.key: notice}
     push()
@@ -124,7 +134,13 @@ def test_open_session_tab_adopts_live_title_changes_without_losing_badge(
     page.evaluate("path => { location.hash = path }", f"/repos/work/sessions/claude/{SESSION}")
     expect(page).to_have_title("(1) Claude session - work-main - work - JailBee")
 
-    append({"type": "user", "uuid": "first", "message": {"role": "user", "content": "First typed title"}})
+    append(
+        {
+            "type": "user",
+            "uuid": "first",
+            "message": {"role": "user", "content": "First typed title"},
+        }
+    )
     expect(page).to_have_title("(1) First typed title - work-main - work - JailBee")
     append({"type": "custom-title", "customTitle": "Renamed in tmux"})
     expect(page).to_have_title("(1) Renamed in tmux - work-main - work - JailBee")

@@ -330,7 +330,9 @@ def _codex(
             login = chatgpt_login_fingerprint(incus, account)
             if login is None:
                 continue
-            cached = litellm_quota.read_cache(cache, instant.timestamp(), fresh=probe_codex, login=login)
+            cached = litellm_quota.read_cache(
+                cache, instant.timestamp(), fresh=probe_codex, login=login
+            )
             observed = datetime.fromtimestamp(cached[0], UTC) if cached else instant
             parsed = cached[1] if cached else None
             key, endpoint = "", None
@@ -369,7 +371,9 @@ def _codex(
                         if chatgpt_login_fingerprint(incus, account) != login:
                             continue
                         if parsed:
-                            litellm_quota.write_cache(cache, instant.timestamp(), parsed, login=login)
+                            litellm_quota.write_cache(
+                                cache, instant.timestamp(), parsed, login=login
+                            )
             windows = []
             for name in ("primary", "secondary"):
                 window = parsed.get(name) if parsed else None
