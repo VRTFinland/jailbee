@@ -820,18 +820,16 @@ export class Dashboard {
         })
     }
 
-    runMenuItemTracked(item_id: string): Promise<RunReply> {
-        const menus = [...Object.values(this.state.actionMenus)]
-        const item = menus.flatMap(flatMenuItems).find(entry => entry.id === item_id)
-        const restart = item?.view === 'restart-session' || item?.view === 'restart-as'
+    /** Track a background mutation even when its action is not in the cached menus. */
+    runMenuItemTracked(item_id: string, action: {label: string; target: string; restart?: boolean}): Promise<RunReply> {
         return this.requestRun('action', 'check the action and try again.', request_id => {
-            if (restart && item.target) {
+            if (action.restart) {
                 this.restartRequests.set(request_id, {accepted: false})
-                const run = this.restartRuns.get(this.restartKey(item.target))
+                const run = this.restartRuns.get(this.restartKey(action.target))
                 if (run) run.requestId = request_id
             }
             return {type: 'run_menu_item', v: PROTOCOL_VERSION, request_id, item_id}
-        }, undefined, item ? {label: item.label, target: item.target ?? '', presentation: restart ? 'background' : 'legacy'} : undefined, restart)
+        }, undefined, {label: action.label, target: action.target, presentation: 'background'}, action.restart)
     }
 
     runMenuItem(item_id: string): void {
@@ -1559,7 +1557,8 @@ export class Dashboard {
                     this.dismissToast(id)
                     continue
                 }
-                result = batchResult(results)
+                const targetCount = results.reduce((sum, member) => sum + member.succeeded + member.failed + member.notRun, 0)
+                if (targetCount > 1) result = batchResult(results)
             } else if (batch.some(member => !member.finished)) continue
             const background = this.actionPresentations.get(id) === 'background'
             const legacyShowOutput = !background && batch.some(member => this.backgrounded.has(member.entry_id))

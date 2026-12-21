@@ -2090,6 +2090,74 @@ def test_question_is_answered_by_first_dashboard_over_real_channel(runtime_dir, 
         outsider.close()
 
 
+def test_declining_merge_marks_all_targets_not_run_without_failure_notice(runtime_dir, tmp_path):
+    from jailbee.prompt_channel import CommandEnd, Prompt
+    from jailbee.state_service import paths
+    from jailbee.state_service.action_notifications import action_key
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            self.command = CommandEnd(sock)
+            def ask():
+                try:
+                    self.command.ask(lambda n: Prompt(n, "confirm", "Merge now?"))
+                finally:
+                    self.command.close()
+
+            self.thread = threading.Thread(target=ask)
+            self.thread.start()
+
+        def wait(self):
+            self.thread.join(scaled(3))
+            return 1
+
+        def kill(self):
+            self.command.close()
+
+    paths.ensure_runtime_dir()
+    server = StateServer(
+        FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"])
+    )
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(None, dashboard_id="dashboard", version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(scaled(3))
+        client.run_action(
+            RunAction(
+                17,
+                ["merge", "source", "--into", "one", "--into", "two", "--confirm"],
+                str(tmp_path),
+                "source",
+                "dashboard",
+                "none",
+                str(tmp_path),
+                "repo",
+                batch_id=17,
+                batch_members=["one", "two"],
+            )
+        )
+        _until(lambda: 17 in client.action_questions())
+        client.answer_action_question(17, client.action_questions()[17].question_id, False)
+        _until(lambda: client.action_entries()[17].finished)
+        entry = client.action_entries()[17]
+        assert entry.state == "cancelled" and entry.cancelled and entry.declined
+        assert {name: member.state for name, member in entry.member_progress.items()} == {
+            "one": "queued",
+            "two": "queued",
+        }
+        assert action_key(17) not in client.notifications()
+    finally:
+        client.close()
+
+
 def test_stopping_waiting_action_cancels_question_and_interrupts(runtime_dir, tmp_path):
     from jailbee.prompt_channel import Cancel, CommandEnd, Prompt
     from jailbee.state_service import paths

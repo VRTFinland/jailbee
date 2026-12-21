@@ -1770,8 +1770,17 @@ class StateServer:
             self._cancelled_actions.discard(finish.entry_id)
             finish = replace(finish, cancelled=True)
             interrupted = False
+        previous = self._actions[finish.entry_id]
+        if (
+            finish.declined
+            and not (finish.error or finish.refused)
+            and previous.argv[:1] == ["merge"]
+            and all(member.state == "queued" for member in previous.member_progress.values())
+        ):
+            # The merge confirmation precedes work on any target.
+            finish = replace(finish, cancelled=True)
         entry = replace(
-            self._actions[finish.entry_id],
+            previous,
             finished_at=datetime.now(UTC),
             finished=True,
             state=(

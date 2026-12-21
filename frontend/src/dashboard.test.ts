@@ -841,6 +841,26 @@ describe("Dashboard", () => {
         }
     })
 
+    it('uses the ordinary result toast for one selected target', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        try {
+            socket.hello()
+            dashboard.state.notificationSettings = {browser_enabled: false, enabled_types: [], toast_types: ['action_succeeded']}
+            dashboard.runBulkAction('restart', ['one'])
+            const request = socket.sent.find(msg => msg.type === 'run_bulk_action')!
+            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 7, entry_ids: [7]})
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{
+                entry_id: 7, batch_id: 99, batch_members: ['one'], argv: ['restart', 'one'], target: 'one',
+                origin: 'web', state: 'done', finished: true, status: 0,
+            }]})
+            expect(dashboard.state.toasts).toEqual([{entryId: 7, label: 'restart', kind: 'done', showOutput: true}])
+        } finally {
+            dashboard.stop()
+        }
+    })
+
     it('summarizes fast batch results per target and does not count unstarted targets as failures', () => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
@@ -1289,7 +1309,7 @@ describe("Dashboard user-initiated sends", () => {
         vi.useFakeTimers()
         const {dashboard, socket} = connected()
         try {
-            const result = dashboard.runMenuItemTracked('mount-data')
+            const result = dashboard.runMenuItemTracked('mount-data', {label: 'Mount data', target: 'box'})
             const request = socket.sent.at(-1)!
             if (request.type !== 'run_menu_item') throw new Error('wrong request')
             socket.deliver({type: 'action_accepted', v: PROTOCOL_VERSION, request_id: request.request_id})

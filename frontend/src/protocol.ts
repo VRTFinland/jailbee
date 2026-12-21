@@ -2,6 +2,7 @@
 // on any change either side could misread.
 
 // 80 adds used memory and capacity in bytes to host history.
+// 81 adds output intent to command-backed action menu items.
 export const PROTOCOL_VERSION = 81
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'

@@ -94,7 +94,7 @@ export function useAgentSessionStart(container: () => string) {
         finish("The session has not appeared yet; it is listed here once the agent starts.")
     }
 
-    async function restart(options: {sessionId?: string; menuId?: string; choose?: boolean}) {
+    async function restart(options: {sessionId?: string; menuId?: string; choose?: boolean; label?: string}) {
         if (!dashboard) return
         if (!options.sessionId && !options.menuId) { report('The session is unavailable; refresh and try again.'); return }
         const name = container()
@@ -121,7 +121,7 @@ export function useAgentSessionStart(container: () => string) {
                 ? options.choose
                     ? await dashboard.restartAgentSession(name, options.sessionId, true)
                     : await dashboard.restartAgentSession(name, options.sessionId)
-                : await dashboard.runMenuItemTracked(options.menuId!)
+                : await dashboard.runMenuItemTracked(options.menuId!, {label: options.label ?? 'Restart session', target: name, restart: true})
             if (current !== generation) return
             if ("reason" in reply) { followingRestart = false; starting.value = false; if (!reply.cancelled) report(reply.reason); return }
             // Confirmation may be deferred in the shared action queue indefinitely.

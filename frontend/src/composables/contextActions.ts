@@ -53,7 +53,7 @@ export function useContextActions() {
                 .find(row => row.name === target && row.card?.sessions.some(session =>
                     session.session_id === sessionId && session.agent === route.params.agent))
             restartTarget.value = target
-            void restart(currentContainer && typeof sessionId === 'string' ? {sessionId, choose: item.view === 'restart-as'} : {menuId: item.id})
+            void restart(currentContainer && typeof sessionId === 'string' ? {sessionId, choose: item.view === 'restart-as'} : {menuId: item.id, label: item.label})
         }
         else if (isNewContainerAction(item)) newContainer.value = target.replace(/^repo:/, '')
         else if (item.view === 'egress') egress.value = target

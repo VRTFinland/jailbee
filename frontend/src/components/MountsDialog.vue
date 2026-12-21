@@ -95,7 +95,7 @@ async function toggle(row: typeof liveRows.value[number], target: boolean) {
     confirmed.delete(row.kind)
     pending.value.set(row.kind, {target, entryId: null})
     const request = pending.value.get(row.kind)!
-    const reply = await dashboard.runMenuItemTracked(row.action.id)
+    const reply = await dashboard.runMenuItemTracked(row.action.id, {label: row.action.label, target: props.name})
     if (pending.value.get(row.kind) !== request) return
     if ('reason' in reply) {
         settle(row.kind, reply.reason)

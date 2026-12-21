@@ -1032,6 +1032,56 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     expect(queue.get_by_text("done · two", exact=True)).to_be_visible()
 
 
+def test_one_selected_container_gets_an_ordinary_result_toast(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["restart"])
+        )
+    )
+    server.push(snapshot("alpha-one"))
+    page.set_viewport_size({"width": 1280, "height": 844})
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/settings")
+    success_toast = page.get_by_role("switch", name="Successful actions Toast", exact=True)
+    success_toast.click()
+    expect(success_toast).to_have_attribute("aria-checked", "true")
+    page.goto(f"{server.url}/#/")
+    page.locator('tr[data-container="alpha-one"] td').nth(3).click(modifiers=["Control"])
+    bar = page.get_by_role("toolbar", name="Selected containers")
+    bar.get_by_role("button", name="Restart", exact=True).click()
+    source = server.snapshots.only
+    wait_until(lambda: bool(source.batches))
+    (request,) = source.batches[0].requests
+    assert request.batch_members == ["alpha-one"]
+    source.entries[request.entry_id] = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        request.transport,
+        request.repo_root,
+        request.prefix,
+        batch_id=request.batch_id,
+        batch_members=request.batch_members,
+        state="done",
+        status=0,
+        finished=True,
+        output="Restarted one",
+    )
+    server.push(snapshot("alpha-one", seq=2))
+    toast = page.get_by_label("Action feedback").locator(".toast")
+    expect(toast).to_have_attribute("data-kind", "done")
+    expect(toast.get_by_text("Done", exact=True)).to_be_visible()
+    expect(toast).not_to_contain_text("1 succeeded")
+    dialog = page.locator("[role=dialog][data-command-surface]")
+    expect(dialog).to_have_count(0)
+    toast.get_by_role("button", name="Show output", exact=True).click()
+    expect(dialog).to_contain_text("Restarted one")
+
+
 def test_selection_batch_toast_opens_mixed_target_logs_and_shared_output(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
@@ -1104,8 +1154,9 @@ def test_selection_batch_toast_opens_mixed_target_logs_and_shared_output(
     expect(dialog).to_contain_text("Shared batch report")
 
 
+@pytest.mark.parametrize("approved", [True, False], ids=["approved", "declined"])
 def test_merge_target_mode_picks_in_the_table_and_the_cli_asks_through_the_tab(
-    make_server: Callable[..., E2EServer], page: Page
+    make_server: Callable[..., E2EServer], page: Page, approved: bool
 ) -> None:
     server = make_server(
         action_policy=RemoteWebConfig(
@@ -1170,11 +1221,37 @@ def test_merge_target_mode_picks_in_the_table_and_the_cli_asks_through_the_tab(
     server.push(snapshot("alpha-one", "alpha-two", "alpha-three", seq=2))
     dialog = page.locator("[role=dialog][data-command-surface]")
     expect(dialog).to_contain_text(question)
-    dialog.get_by_role("button", name="Yes", exact=True).click()
-    wait_until(lambda: source.answers == [(request.entry_id, 1, True)])
+    dialog.get_by_role("button", name="Yes" if approved else "No", exact=True).click()
+    wait_until(lambda: source.answers == [(request.entry_id, 1, approved)])
     expect(dialog).to_contain_text(question)
     source.resolutions.append(ActionQuestionResolved(request.entry_id, 1, "web"))
     source.questions.clear()
+    toast = page.get_by_label("Action feedback").locator(".toast")
+    if not approved:
+        # The command aborted before the first target started.
+        source.entries[request.entry_id] = replace(
+            source.entries[request.entry_id],
+            state="cancelled",
+            status=1,
+            finished=True,
+            cancelled=True,
+            declined=True,
+            output="Aborted.\n",
+        )
+        server.push(snapshot("alpha-one", "alpha-two", "alpha-three", seq=3))
+        expect(dialog).to_have_count(0)
+        queue = open_notifications(page)
+        expect(queue.get_by_text(re.compile(r"^Cancelled · "))).to_be_visible()
+        expect(toast).to_have_count(0)
+        queue.locator(".row-controls").get_by_role(
+            "button", name=re.compile(r"^Show log:.*merge", re.I)
+        ).click()
+        rows = dialog.get_by_label("Bulk progress")
+        expect(rows.get_by_role("button", name="two Not run", exact=True)).to_be_visible()
+        expect(rows.get_by_role("button", name="three Not run", exact=True)).to_be_visible()
+        expect(rows.get_by_role("button", name=re.compile(r"Failed|Done"))).to_have_count(0)
+        return
+
     source.entries[request.entry_id] = replace(source.entries[request.entry_id], state="running")
     server.push(snapshot("alpha-one", "alpha-two", "alpha-three", seq=3))
     expect(dialog).to_have_count(0)
@@ -1191,7 +1268,6 @@ def test_merge_target_mode_picks_in_the_table_and_the_cli_asks_through_the_tab(
         },
     )
     server.push(snapshot("alpha-one", "alpha-two", "alpha-three", seq=4))
-    toast = page.get_by_label("Action feedback").locator(".toast")
     expect(toast).to_contain_text("1 succeeded · 1 failed")
     toast.get_by_role("button", name="Show output", exact=True).click()
     expect(dialog).to_contain_text("Shared merge summary")

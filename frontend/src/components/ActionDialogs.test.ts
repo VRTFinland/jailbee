@@ -4,6 +4,8 @@ import {nextTick} from 'vue'
 import {getByRole, queryByRole} from '@testing-library/dom'
 import {container, repoGroup, snapshotOf} from '../test-builders'
 import {DASHBOARD, Dashboard} from '../dashboard'
+import {PROTOCOL_VERSION, type ClientMessage} from '../protocol'
+import type {SocketHandlers} from '../socket'
 import OutboxDialog from './OutboxDialog.vue'
 import MountsDialog from './MountsDialog.vue'
 
@@ -130,17 +132,16 @@ const mountState = (attached: string[] = [], state = 'Running') => snapshotOf([r
         kind, letter: kind[0]!, attached: attached.includes(kind), configured: true, seconds_left: attached.includes(kind) ? 600 : null, level: attached.includes(kind) ? 'short' : 'off',
     })),
 }}}))]).view
-const mountAction = (id: string) => ({id, label: id, section: '', danger: false})
+const mountAction = (verb: 'Mount' | 'Unmount', kind: string) => ({id: `${verb.toLowerCase()}-${kind}`, label: `${verb} ${kind}`, section: '', danger: false})
 
-async function openMounts() {
-    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+async function openMounts(dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))) {
     dashboard.state.view = mountState()
     const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
         receive({type: 'action_view', v: 1, request_id: '1', rows: ['data', 'docs', 'aws'].map(kind => ({
             kind, description: `${kind} files`, path: `/${kind}`, on: false,
-            mount: kind === 'aws' ? null : mountAction(`mount-${kind}`),
+            mount: kind === 'aws' ? null : mountAction('Mount', kind),
             mount_reason: kind === 'aws' ? 'Mounting this kind is disabled by remote policy' : null,
-            unmount: mountAction(`unmount-${kind}`), unmount_reason: null,
+            unmount: mountAction('Unmount', kind), unmount_reason: null,
         })) as never, add: null, error: null})
         return () => {}
     })
@@ -166,6 +167,35 @@ it('follows mounts attached and removed elsewhere without another view request o
     expect(views).toHaveBeenCalledTimes(1)
 })
 
+it('shows a running action toast for a mount offered only by the drawer, not a command dialog', async () => {
+    vi.useFakeTimers()
+    const sent: ClientMessage[] = []
+    let socket!: SocketHandlers
+    const dashboard = new Dashboard(handlers => {
+        socket = handlers
+        return {start() {}, stop() {}, send(message) { sent.push(message); return true }}
+    })
+    dashboard.start()
+    socket.onConnectionChange?.(true)
+    socket.onMessage({type: 'hello', v: PROTOCOL_VERSION, device_name: 'browser'})
+    try {
+        await openMounts(dashboard)
+        mountSwitch('data').click()
+        const request = sent.find(message => message.type === 'run_menu_item')!
+        expect(request).toMatchObject({item_id: 'mount-data'})
+        socket.onMessage({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 7})
+        socket.onMessage({type: 'action_state', v: PROTOCOL_VERSION, entries: [{
+            entry_id: 7, argv: ['mount', 'data', 'box'], target: 'box', origin: 'web', state: 'running', finished: false,
+        }]})
+        vi.advanceTimersByTime(1000)
+        expect(dashboard.state.pendingProgress).toBeNull()
+        expect(dashboard.state.activeAction).toBeNull()
+        expect(dashboard.state.toasts).toEqual([{entryId: 7, label: 'Mount data', kind: 'running', showOutput: true}])
+    } finally {
+        dashboard.stop()
+    }
+})
+
 const mountEntry = (entry_id: number, status: number, error?: string) => ({
     entry_id, argv: ['mount', 'data', 'box'], target: 'box', origin: 'web',
     state: status === 0 ? 'done' : 'failed', finished: true, status, error,
@@ -183,7 +213,7 @@ it('keeps only pending kinds busy until live confirmation, even after action suc
     expect(mountSwitch('docs').disabled).toBe(false)
     mountSwitch('docs').click()
     await flushPromises()
-    expect(run.mock.calls).toEqual([['mount-data'], ['mount-docs']])
+    expect(run.mock.calls.map(([id]) => id)).toEqual(['mount-data', 'mount-docs'])
     await wrapper.setProps({open: false})
     await wrapper.setProps({open: true})
     dashboard.state.actionEntries = [mountEntry(7, 0), mountEntry(8, 0)]
@@ -199,7 +229,7 @@ it('keeps only pending kinds busy until live confirmation, even after action suc
     expect(mountDialog().textContent).toContain('10 min left')
     mountSwitch('data').click()
     await flushPromises()
-    expect(run).toHaveBeenLastCalledWith('unmount-data')
+    expect(run.mock.lastCall?.[0]).toBe('unmount-data')
     dashboard.state.view = mountState(['docs'])
     await nextTick()
     expect(spinner('docs')).toBeNull()
@@ -225,7 +255,7 @@ it('reverts only the failed mount and lets the user retry from live state', asyn
     expect(mountSwitch('data').disabled).toBe(false)
     mountSwitch('data').click()
     await flushPromises()
-    expect(run).toHaveBeenLastCalledWith('mount-data')
+    expect(run.mock.lastCall?.[0]).toBe('mount-data')
     expect(mountSwitch('data').getAttribute('aria-checked')).toBe('false')
     expect(getByRole(mountDialog(), 'alert').textContent).toBe('Mount was refused')
     expect(views).toHaveBeenCalledTimes(1)

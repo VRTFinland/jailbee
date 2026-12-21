@@ -6,6 +6,7 @@ import {createAppRouter} from '../router'
 import {setToken} from '../api'
 import {withDashboardMode} from '../test-http'
 import {DASHBOARD, Dashboard} from '../dashboard'
+import {PROTOCOL_VERSION} from '../protocol'
 import {useAgentSessionStart} from './useAgentSessionStart'
 
 const sessionId = '11111111-1111-4111-8111-111111111111'
@@ -112,6 +113,39 @@ it('tracks distinct sessions in one container and reopens only the matching rest
     expect(sent.filter(m => m.type === 'restart_agent_session')).toHaveLength(2)
     expect(dashboard.state.actionNotice).toBeNull()
     first.unmount(); second.unmount(); dashboard.stop()
+})
+
+it('keeps a container-menu restart in the background when its action is not in the cached menus', async () => {
+    vi.useFakeTimers()
+    const sent: import('../protocol').ClientMessage[] = []
+    let socket!: import('../socket').SocketHandlers
+    const dashboard = new Dashboard(handlers => {
+        socket = handlers
+        return {start() {}, stop() {}, send(message) { sent.push(message); return true }}
+    })
+    dashboard.start(); socket.onConnectionChange?.(true)
+    socket.onMessage({type: 'hello', v: PROTOCOL_VERSION, device_name: 'browser'})
+    const router = createAppRouter(createMemoryHistory())
+    const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="restart({menuId: \'restart-menu\'})">Restart</button>'})
+    const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    try {
+        await wrapper.get('button').trigger('click')
+        const request = sent.find(message => message.type === 'run_menu_item')!
+        expect(request).toMatchObject({item_id: 'restart-menu'})
+        socket.onMessage({type: 'action_accepted', v: PROTOCOL_VERSION, request_id: request.request_id})
+        await vi.advanceTimersByTimeAsync(7_000)
+        expect(dashboard.state.actionNotice).toBeNull()
+        expect(dashboard.state.pendingProgress).toBeNull()
+        socket.onMessage({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 7})
+        socket.onMessage({type: 'action_state', v: PROTOCOL_VERSION, entries: [{
+            entry_id: 7, argv: ['agent', 'restart', 'alpha-1'], target: 'alpha-1', origin: 'web', state: 'running', finished: false,
+        }]})
+        vi.advanceTimersByTime(1000)
+        expect(dashboard.state.activeAction).toBeNull()
+        expect(dashboard.state.toasts).toEqual([{entryId: 7, label: 'Restart session', kind: 'running', showOutput: true}])
+    } finally {
+        wrapper.unmount(); dashboard.stop()
+    }
 })
 
 it.each(['session', 'container'])('reveals the pending %s restart when an unresolved container restart overlaps it', async firstKind => {
