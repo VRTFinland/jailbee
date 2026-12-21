@@ -46,6 +46,7 @@ description: Create or link a local HTML artifact (such as an interactive mockup
    Markdown link; it is the same `artifact:` link as above. Once published,
    Preview reads the last successful revision, not the files mid-edit. Run the
    command again when the next version is ready, and reopen or refresh Preview.
-   If publishing fails, fix the reported problem and retry. Keep the entry
-   and its directory (including the private revision sidecar) in place while
-   the user reviews them. Nothing is uploaded or archived by the host.
+   If publishing fails, fix the reported problem and retry. Keep the entry,
+   referenced files and private revision sidecar readable while the user reviews
+   the artifact. Preview checks access to the original files without using their
+   current contents. Nothing is uploaded or archived by the host.

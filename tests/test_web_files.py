@@ -425,6 +425,41 @@ def test_artifact_update_refuses_symlink_and_preserves_last_good(files_client, t
     assert frame.text == "<p>Ready</p>"
 
 
+@pytest.mark.parametrize("when", ["before_issue", "before_delivery"])
+@pytest.mark.parametrize("asset", ["demo.js", "icon.svg"])
+def test_published_preview_checks_original_dependency_access(files_client, tmp_path, when, asset):
+    client, fake, _, _ = files_client
+    preview_paths(fake, [])
+    document = tmp_path / "demo.html"
+    document.write_text('<link rel="stylesheet" href="theme.css"><script src="demo.js"></script>')
+    (tmp_path / "theme.css").write_text('body { background: url("icon.svg"); }')
+    (tmp_path / "icon.svg").write_text("<svg/>")
+    (tmp_path / "demo.js").write_text("demo()")
+    assert publish_artifact(document).returncode == 0
+
+    def issue():
+        return [issue_preview(client, document, scripts=mode) for mode in (False, True)]
+
+    if when == "before_delivery":
+        frames = issue()
+        assert [response.status_code for response in frames] == [200, 200]
+    path = tmp_path / asset
+    expected = 403 if asset == "demo.js" else 404
+    if asset == "demo.js":
+        path.chmod(0)
+    else:
+        path.unlink()
+    if when == "before_issue":
+        static, scripts = issue()
+    else:
+        static, scripts = (
+            client.get(response.json()["url"], headers={"Sec-Fetch-Dest": "iframe"})
+            for response in frames
+        )
+    assert static.status_code == (200 if asset == "demo.js" else expected)
+    assert scripts.status_code == expected
+
+
 def test_published_preview_respects_configured_view_size(files_client, tmp_path):
     from dataclasses import replace
 

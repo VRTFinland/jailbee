@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from jailbee import artifact_storage
+from jailbee.artifact_preview import MAX_ASSETS
 from jailbee.artifact_revision import MAX_REVISION_BYTES
 from jailbee.config import load_repo_config
 from jailbee.incus import Incus, IncusError
@@ -66,20 +67,26 @@ import sys
 try:
     parent, leaf = os.path.split(sys.argv[1])
     with open_tree(parent) as directory, open_regular(directory, leaf) as fd:
-        # Require a readable live entry, but never mix its bytes into a published preview.
-        data = None
-        if len(sys.argv) > 3:
-            try:
-                data = read_regular(directory, revision_name(leaf), int(sys.argv[3]))
-            except FileNotFoundError:
-                pass
-        if data is None:
-            with os.fdopen(fd, 'rb', closefd=False) as stream:
-                data = stream.read(int(sys.argv[2]) + 1)
-            status = b'ok\0'
+        if sys.argv[2] == 'check':
+            for relative in sys.argv[3:]:
+                with open_regular(directory, relative):
+                    pass
+            sys.stdout.buffer.write(b'ok\0')
         else:
-            status = b'rev\0'
-        sys.stdout.buffer.write(status + data)
+            # Require a readable live entry, but never mix its bytes into a revision.
+            data = None
+            if len(sys.argv) > 3:
+                try:
+                    data = read_regular(directory, revision_name(leaf), int(sys.argv[3]))
+                except FileNotFoundError:
+                    pass
+            if data is None:
+                with os.fdopen(fd, 'rb', closefd=False) as stream:
+                    data = stream.read(int(sys.argv[2]) + 1)
+                status = b'ok\0'
+            else:
+                status = b'rev\0'
+            sys.stdout.buffer.write(status + data)
 except FileNotFoundError:
     print('not_found', end='\0')
 except PermissionError:
@@ -131,30 +138,77 @@ def _read_artifact_bytes(
     timeout: int = 10,
     current: bool = False,
 ) -> tuple[bool, bytes]:
-    if uid <= 0 or gid < 0:
-        raise FileError("configuration_error")
-    if (
-        not valid_path(path)
-        or not path.startswith("/")
-        or any(part in ("", ".", "..") for part in path.split("/")[1:])
-    ):
-        raise FileError("invalid_path", 422)
-    args = ["python3", "-I", "-c", _ARTIFACT, path, str(limit)]
-    cap = limit + 4
-    if current:
-        args.append(str(MAX_REVISION_BYTES))
-        cap = MAX_REVISION_BYTES + 5
-    try:
-        result = incus.exec_capped_bytes(
-            container, args, uid=uid, gid=gid, init_groups=True, max_bytes=cap, timeout=timeout
-        )
-    except IncusError as exc:
-        raise FileError("read_error") from exc
+    args = [str(limit), str(MAX_REVISION_BYTES)] if current else [str(limit)]
+    cap = MAX_REVISION_BYTES + 5 if current else limit + 4
+    result = _artifact_command(
+        incus, container, path, args, uid=uid, gid=gid, cap=cap, timeout=timeout
+    )
     if current and result.startswith(b"rev\0"):
         if len(result) > MAX_REVISION_BYTES + 4:
             raise FileError("too_large", 413)
         return True, result[4:]
     if not result.startswith(b"ok\0"):
+        raise FileError("read_error")
+    content = result[3:]
+    if len(content) > limit:
+        raise FileError("too_large", 413)
+    return False, content
+
+
+def check_preview_sources(
+    incus: Incus,
+    container: str,
+    path: str,
+    dependencies: tuple[str, ...],
+    *,
+    uid: int,
+    gid: int,
+    timeout: int,
+) -> None:
+    """Check the live entry and compiler-selected paths without returning their bytes."""
+    if len(dependencies) > MAX_ASSETS or any(
+        not _artifact_path(relative) for relative in dependencies
+    ):
+        raise FileError("invalid_path", 422)
+    result = _artifact_command(
+        incus, container, path, ["check", *dependencies], uid=uid, gid=gid, cap=32, timeout=timeout
+    )
+    if result != b"ok\0":
+        raise FileError("read_error")
+
+
+def _artifact_path(path: str) -> bool:
+    return valid_path(path) and not any(part in ("", ".", "..") for part in path.split("/"))
+
+
+def _artifact_command(
+    incus: Incus,
+    container: str,
+    path: str,
+    args: list[str],
+    *,
+    uid: int,
+    gid: int,
+    cap: int,
+    timeout: int,
+) -> bytes:
+    if uid <= 0 or gid < 0:
+        raise FileError("configuration_error")
+    if not path.startswith("/") or not valid_path(path) or not _artifact_path(path[1:]):
+        raise FileError("invalid_path", 422)
+    try:
+        result = incus.exec_capped_bytes(
+            container,
+            ["python3", "-I", "-c", _ARTIFACT, path, *args],
+            uid=uid,
+            gid=gid,
+            init_groups=True,
+            max_bytes=cap,
+            timeout=timeout,
+        )
+    except IncusError as exc:
+        raise FileError("read_error") from exc
+    if not result.startswith((b"ok\0", b"rev\0")):
         code = result.removesuffix(b"\0").decode("ascii", errors="replace")
         status = {
             "not_found": 404,
@@ -163,10 +217,7 @@ def _read_artifact_bytes(
             "unsupported_type": 422,
         }.get(code, 502)
         raise FileError(code if status != 502 else "read_error", status)
-    content = result[3:]
-    if len(content) > limit:
-        raise FileError("too_large", 413)
-    return False, content
+    return result
 
 
 def artifact_text(content: bytes) -> str:

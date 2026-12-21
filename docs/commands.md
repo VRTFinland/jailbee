@@ -795,9 +795,10 @@ files, and ordinary HTML links still start in Source.
 
 The command needs neither an orchestration grant nor a network connection.
 It writes a bounded, private sidecar in the HTML entry's directory. Keep the
-entry and directory available during review; this is not a host archive or
-version history. See the bundled `jailbee-artifact` skill for supported asset
-references.
+entry and its referenced files readable during review: the web viewer checks
+their current access but uses only the frozen bytes. This is not a host archive
+or version history. See the bundled `jailbee-artifact` skill for supported
+asset references.
 
 ### `jailbee notify` (inside a container)
 

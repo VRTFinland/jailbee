@@ -19,6 +19,15 @@ class Frame:
     session_id: str | None
     repo_prefix: str
     repo_root: str
+    source_access: SourceAccess | None = None
+
+
+@dataclass(frozen=True)
+class SourceAccess:
+    path: str
+    dependencies: tuple[str, ...]
+    uid: int
+    gid: int
 
 
 class ArtifactFrames:
