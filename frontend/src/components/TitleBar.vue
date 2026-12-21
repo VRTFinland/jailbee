@@ -28,7 +28,7 @@ watch(host, value => { document.documentElement.toggleAttribute("data-no-host", 
 const route = useRoute()
 const publishTitle = inject<(key: string, labels: string[]) => void>('view-title', () => {})
 // Capture the mounted view's identity so delayed updates cannot rename a newer page.
-const titleKey = route.name === 'container-files' ? `container-files:${route.params.name}` : route.path
+const titleKey = route?.name === 'container-files' ? `container-files:${route.params.name}` : route?.path ?? ''
 watch(() => [props.title, dashboard?.state.view, ...(props.crumbs ?? []).map(crumb => crumb.label)] as const, () => {
     const parents = [...(props.crumbs ?? [])].reverse()
         .filter(crumb => crumb.to && typeof crumb.to === 'object' && 'name' in crumb.to && ['repo', 'container', 'session'].includes(String(crumb.to.name)))
