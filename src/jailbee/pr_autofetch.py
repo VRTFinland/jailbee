@@ -141,11 +141,11 @@ class PrHeadAutofetcher:
         self._lock = threading.Lock()
         self._states: dict[tuple[Path, int], _PrState] = {}
         self._policies: dict[str, tuple[float, AutofetchPolicy | None]] = {}
-        self._publish: dict[tuple[Path, str, str], _PublishObservation] = {}
+        self._publish: dict[tuple[Path, str, str, bool], _PublishObservation] = {}
 
     def annotate(self, groups: Iterable[RepoGroup]) -> None:
         """Schedule due lookups and annotate sync targets and PR menu evidence."""
-        active: set[tuple[Path, str, str]] = set()
+        active: set[tuple[Path, str, str, bool]] = set()
         for group in groups:
             for c in group.containers:
                 c.pr_push_match = None
@@ -187,9 +187,9 @@ class PrHeadAutofetcher:
             }
 
     def _annotate_publish(
-        self, c: ContainerInfo, policy: AutofetchPolicy, active: set[tuple[Path, str, str]]
+        self, c: ContainerInfo, policy: AutofetchPolicy, active: set[tuple[Path, str, str, bool]]
     ) -> None:
-        from jailbee.pr import PrResolveError, open_publish_pr
+        from jailbee.pr import PrResolveError, gh_repo_overridden, implicit_gh_repo, open_publish_pr
 
         repo, candidate = policy.publish_repo, c.pr_push_candidate
         if (
@@ -204,9 +204,11 @@ class PrHeadAutofetcher:
         head, number = candidate
         # An unbound push first attempts adoption in gh's default repository,
         # then pins the create/update to the configured upstream repository.
-        if number is None and (c.pr_slug or "").lower() != repo:
+        unbound = number is None
+        if unbound and gh_repo_overridden():
             return
-        key = (policy.repo_root, repo, head)
+        # A pinned lookup must not stand in for one that verified gh's default.
+        key = (policy.repo_root, repo, head, unbound)
         active.add(key)
         now = self._clock()
         with self._lock:
@@ -224,7 +226,8 @@ class PrHeadAutofetcher:
         def job() -> None:
             match = None
             try:
-                match = open_publish_pr(policy.repo_root, repo, head)
+                if not unbound or implicit_gh_repo(policy.repo_root) == repo:
+                    match = open_publish_pr(policy.repo_root, repo, head)
             except PrResolveError:
                 log.debug("PR push target lookup failed", exc_info=True)
             finally:

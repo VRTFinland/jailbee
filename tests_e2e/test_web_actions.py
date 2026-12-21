@@ -1130,11 +1130,16 @@ def test_merge_target_mode_picks_in_the_table_and_the_cli_asks_through_the_tab(
     expect(row("three")).not_to_have_attribute("aria-disabled", "true")
     row("three").locator("td").nth(3).click()
     expect(row("three")).to_have_class(re.compile(r"\bselected\b"))
+    row("two").locator("td").nth(3).click()
+    expect(row("two")).to_have_class(re.compile(r"\bselected\b"))
     page.keyboard.press("Enter")
     source = server.snapshots.only
     wait_until(lambda: bool(source.batches))
     (request,) = source.batches[0].requests
-    assert request.argv == ["merge", "alpha-one", "--into", "alpha-three", "--confirm"]
+    assert request.argv == [
+        "merge", "alpha-one", "--into", "alpha-two", "--into", "alpha-three", "--confirm"
+    ]
+    assert request.batch_members == ["alpha-two", "alpha-three"]
     expect(page.get_by_role("toolbar", name="Merge targets")).to_have_count(0)
     # No browser confirmation: the CLI's own question arrives over the prompt channel.
     source.entries[request.entry_id] = ActionEntry(
@@ -1149,24 +1154,48 @@ def test_merge_target_mode_picks_in_the_table_and_the_cli_asks_through_the_tab(
         state="awaiting",
         batch_id=request.batch_id,
         batch_members=request.batch_members,
+        member_progress={name: MemberProgress() for name in request.batch_members},
         started_at=START,
     )
+    question = "Merge one into two, three?"
     source.questions[request.entry_id] = ActionQuestion(
-        request.entry_id, 1, Prompt(1, "confirm", "Merge one into three?"), True
+        request.entry_id, 1, Prompt(1, "confirm", question), True
     )
     server.push(snapshot("alpha-one", "alpha-two", "alpha-three", seq=2))
     dialog = page.locator("[role=dialog][data-command-surface]")
-    expect(dialog).to_contain_text("Merge one into three?")
+    expect(dialog).to_contain_text(question)
     dialog.get_by_role("button", name="Yes", exact=True).click()
     wait_until(lambda: source.answers == [(request.entry_id, 1, True)])
-    expect(dialog).to_contain_text("Merge one into three?")
+    expect(dialog).to_contain_text(question)
     source.resolutions.append(ActionQuestionResolved(request.entry_id, 1, "web"))
     source.questions.clear()
-    source.entries[request.entry_id] = replace(
-        source.entries[request.entry_id], state="done", status=0, finished=True
-    )
+    source.entries[request.entry_id] = replace(source.entries[request.entry_id], state="running")
     server.push(snapshot("alpha-one", "alpha-two", "alpha-three", seq=3))
     expect(dialog).to_have_count(0)
+
+    source.entries[request.entry_id] = replace(
+        source.entries[request.entry_id],
+        state="failed",
+        status=1,
+        finished=True,
+        output="Shared merge summary",
+        member_progress={
+            "alpha-two": MemberProgress("failed", "Conflict in two"),
+            "alpha-three": MemberProgress("done", "Merged into three"),
+        },
+    )
+    server.push(snapshot("alpha-one", "alpha-two", "alpha-three", seq=4))
+    toast = page.get_by_label("Action feedback").locator(".toast")
+    expect(toast).to_contain_text("1 succeeded · 1 failed")
+    toast.get_by_role("button", name="Show output", exact=True).click()
+    expect(dialog).to_contain_text("Shared merge summary")
+    rows = dialog.get_by_label("Bulk progress")
+    expect(rows.get_by_role("button", name=re.compile(r"^one\b"))).to_have_count(0)
+    rows.get_by_role("button", name="two Failed").click()
+    expect(dialog).to_contain_text("Conflict in two")
+    rows.get_by_role("button", name="three Done").click()
+    expect(dialog).to_contain_text("Merged into three")
+    expect(dialog).not_to_contain_text("Conflict in two")
 
 
 def test_phone_selection_more_keeps_destroy_last_and_controls_on_one_line(

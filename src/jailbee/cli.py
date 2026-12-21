@@ -8411,7 +8411,6 @@ def _merge_sources_into_target(
     plain: bool,
     ff: bool | None,
     heading: bool,
-    source_full_names: list[str],
 ) -> _TargetOutcome:
     """Merge every source into one target, stopping at the first failure.
 
@@ -8437,7 +8436,6 @@ def _merge_sources_into_target(
     """
     from jailbee import git as git_helpers
     from jailbee import prompting, sync
-    from jailbee.dashboard.member_progress import member_output
     from jailbee.tui import console
 
     if heading:
@@ -8449,44 +8447,41 @@ def _merge_sources_into_target(
     failure: _MergeFailure | None = None
     remaining: list[str] = []
     for index, source in enumerate(sources):
-        with member_output(source_full_names[index], deferred=heading) as member:
-            try:
-                result = sync.merge_container_into_container(
-                    cfg,
-                    incus,
-                    source,
-                    target,
-                    branch=branch,
-                    plain=plain,
-                    no_ff=None if ff is None else not ff,
-                    confirm=default_confirm if prompting.is_interactive() else None,
-                )
-            except sync.MergeConflictError as exc:
-                member.fail()
-                error_plain(str(exc))
-                _emit_conflict_report(exc)
-                # A short reason, not `str(exc)`: the exception's own text was just
-                # printed in full, and the summary is a summary.
-                failure = _MergeFailure(source, "merge conflicts", conflict=True)
-                remaining = list(sources[index + 1 :])
-                break
-            except (sync.SyncError, git_helpers.GitError) as exc:
-                member.fail()
-                error_plain(str(exc))
-                extra = _ff_only_divergence_hint(
-                    str(exc), source=source, target=target, branch=branch
-                )
-                if extra is not None:
-                    warn_plain(extra)
-                # First non-blank line only: git's output can run to many lines and
-                # the whole of it is already above, unabridged.
-                lines = [ln.strip() for ln in str(exc).splitlines() if ln.strip()]
-                failure = _MergeFailure(source, lines[0] if lines else str(exc), conflict=False)
-                remaining = list(sources[index + 1 :])
-                break
-            _print_container_merge_result(source, target, result, plain=plain)
-            _print_dangling_gitlinks(result.dangling_gitlinks, source)
-            merged.append(source)
+        try:
+            result = sync.merge_container_into_container(
+                cfg,
+                incus,
+                source,
+                target,
+                branch=branch,
+                plain=plain,
+                no_ff=None if ff is None else not ff,
+                confirm=default_confirm if prompting.is_interactive() else None,
+            )
+        except sync.MergeConflictError as exc:
+            error_plain(str(exc))
+            _emit_conflict_report(exc)
+            # A short reason, not `str(exc)`: the exception's own text was just
+            # printed in full, and the summary is a summary.
+            failure = _MergeFailure(source, "merge conflicts", conflict=True)
+            remaining = list(sources[index + 1 :])
+            break
+        except (sync.SyncError, git_helpers.GitError) as exc:
+            error_plain(str(exc))
+            extra = _ff_only_divergence_hint(
+                str(exc), source=source, target=target, branch=branch
+            )
+            if extra is not None:
+                warn_plain(extra)
+            # First non-blank line only: git's output can run to many lines and
+            # the whole of it is already above, unabridged.
+            lines = [ln.strip() for ln in str(exc).splitlines() if ln.strip()]
+            failure = _MergeFailure(source, lines[0] if lines else str(exc), conflict=False)
+            remaining = list(sources[index + 1 :])
+            break
+        _print_container_merge_result(source, target, result, plain=plain)
+        _print_dangling_gitlinks(result.dangling_gitlinks, source)
+        merged.append(source)
 
     _print_merge_summary(target, merged, failure, remaining, plain=plain, branch=branch, ff=ff)
     return _TargetOutcome(target, merged, failure, remaining)
@@ -8806,16 +8801,15 @@ def git_merge(
     # flag was passed, and the prompt exits 0 rather than returning an empty
     # tick — so the first target is what the `Incus` handle comes from.
     incus, first_target = _resolve_existing(cfg, into[0])
-    targets = [short_name(cfg, first_target)]
+    target_full_names = [first_target]
     for name in into[1:]:
         _, target_full = _resolve_existing(cfg, name)
-        targets.append(short_name(cfg, target_full))
+        target_full_names.append(target_full)
+    targets = [short_name(cfg, full) for full in target_full_names]
     resolved: list[str] = []
-    source_full_names: list[str] = []
     for name in sources:
         _, source_full = _resolve_existing(cfg, name)
         resolved.append(short_name(cfg, source_full))
-        source_full_names.append(source_full)
 
     # Compared on the resolved short names rather than on what was typed: `c1`
     # and `sampleapp-c1` are one container, and only resolution knows that.
@@ -8830,37 +8824,28 @@ def git_merge(
 
     # The dashboard core owns the wording, so the web and terminal dashboards
     # (which run this command with --confirm) show one question.
+    from jailbee.dashboard.member_progress import member_output
     from jailbee.dashboard.merge import merge_question
 
     _confirm_batch(merge_question(resolved, targets), flag=confirm)
 
-    outcomes = [
-        _merge_sources_into_target(
-            cfg,
-            incus,
-            resolved,
-            target,
-            branch=branch,
-            plain=plain,
-            ff=ff,
-            heading=len(targets) > 1,
-            source_full_names=source_full_names,
-        )
-        for target in targets
-    ]
+    outcomes = []
+    for target, full in zip(targets, target_full_names, strict=True):
+        with member_output(full) as member:
+            outcome = _merge_sources_into_target(
+                cfg,
+                incus,
+                resolved,
+                target,
+                branch=branch,
+                plain=plain,
+                ff=ff,
+                heading=len(targets) > 1,
+            )
+            if outcome.failure is not None:
+                member.fail()
+            outcomes.append(outcome)
     if len(outcomes) > 1:
-        from jailbee.dashboard.member_progress import member_result
-
-        merged = {name for outcome in outcomes for name in outcome.merged}
-        incomplete = {
-            name
-            for outcome in outcomes
-            for name in ([outcome.failure.source, *outcome.remaining] if outcome.failure else [])
-        }
-        failed = {outcome.failure.source for outcome in outcomes if outcome.failure}
-        for short, full in zip(resolved, source_full_names, strict=True):
-            if short in merged or short in failed:
-                member_result(full, failed=short in incomplete)
         _print_multi_target_summary(outcomes, plain=plain)
     if any(outcome.failure is not None for outcome in outcomes):
         raise typer.Exit(1)

@@ -536,6 +536,7 @@ export class Dashboard {
         this.actionPresentations.clear()
         this.actionBatches.clear()
         this.batchMemberResults.clear()
+        this.observerBatchFailureSeen.clear()
         this.actionRuns.clear()
         clearTimeout(this.questionKeyGuard)
         this.automaticQuestionOnly = false
@@ -1490,15 +1491,20 @@ export class Dashboard {
     }
 
     private readonly noticeToastSeen = new Set<string>()
+    private readonly observerBatchFailureSeen = new Set<number>()
 
     addNotificationToast(notice: UserNotification, label: string): void {
         if (!(this.state.notificationSettings ?? defaultNotificationSettings()).toast_types.includes(notice.type)) return
         if (this.noticeToastSeen.has(notice.key)) return
         this.noticeToastSeen.add(notice.key)
         if ([...this.actionRuns].some(id => actionNoticeKey(id) === notice.key)) return
-        // Batch member results stay in the shared queue, but only the initiating
-        // tab offers aggregate toast feedback.
-        if (this.state.actionEntries.some(entry => entry.batch_id != null && actionNoticeKey(entry.entry_id) === notice.key)) return
+        const batchId = this.state.actionEntries.find(entry => entry.batch_id != null && actionNoticeKey(entry.entry_id) === notice.key)?.batch_id
+        // The initiator gets the aggregate; an observer gets normal failure
+        // attention once per batch. All other results remain in the shared queue.
+        if (batchId != null) {
+            if (notice.type !== 'action_failed' || this.observerBatchFailureSeen.has(batchId)) return
+            this.observerBatchFailureSeen.add(batchId)
+        }
         if (this.state.toasts.length >= 3) this.dismissToast(this.state.toasts[0]!.entryId)
         const entryId = this.nextNoticeToastId--
         const kind = notice.type === 'questions' || notice.type === 'waiting' ? 'question' : notice.type === 'action_failed' ? 'failed' : 'done'
@@ -1710,6 +1716,11 @@ export class Dashboard {
             case 'action_questions': {
                 this.state.commandQuestions = message.questions
                 this.state.commandQuestionsSynced = true
+                // A queued question is not running work, even if it is not shown now.
+                for (const {entry_id} of message.questions) {
+                    const id = this.actionBatches.get(entry_id)?.[0] ?? entry_id
+                    if (this.state.toasts.some(toast => toast.entryId === id && toast.kind === 'running')) this.dismissToast(id)
+                }
                 const active = this.state.activeQuestion
                 if (active) {
                     const current = message.questions.find(q => q.entry_id === active.entry_id && q.question_id === active.question_id)

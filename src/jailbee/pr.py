@@ -214,6 +214,35 @@ def _pr_info_from_json(stdout: str) -> PrInfo:
     )
 
 
+def implicit_gh_repo(repo_root: Path) -> str | None:
+    """Ask gh which GitHub.com repository its implicit lookup actually targets."""
+    from jailbee.github_repo import github_slug, is_github_slug
+
+    try:
+        proc = subprocess.run(
+            ["gh", "repo", "view", "--json", "url"],
+            cwd=repo_root,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+        if proc.returncode == 0:
+            url = json.loads(proc.stdout)["url"]
+            slug = github_slug(url) if isinstance(url, str) else None
+            if slug and is_github_slug(slug):
+                return slug.lower()
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def gh_repo_overridden() -> bool:
+    """Whether the launcher's gh environment can change an unpinned PR lookup."""
+    return bool(os.environ.get("GH_REPO") or os.environ.get("GH_HOST", "").lower() not in {"", "github.com"})
+
+
 def open_publish_pr(repo_root: Path, repo: str, head: str) -> int | Literal["absent"]:
     """Find one open PR on this repository's own head, or prove there is none.
 

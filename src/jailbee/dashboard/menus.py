@@ -905,6 +905,13 @@ def container_actions_and_refusals(
             else []
         ), []
     from jailbee import background
+    from jailbee.pr import gh_repo_overridden
+
+    match = container.pr_push_match
+    if match is not None and container.pr_push_candidate and container.pr_push_candidate[1] is None:
+        # The launcher need not share the state service's gh environment.
+        if gh_repo_overridden():
+            match = None
 
     job_clearable = (
         container.job_phase is not None
@@ -923,7 +930,7 @@ def container_actions_and_refusals(
             current_network=container.network,
             pr_number=container.pr_number,
             pr_author=container.pr_author,
-            pr_push_match=container.pr_push_match,
+            pr_push_match=match,
             job_clearable=job_clearable,
             # A stop row has no log: the stopping command is its own process.
             has_job=container.job_phase is not None and container.job_kind != background.JOB_STOP,

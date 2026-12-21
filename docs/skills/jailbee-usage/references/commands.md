@@ -1991,12 +1991,14 @@ output directly. Command questions can open automatically; the dialog closes
 when a mutation answer is accepted unless you opened the log yourself.
 **Continue in background** closes the log without stopping the command.
 **Show output** on the toast or the notification list reopens retained output.
-Bulk actions show one toast with success, failure and not-run counts, with
-selectable logs for each target. **All output** retains shared setup and summary
-text for multi-container Git commands. The shared PR menu says **Create PR**
-for known absence, **Update PR #N** for a known matching open PR, and **Push PR…**
-when available evidence does not settle the actual push target or status. The
-command rechecks the target and status when run. Web action menus are pushed when
+The initiating tab shows one bulk toast with success, failure and not-run counts.
+Other tabs may show a normal failure notice once per batch. Each target has a
+selectable log; **All output** retains shared setup and summary text for
+multi-container Git commands. The shared PR menu says **Create PR** for known
+absence, **Update PR #N** for a known matching open PR, and **Push PR…** when
+the target or status cannot be verified or background lookups are disabled
+with `pr.autofetch: false`. The command rechecks the target and status when
+run. Web action menus are pushed when
 they change, never re-requested. Cancel on a question records **Cancelled**,
 not a failed action; Stop in the notification list records **interrupted**. **Clear archive** clears finished informational
 history; **Dismiss all (N)** batches eligible archive entries, dismissable failed

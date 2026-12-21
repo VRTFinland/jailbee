@@ -788,20 +788,21 @@ describe("Dashboard", () => {
             const other = observer.sockets[0]!
             socket.hello()
             other.hello()
-            dashboard.runBulkAction('restart', ['one', 'two'])
+            dashboard.runBulkAction('restart', ['one', 'two', 'three'])
             const request = socket.sent.find(msg => msg.type === 'run_bulk_action')!
-            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 7, entry_ids: [7, 8]})
+            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 7, entry_ids: [7, 8, 9]})
             const one = {entry_id: 7, batch_id: 99, batch_members: ['one'], argv: ['restart', 'one'], target: 'one', origin: 'web', state: 'running', finished: false}
             const two = {...one, entry_id: 8, batch_members: ['two'], argv: ['restart', 'two'], target: 'two'}
+            const three = {...one, entry_id: 9, batch_members: ['three'], argv: ['restart', 'three'], target: 'three'}
             const replay = (entries: ActionEntry[]) => {
                 socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries})
                 other.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries})
             }
             // Even when the first target finishes quickly, a sibling keeps the batch running.
             const done = {...one, state: 'done', finished: true, output: 'Restarted one'}
-            replay([two, one])
+            replay([three, two, one])
             vi.advanceTimersByTime(600)
-            replay([two, done])
+            replay([three, two, done])
             expect(dashboard.state.toasts).toEqual([])
             vi.advanceTimersByTime(399)
             expect(dashboard.state.toasts).toEqual([])
@@ -814,21 +815,25 @@ describe("Dashboard", () => {
             dashboard.backgroundAction()
 
             // An archived finished row can disappear before its sibling finishes.
-            replay([two])
+            replay([three, two])
             socket.drop()
             socket.hello()
-            replay([{...two, state: 'failed', finished: true, output: 'Restart failed on two'}])
+            const failures = [{...two, state: 'failed', finished: true, output: 'Restart failed on two'}, {...three, state: 'failed', finished: true}]
+            replay(failures)
             expect(dashboard.state.toasts).toHaveLength(1)
             expect(dashboard.state.toasts[0]).toBe(running)
-            expect(running).toMatchObject({kind: 'failed', detail: '1 succeeded · 1 failed'})
+            expect(running).toMatchObject({kind: 'failed', detail: '1 succeeded · 2 failed'})
             // State-service notices are shared independently of the action state.
             const notice = {key: '["action","8"]', type: 'action_failed', container: 'two', session: null, prefix: '', agent: null, source: null, repo_root: null, title: 'Restart failed on two', body: null, created_at: '2026-12-21T00:00:00Z', resolved: false} as const
             dashboard.addNotificationToast(notice, notice.title)
             observer.dashboard.addNotificationToast(notice, notice.title)
             expect(dashboard.state.toasts).toEqual([running])
-            expect(observer.dashboard.state.toasts).toEqual([])
+            expect(observer.dashboard.state.toasts).toEqual([expect.objectContaining({kind: 'failed', notice})])
             dashboard.openToast(running!.entryId)
             expect(dashboard.state.activeAction).toBe(8)
+            observer.dashboard.dismissToast(observer.dashboard.state.toasts[0]!.entryId)
+            observer.dashboard.addNotificationToast({...notice, key: '["action","9"]', container: 'three'}, 'Another failure')
+            expect(observer.dashboard.state.toasts).toEqual([])
         } finally {
             dashboard.stop()
             observer.dashboard.stop()
@@ -917,7 +922,7 @@ describe("Dashboard", () => {
         dashboard.stop()
     })
 
-    it("keeps deferred questions in the queue without a toast", () => {
+    it.each(['action_failed', null] as const)("clears a running toast when an unattended question arrives; result preference: %s", preference => {
         vi.useFakeTimers()
         const {dashboard, sockets} = setup()
         dashboard.start()
@@ -927,13 +932,21 @@ describe("Dashboard", () => {
         dashboard.runMenuItem('refresh')
         const run = socket.sent.filter(m => m.type === 'run_menu_item').at(-1) as {request_id: string}
         socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: run.request_id, entry_id: 7})
-        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{entry_id: 7, argv: ['refresh'], target: 'alpha', origin: 'web', state: 'running', finished: false}]})
-        const question = {entry_id: 7, question_id: 1, prompt: {kind: 'confirm', question: 'Continue?'}, can_answer: true, reason: null, show_now: false} as never
+        const entry = {entry_id: 7, argv: ['refresh'], target: 'alpha', origin: 'web', state: 'running', finished: false}
+        dashboard.state.notificationSettings = {browser_enabled: false, enabled_types: [], toast_types: preference ? [preference] : []}
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry]})
+        vi.advanceTimersByTime(1000)
+        expect(dashboard.state.toasts).toEqual([expect.objectContaining({kind: 'running'})])
+        const question = {entry_id: 7, question_id: 1, prompt: {id: 1, kind: 'confirm' as const, question: 'Continue?', options: []}, can_answer: true, reason: null, show_now: false}
         socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [question]})
         expect(dashboard.state.toasts).toEqual([])
+        expect(dashboard.state.activeQuestion).toBeNull()
         expect(dashboard.state.commandQuestions).toEqual([question])
-        socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [{...question as object, entry_id: 8} as never]})
+        socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: []})
+        vi.advanceTimersByTime(1000)
         expect(dashboard.state.toasts).toEqual([])
+        socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{...entry, state: 'failed', finished: true, status: 1}]})
+        expect(dashboard.state.toasts.map(toast => toast.kind)).toEqual(preference ? ['failed'] : [])
         dashboard.stop()
         vi.useRealTimers()
     })

@@ -1291,7 +1291,9 @@ def test_web_output_and_merge_actions_resolve_policy_checked_streaming_commands(
         assert len(factory.only.runs) == len(expected)
 
 
-def test_pr_push_label_changes_without_changing_menu_identity_or_dispatch():
+def test_pr_push_label_changes_without_changing_menu_identity_or_dispatch(monkeypatch):
+    monkeypatch.delenv("GH_REPO", raising=False)
+    monkeypatch.delenv("GH_HOST", raising=False)
     initial = snapshot("alpha-one")
     factory = FakeSourceFactory(initial=initial)
     deps = WebDeps(
@@ -1307,20 +1309,48 @@ def test_pr_push_label_changes_without_changing_menu_identity_or_dispatch():
         receive(ws, "hello")
 
         def menu_item(label):
-            send(ws, "get_action_menus")
             menu = receive(ws, "action_menus")["containers"]["alpha-one"]
-            return next(item for item in enabled_items(flat_items(menu)) if item["label"] == label)
+            by_label = {item["label"]: item for item in enabled_items(flat_items(menu))}
+            assert label in by_label
+            return by_label[label]
 
+        send(ws, "get_action_menus")
         initial_id = menu_item("Push PR…")["id"]
         for seq, (match, label) in enumerate((("absent", "Create PR"), (42, "Update PR #42")), 2):
             updated = snapshot("alpha-one", seq=seq)
-            updated.groups[0].containers[0].pr_push_match = match
+            row = updated.groups[0].containers[0]
+            row.pr_push_candidate = ("feature/one", None)
+            row.pr_push_match = match
             factory.only.push(updated)
             assert menu_item(label)["id"] == initial_id
         send(ws, "run_menu_item", request_id="push", item_id=initial_id)
         receive(ws, "action_started")
         assert factory.only.runs[-1].argv == ["pr", "push", "alpha-one"]
         assert factory.only.runs[-1].transport == "web"
+
+
+def test_web_pr_menu_disregards_unbound_evidence_when_gh_repo_is_overridden(monkeypatch):
+    # The gatherer and the server that launches gh can have different environments.
+    monkeypatch.setenv("GH_REPO", "other/repo")
+    initial = snapshot("alpha-one")
+    row = initial.groups[0].containers[0]
+    row.pr_push_candidate = ("feature/one", None)
+    row.pr_push_match = 42
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=initial),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["pr push"]}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        labels = {item["label"] for item in enabled_items(flat_items(items))}
+        assert "Push PR…" in labels and "Update PR #42" not in labels
 
 
 def test_member_output_delta_and_replay():
@@ -2839,7 +2869,7 @@ def test_run_merge_runs_the_core_argv_in_listing_order_and_lets_the_cli_ask():
     ]
     assert request.cwd == "/repos/alpha"
     assert request.prefix == "alpha"
-    assert request.batch_members == ["alpha-two"]
+    assert request.batch_members == ["alpha-one", "alpha-three"]
     assert reply["entry_ids"] == [request.entry_id]
 
 

@@ -173,8 +173,12 @@ copies through a persistent status region beside it; failed copies show no succe
 Ordinary mutations stay in the background. The existing card and notification
 indicators reflect the request and its shared state. After one second a still
 running command can show one toast with **Show output**, only in the tab that
-started it. A visible toast transitions in place to the result when allowed by
-the user's result preferences. The retained notification log does not expire
+started it. A pending question clears the running toast even when attendance
+keeps the question in the queue. A visible toast transitions in place to the
+result when allowed by the user's result preferences. For bulk actions the
+initiating tab gets one aggregate result; an observing tab may show the first
+eligible failure as normal notification feedback, at most once per batch.
+All target results stay in the shared queue, and retained logs do not expire
 with the toast. Show diff, Job log, Autostart Status and other explicit output
 requests open `ActionLogDialog` immediately and keep it open when they finish.
 
