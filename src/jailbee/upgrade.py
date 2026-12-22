@@ -739,7 +739,8 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
         actions=frozenset({"base_build"}),
         reason=(
             "`claude-jb` records and exports its resolved profile for session quota. "
-            "Relaunch agents to record their quota identity and refresh quota once to restore the Codex account row."
+            "Relaunch agents to record their quota identity and refresh quota once "
+            "to restore the Codex account row."
         ),
     ),
     UpgradeNote(

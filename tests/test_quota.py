@@ -830,7 +830,9 @@ def test_codex_collect_drops_stale_login_measurements_and_session_attribution(tm
     fetch.assert_not_called()
 
 
-@pytest.mark.parametrize("reason", ["another-repo", "stopped", "another-native-grant", "ambiguous-owner"])
+@pytest.mark.parametrize(
+    "reason", ["another-repo", "stopped", "another-native-grant", "ambiguous-owner"]
+)
 def test_native_session_attribution_requires_matching_live_grant(reason):
     from dataclasses import replace
 

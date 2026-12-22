@@ -270,7 +270,11 @@ async def _build_preview(
 
 @router.post("/api/containers/{name}/files/artifact/revision")
 async def preview_revision(
-    name: str, ctx: Context, token: PassiveSessionToken, body: PreviewRevisionRequest, response: Response
+    name: str,
+    ctx: Context,
+    token: PassiveSessionToken,
+    body: PreviewRevisionRequest,
+    response: Response,
 ) -> dict[str, str]:
     try:
         async with ctx.preview_checks:

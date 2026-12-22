@@ -119,13 +119,21 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
     issued = client.post(f"{artifact_url}/frame", json={**artifact_params, "scripts": True})
     assert issued.status_code == 200
     # The session still exists, but now belongs to a different container in the same repo.
-    source.push(snapshot_of(repo_group(
-        "alpha",
-        container("alpha-c", repo_dir="/home/dev/repo"),
-        container("alpha-other", repo_dir="/home/dev/repo", agent_status=[
-            AgentSummary("claude", "busy", None, None, 1, session_ids=(sid,))
-        ]),
-    )))
+    source.push(
+        snapshot_of(
+            repo_group(
+                "alpha",
+                container("alpha-c", repo_dir="/home/dev/repo"),
+                container(
+                    "alpha-other",
+                    repo_dir="/home/dev/repo",
+                    agent_status=[
+                        AgentSummary("claude", "busy", None, None, 1, session_ids=(sid,))
+                    ],
+                ),
+            )
+        )
+    )
     refused = client.post(f"{artifact_url}/frame", json={**artifact_params, "scripts": True})
     assert refused.status_code == 404
     assert client.get(issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"}).status_code == 404
@@ -603,10 +611,14 @@ def test_automatic_preview_replacement_does_not_extend_login(files_client, tmp_p
     clock.advance(SESSION_TTL - timedelta(seconds=1))
     entry.write_text("<p>Second</p>")
     assert publish_artifact(entry).returncode == 0
-    poll = client.post(f"{endpoint}/revision", json={**body, **first.json()["watch"]}, headers=headers)
+    poll = client.post(
+        f"{endpoint}/revision", json={**body, **first.json()["watch"]}, headers=headers
+    )
     assert poll.status_code == 200
     second = client.post(
-        f"{endpoint}/frame", json={**body, "known_revision": first.json()["revision"]}, headers=headers
+        f"{endpoint}/frame",
+        json={**body, "known_revision": first.json()["revision"]},
+        headers=headers,
     )
     assert second.status_code == 200
     url = second.json()["url"]

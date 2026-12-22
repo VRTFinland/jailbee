@@ -222,7 +222,9 @@ def test_live_title_summary_does_not_extend_login(homes: Homes) -> None:
     clock = FakeClock()
     for client in open_client(homes, clock=clock):
         clock.advance(SESSION_TTL - timedelta(seconds=1))
-        response = client.get(f"/api/repos/alpha/sessions/claude/{SESSION_A}/summary?background=true")
+        response = client.get(
+            f"/api/repos/alpha/sessions/claude/{SESSION_A}/summary?background=true"
+        )
         assert response.status_code == 200
         assert response.json()["title"] == "Login bug fix"
 

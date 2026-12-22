@@ -654,7 +654,12 @@ async def send_message(
 
 @router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/summary")
 async def session_summary(
-    prefix: str, agent: str, session_id: str, ctx: Context, request: Request, background: bool = False
+    prefix: str,
+    agent: str,
+    session_id: str,
+    ctx: Context,
+    request: Request,
+    background: bool = False,
 ) -> SessionView:
     await run_in_threadpool(request_session_token, request, ctx, background=background)
     if not ctx.scope.allows(prefix):

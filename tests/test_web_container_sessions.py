@@ -1288,10 +1288,16 @@ def test_sent_attachments_require_matching_delivery_and_current_access(home, mon
         assert raw.headers["content-type"] == "application/octet-stream"
         assert "sandbox" in raw.headers["content-security-policy"]
         reads = incus.exec_capped_bytes.call_count
-        source.push(snapshot_of(repo_group(
-            "alpha", container("alpha-1", uuid="instance-b", agent_status=live(SESSION_A))
-        )))
-        assert client.get(f"{session}/attachments/raw", params={"path": paths[0]}).status_code == 404
+        source.push(
+            snapshot_of(
+                repo_group(
+                    "alpha", container("alpha-1", uuid="instance-b", agent_status=live(SESSION_A))
+                )
+            )
+        )
+        assert (
+            client.get(f"{session}/attachments/raw", params={"path": paths[0]}).status_code == 404
+        )
         assert incus.exec_capped_bytes.call_count == reads
         source.push(source.initial)
         stored[0].write_bytes(b"xyz")
