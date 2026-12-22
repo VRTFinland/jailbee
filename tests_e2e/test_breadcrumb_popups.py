@@ -128,6 +128,9 @@ def test_container_breadcrumb_hotkey_opens_its_view(
     )
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/containers/work-main")
+    expect(
+        page.get_by_role("button", name="Container actions for main", exact=True)
+    ).to_be_enabled()
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "button", name="main", exact=True
     ).click()
@@ -139,7 +142,9 @@ def test_container_breadcrumb_hotkey_opens_its_view(
     expect(popup).not_to_be_visible()
     if view == "files":
         expect(page).to_have_url(f"{server.url}/#/containers/work-main/files/home/dev/repo")
-        expect(page.get_by_role("button", name="Open docs", exact=True)).to_be_visible()
+        expect(page.get_by_role("link", name="Open docs", exact=True)).to_have_attribute(
+            "href", "/#/containers/work-main/files/home/dev/repo/docs"
+        )
     else:
         expect(page).to_have_url(f"{server.url}/#/containers/work-main")
         expect(page.get_by_role("heading", name="Sessions", exact=True)).to_be_visible()
