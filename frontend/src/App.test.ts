@@ -135,6 +135,22 @@ describe("App", () => {
         await flushPromises()
         expect(document.title).toBe('JailBee')
     })
+    it.each([
+        ['image', `42.1.${'a'.repeat(64)}`, 'Pasted image'],
+        ['attachment', '/tmp/jailbee-uploads/s/123-deadbeef-notes.txt', '123-deadbeef-notes.txt'],
+    ])('prefixes a session tab with its %s drawer label', async (kind, value, label) => {
+        setToken('tok')
+        const {router} = await mountAt('/repos/alpha/sessions/claude/s')
+        const sessionTitle = document.title
+        expect(sessionTitle).toBe('Session - box - alpha - JailBee')
+        await router.push({query: {[kind]: value}})
+        await flushPromises()
+        expect(document.title).toBe(`${label} - ${sessionTitle}`)
+        await router.back()
+        await flushPromises()
+        expect(document.title).toBe(sessionTitle)
+    })
+
     it('keeps Mounts open on query and fragment changes but closes it on page leave', async () => {
         setToken('tok')
         const {dashboard, router} = await mountAt('/containers/box')
