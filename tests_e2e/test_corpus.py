@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 import struct
 import zlib
 from collections.abc import Callable
@@ -212,9 +213,11 @@ def test_reader_loads_pasted_and_expanded_tool_images(
     expect(
         dialog.get_by_role("region", name="Original size image, scroll to inspect")
     ).to_be_visible()
+    expect(page).to_have_title(re.compile(r"^Pasted image - "))
     with page.expect_popup() as popup:
         dialog.get_by_role("link", name="Open in new tab").click()
     expect(popup.value.get_by_role("dialog", name="Pasted image.png")).to_be_visible()
+    expect(popup.value).to_have_title(re.compile(r"^Pasted image - "))
     expect(dialog).to_be_visible()
     popup.value.close()
     dialog.get_by_role("button", name="Close dialog").click()
@@ -308,6 +311,7 @@ def test_sent_upload_reopens_in_its_session(
     links.first.click()
     dialog = page.get_by_role("dialog")
     expect(dialog.get_by_text("First upload contents", exact=True)).to_be_visible()
+    expect(page).to_have_title(re.compile(r"^1-aabbccdd-notes\.txt - "))
     dialog.get_by_role("button", name="Close dialog").click()
     with page.context.expect_page() as tab:
         links.nth(1).click(button="middle")
@@ -315,5 +319,6 @@ def test_sent_upload_reopens_in_its_session(
     expect(
         target.get_by_role("dialog").get_by_text("Second upload contents", exact=True)
     ).to_be_visible()
+    expect(target).to_have_title(re.compile(r"^2-aabbccdd-notes\.txt - "))
     expect(dialog).to_have_count(0)
     target.close()

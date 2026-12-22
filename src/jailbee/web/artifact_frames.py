@@ -67,6 +67,10 @@ class ArtifactFrames:
 
     def record_delivery(self, key: str, frame: Frame) -> None:
         # Receipts contain no document and have their own bounded, short-lived queue.
+        self._receipts.pop(key, None)
+        matching = [k for k, receipt in self._receipts.items() if receipt[0] == frame.token]
+        if len(matching) >= 4:
+            del self._receipts[matching[0]]
         if len(self._receipts) >= 64:
             del self._receipts[next(iter(self._receipts))]
         self._receipts[key] = (frame.token, frame.scripts, frame.expires)

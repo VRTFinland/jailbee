@@ -213,6 +213,81 @@ def test_plain_http_frame_has_a_sandbox_and_receipt_only_after_delivery(files_cl
     assert client.post(receipt).json() == {"delivered": False}
 
 
+def test_frame_store_receipts_are_bounded_and_validate_binding():
+    from jailbee.web.artifact_frames import ArtifactFrames, Frame, SourceAccess
+
+    store = ArtifactFrames()
+
+    def frame(token, scripts=False, expires=100):
+        return Frame(
+            "html",
+            token,
+            scripts,
+            expires,
+            "name",
+            None,
+            None,
+            None,
+            "",
+            "",
+            SourceAccess("", (), 0, 0),
+        )
+
+    store.record_delivery("other", frame("b"))
+    for n in range(65):
+        store.record_delivery(str(n), frame("a"))
+    assert not store.take_receipt("60", "a", False, 1)
+    assert not store.take_receipt("61", "b", False, 1)
+    assert not store.take_receipt("61", "a", True, 1)
+    assert store.take_receipt("61", "a", False, 1)
+    assert store.take_receipt("other", "b", False, 1)
+    store.record_delivery("expired", frame("c", expires=5))
+    assert not store.take_receipt("expired", "c", False, 5)
+
+
+def test_frame_store_global_pending_limit():
+    from jailbee.web.artifact_frames import ArtifactFrames, Frame, SourceAccess
+
+    store = ArtifactFrames()
+    for n in range(16):
+        frame = Frame(
+            "html", str(n), False, 100, "name", None, None, None, "", "", SourceAccess("", (), 0, 0)
+        )
+        assert store.issue(frame, lambda: 1) is not None
+    assert store.issue(frame, lambda: 1) is None
+    assert store.issue(frame, lambda: 100) is not None
+
+
+def test_frame_store_rejects_wrong_mode_and_expired_frames():
+    from jailbee.web.artifact_frames import ArtifactFrames, Frame, SourceAccess
+
+    store = ArtifactFrames()
+    frame = Frame(
+        "html", "a", False, 10, "name", None, None, None, "", "", SourceAccess("", (), 0, 0)
+    )
+    key = store.issue(frame, lambda: 1)
+    assert key is not None
+    assert store.consume(key, True, lambda: 1) is None
+    key = store.issue(frame, lambda: 1)
+    assert key is not None
+    assert store.consume(key, False, lambda: 10) is None
+    key = store.issue(frame, lambda: 1)
+    assert key is not None
+    assert store.consume(key, False, lambda: 9) == frame
+
+
+def test_plain_http_static_frame_is_sandboxed(files_client):
+    client, fake, _, _ = files_client
+    fake.content = b"<h1>Preview</h1>"
+    issued = issue_preview(client, "/demo.html", scripts=False)
+    frame = client.get(issued.json()["url"])
+    assert frame.status_code == 200
+    policy = frame.headers["content-security-policy"].split("; ")
+    assert "sandbox" in policy
+    assert "script-src 'none'" in policy
+    assert "connect-src 'none'" in policy
+
+
 def test_preview_pending_tickets_are_bounded_per_token(files_client):
     from dataclasses import replace
 

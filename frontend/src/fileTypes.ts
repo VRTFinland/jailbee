@@ -14,6 +14,10 @@ export function fileMode(value: unknown): FileMode | undefined {
     return value === "source" || value === "rendered" || value === "preview" ? value : undefined
 }
 
+export function pastedImageParts(value: unknown): RegExpExecArray | null {
+    return typeof value === "string" ? /^(\d{1,15})\.(\d{1,8})\.([0-9a-f]{64})(?:\.(\d{1,8}))?$/.exec(value) : null
+}
+
 export function isHtml(path: string): boolean {
     return /\.html?$/i.test(path)
 }

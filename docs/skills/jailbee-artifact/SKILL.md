@@ -34,8 +34,10 @@ description: Create or link a local HTML artifact (such as an interactive mockup
    A font at `assets/fonts/demo.woff2` is referenced from `assets/demo.css`
    as `url("fonts/demo.woff2")`. Use small, directly referenced local assets.
    Avoid symlinks, CDN references, module imports and runtime requests; embed
-   small JSON as document data instead of fetching it. The user can turn off
-   script execution in dashboard settings.
+   small JSON as document data instead of fetching it. Classic scripts are on
+   by default; turn off **Run scripts in HTML previews** in dashboard Settings
+   to review without JavaScript. Both modes work on plain HTTP LAN dashboards
+   with the same preview sandbox as HTTPS; use HTTPS for transport protection.
 3. Link the entry point in your reply using its actual absolute container path:
    `[Open the demo](artifact:/tmp/jailbee-artifact.ABC12345/index.html)`.
    A relative `artifact:` target resolves from the session's working directory.
@@ -43,10 +45,10 @@ description: Create or link a local HTML artifact (such as an interactive mockup
    needed for a live preview.
 4. For a multi-file artifact under active editing, finish all the writes before
    running `jb artifact update /actual/path/to/index.html`. Paste the printed
-   Markdown link; it is the same `artifact:` link as above. Once published,
-   Updates cap both the total source bytes and the rendered preview at the
-   default viewer limit of 2 MiB. A stricter remote file policy still applies.
-   Preview reads the last successful revision, not the files mid-edit. Run the
+   Markdown link; it is the same `artifact:` link as above. Updates cap both
+   the total source bytes and the rendered preview at 2 MiB; a stricter remote
+   file policy still applies. Once published, Preview reads the last successful
+   revision, not the files mid-edit. Run the
    command again when the next version is ready. Open previews follow successful
    changes automatically; a refresh may reset the artifact's JavaScript state.
    If publishing fails, fix the reported problem and retry. Keep the entry,
@@ -56,10 +58,11 @@ description: Create or link a local HTML artifact (such as an interactive mockup
 
    Published revisions, temporary files and persistent per-entry lock files are
    named `.jailbee-artifact-*` next to the entry point. They can contain copies
-   of ignored source files. In a Git working tree, publishing adds this pattern
-   to the local Git `info/exclude` before writing them; it does not change the
-   repository's tracked ignore rules. Already tracked sidecars are not untracked
-   automatically, and force-adding ignored files can still include them. If the
+   of ignored source files. In a Git working tree, publishing tries to add this
+   pattern to the local Git `info/exclude` without changing tracked ignore rules.
+   If Git exclusion fails, publication still succeeds and prints a warning;
+   check what you stage. Already tracked sidecars are not untracked automatically,
+   and force-adding ignored files can still include them. If the
    entry is renamed or deleted, its old sidecar and lock remain until manually
    removed; do not remove a lock while an update might be running. Re-publish a
    renamed entry to create its new revision.

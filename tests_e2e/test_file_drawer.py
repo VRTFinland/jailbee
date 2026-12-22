@@ -141,7 +141,7 @@ def test_artifact_preview_is_interactive_and_isolated(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
 ) -> None:
-    html = b"""<button id="run">Run</button><p id="result">Waiting</p>
+    html = b"""<button id="run" disabled>Run</button><p id="result">Waiting</p>
 <script>
 document.querySelector('#run').onclick = async () => {
   let parent = 'blocked';
@@ -154,6 +154,7 @@ document.querySelector('#run').onclick = async () => {
   try { await fetch('/api/preview-probe'); api = 'allowed'; } catch (_) {}
   document.querySelector('#result').textContent = [parent, storage, network, api].join(',');
 };
+document.querySelector('#run').disabled = false;
 </script>"""
     browser_errors.expect("console", "violates the following Content Security Policy", at_least=1)
     browser_errors.expect("console", "Refused to connect", at_least=1)

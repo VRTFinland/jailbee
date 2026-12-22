@@ -2799,8 +2799,11 @@ default viewer. The remote viewer still enforces its own file policy.
 Later edits or a failed update leave the last good revision in place. Open
 previews follow successful changes automatically. A plain `artifact:` link
 without a published revision reads live files on open or manual refresh, with
-no background checks. See the `jailbee-artifact` skill
-for authoring guidance. No grant, upload, or host action is needed.
+no background checks. Classic scripts are on by default; turn off **Run scripts
+in HTML previews** in dashboard Settings to review without JavaScript. Both
+modes work on plain HTTP LAN dashboards with the same preview sandbox as HTTPS;
+use HTTPS for transport protection. See the `jailbee-artifact` skill for
+authoring guidance. No grant, upload, or host action is needed.
 
 ## Container notifications
 

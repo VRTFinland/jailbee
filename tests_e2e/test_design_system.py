@@ -296,12 +296,12 @@ def _host_level_look(bar: Locator, level: str) -> str:
 def test_image_gallery_opens_and_preserves_scroll(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
-    # Scope the role lookup to the lazy image, not the entire gallery region.
-    image = page.locator(
-        'section[aria-label="JailBee palette, Light theme, normal profile"] .transcript-image'
-    )
-    image.scroll_into_view_if_needed()
-    button = image.get_by_role("button", name="Open image full size", exact=True)
+    panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile")
+    heading = page.get_by_role("heading", name="Images", exact=True)
+    images = panel.locator(".group").filter(has=heading)
+    images.get_by_role("heading", name="Images", exact=True).scroll_into_view_if_needed()
+    # Only the standalone image opens a dialog; the other sample is a link.
+    button = images.get_by_role("button", name="Open image full size", exact=True)
     expect(button).to_be_visible()
     before = page.evaluate("window.scrollY")
     button.click()

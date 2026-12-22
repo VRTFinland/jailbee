@@ -6,6 +6,7 @@ import ModelPicker, {type ModelChoice} from "../components/ModelPicker.vue"
 import FileDrawer from "../components/FileDrawer.vue"
 import {readerShortcuts} from "../readerShortcuts"
 import {splitAttachments} from "../attachments"
+import {pastedImageParts} from "../fileTypes"
 import {useAnswerSets, type AnswerSequence} from "../composables/useAnswerSets"
 import {parseQuestionSet} from "../questions"
 import AgentComposer from "../components/AgentComposer.vue"
@@ -164,9 +165,7 @@ function imageUrl(image: ImageLocation): string {
     return query ? `${base}?${query}` : base
 }
 const viewerImageUrl = computed(() => {
-    const value = route.query.image
-    if (typeof value !== 'string') return undefined
-    const parts = /^(\d{1,15})\.(\d{1,8})\.([0-9a-f]{64})(?:\.(\d{1,8}))?$/.exec(value)
+    const parts = pastedImageParts(route.query.image)
     if (!parts) return undefined
     return imageUrl({offset: Number(parts[1]), block: Number(parts[2]), digest: parts[3]!, nested: parts[4] === undefined ? undefined : Number(parts[4])})
 })
