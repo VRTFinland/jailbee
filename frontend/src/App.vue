@@ -16,6 +16,7 @@ import {containerName, displayNotification} from './containerNames'
 import {rememberResumePath, takeResumePath} from "./router"
 import {routeViewKey} from './viewKey'
 import {pastedImageParts} from './fileTypes'
+import {attachmentDisplayName} from './attachments'
 import {updateReady} from "./reloadDrafts"
 import {rootZoom} from "./composables/rootZoom"
 import {useComposerDock} from "./composables/composerDock"
@@ -175,8 +176,8 @@ const tabLabels = computed(() => {
     const {file, image, attachment} = route.query
     const transcript = route.name === 'session' || route.name === 'subagent'
     if (transcript && pastedImageParts(image)) return ['Pasted image', ...labels]
-    const path = transcript && typeof attachment === 'string' ? attachment : file
-    return typeof path === 'string' && path ? [path.split('/').filter(Boolean).at(-1) ?? '/', ...labels] : labels
+    if (transcript && typeof attachment === 'string' && attachment) return [attachmentDisplayName(attachment) ?? 'Attachment', ...labels]
+    return typeof file === 'string' && file ? [file.split('/').filter(Boolean).at(-1) ?? '/', ...labels] : labels
 })
 // The tab counts what the notification list lists as waiting, from the same rows.
 watch([() => dashboard ? attentionCount(dashboardNotificationRows(dashboard.state)) : 0, tabLabels],

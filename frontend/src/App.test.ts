@@ -124,6 +124,22 @@ describe("App", () => {
         expect(document.title).toBe('JailBee')
     })
 
+    it('does not rewrite the title or favicon when a gather leaves the tab label unchanged', async () => {
+        setToken('tok')
+        const {dashboard} = await mountAt('/repos/alpha/sessions/claude/s')
+        const {container, repoGroup, snapshotOf} = await import('./test-builders')
+        const gather = () => snapshotOf([repoGroup('alpha', container('box'))]).view
+        dashboard.state.view = gather()
+        await flushPromises()
+        expect(document.title).toBe('Session - box - alpha - JailBee')
+        const title = vi.spyOn(document, 'title', 'set')
+        const icon = vi.spyOn(document.querySelector('link[rel="icon"]')!, 'setAttribute')
+        dashboard.state.view = gather()
+        await flushPromises()
+        expect(title).not.toHaveBeenCalled()
+        expect(icon).not.toHaveBeenCalled()
+    })
+
     it('updates the tab identity when navigating and clears it on lock', async () => {
         setToken('tok')
         const {router} = await mountAt('/containers/box/files/home/dev/repo/readme.md')
@@ -137,7 +153,7 @@ describe("App", () => {
     })
     it.each([
         ['image', `42.1.${'a'.repeat(64)}`, 'Pasted image'],
-        ['attachment', '/tmp/jailbee-uploads/s/123-deadbeef-notes.txt', '123-deadbeef-notes.txt'],
+        ['attachment', '/tmp/jailbee-uploads/s/123-deadbeef-notes.txt', 'notes.txt'],
     ])('prefixes a session tab with its %s drawer label', async (kind, value, label) => {
         setToken('tok')
         const {router} = await mountAt('/repos/alpha/sessions/claude/s')

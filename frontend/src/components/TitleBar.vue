@@ -30,14 +30,15 @@ const route = useRoute()
 const publishTitle = inject<(key: string, labels: string[]) => void>('view-title', () => {})
 // Capture the mounted view's identity so delayed updates cannot rename a newer page.
 const titleKey = routeViewKey(route)
-watch(() => [props.title, dashboard?.state.view, ...(props.crumbs ?? []).map(crumb => crumb.label)] as const, () => {
+const titleLabels = computed(() => {
     const parents = [...(props.crumbs ?? [])].reverse()
         .filter(crumb => crumb.to && typeof crumb.to === 'object' && 'name' in crumb.to && ['repo', 'container', 'session'].includes(String(crumb.to.name)))
         .map(crumb => typeof crumb.to === 'object' && crumb.to && 'name' in crumb.to && crumb.to.name === 'container'
             ? containerName(dashboard?.state.view, crumb.label) : crumb.label)
         .filter(label => label !== 'Loading…' && label !== props.title)
-    publishTitle(titleKey, [props.title === 'Loading…' ? '' : props.title, ...parents])
-}, {immediate: true})
+    return [props.title === 'Loading…' ? '' : props.title, ...parents]
+})
+watch(() => titleLabels.value.join(' - '), () => publishTitle(titleKey, titleLabels.value), {immediate: true})
 const quickSettings = ref<{openContext(id: string): void} | null>(null)
 const home = computed(() => props.title === "JailBee")
 const repos = computed(() => dashboard?.state.view?.repos ?? [])

@@ -14,6 +14,7 @@ import ContainerFileReader from "./ContainerFileReader.vue"
 import PageNav from "./PageNav.vue"
 import {usePager} from "../composables/usePager"
 import {fileMode, isHtml, type FileEntry, type FileMode, type FileSession} from "../fileTypes"
+import {attachmentDisplayName} from "../attachments"
 
 const props = defineProps<{container: string; line?: string; hidden?: boolean; attachmentBase?: string; imageUrl?: string; session?: FileSession}>()
 const route = useRoute()
@@ -21,6 +22,7 @@ const router = useRouter()
 const upload = computed(() => !!props.attachmentBase && typeof route.query.attachment === "string")
 const attachment = computed(() => upload.value || !!props.imageUrl)
 const path = computed(() => props.imageUrl ? "Pasted image.png" : upload.value ? String(route.query.attachment) : typeof route.query.file === "string" ? route.query.file : "")
+const displayPath = computed(() => upload.value ? attachmentDisplayName(path.value) ?? 'Attachment' : path.value)
 const fetchAttachment = (path: string) => apiFetch<FileEntry>(`${props.attachmentBase}/entry?${new URLSearchParams({path})}`)
 const line = computed(() => props.line ?? (typeof route.query.line === "string" ? route.query.line : undefined))
 const phone = ref(window.innerWidth < 768)
@@ -130,10 +132,10 @@ function action(value: string) {
 </script>
 
 <template>
-    <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush preserve-scroll hide-header @keydown="onKeydown">
+    <Dialog v-model:open="open" v-model:size="dialogSize" :title="displayPath" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush preserve-scroll hide-header @keydown="onKeydown">
         <header ref="header" class="file-header">
             <div class="file-heading">
-                <FilePathHeader :path="attachment ? path : headerPath" :href="!attachment && props.container ? fullPageHref : undefined" @navigate="navigate" />
+                <FilePathHeader :path="attachment ? displayPath : headerPath" :href="!attachment && props.container ? fullPageHref : undefined" @navigate="navigate" />
                 <div class="file-window-controls">
                     <IconButton icon="remove" label="Minimize dialog" @click="size = 'minimized'" />
                     <IconButton v-if="!phone" :icon="size === 'maximized' ? 'collapse-content' : 'expand-content'" :label="size === 'maximized' ? 'Restore dialog size' : 'Maximize dialog'" @click="action('maximize')" />

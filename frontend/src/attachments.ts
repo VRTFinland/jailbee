@@ -1,6 +1,10 @@
 // Match only the trailing upload lines produced by the server.
 const attachmentLine = /(?:^|\n)\[attachment: (\/tmp\/jailbee-uploads\/[^/\]\n]+\/\d+-[0-9a-f]{8}-([^/\]\n]+))\]$/
 
+export function attachmentDisplayName(path: string): string | undefined {
+    return `[attachment: ${path}]`.match(attachmentLine)?.[2]
+}
+
 export function attachmentPaths(value: string): string[] {
     const paths: string[] = []
     let match: RegExpMatchArray | null

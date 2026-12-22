@@ -3,6 +3,7 @@ import {computed, shallowRef, ref, watch} from 'vue'
 import {apiFetch, Locked, Unauthorized} from '../api'
 import {settings} from '../settings'
 import type {FileSession} from '../fileTypes'
+import {useDashboard} from '../dashboard'
 
 type RevisionWatch = {revision: string; dependencies: string[]; proof: string}
 type IssuedFrame = {url?: string; revision?: string; watch?: RevisionWatch}
@@ -84,8 +85,19 @@ function loadFrame(frame: PreviewFrame, signal: AbortSignal, receipt: () => Prom
 
 const target = computed(() => JSON.stringify([props.container, props.path, props.session?.prefix,
     props.session?.agent, props.session?.session_id]))
-watch([target, () => props.refresh, () => settings.runArtifactScripts],
-    ([identity, , scripts], [previous], cleanup) => {
+const dashboard = useDashboard()
+const containerRunning = computed(() => dashboard?.state.view?.repos
+    .flatMap(repo => repo.containers).find(row => row.name === props.container)?.state === 'Running')
+const retry = ref(0)
+let stoppedRevision: string | undefined
+watch(containerRunning, running => {
+    if (running && error.value === previewErrors.container_stopped) retry.value++
+})
+watch([target, () => props.refresh, () => settings.runArtifactScripts, retry],
+    ([identity, refresh, scripts, attempt], [previous, previousRefresh, previousScripts, previousAttempt], cleanup) => {
+        const recovering = identity === previous && refresh === previousRefresh && scripts === previousScripts && attempt !== previousAttempt
+        const knownRevision = recovering ? stoppedRevision : undefined
+        stoppedRevision = undefined
         const controller = new AbortController()
         const {signal} = controller
         let timer: ReturnType<typeof setTimeout> | undefined
@@ -113,6 +125,7 @@ watch([target, () => props.refresh, () => settings.runArtifactScripts],
         const codeOf = (cause: unknown) => /"code"\s*:\s*"([a-z_]+)"/.exec(String(cause))?.[1] ?? ''
         const sessionLost = (cause: unknown) => cause instanceof Unauthorized || cause instanceof Locked
         const stop = (code: string) => {
+            if (code === 'container_stopped') stoppedRevision = watched?.watch?.revision
             displayed.value = null
             watched = null
             candidate.value = null
@@ -122,11 +135,11 @@ watch([target, () => props.refresh, () => settings.runArtifactScripts],
         }
         const backoff = () => { interval = Math.min(2 * interval, MAX_CHECK_INTERVAL) }
 
-        async function replace(known_revision?: string) {
+        async function replace(extra: {known_revision?: string; reload?: boolean; background?: boolean} = {}) {
             try {
-                const result = await request<IssuedFrame>('frame', {known_revision})
+                const result = await request<IssuedFrame>('frame', extra)
                 if (signal.aborted) return
-                if (known_revision && result.revision === known_revision && !result.url) return
+                if (extra.known_revision && result.revision === extra.known_revision && !result.url) return
                 const mode = scripts ? 'scripts' : 'static'
                 if (!result.url || !new RegExp(`^/api/artifact-frame/${mode}/[A-Za-z0-9_-]+$`).test(result.url)) {
                     throw new Error('Invalid preview URL')
@@ -146,7 +159,7 @@ watch([target, () => props.refresh, () => settings.runArtifactScripts],
             } catch (cause) {
                 if (signal.aborted) return
                 const code = codeOf(cause)
-                if (sessionLost(cause) || (displayed.value && !watched?.watch && accessLossCodes.has(code))) stop(code)
+                if (sessionLost(cause) || code === 'container_stopped' || (displayed.value && !watched?.watch && accessLossCodes.has(code))) stop(code)
                 else {
                     error.value = previewErrors[code] ?? 'Unable to load the HTML preview.'
                     backoff()
@@ -177,7 +190,7 @@ watch([target, () => props.refresh, () => settings.runArtifactScripts],
                 if (signal.aborted) return
                 dependencyChecks = 0
                 if (!displayed.value || revision !== current.watch.revision || scripts !== current.scripts) {
-                    await replace(displayed.value && scripts === current.scripts ? current.watch.revision : undefined)
+                    await replace({known_revision: current.watch.revision, reload: !displayed.value || scripts !== current.scripts})
                 } else {
                     error.value = ''
                     backoff()
@@ -204,7 +217,7 @@ watch([target, () => props.refresh, () => settings.runArtifactScripts],
 
         document.addEventListener('visibilitychange', visibilityChanged)
         busy = true
-        void replace().finally(() => {
+        void replace(recovering ? {background: true, known_revision: knownRevision, reload: !!knownRevision} : {}).finally(() => {
             busy = false
             schedule()
         })

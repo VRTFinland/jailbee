@@ -14,6 +14,7 @@ import shutil
 import threading
 import time
 from collections.abc import Iterator, Sequence
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -25,7 +26,7 @@ from fastapi.testclient import TestClient
 from jailbee.db import get_engine
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
-from jailbee.web.auth import PinHolder
+from jailbee.web.auth import SESSION_TTL, PinHolder
 from tests.load_env import scaled
 from tests.web_fakes import FakeClock, FakeSourceFactory, pin_sequence
 
@@ -61,8 +62,9 @@ def open_client(
     snapshots: FakeSourceFactory | None = None,
     warm: bool = False,
     agent_chat: bool = True,
+    clock: FakeClock | None = None,
 ) -> Iterator[TestClient]:
-    clock = FakeClock()
+    clock = clock or FakeClock()
     pin = PinHolder(generate=pin_sequence())
     deps = WebDeps(
         snapshot_source=snapshots or FakeSourceFactory(),
@@ -214,6 +216,18 @@ def test_transcript_reports_only_the_viewed_live_session_state(homes: Homes) -> 
 def test_session_summary_requires_login(client: TestClient) -> None:
     client.headers.pop("Authorization")
     assert client.get(f"/api/repos/alpha/sessions/claude/{SESSION_A}/summary").status_code == 401
+
+
+def test_live_title_summary_does_not_extend_login(homes: Homes) -> None:
+    clock = FakeClock()
+    for client in open_client(homes, clock=clock):
+        clock.advance(SESSION_TTL - timedelta(seconds=1))
+        response = client.get(f"/api/repos/alpha/sessions/claude/{SESSION_A}/summary?background=true")
+        assert response.status_code == 200
+        assert response.json()["title"] == "Login bug fix"
+
+        clock.advance(timedelta(seconds=2))
+        assert client.get("/api/repos/alpha/sessions").status_code == 401
 
 
 def test_session_list_shows_the_typed_prompt_after_slash_commands(

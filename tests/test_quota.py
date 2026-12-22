@@ -830,8 +830,10 @@ def test_codex_collect_drops_stale_login_measurements_and_session_attribution(tm
     fetch.assert_not_called()
 
 
-@pytest.mark.parametrize("reason", ["another-repo", "stopped", "another-native-grant"])
+@pytest.mark.parametrize("reason", ["another-repo", "stopped", "another-native-grant", "ambiguous-owner"])
 def test_native_session_attribution_requires_matching_live_grant(reason):
+    from dataclasses import replace
+
     from jailbee.agent_status import AgentSummary, SessionMark
     from tests.web_fakes import container, repo_group
 
@@ -856,7 +858,8 @@ def test_native_session_attribution_requires_matching_live_grant(reason):
         agent_status=(AgentSummary("claude", "idle", None, None, 1, sessions=(mark,)),),
     )
 
-    quota.annotate_session_accounts([repo_group("repo", info)], [row])
+    rows = [row, replace(row, account="other")] if reason == "ambiguous-owner" else [row]
+    quota.annotate_session_accounts([repo_group("repo", info)], rows)
 
     assert info.agent_status[0].sessions[0].quota_account is None
 

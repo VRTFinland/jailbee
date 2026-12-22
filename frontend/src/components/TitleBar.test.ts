@@ -83,6 +83,26 @@ describe("TitleBar host row height", () => {
     })
 })
 
+it('publishes the tab labels only when the visible label changes', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+    await router.push('/')
+    const publish = vi.fn()
+    const wrapper = mount(TitleBar, {props: {title: 'Reader', crumbs: [
+        {label: 'work-one', to: {name: 'container', params: {name: 'work-one'}}},
+    ]}, global: {plugins: [router], stubs: {QuickSettings: true, RouterLink: true}, provide: {[DASHBOARD]: dashboard, 'view-title': publish}}})
+    mounted.push(wrapper)
+    dashboard.state.view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
+    await nextTick()
+    expect(publish.mock.lastCall?.[1]).toEqual(['Reader', 'one'])
+    publish.mockClear()
+    dashboard.state.view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
+    await nextTick()
+    expect(publish).not.toHaveBeenCalled()
+    await wrapper.setProps({title: 'Renamed'})
+    expect(publish.mock.lastCall?.[1]).toEqual(['Renamed', 'one'])
+})
+
 it("reserves container actions while loading and opens the resolved container menu", async () => {
     const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
     const router = createRouter({history: createMemoryHistory(), routes: [

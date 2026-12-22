@@ -23,7 +23,13 @@ from jailbee.incus import Incus
 from jailbee.web import files
 from jailbee.web.artifact_frames import Frame, SourceAccess
 from jailbee.web.container_sessions import find_container
-from jailbee.web.deps import Context, RequireSession, bearer_token
+from jailbee.web.deps import (
+    Context,
+    PassiveSessionToken,
+    RequireSession,
+    check_passive_session,
+    request_session_token,
+)
 
 if TYPE_CHECKING:
     from jailbee.web.context import WebContext
@@ -153,6 +159,8 @@ _Revision = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 class PreviewRequest(PreviewTarget):
     known_revision: _Revision | None = None
+    reload: bool = False
+    background: bool = False
 
 
 class PreviewRevisionRequest(PreviewTarget):
@@ -161,19 +169,11 @@ class PreviewRevisionRequest(PreviewTarget):
     dependencies: tuple[Annotated[str, Field(max_length=4096)], ...] = Field(max_length=MAX_ASSETS)
 
 
-async def _check_preview_session(
-    ctx: WebContext, token: str, *, background_check: bool = False
-) -> None:
-    if not ctx.deps.auth_enabled:
-        return
-    if not await run_in_threadpool(ctx.sessions.is_active, token):
-        if background_check:
-            raise HTTPException(401, detail="Missing or invalid token")
-        raise HTTPException(404, detail={"code": "not_found"})
-    if await run_in_threadpool(ctx.session_lock.state, token) == "locked":
-        if background_check:
-            raise HTTPException(423, detail="locked")
-        raise HTTPException(404, detail={"code": "not_found"})
+async def _check_preview_session(ctx: WebContext, token: str) -> None:
+    try:
+        await run_in_threadpool(check_passive_session, ctx, token)
+    except HTTPException as exc:
+        raise HTTPException(404, detail={"code": "not_found"}) from exc
 
 
 async def _build_preview(
@@ -270,11 +270,8 @@ async def _build_preview(
 
 @router.post("/api/containers/{name}/files/artifact/revision")
 async def preview_revision(
-    name: str, ctx: Context, request: Request, body: PreviewRevisionRequest, response: Response
+    name: str, ctx: Context, token: PassiveSessionToken, body: PreviewRevisionRequest, response: Response
 ) -> dict[str, str]:
-    # A passive check must not keep an idle login alive or write the session DB.
-    token = (bearer_token(request) or "") if ctx.deps.auth_enabled else ""
-    await _check_preview_session(ctx, token, background_check=True)
     try:
         async with ctx.preview_checks:
             scope = await body.scope(ctx, name)
@@ -293,7 +290,7 @@ async def preview_revision(
                 uid=scope.uid,
                 gid=scope.gid,
             )
-            await _check_preview_session(ctx, token, background_check=True)
+            await run_in_threadpool(check_passive_session, ctx, token)
             if await body.scope(ctx, name) != scope:
                 raise HTTPException(404, detail={"code": "not_found"})
     except files.FileError as exc:
@@ -304,18 +301,25 @@ async def preview_revision(
 
 @router.post("/api/containers/{name}/files/artifact/frame")
 async def issue_preview_frame(
-    name: str, ctx: Context, auth: RequireSession, body: PreviewRequest, response: Response
+    name: str,
+    ctx: Context,
+    request: Request,
+    token: PassiveSessionToken,
+    body: PreviewRequest,
+    response: Response,
 ) -> dict[str, object]:
-    html, revision, scope, access = await _build_preview(ctx, name, body, auth.token)
+    if not body.background and body.known_revision is None:
+        await run_in_threadpool(request_session_token, request, ctx, background=False)
+    html, revision, scope, access = await _build_preview(ctx, name, body, token)
     response.headers["Cache-Control"] = "no-store"
     if body.known_revision is not None and revision is None:
         # A following viewer must not silently switch to mutable files.
         raise HTTPException(404, detail={"code": "not_found"})
-    if revision is not None and revision == body.known_revision:
+    if not body.reload and revision is not None and revision == body.known_revision:
         return {"revision": revision}
     frame = Frame(
         html,
-        auth.token,
+        token,
         body.scripts,
         ctx.deps.monotonic() + 30,
         name,
@@ -337,7 +341,7 @@ async def issue_preview_frame(
             "revision": revision,
             "dependencies": access.dependencies,
             "proof": ctx.artifact_frames.watch_proof(
-                (*body.binding(name, scope, auth.token), revision), access.dependencies
+                (*body.binding(name, scope, token), revision), access.dependencies
             ),
         }
     return result
@@ -377,14 +381,12 @@ async def preview_frame(mode: str, key: str, ctx: Context, request: Request) -> 
 
 @router.post("/api/artifact-receipt/{mode}/{key}")
 async def preview_receipt(
-    mode: str, key: str, ctx: Context, auth: RequireSession, response: Response
+    mode: str, key: str, ctx: Context, token: PassiveSessionToken, response: Response
 ) -> dict[str, bool]:
     response.headers["Cache-Control"] = "no-store"
     return {
         "delivered": mode in ("scripts", "static")
-        and ctx.artifact_frames.take_receipt(
-            key, auth.token, mode == "scripts", ctx.deps.monotonic()
-        )
+        and ctx.artifact_frames.take_receipt(key, token, mode == "scripts", ctx.deps.monotonic())
     }
 
 

@@ -3,6 +3,10 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import ArtifactPreview from './ArtifactPreview.vue'
 import {apiFetch, ApiError} from '../api'
 import {settings} from '../settings'
+import {reactive} from 'vue'
+import {DASHBOARD} from '../dashboard'
+
+const container = reactive({name: 'c', state: 'Stopped'})
 
 vi.mock('../api', async importOriginal => ({...await importOriginal<typeof import('../api')>(), apiFetch: vi.fn()}))
 
@@ -15,7 +19,7 @@ let visible: boolean
 function open() {
     wrapper = mount(ArtifactPreview, {
         props: {container: 'c', path: '/first.html', refresh: 0},
-        global: {stubs: {RouterLink: true}},
+        global: {stubs: {RouterLink: true}, provide: {[DASHBOARD]: {state: {view: {repos: [{containers: [container]}]}}}}},
     })
     return wrapper
 }
@@ -37,6 +41,7 @@ function dependencyMissing() {
 beforeEach(() => {
     vi.useFakeTimers()
     visible = true
+    container.state = 'Stopped'
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visible ? 'visible' : 'hidden')
     vi.stubGlobal('isSecureContext', false)
     vi.stubGlobal('PerformanceObserver', class {
@@ -64,6 +69,24 @@ afterEach(() => {
 })
 
 describe('ArtifactPreview', () => {
+    it('retries a stopped preview once when its container starts', async () => {
+        request.mockRejectedValueOnce(new ApiError(409, '{"detail":{"code":"container_stopped"}}'))
+            .mockResolvedValueOnce({url: first.url})
+        const view = open()
+        await flushPromises()
+        expect(view.get('[role="alert"]').text()).toBe('Container stopped.')
+        await vi.advanceTimersByTimeAsync(32_000)
+        expect(request).toHaveBeenCalledTimes(1)
+
+        container.state = 'Running'
+        await load(view, first.url)
+        expect(view.get('iframe').classes()).not.toContain('pending-frame')
+        expect(view.find('[role="alert"]').exists()).toBe(false)
+        await vi.advanceTimersByTimeAsync(32_000)
+        expect(request.mock.calls.filter(([url]) => url.endsWith('/frame'))).toHaveLength(2)
+        expect(JSON.parse(String(request.mock.calls[1]?.[1]?.body))).toMatchObject({background: true})
+    })
+
     it.each([true, false])('uses a server receipt after load without Server Timing (%s)', async delivered => {
         request.mockResolvedValueOnce(first).mockResolvedValueOnce({delivered})
         const view = open()
