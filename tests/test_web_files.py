@@ -12,7 +12,7 @@ from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from tests.artifact_cli import artifact_command, publish_artifact
-from tests.web_fakes import FakeSourceFactory, container, repo_group, snapshot_of
+from tests.web_fakes import FakeClock, FakeSourceFactory, container, repo_group, snapshot_of
 
 
 class FileIncus:
@@ -49,6 +49,7 @@ def files_client(tmp_path, monkeypatch, make_cfg):
         snapshot_source=source,
         engine=get_engine(),
         pin=PinHolder(),
+        clock=FakeClock(),
         auth_enabled=False,
         incus_factory=lambda: fake,
     )
@@ -117,7 +118,24 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
     }
     issued = client.post(f"{artifact_url}/frame", json={**artifact_params, "scripts": True})
     assert issued.status_code == 200
-    source.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
+    # The session still exists, but now belongs to a different container in the same repo.
+    source.push(
+        snapshot_of(
+            repo_group(
+                "alpha",
+                container("alpha-c", repo_dir="/home/dev/repo"),
+                container(
+                    "alpha-other",
+                    repo_dir="/home/dev/repo",
+                    agent_status=[
+                        AgentSummary("claude", "busy", None, None, 1, session_ids=(sid,))
+                    ],
+                ),
+            )
+        )
+    )
+    refused = client.post(f"{artifact_url}/frame", json={**artifact_params, "scripts": True})
+    assert refused.status_code == 404
     assert client.get(issued.json()["url"], headers={"Sec-Fetch-Dest": "iframe"}).status_code == 404
     source.push(
         snapshot_of(
@@ -546,6 +564,72 @@ def test_published_revision_check_is_scoped_and_does_not_issue_a_frame(files_cli
 
     ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(enabled=False))
     assert check().json() == {"detail": {"code": "feature_disabled"}}
+
+
+def test_following_preview_refuses_unpublished_live_files(files_client, tmp_path):
+    from jailbee.artifact_storage import revision_name
+
+    client, fake, _, _ = files_client
+    preview_paths(fake, [])
+    entry = tmp_path / "demo.html"
+    entry.write_text("<p>Published</p>")
+    assert publish_artifact(entry).returncode == 0
+    issued = issue_preview(client, entry)
+    assert issued.status_code == 200
+    (tmp_path / revision_name(entry.name)).unlink()
+    entry.write_text("<p>Live only</p>")
+    assert issue_preview(client, entry).status_code == 200  # A fresh open can use live files.
+
+    replacement = client.post(
+        "/api/containers/alpha-c/files/artifact/frame",
+        json={"path": str(entry), "scripts": True, "known_revision": issued.json()["revision"]},
+    )
+    assert replacement.status_code == 404
+    assert replacement.json() == {"detail": {"code": "not_found"}}
+
+
+def test_automatic_preview_replacement_does_not_extend_login(files_client, tmp_path):
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from jailbee.web.auth import SESSION_TTL
+
+    client, fake, ctx, _ = files_client
+    preview_paths(fake, [])
+    entry = tmp_path / "demo.html"
+    entry.write_text("<p>First</p>")
+    assert publish_artifact(entry).returncode == 0
+    ctx.deps = replace(ctx.deps, auth_enabled=True)
+    clock = ctx.deps.clock
+    headers = {"Authorization": f"Bearer {ctx.sessions.create('reader')}"}
+    endpoint = "/api/containers/alpha-c/files/artifact"
+    body = {"path": str(entry), "scripts": False}
+    first = client.post(f"{endpoint}/frame", json=body, headers=headers)
+    assert first.status_code == 200
+    assert client.get(first.json()["url"]).status_code == 200
+
+    clock.advance(SESSION_TTL - timedelta(seconds=1))
+    entry.write_text("<p>Second</p>")
+    assert publish_artifact(entry).returncode == 0
+    poll = client.post(
+        f"{endpoint}/revision", json={**body, **first.json()["watch"]}, headers=headers
+    )
+    assert poll.status_code == 200
+    second = client.post(
+        f"{endpoint}/frame",
+        json={**body, "known_revision": first.json()["revision"]},
+        headers=headers,
+    )
+    assert second.status_code == 200
+    url = second.json()["url"]
+    delivered = client.get(url)
+    assert delivered.status_code == 200
+    assert delivered.text == "<p>Second</p>"
+    receipt = url.replace("/api/artifact-frame/", "/api/artifact-receipt/")
+    assert client.post(receipt, headers=headers).json() == {"delivered": True}
+
+    clock.advance(timedelta(seconds=2))
+    assert client.post(f"{endpoint}/frame", json=body, headers=headers).status_code == 401
 
 
 def test_revision_proof_is_bound_to_the_issuing_login(files_client, tmp_path):

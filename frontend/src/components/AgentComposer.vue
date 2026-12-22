@@ -163,7 +163,7 @@ function hasMessageDraft() {
 }
 function safeToFocusAnswers() {
     const active = document.activeElement
-    if (document.querySelector('[role="dialog"], dialog[open]')) return false
+    if (document.querySelector('[aria-modal="true"], dialog[open]')) return false
     if (!active || active === document.body) return true
     if (!(active instanceof HTMLElement) || !root.value?.contains(active)) return false
     if (active === root.value.querySelector('.composer-controls textarea')) return !hasMessageDraft()

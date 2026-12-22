@@ -25,7 +25,7 @@ from jailbee.web.container_sessions import (
     live_session_state,
     session_containers,
 )
-from jailbee.web.deps import Context, RequireSession
+from jailbee.web.deps import Context, RequireSession, request_session_token
 from jailbee.web.model_changes import ModelChangeResult
 from jailbee.web.protocol import (
     ChatAvailability,
@@ -654,8 +654,14 @@ async def send_message(
 
 @router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/summary")
 async def session_summary(
-    prefix: str, agent: str, session_id: str, ctx: Context, _auth: RequireSession
+    prefix: str,
+    agent: str,
+    session_id: str,
+    ctx: Context,
+    request: Request,
+    background: bool = False,
 ) -> SessionView:
+    await run_in_threadpool(request_session_token, request, ctx, background=background)
     if not ctx.scope.allows(prefix):
         raise HTTPException(status_code=404, detail="Unknown session")
     await ctx.homes_ready()

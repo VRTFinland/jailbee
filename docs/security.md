@@ -194,6 +194,15 @@ Every login, failure, logout and revocation is audited
   recorded only while the state service runs, i.e. while some dashboard is
   connected; sessions run with no dashboard open stay unattributed.
 
+#### Artifact previews
+
+The web dashboard runs HTML artifacts in an opaque-origin iframe sandbox. It
+keeps dashboard credentials, storage and the parent document out of reach, and
+its content security policy blocks external subresources and fetches. Previews
+are not a network isolation boundary: self-navigation, WebRTC ICE and speculative
+connections are restricted only on a best-effort basis. See [HTML previews](web-dashboard.md#html-previews)
+for file scope, script settings and when to avoid previewing untrusted HTML.
+
 ### Remote SSH
 
 The optional SSH server is a capability boundary inside the current user's

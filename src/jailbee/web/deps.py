@@ -73,6 +73,31 @@ RequireSession = Annotated[Authed, Depends(require_session)]
 RequireSessionEvenLocked = Annotated[Authed, Depends(require_session_even_locked)]
 
 
+def check_passive_session(ctx: WebContext, token: str) -> None:
+    """Authorize a background request without renewing the login."""
+    if not ctx.deps.auth_enabled:
+        return
+    if not token or not ctx.sessions.is_active(token):
+        raise HTTPException(status_code=401, detail="Missing or invalid token")
+    if ctx.session_lock.state(token) == "locked":
+        raise HTTPException(status_code=423, detail="locked")
+
+
+def passive_session_token(request: Request, ctx: Context) -> str:
+    token = (bearer_token(request) or "") if ctx.deps.auth_enabled else ""
+    check_passive_session(ctx, token)
+    return token
+
+
+def request_session_token(request: Request, ctx: WebContext, *, background: bool) -> str:
+    if background:
+        return passive_session_token(request, ctx)
+    return require_session(require_session_even_locked(request, ctx), ctx).token
+
+
+PassiveSessionToken = Annotated[str, Depends(passive_session_token)]
+
+
 def request_rp(request: Request) -> RelyingParty:
     """The WebAuthn relying party of ``request``: ``Origin``, else ``Host`` (400 if neither)."""
     try:

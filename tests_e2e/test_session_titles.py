@@ -149,7 +149,9 @@ def test_open_session_tab_adopts_live_title_changes_without_losing_badge(
     push()
     expect(page).to_have_title("Renamed in tmux - work-main - work - JailBee")
     held: list[Route] = []
-    page.route(f"**/sessions/claude/{SESSION}/summary", lambda route: held.append(route))
+    page.route(
+        f"**/sessions/claude/{SESSION}/summary?background=true", lambda route: held.append(route)
+    )
     append({"type": "custom-title", "customTitle": "No longer the current route"})
     wait_for_browser_event(page, lambda: bool(held), "live title lookup")
     page.evaluate("() => { location.hash = '/settings' }")

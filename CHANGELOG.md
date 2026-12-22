@@ -55,6 +55,7 @@ before editing `## Unreleased`.
   open when input is needed; Show diff, Job log and Autostart Status open their
   output directly. In both dashboards, PR actions say Create PR, Update PR with
   the number, or Push PR… when there is not enough evidence to tell.
+  `pr.autofetch` also controls the background `gh pr list` and `gh repo view` lookups.
 - Session restart and review ([#248](https://github.com/VRTFinland/jailbee/issues/248)):
   **Restart as…** in both dashboards and runner options on `jailbee agent restart`
   change the agent, profile or model tier in the existing pane, with a choice
@@ -72,6 +73,7 @@ before editing `## Unreleased`.
   in place of the title-bar status pill. Quota follows the verified account
   of the live session, including after a runner switch in tmux, and stays
   unknown if the account cannot be verified ([#281](https://github.com/VRTFinland/jailbee/issues/281)).
+  After upgrading, relaunch agents to record their quota identity and refresh quota once to restore the Codex account row.
   The quota figures open the full account breakdown, including when the model
   label is hidden; the model label shows
   runner details. The context tooltip opens near the pointer. The session

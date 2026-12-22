@@ -1450,7 +1450,7 @@ watch(liveTitle, (label, _old, onCleanup) => {
     if (!label || label === (agentId.value === null ? title.value : updatedTitle.value?.title ?? parentTitle.value)) return
     const request = new AbortController()
     onCleanup(() => request.abort())
-    void apiFetch<SessionSummary>(summaryUrl(), {signal: request.signal}).then(summary => {
+    void apiFetch<SessionSummary>(`${summaryUrl()}?background=true`, {signal: request.signal}).then(summary => {
         if (!request.signal.aborted) updatedTitle.value = summary
     }).catch(() => {})
 })
