@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "vitest"
+import {afterEach, describe, expect, inject, it, vi} from "vitest"
 import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
 import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../router"
@@ -17,7 +17,7 @@ const THEMES = ["Light", "Dark", "E-ink"]
 const PROFILES = ["normal", "e-ink"]
 
 // Every mount renders the full six-panel gallery; allow for full-suite contention.
-describe("GalleryView", {timeout: 30_000}, () => {
+describe("GalleryView", {timeout: inject("galleryTimeout")}, () => {
     it("shows one panel per theme and display profile", () => {
         const wrapper = mountGallery()
         const names = wrapper.findAll("section[data-palette][aria-label]").map((s) => s.attributes("aria-label"))

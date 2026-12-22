@@ -4,6 +4,12 @@ import {readFileSync, writeFileSync} from "node:fs"
 import {defineConfig} from "vitest/config"
 import vue from "@vitejs/plugin-vue"
 
+declare module "vitest" {
+    export interface ProvidedContext {
+        galleryTimeout: number
+    }
+}
+
 // `make web` builds straight into the Python package, which serves it.
 // That directory is gitignored: built assets are never committed.
 const outDir = path.resolve(import.meta.dirname, "../src/jailbee/web/static")
@@ -46,6 +52,7 @@ export default defineConfig({
     test: {
         testTimeout: 5000 * timeScale,
         hookTimeout: 10000 * timeScale,
+        provide: {galleryTimeout: 30000 * timeScale},
         environment: "jsdom",
         include: ["src/**/*.test.ts"],
         setupFiles: ["src/test-setup.ts"],

@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it} from "vitest"
+import {afterEach, describe, expect, inject, it} from "vitest"
 import {enableAutoUnmount, mount} from "@vue/test-utils"
 import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../router"
@@ -10,7 +10,7 @@ function mountGallery() {
     return mount(GalleryView, {global: {plugins: [createAppRouter(createMemoryHistory())]}})
 }
 
-describe("GalleryView primitives", {timeout: 30_000}, () => {
+describe("GalleryView primitives", {timeout: inject("galleryTimeout")}, () => {
     it("shows every primitive in every variant and state in each panel", async () => {
         const wrapper = mountGallery()
         for (const panel of wrapper.findAll("section[data-palette][aria-label]")) {

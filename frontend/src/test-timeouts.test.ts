@@ -36,12 +36,12 @@ it.each(["invalid", "2.5"])("ignores scale %j outside Vitest", async scale => {
     }
 })
 
-it.each([[undefined, 5000, 10000], [" +2.5e0 ", 12500, 25000]] as const)(
-    "uses the run scale %s for test and hook budgets",
-    async (scale, testTimeout, hookTimeout) => {
+it.each([[undefined, 5000, 10000, 30000], [" +2.5e0 ", 12500, 25000, 75000], ["8", 40000, 80000, 240000]] as const)(
+    "uses the run scale %s for test, hook and gallery budgets",
+    async (scale, testTimeout, hookTimeout, galleryTimeout) => {
         vi.stubEnv("JAILBEE_TEST_TIME_SCALE", scale)
         vi.resetModules()
         const {default: config} = await import("../vite.config")
-        expect(config.test).toMatchObject({testTimeout, hookTimeout})
+        expect(config.test).toMatchObject({testTimeout, hookTimeout, provide: {galleryTimeout}})
     },
 )
