@@ -9,6 +9,8 @@ type IssuedFrame = {url?: string; revision?: string; watch?: RevisionWatch}
 type PreviewFrame = {url: string; scripts: boolean; watch?: RevisionWatch}
 
 const CHECK_INTERVAL = 4000
+const MAX_CHECK_INTERVAL = 16000
+const DEPENDENCY_GRACE_CHECKS = 3
 const REQUEST_TIMEOUT = 25000
 const props = defineProps<{container: string; path: string; session?: FileSession; refresh: number}>()
 const displayed = shallowRef<PreviewFrame | null>(null)
@@ -20,6 +22,7 @@ const previewErrors: Record<string, string> = {
     container_stopped: 'Container stopped.',
     feature_disabled: 'Container files are disabled.',
     not_found: 'The HTML file or one of its local assets is missing or unavailable.',
+    preview_absolute_path_required: 'Use an absolute container path, not ~/..., for HTML previews.',
     invalid_path: 'The preview requires local assets to use relative paths without parent traversal or symlinks.',
     permission_denied: 'The container user cannot read the HTML file or one of its local assets.',
     too_large: 'HTML preview exceeds the size limit.',
@@ -37,7 +40,7 @@ function delivered(entry: PerformanceResourceTiming): boolean {
         && receipt !== undefined && entry.decodedBodySize === receipt.duration
 }
 
-function loadFrame(frame: PreviewFrame, signal: AbortSignal): Promise<boolean> {
+function loadFrame(frame: PreviewFrame, signal: AbortSignal, receipt: () => Promise<boolean>): Promise<boolean> {
     return new Promise(resolve => {
         const absoluteUrl = new URL(frame.url, location.href).href
         const succeeded = (entries: PerformanceEntry[]) => entries.some(entry =>
@@ -45,10 +48,17 @@ function loadFrame(frame: PreviewFrame, signal: AbortSignal): Promise<boolean> {
         )
         // Observe this delivery even if a long-running dashboard filled its timing buffer.
         let verified = false
-        const observer = new PerformanceObserver(list => { verified ||= succeeded(list.getEntries()) })
-        observer.observe({entryTypes: ['resource']})
+        const useTiming = window.isSecureContext && typeof PerformanceResourceTiming !== 'undefined'
+            && 'serverTiming' in PerformanceResourceTiming.prototype && typeof PerformanceObserver !== 'undefined'
+        const observer = useTiming
+            ? new PerformanceObserver(list => { verified ||= succeeded(list.getEntries()) })
+            : undefined
+        observer?.observe({entryTypes: ['resource']})
+        let settled = false
         const finish = (loaded: boolean) => {
-            observer.disconnect()
+            if (settled) return
+            settled = true
+            observer?.disconnect()
             clearTimeout(timer)
             signal.removeEventListener('abort', abort)
             finishLoad = undefined
@@ -57,8 +67,15 @@ function loadFrame(frame: PreviewFrame, signal: AbortSignal): Promise<boolean> {
         const abort = () => finish(false)
         const timer = setTimeout(abort, REQUEST_TIMEOUT)
         finishLoad = url => {
-            if (url === frame.url) finish(verified || succeeded(observer.takeRecords())
+            if (url !== frame.url) return
+            if (observer) finish(verified || succeeded(observer.takeRecords())
                 || succeeded(performance.getEntriesByName(absoluteUrl, 'resource')))
+            else {
+                // The load event also fires for HTTP errors. Confirm that the
+                // server sent this ticket's authenticated, sandboxed response.
+                finishLoad = undefined
+                void receipt().then(finish, abort)
+            }
         }
         signal.addEventListener('abort', abort, {once: true})
         candidate.value = frame
@@ -72,33 +89,40 @@ watch([target, () => props.refresh, () => settings.runArtifactScripts],
         const controller = new AbortController()
         const {signal} = controller
         let timer: ReturnType<typeof setTimeout> | undefined
-        let loading = false
-        let retryAt = 0
+        let watched: PreviewFrame | null = displayed.value
+        let busy = false
+        let interval = CHECK_INTERVAL
+        let dependencyChecks = 0
         cleanup(() => {
             controller.abort()
             clearTimeout(timer)
+            document.removeEventListener('visibilitychange', visibilityChanged)
             candidate.value = null
         })
-        if (identity !== previous || (!scripts && displayed.value?.scripts)) displayed.value = null
+        if (identity !== previous || (!scripts && displayed.value?.scripts)) {
+            displayed.value = null
+            watched = null
+        }
         error.value = ''
         const {container, path, session} = props
         const endpoint = `/api/containers/${encodeURIComponent(container)}/files/artifact`
+        const init = () => ({method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT)])})
         const request = <T,>(kind: 'frame' | 'revision', extra = {}) => apiFetch<T>(`${endpoint}/${kind}`, {
-            method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT)]),
-            body: JSON.stringify({path, scripts, ...session, ...extra}),
+            ...init(), body: JSON.stringify({path, scripts, ...session, ...extra}),
         })
         const codeOf = (cause: unknown) => /"code"\s*:\s*"([a-z_]+)"/.exec(String(cause))?.[1] ?? ''
         const sessionLost = (cause: unknown) => cause instanceof Unauthorized || cause instanceof Locked
         const stop = (code: string) => {
             displayed.value = null
+            watched = null
             candidate.value = null
             controller.abort()
             clearTimeout(timer)
             error.value = previewErrors[code] ?? 'Access to this HTML preview was lost.'
         }
+        const backoff = () => { interval = Math.min(2 * interval, MAX_CHECK_INTERVAL) }
 
         async function replace(known_revision?: string) {
-            loading = true
             try {
                 const result = await request<IssuedFrame>('frame', {known_revision})
                 if (signal.aborted) return
@@ -108,57 +132,82 @@ watch([target, () => props.refresh, () => settings.runArtifactScripts],
                     throw new Error('Invalid preview URL')
                 }
                 const next = {url: result.url, scripts, watch: result.watch}
-                if (!await loadFrame(next, signal)) throw new Error('Preview delivery failed')
+                const receipt = async () => {
+                    const url = next.url.replace('/api/artifact-frame/', '/api/artifact-receipt/')
+                    return (await apiFetch<{delivered: boolean}>(url, init())).delivered
+                }
+                if (!await loadFrame(next, signal, receipt)) throw new Error('Preview delivery failed')
                 if (signal.aborted) return
                 displayed.value = next
-                retryAt = 0
+                watched = next
+                interval = CHECK_INTERVAL
+                dependencyChecks = 0
                 error.value = ''
             } catch (cause) {
                 if (signal.aborted) return
                 const code = codeOf(cause)
-                if (sessionLost(cause) || (displayed.value && !displayed.value.watch && accessLossCodes.has(code))) stop(code)
+                if (sessionLost(cause) || (displayed.value && !watched?.watch && accessLossCodes.has(code))) stop(code)
                 else {
                     error.value = previewErrors[code] ?? 'Unable to load the HTML preview.'
-                    retryAt = Date.now() + 2 * CHECK_INTERVAL
+                    backoff()
                 }
             } finally {
                 if (!signal.aborted) candidate.value = null
-                loading = false
             }
         }
 
         function schedule() {
-            if (!signal.aborted && displayed.value?.watch) timer = setTimeout(check, CHECK_INTERVAL)
+            clearTimeout(timer)
+            if (!signal.aborted && !busy && watched?.watch && document.visibilityState !== 'hidden') {
+                timer = setTimeout(check, interval)
+            }
+        }
+
+        function visibilityChanged() {
+            if (document.visibilityState !== 'hidden') interval = CHECK_INTERVAL
+            schedule()
         }
 
         async function check() {
-            const current = displayed.value
-            if (!current?.watch || signal.aborted) return
+            const current = watched
+            if (!current?.watch || signal.aborted || document.visibilityState === 'hidden') return
+            busy = true
             try {
                 const {revision} = await request<{revision: string}>('revision', {...current.watch, scripts: current.scripts})
-                if (!signal.aborted && displayed.value === current && !loading && Date.now() >= retryAt) {
-                    if (revision !== current.watch.revision || scripts !== current.scripts) {
-                        void replace(scripts === current.scripts ? current.watch.revision : undefined)
-                    } else {
-                        error.value = ''
-                    }
+                if (signal.aborted) return
+                dependencyChecks = 0
+                if (!displayed.value || revision !== current.watch.revision || scripts !== current.scripts) {
+                    await replace(displayed.value && scripts === current.scripts ? current.watch.revision : undefined)
+                } else {
+                    error.value = ''
+                    backoff()
                 }
             } catch (cause) {
                 if (signal.aborted) return
                 const code = codeOf(cause)
-                if (sessionLost(cause) || (displayed.value === current && accessLossCodes.has(code))) stop(code)
-                else if (displayed.value === current) error.value = 'Unable to check for HTML preview updates.'
+                if (sessionLost(cause) || accessLossCodes.has(code)) stop(code)
+                else if (code === 'dependency_not_found' || code === 'dependency_permission_denied') {
+                    // Keep the running frame only for a bounded grace period.
+                    // Continue following so a completed publish can recover.
+                    if (++dependencyChecks >= DEPENDENCY_GRACE_CHECKS) displayed.value = null
+                    error.value = previewErrors[code === 'dependency_not_found' ? 'not_found' : 'permission_denied']
+                    backoff()
+                } else {
+                    error.value = 'Unable to check for HTML preview updates.'
+                    backoff()
+                }
             } finally {
+                busy = false
                 schedule()
             }
         }
 
-        if (displayed.value?.watch) {
+        document.addEventListener('visibilitychange', visibilityChanged)
+        busy = true
+        void replace().finally(() => {
+            busy = false
             schedule()
-            void replace()
-        } else {
-            void replace().then(schedule)
-        }
+        })
     }, {immediate: true},
 )
 watch(() => settings.runArtifactScripts, enabled => {

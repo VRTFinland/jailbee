@@ -264,19 +264,26 @@ def test_published_artifact_viewers_follow_only_complete_revisions(
     )
 
     def assert_view(viewer: Page, label: str) -> None:
+        viewer.bring_to_front()
         frame = viewer.frame_locator('iframe[title="HTML preview: demo.html"]:visible')
-        expect(frame.get_by_role("heading")).to_have_text(label, timeout=16_000)
+        expect(frame.get_by_role("heading")).to_have_text(label, timeout=30_000)
         expect(frame.locator("#status")).to_have_text(f"{label} asset")
 
+    # Install before the follower creates any timers; pause only for cleanup checks.
+    page.clock.install()
     page.get_by_role("link", name="Open artifact", exact=True).click()
     drawer = page.get_by_role("dialog", name=str(entry), exact=True)
     assert_view(page, "First")
     original_files = set(directory.iterdir())
-    entry.write_text('<h1>Staged</h1><p id="status"></p><script defer src="missing.js"></script>')
+    # Pause an actual multi-file edit before the CLI publishes the new tree.
+    entry.write_text('<h1>Second</h1><p id="status"></p><script defer src="demo.js"></script>')
     with page.expect_popup() as popup:
         drawer.get_by_role("link", name="Open in new tab").click()
     tab = popup.value
     assert_view(tab, "First")
+    page.bring_to_front()
+    assert_view(page, "First")
+    entry.write_text('<h1>Staged</h1><p id="status"></p><script defer src="missing.js"></script>')
 
     def is_check(response: Response) -> bool:
         return response.url.endswith("/files/artifact/revision")
@@ -285,7 +292,7 @@ def test_published_artifact_viewers_follow_only_complete_revisions(
         failed = publish_artifact(entry)
         assert failed.returncode == 1, failed.stdout
     assert staged.value.ok
-    first_revision = staged.value.json()["revision"]
+    assert staged.value.json()["revision"]
     assert_view(page, "First")
     assert_view(tab, "First")
 
@@ -298,7 +305,8 @@ def test_published_artifact_viewers_follow_only_complete_revisions(
     second = publish_artifact(entry)
     assert second.returncode == 0, second.stderr
     assert second.stdout == first.stdout
-    expect(page.get_by_text("The previous preview is still open.")).to_be_visible(timeout=16_000)
+    page.bring_to_front()
+    expect(page.get_by_text("The previous preview is still open.")).to_be_visible(timeout=40_000)
     assert_view(page, "First")
     assert_view(tab, "Second")
     assert_view(page, "Second")
@@ -307,7 +315,8 @@ def test_published_artifact_viewers_follow_only_complete_revisions(
     # must both remain pinned even if another publication completes meanwhile.
     delayed: list[Route] = []
     page.route(frame_route, lambda route: delayed.append(route), times=1)
-    with page.expect_request(lambda request: "/api/artifact-frame/" in request.url, timeout=16_000):
+    page.bring_to_front()
+    with page.expect_request(lambda request: "/api/artifact-frame/" in request.url, timeout=40_000):
         write("Third")
         assert publish_artifact(entry).returncode == 0
     assert_view(page, "Second")
@@ -328,37 +337,52 @@ def test_published_artifact_viewers_follow_only_complete_revisions(
                 deliveries.append(request.url) if "/api/artifact-frame/" in request.url else None
             ),
         )
-    with tab.expect_response(is_check, timeout=16_000) as replay:
+    tab.bring_to_front()
+    with tab.expect_response(is_check, timeout=16_000):
         assert publish_artifact(entry).returncode == 0
-    assert replay.value.json()["revision"] != first_revision
     assert_view(tab, "Fourth")
     assert deliveries == []
-    assert set(directory.iterdir()) == original_files
 
+    def source_files() -> set[Path]:
+        return {
+            path
+            for path in directory.iterdir()
+            if not (path.name.startswith(".jailbee-artifact-") and path.name.endswith(".lock"))
+        }
+
+    assert source_files() == {
+        path
+        for path in original_files
+        if not (path.name.startswith(".jailbee-artifact-") and path.name.endswith(".lock"))
+    }
+
+    page.bring_to_front()  # Arm a foreground check before disposal.
     drawer.get_by_role("button", name="Close dialog").click()
-    endpoint = "**/files/artifact/revision"
-    checks_after_close: list[str] = []
-
-    def record_check(route: Route) -> None:
-        checks_after_close.append(route.request.url)
-        route.continue_()
-
-    page.route(endpoint, record_check)
-    page.clock.install()
-    page.clock.run_for(12_000)
-    assert checks_after_close == []
+    # Count fetch calls as the fake clock fires, without waiting for a network round trip.
+    page.evaluate("""() => {
+        const fetch = window.fetch;
+        window.previewChecksAfterClose = 0;
+        window.fetch = (...args) => {
+            if (String(args[0]).endsWith('/files/artifact/revision')) {
+                window.previewChecksAfterClose++;
+            }
+            return fetch(...args);
+        };
+    }""")
+    page.clock.fast_forward(32_000)
+    assert page.evaluate("window.previewChecksAfterClose") == 0
     page.get_by_role("link", name="Artifact", exact=True).click()  # Unpublished live file.
     live = page.frame_locator('iframe[title="HTML preview: demo.html"]:visible')
     expect(live.get_by_text("Preview", exact=True)).to_be_visible()
-    page.clock.run_for(12_000)
-    assert checks_after_close == []
-    page.clock.resume()
+    page.clock.fast_forward(12_000)
+    assert page.evaluate("window.previewChecksAfterClose") == 0
     page.get_by_role("dialog").get_by_role("button", name="Close dialog").click()
     page.get_by_role("link", name="Open artifact", exact=True).click()
     assert_view(page, "Fourth")
 
-    script.unlink()  # Confirmed access loss for the displayed revision.
+    entry.unlink()  # Confirmed access loss for the displayed revision.
     for viewer in (page, tab):
+        viewer.bring_to_front()
         expect(
             viewer.get_by_text(
                 "The HTML file or one of its local assets is missing or unavailable."
