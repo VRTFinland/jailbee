@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Route, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
@@ -20,6 +20,7 @@ from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import (
     log_in_with_pin,
     open_notifications,
+    open_quick_settings,
     open_settings,
     pause_reader_follow,
 )
@@ -369,6 +370,66 @@ def test_shell_activity_reveals_exact_call_from_any_composer_height(
     expect(menu).to_have_count(0)
     expect(call).to_have_attribute("aria-expanded", "true")
     expect(call).to_be_in_viewport()
+
+
+@pytest.mark.parametrize("available", [True, False], ids=["reveal", "inline-fallback"])
+def test_shell_activity_in_compact_mode(
+    session_page: Page, server: E2EServer, agent_home: Path, available: bool
+) -> None:
+    page = session_page
+    page.emulate_media(reduced_motion="reduce")
+    if available:
+        append_entry(server, session_path(agent_home), "Earlier transcript paragraph.\n\n" * 40)
+    records = (agent_home / "follow-shells" / "current-turn.jsonl").read_text().splitlines()
+    with session_path(agent_home).open("a") as stream:
+        for line in records[7:10]:
+            record = json.loads(line)
+            record.update(timestamp=datetime.now(UTC).isoformat(), sessionId=SESSION_ID)
+            stream.write(json.dumps(record) + "\n")
+    if not available:
+
+        def omit_call(route: Route) -> None:
+            response = route.fetch()
+            payload = response.json()
+            payload["entries"] = [
+                entry for entry in payload["entries"] if entry.get("call_id") != "toolu_suite"
+            ]
+            route.fulfill(response=response, json=payload)
+
+        page.route(f"**/sessions/claude/{SESSION_ID}?meta=*", omit_call)
+    open_container_view(page)
+    open_session(page)
+    open_quick_settings(page)
+    compact = page.get_by_role("button", name="Compact transcript", exact=True)
+    compact.click()
+    expect(compact).to_have_attribute("aria-pressed", "true")
+    page.keyboard.press("Escape")
+    trigger = page.get_by_role("button", name=re.compile("1 shell running"))
+    call = page.get_by_role("button", name=re.compile("Run the full Python suite"))
+    if available:
+        expect(call).to_have_attribute("aria-expanded", "false")
+        pause_reader_follow(page, from_end=False)
+        expect(call).not_to_be_in_viewport()
+    else:
+        expect(call).to_have_count(0)
+    trigger.click()
+    menu = page.get_by_role("menu", name="Shells")
+    row = menu.get_by_role("menuitem", name=re.compile("Run the full Python suite"))
+    row.click()
+    if available:
+        expect(menu).to_have_count(0)
+        expect(call).to_have_attribute("aria-expanded", "true")
+        expect(call).to_be_in_viewport()
+    else:
+        expect(menu).to_be_visible()
+        expect(row).to_have_attribute("aria-expanded", "true")
+        expect(menu.get_by_role("status")).to_contain_text("uv run pytest")
+        page.keyboard.press("Escape")
+    open_quick_settings(page)
+    expect(page.get_by_role("button", name="Compact transcript", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    assert page.evaluate("localStorage.getItem('jailbee.compactTranscript')") == "1"
 
 
 def test_markdown_code_folded_tools_and_subagent_transcript(

@@ -10,7 +10,7 @@ before editing `## Unreleased`.
 
 ### Added
 
-- The web transcript reader adds a browser-local Compact mode and configurable edit previews ([#281](https://github.com/VRTFinland/jailbee/issues/281)). Edit previews show ten diff lines by default; Compact folds tools and visible thinking without changing the saved preview length. Expanded disclosures join their summary and body, and verified agent progress appears as assistant prose without enabling Show thinking.
+- The web transcript reader adds a browser-local Compact mode and configurable edit previews ([#281](https://github.com/VRTFinland/jailbee/issues/281)). Edit previews show ten diff lines by default; Compact folds tools and visible thinking without changing the saved preview length. Expanded disclosures join their summary and body, and verified agent progress appears as assistant prose without enabling Show thinking. After a free-text send, newly requested answers can reopen the answer panel at the earliest unanswered question. The activity menu stays anchored to its indicator as the composer changes height.
 - Web dashboard tabs identify the current view ([#281](https://github.com/VRTFinland/jailbee/issues/281)). The notification count, when nonzero, comes first, then the conversation, subagent, file, container or page name, its context and JailBee. Loading or locking never keeps a previous conversation's title.
 - The web transcript reader smooths nearby jumps and live follow ([#278](https://github.com/VRTFinland/jailbee/issues/278)). Live updates track the latest transcript end without restarting the animation, and manual scrolling interrupts it. Settings offers Off, Fast (default), Normal and Slow; reduced motion and e-ink keep movement instant.
 - Change a live web session's model ([#276](https://github.com/VRTFinland/jailbee/issues/276)) from the context model control or a standalone `/model` command without restarting; the outcome is reported clearly, and known pending prompts can defer the change.
@@ -58,7 +58,7 @@ before editing `## Unreleased`.
   **Restart as…** in both dashboards and runner options on `jailbee agent restart`
   change the agent, profile or model tier in the existing pane, with a choice
   to continue the conversation or start fresh. Web transcripts show edit
-  diffs by default, with a 40-line preview for long changes.
+  diffs by default, with a configurable preview for long changes.
 - Web navigation ([#247](https://github.com/VRTFinland/jailbee/issues/247)):
   folders and files share one linked path header; step between visible sibling
   files with buttons, arrow keys or a swipe on an image. Container breadcrumb

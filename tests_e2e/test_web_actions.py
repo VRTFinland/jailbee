@@ -8,6 +8,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -665,6 +666,19 @@ def test_phone_restarts_from_card_and_observes_completion(
     server.push(snapshot("alpha-one"))
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
+    server.snapshots.only.user_notifications["existing-failure"] = UserNotification(
+        key="existing-failure",
+        type="action_failed",
+        container="alpha-one",
+        session=None,
+        title="An earlier action failed",
+        body=None,
+        created_at=datetime.now(UTC),
+        prefix="alpha",
+    )
+    server.push(snapshot("alpha-one"))
+    expect(page).to_have_title("(1) JailBee")
     page.goto(f"{server.url}/#/settings")
     success_toast = page.get_by_role("switch", name="Successful actions Toast", exact=True)
     expect(success_toast).to_have_attribute("aria-checked", "false")
@@ -696,7 +710,8 @@ def test_phone_restarts_from_card_and_observes_completion(
     expect(page.get_by_role("status").filter(has_text="restart alpha-one")).to_be_visible()
     toast = page.get_by_label("Action feedback")
     trigger = page.locator("button.quick-trigger")
-    expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 running")
+    expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 running, 1 failed")
+    expect(page).to_have_title("(1) JailBee")
     expect(trigger.locator(".menu-button-ring")).to_be_visible()
     progress = page.get_by_role("dialog", name="Restart one", exact=True)
     expect(toast).to_contain_text("Running…")
@@ -705,12 +720,12 @@ def test_phone_restarts_from_card_and_observes_completion(
         entry, finished=True, status=0, state="done"
     )
     server.push(snapshot("alpha-one"))
-    expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 finished")
+    expect(page).to_have_title("(1) JailBee")
     expect(trigger.locator(".menu-button-ring")).to_have_count(0)
     expect(
         page.get_by_role("button", name="Actions for one", exact=True).locator(".menu-button-ring")
     ).to_have_count(0)
-    expect(trigger.locator(".menu-button-dot")).to_have_count(0)
+    expect(trigger.locator(".menu-button-dot")).to_have_count(1)
     expect(toast).to_contain_text("Done")
     toast.get_by_role("button", name="Show output", exact=True).click()
     expect(progress).to_contain_text("$ jb restart alpha-one")

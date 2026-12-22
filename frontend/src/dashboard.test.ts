@@ -1215,6 +1215,34 @@ describe('pending actions', () => {
         }
     })
 
+    it('returns a later bulk question to the background when action state precedes the acknowledgement', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        try {
+            socket.hello()
+            dashboard.runBulkAction('pull', ['one', 'two'])
+            const request = socket.sent.find(msg => msg.type === 'run_bulk_action')!
+            const one: ActionEntry = {entry_id: 7, batch_id: 99, batch_members: ['one'], argv: ['pull', 'one'], target: 'one', origin: 'web', transport: 'web', state: 'running', finished: false, request_id: null}
+            const two = {...one, entry_id: 8, batch_members: ['two'], argv: ['pull', 'two'], target: 'two'}
+            // Bulk action state has no request ID; the acknowledgement correlates all members.
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [one]})
+            socket.deliver({type: 'action_started', v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 7, entry_ids: [7, 8]})
+            socket.deliver({type: 'action_state', v: PROTOCOL_VERSION, entries: [{...one, state: 'done', finished: true}, {...two, state: 'awaiting'}]})
+            const question = {entry_id: 8, question_id: 1, prompt: {id: 1, kind: 'confirm' as const, question: 'Continue pulling two?', options: []}, can_answer: true, reason: null, show_now: true}
+            socket.deliver({type: 'action_questions', v: PROTOCOL_VERSION, questions: [question]})
+            expect(dashboard.state.activeQuestion).toEqual(question)
+            expect(dashboard.state.activeAction).toBe(8)
+            dashboard.answerQuestion('answer', true)
+            expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', entry_id: 8, question_id: 1, disposition: 'answer', value: true})
+            socket.deliver({type: 'question_resolved', v: PROTOCOL_VERSION, entry_id: 8, question_id: 1, answered_by: 'web'})
+            expect(dashboard.state.activeQuestion).toBeNull()
+            expect(dashboard.state.activeAction).toBeNull()
+        } finally {
+            dashboard.stop()
+        }
+    })
+
     it('leaves a background question in the queue when another log is open', () => {
         const {dashboard, sockets} = setup()
         dashboard.start()
