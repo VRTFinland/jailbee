@@ -115,9 +115,7 @@ def exclude_artifact_sidecars(path: Path) -> None:
     try:
         info_fd = os.open("info", directory_flags, dir_fd=common_fd)
         try:
-            fd = os.open(
-                "exclude", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o666, dir_fd=info_fd
-            )
+            fd = os.open("exclude", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o666, dir_fd=info_fd)
         finally:
             os.close(info_fd)
     finally:
