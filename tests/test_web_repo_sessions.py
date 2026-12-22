@@ -299,7 +299,7 @@ def test_pasted_image_and_text_appear_in_transcript(client: TestClient, home: Pa
     assert result.content == PNG
     assert result.headers["content-type"] == "image/png"
     assert result.headers["x-content-type-options"] == "nosniff"
-    assert result.headers["cache-control"] == "private, max-age=31536000, immutable"
+    assert result.headers["cache-control"] == "private, no-store"
     assert client.get(url.replace("/alpha/", "/secret/")).status_code == 404
     assert client.get(url[:-1] + ("0" if url[-1] != "0" else "1")).status_code == 404
     client.headers.pop("Authorization")

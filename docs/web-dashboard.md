@@ -498,7 +498,10 @@ PDFs with a matching file signature open in the browser's inline PDF viewer.
 Browsers without inline PDF support offer **Open** in a new tab and **Download**.
 PDF previews use the download size limit, not the text view limit. Other binary
 files and files above the view limit can be downloaded up to the download limit.
-Refresh reloads the file.
+Refresh reloads the file. The path and viewer actions stay visible as you scroll.
+**Open in new tab** opens the current file or folder in a separate viewer,
+including its Markdown mode and cited lines, without closing the drawer.
+Modifier-click or middle-click a file or folder link to open it directly in another tab.
 Minimize the drawer to keep the underlying view available, or maximize it for more
 space; the browser remembers the normal/maximized choice. On phones it opens as a
 maximized bottom sheet. Opening files and folders adds browser history entries;
@@ -547,6 +550,55 @@ Binary changes are listed without a diff. Large file diffs are initially collaps
 **Show diff** fetches one on demand. The same read-only authentication, repository
 scope and file-reader policy apply. The view works on phones; added and removed
 lines keep their `+` and `-` markers in e-ink mode.
+
+### HTML previews
+
+An attributed Markdown link such as the following opens the HTML file in Preview:
+
+```markdown
+[Report](artifact:report.html)
+```
+
+An ordinary file link opens HTML source. Relative targets
+resolve against the session's working directory; absolute container paths are
+also supported. Preview and Source can be selected in the file panel. A plain
+link reads the live file on open or manual refresh, with no background checks.
+The file reader's session, repository scope, container-user permissions and
+size limits apply.
+
+Run `jb artifact update PATH` in the container after completing a set of edits.
+The same link now opens the last complete publication. Open panels and tabs
+show new publications automatically, not staged edits or unchanged republishes.
+If a replacement fails to load, the previous preview stays visible and the
+dashboard reports the failure and retries. Refresh can reset the artifact's
+JavaScript state, whether it happens automatically or manually. Hidden tabs
+pause revision checks. A missing or unreadable asset gets a short grace period:
+a new publication can recover the preview even if the old frame has been
+cleared. Closing the preview or losing access to its entry, publication, or
+container stops following. Only the current revision is kept, not a browsable
+history.
+
+Previews also work on plain HTTP LAN dashboards. Where the browser does not
+provide Server Timing, the dashboard checks a one-use server receipt after the
+frame loads. The response's CSP enforces the same opaque-origin sandbox on
+HTTP and HTTPS. Use HTTPS for transport protection. If a link uses `~/`, replace
+it with an absolute container path to open HTML Preview.
+
+Previews use an opaque-origin sandbox. Classic scripts run by default; disable
+**Run scripts in HTML previews** in Settings to render without scripts. The
+sandbox cannot access dashboard storage or the parent document, and CSP blocks
+fetches and external subresources. Self-navigation, WebRTC ICE and speculative
+connections are best-effort restrictions rather than guarantees; do not preview
+untrusted HTML when those risks are unacceptable.
+
+An artifact may be self-contained or reference local classic scripts,
+stylesheets, images and fonts. Keep its entry point and intended assets in a
+fresh dedicated directory. Use paths relative to the HTML or to the stylesheet
+referencing them; symlinks and paths outside the entry directory are refused.
+The dashboard bundles supported references within its preview limits, then
+opens the bundle without giving it access to the file API. Module imports and
+runtime requests for local files (including JSON) are not supported. The
+`jailbee-artifact` skill includes authoring examples.
 
 ### Mermaid diagrams
 
@@ -1070,7 +1122,11 @@ The host can disable uploads or change their limits in
 [`remote.web.uploads`](config.md#remoteweb); restart the web server afterwards.
 Behind a reverse proxy, its body size limit applies too: see
 [Behind a reverse proxy](#behind-a-reverse-proxy).
-Files remain until the container's `/tmp` is cleared.
+Files remain until the container's `/tmp` is cleared. Pasted transcript images
+and sent uploads open in the file drawer. Use **Open in new tab** to inspect a
+copy without moving the transcript. A sent upload is readable only while its
+successful delivery record is retained and the original container and file
+are available. A filename by itself is not a file reference.
 
 The message draft is shared by every browser and device signed in to the
 dashboard: the state service keeps it per session, text typed on one device

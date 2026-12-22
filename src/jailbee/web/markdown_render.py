@@ -105,9 +105,14 @@ class _LinkSanitiser(Treeprocessor):
             if commit_href:
                 a.set("href", commit_href)
                 continue
-            resolved = resolve_file_link(raw_href, self.link_base) if self.link_base else None
+            artifact = raw_href.startswith("artifact:")
+            target = raw_href.removeprefix("artifact:") if artifact else raw_href
+            resolved = resolve_file_link(target, self.link_base) if self.link_base else None
             if resolved and self.link_base is not None:
                 path, app_href = resolved
+                if artifact:
+                    app_href += "&mode=preview"
+                    a.set("data-mode", "preview")
                 a.set("href", app_href)
                 a.set("data-container-file", path)
                 a.set("data-container", self.link_base.container)

@@ -11,10 +11,14 @@ async function settle() {
     await flushPromises()
     await new Promise(resolve => setTimeout(resolve, 30))
 }
-async function render(url = "/session?file=%2Frepo%2Fone.md&line=42-50") {
-    const router = createRouter({history: createMemoryHistory(), routes: [{path: "/:pathMatch(.*)*", component: {template: "<div />"}}]})
+async function render(url = "/session?file=%2Frepo%2Fone.md&line=42-50", attachmentBase?: string) {
+    const view = {template: "<div />"}
+    const router = createRouter({history: createMemoryHistory(), routes: [
+        {path: "/containers/:name/files/:path(.*)*", name: "container-files", component: view},
+        {path: "/:pathMatch(.*)*", component: view},
+    ]})
     await router.push(url)
-    const wrapper = mount(FileDrawer, {props: {container: "alpha-c"}, global: {plugins: [router]}, attachTo: document.body})
+    const wrapper = mount(FileDrawer, {props: {container: "alpha-c", attachmentBase}, global: {plugins: [router]}, attachTo: document.body})
     mounted.push(wrapper)
     await settle()
     return {wrapper, router}
@@ -33,6 +37,15 @@ afterEach(() => {
 })
 
 describe("FileDrawer navigation", () => {
+    it("reads a session attachment through its scoped endpoint", async () => {
+        const fetchMock = vi.mocked(fetch)
+        const {router} = await render("/session?attachment=%2Ftmp%2Fjailbee-uploads%2Fs%2F123-deadbeef-note.txt", "/api/repos/r/sessions/a/s/attachments")
+        expect(fetchMock.mock.calls.map(call => String(call[0]))).toEqual([expect.stringContaining("/api/repos/r/sessions/a/s/attachments/entry?path=")])
+        expect(getByRole(document.body, "link", {name: "Open in new tab"}).getAttribute("href")).toContain("attachment=")
+        getByRole(document.body, "button", {name: "Close dialog"}).click()
+        await settle()
+        expect(router.currentRoute.value.query.attachment).toBeUndefined()
+    })
     it("steps through sibling files without folders or carrying the line", async () => {
         vi.stubGlobal("fetch", vi.fn(async (url: string) => {
             const path = new URL(url, location.origin).searchParams.get("path")
@@ -157,11 +170,11 @@ describe("FileDrawer navigation", () => {
             return Response.json({path, kind: "text", lines: []})
         })
         vi.stubGlobal("fetch", fetch)
-        const {router} = await render("/session?file=/repo/docs/alias.md")
+        await render("/session?file=/repo/docs/alias.md")
         expect(document.body.textContent).toContain("Target contents")
         expect(document.body.textContent).toContain("1 / 2")
         const header = getByRole(document.body, "navigation", {name: "File breadcrumb"})
-        expect(getByRole(header, "link").getAttribute("href")).toBe(router.resolve({query: {file: "/repo/docs"}}).href)
+        expect(getByRole(header, "link").getAttribute("href")).toBe("/containers/alpha-c/files/repo/docs")
         expect(header.textContent).toContain("alias.md")
     })
 
@@ -219,7 +232,7 @@ describe("FileDrawer navigation", () => {
         vi.stubGlobal("fetch", fetch)
         const {router} = await render("/session?file=~/docs/first.txt")
         const header = getByRole(document.body, "navigation", {name: "File breadcrumb"})
-        expect(getByRole(header, "link", {name: "docs"}).getAttribute("href")).toBe(router.resolve({query: {file: "~/docs"}}).href)
+        expect(getByRole(header, "link", {name: "docs"}).getAttribute("href")).toBe("/containers/alpha-c/files/~/docs?home=1")
         getByRole(document.body, "button", {name: "Next file"}).click()
         await settle()
         expect(router.currentRoute.value.query.file).toBe("~/docs/second.txt")
@@ -246,7 +259,7 @@ describe("FileDrawer navigation", () => {
         await wrapper.setProps({hidden: false})
         getByRole(document.body, "switch", {name: "Show hidden files"}).click()
         await settle()
-        getByRole(document.body, "button", {name: "Open one.md"}).click()
+        getByRole(document.body, "link", {name: "Open one.md"}).click()
         await settle()
         expect(document.body.textContent).toContain("2 / 3")
         getByRole(document.body, "button", {name: "Previous file"}).click()

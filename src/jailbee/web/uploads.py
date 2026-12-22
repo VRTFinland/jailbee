@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import shlex
 import time
@@ -12,12 +13,17 @@ from dataclasses import dataclass
 from typing import BinaryIO
 
 from fastapi import HTTPException, Request
+from sqlalchemy import func
+from sqlalchemy.engine import Engine
+from sqlmodel import Session, col, select
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from jailbee.config import CONTAINER_USERNAME
 from jailbee.config.models_remote import RemoteWebUploadsConfig
-from jailbee.incus import Incus
+from jailbee.db.models import WebAuthEvent
+from jailbee.incus import Incus, IncusError
+from jailbee.web.files import FileData, FileError
 
 
 @dataclass
@@ -130,6 +136,108 @@ for part in ('jailbee-uploads',sys.argv[1]):
 try: os.unlink(sys.argv[2],dir_fd=fd)
 except FileNotFoundError: pass
 """
+
+
+# Reopen only the original upload, not a symlink or another object substituted
+# under its name. The host checks the delivery digest before rendering it.
+_READ = """import os,stat,sys
+try:
+ fd=os.open('/tmp',os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+ for part in ('jailbee-uploads',sys.argv[1]):
+  new=os.open(part,os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,dir_fd=fd)
+  os.close(fd); fd=new
+ file=os.open(sys.argv[2],os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,dir_fd=fd)
+ with os.fdopen(file,'rb') as f:
+  info=os.fstat(f.fileno())
+  size=int(sys.argv[3])
+  if stat.S_ISREG(info.st_mode) and info.st_size==size:
+   sys.stdout.buffer.write(b'ok\\0'+str(int(info.st_mtime)).encode()+b'\\0'+f.read(size+1))
+except (OSError,ValueError): pass
+"""
+
+_UPLOAD_PATH = re.compile(
+    r"/tmp/jailbee-uploads/([A-Za-z0-9_-]{1,128})/"
+    r"([0-9]{1,24}-[0-9a-f]{8}-[A-Za-z0-9._-]{1,120})"
+)
+
+
+def valid_reference(path: str) -> bool:
+    return _UPLOAD_PATH.fullmatch(path) is not None
+
+
+@dataclass(frozen=True)
+class Delivery:
+    owner: str
+    uuid: str
+    size: int
+    digest: str
+
+
+def delivery(
+    engine: Engine, prefix: str, agent: str, session_id: str, path: str
+) -> Delivery | None:
+    if not valid_reference(path):
+        return None
+    # The audit log already bounds retained sends. Filter before materializing
+    # rows, but trust only exact structured attachment metadata, never prose.
+    source = col(WebAuthEvent.source)
+    with Session(engine) as db:
+        candidates = db.exec(
+            select(source).where(
+                col(WebAuthEvent.event) == "agent_message",
+                col(WebAuthEvent.method) == "delivered",
+                func.instr(source, path) > 0,
+            )
+        )
+        for value in candidates:
+            try:
+                record = json.loads(value)
+            except ValueError:
+                continue
+            if not isinstance(record, dict) or (
+                record.get("prefix"),
+                record.get("agent"),
+                record.get("session_id"),
+            ) != (prefix, agent, session_id):
+                continue
+            owner, instance = record.get("owner"), record.get("owner_uuid")
+            if not isinstance(owner, str) or not isinstance(instance, str) or not instance:
+                continue
+            attachments = record.get("attachments")
+            if not isinstance(attachments, list):
+                continue
+            for item in attachments:
+                if not isinstance(item, dict) or item.get("path") != path:
+                    continue
+                size, digest = item.get("size"), item.get("sha256")
+                if isinstance(size, int) and size >= 0 and isinstance(digest, str):
+                    return Delivery(owner, instance, size, digest)
+    return None
+
+
+def read(
+    incus: Incus, owner: str, path: str, *, uid: int, gid: int, size: int, digest: str
+) -> FileData:
+    match = _UPLOAD_PATH.fullmatch(path)
+    if match is None or uid <= 0 or gid < 0:
+        raise FileError("not_found", 404)
+    try:
+        output = incus.exec_capped_bytes(
+            owner,
+            ["python3", "-I", "-c", _READ, *match.groups(), str(size)],
+            uid=uid,
+            gid=gid,
+            init_groups=True,
+            max_bytes=size + 64,
+            timeout=10,
+        )
+        status, stamp, body = output.split(b"\0", 2)
+        if status != b"ok" or len(body) != size or hashlib.sha256(body).hexdigest() != digest:
+            raise ValueError("upload changed")
+        mtime = int(stamp)
+    except (IncusError, ValueError) as exc:
+        raise FileError("not_found", 404) from exc
+    return FileData(path, size, mtime, body)
 
 
 class UploadWriteError(Exception):

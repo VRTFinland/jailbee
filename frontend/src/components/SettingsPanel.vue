@@ -351,6 +351,11 @@ function number(event: Event): number {
             <Select native label="Diff preview" class="setting-field" :model-value="String(settings.diffPreview)"
                 :options="DIFF_PREVIEWS.map(value => ({value: String(value), label: value === 'collapsed' ? 'Collapsed' : value === 'all' ? 'All' : `${value} lines`}))"
                 @update:model-value="updateSettings({diffPreview: DIFF_PREVIEWS.find(value => String(value) === $event) as DiffPreview})" />
+            <label id="html-preview-scripts" class="switch-row">
+                <span>Run scripts in HTML previews</span>
+                <Switch label="Run scripts in HTML previews" :model-value="settings.runArtifactScripts"
+                    @update:model-value="updateSettings({runArtifactScripts: $event})" />
+            </label>
             <Select native label="Agent context" aria-label="Agent context" class="setting-field" :model-value="settings.agentContext"
                 :options="[{value: 'hidden', label: 'Hidden'}, {value: 'collapsed', label: 'Collapsed'}, {value: 'shown', label: 'Shown'}]"
                 @update:model-value="updateSettings({agentContext: $event as MetaMode})" />

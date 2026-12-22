@@ -153,13 +153,31 @@ watch([prefix, agent, sessionId], ([prefix, agent, id]) => recordSession({prefix
 const agentId = computed(() =>
     route.params.agentId === undefined ? null : String(route.params.agentId),
 )
-function imageUrl(image: ImageRef): string {
-    const base = `/api/repos/${encodeURIComponent(prefix.value)}/sessions/${encodeURIComponent(agent.value)}/${encodeURIComponent(sessionId.value)}/images/${image.offset}/${image.block}/${image.digest}`
+const sessionApi = computed(() => `/api/repos/${encodeURIComponent(prefix.value)}/sessions/${encodeURIComponent(agent.value)}/${encodeURIComponent(sessionId.value)}`)
+type ImageLocation = Pick<ImageRef, "offset" | "block" | "digest" | "nested">
+function imageUrl(image: ImageLocation): string {
+    const base = `${sessionApi.value}/images/${image.offset}/${image.block}/${image.digest}`
     const params = new URLSearchParams()
     if (agentId.value) params.set("subagent", agentId.value)
     if (image.nested != null) params.set("nested", String(image.nested))
     const query = params.toString()
     return query ? `${base}?${query}` : base
+}
+const viewerImageUrl = computed(() => {
+    const value = route.query.image
+    if (typeof value !== 'string') return undefined
+    const parts = /^(\d{1,15})\.(\d{1,8})\.([0-9a-f]{64})(?:\.(\d{1,8}))?$/.exec(value)
+    if (!parts) return undefined
+    return imageUrl({offset: Number(parts[1]), block: Number(parts[2]), digest: parts[3]!, nested: parts[4] === undefined ? undefined : Number(parts[4])})
+})
+function imageTarget(image: ImageRef) {
+    const {file: _file, attachment: _attachment, line: _line, mode: _mode, ...query} = route.query
+    return {query: {...query, image: [image.offset, image.block, image.digest, image.nested].filter(value => value != null).join('.')}, hash: route.hash}
+}
+function openImage(event: MouseEvent, image: ImageRef) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    event.preventDefault()
+    void router.push(imageTarget(image))
 }
 const sessionRef = computed(() => ({
     prefix: prefix.value,
@@ -419,9 +437,9 @@ function openContainerFile(event: MouseEvent) {
     event.preventDefault()
     if (loadedAnswerSession.value !== answerSessionKey.value) return
     fileContainer.value = link.dataset.container!
-    const {line: _line, ...query} = route.query
-    const line = link.dataset.line
-    void router.push({query: {...query, file: link.dataset.containerFile!, ...(line ? {line} : {})}, hash: route.hash})
+    const {line: _line, image: _image, attachment: _attachment, mode: _mode, ...query} = route.query
+    const {line, mode} = link.dataset
+    void router.push({query: {...query, file: link.dataset.containerFile!, ...(line ? {line} : {}), ...(mode === 'preview' ? {mode} : {})}, hash: route.hash})
 }
 const crumbs = computed(() => [
     {label: "JailBee", to: {name: "front"}},
@@ -1526,7 +1544,7 @@ watch(
                                 <template v-if="!e.meta">
                                     <PastedText v-for="(block, index) in (e.pasted ?? [])" :key="index" :html="block" />
                                 </template>
-                                <TranscriptImage v-if="e.image" :url="imageUrl(e.image)" />
+                                <TranscriptImage v-if="e.image" :url="imageUrl(e.image)" :href="router.resolve(imageTarget(e.image)).href" @open="openImage($event, e.image!)" />
                             </template>
                         </TranscriptEntry>
                         <TranscriptEntry
@@ -1599,7 +1617,7 @@ watch(
                 </AgentComposer>
                 <div v-else ref="agentStrip" class="agent-strip"><ContextBar :agent="transcript.agent" :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" :agent-state="transcript.agent_state" :agent-age="agentStateAge" :subagents="sessionSubagents" :shells="sessionShells" :reveal-shell="revealToolCall" :subagent-route="{prefix, agent, sessionId}" :profile="transcript.profile" :model="latestModel" :quota="sessionQuota" :quota-key="answerSessionKey" :refresh-quota="refreshSessionQuota" /></div>
             </template>
-            <FileDrawer :container="fileContainer || sessionContainer || ''" />
+            <FileDrawer :container="fileContainer || sessionContainer || ''" :attachment-base="`${sessionApi}/attachments`" :image-url="viewerImageUrl" :session="{prefix, agent, session_id: sessionId}" />
             <ModelPicker v-model:open="modelPickerOpen" :choices="modelChoices" :loading="loadingModelChoices" :pending="modelDeferred" :last-confirmed="modelOutcome?.last_confirmed_model" @select="selectModelFromPicker" @close-auto-focus="restoreModelPickerFocus" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
             <PageNav :pager="pager" />

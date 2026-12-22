@@ -192,6 +192,16 @@ describe("SettingsView", () => {
         wrapper.unmount()
     })
 
+    it("runs preview scripts by default and remembers when they are disabled", async () => {
+        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
+        const toggle = wrapper.get('[role="switch"][aria-label="Run scripts in HTML previews"]')
+        expect(toggle.attributes('aria-checked')).toBe('true')
+        await toggle.trigger('click')
+        reloadSettings()
+        expect(settings.runArtifactScripts).toBe(false)
+        expect(readItem('jailbee.runArtifactScripts')).toBe('0')
+    })
+
     it("edits font sizes and the thinking toggle", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
         await wrapper.get("input.body-size").setValue("19")

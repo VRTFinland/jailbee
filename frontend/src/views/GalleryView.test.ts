@@ -1,5 +1,5 @@
-import {afterEach, describe, expect, it} from "vitest"
-import {enableAutoUnmount, mount} from "@vue/test-utils"
+import {afterEach, describe, expect, inject, it, vi} from "vitest"
+import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
 import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../router"
 import GalleryView from "./GalleryView.vue"
@@ -17,7 +17,7 @@ const THEMES = ["Light", "Dark", "E-ink"]
 const PROFILES = ["normal", "e-ink"]
 
 // Every mount renders the full six-panel gallery; allow for full-suite contention.
-describe("GalleryView", {timeout: 30_000}, () => {
+describe("GalleryView", {timeout: inject("galleryTimeout")}, () => {
     it("shows one panel per theme and display profile", () => {
         const wrapper = mountGallery()
         const names = wrapper.findAll("section[data-palette][aria-label]").map((s) => s.attributes("aria-label"))
@@ -65,6 +65,29 @@ describe("GalleryView", {timeout: 30_000}, () => {
         for (const panel of wrapper.findAll("section[data-palette][aria-label]")) {
             const keys = panel.findAll('.group').find((group) => group.get('.group-title').text() === 'Keys')!
             expect(keys.findAll('kbd').map((k) => k.text())).toEqual(['Ctrl', 'K', 'Shift', 'Enter'])
+        }
+    })
+
+    it("shows native links and their inert alternatives in the reader gallery", async () => {
+        vi.stubGlobal("IntersectionObserver", undefined)
+        vi.stubGlobal("fetch", vi.fn(async () => new Response(new Blob(["sample"]))))
+        const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:gallery")
+        const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+        const wrapper = mountGallery()
+        try {
+            await flushPromises()
+            const group = (title: string) => wrapper.findAll(".group").find(group => group.get(".group-title").text() === title)!
+            expect(group("List rows").get('a[aria-label="Open guide.html"]').attributes("href")).toContain("guide.html")
+            expect(group("Images").get('a[aria-label="Open image full size"]').attributes("href")).toBe("/icon-192.png")
+            expect(group("Images").find('button[aria-label="Open image full size"]').exists()).toBe(true)
+            expect(group("Reader").get('[aria-label="Attachments"] a').attributes("href")).toContain("125-feedbeef-review.txt")
+            expect(group("Reader").findAll('[aria-label="Attachments"] a').map(link => link.text())).toEqual(["review.txt"])
+            expect(group("Reader").get('[aria-label="Attachments"]').text()).toContain("report.txt")
+        } finally {
+            wrapper.unmount()
+            create.mockRestore()
+            revoke.mockRestore()
+            vi.unstubAllGlobals()
         }
     })
 

@@ -418,6 +418,17 @@ describe("SessionView", () => {
         expect(wrapper.find('a[href*="jailbee-uploads"]').exists()).toBe(false)
         expect(wrapper.find('.page img').exists()).toBe(false)
     })
+    it("links an exact trailing source attachment to the session reader", async () => {
+        const path = "/tmp/jailbee-uploads/s-1/123-deadbeef-note.txt"
+        const marker = `[attachment: ${path}]`
+        const view: TranscriptView = {...transcript, entries: [{kind: "user", id: "upload", timestamp: null, text: marker, html: `<p>${marker}</p>`, meta: false, label: null, expandable: false}]}
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        const link = wrapper.get('[aria-label="Attachments"] a')
+        expect(link.text()).toBe("note.txt")
+        expect(link.attributes("href")).toContain("attachment=")
+        expect(link.attributes("href")).not.toContain("/api/")
+    })
+
     it("keeps non-trailing and non-user attachment text literal while grouping consecutive uploads", async () => {
         const one = "/tmp/jailbee-uploads/s-1/123-deadbeef-123-notes.txt"
         const two = "/tmp/jailbee-uploads/s-1/456-1234abcd-photo.png"

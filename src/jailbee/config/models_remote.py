@@ -8,6 +8,7 @@ from typing import ClassVar, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from jailbee.artifact_preview import DEFAULT_VIEW_MIB
 from jailbee.config.models_host import _PREFIX_RE
 from jailbee.paths import xdg_data_home
 
@@ -402,7 +403,9 @@ class RemoteWebFilesConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     enabled: bool = Field(default=True, description="Allow reading container files.")
-    max_view_mib: int = Field(default=2, ge=1, description="Maximum viewed file size in MiB.")
+    max_view_mib: int = Field(
+        default=DEFAULT_VIEW_MIB, ge=1, description="Maximum viewed file size in MiB."
+    )
     max_download_mib: int = Field(
         default=50, ge=1, description="Maximum downloaded file size in MiB."
     )

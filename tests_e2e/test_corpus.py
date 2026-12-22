@@ -8,15 +8,19 @@ Vitest (`frontend/src/views/SessionView.corpus.test.ts`) from the server output
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import struct
 import zlib
 from collections.abc import Callable
 from pathlib import Path
+from unittest.mock import Mock
 
+import pytest
 from playwright.sync_api import Page, expect
 
 from jailbee.agent_status import AgentSummary
+from jailbee.web import auth_admin
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
@@ -97,12 +101,14 @@ def test_reader_fetches_edit_details_as_they_come_into_view(
     expect(distant.get_by_text("+text-80", exact=True)).to_be_visible()
 
 
+@pytest.mark.browser_context_args(has_touch=True)
+@pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
 def test_reader_loads_pasted_and_expanded_tool_images(
-    make_server: Callable[..., E2EServer], tmp_path: Path, page: Page
+    make_server: Callable[..., E2EServer], tmp_path: Path, page: Page, width: int
 ) -> None:
     # Touch-target sizes are unscaled CSS pixels; the scale has its own suite.
     page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
-    page.set_viewport_size({"width": 1280, "height": 844})
+    page.set_viewport_size({"width": width, "height": 844})
     session = "33333333-3333-4333-8333-333333333333"
     project = tmp_path / "home" / "projects" / "-work"
     project.mkdir(parents=True)
@@ -188,21 +194,33 @@ def test_reader_loads_pasted_and_expanded_tool_images(
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{session}")
     call = page.locator(".tool-call")
     expect(call).to_be_visible()
-    pasted = page.get_by_role("button", name="Open image full size").first
+    images = page.get_by_role("link", name="Open image full size")
+    pasted = images.first
     expect(pasted).to_be_visible()
-    expect(page.get_by_role("button", name="Open image full size")).to_have_count(2)
+    expect(images).to_have_count(2)
     assert len(requests) == 2 and all(response.status == 200 for response in requests)
     expect(pasted.locator("img")).to_have_js_property("naturalWidth", 1)
     box = pasted.bounding_box()
     assert box and box["width"] >= 44 and box["height"] >= 44
+    pasted.scroll_into_view_if_needed()
     before = page.evaluate("window.scrollY")
-    pasted.click()
-    dialog = page.get_by_role("dialog", name="Image")
+    if width == 390:
+        pasted.tap()
+    else:
+        pasted.click()
+    dialog = page.get_by_role("dialog", name="Pasted image.png")
+    expect(
+        dialog.get_by_role("region", name="Original size image, scroll to inspect")
+    ).to_be_visible()
+    with page.expect_popup() as popup:
+        dialog.get_by_role("link", name="Open in new tab").click()
+    expect(popup.value.get_by_role("dialog", name="Pasted image.png")).to_be_visible()
     expect(dialog).to_be_visible()
-    dialog.get_by_role("button", name="Close image").click()
+    popup.value.close()
+    dialog.get_by_role("button", name="Close dialog").click()
     expect(dialog).to_have_count(0)
     assert page.evaluate("window.scrollY") == before
-    large_button = page.get_by_role("button", name="Open image full size").nth(1)
+    large_button = images.nth(1)
     expect(large_button.locator("img")).to_have_js_property("naturalWidth", 1600)
     thumbnail_height = large_button.locator("img").evaluate("e => e.clientHeight")
     large_button.click()
@@ -210,13 +228,92 @@ def test_reader_loads_pasted_and_expanded_tool_images(
     full = viewport.locator("img")
     expect(full).to_have_js_property("naturalWidth", 1600)
     full_box = full.bounding_box()
-    assert full_box is not None and full_box["width"] == 1600
+    assert full_box is not None and abs(full_box["width"] - 1600) < 1
     assert viewport.evaluate("e => e.scrollWidth > e.clientWidth")
     assert viewport.evaluate("e => e.clientHeight") > thumbnail_height
-    dialog.get_by_role("button", name="Close image").click()
-    assert len(requests) == 2
+    dialog.get_by_role("button", name="Close dialog").click()
+    expect(dialog).to_have_count(0)
+    count = len(requests)
     call.locator(".tool-summary").click()
     expect(call.get_by_text("tool text")).to_be_visible()
     call.locator(".tool-result").scroll_into_view_if_needed()
     expect(call.get_by_role("button", name="Open image full size")).to_be_visible()
-    assert len(requests) == 3 and requests[2].status == 200
+    assert len(requests) == count + 1 and requests[-1].status == 200
+
+
+def test_sent_upload_reopens_in_its_session(
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    page: Page,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = "33333333-3333-4333-8333-333333333333"
+    project = tmp_path / "home" / "projects" / "-work"
+    project.mkdir(parents=True)
+    paths = [f"/tmp/jailbee-uploads/{session}/{stamp}-aabbccdd-notes.txt" for stamp in (1, 2)]
+    bodies = [b"First upload contents", b"Second upload contents"]
+    prompt = {
+        "uuid": "upload-prompt",
+        "type": "user",
+        "sessionId": session,
+        "cwd": "/work",
+        "message": {
+            "role": "user",
+            "content": "Filename only: draft.txt\n\n"
+            + "\n".join(f"[attachment: {path}]" for path in paths),
+        },
+    }
+    (project / f"{session}.jsonl").write_text(json.dumps(prompt) + "\n")
+    incus = Mock()
+    incus.exec_capped_bytes.side_effect = lambda _owner, args, **_kw: (
+        b"ok\x001700000000\x00" + bodies[int(args[5].split("-")[0]) - 1]
+    )
+    monkeypatch.setattr("jailbee.web.files.container_identity", lambda _: (1000, 1000))
+    server = make_server(
+        agent_homes={"work": [("claude", tmp_path / "home")]}.get,
+        incus_factory=lambda: incus,
+    )
+    agent = AgentSummary("claude", "busy", None, None, 1, session_ids=(session,))
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work", container("work-main", "work", uuid="instance-a", agent_status=(agent,))
+            )
+        )
+    )
+    auth_admin.record_event(
+        server.engine,
+        "agent_message",
+        method="delivered",
+        source=json.dumps(
+            {
+                "prefix": "work",
+                "agent": "claude",
+                "session_id": session,
+                "owner": "work-main",
+                "owner_uuid": "instance-a",
+                "attachments": [
+                    {"path": path, "size": len(body), "sha256": hashlib.sha256(body).hexdigest()}
+                    for path, body in zip(paths, bodies, strict=True)
+                ],
+            }
+        ),
+    )
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/repos/work/sessions/claude/{session}")
+    links = page.get_by_role("link", name="notes.txt", exact=True)
+    expect(links).to_have_count(2)
+    expect(page.get_by_text("Filename only: draft.txt", exact=True)).to_be_visible()
+    expect(page.get_by_role("link", name="draft.txt")).to_have_count(0)
+    links.first.click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_text("First upload contents", exact=True)).to_be_visible()
+    dialog.get_by_role("button", name="Close dialog").click()
+    with page.context.expect_page() as tab:
+        links.nth(1).click(button="middle")
+    target = tab.value
+    expect(
+        target.get_by_role("dialog").get_by_text("Second upload contents", exact=True)
+    ).to_be_visible()
+    expect(dialog).to_have_count(0)
+    target.close()

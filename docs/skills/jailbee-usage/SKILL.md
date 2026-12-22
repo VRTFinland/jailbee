@@ -1097,16 +1097,20 @@ dialog, sending is refused with `waiting_at_dialog` and the message `The agent i
 waiting at a dialog in the terminal; answer it there first.` No paste or Enter is
 sent; the command exits nonzero. A busy Claude queues the message as the next turn. A paste joins real text already
 typed in the terminal; Claude replaces its ghost suggestion. The web transcript
-reader displays pasted Claude user images as lazy thumbnails; open one to see
-it full size and close it to return to the same place. PNG, JPEG, GIF and WebP
-transcript images are supported. Separately, the web file reader opens container
-files from transcript links or the container menu's **Files** item; see the
+reader displays pasted Claude user images as lazy thumbnails. Open one in the
+file drawer to inspect it full size, open it in a new tab, or close it to return
+to the same place. PNG, JPEG, GIF and WebP transcript images are supported. Sent
+uploads also open in the drawer when their delivery record and original file are
+still available. A filename by itself is not a trusted file reference. The file
+reader also opens container files from transcript links or the container menu's
+**Files** item; see the
 [web dashboard reference](references/commands.md#web-dashboard). Markdown links
 `[commit](commit:a1b2c3d)` and `[changes](commit:a1b2c3d..e4f5a6b)` open a
 read-only commit or range view in that container's repository, with metadata,
 changed-file counts and unified diffs. Binary changes have no diff; large diffs
-expand on demand. File paths open the current checkout's file reader. Fenced
-`mermaid` blocks render as diagrams in web Markdown (files, transcripts and Outbox
+expand on demand. File paths open the current checkout's file reader. Use
+**jailbee-artifact** to link a local interactive HTML preview from a transcript.
+Fenced `mermaid` blocks render as diagrams in web Markdown (files, transcripts and Outbox
 previews), using a lazy bundled renderer and the current theme; invalid diagrams
 keep their source. The terminal dashboard keeps Mermaid code blocks unchanged.
 The reader uses the same send when

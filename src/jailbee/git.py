@@ -73,6 +73,44 @@ def source_identity(repo_root: Path) -> BuildIdentity | None:
     return {"commit": commit, "dirty": any(line and not line.startswith("#") for line in lines)}
 
 
+def exclude_artifact_sidecars(path: Path) -> None:
+    """Keep private artifact revisions and their staging files out of Git."""
+    import fcntl
+
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
+            cwd=path,
+            env={
+                **{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
+                "LC_ALL": "C",
+            },
+            capture_output=True,
+            text=True,
+            timeout=_LOCAL_DISCOVERY_TIMEOUT,
+            check=False,
+        )
+    except (subprocess.TimeoutExpired, UnicodeError) as exc:
+        raise OSError("Could not locate Git exclusions") from exc
+    if result.returncode:
+        if "not a git repository" in result.stderr:
+            return
+        raise OSError("Could not locate Git exclusions")
+    exclude = Path(result.stdout.strip())
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    with exclude.open("a+", encoding="utf-8") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        stream.seek(0)
+        content = stream.read()
+        pattern = ".jailbee-artifact-*"
+        if pattern not in content.splitlines():
+            stream.seek(0, os.SEEK_END)
+            if content and not content.endswith("\n"):
+                stream.write("\n")
+            stream.write(pattern + "\n")
+            stream.flush()
+
+
 def repo_toplevel(path: Path) -> Path | None:
     """Return the Git working tree root, or None outside a working tree."""
     try:

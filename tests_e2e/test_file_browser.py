@@ -45,7 +45,7 @@ def test_browser_navigation_and_back(
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/containers/alpha-c")
     page.get_by_role("button", name="Files").click()
-    docs = page.get_by_role("button", name="Open docs")
+    docs = page.get_by_role("link", name="Open docs")
     expect(docs).to_be_visible()
     # The whole row, including its supporting size/age region, activates it.
     row = docs.locator("xpath=ancestor::li")
@@ -53,11 +53,11 @@ def test_browser_navigation_and_back(
     assert box is not None and box["height"] >= 44
     row.click(position={"x": box["width"] - 8, "y": box["height"] - 8})
     expect(page).to_have_title("docs - c - JailBee")
-    page.get_by_role("button", name="Open readme.txt").click()
+    page.get_by_role("link", name="Open readme.txt").click()
     expect(page.get_by_role("dialog")).to_contain_text("hello")
     page.go_back()
     expect(page.get_by_role("dialog")).to_have_count(0)
-    expect(page.get_by_role("button", name="Open readme.txt")).to_be_visible()
+    expect(page.get_by_role("link", name="Open readme.txt")).to_be_visible()
 
 
 def test_card_menu_files_item_opens_the_container_files(
@@ -99,7 +99,7 @@ def test_card_menu_files_item_opens_the_container_files(
     items = page.get_by_role("menuitem")
     expect(items.first).to_have_accessible_name("Files · F")
     page.get_by_role("menuitem", name="Files · F", exact=True).click()
-    expect(page.get_by_role("button", name="Open docs")).to_be_visible()
+    expect(page.get_by_role("link", name="Open docs")).to_be_visible()
     assert "/containers/alpha-c/files/home/dev/repo" in page.url
 
 

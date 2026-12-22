@@ -782,6 +782,26 @@ that already exist when the dashboard starts are not shown, and a reconnect to
 the state service does not replay delivered notifications in the same run.
 See [notification configuration](config.md#dashboardnotifications---archive-expiry-and-terminal-delivery).
 
+### `jailbee artifact update` (inside a container)
+
+```bash
+jb artifact update /tmp/jailbee-artifact.ABC12345/index.html
+```
+
+Run this after the HTML and its declared local assets are ready. Paste the
+printed Markdown link into the transcript. The same link opens the latest
+successful revision: edits and failed updates do not replace it. A frame load
+already issued continues using its original bundle. Reopen or refresh Preview
+to load the new revision. Unpublished `artifact:` links still preview live
+files, and ordinary HTML links still start in Source.
+
+The command needs neither an orchestration grant nor a network connection.
+It writes a bounded, private sidecar in the HTML entry's directory. Keep the
+entry and its referenced files readable during review: the web viewer checks
+their current access but uses only the frozen bytes. This is not a host archive
+or version history. See the bundled `jailbee-artifact` skill for supported
+asset references.
+
 ### `jailbee notify` (inside a container)
 
 ```bash

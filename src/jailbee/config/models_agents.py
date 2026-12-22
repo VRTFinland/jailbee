@@ -565,7 +565,7 @@ class AgentConfig(BaseModel):
             "skills (`jailbee-container`, `jailbee-usage`, `jailbee-repo-setup`, "
             "`jailbee-pr-review`, "
             "`jailbee-issue-management`, `jailbee-bug-report`, `jailbee-orchestration`, "
-            "`jailbee-orchestration-child`) into "
+            "`jailbee-orchestration-child`, `jailbee-artifact`) into "
             "this agent's shared `skills_dir` so the in-container agent understands "
             "jailbee. Host-side file copy only, no network. Does nothing when "
             "`skills_dir` is unset or no `shared` mount covers it."

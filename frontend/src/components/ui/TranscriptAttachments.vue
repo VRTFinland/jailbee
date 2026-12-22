@@ -2,9 +2,21 @@
 import {computed} from "vue"
 import StatusChip from "./StatusChip.vue"
 import TranscriptHtml from "../TranscriptHtml.vue"
-import {splitAttachments} from "../../attachments"
+import {attachmentPaths, splitAttachments} from "../../attachments"
+import {useRoute, useRouter} from "vue-router"
 
 const props = defineProps<{html: string; text?: string | null}>()
+const route = useRoute()
+const router = useRouter()
+function target(path: string) {
+    const {file: _file, image: _image, line: _line, mode: _mode, ...query} = route.query
+    return {query: {...query, attachment: path}, hash: route.hash}
+}
+function open(event: MouseEvent, path: string) {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    void router.push(target(path))
+}
 
 // Only plain trailing paragraph text can be upload lines; code and other markup stay literal.
 const content = computed(() => {
@@ -44,14 +56,18 @@ const content = computed(() => {
             if (!paragraph.textContent) paragraph.remove()
         }
     }
-    return {html: names.length ? doc.body.innerHTML : props.html, names}
+    const paths = props.text ? attachmentPaths(props.text) : []
+    return {html: names.length ? doc.body.innerHTML : props.html, names, paths: paths.length === names.length ? paths : []}
 })
 </script>
 
 <template>
     <TranscriptHtml v-if="content.html" class="prose" :html="content.html" />
     <div v-if="content.names.length" class="attachments" aria-label="Attachments">
-        <StatusChip v-for="(name, index) in content.names" :key="index" status="unknown" :label="name" />
+        <template v-for="(name, index) in content.names" :key="index">
+            <a v-if="content.paths[index]" :href="router.resolve(target(content.paths[index]!)).href" @click="open($event, content.paths[index]!)"><StatusChip status="unknown" :label="name" /></a>
+            <StatusChip v-else status="unknown" :label="name" />
+        </template>
     </div>
 </template>
 

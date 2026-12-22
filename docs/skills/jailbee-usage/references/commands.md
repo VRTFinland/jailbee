@@ -627,8 +627,11 @@ session working directory; absolute and `~/` paths work too. Markdown file links
 resolve relative to that file's folder. Line targets include `#L42`, `#L42-L50`,
 `:42` and `:42:7` (column ignored). **Files** (container menu or page) on a running container opens a
 folder browser at its checkout; the drawer can be minimized or maximized, opens
-maximized on phones, and browser Back traverses opened files. Folders and files
-share one path header: use the visible ancestor link or the … menu for earlier
+maximized on phones, and browser Back traverses opened files. The path and
+controls stay visible while scrolling. **Open in new tab** keeps the drawer open
+and preserves the current file, Markdown mode and cited lines. Modifier-click or
+middle-click a file or folder link to open it directly in another tab. Folders
+and files share one path header: use the visible ancestor link or the … menu for earlier
 folders. The current name is plain text. With a file open, use Previous file and
 Next file, Left and Right (outside editing and text selection), or swipe an
 image on a phone. The position counts visible files in listing order and stepping
@@ -2785,6 +2788,19 @@ ahead of the superproject's recorded gitlink keeps that newer branch checked
 out and warns — bump the pointer with `git add <sub> && git commit` in the
 superproject. A dirty or genuinely diverged submodule is left on its detached
 HEAD, also with a warning.
+
+## Local HTML artifacts
+
+Inside a container, `jb artifact update PATH` publishes the HTML entry and its
+supported local references as one bounded revision. Run it after completing
+all edits and paste the printed stable Markdown link into the transcript.
+The command caps total source bytes and rendered preview at 2 MiB to fit the
+default viewer. The remote viewer still enforces its own file policy.
+Later edits or a failed update leave the last good revision in place. Open
+previews follow successful changes automatically. A plain `artifact:` link
+without a published revision reads live files on open or manual refresh, with
+no background checks. See the `jailbee-artifact` skill
+for authoring guidance. No grant, upload, or host action is needed.
 
 ## Container notifications
 

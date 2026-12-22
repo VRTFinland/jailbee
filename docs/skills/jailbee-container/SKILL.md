@@ -50,6 +50,9 @@ branch and tag names. File links in the diff read the current checkout, not a
 historical file revision. Deleted paths have no file link; paths that are not
 UTF-8 are omitted from the changed-file list.
 
+For an interactive HTML mockup or report in the web dashboard, use
+**jailbee-artifact** to prepare a local entry point and link it with `artifact:`.
+
 Mermaid fenced code blocks render as diagrams in web Markdown, including files,
 transcripts and Outbox previews. The renderer loads lazily and follows the theme;
 invalid diagrams keep their source. The terminal dashboard keeps the code block.

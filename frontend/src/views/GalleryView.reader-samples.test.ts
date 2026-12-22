@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it} from "vitest"
+import {afterEach, describe, expect, inject, it} from "vitest"
 import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
 import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../router"
@@ -10,7 +10,7 @@ function mountGallery() {
     return mount(GalleryView, {global: {plugins: [createAppRouter(createMemoryHistory())]}})
 }
 
-describe("GalleryView reader and action samples", {timeout: 60_000}, () => {
+describe("GalleryView reader and action samples", {timeout: inject("galleryTimeout")}, () => {
     it("shows pending, validation-error and refused action samples in every panel", () => {
         const wrapper = mountGallery()
         for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
