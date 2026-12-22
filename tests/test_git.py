@@ -26,17 +26,17 @@ def test_artifact_exclude_rejects_outside_common_dir(tmp_path, mocker):
     assert not (outside / "exclude").exists()
 
 
-def test_artifact_exclude_rejects_symlink(tmp_path):
-    from jailbee.git import exclude_artifact_sidecars
-
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    exclude = tmp_path / ".git" / "info" / "exclude"
-    exclude.unlink()
+def test_artifact_exclude_rejects_symlink(tmp_path, mocker):
+    common = tmp_path / ".git"
+    exclude = common / "info" / "exclude"
+    exclude.parent.mkdir(parents=True)
+    run = mocker.patch("jailbee.git.subprocess.run")
+    run.return_value = CompletedProcess([], 0, f"{common}\n{exclude}\n", "")
     target = tmp_path / "target"
     target.write_text("unchanged\n")
     exclude.symlink_to(target)
     with pytest.raises(OSError):
-        exclude_artifact_sidecars(tmp_path)
+        git.exclude_artifact_sidecars(tmp_path)
     assert target.read_text() == "unchanged\n"
 
 
