@@ -747,6 +747,11 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
             "nothing to re-apply unless you use `jailbee litellm`"
         ),
     ),
+    UpgradeNote(
+        version=(1, 8, 10),
+        actions=frozenset({"apply"}),
+        reason="`jailbee apply` syncs the new `jailbee-artifact` skill into containers",
+    ),
 )
 """What each release requires, ascending by version. Maintained by hand.
 

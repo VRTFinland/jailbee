@@ -1176,6 +1176,15 @@ def test_service_upgrade_notes_have_separate_reasons(reason, action) -> None:
     assert notes[0].actions == frozenset({action})
 
 
+def test_artifact_skill_upgrade_note_is_apply_only():
+    from jailbee.upgrade import UPGRADE_NOTES
+
+    notes = [note for note in UPGRADE_NOTES if "jailbee-artifact" in note.reason]
+    assert len(notes) == 1
+    assert notes[0].version == (1, 8, 10)
+    assert notes[0].actions == frozenset({"apply"})
+
+
 def test_adoption_upgrade_note_is_apply_only():
     from jailbee.upgrade import UPGRADE_NOTES
 

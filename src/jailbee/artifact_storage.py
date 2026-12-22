@@ -8,6 +8,7 @@ from __future__ import annotations
 import errno
 import os
 import stat
+import time
 from contextlib import contextmanager, suppress
 from hashlib import sha256
 from typing import TYPE_CHECKING
@@ -70,10 +71,22 @@ def replace_revision(directory: int, entry: str, build: Callable[[], bytes]) -> 
 
     name = revision_name(entry)
     staging = name + ".tmp"
-    # Serialize writers before compiling so a slow build cannot publish out of order.
-    # A single staging name per entry also bounds leftovers after a killed update.
-    fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    # Stable per-entry lock files are retained so waiting writers share one inode.
+    lock_fd = os.open(name + ".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=directory)
     try:
+        if not stat.S_ISREG(os.fstat(lock_fd).st_mode):
+            raise NotRegularFileError("Expected a regular lock file")
+        deadline = time.monotonic() + 1.0
+        while True:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise
+                time.sleep(min(0.05, remaining))
+        # A single staging name per entry bounds leftovers after a killed update.
         with suppress(FileNotFoundError):
             os.unlink(staging, dir_fd=directory)
         data = build()
@@ -89,4 +102,4 @@ def replace_revision(directory: int, entry: str, build: Callable[[], bytes]) -> 
             with suppress(FileNotFoundError):
                 os.unlink(staging, dir_fd=directory)
     finally:
-        fcntl.flock(directory, fcntl.LOCK_UN)
+        os.close(lock_fd)

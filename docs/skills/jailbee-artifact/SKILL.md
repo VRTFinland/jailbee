@@ -53,3 +53,13 @@ description: Create or link a local HTML artifact (such as an interactive mockup
    referenced files and private revision sidecar readable while the user reviews
    the artifact. Preview checks access to the original files without using their
    current contents. Nothing is uploaded or archived by the host.
+
+   Published revisions, temporary files and persistent per-entry lock files are
+   named `.jailbee-artifact-*` next to the entry point. They can contain copies
+   of ignored source files. In a Git working tree, publishing adds this pattern
+   to the local Git `info/exclude` before writing them; it does not change the
+   repository's tracked ignore rules. Already tracked sidecars are not untracked
+   automatically, and force-adding ignored files can still include them. If the
+   entry is renamed or deleted, its old sidecar and lock remain until manually
+   removed; do not remove a lock while an update might be running. Re-publish a
+   renamed entry to create its new revision.
