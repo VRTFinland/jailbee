@@ -81,7 +81,10 @@ def exclude_artifact_sidecars(path: Path) -> None:
         result = subprocess.run(
             ["git", "rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
             cwd=path,
-            env={**{key: value for key, value in os.environ.items() if not key.startswith("GIT_")}, "LC_ALL": "C"},
+            env={
+                **{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
+                "LC_ALL": "C",
+            },
             capture_output=True,
             text=True,
             timeout=_LOCAL_DISCOVERY_TIMEOUT,

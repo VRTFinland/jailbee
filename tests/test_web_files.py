@@ -134,11 +134,17 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
         )
     )
     assert (
-        client.post(f"{artifact_url}/frame", json={**artifact_params, "scripts": True, "session_id": "missing"}).status_code
+        client.post(
+            f"{artifact_url}/frame",
+            json={**artifact_params, "scripts": True, "session_id": "missing"},
+        ).status_code
         == 404
     )
     assert (
-        client.post(f"{artifact_url}/frame", json={**artifact_params, "scripts": True, "prefix": "other"}).status_code == 404
+        client.post(
+            f"{artifact_url}/frame", json={**artifact_params, "scripts": True, "prefix": "other"}
+        ).status_code
+        == 404
     )
     response = client.get(f"/api/repos/alpha/sessions/claude/{sid}")
     assert response.status_code == 200
@@ -217,7 +223,8 @@ def test_preview_pending_tickets_are_bounded_per_token(files_client):
 
     def issue(token):
         return client.post(
-            url, headers={"Authorization": f"Bearer {token}"},
+            url,
+            headers={"Authorization": f"Bearer {token}"},
             json={"path": "/demo.html", "scripts": False},
         )
 
@@ -225,7 +232,10 @@ def test_preview_pending_tickets_are_bounded_per_token(files_client):
     assert all(ticket.status_code == 200 for ticket in tickets)
     assert issue(token_a).json() == {"detail": {"code": "preview_busy"}}
     assert issue(token_b).status_code == 200
-    assert client.get(tickets[0].json()["url"], headers={"Sec-Fetch-Dest": "iframe"}).status_code == 200
+    assert (
+        client.get(tickets[0].json()["url"], headers={"Sec-Fetch-Dest": "iframe"}).status_code
+        == 200
+    )
     assert issue(token_a).status_code == 200
 
 

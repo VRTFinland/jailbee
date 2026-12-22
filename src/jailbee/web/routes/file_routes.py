@@ -207,7 +207,11 @@ async def _build_preview(
 
         if published:
             preview = compile_revision(
-                entry, body.path, scripts=body.scripts, view_limit=view_limit, check_deadline=time_left
+                entry,
+                body.path,
+                scripts=body.scripts,
+                view_limit=view_limit,
+                check_deadline=time_left,
             )
             anyio.from_thread.run(asset_limit)
             files.check_preview_sources(
@@ -240,7 +244,12 @@ async def _build_preview(
 
         html = files.artifact_text(entry)
         compiled = compile_preview(
-            body.path, html, read_asset, scripts=body.scripts, view_limit=view_limit, check_deadline=time_left
+            body.path,
+            html,
+            read_asset,
+            scripts=body.scripts,
+            view_limit=view_limit,
+            check_deadline=time_left,
         )
         return compiled, None, SourceAccess(body.path, tuple(dependencies), scope.uid, scope.gid)
 
@@ -339,7 +348,10 @@ async def preview_frame(mode: str, key: str, ctx: Context, request: Request) -> 
     missing = HTTPException(404, detail={"code": "not_found"})
     # Plain HTTP LAN browsers omit Fetch Metadata. The response CSP still
     # enforces the opaque sandbox regardless of how the URL is opened.
-    if mode not in ("scripts", "static") or request.headers.get("Sec-Fetch-Dest") not in (None, "iframe"):
+    if mode not in ("scripts", "static") or request.headers.get("Sec-Fetch-Dest") not in (
+        None,
+        "iframe",
+    ):
         raise missing
     async with ctx.preview_deliveries:
         frame = ctx.artifact_frames.consume(key, mode == "scripts", ctx.deps.monotonic)
@@ -364,11 +376,16 @@ async def preview_frame(mode: str, key: str, ctx: Context, request: Request) -> 
 
 
 @router.post("/api/artifact-receipt/{mode}/{key}")
-async def preview_receipt(mode: str, key: str, ctx: Context, auth: RequireSession, response: Response) -> dict[str, bool]:
+async def preview_receipt(
+    mode: str, key: str, ctx: Context, auth: RequireSession, response: Response
+) -> dict[str, bool]:
     response.headers["Cache-Control"] = "no-store"
-    return {"delivered": mode in ("scripts", "static") and ctx.artifact_frames.take_receipt(
-        key, auth.token, mode == "scripts", ctx.deps.monotonic()
-    )}
+    return {
+        "delivered": mode in ("scripts", "static")
+        and ctx.artifact_frames.take_receipt(
+            key, auth.token, mode == "scripts", ctx.deps.monotonic()
+        )
+    }
 
 
 async def _check_frame_sources(ctx: WebContext, frame: Frame) -> None:

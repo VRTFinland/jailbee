@@ -50,9 +50,10 @@ class ArtifactFrames:
         for key, pending in list(self._pending.items()):
             if pending.expires <= now:
                 del self._pending[key]
-        if len(self._pending) >= 16 or sum(
-            pending.token == frame.token for pending in self._pending.values()
-        ) >= 4:
+        if (
+            len(self._pending) >= 16
+            or sum(pending.token == frame.token for pending in self._pending.values()) >= 4
+        ):
             return None
         key = secrets.token_urlsafe(24)
         self._pending[key] = frame

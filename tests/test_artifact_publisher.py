@@ -37,7 +37,9 @@ def test_concurrent_updates_wait_per_entry_and_report_busy(tmp_path: Path) -> No
             assert busy.returncode != 0
             assert "busy" in busy.stderr.lower()
             assert 0.2 < elapsed < 8
-            retry = subprocess.Popen(args, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+            retry = subprocess.Popen(
+                args, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE
+            )
             try:
                 time.sleep(0.2)
                 assert retry.poll() is None
@@ -65,7 +67,10 @@ def test_git_add_does_not_stage_private_revision(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
     staged = subprocess.run(
-        ["git", "diff", "--cached", "--name-only"], cwd=tmp_path,
-        check=True, capture_output=True, text=True,
+        ["git", "diff", "--cached", "--name-only"],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout.splitlines()
     assert set(staged) == {".gitignore", "index.html"}

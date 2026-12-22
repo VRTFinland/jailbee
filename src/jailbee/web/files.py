@@ -198,7 +198,14 @@ def check_preview_sources(
 
 
 def check_preview_revision(
-    incus: Incus, container: str, path: str, dependencies: tuple[str, ...], *, known_revision: str, uid: int, gid: int
+    incus: Incus,
+    container: str,
+    path: str,
+    dependencies: tuple[str, ...],
+    *,
+    known_revision: str,
+    uid: int,
+    gid: int,
 ) -> str:
     """Check the displayed source permissions and fingerprint the current bundle."""
     _validate_preview_dependencies(dependencies)

@@ -72,7 +72,9 @@ def replace_revision(directory: int, entry: str, build: Callable[[], bytes]) -> 
     name = revision_name(entry)
     staging = name + ".tmp"
     # Stable per-entry lock files are retained so waiting writers share one inode.
-    lock_fd = os.open(name + ".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+    lock_fd = os.open(
+        name + ".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=directory
+    )
     try:
         if not stat.S_ISREG(os.fstat(lock_fd).st_mode):
             raise NotRegularFileError("Expected a regular lock file")

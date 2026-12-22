@@ -91,7 +91,12 @@ def compile_revision(
 
     html = _artifact_text(read(path, MAX_PREVIEW_BYTES))
     compiled = compile_preview(
-        path, html, read_asset, scripts=scripts, view_limit=view_limit, check_deadline=check_deadline
+        path,
+        html,
+        read_asset,
+        scripts=scripts,
+        view_limit=view_limit,
+        check_deadline=check_deadline,
     )
     return PublishedPreview(compiled, sha256(data).hexdigest(), tuple(dependencies))
 
