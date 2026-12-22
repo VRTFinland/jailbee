@@ -14,6 +14,32 @@ from jailbee.git import (
 )
 
 
+def test_artifact_exclude_rejects_outside_common_dir(tmp_path, mocker):
+    common = tmp_path / "common"
+    common.mkdir()
+    outside = tmp_path / "outside" / "info"
+    outside.mkdir(parents=True)
+    run = mocker.patch("jailbee.git.subprocess.run")
+    run.return_value = CompletedProcess([], 0, f"{common}\n{outside / 'exclude'}\n", "")
+    with pytest.raises(OSError, match="Git exclusions outside common directory"):
+        git.exclude_artifact_sidecars(tmp_path)
+    assert not (outside / "exclude").exists()
+
+
+def test_artifact_exclude_rejects_symlink(tmp_path):
+    from jailbee.git import exclude_artifact_sidecars
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    exclude = tmp_path / ".git" / "info" / "exclude"
+    exclude.unlink()
+    target = tmp_path / "target"
+    target.write_text("unchanged\n")
+    exclude.symlink_to(target)
+    with pytest.raises(OSError):
+        exclude_artifact_sidecars(tmp_path)
+    assert target.read_text() == "unchanged\n"
+
+
 @pytest.mark.parametrize("branch", ["main", "(detached)"])
 @pytest.mark.parametrize(
     "changes", ["", "1 .M N... 100644 100644 100644 a b src/file.py\n", "? new.py\n"]

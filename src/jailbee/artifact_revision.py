@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import sys
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -156,7 +157,10 @@ def publish(path: Path) -> str:
     try:
         from jailbee.git import exclude_artifact_sidecars
 
-        exclude_artifact_sidecars(path.parent)
+        try:
+            exclude_artifact_sidecars(path.parent)
+        except OSError as exc:
+            print(f"Warning: could not exclude artifact sidecars from Git: {exc}", file=sys.stderr)
         with open_tree(str(path.parent)) as directory:
             replace_revision(directory, path.name, lambda: _build(directory, path))
     except FileNotFoundError as exc:

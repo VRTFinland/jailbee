@@ -79,7 +79,14 @@ def exclude_artifact_sidecars(path: Path) -> None:
 
     try:
         result = subprocess.run(
-            ["git", "rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
+            [
+                "git",
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-common-dir",
+                "--git-path",
+                "info/exclude",
+            ],
             cwd=path,
             env={
                 **{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
@@ -96,9 +103,26 @@ def exclude_artifact_sidecars(path: Path) -> None:
         if "not a git repository" in result.stderr:
             return
         raise OSError("Could not locate Git exclusions")
-    exclude = Path(result.stdout.strip())
-    exclude.parent.mkdir(parents=True, exist_ok=True)
-    with exclude.open("a+", encoding="utf-8") as stream:
+    paths = result.stdout.splitlines()
+    if len(paths) != 2 or not all(Path(value).is_absolute() for value in paths):
+        raise OSError("Could not locate Git exclusions")
+    common, exclude = (Path(value) for value in paths)
+    common = common.resolve(strict=True)
+    if exclude.name != "exclude" or exclude.parent.resolve(strict=True) != common / "info":
+        raise OSError("Git exclusions outside common directory")
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    common_fd = os.open(common, directory_flags)
+    try:
+        info_fd = os.open("info", directory_flags, dir_fd=common_fd)
+        try:
+            fd = os.open(
+                "exclude", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o666, dir_fd=info_fd
+            )
+        finally:
+            os.close(info_fd)
+    finally:
+        os.close(common_fd)
+    with os.fdopen(fd, "a+", encoding="utf-8", errors="surrogateescape") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
         stream.seek(0)
         content = stream.read()
