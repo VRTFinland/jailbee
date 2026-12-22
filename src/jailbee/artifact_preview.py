@@ -246,7 +246,13 @@ class _Compiler(HTMLParser):
 
 
 def compile_preview(
-    path: str, html: str, read: Callable[[str, int], bytes], *, scripts: bool, view_limit: int
+    path: str,
+    html: str,
+    read: Callable[[str, int], bytes],
+    *,
+    scripts: bool,
+    view_limit: int,
+    check_deadline: Callable[[], object] | None = None,
 ) -> str:
     """Use a scoped reader callback; the returned document needs no asset endpoint."""
     compiler = _Compiler(
@@ -254,8 +260,16 @@ def compile_preview(
     )
     if compiler.remaining < 0:
         raise PreviewError("too_large", 413)
-    compiler.feed(html)
+    if check_deadline is None:
+        compiler.feed(html)
+    else:
+        for start in range(0, len(html), 16_384):
+            check_deadline()
+            compiler.feed(html[start : start + 16_384])
+        check_deadline()
     compiler.close()
+    if check_deadline is not None:
+        check_deadline()
     parts: list[str] = []
     cursor = 0
     for start, end, rendered in compiler.edits:

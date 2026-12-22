@@ -69,23 +69,38 @@ try:
     with open_tree(parent) as directory, open_regular(directory, leaf) as fd:
         if sys.argv[2] in ('check', 'revision'):
             revision = sys.argv[2] == 'revision'
-            for relative in sys.argv[4 if revision else 3:]:
-                with open_regular(directory, relative):
-                    pass
             if revision:
-                # Hash the pinned file here: no bundle transfer or compile on a check.
-                limit = int(sys.argv[3])
+                # Read the entry and sidecar first so their loss is never hidden
+                # by a temporary change to an asset. Do not transfer the bundle.
+                limit, known = int(sys.argv[3]), sys.argv[4]
                 with open_regular(directory, revision_name(leaf)) as rev:
                     digest = sha256()
                     left = limit + 1
                     while left and (block := os.read(rev, min(left, 65536))):
                         digest.update(block)
                         left -= len(block)
-                if left:
-                    sys.stdout.buffer.write(b'ok\0' + digest.hexdigest().encode())
-                else:
-                    sys.stdout.buffer.write(b'too_large\0')
+                if not left:
+                    print('too_large', end='\0')
+                    sys.exit()
+                current = digest.hexdigest()
+                if current == known:
+                    try:
+                        for relative in sys.argv[5:]:
+                            with open_regular(directory, relative):
+                                pass
+                    except FileNotFoundError:
+                        print('dependency_not_found', end='\0')
+                        sys.exit()
+                    except PermissionError:
+                        print('dependency_permission_denied', end='\0')
+                        sys.exit()
+                # When the bundle changes, frame issue and delivery verify
+                # its own dependency set, not the set from the previous bundle.
+                sys.stdout.buffer.write(b'ok\0' + current.encode())
             else:
+                for relative in sys.argv[3:]:
+                    with open_regular(directory, relative):
+                        pass
                 sys.stdout.buffer.write(b'ok\0')
         else:
             # Require a readable live entry, but never mix its bytes into a revision.
@@ -114,15 +129,6 @@ except OSError as exc:
 )
 
 
-def read_artifact(
-    incus: Incus, container: str, path: str, *, uid: int, gid: int, limit: int
-) -> str:
-    """Read the source of one HTML artifact."""
-    if Path(path).suffix.lower() not in (".html", ".htm"):
-        raise FileError("invalid_path", 422)
-    return artifact_text(read_artifact_bytes(incus, container, path, uid=uid, gid=gid, limit=limit))
-
-
 def read_artifact_bytes(
     incus: Incus, container: str, path: str, *, uid: int, gid: int, limit: int, timeout: int = 10
 ) -> bytes:
@@ -137,6 +143,8 @@ def read_preview_entry(
     incus: Incus, container: str, path: str, *, uid: int, gid: int, limit: int
 ) -> tuple[bool, bytes]:
     """Read the current revision, or the live entry if it has not been published."""
+    if path.startswith("~/"):
+        raise FileError("preview_absolute_path_required", 422)
     if Path(path).suffix.lower() not in (".html", ".htm"):
         raise FileError("invalid_path", 422)
     return _read_artifact_bytes(incus, container, path, uid=uid, gid=gid, limit=limit, current=True)
@@ -190,7 +198,7 @@ def check_preview_sources(
 
 
 def check_preview_revision(
-    incus: Incus, container: str, path: str, dependencies: tuple[str, ...], *, uid: int, gid: int
+    incus: Incus, container: str, path: str, dependencies: tuple[str, ...], *, known_revision: str, uid: int, gid: int
 ) -> str:
     """Check the displayed source permissions and fingerprint the current bundle."""
     _validate_preview_dependencies(dependencies)
@@ -198,7 +206,7 @@ def check_preview_revision(
         incus,
         container,
         path,
-        ["revision", str(MAX_REVISION_BYTES), *dependencies],
+        ["revision", str(MAX_REVISION_BYTES), known_revision, *dependencies],
         uid=uid,
         gid=gid,
         cap=68,
@@ -257,6 +265,8 @@ def _artifact_command(
         status = {
             "not_found": 404,
             "permission_denied": 403,
+            "dependency_not_found": 404,
+            "dependency_permission_denied": 403,
             "invalid_path": 422,
             "unsupported_type": 422,
             "too_large": 413,

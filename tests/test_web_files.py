@@ -115,7 +115,6 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
         "agent": "claude",
         "session_id": sid,
     }
-    assert client.get(artifact_url, params=artifact_params).status_code == 200
     issued = client.post(f"{artifact_url}/frame", json={**artifact_params, "scripts": True})
     assert issued.status_code == 200
     source.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
@@ -135,11 +134,11 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
         )
     )
     assert (
-        client.get(artifact_url, params={**artifact_params, "session_id": "missing"}).status_code
+        client.post(f"{artifact_url}/frame", json={**artifact_params, "scripts": True, "session_id": "missing"}).status_code
         == 404
     )
     assert (
-        client.get(artifact_url, params={**artifact_params, "prefix": "other"}).status_code == 404
+        client.post(f"{artifact_url}/frame", json={**artifact_params, "scripts": True, "prefix": "other"}).status_code == 404
     )
     response = client.get(f"/api/repos/alpha/sessions/claude/{sid}")
     assert response.status_code == 200
@@ -169,23 +168,6 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
                 break
 
 
-def test_artifact_returns_json_and_enforces_reader_policy(files_client):
-    from dataclasses import replace
-
-    client, fake, ctx, _ = files_client
-    fake.content = b"<h1>Preview</h1>"
-    url = "/api/containers/alpha-c/files/artifact"
-    params = {"path": "/home/dev/repo/demo.html"}
-    response = client.get(url, params=params)
-    assert response.status_code == 200
-    assert response.json() == {"html": "<h1>Preview</h1>"}
-    assert response.headers["content-type"].startswith("application/json")
-    assert client.get(url, params={"path": "/home/dev/repo/demo.txt"}).status_code == 422
-    assert client.get(url, params={**params, "prefix": "alpha"}).status_code == 422
-    ctx.deps = replace(ctx.deps, auth_enabled=True)
-    assert client.get(url, params=params).status_code == 401
-
-
 def test_preview_frame_is_single_use_and_scripts_are_explicit(files_client):
     client, fake, _, _ = files_client
     fake.content = b"<h1>Preview</h1>"
@@ -194,7 +176,7 @@ def test_preview_frame_is_single_use_and_scripts_are_explicit(files_client):
         issued = client.post(url, json={"path": "/demo.html", "scripts": enabled})
         assert issued.status_code == 200
         frame_url = issued.json()["url"]
-        assert client.get(frame_url).status_code == 404
+        assert client.get(frame_url, headers={"Sec-Fetch-Dest": "document"}).status_code == 404
         headers = {"Sec-Fetch-Dest": "iframe"}
         frame = client.get(frame_url, headers=headers)
         assert frame.status_code == 200
@@ -205,6 +187,53 @@ def test_preview_frame_is_single_use_and_scripts_are_explicit(files_client):
         assert ("sandbox allow-scripts" in policy) is enabled
         assert ("script-src 'none'" in policy) is not enabled
         assert client.get(frame_url, headers=headers).status_code == 404
+
+
+def test_plain_http_frame_has_a_sandbox_and_receipt_only_after_delivery(files_client):
+    client, fake, _, _ = files_client
+    fake.content = b"<h1>Preview</h1>"
+    issued = issue_preview(client, "/demo.html")
+    assert issued.status_code == 200
+    url = issued.json()["url"]
+    receipt = url.replace("/api/artifact-frame/", "/api/artifact-receipt/")
+    assert client.post(receipt).json() == {"delivered": False}
+    frame = client.get(url)  # Plain HTTP LAN browsers do not send Fetch Metadata.
+    assert frame.status_code == 200
+    assert frame.text == "<h1>Preview</h1>"
+    policy = frame.headers["content-security-policy"].split("; ")
+    assert "sandbox allow-scripts" in policy
+    assert "connect-src 'none'" in policy
+    assert client.post(receipt).json() == {"delivered": True}
+    assert client.post(receipt).json() == {"delivered": False}
+
+
+def test_preview_pending_tickets_are_bounded_per_token(files_client):
+    from dataclasses import replace
+
+    client, _, ctx, _ = files_client
+    ctx.deps = replace(ctx.deps, auth_enabled=True)
+    token_a, token_b = (ctx.sessions.create(label) for label in ("A", "B"))
+    url = "/api/containers/alpha-c/files/artifact/frame"
+
+    def issue(token):
+        return client.post(
+            url, headers={"Authorization": f"Bearer {token}"},
+            json={"path": "/demo.html", "scripts": False},
+        )
+
+    tickets = [issue(token_a) for _ in range(4)]
+    assert all(ticket.status_code == 200 for ticket in tickets)
+    assert issue(token_a).json() == {"detail": {"code": "preview_busy"}}
+    assert issue(token_b).status_code == 200
+    assert client.get(tickets[0].json()["url"], headers={"Sec-Fetch-Dest": "iframe"}).status_code == 200
+    assert issue(token_a).status_code == 200
+
+
+def test_preview_reports_home_relative_entry_path(files_client):
+    client, _, _, _ = files_client
+    response = issue_preview(client, "~/demo.html")
+    assert response.status_code == 422
+    assert response.json() == {"detail": {"code": "preview_absolute_path_required"}}
 
 
 def test_preview_reports_missing_and_stopped_container(files_client):
@@ -418,16 +447,64 @@ def test_published_revision_check_is_scoped_and_does_not_issue_a_frame(files_cli
     )
     assert duplicate.json() == {"revision": issued["revision"]}
 
+    image.chmod(0)
+    assert check().status_code == 403
+    assert check().json() == {"detail": {"code": "dependency_permission_denied"}}
+    image.unlink()
+    assert check().status_code == 404
+    assert check().json() == {"detail": {"code": "dependency_not_found"}}
     entry.write_text("<p>New revision does not need the old image</p>")
     assert publish_artifact(entry).returncode == 0
     assert check().json()["revision"] != issued["revision"]
-    image.unlink()
-    refused = check()
-    assert refused.status_code == 404
-    assert refused.json() == {"detail": {"code": "not_found"}}
+    entry.unlink()
+    assert check().json() == {"detail": {"code": "not_found"}}
 
     ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(enabled=False))
     assert check().json() == {"detail": {"code": "feature_disabled"}}
+
+
+def test_revision_proof_is_bound_to_the_issuing_login(files_client, tmp_path):
+    from dataclasses import replace
+
+    client, fake, ctx, _ = files_client
+    preview_paths(fake, [])
+    entry = tmp_path / "demo.html"
+    entry.write_text("<p>Preview</p>")
+    assert publish_artifact(entry).returncode == 0
+    ctx.deps = replace(ctx.deps, auth_enabled=True)
+    headers_a, headers_b = (
+        {"Authorization": f"Bearer {ctx.sessions.create(label)}"} for label in ("A", "B")
+    )
+    endpoint = "/api/containers/alpha-c/files/artifact"
+    body = {"path": str(entry), "scripts": False}
+    issued = client.post(f"{endpoint}/frame", json=body, headers=headers_a)
+    assert issued.status_code == 200
+    watch = {**body, **issued.json()["watch"]}
+    assert client.post(f"{endpoint}/revision", json=watch, headers=headers_a).status_code == 200
+    replay = client.post(f"{endpoint}/revision", json=watch, headers=headers_b)
+    assert replay.status_code == 404
+    assert replay.json() == {"detail": {"code": "not_found"}}
+
+
+def test_preview_checks_deadline_between_html_chunks(files_client, monkeypatch):
+    from types import SimpleNamespace
+
+    from jailbee.web.routes import file_routes
+
+    client, fake, _, _ = files_client
+    fake.content = b"<p>Preview</p>" * 10_000 + b'<img src="late.svg">'
+    read_entry = fake.exec_capped_bytes
+
+    def no_late_asset(*args, **kwargs):
+        assert args[1][4] == "/demo.html", "the compiler should time out before the late asset"
+        return read_entry(*args, **kwargs)
+
+    fake.exec_capped_bytes = no_late_asset
+    times = iter((0, 0, 11))  # Start, first chunk, then deadline expires.
+    monkeypatch.setattr(file_routes, "time", SimpleNamespace(monotonic=lambda: next(times, 11)))
+    response = issue_preview(client, "/demo.html")
+    assert response.status_code == 504
+    assert response.json() == {"detail": {"code": "preview_timeout"}}
 
 
 def test_artifact_preview_does_not_advance_until_atomic_replace(files_client, tmp_path):
@@ -438,10 +515,15 @@ def test_artifact_preview_does_not_advance_until_atomic_replace(files_client, tm
     client, fake, _, _ = files_client
     preview_paths(fake, [])
     document = tmp_path / "demo.html"
-    document.write_text("<p>First</p>")
+    image = tmp_path / "icon.svg"
+    image.write_text("<svg>old</svg>")
+    document.write_text('<p>First</p><img src="icon.svg">')
     assert publish_artifact(document).returncode == 0
     initial_files = set(tmp_path.iterdir())
-    document.write_text("<p>Second</p>")
+    before = '<p>First</p><img src="data:image/svg+xml;base64,PHN2Zz5vbGQ8L3N2Zz4=">'
+    after = '<p>Second</p><img src="data:image/svg+xml;base64,PHN2Zz5uZXc8L3N2Zz4=">'
+    document.write_text('<p>Second</p><img src="icon.svg">')
+    image.write_text("<svg>new</svg>")
     # Pause the real CLI at the public filesystem commit boundary, then kill it.
     args, env = artifact_command(
         document,
@@ -470,13 +552,13 @@ def test_artifact_preview_does_not_advance_until_atomic_replace(files_client, tm
                 assert writer.stdout.readline() == b"staged\n"
             with ThreadPoolExecutor(max_workers=2) as pool:
                 readers = [pool.submit(load) for _ in range(2)]
-                assert [reader.result(timeout=10) for reader in readers] == ["<p>First</p>"] * 2
+                assert [reader.result(timeout=10) for reader in readers] == [before] * 2
         finally:
             writer.kill()
             writer.wait(timeout=10)
-    assert load() == "<p>First</p>"
+    assert load() == before
     assert publish_artifact(document).returncode == 0
-    assert load() == "<p>Second</p>"
+    assert load() == after
     assert set(tmp_path.iterdir()) == initial_files
 
 
@@ -805,12 +887,11 @@ def test_artifact_descriptor_refuses_symlinks_and_bounds_reads(files_client, tmp
         ).stdout
 
     fake.exec_capped_bytes = execute
-    url = "/api/containers/alpha-c/files/artifact"
-    assert client.get(url, params={"path": str(document)}).json() == {"html": "<p>safe</p>"}
+    assert issue_preview(client, document).status_code == 200
     for path in (directory / "link.html", tmp_path / "linked" / "demo.html"):
-        assert client.get(url, params={"path": str(path)}).status_code == 422
+        assert issue_preview(client, path).status_code == 422
     document.write_bytes(b"x" * (1048576 * 5))
-    assert client.get(url, params={"path": str(document)}).status_code == 413
+    assert issue_preview(client, document).status_code == 413
 
 
 def test_authenticated_file_entry_and_download(files_client):

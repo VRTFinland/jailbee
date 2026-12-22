@@ -13,6 +13,7 @@ from urllib.parse import quote
 import anyio.from_thread
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
@@ -119,32 +120,6 @@ async def _artifact_scope(
     return _ArtifactScope(group.prefix, str(group.repo_root), uid, gid)
 
 
-@router.get("/api/containers/{name}/files/artifact")
-async def artifact_file(
-    name: str,
-    ctx: Context,
-    _auth: RequireSession,
-    path: Annotated[str, Query(max_length=4096)],
-    prefix: str | None = None,
-    agent: str | None = None,
-    session_id: str | None = None,
-) -> dict[str, str]:
-    scope = await _artifact_scope(ctx, name, prefix=prefix, agent=agent, session_id=session_id)
-    try:
-        html = await run_in_threadpool(
-            files.read_artifact,
-            (ctx.deps.incus_factory or Incus)(),
-            name,
-            path,
-            uid=scope.uid,
-            gid=scope.gid,
-            limit=ctx.deps.files.max_view_mib * 1048576,
-        )
-    except files.FileError as exc:
-        raise HTTPException(exc.status, detail={"code": exc.code}) from exc
-    return {"html": html}
-
-
 class PreviewTarget(BaseModel):
     path: str = Field(max_length=4096)
     scripts: bool
@@ -232,7 +207,7 @@ async def _build_preview(
 
         if published:
             preview = compile_revision(
-                entry, body.path, scripts=body.scripts, view_limit=view_limit
+                entry, body.path, scripts=body.scripts, view_limit=view_limit, check_deadline=time_left
             )
             anyio.from_thread.run(asset_limit)
             files.check_preview_sources(
@@ -265,7 +240,7 @@ async def _build_preview(
 
         html = files.artifact_text(entry)
         compiled = compile_preview(
-            body.path, html, read_asset, scripts=body.scripts, view_limit=view_limit
+            body.path, html, read_asset, scripts=body.scripts, view_limit=view_limit, check_deadline=time_left
         )
         return compiled, None, SourceAccess(body.path, tuple(dependencies), scope.uid, scope.gid)
 
@@ -292,7 +267,7 @@ async def preview_revision(
     token = (bearer_token(request) or "") if ctx.deps.auth_enabled else ""
     await _check_preview_session(ctx, token, background_check=True)
     try:
-        async with ctx.preview_builds:
+        async with ctx.preview_checks:
             scope = await body.scope(ctx, name)
             proof = ctx.artifact_frames.watch_proof(
                 (*body.binding(name, scope, token), body.revision), body.dependencies
@@ -305,6 +280,7 @@ async def preview_revision(
                 name,
                 body.path,
                 body.dependencies,
+                known_revision=body.revision,
                 uid=scope.uid,
                 gid=scope.gid,
             )
@@ -361,12 +337,19 @@ async def issue_preview_frame(
 @router.get("/api/artifact-frame/{mode}/{key}")
 async def preview_frame(mode: str, key: str, ctx: Context, request: Request) -> Response:
     missing = HTTPException(404, detail={"code": "not_found"})
-    if mode not in ("scripts", "static") or request.headers.get("Sec-Fetch-Dest") != "iframe":
+    # Plain HTTP LAN browsers omit Fetch Metadata. The response CSP still
+    # enforces the opaque sandbox regardless of how the URL is opened.
+    if mode not in ("scripts", "static") or request.headers.get("Sec-Fetch-Dest") not in (None, "iframe"):
         raise missing
-    frame = ctx.artifact_frames.consume(key, mode == "scripts", ctx.deps.monotonic)
-    if frame is None or not ctx.deps.files.enabled:
-        raise missing
-    await _check_frame_sources(ctx, frame)
+    async with ctx.preview_deliveries:
+        frame = ctx.artifact_frames.consume(key, mode == "scripts", ctx.deps.monotonic)
+        if frame is None or not ctx.deps.files.enabled:
+            raise missing
+        await _check_frame_sources(ctx, frame)
+
+    async def record_delivery() -> None:
+        ctx.artifact_frames.record_delivery(key, frame)
+
     # The dashboard can verify this successful delivery through Resource Timing
     # even with scripts off. An iframe load event also fires for HTTP errors.
     return Response(
@@ -376,7 +359,16 @@ async def preview_frame(mode: str, key: str, ctx: Context, request: Request) -> 
             "Cache-Control": "no-store",
             "Server-Timing": f"jailbee-preview;dur={len(frame.html.encode())}",
         },
+        background=BackgroundTask(record_delivery),
     )
+
+
+@router.post("/api/artifact-receipt/{mode}/{key}")
+async def preview_receipt(mode: str, key: str, ctx: Context, auth: RequireSession, response: Response) -> dict[str, bool]:
+    response.headers["Cache-Control"] = "no-store"
+    return {"delivered": mode in ("scripts", "static") and ctx.artifact_frames.take_receipt(
+        key, auth.token, mode == "scripts", ctx.deps.monotonic()
+    )}
 
 
 async def _check_frame_sources(ctx: WebContext, frame: Frame) -> None:
@@ -396,19 +388,18 @@ async def _check_frame_sources(ctx: WebContext, frame: Frame) -> None:
             raise HTTPException(404, detail={"code": "not_found"})
 
     try:
-        async with ctx.preview_builds:
-            await verify_scope()
-            await run_in_threadpool(
-                files.check_preview_sources,
-                (ctx.deps.incus_factory or Incus)(),
-                frame.name,
-                access.path,
-                access.dependencies,
-                uid=access.uid,
-                gid=access.gid,
-                timeout=10,
-            )
-            await verify_scope()
+        await verify_scope()
+        await run_in_threadpool(
+            files.check_preview_sources,
+            (ctx.deps.incus_factory or Incus)(),
+            frame.name,
+            access.path,
+            access.dependencies,
+            uid=access.uid,
+            gid=access.gid,
+            timeout=10,
+        )
+        await verify_scope()
     except files.FileError as exc:
         raise HTTPException(exc.status, detail={"code": exc.code}) from exc
 

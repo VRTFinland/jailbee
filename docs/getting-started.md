@@ -237,8 +237,9 @@ What turning it on gets you:
   installs from npm needs `registry.npmjs.org:443` in `egress_allow`.
 - **The agents know JailBee.** JailBee's own `jailbee-container`, `jailbee-usage`,
   `jailbee-repo-setup`, `jailbee-pr-review`, `jailbee-issue-management`,
-  `jailbee-bug-report`, `jailbee-orchestration` and `jailbee-orchestration-child` skills are copied into the shared skills directory of every enabled agent
-  that has one (claude, codex,
+  `jailbee-bug-report`, `jailbee-orchestration`, `jailbee-orchestration-child`, and
+  `jailbee-artifact` skills are copied into the shared skills directory of every
+  enabled agent that has one (claude, codex,
   gemini, opencode), so the in-container agents can drive `jailbee` commands
   for you.
 - **AI-written PRs.** `jailbee pr push <name>` asks the container's own agent —

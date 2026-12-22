@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from struct import Struct
+from typing import TYPE_CHECKING
 from urllib.parse import quote
 
 from jailbee.artifact_preview import (
@@ -17,6 +18,9 @@ from jailbee.artifact_preview import (
     compile_preview,
 )
 from jailbee.artifact_storage import NotRegularFileError, open_tree, read_regular, replace_revision
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 _SOURCE_HEADER = Struct("!HI")
 _MAGIC = b"JBA2"
@@ -58,7 +62,14 @@ def _decode_sources(data: bytes) -> dict[bytes, bytes]:
     return sources
 
 
-def compile_revision(data: bytes, path: str, *, scripts: bool, view_limit: int) -> PublishedPreview:
+def compile_revision(
+    data: bytes,
+    path: str,
+    *,
+    scripts: bool,
+    view_limit: int,
+    check_deadline: Callable[[], object] | None = None,
+) -> PublishedPreview:
     sources = _decode_sources(data)
     entry = Path(path)
     dependencies: list[str] = []
@@ -79,7 +90,9 @@ def compile_revision(data: bytes, path: str, *, scripts: bool, view_limit: int) 
         return content
 
     html = _artifact_text(read(path, MAX_PREVIEW_BYTES))
-    compiled = compile_preview(path, html, read_asset, scripts=scripts, view_limit=view_limit)
+    compiled = compile_preview(
+        path, html, read_asset, scripts=scripts, view_limit=view_limit, check_deadline=check_deadline
+    )
     return PublishedPreview(compiled, sha256(data).hexdigest(), tuple(dependencies))
 
 
@@ -136,6 +149,9 @@ def publish(path: Path) -> str:
     ):
         raise PreviewError("invalid_path", 422)
     try:
+        from jailbee.git import exclude_artifact_sidecars
+
+        exclude_artifact_sidecars(path.parent)
         with open_tree(str(path.parent)) as directory:
             replace_revision(directory, path.name, lambda: _build(directory, path))
     except FileNotFoundError as exc:

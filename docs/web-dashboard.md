@@ -567,9 +567,18 @@ The same link now opens the last complete publication. Open panels and tabs
 show new publications automatically, not staged edits or unchanged republishes.
 If a replacement fails to load, the previous preview stays visible and the
 dashboard reports the failure and retries. Refresh can reset the artifact's
-JavaScript state, whether it happens automatically or manually. Closing the
-preview or leaving it stops following; confirmed access loss also clears the
-preview. Only the current revision is kept, not a browsable history.
+JavaScript state, whether it happens automatically or manually. Hidden tabs
+pause revision checks. A missing or unreadable asset gets a short grace period:
+a new publication can recover the preview even if the old frame has been
+cleared. Closing the preview or losing access to its entry, publication, or
+container stops following. Only the current revision is kept, not a browsable
+history.
+
+Previews also work on plain HTTP LAN dashboards. Where the browser does not
+provide Server Timing, the dashboard checks a one-use server receipt after the
+frame loads. The response's CSP enforces the same opaque-origin sandbox on
+HTTP and HTTPS. Use HTTPS for transport protection. If a link uses `~/`, replace
+it with an absolute container path to open HTML Preview.
 
 Previews use an opaque-origin sandbox. Classic scripts run by default; disable
 **Run scripts in HTML previews** in Settings to render without scripts. The
