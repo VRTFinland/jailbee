@@ -66,12 +66,18 @@ const messages: Record<string, string> = {
     not_found: "File not found.", permission_denied: "Permission denied.",
     too_large: "This file exceeds the download size limit.", container_stopped: "Container stopped.",
     feature_disabled: "Container files are disabled.", invalid_path: "Invalid file path.",
+    transfers_busy: "Too many downloads are running. Try again when one has finished.",
     unsupported_type: "This entry is not a regular file.", invalid_output: "The container returned invalid file data.",
+}
+const filesBase = () => props.rawBase ?? `/api/containers/${encodeURIComponent(props.container)}/files`
+function errorMessage(cause: unknown, fallback: string) {
+    const code = /"code"\s*:\s*"([a-z_]+)"/.exec(String(cause))?.[1]
+    return messages[code ?? ""] ?? fallback
 }
 function rawUrl(inline = false, path = props.path) {
     const query = new URLSearchParams({path})
     if (inline) query.set("inline", "true")
-    return `${props.rawBase ?? `/api/containers/${encodeURIComponent(props.container)}/files`}/raw?${query}`
+    return `${filesBase()}/raw?${query}`
 }
 async function blob(inline = false, path = props.path, requireImage = false) {
     const token = getToken()
@@ -84,15 +90,28 @@ function clearPreview() {
     if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
     previewUrl.value = ""
 }
+/** Hand a URL to the browser's download manager, without leaving the page. */
+function save(url: string, name: string) {
+    const link = document.createElement("a")
+    link.href = url
+    link.download = name
+    link.click()
+}
 async function download() {
     try {
-        const url = URL.createObjectURL(await blob())
-        const link = document.createElement("a")
-        link.href = url
-        link.download = entry.value?.path.split("/").pop() || "download"
-        link.click()
-        setTimeout(() => URL.revokeObjectURL(url), 0)
-    } catch { error.value = "Unable to download this file." }
+        const name = entry.value?.path.split("/").pop() || "download"
+        if (props.imageUrl) {
+            // An image from the transcript: small, and already read for display.
+            const url = URL.createObjectURL(await blob())
+            save(url, name)
+            setTimeout(() => URL.revokeObjectURL(url), 0)
+            return
+        }
+        // Files can be larger than memory, so the browser streams them to disk
+        // itself. It cannot send the token; the ticket in this URL stands in once.
+        const {url} = await apiFetch<{url: string}>(`${filesBase()}/download-ticket`, {method: "POST", body: JSON.stringify({path: props.path})})
+        save(url, name)
+    } catch (cause) { error.value = errorMessage(cause, "Unable to download this file.") }
 }
 async function refresh() {
     const current = ++generation
@@ -124,8 +143,7 @@ async function refresh() {
     } catch (cause) {
         if (current !== generation) return
         if (!entry.value) emit("entry", null)
-        const code = /"code"\s*:\s*"([a-z_]+)"/.exec(String(cause))?.[1]
-        error.value = messages[code ?? ""] ?? "Unable to read this file."
+        error.value = errorMessage(cause, "Unable to read this file.")
     }
 }
 function selected(n: number) {

@@ -18,6 +18,16 @@ from jailbee.web.file_links import valid_path
 if TYPE_CHECKING:
     from jailbee.config.models_remote import RemoteWebFilesConfig
 
+PREVIEW_MIB = 50
+"""Previews (a PDF, a sent attachment, one file of a commit) are read into memory
+whole, so they stay below this however large a download may be."""
+
+
+def preview_limit(limits: RemoteWebFilesConfig) -> int:
+    """The most bytes any preview may read."""
+    return min(limits.max_download_mib, PREVIEW_MIB) * 1048576
+
+
 # Python's isolated mode avoids imports from a hostile cwd or PYTHONPATH.
 _METADATA = r"""
 import os, pwd, stat, sys
@@ -314,15 +324,16 @@ def read_file(
     uid: int,
     gid: int,
     limits: RemoteWebFilesConfig,
-    download: bool = False,
     body: bool = True,
 ) -> FileData:
-    """Read metadata and at most limit+1 bytes; never execute as root."""
+    """Read a file to view: metadata and at most limit+1 bytes; never execute as root.
+
+    Downloads do not come through here (`web.downloads`)."""
     if uid <= 0 or gid < 0:
         raise FileError("configuration_error")
     if not valid_path(path) or not path.startswith(("/", "~/")):
         raise FileError("invalid_path", 422)
-    limit = (limits.max_download_mib if download else limits.max_view_mib) * 1048576
+    limit = limits.max_view_mib * 1048576
 
     def execute(script: str, args: list[str], cap: int) -> bytes:
         try:
@@ -365,31 +376,31 @@ def read_file(
     except (UnicodeError, ValueError) as exc:
         raise FileError("invalid_output") from exc
     if fields[2] == "directory":
-        if download:
-            raise FileError("unsupported_type", 422)
         return FileData(resolved, size, mtime, b"", kind="directory")
     pdf_candidate = False
-    if not download and Path(resolved).suffix.lower() == ".pdf":
+    # A PDF too large to preview can still be downloaded, so nothing of it is read.
+    downloadable = size <= limits.max_download_mib * 1048576
+    if Path(resolved).suffix.lower() == ".pdf" and not (
+        downloadable and size > preview_limit(limits)
+    ):
         from jailbee.web.file_content import is_pdf
 
         probe = execute(_CONTENT, [resolved, "5"], 5)
         if is_pdf(resolved, probe):
             pdf_candidate = True
-            limit = limits.max_download_mib * 1048576
+            limit = preview_limit(limits)
             if size > limit:
                 raise FileError("too_large", 413)
             if not body:
                 return FileData(resolved, size, mtime, b"", kind="pdf")
     if size > limit:
-        if download:
-            raise FileError("too_large", 413)
         return FileData(resolved, size, mtime, b"", too_large=True)
     content = execute(_CONTENT, [resolved, str(limit + 1)], limit + 1)
     if len(content) > limit:
-        if download or pdf_candidate:
+        if pdf_candidate:
             raise FileError("too_large", 413)
         return FileData(resolved, max(size, len(content)), mtime, b"", too_large=True)
-    if not download and len(content) > limits.max_view_mib * 1048576:
+    if len(content) > limits.max_view_mib * 1048576:
         from jailbee.web.file_content import is_pdf
 
         if not is_pdf(resolved, content):

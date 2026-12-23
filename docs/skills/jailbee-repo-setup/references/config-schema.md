@@ -81,15 +81,24 @@ remote:
     files:
       enabled: true
       max_view_mib: 2
-      max_download_mib: 50
+      max_download_mib: 2048
       max_dir_entries: 2000
 ```
 
 Limits are positive integers; `max_download_mib >= max_view_mib`. Text and image
-previews use `max_view_mib`; PDF previews and downloads use `max_download_mib`.
+previews use `max_view_mib`; downloads use `max_download_mib`. PDF and attachment
+previews go up to 50 MiB, or `max_download_mib` if that is lower.
 Reads run as
 the configured `container_user`, never root, and require the web session's
 repository scope. Disabled endpoints return 404 and transcript paths stay inert.
+
+## `remote.web.uploads` (host-global)
+
+Files attached to agent messages: `enabled` (`true`), `max_file_mib` (500),
+`max_files` (10) and `max_request_mib` (1024). The request limit must be at least
+the file limit; set on its own to a lower value, it also lowers the file limit.
+A reverse proxy's body size limit and read timeout must be raised by hand to
+match. Changes require a web server restart.
 
 ## Remote web actions
 

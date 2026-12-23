@@ -109,8 +109,12 @@ class SecurityHeaders:
                     }
                     headers = [(k, overrides.get(k, v)) for k, v in headers]
                     headers.append((b"x-dns-prefetch-control", b"off"))
-                if (path.startswith("/api/containers/") and path.endswith("/files/raw")) or (
-                    path.startswith("/api/repos/") and path.endswith("/attachments/raw")
+                if (
+                    path.startswith("/api/containers/")
+                    and path.endswith(("/files/raw", "/files/download"))
+                ) or (
+                    path.startswith("/api/repos/")
+                    and path.endswith(("/attachments/raw", "/attachments/download"))
                 ):
                     headers = [
                         (

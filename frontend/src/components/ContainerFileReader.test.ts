@@ -74,6 +74,51 @@ describe("ContainerFileReader", () => {
         try { expect(wrapper.get('[role="alert"]').text()).toContain("exceeds the download size limit") }
         finally { wrapper.unmount() }
     })
+    describe("downloads", () => {
+        const entry = {path: "/repo/movie.mp4", kind: "binary", size: 3e9, mtime: 0, too_large: true}
+        function clicks() {
+            const seen: {href: string; download: string}[] = []
+            vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+                seen.push({href: this.getAttribute("href")!, download: this.download})
+            })
+            return seen
+        }
+        async function press(props: Record<string, string>) {
+            const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/link", controls: false, ...props}})
+            await flushPromises()
+            await wrapper.findAll("button").find(b => b.text() === "Download")!.trigger("click")
+            await flushPromises()
+            return wrapper
+        }
+        it.each([
+            [{}, "/api/containers/c/files/download-ticket"],
+            [{rawBase: "/api/repos/r/sessions/claude/s/attachments"}, "/api/repos/r/sessions/claude/s/attachments/download-ticket"],
+        ])("hands a ticket link to the browser and never reads the file %#", async (props, endpoint) => {
+            vi.mocked(apiFetch).mockResolvedValueOnce(entry as never).mockResolvedValueOnce({url: "/dl?ticket=t"} as never)
+            const fetchMock = vi.fn()
+            vi.stubGlobal("fetch", fetchMock)
+            const seen = clicks()
+            const wrapper = await press(props)
+            const [url, options] = vi.mocked(apiFetch).mock.lastCall!
+            expect([url, options!.method, JSON.parse(String(options!.body))]).toEqual([endpoint, "POST", {path: "/link"}])
+            expect(seen).toEqual([{href: "/dl?ticket=t", download: "movie.mp4"}])
+            expect(fetchMock).not.toHaveBeenCalled()
+            expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+            wrapper.unmount()
+        })
+        it.each([
+            ["too_large", "exceeds the download size limit"], ["not_found", "File not found"],
+            ["container_stopped", "Container stopped"], ["transfers_busy", "Too many downloads"], ["other", "Unable to download"],
+        ])("explains %s without navigating", async (code, message) => {
+            vi.mocked(apiFetch).mockResolvedValueOnce(entry as never)
+                .mockRejectedValueOnce(new Error(`API error 400: {"detail":{"code":"${code}"}}`))
+            const seen = clicks()
+            const wrapper = await press({})
+            expect(wrapper.get('[role="alert"]').text()).toContain(message)
+            expect(seen).toEqual([])
+            wrapper.unmount()
+        })
+    })
     it("scopes syntax-highlighted source to the highlighting stylesheet", async () => {
         vi.mocked(apiFetch).mockResolvedValueOnce({path: "/app.vue", kind: "text", lines: ['<span class="nt">template</span>']} as never)
         const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/app.vue"}})

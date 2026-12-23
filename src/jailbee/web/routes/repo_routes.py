@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Annotated
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
+from anyio import to_thread
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
@@ -26,6 +28,13 @@ from jailbee.web.container_sessions import (
     session_containers,
 )
 from jailbee.web.deps import Context, RequireSession, request_session_token
+from jailbee.web.download_links import (
+    DownloadRequest,
+    issue_ticket,
+    redeem_ticket,
+    stream_download,
+)
+from jailbee.web.downloads import Download, http_error
 from jailbee.web.model_changes import ModelChangeResult
 from jailbee.web.protocol import (
     ChatAvailability,
@@ -316,7 +325,8 @@ async def session_image(
 
 async def _attachment(
     ctx: Context, prefix: str, agent: str, session_id: str, path: str
-) -> tuple[uploads.Delivery, files.FileData]:
+) -> tuple[uploads.Delivery, tuple[int, int]]:
+    """A sent attachment the caller may read now, and the user to read it as."""
     if not ctx.deps.files.enabled:
         raise HTTPException(404, detail={"code": "feature_disabled"})
     missing = HTTPException(404, detail={"code": "not_found"})
@@ -346,20 +356,37 @@ async def _attachment(
     if record.size > ctx.deps.files.max_download_mib * 1048576:
         raise HTTPException(413, detail={"code": "too_large"})
     try:
-        uid, gid = await run_in_threadpool(files.container_identity, group.repo_root)
-        data = await run_in_threadpool(
+        return record, await run_in_threadpool(files.container_identity, group.repo_root)
+    except files.FileError as exc:
+        raise http_error(exc) from exc
+
+
+async def _attachment_content(
+    ctx: Context, record: uploads.Delivery, identity: tuple[int, int], path: str
+) -> files.FileData:
+    """The verified attachment, for a preview."""
+    if record.size > files.preview_limit(ctx.deps.files):
+        raise HTTPException(413, detail={"code": "too_large"})
+    try:
+        return await run_in_threadpool(
             uploads.read,
             (ctx.deps.incus_factory or Incus)(),
             record.owner,
             path,
-            uid=uid,
-            gid=gid,
+            uid=identity[0],
+            gid=identity[1],
             size=record.size,
             digest=record.digest,
         )
     except files.FileError as exc:
-        raise HTTPException(exc.status, detail={"code": exc.code}) from exc
-    return record, data
+        raise http_error(exc) from exc
+
+
+async def _attachment_download(
+    ctx: Context, prefix: str, agent: str, session_id: str, path: str
+) -> Download:
+    record, (uid, gid) = await _attachment(ctx, prefix, agent, session_id, path)
+    return uploads.download(record, path, uid=uid, gid=gid)
 
 
 @router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/attachments/entry")
@@ -373,11 +400,30 @@ async def attachment_entry(
 ) -> dict[str, object]:
     from jailbee.web.file_content import is_pdf, render_file
 
-    record, data = await _attachment(ctx, prefix, agent, session_id, path)
+    record, identity = await _attachment(ctx, prefix, agent, session_id, path)
+    view = ctx.deps.files.max_view_mib * 1048576
+    may_be_pdf = path.lower().endswith(".pdf")
+    if record.size > (files.preview_limit(ctx.deps.files) if may_be_pdf else view):
+        # Only its presence is checked here; a download verifies the content.
+        unread = replace(record, digest="")
+        try:
+            info = await uploads.download(unread, path, uid=identity[0], gid=identity[1]).probe(
+                (ctx.deps.incus_factory or Incus)(), ctx.transfers.stall_seconds
+            )
+        except files.FileError as exc:
+            raise http_error(exc) from exc
+        return {
+            "path": path,
+            "size": info.size,
+            "mtime": info.mtime,
+            "kind": "binary",
+            "too_large": True,
+        }
+    data = await _attachment_content(ctx, record, identity, path)
     result: dict[str, object] = {"path": data.path, "size": data.size, "mtime": data.mtime}
     if is_pdf(data.path, data.content):
         return {**result, "kind": "pdf"}
-    if data.size > ctx.deps.files.max_view_mib * 1048576:
+    if data.size > view:
         return {**result, "kind": "binary", "too_large": True}
     return {**result, **await run_in_threadpool(render_file, data.path, data.content, record.owner)}
 
@@ -394,8 +440,13 @@ async def attachment_raw(
 ) -> Response:
     from jailbee.web.file_content import image_type
 
-    _, data = await _attachment(ctx, prefix, agent, session_id, path)
-    media_type = image_type(data.path, data.content) if inline else None
+    if not inline:
+        return stream_download(
+            ctx, await _attachment_download(ctx, prefix, agent, session_id, path)
+        )
+    record, identity = await _attachment(ctx, prefix, agent, session_id, path)
+    data = await _attachment_content(ctx, record, identity, path)
+    media_type = image_type(data.path, data.content)
     disposition = "inline" if media_type else "attachment"
     filename = quote(data.path.rsplit("/", 1)[-1], safe="")
     return Response(
@@ -406,6 +457,39 @@ async def attachment_raw(
             "Cache-Control": "private, no-store",
         },
     )
+
+
+@router.post("/api/repos/{prefix}/sessions/{agent}/{session_id}/attachments/download-ticket")
+async def attachment_download_ticket(
+    prefix: str,
+    agent: str,
+    session_id: str,
+    ctx: Context,
+    auth: RequireSession,
+    body: DownloadRequest,
+    response: Response,
+) -> dict[str, str]:
+    """As for a container file; the content is verified before the ticket is issued."""
+    response.headers["Cache-Control"] = "no-store"
+    download = await _attachment_download(ctx, prefix, agent, session_id, body.path)
+    resource = ("attachment", prefix, agent, session_id, body.path)
+    ticket = await issue_ticket(ctx, auth.token, resource, download)
+    session = "/".join(quote(part, safe="") for part in (prefix, "sessions", agent, session_id))
+    query = urlencode({"path": body.path, "ticket": ticket})
+    return {"url": f"/api/repos/{session}/attachments/download?{query}"}
+
+
+@router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/attachments/download")
+async def attachment_download(
+    prefix: str,
+    agent: str,
+    session_id: str,
+    ctx: Context,
+    path: Annotated[str, Query(max_length=4096)],
+    ticket: Annotated[str, Query(max_length=128)],
+) -> Response:
+    await redeem_ticket(ctx, ticket, ("attachment", prefix, agent, session_id, path))
+    return stream_download(ctx, await _attachment_download(ctx, prefix, agent, session_id, path))
 
 
 class MessageRequest(BaseModel):
@@ -607,8 +691,14 @@ async def send_message(
                     message = f"{text}\n\n{lines}" if lines and text.strip() else lines or text
                     return chat.send_to_target(current, session_id, message)
 
-                outcome = await run_in_threadpool(
-                    chat.guarded_send, ctx, prefix, agent, session_id, deliver
+                outcome = await to_thread.run_sync(
+                    chat.guarded_send,
+                    ctx,
+                    prefix,
+                    agent,
+                    session_id,
+                    deliver,
+                    limiter=ctx.transfers.upload_threads,
                 )
             finally:
                 for file in files:

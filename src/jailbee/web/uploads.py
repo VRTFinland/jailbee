@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import re
@@ -10,7 +11,9 @@ import time
 import uuid
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
-from typing import BinaryIO
+from pathlib import Path
+from tempfile import SpooledTemporaryFile
+from typing import BinaryIO, cast
 
 from fastapi import HTTPException, Request
 from sqlalchemy import func
@@ -21,8 +24,10 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 
 from jailbee.config import CONTAINER_USERNAME
 from jailbee.config.models_remote import RemoteWebUploadsConfig
+from jailbee.db import state_dir
 from jailbee.db.models import WebAuthEvent
 from jailbee.incus import Incus, IncusError
+from jailbee.web.downloads import ATTACHMENT_SCRIPT, Download
 from jailbee.web.files import FileData, FileError
 
 
@@ -34,6 +39,17 @@ class Attachment:
 
 class _UploadLimitError(MultiPartException):
     """The form is valid but exceeds an upload limit."""
+
+
+def spool_dir() -> Path:
+    """Where upload bodies wait: on disk, as `/tmp` is memory on many hosts.
+
+    The files in it have no name (or lose it at once), so closing one, or the
+    end of the process, frees it.
+    """
+    directory = state_dir() / "upload-spool"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return directory
 
 
 class _LimitedParser(MultiPartParser):
@@ -48,6 +64,18 @@ class _LimitedParser(MultiPartParser):
             max_fields=1,
             max_part_size=4 * 65536,
         )
+        self.spool_dir = spool_dir()
+
+    def on_headers_finished(self) -> None:
+        super().on_headers_finished()
+        upload = self._current_part.file
+        if upload is not None:
+            # Starlette offers no way to choose the directory, so swap its still
+            # empty file for one that is written to disk.
+            self._files_to_close_on_error.pop().close()
+            spool = SpooledTemporaryFile(max_size=self.spool_max_size, dir=str(self.spool_dir))
+            self._files_to_close_on_error.append(spool)
+            upload.file = cast(BinaryIO, spool)
 
     def on_end(self) -> None:
         self.complete = True
@@ -85,6 +113,10 @@ async def parse(request: Request, limits: RemoteWebUploadsConfig) -> tuple[str, 
             ("Too many files.", "Too many fields.", "Part exceeded maximum size")
         )
         raise HTTPException(status_code=413 if limited else 400, detail=str(exc)) from exc
+    except OSError as exc:
+        if exc.errno not in (errno.ENOSPC, errno.EDQUOT):
+            raise
+        raise HTTPException(status_code=507, detail="Not enough disk space on the host") from exc
     if not parser.complete:
         await form.close()
         for file in parser._files_to_close_on_error:
@@ -213,6 +245,23 @@ def delivery(
                 if isinstance(size, int) and size >= 0 and isinstance(digest, str):
                     return Delivery(owner, instance, size, digest)
     return None
+
+
+def download(record: Delivery, path: str, *, uid: int, gid: int) -> Download:
+    """The attachment as a stream that succeeds only if it is what was sent."""
+    match = _UPLOAD_PATH.fullmatch(path)
+    if match is None:
+        raise ValueError("not an attachment path")  # `delivery` matched it.
+    return Download(
+        record.owner,
+        ATTACHMENT_SCRIPT,
+        (*match.groups(), str(record.size), record.digest),
+        uid,
+        gid,
+        limit=record.size,
+        digest=record.digest,
+        hash_size=record.size if record.digest else 0,
+    )
 
 
 def read(

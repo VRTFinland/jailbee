@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
+import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING
 
 import uvicorn
@@ -16,6 +18,7 @@ from jailbee.remote_ssh.running import installed_version as _installed_version
 from jailbee.web import assets, auth_admin, open_link
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder, RotationReason
+from jailbee.web.downloads import RedactTickets, Transfers
 from jailbee.web.errors import (
     FrontendNotBuiltError,
     ServiceUpdatedError,
@@ -25,6 +28,7 @@ from jailbee.web.state import state_client_source
 from jailbee.web.update_watch import watch_for_update
 
 if TYPE_CHECKING:
+    import socket
     from pathlib import Path
 
     from jailbee.config.models_remote import RemoteWebConfig
@@ -35,6 +39,29 @@ Echo = Callable[[str], None]
 def server_url(listen: str, port: int) -> str:
     host = f"[{listen}]" if ipaddress.ip_address(listen).version == 6 else listen
     return f"http://{host}:{port}/"
+
+
+class DashboardServer(uvicorn.Server):
+    """Ends downloads at shutdown, which would otherwise wait for the last of them."""
+
+    def __init__(self, config: uvicorn.Config, transfers: Transfers) -> None:
+        super().__init__(config)
+        self._transfers = transfers
+
+    async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+        self._transfers.close()
+        await super().shutdown(sockets)
+
+
+@contextlib.contextmanager
+def redacted_access_log() -> Iterator[None]:
+    logger = logging.getLogger("uvicorn.access")
+    redact = RedactTickets()
+    logger.addFilter(redact)
+    try:
+        yield
+    finally:
+        logger.removeFilter(redact)
 
 
 VERSION_POLL_SECONDS = 30.0
@@ -122,7 +149,7 @@ def serve(
                 "PIN login is off. To allow it: `jailbee remote web auth pin on`, "
                 "then restart the server to see a PIN."
             )
-    http = uvicorn.Server(
+    http = DashboardServer(
         uvicorn.Config(
             app,
             host=config.listen,
@@ -131,7 +158,8 @@ def serve(
             # Compress WebSocket messages (permessage-deflate) where the
             # browser offers it: snapshots and transcript appends are JSON.
             ws_per_message_deflate=True,
-        )
+        ),
+        app.state.web.transfers,
     )
 
     def stop_server(_new_version: str) -> None:
@@ -154,7 +182,7 @@ def serve(
     watcher = threading.Thread(target=watch, name="web-version-watch", daemon=True)
     watcher.start()
     try:
-        with auth_admin.audit_logging():
+        with auth_admin.audit_logging(), redacted_access_log():
             http.run()
     finally:
         finished.set()

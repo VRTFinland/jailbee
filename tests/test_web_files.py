@@ -1063,7 +1063,7 @@ def test_artifact_descriptor_refuses_symlinks_and_bounds_reads(files_client, tmp
     assert issue_preview(client, document).status_code == 413
 
 
-def test_authenticated_file_entry_and_download(files_client):
+def test_authenticated_file_entry_and_inline_content(files_client):
     client, _fake, _ctx, _ = files_client
     entry = client.get(
         "/api/containers/alpha-c/files/entry", params={"path": "/home/dev/repo/spec.md"}
@@ -1071,7 +1071,10 @@ def test_authenticated_file_entry_and_download(files_client):
     assert entry.status_code == 200
     assert entry.json()["kind"] == "markdown"
     assert entry.json()["text"] == "hello"
-    raw = client.get("/api/containers/alpha-c/files/raw", params={"path": "/home/dev/repo/spec.md"})
+    raw = client.get(
+        "/api/containers/alpha-c/files/raw",
+        params={"path": "/home/dev/repo/spec.md", "inline": "true"},
+    )
     assert raw.content == b"hello"
     assert raw.headers["x-content-type-options"] == "nosniff"
     assert raw.headers["cache-control"].startswith("private")
@@ -1120,15 +1123,6 @@ def test_file_limits_include_growth_after_metadata(files_client):
     response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/file"})
     assert response.status_code == 200
     assert response.json()["too_large"] is True
-
-
-def test_download_limit_is_distinct_and_metadata_over_limit_never_reads_content(files_client):
-    client, fake, _ctx, _ = files_client
-    fake.metadata = b"ok\x00/file\x00file\x003145728\x000\x00"
-    assert client.get("/api/containers/alpha-c/files/entry?path=/file").json()["too_large"] is True
-    assert client.get("/api/containers/alpha-c/files/raw?path=/file").status_code == 200
-    fake.metadata = b"ok\x00/file\x00file\x0052428801\x000\x00"
-    assert client.get("/api/containers/alpha-c/files/raw?path=/file").status_code == 413
 
 
 def test_unknown_scoped_disabled_and_stopped_containers(files_client):
@@ -1432,11 +1426,21 @@ def test_web_file_defaults_and_policy_remain_independent() -> None:
     assert config.files.model_dump() == {
         "enabled": True,
         "max_view_mib": 2,
-        "max_download_mib": 50,
+        "max_download_mib": 2048,
         "max_dir_entries": 2000,
     }
+    assert (config.uploads.max_file_mib, config.uploads.max_request_mib) == (500, 1024)
     assert config.policy.files is None
     with pytest.raises(ValidationError):
         RemoteWebConfig.model_validate({"files": {"max_view_mib": 3, "max_download_mib": 2}})
     with pytest.raises(ValidationError):
         RemoteWebConfig.model_validate({"files": {"surprise": True}})
+
+
+def test_a_request_limit_set_alone_still_loads_under_the_larger_file_default() -> None:
+    uploads = RemoteWebConfig.model_validate({"uploads": {"max_request_mib": 100}}).uploads
+    assert (uploads.max_file_mib, uploads.max_request_mib) == (100, 100)
+    kept = RemoteWebConfig.model_validate({"uploads": {"max_file_mib": 25}}).uploads
+    assert (kept.max_file_mib, kept.max_request_mib) == (25, 1024)
+    with pytest.raises(ValidationError):
+        RemoteWebConfig.model_validate({"uploads": {"max_file_mib": 60, "max_request_mib": 50}})

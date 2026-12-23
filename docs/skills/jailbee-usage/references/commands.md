@@ -641,11 +641,11 @@ wraps and aligned line numbers; line-range links still highlight and reveal the
 source. In e-ink mode the drawer and full-page file reader share the transcript's
 page step, margin taps and `n`/`m` or PageUp/PageDown shortcuts. PDFs preview inline
 where the browser supports them, otherwise offer Open in a new tab and Download;
-PDFs use the download limit rather than the text view limit. Other large or binary
-files can be downloaded within the limit.
+PDFs preview up to 50 MiB rather than the text view limit. Other large or binary
+files can be downloaded within the download limit; the browser streams them to disk.
 
 `remote.web.files` is host-global: `enabled` defaults to true, `max_view_mib` to
-2, `max_download_mib` to 50 and `max_dir_entries` to 2000. Limits are positive;
+2, `max_download_mib` to 2048 and `max_dir_entries` to 2000. Limits are positive;
 the download limit must be at least the view limit. Legacy booleans are accepted
 with a deprecation warning and map to `files.enabled` with default limits.
 Restart the web server after changes. Disabling it removes file links and makes endpoints return 404. Reads use
@@ -1090,9 +1090,11 @@ Config: `remote.web.listen`, `port`, `auth.enabled`,
 `auth.allow_unauthenticated_remote`, `excluded_repos` and the shared remote
 policy. Source addresses are never trusted: behind a proxy or tunnel every
 request is local. `remote.web.uploads` controls agent-message attachments:
-`enabled` defaults true, `max_file_mib` 25, `max_files` 10 and
-`max_request_mib` 50. Limits must be positive and the request limit at least
-the file limit; restart the web server to apply changes.
+`enabled` defaults true, `max_file_mib` 500, `max_files` 10 and
+`max_request_mib` 1024. Limits must be positive and the request limit at least
+the file limit; restart the web server to apply changes. An existing reverse
+proxy keeps its own limits: raise its body size (nginx `client_max_body_size`)
+and read timeout by hand.
 
 ## Config
 

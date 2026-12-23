@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import resource
 import time
+import tracemalloc
 
 import pytest
 
@@ -70,25 +69,25 @@ def test_backpressure_keeps_memory_bounded(fake):
     """A reader that pauses leaves the rest of a 200 MiB stream in the command."""
     size = 200 * 1048576
     script = (
-        "import sys\n"
-        f"for _ in range({size // 1048576}): sys.stdout.buffer.write(b'z' * 1048576)"
+        f"import sys\nfor _ in range({size // 1048576}): sys.stdout.buffer.write(b'z' * 1048576)"
     )
 
     async def run():
-        before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        digest, total = hashlib.sha256(), 0
         async with stream(fake, script, scaled(20)) as out:
             await out.read(1)
             await asyncio.sleep(0.5)
             total = 1
             while chunk := await out.read(65536):
-                digest.update(chunk)
                 total += len(chunk)
-        return total, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
+        return total, tracemalloc.get_traced_memory()[1]
 
-    total, growth_kib = asyncio.run(run())
+    tracemalloc.start()
+    try:
+        total, peak = asyncio.run(run())
+    finally:
+        tracemalloc.stop()
     assert total == size
-    assert growth_kib < 32 * 1024
+    assert peak < 8 * 1048576
 
 
 def test_only_a_stall_times_out_not_a_long_transfer(fake):

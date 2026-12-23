@@ -3854,12 +3854,12 @@ Server keys:
 | `auth.enabled` | `true` | Require a login. `false` serves everything without one; never relaxed based on the request's source address, because a proxy or tunnel makes every request local. |
 | `auth.allow_unauthenticated_remote` | `false` | With `auth.enabled: false`, allow a non-loopback `listen`. Otherwise the server refuses to start. |
 | `uploads.enabled` | `true` | Allow attachments in messages to an agent. |
-| `uploads.max_file_mib` | `25` | Maximum size of each uploaded file in MiB. |
+| `uploads.max_file_mib` | `500` | Maximum size of each uploaded file in MiB. Follows `max_request_mib` when only that is set, to a lower value. |
 | `uploads.max_files` | `10` | Maximum number of files per message. |
-| `uploads.max_request_mib` | `50` | Maximum multipart request size in MiB, including form overhead. |
+| `uploads.max_request_mib` | `1024` | Maximum multipart request size in MiB, including form overhead. A [reverse proxy](web-dashboard.md#behind-a-reverse-proxy) has its own limit. |
 | `files.enabled` | `true` | Allow read-only access to running containers' files as the container user. Disabled endpoints return 404 and transcript paths are not linked. |
-| `files.max_view_mib` | `2` | Maximum text or image preview size in MiB; PDF previews use `max_download_mib`. |
-| `files.max_download_mib` | `50` | Maximum download or PDF preview size in MiB; must be at least `max_view_mib`. |
+| `files.max_view_mib` | `2` | Maximum text or image preview size in MiB; PDF previews go up to 50 MiB. |
+| `files.max_download_mib` | `2048` | Maximum download size in MiB; must be at least `max_view_mib`. Previews of PDFs, sent attachments and single-file commit diffs stop at 50 MiB, or at this limit if it is lower. |
 | `files.max_dir_entries` | `2000` | Maximum folder entries returned by the file browser. |
 
 File limits must be positive integers. Restart the web server after changing them.

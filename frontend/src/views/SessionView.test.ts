@@ -635,13 +635,17 @@ describe("SessionView", () => {
         await flushPromises()
         expect(wrapper.text()).toContain('one.txt')
         expect(wrapper.text()).toContain('two.txt')
+        // A FormData body lets the browser read the files from disk while it sends them.
+        const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')![1]!
+        expect(post.body).toBeInstanceOf(FormData)
+        expect((post.body as FormData).getAll('files').map(file => (file as File).name)).toEqual(['one.txt', 'two.txt'])
+        expect((post.headers as Headers).has('Content-Type')).toBe(false)
         failed = false
         await wrapper.get('[aria-label="Send message"]').trigger('click')
         await flushPromises()
         expect(wrapper.text()).not.toContain('one.txt')
         const posts = fetchMock.mock.calls.filter(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))
         expect(posts).toHaveLength(2)
-        expect(new Headers(posts[1][1]?.headers).get('Content-Type')).toContain('multipart/form-data; boundary=')
     })
 
     it("sends captured answers without completing a newer question set", async () => {

@@ -1176,7 +1176,13 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_nam
     from jailbee.incus import ExecResult
 
     incus = Mock()
-    incus.exec_bytes.return_value = ExecResult(0, b"", b"")
+    upload_threads = []
+
+    def execute(*args, **kwargs):
+        upload_threads.append(app.state.web.transfers.upload_threads.borrowed_tokens)
+        return ExecResult(0, b"", b"")
+
+    incus.exec_bytes.side_effect = execute
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
     send = Mock(return_value=Outcome("delivered", "Delivered"))
     monkeypatch.setattr("jailbee.agent_input.send", send)
@@ -1190,7 +1196,8 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_nam
         agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
-    with TestClient(create_app(deps)) as client:
+    app = create_app(deps)
+    with TestClient(app) as client:
         token = client.post(
             "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}
         ).json()["token"]
@@ -1202,6 +1209,9 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_nam
         )
         assert response.json()["code"] == "delivered"
     assert incus.exec_bytes.call_args.kwargs["input_file"] is not None
+    # A write can take minutes: it runs on its own few threads, not the shared pool.
+    assert upload_threads == [1]
+    assert app.state.web.transfers.upload_threads.total_tokens == 4
     message = send.call_args.args[-1]
     assert message.startswith("hello\n\n[attachment: /tmp/jailbee-uploads/")
     assert "../" not in message
@@ -1242,6 +1252,16 @@ def test_sent_attachments_require_matching_delivery_and_current_access(home, mon
         return result.stdout[:max_bytes]
 
     incus.exec_capped_bytes.side_effect = read
+    from jailbee.web import uploads
+    from tests.fake_incus import FakeIncusBinary
+
+    binary = FakeIncusBinary(tmp_path)
+    incus.exec_output = binary.incus().exec_output
+    monkeypatch.setattr(
+        uploads,
+        "ATTACHMENT_SCRIPT",
+        uploads.ATTACHMENT_SCRIPT.replace('"/tmp"', repr(str(tmp_path))),
+    )
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
     send = Mock(return_value=Outcome("delivered", "Delivered"))
     monkeypatch.setattr("jailbee.agent_input.send", send)
@@ -1287,7 +1307,20 @@ def test_sent_attachments_require_matching_delivery_and_current_access(home, mon
         assert raw.content == b"abc"
         assert raw.headers["content-type"] == "application/octet-stream"
         assert "sandbox" in raw.headers["content-security-policy"]
-        reads = incus.exec_capped_bytes.call_count
+        ticket = client.post(f"{session}/attachments/download-ticket", json={"path": paths[0]})
+        url = ticket.json()["url"]
+        bearer = client.headers.pop("Authorization")
+        assert client.get(url.replace(SESSION_A, SESSION_B)).status_code == 404
+        assert client.get(url).status_code == 404  # The misuse spent it.
+        client.headers["Authorization"] = bearer
+        url = client.post(f"{session}/attachments/download-ticket", json={"path": paths[0]}).json()[
+            "url"
+        ]
+        del client.headers["Authorization"]
+        assert client.get(url).content == b"abc"
+        assert client.get(url).status_code == 404
+        client.headers["Authorization"] = bearer
+        reads = incus.exec_capped_bytes.call_count, len(binary.calls)
         source.push(
             snapshot_of(
                 repo_group(
@@ -1298,16 +1331,18 @@ def test_sent_attachments_require_matching_delivery_and_current_access(home, mon
         assert (
             client.get(f"{session}/attachments/raw", params={"path": paths[0]}).status_code == 404
         )
-        assert incus.exec_capped_bytes.call_count == reads
+        assert (incus.exec_capped_bytes.call_count, len(binary.calls)) == reads
         source.push(source.initial)
         stored[0].write_bytes(b"xyz")
         changed = client.get(f"{session}/attachments/raw", params={"path": paths[0]})
         assert changed.status_code == 404
+        refused = client.post(f"{session}/attachments/download-ticket", json={"path": paths[0]})
+        assert refused.status_code == 404
         stored[0].unlink()
         stored[0].symlink_to(stored[1])
         replaced = client.get(f"{session}/attachments/raw", params={"path": paths[0]})
         assert replaced.status_code == 404
-        reads = incus.exec_capped_bytes.call_count
+        reads = incus.exec_capped_bytes.call_count, len(binary.calls)
         assert (
             client.get(f"{session}/attachments/entry", params={"path": "duplicate.txt"}).status_code
             == 404
@@ -1319,12 +1354,12 @@ def test_sent_attachments_require_matching_delivery_and_current_access(home, mon
             ).status_code
             == 404
         )
-        assert incus.exec_capped_bytes.call_count == reads
+        assert (incus.exec_capped_bytes.call_count, len(binary.calls)) == reads
         assert client.post("/api/logout").json() == {"ok": True}
         assert (
             client.get(f"{session}/attachments/raw", params={"path": paths[0]}).status_code == 401
         )
-        assert incus.exec_capped_bytes.call_count == reads
+        assert (incus.exec_capped_bytes.call_count, len(binary.calls)) == reads
 
 
 @pytest.mark.parametrize(

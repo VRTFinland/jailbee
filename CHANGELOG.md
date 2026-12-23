@@ -189,7 +189,7 @@ before editing `## Unreleased`.
   File source wraps with a hanging indent and aligned line numbers; the drawer
   and full-page file reader share transcript page steps, margin taps and keys in
   e-ink mode. PDFs preview inline where supported, with Open and Download as a
-  fallback, using the download size limit
+  fallback, up to 50 MiB
   ([#230](https://github.com/VRTFinland/jailbee/issues/230)). One E-ink mode
   switch restores the previous theme when turned off; solid progress fills and
   visible dashed disabled buttons improve monochrome readability.
@@ -528,7 +528,9 @@ before editing `## Unreleased`.
   behind an ancestor menu. Folder listings include hidden
   file controls and symlink targets. Reads use the container user and existing
   repository scope, with configurable view, download and listing limits under
-  `remote.web.files`
+  `remote.web.files`. Downloads of up to 2 GiB by default stream straight to the
+  browser's download manager, and an interrupted one is reported as failed rather
+  than saved short
   ([#184](https://github.com/VRTFinland/jailbee/issues/184)).
 - The web dashboard runs policy-filtered container, repository and bulk actions
   through the shared state service, with command questions, live output and a
@@ -562,7 +564,9 @@ before editing `## Unreleased`.
 - The web transcript reader displays embedded images as lazy thumbnails with a
   full-size view. Its composer accepts file attachments through the picker,
   image paste and drag-and-drop, with removable chips and configurable streaming
-  limits. Files are written as the container user before sending their paths;
+  limits (500 MiB per file and 1 GiB per message by default; a reverse proxy
+  needs matching [limits of its own](docs/web-dashboard.md#behind-a-reverse-proxy)).
+  Files are written as the container user before sending their paths;
   trailing attachment lines appear as file-name chips in the transcript. Both
   composer modes preserve drafts when hidden.
   Phone composers reclaim side space for the message while keeping safe-area

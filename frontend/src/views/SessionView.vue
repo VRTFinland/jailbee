@@ -32,6 +32,7 @@ import TitleBar from "../components/TitleBar.vue"
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, watchPostEffect} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import {apiFetch, Unauthorized} from "../api"
+import {formTextSize, multipartSize} from "../multipartSize"
 import PageNav from "../components/PageNav.vue"
 import ToolCall from "../components/ToolCall.vue"
 import Disclosure from "../components/ui/Disclosure.vue"
@@ -233,11 +234,11 @@ const chat = useAgentChat(
             form.append('text', text)
             for (const file of attachments.value) form.append('files', file)
             const path = `/api/repos/${transcriptPath.value}/messages`
-            const request = new Request(new URL(path, location.href), {method: 'POST', body: form})
-            const body = await request.blob()
             const limit = dashboard?.state.uploads?.max_request_mib
-            if (limit !== undefined && body.size > limit * 1048576) throw new Error('Files and message exceed request size limit')
-            return apiFetch<MessageOutcome>(path, {method: 'POST', body, headers: {'Content-Type': request.headers.get('Content-Type')!}})
+            const size = await multipartSize(attachments.value) + formTextSize(text)
+            if (limit !== undefined && size > limit * 1048576) throw new Error('Files and message exceed request size limit')
+            // As a form, not a blob of it: the browser then reads the files from disk as it sends.
+            return apiFetch<MessageOutcome>(path, {method: 'POST', body: form})
         }
         return apiFetch<MessageOutcome>(`/api/repos/${transcriptPath.value}/messages`, {
             method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text}),

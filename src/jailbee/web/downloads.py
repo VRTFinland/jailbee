@@ -1,0 +1,370 @@
+"""Streamed downloads from a container, and the tickets a browser fetches them with.
+
+A download is one container process: it opens the file once, reports what it
+opened as NUL-terminated fields, then writes that descriptor's bytes. The host
+decides the response status from the fields, so every known error is an
+ordinary error response, and everything after them is a stream with bounded
+memory (`Incus.exec_output`) that occupies no worker thread.
+
+The last chunk is held back until the process has ended cleanly and the digest,
+if one is known, matches. A failed transfer is therefore always shorter than
+its ``Content-Length`` and the browser reports it as failed.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import hashlib
+import logging
+import re
+import secrets
+from collections.abc import AsyncIterator, Callable, Iterator
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+from urllib.parse import quote
+
+import anyio
+from fastapi import HTTPException
+from starlette.responses import Response
+
+from jailbee.incus import ExecOutput, Incus, IncusError
+from jailbee.web.file_links import valid_path
+from jailbee.web.files import FileError
+
+if TYPE_CHECKING:
+    from starlette.types import Receive, Scope, Send
+
+CHUNK = 64 * 1024
+STALL_SECONDS = 30.0
+"""How long the container may send nothing before a transfer is given up."""
+_HASH_BYTES_PER_SECOND = 20 * 1048576
+"""The slowest hashing a verified download waits for before its first byte."""
+
+# argv: mode, then the script's own arguments. Mode "probe" stops after the fields.
+_SEND = r"""
+def send(fd, info, path):
+    out = sys.stdout.buffer
+    out.write(b"ok\0" + os.fsencode(path) + b"\0%d\0%d\0" % (info.st_size, int(info.st_mtime)))
+    left = 0 if sys.argv[1] == "probe" else info.st_size
+    while left:
+        data = os.read(fd, min(left, 65536))
+        if not data:
+            break
+        out.write(data)
+        left -= len(data)
+    out.flush()
+"""
+
+# The type is checked before the open, which could block on or disturb a device,
+# and again on the descriptor that is read.
+FILE_SCRIPT = (
+    "import os, pwd, stat, sys\n"
+    + _SEND
+    + r"""
+code = "read_error"
+try:
+    path = sys.argv[2]
+    if path.startswith("~/"):
+        path = os.path.join(pwd.getpwuid(os.getuid()).pw_dir, path[2:])
+    path = os.path.realpath(path, strict=True)
+    code = "unsupported_type"
+    if stat.S_ISREG(os.stat(path).st_mode):
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        info = os.fstat(fd)
+        if stat.S_ISREG(info.st_mode):
+            code = None
+except FileNotFoundError:
+    code = "not_found"
+except PermissionError:
+    code = "permission_denied"
+except OSError:
+    code = "read_error"
+if code:
+    print(code, end="\0")
+else:
+    send(fd, info, path)
+"""
+)
+
+# Opens only the original upload, never a symlink or another object put under its
+# name, and hashes the same descriptor it then sends.
+ATTACHMENT_SCRIPT = (
+    "import hashlib, os, stat, sys\n"
+    + _SEND
+    + r"""
+file = None
+try:
+    fd = os.open("/tmp", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    for part in ("jailbee-uploads", sys.argv[2]):
+        new = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+        os.close(fd)
+        fd = new
+    opened = os.open(sys.argv[3], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+    info = os.fstat(opened)
+    if stat.S_ISREG(info.st_mode) and info.st_size == int(sys.argv[4]):
+        digest = hashlib.sha256()
+        while sys.argv[5] and (data := os.read(opened, 1048576)):
+            digest.update(data)
+        if not sys.argv[5] or digest.hexdigest() == sys.argv[5]:
+            os.lseek(opened, 0, os.SEEK_SET)
+            file = opened
+except OSError:
+    pass
+if file is None:
+    print("not_found", end="\0")
+else:
+    send(file, info, sys.argv[3])
+"""
+)
+
+_STATUS = {"not_found": 404, "permission_denied": 403, "unsupported_type": 422, "read_error": 502}
+
+
+class DownloadAbortedError(Exception):
+    """The response had started, so only closing the connection reports the failure."""
+
+
+@dataclass(frozen=True)
+class FileInfo:
+    path: str
+    size: int
+    mtime: float
+
+
+@dataclass(frozen=True)
+class Download:
+    """One file to send, not yet opened."""
+
+    container: str
+    script: str
+    args: tuple[str, ...]
+    uid: int
+    gid: int
+    limit: int
+    digest: str = ""
+    """The sha256 the content must have; empty when none is recorded."""
+    hash_size: int = 0
+    """Bytes the script hashes before it reports, which extends that wait."""
+
+    async def probe(self, incus: Incus, stall_seconds: float) -> FileInfo:
+        """Check that the file can be sent, without sending it."""
+        try:
+            async with self.opened(incus, stall_seconds, probe=True) as (info, _):
+                return info
+        except IncusError as exc:
+            raise FileError("read_error") from exc
+
+    @contextlib.asynccontextmanager
+    async def opened(
+        self, incus: Incus, stall_seconds: float, *, probe: bool = False
+    ) -> AsyncIterator[tuple[FileInfo, AsyncIterator[bytes]]]:
+        """The file's info and its content; known errors are raised before either."""
+        if self.uid <= 0 or self.gid < 0:
+            raise FileError("configuration_error")
+        async with incus.exec_output(
+            self.container,
+            ["python3", "-I", "-c", self.script, "probe" if probe else "stream", *self.args],
+            uid=self.uid,
+            gid=self.gid,
+            init_groups=True,
+            stall_timeout=stall_seconds,
+        ) as output:
+            wait = stall_seconds + self.hash_size / _HASH_BYTES_PER_SECOND
+            status = (await output.read_field(wait)).decode("ascii", errors="replace")
+            if status != "ok":
+                known = status if status in _STATUS else "invalid_output"
+                raise FileError(known, _STATUS.get(status, 502))
+            try:
+                path = (await output.read_field()).decode("utf-8")
+                size, mtime = int(await output.read_field()), int(await output.read_field())
+                if not valid_path(path) or size < 0:
+                    raise ValueError("fields")
+            except ValueError as exc:
+                raise FileError("invalid_output") from exc
+            if size > self.limit:
+                raise FileError("too_large", 413)
+            yield FileInfo(path, size, mtime), self._content(size, output)
+
+    async def _content(self, size: int, output: ExecOutput) -> AsyncIterator[bytes]:
+        """Exactly ``size`` bytes, or fewer and an exception."""
+        left, held, digest = size, b"", hashlib.sha256()
+        while left:
+            data = await output.read(min(left, CHUNK))
+            if not data:
+                raise DownloadAbortedError("the file became shorter while it was read")
+            left -= len(data)
+            if self.digest:
+                digest.update(data)
+            if held:
+                yield held
+            held = data
+        if await output.read(1):
+            raise DownloadAbortedError("the container sent more than the file's size")
+        if self.digest and digest.hexdigest() != self.digest:
+            raise DownloadAbortedError("the attachment changed while it was read")
+        yield held
+
+
+def file_download(container: str, path: str, *, uid: int, gid: int, limit: int) -> Download:
+    if not valid_path(path) or not path.startswith(("/", "~/")):
+        raise FileError("invalid_path", 422)
+    return Download(container, FILE_SCRIPT, (path,), uid, gid, limit)
+
+
+class Transfers:
+    """Bounds and ends the large transfers of one web app. Event-loop owned."""
+
+    MAX_DOWNLOADS = 8
+    MAX_UPLOADS = 4
+
+    def __init__(self) -> None:
+        self.stall_seconds = STALL_SECONDS
+        # Writing an upload into a container holds a thread for minutes. Its own
+        # threads keep the shared pool, which serves every other route, free.
+        self.upload_threads = anyio.CapacityLimiter(self.MAX_UPLOADS)
+        self._downloads: set[asyncio.Task[None]] = set()
+        self._closed = False
+
+    def check_free(self) -> None:
+        if self._closed or len(self._downloads) >= self.MAX_DOWNLOADS:
+            raise FileError("transfers_busy", 503)
+
+    @contextlib.contextmanager
+    def running(self, task: asyncio.Task[None]) -> Iterator[None]:
+        self._downloads.add(task)
+        try:
+            yield
+        finally:
+            self._downloads.discard(task)
+
+    def close(self) -> None:
+        """End every running download; the server is stopping."""
+        self._closed = True
+        for task in self._downloads:
+            task.cancel()
+
+
+class DownloadResponse(Response):
+    """Streams a `Download`, owning its container process from start to end."""
+
+    def __init__(self, download: Download, incus: Incus, transfers: Transfers) -> None:
+        super().__init__(
+            media_type="application/octet-stream",
+            headers={"Cache-Control": "private, no-store"},
+        )
+        self._download = download
+        self._incus = incus
+        self._transfers = transfers
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            self._transfers.check_free()
+        except FileError as exc:
+            raise http_error(exc) from exc
+        work = asyncio.create_task(self._deliver(send))
+        gone = asyncio.create_task(_disconnected(receive))
+        try:
+            with self._transfers.running(work):
+                await asyncio.wait({work, gone}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            left = gone.done()
+            work.cancel()
+            gone.cancel()
+            await asyncio.gather(work, gone, return_exceptions=True)
+        if not work.cancelled():
+            work.result()
+        elif not left:
+            raise DownloadAbortedError("the server is stopping")
+
+    async def _deliver(self, send: Send) -> None:
+        started = False
+        try:
+            async with self._download.opened(self._incus, self._transfers.stall_seconds) as (
+                info,
+                content,
+            ):
+                name = quote(info.path.rsplit("/", 1)[-1], safe="")
+                self.headers["Content-Length"] = str(info.size)
+                self.headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{name}"
+                started = True
+                await send(
+                    {"type": "http.response.start", "status": 200, "headers": self.raw_headers}
+                )
+                left = info.size
+                async for data in content:
+                    left -= len(data)
+                    await send({"type": "http.response.body", "body": data, "more_body": left > 0})
+        except FileError as exc:
+            raise http_error(exc) from exc
+        except IncusError as exc:
+            if not started:
+                raise http_error(FileError("read_error")) from exc
+            raise DownloadAbortedError("reading from the container failed") from exc
+
+
+def http_error(exc: FileError) -> HTTPException:
+    return HTTPException(exc.status, detail={"code": exc.code})
+
+
+async def _disconnected(receive: Receive) -> None:
+    while (await receive())["type"] != "http.disconnect":
+        pass
+
+
+@dataclass(frozen=True)
+class _Ticket:
+    token: str
+    resource: tuple[str, ...]
+    expires: float
+
+
+class DownloadTickets:
+    """Short-lived, single-use permission to fetch one resource without a header.
+
+    A browser's download manager cannot send the bearer token, so the page
+    trades it for a ticket. The ticket names the login and the resource it was
+    issued for and is only a claim: redeeming it repeats the usual checks.
+    In memory only, event-loop owned.
+    """
+
+    LIFETIME = 60.0
+    MAX_PENDING = 64
+    MAX_PER_LOGIN = 8
+
+    def __init__(self) -> None:
+        self._pending: dict[str, _Ticket] = {}
+
+    def issue(self, token: str, resource: tuple[str, ...], clock: Callable[[], float]) -> str:
+        now = clock()
+        self._pending = {k: t for k, t in self._pending.items() if t.expires > now}
+        own = [key for key, ticket in self._pending.items() if ticket.token == token]
+        if len(own) >= self.MAX_PER_LOGIN:
+            del self._pending[own[0]]
+        if len(self._pending) >= self.MAX_PENDING:
+            raise FileError("transfers_busy", 503)
+        key = secrets.token_urlsafe(32)
+        self._pending[key] = _Ticket(token, resource, now + self.LIFETIME)
+        return key
+
+    def redeem(self, key: str, resource: tuple[str, ...], clock: Callable[[], float]) -> str:
+        """Use up the ticket; the token of the login that asked for it."""
+        ticket = self._pending.pop(key, None)
+        if ticket is None or ticket.expires <= clock() or ticket.resource != resource:
+            raise FileError("not_found", 404)
+        return ticket.token
+
+
+class RedactTickets(logging.Filter):
+    """Keep ticket values out of uvicorn's access log."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                _redact(value) if isinstance(value, str) else value for value in record.args
+            )
+        return True
+
+
+def _redact(value: str) -> str:
+    return re.sub(r"([?&]ticket=)[^&\s]*", r"\1[redacted]", value)
