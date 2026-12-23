@@ -60,11 +60,15 @@ class Pane:
     busy: threading.Event = field(default_factory=threading.Event)
     release: threading.Event = field(default_factory=threading.Event)
     result: Outcome = field(default_factory=lambda: Outcome("delivered", "Delivered"))
+    unreachable: Outcome | None = None
+    """How a send ends that never gets as far as the paste."""
 
     def send(
         self, cfg, incus, owner, session_id, text, *, before_submit, prepare_seconds
     ) -> Outcome:
         assert prepare_seconds <= 30, "a stopping server waits for this"
+        if self.unreachable is not None:
+            return self.unreachable
         if (refusal := before_submit()) is not None:
             return refusal
         if "wait" in text:
@@ -194,6 +198,33 @@ def test_a_login_lost_during_the_write_leaves_nothing_behind(rig, client, monkey
     assert rig.stored == []
     assert rig.pane.sent == []
     assert rig.audited == ["permission_denied"]
+
+
+@pytest.mark.parametrize("code", ["pane_busy", "waiting_at_dialog", "no_pane"])
+def test_a_message_that_never_reached_the_paste_leaves_no_files(rig, client, monkeypatch, code):
+    write = uploads.write
+    during = []
+
+    def observe(*args, **kwargs):
+        written = write(*args, **kwargs)
+        during.extend(rig.stored)
+        return written
+
+    monkeypatch.setattr(uploads, "write", observe)
+    rig.pane.unreachable = Outcome(code, "")
+    answer = client.post(url(), files=[("files", ("a", b"x")), ("files", ("b", b"y"))])
+    assert answer.json()["code"] == code
+    assert len(during) == 2
+    assert rig.stored == []
+    assert rig.audited == [code]
+
+
+def test_a_paste_that_failed_keeps_the_files(rig, client):
+    """The agent may have their paths."""
+    rig.pane.result = Outcome("delivery_error", "Delivery was not confirmed")
+    answer = client.post(url(), files={"files": ("a", b"x")})
+    assert answer.json()["code"] == "delivery_error"
+    assert len(rig.stored) == 1
 
 
 @pytest.mark.parametrize("result", ["delivered", "no_pane", "write fails"])

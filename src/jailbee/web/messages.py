@@ -162,18 +162,19 @@ class _Delivery:
                 return refusal
             lines = "\n".join(f"[attachment: {item['path']}]" for item in self._attachments)
             text = f"{text}\n\n{lines}" if text.strip() else lines
-        refused: Outcome | None = None
+        pasting = False
 
         def before_paste() -> Outcome | None:
-            nonlocal refused
+            nonlocal pasting
             if ctx.transfers.writes.stopped:
-                refused = STOPPING
-            elif not chat.authorized(ctx, message.prefix, message.token):
-                refused = DENIED
-            return refused
+                return STOPPING
+            if not chat.authorized(ctx, message.prefix, message.token):
+                return DENIED
+            pasting = True
+            return None
 
         outcome = chat.send_to_target(target, message.session_id, text, before_paste)
-        if refused is not None:
+        if not pasting:  # Otherwise the agent may have the paths, whatever the outcome.
             uploads.remove(incus, owner, [str(item["path"]) for item in self._attachments])
         return outcome
 
