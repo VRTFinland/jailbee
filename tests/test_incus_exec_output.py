@@ -234,7 +234,7 @@ def test_a_call_that_may_be_stopped_is_otherwise_an_ordinary_one(fake, tmp_path)
     assert (result.returncode, result.stdout) == (3, b"\x00data\xff")
     with pytest.raises(IncusTimeoutError):
         fake.incus().exec_bytes(
-            "c", command("import time; time.sleep(60)"), timeout=1, stop=ExecStop()
+            "c", command("import time; time.sleep(60)"), timeout=scaled(1), stop=ExecStop()
         )
     assert fake.unreaped() == []
 

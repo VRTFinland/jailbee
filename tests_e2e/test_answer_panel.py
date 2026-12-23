@@ -114,7 +114,7 @@ def open_questions(
     incus.with_deadline.return_value = incus
     incus.list_containers.return_value = [{"name": "work-1", "status": "Running"}]
 
-    def execute(name: str, command: list[str]) -> str:
+    def execute(name: str, command: list[str], timeout: int | None = None) -> str:
         cmd = " ".join(command)
         if "python3" in cmd:
             return "42 10 123 S 42 42 5\n10 1 22 S 10 42 5\n"
@@ -727,7 +727,7 @@ def test_panel_refusal_keeps_answers_and_latest_message_controls_scope(
     original = incus.exec.side_effect
 
     def refuse(route: Route) -> None:
-        def execute(name: str, command: list[str]) -> str:
+        def execute(name: str, command: list[str], timeout: int | None = None) -> str:
             if "list-panes" in " ".join(command):
                 return ""
             return str(original(name, command))

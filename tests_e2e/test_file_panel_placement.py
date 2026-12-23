@@ -55,7 +55,7 @@ def chat_server(
     incus.with_deadline.return_value = incus
     incus.list_containers.return_value = [{"name": "alpha-c", "status": "Running"}]
 
-    def execute(name: str, command: list[str]) -> str:
+    def execute(name: str, command: list[str], timeout: int | None = None) -> str:
         cmd = " ".join(command)
         if "python3" in cmd:
             return "42 10 123 S 42 42 5\n10 1 22 S 10 42 5\n"

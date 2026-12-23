@@ -909,7 +909,7 @@ def test_composer_delivery_and_refusal(
     incus.list_containers.return_value = [{"name": "work-1", "status": "Running"}]
     busy = False
 
-    def execute(name: str, command: list[str]) -> str:
+    def execute(name: str, command: list[str], timeout: int | None = None) -> str:
         cmd = " ".join(command)
         if "python3" in cmd:
             return "42 10 123 S 42 42 5\n10 1 22 S 10 42 5\n"
@@ -1133,7 +1133,7 @@ def test_composer_choice_and_focus(
     incus = Mock()
     incus.with_deadline.return_value = incus
     incus.list_containers.return_value = [{"name": "work-1", "status": "Running"}]
-    incus.exec.side_effect = lambda name, command: (
+    incus.exec.side_effect = lambda name, command, timeout=None: (
         "42 10 123 S 42 42 5\n10 1 22 S 10 42 5\n" if "python3" in command else "%1 10\n"
     )
     homes = {"work": [("claude", home)]}
@@ -1444,7 +1444,7 @@ def test_composer_draft_is_shared_between_devices(
     incus.with_deadline.return_value = incus
     incus.list_containers.return_value = [{"name": "work-1", "status": "Running"}]
 
-    def execute(name: str, command: list[str]) -> str:
+    def execute(name: str, command: list[str], timeout: int | None = None) -> str:
         cmd = " ".join(command)
         if "python3" in cmd:
             return "42 10 123 S 42 42 5\n10 1 22 S 10 42 5\n"
