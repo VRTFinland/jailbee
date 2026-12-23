@@ -6022,6 +6022,142 @@ on the host.
    empty shared directory worked on first start, and whether trust-mode startup
    worked without bypass permissions.
 
+## Background work across /compact (live Claude Code)
+
+Which background work survives a same-session `/compact`, and what the harness
+writes while it happens. The results feed the compact idle guard
+([issue 282](https://github.com/VRTFinland/jailbee/issues/282),
+[issue 283](https://github.com/VRTFinland/jailbee/issues/283)). Repeat the
+experiment when a new Claude Code version changes its transcript, and refresh
+the fixtures in `tests/fixtures/transcripts/claude-compact-survival/`, which
+`tests/test_claude_compact_survival.py` replays.
+
+### Recipe
+
+It needs a logged-in Claude Code and costs model calls: use Haiku.
+
+1. **Isolate the session.** Create a throwaway directory outside any repo. Start
+   Claude from a clean environment (`env -i` plus `HOME`, `TERM`, `PATH` and the
+   proxy variables) with `CLAUDE_CONFIG_DIR` set to an empty directory and
+   `CLAUDE_SECURESTORAGE_CONFIG_DIR` to the real login. The session is then
+   absent from the shared `~/.claude`, so the broker does not see a second
+   session in the container.
+2. **Neutralise JailBee.** Managed settings load the JailBee plugin whatever the
+   config directory. Put a stub `jailbee` first on `PATH`: `inbox follow` runs
+   `tail -n0 -F <file>` and everything else exits 0. The session then has a live
+   monitor, as a real child does, but cannot reach the inbox.
+3. **Use a private tmux server**, and end it with
+   `tmux -L compact-probe kill-server`. Never omit `-L compact-probe`.
+
+   ```bash
+   tmux -L compact-probe new-session -d -s p -x 160 -y 50 \
+     'claude --model haiku --dangerously-skip-permissions'
+   ```
+
+   Send input as the broker does: `load-buffer`, `paste-buffer -pr`, then
+   `send-keys Enter`.
+4. **Make the work controllable.** The background command prints a value nobody
+   else knows, once released:
+
+   ```bash
+   #!/bin/bash
+   # hold.sh <key>
+   n=$(od -An -N4 -tx1 /dev/urandom | tr -d ' ')
+   until [ -e "state/$1.go" ]; do sleep 0.1; done
+   echo "RESULT-$1-$n"
+   ```
+
+   Ask for `bash hold.sh B` through Bash with `run_in_background`, for a
+   background subagent that runs `bash hold.sh S` in its foreground, or both.
+   Ask Claude to end its turn without waiting.
+5. **Record** `sessions/<pid>.json`, the transcript, the process tree and
+   `capture-pane` against one clock, at least every 100 ms.
+6. **Run each case** after one long answer, so there is something to compact:
+   - *After:* submit `/compact`, wait for `compact_boundary`, send a
+     continuation while the work still runs, release the work, wait for its
+     notification, then send another continuation.
+   - *During:* release the work about 1.5 s into the compaction. Send the
+     continuation after the woken turn, and in a second run (*race*) as soon as
+     the boundary appears.
+7. **Check delivery in the transcript**, not in the model's answer: exactly one
+   `<task-notification>` per `tool-use-id`, in the session that started the task.
+
+### Results: Claude Code 2.1.357, Haiku, 2026-12-24
+
+Twenty sessions held 22 background tasks. All 22 finished and notified the
+session that started them exactly once. The session ID and process never changed.
+
+| Case | Completes | Runs | Work survived | Notified | Continuation without wake-up | Continuation after wake-up | Verdict |
+|---|---|---|---|---|---|---|---|
+| Idle control | n/a | 1 | n/a | n/a | yes | n/a | safe |
+| Background Bash | after | 2 | yes | yes | yes | yes | safe |
+| Background Bash | during | 2 | yes | yes | race | yes | safe |
+| Background subagent | after | 2 | yes | yes | yes | yes | safe |
+| Background subagent | during | 3 | yes | yes | race | yes | safe |
+| Subagent, more tool calls after the boundary | after | 1 | yes | yes | yes | not run | safe |
+| Both | after | 2 | yes | yes | yes | yes | safe |
+| Both | during | 3 | yes | yes | race | yes | safe |
+| Monitor event (inbox stub) | during | 1 | yes | yes | not run | yes | safe, one run |
+| Both, automatic compaction in a turn | after | 1 | yes | yes | not run | not run | unverified |
+
+"Safe" means that `/compact` submitted **at a safe main prompt** does not stop
+the work or lose its notification. It does not mean that today's guards can
+recognise that prompt; see the limitations. *Race* means the continuation was
+sent at the boundary while the notification was starting a turn. Nothing was
+lost, but the continuation was queued. In one of three runs it got its own turn
+afterwards. In the other two it was folded into the woken turn, and the model
+answered the continuation rather than the notification.
+
+The automatic case is unverified because it is a single run with an artificially
+low limit, which also made Claude Code stop the turn for repeated compaction.
+Both tasks still survived. Two more sessions, without background work, covered
+queued input and `/compact` typed into an active turn.
+
+### What each state looks like
+
+| State | Transcript | Session `status` | Pane |
+|---|---|---|---|
+| Safe main prompt | Last turn's `system/turn_duration`, then only metadata. `pendingBackgroundAgentCount` counts running subagents; a background Bash is not counted | `idle`; `shell` with a Bash or monitor; **`busy` while a subagent runs** | Empty prompt; `Waiting for N background agent to finish` with a subagent |
+| Active turn | `user` or `assistant` records after the last `turn_duration` | `busy` | Spinner; `esc to interrupt` in the footer, but not while the input box holds text |
+| Queued user input | `queue-operation` `enqueue`. Then `remove` and a `queued_command` attachment if folded into the running turn, or `dequeue` and a `user` record with `promptSource: queued` if it gets its own | `busy` | `Queued` under the message |
+| Delivered notification | `enqueue`, `dequeue`, then a `user` record with `origin.kind: task-notification`; `remove` and `queued_command` if folded | `busy` | `Background command ... completed`, `Agent ... finished` |
+| Compaction started | Only a `file-history-snapshot`; no record names the compaction | `busy` | `Compacting conversation…` |
+| Compaction completed | `system/compact_boundary`, summary, command echo, attachments. `task_status` attachments list running tasks, and a subagent that just finished as `completed` | Back to its value at a safe prompt | `Compacted` |
+| Manual | `compactMetadata.trigger: manual`, with the `/compact` echo | as above | `❯ /compact` |
+| Automatic | `trigger: auto`, no echo; the turn goes on | stays `busy` | No `/compact` line |
+
+`/compact` typed into an active turn is queued and runs when that turn ends.
+
+### Limitations and findings for the guards
+
+- **`latest_compaction` misses completed compactions on 2.1.357.** An
+  `api-request-route` record follows the restored attachments, and
+  `TRAILING_METADATA_TYPES` does not list it. It was written after eleven of the
+  nineteen manual compactions, including every one with nothing queued, and none
+  of those is recognised as written. All nineteen are recognised, until the next
+  turn starts, once the record is removed. The same record can follow a turn end
+  and hides that too. The replay tests mark this as a strict expected failure.
+- **`status` cannot prove a safe prompt.** It is `busy` both in an active turn
+  and at a prompt with a running subagent. The transcript's turn end tells them
+  apart.
+- **A background Bash is invisible at the turn end.** Only the process tree and,
+  after a compaction, `task_status` show it.
+- **A subagent's own tool call can append a `file-history-snapshot`** after the
+  main turn end. The same record opens a prompt or a compaction, so alone it is
+  ambiguous and must be read as unknown.
+- **An idle status after the boundary is not enough.** With work that finished
+  during the compaction, `status` was once seen as `shell` for about 250 ms
+  before the queued notification started its turn. An `enqueue` between the turn end and
+  the boundary reveals it.
+- **Completion evidence is short-lived.** `latest_compaction` reads nothing once
+  the next turn has begun, so a woken turn can hide a compaction that did finish.
+- Not covered: other models and versions, a compaction that fails or is
+  interrupted, Workflows, remote tasks, a subagent that compacts itself, and
+  automatic compaction at a real context limit (the limit was lowered with
+  `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`).
+- The stub replaced the JailBee monitor and hooks, so the real plugin was not
+  exercised across a compaction.
+
 ## Orchestration over the broker socket (real host)
 
 Needs a real host with the broker running (`systemctl --user status
