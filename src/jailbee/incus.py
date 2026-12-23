@@ -1049,12 +1049,12 @@ class Incus:
                 pass
             await proc.wait()
 
-        if proc.returncode is not None:
-            return
         try:
             # SIGTERM first: the incus client forwards it to the remote command.
-            with contextlib.suppress(ProcessLookupError):
-                proc.terminate()
+            # A client that has exited still leaves unread output, and its pipe.
+            if proc.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    proc.terminate()
             async with asyncio.timeout(0.5):
                 await finish()
         except TimeoutError:

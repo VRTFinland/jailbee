@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import gc
+import os
 import time
 import tracemalloc
 
@@ -45,9 +47,10 @@ def test_reads_fields_then_content_as_the_container_user(fake):
     assert fake.unreaped() == []
 
 
-def test_a_field_is_bounded(fake):
+@pytest.mark.parametrize("size", [20_000, 10_000_000])
+def test_a_field_is_bounded(fake, size):
     async def run():
-        async with stream(fake, "print('x' * 10_000_000, end='')") as out:
+        async with stream(fake, f"print('x' * {size}, end=chr(0))") as out:
             await out.read_field()
 
     with pytest.raises(IncusError):
@@ -150,6 +153,26 @@ def test_cancelling_the_reader_kills_a_command_blocked_on_a_full_pipe(fake):
     asyncio.run(run())
     assert len(fake.pids) == 1
     assert fake.unreaped() == []
+
+
+def test_a_client_that_exits_with_unread_output_leaves_no_pipe_open(fake):
+    async def run():
+        before = len(os.listdir("/proc/self/fd"))
+        for _ in range(5):
+            async with stream(fake, "print('x' * 180_000, end='')") as out:
+                await out.read(1)
+                # Let it finish: everything it wrote fits in the pipe and the buffer.
+                for _ in range(500):
+                    if out._proc.returncode is not None:
+                        break
+                    await asyncio.sleep(0.01)
+        return len(os.listdir("/proc/self/fd")) - before
+
+    gc.disable()
+    try:
+        assert asyncio.run(run()) == 0
+    finally:
+        gc.enable()
 
 
 def test_missing_binary_is_an_incus_error(tmp_path):
