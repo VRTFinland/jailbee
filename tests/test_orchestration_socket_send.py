@@ -22,6 +22,7 @@ from jailbee.orchestration.store import BrokerStore
 from tests.test_orchestration_broker import NOW, Rig, _child, _orch
 
 if TYPE_CHECKING:
+    from jailbee.context_levels import ContextLevelRule
     from jailbee.orchestration.actions import ActionContext
 
 
@@ -98,8 +99,14 @@ def test_children_reports_context_from_shared_state(
         orch = next(key for key, ctx in memory.contexts.items() if ctx.sender.full == "proj-orch")
         return socket_ops.handle_children(memory, rig.store, orch)["children"][0].get("context")
 
-    high = {"tokens": 180_000, "window": 200_000, "level": "high"}
-    unknown = {"tokens": None, "window": None, "level": None}
+    high = {
+        "tokens": 180_000,
+        "window": 200_000,
+        "level": "high",
+        "urgency": "pressure",
+        "threshold": "90%",
+    }
+    unknown = dict.fromkeys(("tokens", "window", "level", "urgency", "threshold"))
     assert collect() == high
 
     row.agent_status = ()
@@ -200,7 +207,13 @@ def test_child_context_rearms_while_follower_is_disconnected(
     high = {
         "kind": "high-context",
         "child": "kid",
-        "context": {"tokens": threshold, "window": 200_000, "level": "high"},
+        "context": {
+            "tokens": threshold,
+            "window": 200_000,
+            "level": "high",
+            "urgency": "optimize" if configured else "pressure",
+            "threshold": "100k tokens" if configured else "90%",
+        },
     }
     follow(1)
     observe(threshold - 1)
@@ -292,18 +305,29 @@ class ContextWatch:
         rig.memory.clock = lambda: self.mono
         rig.memory.wall = lambda: self.now.timestamp()
 
-    def observe(self, tokens: int | None, *, session_id: str | None = SESSION) -> None:
+    def observe(
+        self,
+        tokens: int | None,
+        *,
+        session_id: str | None = SESSION,
+        window: int | None = 200_000,
+        model: str | None = None,
+        rules: tuple[ContextLevelRule, ...] = (),
+        age: float = 2,
+    ) -> None:
         from jailbee.agent_status import AgentSummary, SessionMark
         from jailbee.state_service.protocol import Snapshot
 
-        mark = SessionMark("busy", None, session_id, context_tokens=tokens, context_window=200_000)
+        mark = SessionMark(
+            "busy", None, session_id, context_tokens=tokens, context_window=window, model=model
+        )
         self.row.agent_status = (
             (AgentSummary("claude", "busy", None, None, 1, sessions=(mark,)),)
             if tokens is not None
             else ()
         )
         self.rig.memory.child_contexts.snapshot = lambda: Snapshot(
-            1, self.now - timedelta(seconds=2), True, self.groups
+            1, self.now - timedelta(seconds=age), True, self.groups, context_levels=rules
         )
         self.rig.tick(now=self.now)
 
@@ -486,7 +510,7 @@ def test_child_context_alert_is_independent_of_follower_and_rearms(rig: Rig, act
     assert len(watch.alerts()) == expected_count  # Before the orchestrator connects.
     if action != "off":
         (alert,) = watch.alerts()
-        for part in ("high", "180,000", "200,000", "clean boundary", "--kind checkpoint"):
+        for part in ("90%", "180,000", "200,000", "clean boundary", "--kind checkpoint"):
             assert part in str(alert["body"])
     watch.follow()
     (event,) = watch.events()
@@ -1838,6 +1862,64 @@ def test_review_alert_names_effective_action(
         watch.orch["config"][labels.GRANT] = _orch()["config"][labels.GRANT]
     watch.sample()
     assert f"follow-up action: {expected}." in str(watch.alerts()[0]["body"])
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+def test_request_tells_optimization_from_window_pressure(rig: Rig, self_target: bool) -> None:
+    _checkpoint_policy(rig, action="none", self_action="none", timeout="10m")
+    watch = ContextWatch(rig, self_target=self_target)
+    watch.follow()
+    watch.observe(300_000, window=1_000_000)
+    watch.observe(100_000, window=1_000_000)
+    watch.mono += 600
+    watch.observe(900_000, window=1_000_000)
+
+    optimize, pressure = (str(item["body"]) for item in watch.alerts())
+    assert "300,000 of 1,000,000 tokens (30%)" in optimize
+    assert "300k tokens threshold" in optimize
+    assert "Context optimization opportunity" in optimize
+    assert "nearly full" not in optimize
+    assert "900,000 of 1,000,000 tokens (90%)" in pressure
+    assert "90% threshold" in pressure
+    assert "context window is nearly full" in pressure
+    first = watch.now - timedelta(seconds=600)
+    for body, asked in ((optimize, first), (pressure, watch.now)):
+        assert "Effective follow-up action: none." in body
+        assert "jailbee inbox send message --kind checkpoint" in body
+        deadline = asked + timedelta(minutes=10)
+        assert f"Reply by {deadline:%Y-%m-%d %H:%M:%S} UTC" in body
+        skill = "jailbee-orchestration" if self_target else "jailbee-orchestration-child"
+        assert f"`{skill}` skill" in body
+    requested = [e for e in watch.events() if e["kind"] == "checkpoint-requested"]
+    assert [e["context"]["urgency"] for e in requested] == ["pressure"]
+
+
+def test_request_with_unknown_window_ignores_percentage_thresholds(rig: Rig) -> None:
+    from jailbee.context_levels import ContextLevelRule
+
+    _checkpoint_policy(rig, action="none")
+    watch = ContextWatch(rig)
+    rules = (
+        ContextLevelRule(model="claude-opus-*", warn=["50k", "1%"], high=["100k", "1%"]),
+        ContextLevelRule(model="*", warn="1k", high="2k"),
+    )
+    for window in (None, 0):
+        watch.observe(99_999, window=window, model="claude-opus-5-5", rules=rules)
+    watch.observe(None, window=None)
+    assert watch.alerts() == []
+    watch.observe(100_000, window=0, model="claude-opus-5-5", rules=rules)
+    (alert,) = watch.alerts()
+    assert "100,000 tokens (window size unknown)" in str(alert["body"])
+    assert "Context optimization opportunity" in str(alert["body"])
+
+
+def test_stale_high_reading_requests_nothing(rig: Rig) -> None:
+    _checkpoint_policy(rig, action="none")
+    watch = ContextWatch(rig)
+    watch.observe(180_000, age=91)
+    assert watch.alerts() == []
+    watch.observe(180_000, age=90)
+    assert len(watch.alerts()) == 1
 
 
 @pytest.mark.parametrize("phase", ["awaiting", "pending"])

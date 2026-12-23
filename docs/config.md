@@ -3577,6 +3577,13 @@ actual model id wins. A `'*'` rule covers unmatched or unknown models; put it
 last. If no rule matches, JailBee warns at 150k tokens or 70% of the window
 and reports high at 300k tokens or 90%.
 
+The two units of `high` mean different things. A percentage means the context
+window is nearly full. A token count is an optimization threshold: the window
+may be mostly empty, but a smaller context would be faster and cheaper (300k
+tokens is 30% of a 1M window). The broker asks for a checkpoint in both cases
+and names the reason. When several limits are reached, a `high` percentage
+decides the reason first, then a `high` token count, then either `warn` limit.
+
 ```yaml
 context_levels:
   - model: 'claude-opus-*'

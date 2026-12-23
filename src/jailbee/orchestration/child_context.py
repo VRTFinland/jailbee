@@ -5,11 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal, TypedDict
 
-from jailbee.agent_status import context_level, fullest_context
+from jailbee.agent_status import fullest_context
+from jailbee.context_levels import judge_context
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
 
+    from jailbee.context_levels import ContextJudgment
     from jailbee.orchestration.actions import Node
     from jailbee.state_service.protocol import Snapshot
 
@@ -25,6 +27,22 @@ class ContextUsage(TypedDict):
     tokens: int | None
     window: int | None
     level: Literal["ok", "warn", "high"] | None
+    urgency: Literal["normal", "warning", "optimize", "pressure"] | None
+    # The configured limit behind the urgency, e.g. `90%` or `300k tokens`.
+    threshold: str | None
+
+
+def context_usage(judgment: ContextJudgment | None) -> ContextUsage:
+    """The judgment as the children view and follower events publish it."""
+    if judgment is None:
+        return {"tokens": None, "window": None, "level": None, "urgency": None, "threshold": None}
+    return {
+        "tokens": judgment.tokens,
+        "window": judgment.window,
+        "level": judgment.level,
+        "urgency": judgment.urgency,
+        "threshold": judgment.threshold.label if judgment.threshold is not None else None,
+    }
 
 
 @dataclass(frozen=True)
@@ -77,7 +95,7 @@ class ChildContexts:
         return reading.session_id if reading is not None else None
 
     def read(self, child: Node, *, now: float, done: bool) -> ContextUsage:
-        unknown: ContextUsage = {"tokens": None, "window": None, "level": None}
+        unknown = context_usage(None)
         if not child.running:
             self._last.pop(child.key, None)
             return unknown
@@ -105,14 +123,14 @@ class ChildContexts:
                         self._ambiguous.discard(child.key)
                         mark = fullest_context(row.agent_status)
                         if mark is not None:
-                            tokens, window = mark.context_tokens, mark.context_window
-                            usage: ContextUsage = {
-                                "tokens": tokens,
-                                "window": window,
-                                "level": context_level(
-                                    tokens, window, mark.model, snap.context_levels
-                                ),
-                            }
+                            usage = context_usage(
+                                judge_context(
+                                    mark.context_tokens,
+                                    mark.context_window,
+                                    mark.model,
+                                    snap.context_levels,
+                                )
+                            )
                             self._last[child.key] = _Reading(
                                 child.started_at, at, usage, done, mark.session_id
                             )

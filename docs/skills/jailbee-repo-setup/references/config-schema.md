@@ -971,6 +971,9 @@ rule, warn starts at 150k tokens or 70%, and high at 300k tokens or 90%.
 `warn` and `high` each accept a positive whole token count (`300000`, `300k`,
 `1M`), a whole percentage (`1%` to `100%`), or a list with one of each. The
 first reached applies; percentage thresholds need a known context window.
+A `high` percentage means the window is nearly full; a `high` token count is a
+cost and speed threshold, whatever share of the window is used. A reached `high`
+percentage outranks a `high` token count, and both outrank `warn`.
 For each unit used in `high`, `warn` must provide that unit at or below it,
 so high cannot precede warn at any window size. The state service reads these
 rules at startup; restart it to apply changes.

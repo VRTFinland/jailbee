@@ -797,7 +797,11 @@ tune both and the wake filter through the repo's
 [`orchestration.follow`](config.md#orchestration) policy on the host. The
 broker alerts a running, unfinished child when its context first reads `high`
 and again after an observed drop to `ok` or `warn`. A missing measurement
-alone does not count as a drop. The orchestrator's follower receives
+alone does not count as a drop. The request states the measured usage, the
+[threshold](config.md#context_levels---context-severity-per-model) that fired,
+its purpose, the effective action and the reply deadline. A `high` token count
+is described as a chance to make the session faster and cheaper; only a `high`
+percentage is described as a nearly full window. The orchestrator's follower receives
 `checkpoint-requested`, then `checkpoint-overdue` if the child has not sent a
 checkpoint within the configured timeout. The child sends `jailbee inbox send
 message --kind checkpoint --wait --text 'Resume from ...'`; the message enters
