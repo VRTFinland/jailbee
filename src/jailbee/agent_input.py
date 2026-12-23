@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from jailbee.accounts.adapters.base import wired_adapters
-from jailbee.incus import IncusError, IncusTimeoutError
+from jailbee.incus import IncusError
 from jailbee.tmux import runuser
 
 if TYPE_CHECKING:
@@ -289,6 +289,10 @@ def send(
     return Outcome("delivery_error", "Agent pane changed during delivery")
 
 
+_TMUX_REFUSED = 93
+"""Stands for tmux's own exit 1, which `incus` also uses, e.g. for a lost connection."""
+
+
 def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int | None) -> Outcome:
     buffer = "jailbee-" + uuid.uuid4().hex
     bound: dict[str, Any] = {} if timeout is None else {"timeout": timeout}
@@ -300,10 +304,16 @@ def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int |
         try:
             try:
                 incus.exec(
-                    container, runuser(f"tmux paste-buffer -pr -b {buffer} -t {pane}"), **bound
+                    container,
+                    runuser(
+                        f"tmux paste-buffer -pr -b {buffer} -t {pane} "
+                        f"|| {{ s=$?; [ $s != 1 ] || s={_TMUX_REFUSED}; exit $s; }}"
+                    ),
+                    **bound,
                 )
-            except IncusTimeoutError:
-                pasted = True  # It may have been: only the answer is missing.
+            except IncusError as exc:
+                # Otherwise it may have been pasted: only the answer is missing.
+                pasted = exc.returncode != _TMUX_REFUSED
                 raise
             pasted = True
             incus.exec(container, runuser(f"tmux send-keys -t {pane} Enter"), **bound)

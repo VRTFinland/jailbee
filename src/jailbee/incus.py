@@ -31,7 +31,14 @@ ORCHESTRATION_DEVICE = "jailbee-orchestration"
 
 
 class IncusError(Exception):
-    """Raised when an `incus` CLI invocation fails."""
+    """Raised when an `incus` CLI invocation fails.
+
+    ``returncode`` is its exit status, where the wrapper recorded one (`Incus.exec` does).
+    """
+
+    def __init__(self, *args: object, returncode: int | None = None) -> None:
+        super().__init__(*args)
+        self.returncode = returncode
 
 
 def is_busy_operation(exc: IncusError) -> bool:
@@ -431,7 +438,8 @@ class Incus:
             if stdout:
                 detail = f"{stderr}\n--- stdout ---\n{stdout}" if stderr else stdout
             raise IncusError(
-                f"`incus {_render_args(args)}` failed (exit {result.returncode}): {detail}"
+                f"`incus {_render_args(args)}` failed (exit {result.returncode}): {detail}",
+                returncode=result.returncode,
             )
         return result
 
