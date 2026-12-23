@@ -67,6 +67,7 @@ const messages: Record<string, string> = {
     not_found: "File not found.", permission_denied: "Permission denied.",
     too_large: "This file exceeds the download size limit.", container_stopped: "Container stopped.",
     feature_disabled: "Container files are disabled.", invalid_path: "Invalid file path.",
+    unknown_size: "This file does not report its size and is over 1 MiB, so it cannot be downloaded.",
     transfers_busy: "Too many downloads are running. Try again when one has finished.",
     unsupported_type: "This entry is not a regular file.", invalid_output: "The container returned invalid file data.",
 }
@@ -190,8 +191,9 @@ defineExpose({refresh, download, source})
             <IconButton icon="refresh" label="Refresh" @click="refresh" />
             <IconButton v-if="entry.kind !== 'directory'" icon="download" label="Download" @click="download" />
         </div>
+        <p v-if="downloadError" role="alert">{{ downloadError }}</p>
         <ArtifactPreview v-if="mode === 'preview' && isHtml(path) && !rawBase && !imageUrl" :container="container" :path="path" :session="session" :refresh="previewRefresh" />
-        <p v-else-if="error || downloadError" role="alert">{{ error || downloadError }}</p>
+        <p v-else-if="error" role="alert">{{ error }}</p>
         <p v-else-if="!entry || ((entry.kind === 'pdf' || entry.kind === 'image') && !previewUrl)" role="status">Loading file...</p>
         <ContainerFolderListing v-else-if="entry.kind === 'directory'" :container="container" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; emit('hiddenChange', $event); refresh()" />
         <div v-else-if="entry.kind === 'markdown' && !source" class="markdown" @click="navigate" v-html="entry.html" />

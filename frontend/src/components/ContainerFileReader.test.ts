@@ -108,7 +108,8 @@ describe("ContainerFileReader", () => {
         })
         it.each([
             ["too_large", "exceeds the download size limit"], ["not_found", "File not found"],
-            ["container_stopped", "Container stopped"], ["transfers_busy", "Too many downloads"], ["other", "Unable to download"],
+            ["container_stopped", "Container stopped"], ["transfers_busy", "Too many downloads"],
+            ["unknown_size", "does not report its size"], ["other", "Unable to download"],
         ])("explains %s without navigating", async (code, message) => {
             vi.mocked(apiFetch).mockResolvedValueOnce(entry as never)
                 .mockRejectedValueOnce(new Error(`API error 400: {"detail":{"code":"${code}"}}`))
@@ -116,6 +117,20 @@ describe("ContainerFileReader", () => {
             const wrapper = await press({})
             expect(wrapper.get('[role="alert"]').text()).toContain(message)
             expect(seen).toEqual([])
+            wrapper.unmount()
+        })
+        it("explains a failed download of an HTML file that is being previewed", async () => {
+            vi.mocked(apiFetch).mockResolvedValueOnce({...entry, path: "/a.html"} as never)
+                .mockRejectedValueOnce(new Error('{"code":"transfers_busy"}'))
+            const wrapper = mount(ContainerFileReader, {
+                props: {container: "c", path: "/a.html", mode: "preview", controls: false},
+                global: {stubs: {ArtifactPreview: {template: '<div class="preview" />'}}},
+            })
+            await flushPromises()
+            await (wrapper.vm as unknown as {download: () => Promise<void>}).download()
+            await flushPromises()
+            expect(wrapper.get('[role="alert"]').text()).toContain("Too many downloads")
+            expect(wrapper.find(".preview").exists()).toBe(true)
             wrapper.unmount()
         })
         it("shows the file again when a retry succeeds", async () => {

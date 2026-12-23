@@ -1,4 +1,5 @@
 import {describe, expect, it, vi} from "vitest"
+import {ApiError, Locked, Unauthorized} from "../api"
 import {useAgentChat} from "./useAgentChat"
 
 describe("agent chat", () => {
@@ -78,11 +79,23 @@ describe("agent chat", () => {
         expect(refused.draft.value).toBe("keep")
         expect(refused.error.value).toBe("No pane")
     })
-    it("explains a failed request and keeps the draft for a retry", async () => {
-        const chat = useAgentChat(() => true, async () => { throw new Error("HTTP 500") })
+    const unconfirmed = "The server did not confirm the message. Check the conversation before sending it again."
+    it.each([
+        [new ApiError(507, '{"detail": "Not enough disk space on the host"}'), "Not enough disk space on the host"],
+        [new ApiError(413, '{"detail": "File exceeds upload size limit"}'), "File exceeds upload size limit"],
+        [new ApiError(413, "<html>Request Entity Too Large</html>"), "The message is larger than the server or its proxy accepts."],
+        [new ApiError(422, '{"detail": [{"msg": "?"}]}'), "The message could not be sent."],
+        [new Unauthorized(), "The message could not be sent."],
+        [new Locked(), "The message could not be sent."],
+        // No answer from the server itself: the message may be in the terminal already.
+        [new ApiError(504, "<html>Gateway Time-out</html>"), unconfirmed],
+        [new ApiError(500, "Internal Server Error"), unconfirmed],
+        [new TypeError("Failed to fetch"), unconfirmed],
+    ])("explains %s and keeps the draft for a retry", async (cause, message) => {
+        const chat = useAgentChat(() => true, async () => { throw cause })
         chat.draft.value = "keep"
         expect(await chat.send("keep")).toBe(false)
-        expect(chat.error.value).toBe("The message could not be sent.")
+        expect(chat.error.value).toBe(message)
         expect(chat.draft.value).toBe("keep")
         expect(chat.busy.value).toBe(false)
     })

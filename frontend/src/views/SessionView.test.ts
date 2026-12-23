@@ -625,7 +625,7 @@ describe("SessionView", () => {
         dashboard.state.uploads = {enabled: true, max_file_mib: 25, max_files: 10, max_request_mib: 50}
         const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}}
         let failed = true
-        const fetchMock = vi.fn<typeof fetch>(async (_input, init) => init?.method === 'POST' ? jsonResponse(failed ? 500 : 200, failed ? {} : {code: 'delivered', message: ''}) : jsonResponse(200, view))
+        const fetchMock = vi.fn<typeof fetch>(async (_input, init) => init?.method === 'POST' ? jsonResponse(failed ? 507 : 200, failed ? {detail: 'No <b>space</b>'} : {code: 'delivered', message: ''}) : jsonResponse(200, view))
         const {wrapper} = await mountSession(fetchMock, dashboard)
         const input = wrapper.get('input[type=file]').element as HTMLInputElement
         Object.defineProperty(input, 'files', {configurable: true, value: [new File(['one'], 'one.txt'), new File(['two'], 'two.txt')]})
@@ -635,6 +635,9 @@ describe("SessionView", () => {
         await flushPromises()
         expect(wrapper.text()).toContain('one.txt')
         expect(wrapper.text()).toContain('two.txt')
+        const send = wrapper.get('[aria-label^="Send message"]').element
+        const description = document.getElementById(send.getAttribute('aria-describedby') ?? '')
+        expect(description?.textContent).toBe('No <b>space</b>')
         // A FormData body lets the browser read the files from disk while it sends them.
         const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')![1]!
         expect(post.body).toBeInstanceOf(FormData)
