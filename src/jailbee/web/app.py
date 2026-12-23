@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.gzip import GZipMiddleware
+from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
 from starlette.types import Scope
 
 from jailbee.web.chat import run_model_changes
@@ -72,6 +72,8 @@ def create_app(deps: WebDeps) -> FastAPI:
         try:
             yield
         finally:
+            ctx.transfers.close()
+            await ctx.transfers.sends_finished()
             for task in (models, push):
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
@@ -93,7 +95,14 @@ def create_app(deps: WebDeps) -> FastAPI:
         telemetry={"tracing": False, "metrics": False, "logs": False},
     )
     app.state.web = ctx
-    app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES, compresslevel=GZIP_LEVEL)
+    app.add_middleware(
+        GZipMiddleware,
+        minimum_size=GZIP_MINIMUM_BYTES,
+        compresslevel=GZIP_LEVEL,
+        # Downloads: compressing them would drop the Content-Length that lets a
+        # browser tell a broken transfer from a finished one.
+        exclude_content_types=(*DEFAULT_EXCLUDED_CONTENT_TYPES, "application/octet-stream"),
+    )
     app.add_middleware(
         OriginGuard,
         policy=HostPolicy.of(

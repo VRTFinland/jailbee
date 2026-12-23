@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import ipaddress
+import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING
 
 import uvicorn
@@ -16,6 +19,7 @@ from jailbee.remote_ssh.running import installed_version as _installed_version
 from jailbee.web import assets, auth_admin, open_link
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder, RotationReason
+from jailbee.web.downloads import RedactTickets, Transfers
 from jailbee.web.errors import (
     FrontendNotBuiltError,
     ServiceUpdatedError,
@@ -25,6 +29,7 @@ from jailbee.web.state import state_client_source
 from jailbee.web.update_watch import watch_for_update
 
 if TYPE_CHECKING:
+    import socket
     from pathlib import Path
 
     from jailbee.config.models_remote import RemoteWebConfig
@@ -35,6 +40,75 @@ Echo = Callable[[str], None]
 def server_url(listen: str, port: int) -> str:
     host = f"[{listen}]" if ipaddress.ip_address(listen).version == 6 else listen
     return f"http://{host}:{port}/"
+
+
+UNREAD_POLL_SECONDS = 2.0
+SHUTDOWN_SECONDS = 60
+"""When a stopping server gives up on requests that still have not ended."""
+
+
+class DashboardServer(uvicorn.Server):
+    """Bounds what a client or a large transfer can make the server wait for."""
+
+    def __init__(self, config: uvicorn.Config, transfers: Transfers) -> None:
+        if config.timeout_graceful_shutdown is None:
+            config.timeout_graceful_shutdown = SHUTDOWN_SECONDS
+        super().__init__(config)
+        self._transfers = transfers
+        self._stopping = False
+        self._unread: asyncio.Task[None] | None = None
+
+    async def main_loop(self) -> None:
+        self._unread = asyncio.create_task(self._drop_unread())
+        await super().main_loop()
+
+    async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+        self._stopping = True
+        self._transfers.close()
+        try:
+            await super().shutdown(sockets)
+        finally:
+            if self._unread is not None:  # None if it was told to stop while it started.
+                self._unread.cancel()
+            # Nothing is left to stop, unless a second Ctrl-C skipped the waiting.
+            self._transfers.writes.stop()
+
+    async def _drop_unread(self) -> None:
+        """Abort closing connections whose client takes none of what is left to send.
+
+        A paused download that was given up is the usual one. Closing it would
+        otherwise wait until the client reads again, and a shutdown with it.
+        """
+        clock = asyncio.get_running_loop().time
+        unread: dict[object, tuple[int, float]] = {}
+        while True:
+            now, before, unread = clock(), unread, {}
+            patience = (
+                UNREAD_POLL_SECONDS if self._stopping else self._transfers.client_stall_seconds
+            )
+            for connection in list(self.server_state.connections):
+                transport = connection.transport
+                if transport is None:
+                    continue
+                size = transport.get_write_buffer_size()
+                last = before.get(connection)
+                since = last[1] if last is not None and last[0] == size else now
+                if transport.is_closing() and now - since >= patience:
+                    transport.abort()
+                else:
+                    unread[connection] = size, since
+            await asyncio.sleep(min(UNREAD_POLL_SECONDS, patience))
+
+
+@contextlib.contextmanager
+def redacted_access_log() -> Iterator[None]:
+    logger = logging.getLogger("uvicorn.access")
+    redact = RedactTickets()
+    logger.addFilter(redact)
+    try:
+        yield
+    finally:
+        logger.removeFilter(redact)
 
 
 VERSION_POLL_SECONDS = 30.0
@@ -122,7 +196,7 @@ def serve(
                 "PIN login is off. To allow it: `jailbee remote web auth pin on`, "
                 "then restart the server to see a PIN."
             )
-    http = uvicorn.Server(
+    http = DashboardServer(
         uvicorn.Config(
             app,
             host=config.listen,
@@ -131,7 +205,8 @@ def serve(
             # Compress WebSocket messages (permessage-deflate) where the
             # browser offers it: snapshots and transcript appends are JSON.
             ws_per_message_deflate=True,
-        )
+        ),
+        app.state.web.transfers,
     )
 
     def stop_server(_new_version: str) -> None:
@@ -154,7 +229,7 @@ def serve(
     watcher = threading.Thread(target=watch, name="web-version-watch", daemon=True)
     watcher.start()
     try:
-        with auth_admin.audit_logging():
+        with auth_admin.audit_logging(), redacted_access_log():
             http.run()
     finally:
         finished.set()

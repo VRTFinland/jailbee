@@ -12,6 +12,7 @@ from pygments.lexers import DiffLexer
 
 from jailbee.incus import IncusError
 from jailbee.web.file_links import valid_path, valid_revision
+from jailbee.web.files import preview_limit
 
 if TYPE_CHECKING:
     from jailbee.config.models_remote import RemoteWebFilesConfig
@@ -236,7 +237,7 @@ def render_commit(
     if uid <= 0 or gid < 0 or not valid_path(repo) or not repo.startswith("/"):
         raise CommitError("configuration_error")
     view = (limits.max_view_mib if limits else 2) * 1024 * 1024
-    hard = (limits.max_download_mib if limits else 25) * 1024 * 1024
+    hard = preview_limit(limits) if limits else 25 * 1024 * 1024
     budget = hard if file is not None else view
     try:
         data = incus.exec_capped_bytes(

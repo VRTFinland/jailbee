@@ -20,6 +20,7 @@ from jailbee.state_service.view_workers import ViewWorkers
 from jailbee.web.artifact_frames import ArtifactFrames
 from jailbee.web.auth import Clock, PinHolder, RateLimiter, SessionStore, utcnow
 from jailbee.web.auth_admin import TotpVerifier
+from jailbee.web.downloads import DownloadTickets, Transfers
 from jailbee.web.fido2_auth import Fido2Auth
 from jailbee.web.grant_guard import GrantEditGuard
 from jailbee.web.menu_push import MenuPublisher
@@ -133,6 +134,8 @@ class WebContext:
     preview_checks: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
     preview_deliveries: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
     artifact_frames: ArtifactFrames = field(default_factory=ArtifactFrames)
+    transfers: Transfers = field(default_factory=Transfers)
+    download_tickets: DownloadTickets = field(default_factory=DownloadTickets)
     model_changes: ModelChanges = field(default_factory=ModelChanges)
     chat_status: dict[tuple[str, str, str], tuple[ChatAvailability, float]] = field(
         default_factory=dict

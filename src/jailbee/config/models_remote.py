@@ -385,14 +385,19 @@ class RemoteWebUploadsConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     enabled: bool = Field(default=True, description="Allow attachments in agent messages.")
-    max_file_mib: int = Field(default=25, ge=1, description="Maximum attachment size in MiB.")
+    max_file_mib: int = Field(default=500, ge=1, description="Maximum attachment size in MiB.")
     max_files: int = Field(default=10, ge=1, description="Maximum attachments per message.")
     max_request_mib: int = Field(
-        default=50, ge=1, description="Maximum multipart request size in MiB."
+        default=1024, ge=1, description="Maximum multipart request size in MiB."
     )
 
     @model_validator(mode="after")
     def _request_covers_file(self) -> Self:
+        if "max_file_mib" not in self.model_fields_set and self.max_file_mib > self.max_request_mib:
+            # A request limit set on its own caps the files too, rather than
+            # conflicting with a default the user never wrote.
+            self.max_file_mib = self.max_request_mib
+            self.model_fields_set.discard("max_file_mib")
         if self.max_request_mib < self.max_file_mib:
             raise ValueError("max_request_mib must be at least max_file_mib")
         return self
@@ -407,7 +412,9 @@ class RemoteWebFilesConfig(BaseModel):
         default=DEFAULT_VIEW_MIB, ge=1, description="Maximum viewed file size in MiB."
     )
     max_download_mib: int = Field(
-        default=50, ge=1, description="Maximum downloaded file size in MiB."
+        default=2048,
+        ge=1,
+        description="Maximum downloaded file size in MiB. Previews stop at 50 MiB regardless.",
     )
     max_dir_entries: int = Field(default=2000, ge=1, description="Maximum folder entries returned.")
 

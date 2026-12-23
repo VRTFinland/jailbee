@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import asyncio
+import errno
 import hashlib
 import json
+import logging
 import re
 import shlex
+import shutil
 import time
 import uuid
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
-from typing import BinaryIO
+from pathlib import Path
+from tempfile import SpooledTemporaryFile
+from typing import BinaryIO, cast
 
 from fastapi import HTTPException, Request
 from sqlalchemy import func
@@ -21,9 +27,13 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 
 from jailbee.config import CONTAINER_USERNAME
 from jailbee.config.models_remote import RemoteWebUploadsConfig
+from jailbee.db import state_dir
 from jailbee.db.models import WebAuthEvent
-from jailbee.incus import Incus, IncusError
+from jailbee.incus import ExecStop, Incus, IncusError
+from jailbee.web.downloads import SEND_SCRIPT, Download, SpoolSlot, StoppingError, Transfers
 from jailbee.web.files import FileData, FileError
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -32,12 +42,50 @@ class Attachment:
     file: BinaryIO
 
 
-class _UploadLimitError(MultiPartException):
-    """The form is valid but exceeds an upload limit."""
+@dataclass
+class Upload:
+    """A received form. Its files stay on disk until `close`."""
+
+    text: str
+    files: list[Attachment]
+    slot: SpoolSlot | None = None
+
+    def close(self) -> None:
+        for attachment in self.files:
+            attachment.file.close()
+        if self.slot is not None:
+            self.slot.release()
+
+
+FREE_MARGIN = 512 * 1048576
+"""Uploads leave this much of the disk free: the state database shares it."""
+
+
+class _RefusedError(MultiPartException):
+    """The form may be valid, but it is not accepted (now)."""
+
+    def __init__(self, message: str, status: int = 413) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+def spool_dir() -> Path:
+    """Where upload bodies wait: on disk, as `/tmp` is memory on many hosts.
+
+    The files in it have no name (or lose it at once), so closing one, or the
+    end of the process, frees it.
+    """
+    directory = state_dir() / "upload-spool"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return directory
 
 
 class _LimitedParser(MultiPartParser):
-    def __init__(self, request: Request, limits: RemoteWebUploadsConfig) -> None:
+    def __init__(
+        self, request: Request, limits: RemoteWebUploadsConfig, transfers: Transfers
+    ) -> None:
+        self.transfers = transfers
+        self.slot: SpoolSlot | None = None
         self.file_limit = limits.max_file_mib * 1024 * 1024
         self.file_size = 0
         self.complete = False
@@ -48,6 +96,24 @@ class _LimitedParser(MultiPartParser):
             max_fields=1,
             max_part_size=4 * 65536,
         )
+        self.spool_dir = spool_dir()
+
+    def on_headers_finished(self) -> None:
+        super().on_headers_finished()
+        upload = self._current_part.file
+        if upload is not None:
+            # Text alone takes no slot, so it never competes with large uploads.
+            if self.slot is None and (slot := self.transfers.spool_slot()) is None:
+                raise _RefusedError(
+                    "Too many uploads are in progress. Try again when one has finished.", 503
+                )
+            self.slot = self.slot or slot
+            # Starlette offers no way to choose the directory, so swap its still
+            # empty file for one that is written to disk.
+            self._files_to_close_on_error.pop().close()
+            spool = SpooledTemporaryFile(max_size=self.spool_max_size, dir=str(self.spool_dir))
+            self._files_to_close_on_error.append(spool)
+            upload.file = cast(BinaryIO, spool)
 
     def on_end(self) -> None:
         self.complete = True
@@ -56,11 +122,35 @@ class _LimitedParser(MultiPartParser):
         self, request: Request, limits: RemoteWebUploadsConfig
     ) -> AsyncGenerator[bytes, None]:
         size = 0
-        async for chunk in request.stream():
+        declared = request.headers.get("content-length", "")
+        self._require_space(int(declared) if declared.isdecimal() else 0)
+        body = request.stream()
+        while True:
+            try:
+                async with (
+                    self.transfers.until_stopping(),
+                    asyncio.timeout(self.transfers.client_stall_seconds),
+                ):
+                    chunk = await anext(body, None)
+            except StoppingError as exc:
+                raise _RefusedError(
+                    "The server is stopping. The message was not sent.", 503
+                ) from exc
+            except TimeoutError as exc:
+                raise _RefusedError("The upload stalled. The message was not sent.", 408) from exc
+            if chunk is None:
+                return
             size += len(chunk)
             if size > limits.max_request_mib * 1024 * 1024:
-                raise _UploadLimitError("Request exceeds upload size limit")
+                raise _RefusedError("Request exceeds upload size limit")
+            # A smaller body stays in memory.
+            if size > self.spool_max_size:
+                self._require_space(len(chunk))
             yield chunk
+
+    def _require_space(self, size: int) -> None:
+        if size and shutil.disk_usage(self.spool_dir).free - size < FREE_MARGIN:
+            raise _RefusedError(_NO_SPACE, 507)
 
     def on_part_begin(self) -> None:
         super().on_part_begin()
@@ -70,21 +160,40 @@ class _LimitedParser(MultiPartParser):
         if self._current_part.file is not None:
             self.file_size += end - start
             if self.file_size > self.file_limit:
-                raise _UploadLimitError("File exceeds upload size limit")
+                raise _RefusedError("File exceeds upload size limit")
         super().on_part_data(data, start, end)
 
 
-async def parse(request: Request, limits: RemoteWebUploadsConfig) -> tuple[str, list[Attachment]]:
+_NO_SPACE = "Not enough disk space on the host"
+
+
+async def parse(request: Request, limits: RemoteWebUploadsConfig, transfers: Transfers) -> Upload:
     if not limits.enabled:
         raise HTTPException(status_code=403, detail="Uploads are disabled")
+    parser = _LimitedParser(request, limits, transfers)
     try:
-        parser = _LimitedParser(request, limits)
+        text, files = await _form(parser)
+    except BaseException:
+        if parser.slot is not None:
+            parser.slot.release()
+        raise
+    return Upload(text, files, parser.slot)
+
+
+async def _form(parser: _LimitedParser) -> tuple[str, list[Attachment]]:
+    try:
         form = await parser.parse()
+    except _RefusedError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from exc
     except MultiPartException as exc:
-        limited = isinstance(exc, _UploadLimitError) or str(exc).startswith(
+        limited = str(exc).startswith(
             ("Too many files.", "Too many fields.", "Part exceeded maximum size")
         )
         raise HTTPException(status_code=413 if limited else 400, detail=str(exc)) from exc
+    except OSError as exc:
+        if exc.errno not in (errno.ENOSPC, errno.EDQUOT):
+            raise
+        raise HTTPException(status_code=507, detail=_NO_SPACE) from exc
     if not parser.complete:
         await form.close()
         for file in parser._files_to_close_on_error:
@@ -133,27 +242,63 @@ fd=os.open('/tmp',os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
 for part in ('jailbee-uploads',sys.argv[1]):
  new=os.open(part,os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,dir_fd=fd)
  os.close(fd); fd=new
-try: os.unlink(sys.argv[2],dir_fd=fd)
-except FileNotFoundError: pass
+for name in sys.argv[2:]:
+ try: os.unlink(name,dir_fd=fd)
+ except FileNotFoundError: pass
 """
+_CLEANUP_SECONDS = 15
 
 
 # Reopen only the original upload, not a symlink or another object substituted
-# under its name. The host checks the delivery digest before rendering it.
-_READ = """import os,stat,sys
-try:
+# under its name. Both readers below compare its digest before it is trusted.
+_OPEN = """import hashlib,os,stat,sys
+def open_upload(session,name):
  fd=os.open('/tmp',os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
- for part in ('jailbee-uploads',sys.argv[1]):
+ for part in ('jailbee-uploads',session):
   new=os.open(part,os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,dir_fd=fd)
   os.close(fd); fd=new
- file=os.open(sys.argv[2],os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,dir_fd=fd)
- with os.fdopen(file,'rb') as f:
+ return os.open(name,os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,dir_fd=fd)
+"""
+
+# For a preview: the whole content, whose digest the host checks.
+_READ = (
+    _OPEN
+    + """
+try:
+ with os.fdopen(open_upload(sys.argv[1],sys.argv[2]),'rb') as f:
   info=os.fstat(f.fileno())
   size=int(sys.argv[3])
   if stat.S_ISREG(info.st_mode) and info.st_size==size:
    sys.stdout.buffer.write(b'ok\\0'+str(int(info.st_mtime)).encode()+b'\\0'+f.read(size+1))
 except (OSError,ValueError): pass
 """
+)
+
+# For a download: hashes the same descriptor it then sends. An empty digest
+# argument skips the hashing.
+ATTACHMENT_SCRIPT = (
+    _OPEN
+    + SEND_SCRIPT
+    + r"""
+file = None
+try:
+    opened = open_upload(sys.argv[2], sys.argv[3])
+    info = os.fstat(opened)
+    if stat.S_ISREG(info.st_mode) and info.st_size == int(sys.argv[4]):
+        digest = hashlib.sha256()
+        while sys.argv[5] and (data := os.read(opened, 1048576)):
+            digest.update(data)
+        if not sys.argv[5] or digest.hexdigest() == sys.argv[5]:
+            os.lseek(opened, 0, os.SEEK_SET)
+            file = opened
+except OSError:
+    pass
+if file is None:
+    print("not_found", end="\0")
+else:
+    send(file, sys.argv[3], info.st_size, info.st_mtime)
+"""
+)
 
 _UPLOAD_PATH = re.compile(
     r"/tmp/jailbee-uploads/([A-Za-z0-9_-]{1,128})/"
@@ -215,6 +360,23 @@ def delivery(
     return None
 
 
+def download(record: Delivery, path: str, *, uid: int, gid: int) -> Download:
+    """The attachment as a stream that succeeds only if it is what was sent."""
+    match = _UPLOAD_PATH.fullmatch(path)
+    if match is None:
+        raise ValueError("not an attachment path")  # `delivery` matched it.
+    return Download(
+        record.owner,
+        ATTACHMENT_SCRIPT,
+        (*match.groups(), str(record.size), record.digest),
+        uid,
+        gid,
+        limit=record.size,
+        digest=record.digest,
+        hash_size=record.size if record.digest else 0,
+    )
+
+
 def read(
     incus: Incus, owner: str, path: str, *, uid: int, gid: int, size: int, digest: str
 ) -> FileData:
@@ -248,8 +410,30 @@ class UploadWriteError(Exception):
         self.attachments = attachments
 
 
+def remove(incus: Incus, owner: str, paths: list[str]) -> None:
+    """Best effort: delete files that `write` put, or began to put, in one session's folder."""
+    if not paths:
+        return
+    session = paths[0].split("/")[-2]
+    names = [path.rsplit("/", 1)[-1] for path in paths]
+    cmd = shlex.join(["python3", "-c", _CLEANUP, session, *names])
+    try:
+        incus.exec_bytes(
+            owner,
+            ["runuser", "-u", CONTAINER_USERNAME, "--", "bash", "-c", cmd],
+            timeout=_CLEANUP_SECONDS,
+        )
+    except Exception:
+        log.warning("Could not remove an unsent attachment from %s", owner)
+
+
 def write(
-    incus: Incus, owner: str, session_id: str, files: list[Attachment]
+    incus: Incus,
+    owner: str,
+    session_id: str,
+    files: list[Attachment],
+    *,
+    stop: ExecStop | None = None,
 ) -> list[dict[str, object]]:
     session = re.sub(r"[^A-Za-z0-9_-]", "_", session_id)[:128]
     written: list[dict[str, object]] = []
@@ -279,7 +463,7 @@ def write(
             byte_size = record["size"]
             assert isinstance(byte_size, int)
             cmd = (
-                "umask 077; python3 -c "
+                "umask 077; exec python3 -c "
                 + shlex.quote(_WRITE)
                 + " "
                 + shlex.quote(session)
@@ -293,6 +477,7 @@ def write(
                 ["runuser", "-u", CONTAINER_USERNAME, "--", "bash", "-c", cmd],
                 input_file=attachment.file,
                 timeout=30 + (byte_size + 1048575) // 1048576,
+                stop=stop,
             )
             if result.returncode:
                 if result.returncode == 73:
@@ -300,23 +485,6 @@ def write(
                     attempted.remove(path)
                 raise RuntimeError("Attachment write failed")
     except Exception as exc:
-        for path in attempted:
-            try:
-                filename = path.rsplit("/", 1)[-1]
-                cmd = (
-                    "python3 -c "
-                    + shlex.quote(_CLEANUP)
-                    + " "
-                    + shlex.quote(session)
-                    + " "
-                    + shlex.quote(filename)
-                )
-                incus.exec_bytes(
-                    owner,
-                    ["runuser", "-u", CONTAINER_USERNAME, "--", "bash", "-c", cmd],
-                    timeout=30,
-                )
-            except Exception:
-                pass
+        remove(incus, owner, attempted)
         raise UploadWriteError(written) from exc
     return written

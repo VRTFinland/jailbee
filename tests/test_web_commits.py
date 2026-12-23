@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from jailbee.config.models_remote import RemoteWebFilesConfig
 from jailbee.web.commits import CommitError, render_commit
 
 
@@ -98,8 +99,6 @@ def test_range_lists_commits_and_compares_endpoints(tmp_path: Path) -> None:
 
 
 def test_large_and_total_diff_limits_and_on_demand(tmp_path: Path) -> None:
-    from jailbee.config.models_remote import RemoteWebFilesConfig
-
     git(tmp_path, "init", "-q")
     git(tmp_path, "config", "user.name", "Tester")
     git(tmp_path, "config", "user.email", "test@example.invalid")
@@ -148,8 +147,6 @@ def test_large_and_total_diff_limits_and_on_demand(tmp_path: Path) -> None:
 
 
 def test_many_files_defer_without_spawning_after_diff_budget_is_spent(tmp_path: Path) -> None:
-    from jailbee.config.models_remote import RemoteWebFilesConfig
-
     git(tmp_path, "init", "-q")
     git(tmp_path, "config", "user.name", "Tester")
     git(tmp_path, "config", "user.email", "test@example.invalid")
@@ -358,3 +355,19 @@ def test_commit_context_resolves_actual_nested_repository_root(
 def test_invalid_revision_is_refused_before_execution() -> None:
     with pytest.raises(CommitError, match="invalid_revision"):
         render_commit(LocalIncus(), "c", "/tmp", "--help", uid=1, gid=1)
+
+
+def test_one_file_diff_stays_below_the_preview_ceiling_with_default_limits() -> None:
+    """The diff is held in memory, so the 2048 MiB download default must not reach it."""
+    seen: list[str] = []
+
+    class Capture:
+        def exec_capped_bytes(self, _name: str, cmd: list[str], **_kwargs: object) -> bytes:
+            seen.extend(cmd)
+            return b'{"error": "too_large"}'
+
+    with pytest.raises(CommitError):
+        render_commit(
+            Capture(), "c", "/r", "HEAD", uid=1, gid=1, limits=RemoteWebFilesConfig(), file="a"
+        )
+    assert seen[-2] == str(50 * 1024 * 1024)

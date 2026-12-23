@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Annotated
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import anyio.from_thread
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -20,7 +20,7 @@ from starlette.responses import Response
 from jailbee.artifact_preview import MAX_ASSETS, MAX_PREVIEW_BYTES, PreviewError, compile_preview
 from jailbee.artifact_revision import compile_revision
 from jailbee.incus import Incus
-from jailbee.web import files
+from jailbee.web import downloads, files
 from jailbee.web.artifact_frames import Frame, SourceAccess
 from jailbee.web.container_sessions import find_container
 from jailbee.web.deps import (
@@ -30,6 +30,12 @@ from jailbee.web.deps import (
     check_passive_session,
     request_session_token,
 )
+from jailbee.web.download_links import (
+    DownloadRequest,
+    issue_ticket,
+    redeem_ticket,
+    stream_download,
+)
 
 if TYPE_CHECKING:
     from jailbee.web.context import WebContext
@@ -37,9 +43,8 @@ if TYPE_CHECKING:
 router = APIRouter()
 
 
-async def _read(
-    ctx: Context, name: str, path: str, download: bool = False, body: bool = True
-) -> files.FileData:
+async def _identity(ctx: Context, name: str) -> tuple[int, int]:
+    """The user to read ``name``'s files as, once policy, scope and state allow it."""
     if not ctx.deps.files.enabled:
         raise HTTPException(404, detail={"code": "feature_disabled"})
     found = find_container(await ctx.snapshot(), name, ctx.scope)
@@ -51,7 +56,14 @@ async def _read(
     if group.repo_root is None:
         raise HTTPException(502, detail={"code": "configuration_error"})
     try:
-        uid, gid = await run_in_threadpool(files.container_identity, group.repo_root)
+        return await run_in_threadpool(files.container_identity, group.repo_root)
+    except files.FileError as exc:
+        raise downloads.http_error(exc) from exc
+
+
+async def _read(ctx: Context, name: str, path: str, body: bool = True) -> files.FileData:
+    uid, gid = await _identity(ctx, name)
+    try:
         return await run_in_threadpool(
             files.read_file,
             (ctx.deps.incus_factory or Incus)(),
@@ -60,11 +72,19 @@ async def _read(
             uid=uid,
             gid=gid,
             limits=ctx.deps.files,
-            download=download,
             body=body,
         )
     except files.FileError as exc:
-        raise HTTPException(exc.status, detail={"code": exc.code}) from exc
+        raise downloads.http_error(exc) from exc
+
+
+async def _download(ctx: Context, name: str, path: str) -> downloads.Download:
+    uid, gid = await _identity(ctx, name)
+    limit = ctx.deps.files.max_download_mib * 1048576
+    try:
+        return downloads.file_download(name, path, uid=uid, gid=gid, limit=limit)
+    except files.FileError as exc:
+        raise downloads.http_error(exc) from exc
 
 
 @router.get("/api/files/roots")
@@ -525,10 +545,12 @@ async def raw_file(
 ) -> Response:
     from jailbee.web.file_content import image_type
 
-    data = await _read(ctx, name, path, download=not inline)
+    if not inline:
+        return stream_download(ctx, await _download(ctx, name, path))
+    data = await _read(ctx, name, path)
     if data.too_large:
         raise HTTPException(413, detail={"code": "too_large"})
-    media_type = image_type(data.path, data.content) if inline else None
+    media_type = image_type(data.path, data.content)
     disposition = "inline" if media_type else "attachment"
     filename = quote(data.path.rsplit("/", 1)[-1], safe="")
     return Response(
@@ -541,3 +563,31 @@ async def raw_file(
             "Cache-Control": "private, no-store",
         },
     )
+
+
+@router.post("/api/containers/{name}/files/download-ticket")
+async def file_download_ticket(
+    name: str,
+    ctx: Context,
+    request: Request,
+    auth: RequireSession,
+    body: DownloadRequest,
+    response: Response,
+) -> dict[str, str]:
+    """Check the download, so its errors show in the page, and name a link that starts it."""
+    response.headers["Cache-Control"] = "no-store"
+    download = await _download(ctx, name, body.path)
+    ticket = await issue_ticket(ctx, request, auth.token, ("container", name, body.path), download)
+    base = f"/api/containers/{quote(name, safe='')}/files/download"
+    return {"url": f"{base}?{urlencode({'path': body.path, 'ticket': ticket})}"}
+
+
+@router.get("/api/containers/{name}/files/download")
+async def file_download(
+    name: str,
+    ctx: Context,
+    path: Annotated[str, Query(max_length=4096)],
+    ticket: Annotated[str, Query(max_length=128)],
+) -> Response:
+    await redeem_ticket(ctx, ticket, ("container", name, path))
+    return stream_download(ctx, await _download(ctx, name, path))

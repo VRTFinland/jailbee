@@ -311,7 +311,7 @@ def test_sent_upload_reopens_in_its_session(
     links.first.click()
     dialog = page.get_by_role("dialog")
     expect(dialog.get_by_text("First upload contents", exact=True)).to_be_visible()
-    expect(page).to_have_title(re.compile(r"^1-aabbccdd-notes\.txt - "))
+    expect(page).to_have_title(re.compile(r"^notes\.txt - "))
     dialog.get_by_role("button", name="Close dialog").click()
     with page.context.expect_page() as tab:
         links.nth(1).click(button="middle")
@@ -319,6 +319,6 @@ def test_sent_upload_reopens_in_its_session(
     expect(
         target.get_by_role("dialog").get_by_text("Second upload contents", exact=True)
     ).to_be_visible()
-    expect(target).to_have_title(re.compile(r"^2-aabbccdd-notes\.txt - "))
+    expect(target).to_have_title(re.compile(r"^notes\.txt - "))
     expect(dialog).to_have_count(0)
     target.close()

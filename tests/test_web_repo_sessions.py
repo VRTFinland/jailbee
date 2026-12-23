@@ -792,8 +792,9 @@ def test_default_server_permits_chat_like_ssh(
         lambda path: make_config(tmp_path, agents={"claude": {}}),
     )
     incus = Mock()
+    incus.with_deadline.return_value = incus
     incus.list_containers.return_value = [{"name": "alpha-1", "status": "Running"}]
-    incus.exec.side_effect = lambda name, command: (
+    incus.exec.side_effect = lambda name, command, timeout=None: (
         "42 10 123 S 42 42 5\n10 1 22 S 10 42 5\n" if "python3" in command else "%1 10\n"
     )
     summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(SESSION_A,))

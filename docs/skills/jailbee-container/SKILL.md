@@ -189,8 +189,8 @@ drafts keep their source labels across newer replies and sync between devices;
 only sent questions close, or the whole sequence on confirmed Discard.
 Older questions can always be answered by number in the free-text composer.
 The web server's `remote.web.uploads` settings control attachments sent to the
-agent: enabled by default, with 25 MiB per file, 10 files and 50 MiB per
-request. Restart the server after changing these host-global settings.
+agent: enabled by default, with 500 MiB per file, 10 files and 1024 MiB
+per request. Restart the server after changing these host-global settings.
 
 ### Choosing models
 

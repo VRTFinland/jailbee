@@ -1,7 +1,10 @@
 """Content classification through the authenticated file API."""
 
+from dataclasses import replace
+
 import pytest
 
+from jailbee.config.models_remote import RemoteWebFilesConfig
 from tests.test_web_files import files_client as _files_client
 
 files_client = _files_client
@@ -55,15 +58,64 @@ def test_large_pdf_uses_download_limit_and_raw_keeps_sandbox(files_client):
     assert raw.headers["x-content-type-options"] == "nosniff"
 
 
-def test_large_non_pdf_is_not_fetched_and_oversized_pdf_is_refused(files_client, mocker):
+def test_large_non_pdf_is_not_fetched(files_client, mocker):
     client, fake, _, _ = files_client
     reads = mocker.spy(fake, "exec_capped_bytes")
-    fake.metadata = b"ok\x00/a.pdf\x00file\x00100000000\x000\x00"
+    fake.metadata = b"ok\x00/a.pdf\x00file\x0030000000\x000\x00"
     fake.content = b"not a PDF"
     response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/a.pdf"})
     assert response.json()["too_large"] is True
     assert reads.call_count == 2  # Metadata and a bounded signature probe, no body read.
     assert reads.call_args.kwargs["max_bytes"] == 5
+
+
+def test_pdf_above_the_preview_ceiling_is_offered_for_download_unread(files_client, mocker):
+    """The 2048 MiB download default must not raise what a preview buffers."""
+    client, fake, _, _ = files_client
+    fake.content = b"%PDF-1.4"
+    ceiling = 50 * 1048576
+    for size, kind in ((ceiling, "pdf"), (ceiling + 1, "binary")):
+        reads = mocker.spy(fake, "exec_capped_bytes")
+        fake.metadata = f"ok\x00/a.pdf\x00file\x00{size}\x000\x00".encode()
+        entry = client.get("/api/containers/alpha-c/files/entry", params={"path": "/a.pdf"})
+        assert entry.status_code == 200
+        assert entry.json()["kind"] == kind
+        mocker.stop(reads)
+    assert entry.json()["too_large"] is True
+    reads = mocker.spy(fake, "exec_capped_bytes")
+    raw = client.get(
+        "/api/containers/alpha-c/files/raw", params={"path": "/a.pdf", "inline": "true"}
+    )
+    assert (raw.status_code, raw.json()["detail"]["code"]) == (413, "too_large")
+    assert reads.call_count == 1  # Only the metadata.
+
+
+def test_a_view_limit_above_the_ceiling_does_not_raise_it_for_a_pdf(files_client, mocker):
+    client, fake, ctx, _ = files_client
+    ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(max_view_mib=100))
+    fake.metadata = f"ok\x00/a.pdf\x00file\x00{60 * 1048576}\x000\x00".encode()
+    reads = mocker.spy(fake, "exec_capped_bytes")
+    entry = client.get("/api/containers/alpha-c/files/entry", params={"path": "/a.pdf"})
+    assert entry.json()["too_large"] is True
+    assert reads.call_count == 1  # Only the metadata.
+
+
+def test_pdf_growing_past_the_preview_ceiling_is_refused(files_client, mocker):
+    client, fake, _, _ = files_client
+    fake.metadata = b"ok\x00/a.pdf\x00file\x005\x000\x00"
+    fake.content = b"%PDF-" + b"x" * (50 * 1048576)
+    reads = mocker.spy(fake, "exec_capped_bytes")
+    raw = client.get(
+        "/api/containers/alpha-c/files/raw", params={"path": "/a.pdf", "inline": "true"}
+    )
+    assert raw.status_code == 413
+    assert max(call.kwargs["max_bytes"] for call in reads.call_args_list) == 50 * 1048576 + 1
+
+
+def test_pdf_above_the_download_limit_is_refused(files_client):
+    client, fake, ctx, _ = files_client
+    ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(max_view_mib=1, max_download_mib=2))
+    fake.metadata = b"ok\x00/a.pdf\x00file\x003000000\x000\x00"
     fake.content = b"%PDF-1.4"
     for endpoint in ("entry", "raw"):
         response = client.get(
@@ -74,10 +126,6 @@ def test_large_non_pdf_is_not_fetched_and_oversized_pdf_is_refused(files_client,
 
 
 def test_raw_pdf_probe_cannot_bypass_view_limit_when_body_changes(files_client, mocker):
-    from dataclasses import replace
-
-    from jailbee.config.models_remote import RemoteWebFilesConfig
-
     client, fake, ctx, _ = files_client
     ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(max_view_mib=1, max_download_mib=2))
     fake.metadata = b"ok\x00/a.pdf\x00file\x005\x000\x00"
@@ -97,10 +145,6 @@ def test_raw_pdf_probe_cannot_bypass_view_limit_when_body_changes(files_client, 
 
 
 def test_pdf_growth_after_metadata_is_refused_at_download_limit(files_client):
-    from dataclasses import replace
-
-    from jailbee.config.models_remote import RemoteWebFilesConfig
-
     client, fake, ctx, _ = files_client
     ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(max_view_mib=1, max_download_mib=2))
     fake.metadata = b"ok\x00/a.pdf\x00file\x005\x000\x00"

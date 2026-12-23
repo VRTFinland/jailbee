@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Annotated
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -17,7 +18,7 @@ from jailbee.agent_input import Outcome, sanitize_text
 from jailbee.incus import Incus
 from jailbee.transcripts.base import session_display_title
 from jailbee.transcripts.claude import read_image
-from jailbee.web import auth_admin, chat, files, model_choices, uploads
+from jailbee.web import auth_admin, chat, files, messages, model_choices, uploads
 from jailbee.web.container_sessions import (
     find_container,
     live_session_containers,
@@ -26,6 +27,14 @@ from jailbee.web.container_sessions import (
     session_containers,
 )
 from jailbee.web.deps import Context, RequireSession, request_session_token
+from jailbee.web.download_links import (
+    DownloadRequest,
+    issue_ticket,
+    probe_download,
+    redeem_ticket,
+    stream_download,
+)
+from jailbee.web.downloads import Download, http_error
 from jailbee.web.model_changes import ModelChangeResult
 from jailbee.web.protocol import (
     ChatAvailability,
@@ -316,7 +325,8 @@ async def session_image(
 
 async def _attachment(
     ctx: Context, prefix: str, agent: str, session_id: str, path: str
-) -> tuple[uploads.Delivery, files.FileData]:
+) -> tuple[uploads.Delivery, tuple[int, int]]:
+    """A sent attachment the caller may read now, and the user to read it as."""
     if not ctx.deps.files.enabled:
         raise HTTPException(404, detail={"code": "feature_disabled"})
     missing = HTTPException(404, detail={"code": "not_found"})
@@ -346,20 +356,37 @@ async def _attachment(
     if record.size > ctx.deps.files.max_download_mib * 1048576:
         raise HTTPException(413, detail={"code": "too_large"})
     try:
-        uid, gid = await run_in_threadpool(files.container_identity, group.repo_root)
-        data = await run_in_threadpool(
+        return record, await run_in_threadpool(files.container_identity, group.repo_root)
+    except files.FileError as exc:
+        raise http_error(exc) from exc
+
+
+async def _attachment_content(
+    ctx: Context, record: uploads.Delivery, identity: tuple[int, int], path: str
+) -> files.FileData:
+    """The verified attachment, for a preview."""
+    if record.size > files.preview_limit(ctx.deps.files):
+        raise HTTPException(413, detail={"code": "too_large"})
+    try:
+        return await run_in_threadpool(
             uploads.read,
             (ctx.deps.incus_factory or Incus)(),
             record.owner,
             path,
-            uid=uid,
-            gid=gid,
+            uid=identity[0],
+            gid=identity[1],
             size=record.size,
             digest=record.digest,
         )
     except files.FileError as exc:
-        raise HTTPException(exc.status, detail={"code": exc.code}) from exc
-    return record, data
+        raise http_error(exc) from exc
+
+
+async def _attachment_download(
+    ctx: Context, prefix: str, agent: str, session_id: str, path: str
+) -> Download:
+    record, (uid, gid) = await _attachment(ctx, prefix, agent, session_id, path)
+    return uploads.download(record, path, uid=uid, gid=gid)
 
 
 @router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/attachments/entry")
@@ -368,16 +395,33 @@ async def attachment_entry(
     agent: str,
     session_id: str,
     ctx: Context,
+    request: Request,
     _auth: RequireSession,
     path: Annotated[str, Query(max_length=4096)],
 ) -> dict[str, object]:
     from jailbee.web.file_content import is_pdf, render_file
 
-    record, data = await _attachment(ctx, prefix, agent, session_id, path)
+    record, identity = await _attachment(ctx, prefix, agent, session_id, path)
+    view = ctx.deps.files.max_view_mib * 1048576
+    ceiling = files.preview_limit(ctx.deps.files)
+    if record.size > (ceiling if path.lower().endswith(".pdf") else min(view, ceiling)):
+        # Only its presence is checked here; a download verifies the content.
+        unread = replace(record, digest="")
+        info = await probe_download(
+            ctx, request, uploads.download(unread, path, uid=identity[0], gid=identity[1])
+        )
+        return {
+            "path": path,
+            "size": info.size,
+            "mtime": info.mtime,
+            "kind": "binary",
+            "too_large": True,
+        }
+    data = await _attachment_content(ctx, record, identity, path)
     result: dict[str, object] = {"path": data.path, "size": data.size, "mtime": data.mtime}
     if is_pdf(data.path, data.content):
         return {**result, "kind": "pdf"}
-    if data.size > ctx.deps.files.max_view_mib * 1048576:
+    if data.size > view:
         return {**result, "kind": "binary", "too_large": True}
     return {**result, **await run_in_threadpool(render_file, data.path, data.content, record.owner)}
 
@@ -394,8 +438,13 @@ async def attachment_raw(
 ) -> Response:
     from jailbee.web.file_content import image_type
 
-    _, data = await _attachment(ctx, prefix, agent, session_id, path)
-    media_type = image_type(data.path, data.content) if inline else None
+    if not inline:
+        return stream_download(
+            ctx, await _attachment_download(ctx, prefix, agent, session_id, path)
+        )
+    record, identity = await _attachment(ctx, prefix, agent, session_id, path)
+    data = await _attachment_content(ctx, record, identity, path)
+    media_type = image_type(data.path, data.content)
     disposition = "inline" if media_type else "attachment"
     filename = quote(data.path.rsplit("/", 1)[-1], safe="")
     return Response(
@@ -406,6 +455,40 @@ async def attachment_raw(
             "Cache-Control": "private, no-store",
         },
     )
+
+
+@router.post("/api/repos/{prefix}/sessions/{agent}/{session_id}/attachments/download-ticket")
+async def attachment_download_ticket(
+    prefix: str,
+    agent: str,
+    session_id: str,
+    ctx: Context,
+    request: Request,
+    auth: RequireSession,
+    body: DownloadRequest,
+    response: Response,
+) -> dict[str, str]:
+    """As for a container file; the content is verified before the ticket is issued."""
+    response.headers["Cache-Control"] = "no-store"
+    download = await _attachment_download(ctx, prefix, agent, session_id, body.path)
+    resource = ("attachment", prefix, agent, session_id, body.path)
+    ticket = await issue_ticket(ctx, request, auth.token, resource, download)
+    session = "/".join(quote(part, safe="") for part in (prefix, "sessions", agent, session_id))
+    query = urlencode({"path": body.path, "ticket": ticket})
+    return {"url": f"/api/repos/{session}/attachments/download?{query}"}
+
+
+@router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/attachments/download")
+async def attachment_download(
+    prefix: str,
+    agent: str,
+    session_id: str,
+    ctx: Context,
+    path: Annotated[str, Query(max_length=4096)],
+    ticket: Annotated[str, Query(max_length=128)],
+) -> Response:
+    await redeem_ticket(ctx, ticket, ("attachment", prefix, agent, session_id, path))
+    return stream_download(ctx, await _attachment_download(ctx, prefix, agent, session_id, path))
 
 
 class MessageRequest(BaseModel):
@@ -554,6 +637,9 @@ def _refuse_direct_model_message(text: str) -> None:
         raise HTTPException(status_code=422, detail="Use the live model-change operation")
 
 
+_UNSENT_STATUS = {messages.UPLOAD_ERROR: 500, messages.STOPPING: 503, messages.CLIENT_GONE: 499}
+
+
 @router.post("/api/repos/{prefix}/sessions/{agent}/{session_id}/messages")
 async def send_message(
     prefix: str,
@@ -571,84 +657,37 @@ async def send_message(
     found = await run_in_threadpool(ctx.repo_sessions.transcript_exists, prefix, agent, session_id)
     if not found and not await _live_here(ctx, prefix, agent, session_id):
         raise HTTPException(status_code=404, detail="Unknown session")
-    attachments = []
-    attachment_owner: str | None = None
-    attachment_uuid: str | None = None
+    message = messages.Message(
+        prefix, agent, session_id, "", token=auth.token, device_name=auth.session.device_name
+    )
     if request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
         if not ctx.deps.uploads.enabled:
             raise HTTPException(status_code=403, detail="Uploads are disabled")
         target = await run_in_threadpool(chat.target, ctx, prefix, agent, session_id)
         if isinstance(target, Outcome):
-            outcome = target
-            text = ""
-        else:
-            text, files = await uploads.parse(request, ctx.deps.uploads)
-            try:
-                text = sanitize_text(text)
-                if len(text) > 65536 or (not text.strip() and not files):
-                    raise HTTPException(status_code=422, detail="Invalid message text")
-                if not files:
-                    _refuse_direct_model_message(text)
-
-                def deliver() -> Outcome:
-                    nonlocal attachments, attachment_owner, attachment_uuid
-                    if isinstance(current := chat.target(ctx, prefix, agent, session_id), Outcome):
-                        return current
-                    _, incus, owner = current
-                    found_owner = find_container(ctx.hub.latest(), owner, ctx.scope)
-                    if found_owner is not None and found_owner[0].prefix == prefix:
-                        attachment_owner, attachment_uuid = owner, found_owner[1].uuid
-                    try:
-                        attachments = uploads.write(incus, owner, session_id, files)
-                    except uploads.UploadWriteError as exc:
-                        attachments = exc.attachments
-                        return Outcome("upload_error", "Attachment write failed")
-                    lines = "\n".join(f"[attachment: {item['path']}]" for item in attachments)
-                    message = f"{text}\n\n{lines}" if lines and text.strip() else lines or text
-                    return chat.send_to_target(current, session_id, message)
-
-                outcome = await run_in_threadpool(
-                    chat.guarded_send, ctx, prefix, agent, session_id, deliver
-                )
-            finally:
-                for file in files:
-                    file.file.close()
+            await messages.record(ctx, message, target)
+            return MessageResponse(code=target.code, message=target.message)
+        upload = await uploads.parse(request, ctx.deps.uploads, ctx.transfers)
+        try:
+            message.text = sanitize_text(upload.text)
+            if len(message.text) > 65536 or (not message.text.strip() and not upload.files):
+                raise HTTPException(status_code=422, detail="Invalid message text")
+            if not upload.files:
+                _refuse_direct_model_message(message.text)
+        except BaseException:
+            upload.close()
+            raise
+        message.upload = upload
     else:
         try:
             body = MessageRequest.model_validate(await request.json())
         except (ValueError, ValidationError):
             raise HTTPException(status_code=422, detail="Invalid message") from None
-        text = body.text
-        _refuse_direct_model_message(text)
-        outcome = await run_in_threadpool(
-            chat.guarded_send,
-            ctx,
-            prefix,
-            agent,
-            session_id,
-            lambda: chat.send(ctx, prefix, agent, session_id, text),
-        )
-    await run_in_threadpool(
-        auth_admin.record_event,
-        ctx.deps.engine,
-        "agent_message",
-        clock=ctx.deps.clock,
-        method=outcome.code,
-        device_name=auth.session.device_name,
-        source=json.dumps(
-            {
-                "prefix": prefix,
-                "agent": agent,
-                "session_id": session_id,
-                "text": text,
-                "attachments": attachments,
-                "owner": attachment_owner,
-                "owner_uuid": attachment_uuid,
-            }
-        ),
-    )
-    if outcome.code == "upload_error":
-        raise HTTPException(status_code=500, detail=outcome.message)
+        message.text = body.text
+        _refuse_direct_model_message(message.text)
+    outcome = await messages.deliver(ctx, message, request.is_disconnected)
+    if outcome in _UNSENT_STATUS:
+        raise HTTPException(status_code=_UNSENT_STATUS[outcome], detail=outcome.message)
     return MessageResponse(code=outcome.code, message=outcome.message)
 
 

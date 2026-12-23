@@ -50,7 +50,7 @@ export function apiHeaders(options: RequestInit = {}): Headers {
 export class ApiError extends Error {
     readonly detail?: string
 
-    constructor(status: number, body: string) {
+    constructor(readonly status: number, body: string) {
         super(`API error ${status}: ${body}`)
         try {
             const parsed = JSON.parse(body)

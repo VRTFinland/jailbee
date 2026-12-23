@@ -1,10 +1,22 @@
 import {computed, ref} from "vue"
+import {ApiError, Locked, Unauthorized} from "../api"
 import type {MessageOutcome, RenderedEntry} from "../protocol"
 import {trackUnsentWork} from "../reloadDrafts"
 
 const WAIT_MS = 30000
 // Claude's terminal editor expands pasted tabs before writing the user turn.
 const normalize = (text: string) => text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "").replace(/\t/g, "    ").trim()
+
+/** What a failed request says about the message. Without an answer from the server itself, it may have been sent. */
+function sendFailure(cause: unknown): string {
+    if (cause instanceof ApiError) {
+        if (cause.detail) return cause.detail
+        if (cause.status === 413) return "The message is larger than the server or its proxy accepts."
+        if (cause.status < 500) return "The message could not be sent."
+    }
+    if (cause instanceof Unauthorized || cause instanceof Locked) return "The message could not be sent."
+    return "The server did not confirm the message. Check the conversation before sending it again."
+}
 
 /** One send gate shared by the composer and other session input surfaces. */
 export function useAgentChat(available: () => boolean, deliver: (text: string) => Promise<MessageOutcome>) {
@@ -71,10 +83,10 @@ export function useAgentChat(available: () => boolean, deliver: (text: string) =
                 timer = setTimeout(() => finish(false), WAIT_MS)
             }
             return true
-        } catch {
+        } catch (cause) {
             if (current === generation) {
                 expected = null
-                error.value = "The message could not be sent."
+                error.value = sendFailure(cause)
             }
             return false
         } finally {

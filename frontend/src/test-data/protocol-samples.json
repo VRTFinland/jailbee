@@ -4321,9 +4321,9 @@
   "type": "hello",
   "uploads": {
    "enabled": true,
-   "max_file_mib": 25,
+   "max_file_mib": 500,
    "max_files": 10,
-   "max_request_mib": 50
+   "max_request_mib": 1024
   },
   "v": 81,
   "view_timeout_seconds": 70

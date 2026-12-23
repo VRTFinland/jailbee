@@ -496,8 +496,20 @@ page-step setting, margin taps and `n`/`m` or PageUp/PageDown shortcuts as the
 transcript; turns in a drawer leave the underlying transcript in place.
 PDFs with a matching file signature open in the browser's inline PDF viewer.
 Browsers without inline PDF support offer **Open** in a new tab and **Download**.
-PDF previews use the download size limit, not the text view limit. Other binary
-files and files above the view limit can be downloaded up to the download limit.
+PDF previews go up to 50 MiB, or the download limit if that is lower, not the
+text view limit. Other binary files, and files too large to preview, can be
+downloaded up to the download limit.
+
+A download goes straight from the container to disk through the browser's own
+download manager, so its size is not bounded by memory on either side. Problems
+known beforehand (too large, missing, stopped container) are shown in the page.
+If the file changes or reading it stalls for 30 seconds during the transfer, the
+browser reports a failed download, never a shortened file. A file that grows is
+saved at the size it had at the start. A file that reports no size, as in `/proc`,
+can be downloaded up to 1 MiB; a larger one is refused with a message that says so. Up to eight downloads run at a time. A
+restart of the web server ends them, and so does a client that takes nothing for
+ten minutes, such as one paused in the browser; they cannot be resumed.
+
 Refresh reloads the file. The path and viewer actions stay visible as you scroll.
 **Open in new tab** opens the current file or folder in a separate viewer,
 including its Markdown mode and cited lines, without closing the drawer.
@@ -515,7 +527,7 @@ to a repository's web session can read files that its container user can read,
 including outside the checkout. If authentication is disabled, anyone who can reach
 the dashboard has that access. Configure `remote.web.files` in host-global
 [`global.yaml`](config.md#remoteweb): `enabled` defaults to `true`, view and
-download limits to 2 and 50 MiB, and the folder limit to 2000 entries. Set
+download limits to 2 and 2048 MiB, and the folder limit to 2000 entries. Set
 `enabled: false` to disable the reader and file links; restart the web server after
 changing settings.
 
@@ -1119,9 +1131,35 @@ receives its path under `/tmp/jailbee-uploads/` and can read it as the container
 user. A failed send keeps the draft and attachment for retry. The server logs
 the original filename, size, SHA-256 and container path, not file contents.
 The host can disable uploads or change their limits in
-[`remote.web.uploads`](config.md#remoteweb); restart the web server afterwards.
+[`remote.web.uploads`](config.md#remoteweb) (500 MiB per file and 1024 MiB per
+message by default); restart the web server afterwards.
 Behind a reverse proxy, its body size limit applies too: see
-[Behind a reverse proxy](#behind-a-reverse-proxy).
+[Behind a reverse proxy](#behind-a-reverse-proxy). An upload waits on the host's
+disk, in JailBee's state directory, until it has been written into the container,
+so both need room for it. Sending returns once the files are in the container.
+Four messages with files are written at a time, one per session; more wait their
+turn. At most eight are received or waiting at once, and an upload that would leave
+less than 512 MiB of the host's disk free is refused; both are reported in the
+composer. That check covers the waiting copy only: if the containers' storage pool is
+on the same disk, the copy in the container needs as much room again. So is an upload whose sender goes quiet for ten minutes. Messages without
+files are not counted and do not wait for uploads to other sessions.
+
+A message that waits for its turn is sent only if the page that sent it is still
+connected and its login is still valid and unlocked. Closing the page gives up a
+waiting message, and its place among the eight, within a few seconds. The login is
+checked again before the message is pasted. If the message is refused before the paste
+for any reason, the files already written are removed from the container. Once
+delivery has begun, closing the page does not stop it. If the answer is lost on the
+way, or the connection to the container breaks during the paste, the composer says
+that the message was not confirmed: look at the conversation
+before sending it again. If another program is submitting to the same agent for more
+than 30 seconds, the message is refused.
+
+Stopping or restarting the web server refuses waiting messages at once. A file being
+written into a container gets 10 more seconds, after which the write is ended, the
+partial files are removed and the message is reported as not sent. A message whose
+paste into the agent has begun is always finished. Other requests that have not
+ended within a minute are cut off.
 Files remain until the container's `/tmp` is cleared. Pasted transcript images
 and sent uploads open in the file drawer. Use **Open in new tab** to inspect a
 copy without moving the transcript. A sent upload is readable only while its
@@ -1276,7 +1314,8 @@ picker and requests the same native change. **Leave the terminal
 input empty.** The dashboard sends to the live foreground session, including
 while it is working. If Claude reports a terminal dialog, the host waits up to
 five minutes for it to close, even if you leave the reader or disconnect. The
-same time limit applies if another send is holding the pane lock. From any
+same time limit applies if another send is holding the pane lock; behind an upload
+to the same session it starts when the upload has ended. From any
 authorized reader you can replace the unsent choice, select the last
 dashboard-confirmed model to cancel it, or use **Cancel pending model change**
 even with the composer collapsed. A transcript model alone is not treated as
@@ -2083,22 +2122,31 @@ not under a path prefix. Put TLS and the public name in the proxy and keep
   them, and a WebSocket whose `Origin` does not match `Host` is refused),
 - keep the connection open long enough for a live view,
 - accept request bodies as large as
-  [`remote.web.uploads.max_request_mib`](config.md#remoteweb) (50 MiB by
+  [`remote.web.uploads.max_request_mib`](config.md#remoteweb) (1024 MiB by
   default). nginx refuses bodies over 1 MiB unless `client_max_body_size` is
   raised, so an attached screenshot fails with "Request Entity Too Large"
-  before it reaches the server.
+  before it reaches the server,
+- wait long enough for the answer to an upload. The server answers once it has
+  written the files into the container, which it allows 30 seconds per file plus
+  one second per MiB, after any uploads ahead of it. nginx gives up after 60
+  seconds of silence unless
+  `proxy_read_timeout` is raised, although the message may still be delivered.
 
 ```nginx
 server {
     listen 443 ssl;
     server_name jb.example.com;
     # ssl_certificate / ssl_certificate_key ...
-    client_max_body_size 50m;  # match remote.web.uploads.max_request_mib
+    client_max_body_size 1024m;  # match remote.web.uploads.max_request_mib
 
     location / {
         proxy_pass http://127.0.0.1:8910;
         proxy_set_header Host $host;
         proxy_set_header Origin $http_origin;
+        proxy_read_timeout 1h;   # covers writing an upload into the container
+        # Optional: pass uploads on as they arrive instead of storing each one
+        # on the proxy's disk first.
+        proxy_request_buffering off;
     }
 
     location /api/ws {
@@ -2112,6 +2160,13 @@ server {
     }
 }
 ```
+
+JailBee does not change an existing proxy: after an upgrade that raises the
+defaults, or after raising a limit yourself, raise `client_max_body_size` and
+`proxy_read_timeout` there by hand and reload it. Changes to `remote.web` need a
+restart of the web server. Downloads need no extra setting: nginx's default
+response buffering only means that a slow client's download may occupy up to 1 GiB
+of the proxy's temporary disk space (`proxy_max_temp_file_size 0` turns that off).
 
 Every response carries a `Content-Security-Policy` (`default-src 'self'`,
 `frame-ancestors 'none'`, no inline scripts or styles), `X-Frame-Options: DENY`,

@@ -190,6 +190,24 @@ Every login, failure, logout and revocation is audited
   it permits inline diagram styles but no network connections, images, forms or
   nested frames, and cannot access app storage or the parent DOM. Only inert
   SVG images cross back into the dashboard. See [Mermaid diagrams](web-dashboard.md#mermaid-diagrams).
+- **Download tickets.** A browser's download manager cannot send the session
+  token, so the page exchanges it for a ticket that goes in the download URL. A
+  ticket is random (256 bits), works once, expires after 60 seconds and is valid
+  only for the login, container or session, and path it was issued for. Using it
+  repeats the checks of an ordinary request: the login must still be valid and
+  unlocked, the repository in scope and the container running. Tickets are kept
+  only in memory, at most 64 at a time (8 per login), and the server's access log
+  omits them. A reverse proxy's access log records the used URL, whose ticket is
+  spent by then. A download that has started runs to its end, even if the session
+  is revoked or locked meanwhile.
+- **Uploads on disk.** An upload waits in the state directory (`0700`), in a file
+  that has no name there, so it disappears when the request ends or the server
+  exits. At most eight uploads are kept at a time, and none may take the disk below
+  512 MiB of free space.
+- **Queued messages.** A message can wait minutes behind an upload to the same
+  session. The login must be valid and unlocked and the repository in scope when its
+  delivery starts, and again just before it is pasted. A refused message is audited
+  as `permission_denied` and its files are removed from the container.
 - **Session attribution is best-effort.** Which container ran a session is
   recorded only while the state service runs, i.e. while some dashboard is
   connected; sessions run with no dashboard open stay unattributed.

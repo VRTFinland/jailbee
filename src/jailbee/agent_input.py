@@ -7,10 +7,11 @@ import hashlib
 import logging
 import re
 import shlex
+import time
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from jailbee.accounts.adapters.base import wired_adapters
 from jailbee.incus import IncusError
@@ -196,7 +197,8 @@ def sanitize_text(text: str) -> str:
 
 
 @contextmanager
-def _pane_lock(container: str, pane: str, *, nonblocking: bool = False) -> Iterator[None]:
+def _pane_lock(container: str, pane: str, *, wait: float | None = None) -> Iterator[None]:
+    """Hold the pane for one turn. ``wait`` seconds bound the wait; past them, BlockingIOError."""
     from jailbee.state_service.paths import ensure_runtime_dir
 
     # Fixed lock stripes bound storage without unlinking held or awaited inodes.
@@ -204,7 +206,18 @@ def _pane_lock(container: str, pane: str, *, nonblocking: bool = False) -> Itera
     directory = ensure_runtime_dir() / "agent-input-locks"
     directory.mkdir(mode=0o700, exist_ok=True)
     with (directory / f"{digest}.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if nonblocking else 0))
+        if wait is None:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        else:
+            deadline = time.monotonic() + wait
+            while True:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.05)
         yield
 
 
@@ -219,14 +232,27 @@ def send(
     expected_process: tuple[int, int] | None = None,
     expected_pane: str | None = None,
     model_change: bool = False,
+    prepare_seconds: float | None = None,
 ) -> Outcome:
-    """Deliver a user turn, optionally requiring a final check under the pane lock."""
+    """Deliver a user turn, optionally requiring a final check under the pane lock.
+
+    With ``before_submit`` a pane that is in use is refused at once, unless
+    ``prepare_seconds`` allows waiting: it bounds everything before the paste,
+    that wait included, but never cuts the paste short.
+    """
     text = sanitize_text(text)
     if not text.strip():
         return Outcome("invalid_message", "Message must not be blank")
+    lock_wait = 0.0 if before_submit is not None else None
+    timeout = 15 if before_submit is not None else None
+    deadline = 0.0
+    resolver = incus
+    if prepare_seconds is not None:
+        deadline = time.monotonic() + prepare_seconds
+        resolver = incus.with_deadline(deadline)
     outcome, pane = _resolve(
         cfg,
-        incus,
+        resolver,
         container,
         session_id,
         expected_process=expected_process,
@@ -238,10 +264,12 @@ def send(
         if expected_pane is not None and pane != expected_pane:
             return Outcome("no_pane", "The agent pane changed")
         try:
-            with _pane_lock(container, pane, nonblocking=before_submit is not None):
+            if prepare_seconds is not None:
+                lock_wait = max(deadline - time.monotonic(), 0.0)
+            with _pane_lock(container, pane, wait=lock_wait):
                 outcome, current = _resolve(
                     cfg,
-                    incus,
+                    resolver,
                     container,
                     session_id,
                     expected_process=expected_process,
@@ -252,9 +280,7 @@ def send(
                 if current == pane:
                     if before_submit is not None and (refusal := before_submit()) is not None:
                         return refusal
-                    return _paste(
-                        incus, container, pane, text, timeout=15 if before_submit else None
-                    )
+                    return _paste(incus, container, pane, text, timeout=timeout)
                 if current is None:
                     return outcome
                 pane = current
@@ -263,23 +289,48 @@ def send(
     return Outcome("delivery_error", "Agent pane changed during delivery")
 
 
+_TMUX_REFUSED = 93
+"""Stands for tmux's own exit 1, which `incus` also uses, e.g. for a lost connection."""
+
+
 def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int | None) -> Outcome:
     buffer = "jailbee-" + uuid.uuid4().hex
+    bound: dict[str, Any] = {} if timeout is None else {"timeout": timeout}
+    pasted = False
     try:
         incus.exec_with_input(
             container, runuser(f"tmux load-buffer -b {buffer} -"), text, timeout=timeout
         )
         try:
-            incus.exec(container, runuser(f"tmux paste-buffer -pr -b {buffer} -t {pane}"))
-            incus.exec(container, runuser(f"tmux send-keys -t {pane} Enter"))
+            try:
+                incus.exec(
+                    container,
+                    runuser(
+                        f"tmux paste-buffer -pr -b {buffer} -t {pane} "
+                        f"|| {{ s=$?; [ $s != 1 ] || s={_TMUX_REFUSED}; exit $s; }}"
+                    ),
+                    **bound,
+                )
+            except IncusError as exc:
+                # Otherwise it may have been pasted: only the answer is missing.
+                pasted = exc.returncode != _TMUX_REFUSED
+                raise
+            pasted = True
+            incus.exec(container, runuser(f"tmux send-keys -t {pane} Enter"), **bound)
         finally:
             try:
-                incus.exec(container, runuser(f"tmux delete-buffer -b {buffer}"))
+                incus.exec(container, runuser(f"tmux delete-buffer -b {buffer}"), **bound)
             except IncusError:
                 logging.getLogger(__name__).warning(
                     "Could not delete tmux input buffer", exc_info=True
                 )
     except IncusError as exc:
+        if pasted:
+            return Outcome(
+                "delivery_error",
+                "Delivery was not confirmed. Check the agent's terminal before sending "
+                f"the message again: {exc}",
+            )
         return Outcome("delivery_error", f"Delivery failed: {exc}")
     return Outcome("delivered", "Delivered")
 
@@ -317,7 +368,7 @@ def close_session(cfg: Config, incus: Incus, container: str, session_id: str) ->
         pane = _pane_of(incus, container, tree, matches[0])
         if pane is None:
             return Outcome("no_pane", "No tmux window for the session")
-        with _pane_lock(container, pane, nonblocking=True):
+        with _pane_lock(container, pane, wait=0.0):
             current = _processes(incus, container)
             if not _same_pane(cfg, incus, container, current, matches[0], pane):
                 return Outcome("no_live_session", "Session changed before close; nothing closed")
@@ -599,7 +650,7 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
             **child_env(cfg, incus, container),
             **orchestrator_env(cfg, incus, container),
         }
-        with _pane_lock(container, pane, nonblocking=True):
+        with _pane_lock(container, pane, wait=0.0):
             # State and timestamps can change while a busy agent keeps the same identity.
             current = _processes(incus, container)
             if not _same_pane(cfg, incus, container, current, session, pane):

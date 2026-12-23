@@ -232,12 +232,8 @@ const chat = useAgentChat(
             const form = new FormData()
             form.append('text', text)
             for (const file of attachments.value) form.append('files', file)
-            const path = `/api/repos/${transcriptPath.value}/messages`
-            const request = new Request(new URL(path, location.href), {method: 'POST', body: form})
-            const body = await request.blob()
-            const limit = dashboard?.state.uploads?.max_request_mib
-            if (limit !== undefined && body.size > limit * 1048576) throw new Error('Files and message exceed request size limit')
-            return apiFetch<MessageOutcome>(path, {method: 'POST', body, headers: {'Content-Type': request.headers.get('Content-Type')!}})
+            // As a form, not a blob of it: the browser then reads the files from disk as it sends.
+            return apiFetch<MessageOutcome>(`/api/repos/${transcriptPath.value}/messages`, {method: 'POST', body: form})
         }
         return apiFetch<MessageOutcome>(`/api/repos/${transcriptPath.value}/messages`, {
             method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text}),

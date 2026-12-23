@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, inject, nextTick, onBeforeUnmount, ref, watch} from "vue"
+import {formTextSize, multipartSize} from "../multipartSize"
 import {ANNOUNCEMENT} from "../announcement"
 import SendControl from "./ui/SendControl.vue"
 import {readItem, writeItem} from "../storage"
@@ -104,13 +105,10 @@ watch([files, () => props.maxRequestBytes], async ([current, limit]) => {
     const generation = ++validationGeneration
     if (!current.length || limit === undefined) { requestBaseSize.value = 0; validatingRequest.value = false; return }
     validatingRequest.value = true
-    const form = new FormData()
-    form.append('text', '')
-    current.forEach(file => form.append('files', file))
-    const size = (await new Request('http://localhost/', {method: 'POST', body: form}).blob()).size
+    const size = await multipartSize(current)
     if (generation === validationGeneration) { requestBaseSize.value = size; validatingRequest.value = false }
 }, {immediate: true})
-const textBytes = computed(() => new TextEncoder().encode(outgoing.value.replace(/\r\n|\r|\n/g, '\r\n')).length)
+const textBytes = computed(() => formTextSize(outgoing.value))
 const requestTooLarge = computed(() => files.value.length > 0 && props.maxRequestBytes !== undefined && requestBaseSize.value + textBytes.value > props.maxRequestBytes)
 const errors = computed(() => {
     let total = textBytes.value

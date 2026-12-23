@@ -86,6 +86,7 @@ def open_questions(
     latest: str = QUESTIONS,
     blocks: list[dict[str, object]] | None = None,
     uploads_enabled: bool = True,
+    max_file_mib: int = 500,
 ) -> tuple[E2EServer, Path, Mock]:
     home = tmp_path / "home"
     project = home / "projects" / "-work-repo"
@@ -110,9 +111,10 @@ def open_questions(
     cfg = Config.model_validate(resolve_agents_raw({"agents": {"claude": {"enabled": True}}}))
     monkeypatch.setattr("jailbee.web.chat.load_repo_config", lambda path: cfg)
     incus = Mock()
+    incus.with_deadline.return_value = incus
     incus.list_containers.return_value = [{"name": "work-1", "status": "Running"}]
 
-    def execute(name: str, command: list[str]) -> str:
+    def execute(name: str, command: list[str], timeout: int | None = None) -> str:
         cmd = " ".join(command)
         if "python3" in cmd:
             return "42 10 123 S 42 42 5\n10 1 22 S 10 42 5\n"
@@ -130,7 +132,7 @@ def open_questions(
         agent_chat=True,
         incus_factory=lambda: incus,
         agent_homes=homes.get,
-        uploads=RemoteWebUploadsConfig(enabled=uploads_enabled),
+        uploads=RemoteWebUploadsConfig(enabled=uploads_enabled, max_file_mib=max_file_mib),
     )
     summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(SESSION,))
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
@@ -725,7 +727,7 @@ def test_panel_refusal_keeps_answers_and_latest_message_controls_scope(
     original = incus.exec.side_effect
 
     def refuse(route: Route) -> None:
-        def execute(name: str, command: list[str]) -> str:
+        def execute(name: str, command: list[str], timeout: int | None = None) -> str:
             if "list-panes" in " ".join(command):
                 return ""
             return str(original(name, command))

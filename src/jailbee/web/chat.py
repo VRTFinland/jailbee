@@ -48,6 +48,9 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+PREPARE_SECONDS = 30.0
+"""How long finding the agent's pane, and waiting for another turn in it, may take."""
+
 
 def target(
     ctx: WebContext, prefix: str, agent: str, session_id: str, *, bounded: bool = False
@@ -78,7 +81,8 @@ def target(
     except Exception:
         log.warning("Unable to load repository configuration for agent chat")
         return Outcome("configuration_error", "Repository configuration unavailable")
-    incus = (ctx.deps.incus_factory or Incus)()
+    # A Ctrl-C at the server's terminal must not cut short a paste or a file write.
+    incus = ctx.deps.incus_factory() if ctx.deps.incus_factory else Incus(new_session=True)
     if bounded and ctx.deps.incus_factory is None:
         incus = incus.with_deadline(time.monotonic() + 15)
     return cfg, incus, owner
@@ -98,7 +102,7 @@ def availability(ctx: WebContext, prefix: str, agent: str, session_id: str) -> C
     )
 
 
-def _authorized(ctx: WebContext, prefix: str, token: str) -> bool:
+def authorized(ctx: WebContext, prefix: str, token: str) -> bool:
     return (
         ctx.deps.agent_chat
         and ctx.scope.allows(prefix)
@@ -169,7 +173,7 @@ def _submit(
             return DEFERRED
         paths = adapter.locate_activity(adapter.config_home(cfg), session)
         change.baseline = baseline_for(paths.transcript if paths else None)
-        if not _authorized(ctx, key[0], change.token):
+        if not authorized(ctx, key[0], change.token):
             return DENIED
         if ctx.deps.monotonic() >= change.deadline:
             return EXPIRED
@@ -227,9 +231,11 @@ def _advance(
     if not change.pending:
         return
     now = ctx.deps.monotonic()
-    if change.deferred and not _authorized(ctx, key[0], change.token):
+    if change.deferred and not authorized(ctx, key[0], change.token):
         change.finish(DENIED, now)
         return
+    if change.deferred and key in stripe.sending:
+        return  # Its deadline starts when these sends end (`release`).
     if now >= change.deadline:
         change.finish(EXPIRED if change.deferred else UNVERIFIED, now)
         return
@@ -330,7 +336,7 @@ def change_model(
     with stripe.lock:
         now = ctx.deps.monotonic()
         stripe.prune(now)
-        if not _authorized(ctx, key[0], token):
+        if not authorized(ctx, key[0], token):
             return ModelChangeResult(DENIED.code, DENIED.message)
         previous = stripe.changes.get(key)
         if previous is not None:
@@ -373,7 +379,7 @@ def cancel_model(
 ) -> ModelChangeResult:
     stripe = ctx.model_changes.stripe(key)
     with stripe.lock:
-        if not _authorized(ctx, key[0], token):
+        if not authorized(ctx, key[0], token):
             return ModelChangeResult(DENIED.code, DENIED.message)
         stripe.prune(ctx.deps.monotonic())
         change = stripe.changes.get(key)
@@ -437,17 +443,8 @@ async def run_model_changes(ctx: WebContext) -> None:
             ctx.hub.detach(subscriber)
 
 
-def send(ctx: WebContext, prefix: str, agent: str, session_id: str, text: str) -> Outcome:
-    result = target(ctx, prefix, agent, session_id)
-    if isinstance(result, Outcome):
-        return result
-    return send_to_target(result, session_id, text)
-
-
-def guarded_send(
-    ctx: WebContext, prefix: str, agent: str, session_id: str, deliver: Callable[[], Outcome]
-) -> Outcome:
-    key = (prefix, agent, session_id)
+def reserve(ctx: WebContext, key: SessionKey) -> OrdinarySends | Outcome:
+    """Register an ordinary message to one session; `release` it when it has ended."""
     stripe = ctx.model_changes.stripe(key)
     with stripe.lock:
         previous = stripe.changes.get(key)
@@ -461,21 +458,42 @@ def guarded_send(
         if sends is None:
             sends = stripe.sending[key] = OrdinarySends()
         sends.count += 1
-    try:
-        with sends.lock:
-            return deliver()
-    finally:
-        with stripe.lock:
-            sends.count -= 1
-            if not sends.count:
-                del stripe.sending[key]
+        return sends
 
 
-def send_to_target(target: tuple[Config, Incus, str], session_id: str, text: str) -> Outcome:
-    """Deliver to an already resolved owner with the usual error handling."""
+def release(ctx: WebContext, key: SessionKey, sends: OrdinarySends) -> None:
+    stripe = ctx.model_changes.stripe(key)
+    with stripe.lock:
+        sends.count -= 1
+        if not sends.count:
+            del stripe.sending[key]
+            # The change could not be submitted until now, however long that took.
+            change = stripe.changes.get(key)
+            if change is not None and change.deferred:
+                change.deadline = ctx.deps.monotonic() + DEFER_SECONDS
+
+
+def send_to_target(
+    target: tuple[Config, Incus, str],
+    session_id: str,
+    text: str,
+    before_submit: Callable[[], Outcome | None],
+) -> Outcome:
+    """Deliver to an already resolved owner with the usual error handling.
+
+    ``before_submit`` may refuse at the last moment before the paste.
+    """
     cfg, incus, owner = target
     try:
-        return agent_input.send(cfg, incus, owner, session_id, text)
+        return agent_input.send(
+            cfg,
+            incus,
+            owner,
+            session_id,
+            text,
+            before_submit=before_submit,
+            prepare_seconds=PREPARE_SECONDS,
+        )
     except Exception:
         log.warning("Unable to deliver agent chat message")
         return Outcome("delivery_error", "Agent chat unavailable")

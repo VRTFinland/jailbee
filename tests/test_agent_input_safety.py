@@ -73,7 +73,7 @@ def test_multiple_sessions_route_to_their_nested_pane(setup_session, session_id,
     assert incus.exec_with_input.call_args.args[2].encode("utf-8") == text.encode("utf-8")
     commands = [call.args[1][-1] for call in incus.exec.call_args_list]
     assert "tmux paste-buffer -pr -b " in commands[4]
-    assert commands[4].endswith(f" -t {pane}")
+    assert f" -t {pane} " in commands[4]
     assert commands[5] == f"tmux send-keys -t {pane} Enter"
     assert commands[6].startswith("tmux delete-buffer -b jailbee-")
 
@@ -148,8 +148,8 @@ def test_send_retries_when_pane_changes_under_lock(setup_session):
     ]
     assert agent_input.send(Mock(), incus, "box", "old", "hello").code == "delivered"
     commands = [call.args[1][-1] for call in incus.exec.call_args_list]
-    assert any("paste-buffer" in command and command.endswith("-t %2") for command in commands)
-    assert not any("paste-buffer" in command and command.endswith("-t %1") for command in commands)
+    assert any("paste-buffer" in command and " -t %2 " in command for command in commands)
+    assert not any("paste-buffer" in command and " -t %1 " in command for command in commands)
 
 
 def test_lock_storage_is_bounded_across_many_panes(setup_session, monkeypatch, tmp_path):
@@ -230,3 +230,100 @@ def test_equal_age_conflicting_session_records_refuse(setup_session):
     assert agent_input.send(Mock(), incus, "box", "old", "text").code == "no_live_session"
     assert agent_input.send(Mock(), incus, "box", "new", "text").code == "no_live_session"
     incus.exec_with_input.assert_not_called()
+
+
+def test_a_bounded_send_gives_up_on_a_pane_that_stays_in_use(tmp_path, monkeypatch):
+    """``prepare_seconds`` lets it wait for its turn, but not for ever."""
+    from concurrent.futures import ThreadPoolExecutor, wait
+    from unittest.mock import Mock
+
+    from jailbee import agent_input
+    from jailbee.agent_input import Outcome
+    from tests.load_env import scaled
+
+    incus = Mock()
+
+    def resolve(_cfg, used, *args, **kwargs):
+        assert used is incus.with_deadline.return_value, "finding the pane is not bounded"
+        return Outcome("available", ""), "%1"
+
+    monkeypatch.setattr(agent_input, "_resolve", resolve)
+    submit = lambda: None  # noqa: E731
+    bounded = {"before_submit": submit, "prepare_seconds": 0.2}
+    with ThreadPoolExecutor() as pool:
+        with agent_input._pane_lock("c", "%1"):
+            sending = pool.submit(agent_input.send, Mock(), incus, "c", "s", "hi", **bounded)
+            gave_up = bool(wait([sending], timeout=scaled(10)).done)
+        assert gave_up, "it still waits for the pane"
+        assert sending.result().code == "pane_busy"
+    incus.exec_with_input.assert_not_called()
+    assert agent_input.send(Mock(), incus, "c", "s", "hi", **bounded).code == "delivered"
+    calls = [incus.exec_with_input.call_args, *incus.exec.call_args_list]
+    assert [call.kwargs["timeout"] for call in calls] == [15] * 4
+
+
+@pytest.mark.parametrize(
+    ("failing", "timed_out"),
+    [
+        ("paste-buffer", False),
+        ("paste-buffer", True),
+        ("send-keys", False),
+        ("send-keys", True),
+    ],
+)
+def test_a_paste_that_may_have_happened_is_not_reported_as_unsent(monkeypatch, failing, timed_out):
+    """The sender would otherwise send the message a second time."""
+    from unittest.mock import Mock
+
+    from jailbee import agent_input
+    from jailbee.agent_input import Outcome
+    from jailbee.incus import IncusError, IncusTimeoutError
+
+    def run(_container, command, **kwargs):
+        if failing in " ".join(command):
+            raise (IncusTimeoutError if timed_out else IncusError)("tmux trouble")
+
+    incus = Mock()
+    incus.exec.side_effect = run
+    monkeypatch.setattr(agent_input, "_resolve", lambda *a, **k: (Outcome("available", ""), "%1"))
+    outcome = agent_input.send(Mock(), incus, "c", "s", "hi")
+    assert outcome.code == "delivery_error"
+    assert outcome.message.startswith("Delivery was not confirmed")
+
+
+@pytest.mark.parametrize(
+    ("tmux_exit", "incus_exit", "message"),
+    [
+        ("exit 1", "", "Delivery failed"),  # tmux refused: nothing was pasted.
+        ("exit 0", "exit 1", "Delivery was not confirmed"),  # The connection broke afterwards.
+        ("kill -9 $$", "", "Delivery was not confirmed"),
+        ("exit 0", "", "Delivered"),
+    ],
+)
+def test_only_tmuxs_own_refusal_proves_that_nothing_was_pasted(
+    tmp_path, monkeypatch, tmux_exit, incus_exit, message
+):
+    """The real wrapper and command line; `incus` too exits 1 when it loses its connection."""
+    from jailbee.agent_input import Outcome
+    from jailbee.incus import Incus
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    scripts = {
+        bin_dir / "tmux": f'case "$1" in paste-buffer) {tmux_exit};; esac',
+        tmp_path / "incus": (
+            'while [ "$1" != bash ]; do shift; done\n'
+            '"$@"; status=$?\n'
+            f'case "$*" in *paste-buffer*) {incus_exit or ":"};; esac\n'
+            "exit $status"
+        ),
+    }
+    for path, script in scripts.items():
+        path.write_text(f"#!/bin/sh\n{script}\n")
+        path.chmod(0o755)
+    # A login shell sets its own PATH, so the fake tmux comes from its profile.
+    (tmp_path / ".bash_profile").write_text(f"PATH={bin_dir}:$PATH\n")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(agent_input, "_resolve", lambda *a, **k: (Outcome("available", ""), "%1"))
+    incus = Incus(binary=str(tmp_path / "incus"))
+    assert agent_input.send(Mock(), incus, "c", "s", "hi").message.startswith(message)

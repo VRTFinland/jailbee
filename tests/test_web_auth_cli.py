@@ -7,6 +7,7 @@ Through `CliRunner` over the real per-test state database; prompts through the
 from __future__ import annotations
 
 import builtins
+import logging
 import re
 from typing import Any
 
@@ -267,6 +268,24 @@ def test_the_running_server_prints_audit_lines(serve_ready: Any) -> None:
 
     assert result.exit_code == 0, result.output
     assert "web auth login method=totp device='boox'" in flat_output(result.stderr)
+
+
+def test_the_running_server_keeps_download_tickets_out_of_its_log(serve_ready: Any) -> None:
+    logger = logging.getLogger("uvicorn.access")
+    line: list[str] = []
+
+    def log_a_request(_self: Any) -> None:
+        args = ("127.0.0.1:1", "GET", "/download?path=a&ticket=se-cret", "1.1", 200)
+        record = logger.makeRecord(logger.name, logging.INFO, "", 0, "%s %s %s %s %d", args, None)
+        assert logger.filter(record)
+        line.append(record.getMessage())
+
+    serve_ready.side_effect = log_a_request
+
+    result = CliRunner().invoke(app, ["remote", "web", "serve"])
+
+    assert result.exit_code == 0, result.output
+    assert line == ["127.0.0.1:1 GET /download?path=a&ticket=[redacted] 1.1 200"]
 
 
 def test_a_stored_device_name_with_escape_characters_prints_escaped() -> None:

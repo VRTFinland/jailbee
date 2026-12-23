@@ -8,6 +8,7 @@ database, transcripts from the fixture config home.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime, timedelta
@@ -56,6 +57,20 @@ def seen(name: str, uuid: str, session_id: str, agent: str = "claude") -> Contai
 
 def live(*session_ids: str) -> tuple[AgentSummary, ...]:
     return (AgentSummary("claude", "busy", None, None, len(session_ids), session_ids=session_ids),)
+
+
+def pane_accepts(result: object):
+    """`agent_input.send` that gets as far as the paste, then returns or raises ``result``."""
+    from unittest.mock import Mock
+
+    def send(*args, before_submit, **kwargs):
+        if (refusal := before_submit()) is not None:
+            return refusal
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    return Mock(side_effect=send)
 
 
 @pytest.mark.parametrize(
@@ -108,6 +123,7 @@ def test_model_choices_use_only_attributed_live_profile(tmp_path, monkeypatch, a
         "jailbee.web.chat.load_repo_config", lambda _: make_config(tmp_path, agents={"claude": {}})
     )
     incus = Mock()
+    incus.with_deadline.return_value = incus
     incus.list_containers.return_value = [{"name": "alpha-1", "status": "Running"}]
     incus.exec.return_value = "42 10 123 S 42 42 5\n"
     snap = snapshot_of(
@@ -470,6 +486,7 @@ def test_web_chat_delivers_and_audits_exact_message(home, tmp_path, monkeypatch,
         lambda path: make_config(tmp_path, agents={"claude": {}}),
     )
     incus = Mock()
+    incus.with_deadline.return_value = incus
     incus.list_containers.return_value = [{"name": "alpha-1", "status": "Running"}]
     incus.exec.side_effect = [
         "42 10 123 S 42 42 5\n10 1 22 S 10 42 5\n",
@@ -577,6 +594,7 @@ def test_web_model_switch_rejects_non_identifier(home, model):
         ("ordinary-contention", "model_deferred"),
         ("same-session-contention", "model_deferred"),
         ("queued-ordinary", "model_deferred"),
+        ("long-upload", "model_deferred"),
         ("pane-busy", "model_deferred"),
         ("revoked", "model_deferred"),
         ("locked", "model_deferred"),
@@ -609,6 +627,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
         "pane-busy",
         "same-session-contention",
         "queued-ordinary",
+        "long-upload",
     }:
         record.update(status="waiting")
         if state != "waiting-without-detail":
@@ -695,6 +714,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
 
     attempted, ordinary_started, release_ordinary = Event(), Event(), Event()
     incus = Mock()
+    incus.with_deadline.return_value = incus
     incus.list_containers.return_value = [{"name": "alpha-1", "status": "Running"}]
     proc_start = 456 if state == "replaced" else 123
     pane = "%1"
@@ -758,9 +778,9 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
             }
 
         original = request_body("custom.vendor:123")
-        if state == "queued-ordinary":
+        if state in {"queued-ordinary", "long-upload"}:
+            import asyncio
             from concurrent.futures import ThreadPoolExecutor
-            from threading import Lock
 
             from jailbee.web.model_changes import OrdinarySends
 
@@ -768,16 +788,16 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
 
             class ObservedLock:
                 def __init__(self):
-                    self.lock = Lock()
+                    self.lock = asyncio.Lock()
                     self.entries = 0
 
-                def __enter__(self):
+                async def __aenter__(self):
                     self.entries += 1
                     if self.entries == 2:
                         queued.set()
-                    self.lock.acquire()
+                    await self.lock.acquire()
 
-                def __exit__(self, *args):
+                async def __aexit__(self, *args):
                     self.lock.release()
 
             monkeypatch.setattr(
@@ -791,7 +811,7 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
 
             incus.exec_with_input.side_effect = observe_delivery
 
-            def slow_upload(*args):
+            def slow_upload(*args, **kwargs):
                 ordinary_started.set()
                 assert release_ordinary.wait(scaled(10)), "test did not release upload"
                 return [{"path": "/tmp/attachment.txt"}]
@@ -815,6 +835,10 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                     assert switch.json()["code"] == "model_deferred"
                     blocked = client.post(f"{session_path}/messages", json={"text": "blocked"})
                     assert blocked.json()["code"] == "model_deferred"
+                    if state == "long-upload":
+                        clock.advance(timedelta(seconds=1000))
+                        waiting = client.get(f"{session_path}/model-change")
+                        assert waiting.json()["code"] == "model_deferred"
                 finally:
                     release_ordinary.set()
                 assert first.result(timeout=scaled(5)).json()["code"] == "delivered"
@@ -850,6 +874,10 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
                     assert not attempted.is_set()
                     blocked = client.post(f"{session_path}/messages", json={"text": "next task"})
                     assert blocked.json()["code"] == "model_deferred"
+                    if state == "long-upload":
+                        clock.advance(timedelta(seconds=1000))
+                        waiting = client.get(f"{session_path}/model-change")
+                        assert waiting.json()["code"] == "model_deferred"
                 finally:
                     release_ordinary.set()
                 assert ordinary.result(timeout=scaled(5)).json()["code"] == "delivered"
@@ -1176,9 +1204,15 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_nam
     from jailbee.incus import ExecResult
 
     incus = Mock()
-    incus.exec_bytes.return_value = ExecResult(0, b"", b"")
+    writes = []
+
+    def execute(*args, **kwargs):
+        writes.append(app.state.web.transfers.upload_threads.borrowed_tokens)
+        return ExecResult(0, b"", b"")
+
+    incus.exec_bytes.side_effect = execute
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
-    send = Mock(return_value=Outcome("delivered", "Delivered"))
+    send = pane_accepts(Outcome("delivered", "Delivered"))
     monkeypatch.setattr("jailbee.agent_input.send", send)
     snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
     engine = get_engine()
@@ -1190,7 +1224,8 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_nam
         agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
-    with TestClient(create_app(deps)) as client:
+    app = create_app(deps)
+    with TestClient(app) as client:
         token = client.post(
             "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}
         ).json()["token"]
@@ -1202,6 +1237,9 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_nam
         )
         assert response.json()["code"] == "delivered"
     assert incus.exec_bytes.call_args.kwargs["input_file"] is not None
+    # A write can take minutes: it runs on its own few threads, not the shared pool.
+    assert writes == [1]
+    assert app.state.web.transfers.upload_threads.total_tokens == 4
     message = send.call_args.args[-1]
     assert message.startswith("hello\n\n[attachment: /tmp/jailbee-uploads/")
     assert "../" not in message
@@ -1216,6 +1254,74 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_nam
             record["sha256"] == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         )
         assert record["path"] in message
+
+
+def test_messages_queued_behind_an_upload_leave_the_shared_threads_free(home, monkeypatch):
+    """More waiting messages than the shared pool has threads, all to one session."""
+    import asyncio
+    from threading import Event
+    from unittest.mock import Mock
+
+    import httpx
+    from anyio import to_thread
+
+    from jailbee.agent_input import Outcome
+    from tests.load_env import scaled
+
+    writing, release = Event(), Event()
+
+    def write(*args, **kwargs):
+        writing.set()
+        assert release.wait(scaled(30))
+        return [{"path": "/tmp/a"}]
+
+    monkeypatch.setattr("jailbee.web.uploads.write", write)
+    monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, Mock(), "alpha-1"))
+    send = pane_accepts(Outcome("delivered", "Delivered"))
+    monkeypatch.setattr("jailbee.agent_input.send", send)
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        agent_chat=True,
+        agent_homes={"alpha": [("claude", home)]}.get,
+    )
+    app = create_app(deps)
+    url = f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages"
+
+    async def run():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+            posts = [asyncio.create_task(client.post(url, files={"files": ("a", b"x")}))]
+            try:
+                async with asyncio.timeout(scaled(15)):
+                    while not writing.is_set():
+                        await asyncio.sleep(0.01)
+                    posts += [
+                        asyncio.create_task(client.post(url, files={"files": ("a", b"x")}))
+                        for _ in range(4)
+                    ]
+                    posts += [
+                        asyncio.create_task(client.post(url, json={"text": f"n{n}"}))
+                        for n in range(45)
+                    ]
+                    key = ("alpha", "claude", SESSION_A)
+                    sending = app.state.web.model_changes.stripe(key).sending
+                    while sending[key].count < 50:
+                        await asyncio.sleep(0.01)
+                    assert to_thread.current_default_thread_limiter().borrowed_tokens == 0
+                    # Nor do they keep other sessions' uploads waiting.
+                    assert app.state.web.transfers.upload_threads.borrowed_tokens == 1
+                    assert await to_thread.run_sync(lambda: "free") == "free"
+            finally:
+                release.set()
+                answers = await asyncio.gather(*posts)
+            return answers
+
+    assert {answer.json()["code"] for answer in asyncio.run(run())} == {"delivered"}
+    assert send.call_count == 50
+    assert not app.state.web.model_changes.stripe(("alpha", "claude", SESSION_A)).sending
 
 
 def test_sent_attachments_require_matching_delivery_and_current_access(home, monkeypatch, tmp_path):
@@ -1242,8 +1348,18 @@ def test_sent_attachments_require_matching_delivery_and_current_access(home, mon
         return result.stdout[:max_bytes]
 
     incus.exec_capped_bytes.side_effect = read
+    from jailbee.web import uploads
+    from tests.fake_incus import FakeIncusBinary
+
+    binary = FakeIncusBinary(tmp_path)
+    incus.exec_output = binary.incus().exec_output
+    monkeypatch.setattr(
+        uploads,
+        "ATTACHMENT_SCRIPT",
+        uploads.ATTACHMENT_SCRIPT.replace("'/tmp'", repr(str(tmp_path))),
+    )
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
-    send = Mock(return_value=Outcome("delivered", "Delivered"))
+    send = pane_accepts(Outcome("delivered", "Delivered"))
     monkeypatch.setattr("jailbee.agent_input.send", send)
     monkeypatch.setattr("jailbee.web.files.container_identity", lambda _: (1000, 1000))
     source = FakeSourceFactory(
@@ -1287,7 +1403,24 @@ def test_sent_attachments_require_matching_delivery_and_current_access(home, mon
         assert raw.content == b"abc"
         assert raw.headers["content-type"] == "application/octet-stream"
         assert "sandbox" in raw.headers["content-security-policy"]
-        reads = incus.exec_capped_bytes.call_count
+        ticket = client.post(f"{session}/attachments/download-ticket", json={"path": paths[0]})
+        assert ticket.headers["cache-control"] == "no-store"
+        url = ticket.json()["url"]
+        bearer = client.headers.pop("Authorization")
+        assert client.get(url.replace(SESSION_A, SESSION_B)).status_code == 404
+        assert client.get(url).status_code == 404  # The misuse spent it.
+        client.headers["Authorization"] = bearer
+        url = client.post(f"{session}/attachments/download-ticket", json={"path": paths[0]}).json()[
+            "url"
+        ]
+        del client.headers["Authorization"]
+        plain = client.get(url)
+        assert plain.content == b"abc"
+        assert "sandbox" in plain.headers["content-security-policy"]
+        assert client.get(url).status_code == 404
+        client.headers["Authorization"] = bearer
+        reads = incus.exec_capped_bytes.call_count, len(binary.calls)
+        original = source.initial  # A push replaces it.
         source.push(
             snapshot_of(
                 repo_group(
@@ -1298,16 +1431,22 @@ def test_sent_attachments_require_matching_delivery_and_current_access(home, mon
         assert (
             client.get(f"{session}/attachments/raw", params={"path": paths[0]}).status_code == 404
         )
-        assert incus.exec_capped_bytes.call_count == reads
-        source.push(source.initial)
+        assert (incus.exec_capped_bytes.call_count, len(binary.calls)) == reads
+        source.push(original)
+        restored = client.get(f"{session}/attachments/raw", params={"path": paths[0]})
+        assert (restored.status_code, restored.content) == (200, b"abc")
         stored[0].write_bytes(b"xyz")
         changed = client.get(f"{session}/attachments/raw", params={"path": paths[0]})
         assert changed.status_code == 404
+        preview = client.get(f"{session}/attachments/entry", params={"path": paths[0]})
+        assert preview.status_code == 404
+        refused = client.post(f"{session}/attachments/download-ticket", json={"path": paths[0]})
+        assert refused.status_code == 404
         stored[0].unlink()
         stored[0].symlink_to(stored[1])
         replaced = client.get(f"{session}/attachments/raw", params={"path": paths[0]})
         assert replaced.status_code == 404
-        reads = incus.exec_capped_bytes.call_count
+        reads = incus.exec_capped_bytes.call_count, len(binary.calls)
         assert (
             client.get(f"{session}/attachments/entry", params={"path": "duplicate.txt"}).status_code
             == 404
@@ -1319,12 +1458,12 @@ def test_sent_attachments_require_matching_delivery_and_current_access(home, mon
             ).status_code
             == 404
         )
-        assert incus.exec_capped_bytes.call_count == reads
+        assert (incus.exec_capped_bytes.call_count, len(binary.calls)) == reads
         assert client.post("/api/logout").json() == {"ok": True}
         assert (
             client.get(f"{session}/attachments/raw", params={"path": paths[0]}).status_code == 401
         )
-        assert incus.exec_capped_bytes.call_count == reads
+        assert (incus.exec_capped_bytes.call_count, len(binary.calls)) == reads
 
 
 @pytest.mark.parametrize(
@@ -1347,8 +1486,8 @@ def test_upload_scripts_enforce_filesystem_boundary(home, monkeypatch, tmp_path,
     paths = []
     results = []
 
-    def execute(owner, command, *, input_file=None, timeout=None):
-        script_args = shlex.split(command[-1].removeprefix("umask 077; "))
+    def execute(owner, command, *, input_file=None, timeout=None, stop=None):
+        script_args = shlex.split(command[-1].removeprefix("umask 077; exec "))
         script, session, filename = script_args[2:]
         base = root / "jailbee-uploads"
         path = base / session / filename
@@ -1394,7 +1533,7 @@ def test_upload_scripts_enforce_filesystem_boundary(home, monkeypatch, tmp_path,
     incus = Mock()
     incus.exec_bytes.side_effect = execute
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
-    send = Mock(return_value=Outcome("delivered", "Delivered"))
+    send = pane_accepts(Outcome("delivered", "Delivered"))
     monkeypatch.setattr("jailbee.agent_input.send", send)
     pin = PinHolder(generate=pin_sequence())
     deps = WebDeps(
@@ -1556,9 +1695,9 @@ def test_upload_failure_cleanup_and_paste_semantics(home, monkeypatch, fail_writ
         if fail_write == "timeout"
         else ExecResult(1, b"", b"error")
     )
-    incus.exec_bytes.side_effect = [ok, bad, ok, ok] if fail_write else [ok, ok]
+    incus.exec_bytes.side_effect = [ok, bad, ok] if fail_write else [ok, ok]
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
-    send = Mock(return_value=Outcome("delivery_error", "Paste failed"))
+    send = pane_accepts(Outcome("delivery_error", "Paste failed"))
     monkeypatch.setattr("jailbee.agent_input.send", send)
     snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
     pin = PinHolder(generate=pin_sequence())
@@ -1581,11 +1720,10 @@ def test_upload_failure_cleanup_and_paste_semantics(home, monkeypatch, fail_writ
         if fail_write:
             assert response.status_code == 500
             send.assert_not_called()
-            assert incus.exec_bytes.call_count == 4
-            assert all(
-                "O_NOFOLLOW" in call.args[1][-1] and "os.unlink" in call.args[1][-1]
-                for call in incus.exec_bytes.call_args_list[2:]
-            )
+            assert incus.exec_bytes.call_count == 3
+            cleanup = incus.exec_bytes.call_args_list[2].args[1][-1]
+            assert "O_NOFOLLOW" in cleanup and "os.unlink" in cleanup
+            assert re.search(r"-one \S+-two$", cleanup)
         else:
             assert response.json()["code"] == "delivery_error"
             assert incus.exec_bytes.call_count == 2
@@ -1618,7 +1756,7 @@ def test_multipart_refusal_and_unexpected_paste_failure_are_audited(home, monkey
         else (None, incus, "alpha-1")
     )
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: target)
-    send = Mock(side_effect=RuntimeError("private error"))
+    send = pane_accepts(RuntimeError("private error"))
     monkeypatch.setattr("jailbee.agent_input.send", send)
     snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
     engine = get_engine()
@@ -1779,7 +1917,7 @@ def test_upload_body_is_not_spooled_when_target_resolution_raises(home, monkeypa
 
     async def capture(*args):
         result = await original(*args)
-        captured.extend(item.file for item in result[1])
+        captured.extend(item.file for item in result.files)
         return result
 
     def fail(*args):

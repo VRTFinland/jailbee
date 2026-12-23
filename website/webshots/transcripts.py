@@ -303,6 +303,9 @@ class FakeIncus:
     def __init__(self, world: TranscriptWorld):
         self.world = world
 
+    def with_deadline(self, deadline: float) -> FakeIncus:
+        return self
+
     def list_containers(self) -> list[dict[str, str]]:
         return [{"name": s.container, "status": "Running"} for s in self.world.sessions.values()]
 

@@ -99,7 +99,8 @@ class ModelChange:
 
 @dataclass
 class OrdinarySends:
-    lock: Lock = field(default_factory=Lock)
+    # Taken on the event loop; the stripe's lock guards ``count``.
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     count: int = 0
 
 
