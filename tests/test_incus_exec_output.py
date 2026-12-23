@@ -1,0 +1,166 @@
+"""`Incus.exec_output`: bounded streaming of a command's stdout, against real processes."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import resource
+import time
+
+import pytest
+
+from jailbee.incus import IncusError, IncusTimeoutError
+from tests.fake_incus import FakeIncusBinary
+from tests.load_env import scaled
+
+
+@pytest.fixture
+def fake(tmp_path):
+    return FakeIncusBinary(tmp_path)
+
+
+def command(script: str) -> list[str]:
+    return ["python3", "-I", "-c", script]
+
+
+def stream(fake, script, stall=None):
+    return fake.incus().exec_output(
+        "c", command(script), uid=1000, gid=1001, init_groups=True, stall_timeout=stall or scaled(5)
+    )
+
+
+def test_reads_fields_then_content_as_the_container_user(fake):
+    async def run():
+        async with stream(
+            fake, "import sys; sys.stdout.buffer.write(b'ok\\0name\\0\\xffbody')"
+        ) as out:
+            fields = [await out.read_field(), await out.read_field()]
+            body = b""
+            while chunk := await out.read(2):
+                assert len(chunk) <= 2
+                body += chunk
+            return fields, body
+
+    assert asyncio.run(run()) == ([b"ok", b"name"], b"\xffbody")
+    assert "--reuid 1000 --regid 1001 --init-groups" in fake.calls[0]
+    assert fake.unreaped() == []
+
+
+def test_a_field_is_bounded(fake):
+    async def run():
+        async with stream(fake, "print('x' * 10_000_000, end='')") as out:
+            await out.read_field()
+
+    with pytest.raises(IncusError):
+        asyncio.run(run())
+    assert fake.unreaped() == []
+
+
+def test_failed_command_is_an_error_at_the_end_of_output(fake):
+    async def run():
+        async with stream(fake, "import sys; print('partial', end=''); sys.exit(3)") as out:
+            while await out.read(65536):
+                pass
+
+    with pytest.raises(IncusError, match="exit 3"):
+        asyncio.run(run())
+
+
+def test_backpressure_keeps_memory_bounded(fake):
+    """A reader that pauses leaves the rest of a 200 MiB stream in the command."""
+    size = 200 * 1048576
+    script = (
+        "import sys\n"
+        f"for _ in range({size // 1048576}): sys.stdout.buffer.write(b'z' * 1048576)"
+    )
+
+    async def run():
+        before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        digest, total = hashlib.sha256(), 0
+        async with stream(fake, script, scaled(20)) as out:
+            await out.read(1)
+            await asyncio.sleep(0.5)
+            total = 1
+            while chunk := await out.read(65536):
+                digest.update(chunk)
+                total += len(chunk)
+        return total, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
+
+    total, growth_kib = asyncio.run(run())
+    assert total == size
+    assert growth_kib < 32 * 1024
+
+
+def test_only_a_stall_times_out_not_a_long_transfer(fake):
+    stall = scaled(0.6)
+    script = (
+        "import sys,time\n"
+        f"for _ in range(6): time.sleep({stall / 3}); sys.stdout.buffer.write(b'x'); "
+        "sys.stdout.flush()"
+    )
+
+    async def run():
+        total = b""
+        started = time.monotonic()
+        async with stream(fake, script, stall) as out:
+            while chunk := await out.read(10):
+                total += chunk
+        return total, time.monotonic() - started
+
+    total, elapsed = asyncio.run(run())
+    assert total == b"xxxxxx"
+    assert elapsed > stall
+
+
+def test_a_stalled_command_is_killed_and_reaped(fake):
+    # Ignores SIGTERM: only a kill ends it.
+    script = (
+        "import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        "print('x', end='', flush=True); time.sleep(600)"
+    )
+
+    async def run():
+        async with stream(fake, script, 0.5) as out:
+            assert await out.read(1) == b"x"
+            await out.read(1)
+
+    with pytest.raises(IncusTimeoutError):
+        asyncio.run(asyncio.wait_for(run(), scaled(20)))
+    assert len(fake.pids) == 1
+    assert fake.unreaped() == []
+
+
+def test_cancelling_the_reader_kills_a_command_blocked_on_a_full_pipe(fake):
+    script = "import sys\nwhile True: sys.stdout.buffer.write(b'x' * 65536)"
+
+    async def run():
+        reading = asyncio.Event()
+
+        async def read():
+            async with stream(fake, script) as out:
+                await out.read(1)
+                reading.set()
+                await asyncio.sleep(600)
+
+        task = asyncio.create_task(read())
+        await asyncio.wait_for(reading.wait(), scaled(20))
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(task, scaled(20))
+
+    asyncio.run(run())
+    assert len(fake.pids) == 1
+    assert fake.unreaped() == []
+
+
+def test_missing_binary_is_an_incus_error(tmp_path):
+    from jailbee.incus import Incus
+
+    async def run():
+        async with Incus(binary=str(tmp_path / "none")).exec_output(
+            "c", ["true"], uid=1, gid=1, stall_timeout=1
+        ):
+            raise AssertionError("must not start")
+
+    with pytest.raises(IncusError):
+        asyncio.run(run())

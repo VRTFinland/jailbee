@@ -16,7 +16,7 @@ import selectors
 import subprocess
 import tempfile
 import time
-from collections.abc import AsyncIterator, Collection, Generator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Collection, Generator, Mapping
 from dataclasses import dataclass
 from typing import Any, BinaryIO
 
@@ -111,6 +111,54 @@ def parse_running_instance(out: str) -> RunningInstance | None:
         wayland_display=values.get("WAYLAND_DISPLAY"),
         display=values.get("DISPLAY"),
     )
+
+
+class ExecOutput:
+    """Stdout of a running command, read piece by piece (`Incus.exec_output`).
+
+    At most the pipe and a fixed read buffer are held, so a reader that pauses
+    makes the command wait. The stall timeout runs only while a read waits for
+    the command, never while the caller is busy with what it got.
+    """
+
+    _MAX_FIELD = 16 * 1024
+
+    def __init__(
+        self,
+        proc: asyncio.subprocess.Process,
+        stdout: asyncio.StreamReader,
+        label: str,
+        stall_timeout: float,
+    ) -> None:
+        self._proc = proc
+        self._stdout = stdout
+        self._label = label
+        self._stall_timeout = stall_timeout
+
+    async def read(self, limit: int) -> bytes:
+        """Up to ``limit`` bytes; ``b""`` only once the command ended successfully."""
+        data = await self._in_time(self._stdout.read(limit))
+        if not data and (code := await self._in_time(self._proc.wait())) != 0:
+            raise IncusError(f"`{self._label}` failed (exit {code})")
+        return data
+
+    async def read_field(self, timeout: float | None = None) -> bytes:
+        """The bytes before the next NUL, which is consumed. ``timeout`` replaces the stall one."""
+        try:
+            data = await self._in_time(self._stdout.readuntil(b"\0"), timeout)
+        except (asyncio.IncompleteReadError, asyncio.LimitOverrunError) as exc:
+            raise IncusError(f"`{self._label}` returned an incomplete field") from exc
+        if len(data) > self._MAX_FIELD:
+            raise IncusError(f"`{self._label}` returned an oversized field")
+        return data[:-1]
+
+    async def _in_time[T](self, step: Awaitable[T], timeout: float | None = None) -> T:
+        allowed = self._stall_timeout if timeout is None else timeout
+        try:
+            async with asyncio.timeout(allowed):
+                return await step
+        except TimeoutError as exc:
+            raise IncusTimeoutError(f"`{self._label}` sent nothing for {allowed:g}s") from exc
 
 
 # An argument longer than this, or one spanning lines, is summarised rather
@@ -950,6 +998,72 @@ class Incus:
                     while await proc.stdout.read(65536):
                         pass
                     await proc.wait()
+
+    @contextlib.asynccontextmanager
+    async def exec_output(
+        self,
+        name: str,
+        cmd: list[str],
+        *,
+        uid: int,
+        gid: int,
+        init_groups: bool = False,
+        stall_timeout: float,
+    ) -> AsyncIterator[ExecOutput]:
+        """Stream a command's stdout with bounded memory and no total deadline.
+
+        For output of any size (a file download): the caller sets the pace and
+        a read fails only when the command sends nothing for ``stall_timeout``
+        seconds. Leaving the block for any reason, cancellation included, ends
+        and reaps the ``incus`` client. stderr is discarded, as its size is
+        the container's choice.
+        """
+        args = self._exec_args(
+            name, cmd, uid=uid, gid=gid, cwd=None, env=None, init_groups=init_groups
+        )
+        if self.dry_run:
+            raise IncusError("streaming exec unavailable in dry-run mode")
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                self.binary,
+                *args,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+        except FileNotFoundError as exc:
+            raise _missing_binary_error(self.binary) from exc
+        assert proc.stdout is not None  # stdout=PIPE
+        output = ExecOutput(proc, proc.stdout, f"incus {_render_args(args)}", stall_timeout)
+        try:
+            yield output
+        finally:
+            # Shielded: a second cancellation must not leave the client running.
+            await asyncio.shield(asyncio.ensure_future(self._end_client(proc, proc.stdout)))
+
+    @staticmethod
+    async def _end_client(proc: asyncio.subprocess.Process, stdout: asyncio.StreamReader) -> None:
+        async def finish() -> None:
+            # A full pipe must be drained, or asyncio never reports the exit.
+            while await stdout.read(65536):
+                pass
+            await proc.wait()
+
+        if proc.returncode is not None:
+            return
+        try:
+            # SIGTERM first: the incus client forwards it to the remote command.
+            with contextlib.suppress(ProcessLookupError):
+                proc.terminate()
+            async with asyncio.timeout(0.5):
+                await finish()
+        except TimeoutError:
+            pass
+        finally:
+            if proc.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+                await finish()
 
     _EXEC_CAPPED_CHUNK = 64 * 1024
 
