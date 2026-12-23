@@ -1684,7 +1684,7 @@ def test_checkpoint_compact_failure_after_deadline_is_not_idle_timeout(
         watch.mono += 46
         return agent_input.Outcome("failed", "session changed")
 
-    monkeypatch.setattr(checkpoint, "_compact_step", fail)
+    monkeypatch.setattr(checkpoint, "compact_step", fail)
     watch.sample()
     events = watch.events()
     assert any(

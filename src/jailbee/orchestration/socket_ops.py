@@ -725,7 +725,7 @@ def _context_events(
         identity = view.identities.get(name) if isinstance(name, str) else None
         if identity is None:
             continue
-        from jailbee.orchestration.checkpoint import child_action
+        from jailbee.orchestration.checkpoint_actions import child_action
 
         node = next((node for node in ctx.children() if node.short == name), None)
         if node is None or child_action(ctx, node.config) != "off":

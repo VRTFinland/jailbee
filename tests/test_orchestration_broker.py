@@ -1134,7 +1134,9 @@ def test_run_broker_subscribes_for_running_orchestrator_without_children(
     factory = MagicMock(side_effect=[observed, second])
     monkeypatch.setattr(client, "StateClient", factory)
     observations = iter([(True, "compact", False), (True, "off", False), (True, "off", True)])
-    monkeypatch.setattr("jailbee.orchestration.checkpoint._self_action", lambda ctx: ctx.action)
+    monkeypatch.setattr(
+        "jailbee.orchestration.checkpoint_actions.self_action", lambda ctx: ctx.action
+    )
 
     def tick(*args, memory, **kwargs):
         running, action, child_running = next(observations)

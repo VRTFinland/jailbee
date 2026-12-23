@@ -356,7 +356,7 @@ def _checkpoint_problem(
     ctx: ActionContext, action: str | None, runner: Runner | None
 ) -> str | None:
     from jailbee.agents import primary_agent
-    from jailbee.orchestration.checkpoint import compact_command
+    from jailbee.orchestration.checkpoint_actions import compact_command
 
     agent = "claude" if runner is not None else primary_agent(ctx.cfg).name
     if action == "compact" and (agent is None or not compact_command(ctx.cfg, agent)):
@@ -1367,10 +1367,10 @@ def _restart_agent(
     if old_agent is None:
         return refused(f"child `{child.short}`: previous agent could not be identified")
     if checkpoint:
-        from jailbee.orchestration.checkpoint import (
-            _is_live_child,
-            _live_restart_context,
+        from jailbee.orchestration.checkpoint_actions import (
             child_action,
+            is_live_child,
+            live_restart_context,
         )
 
         try:
@@ -1380,13 +1380,13 @@ def _restart_agent(
                 sessions = live_sessions(ctx.cfg, ctx.incus, child.full)
                 if len(sessions) != 1 or sessions[0].session_id != checkpoint_session:
                     return refused("child session changed")
-            live = _live_restart_context(ctx)
+            live = live_restart_context(ctx)
             if live is None:
                 return refused("restart is not in the current grant")
             override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
             if child_action(live, {labels.CHECKPOINT: override}) not in ("fresh", "compact"):
                 return refused("checkpoint action is disabled")
-            if not _is_live_child(ctx, child):
+            if not is_live_child(ctx, child):
                 return refused("child identity or ownership changed")
             live_config = {
                 key: ctx.incus.config_get_checked(child.full, key) or ""

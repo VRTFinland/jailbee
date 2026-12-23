@@ -1,0 +1,126 @@
+"""The texts a checkpoint cycle sends to an agent, and how they are delivered."""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+from jailbee.context_levels import usage_text
+from jailbee.orchestration import outbox
+from jailbee.orchestration.protocol import InboxMessage, new_host_id
+
+if TYPE_CHECKING:
+    from jailbee.orchestration.actions import ActionContext, Node
+    from jailbee.orchestration.child_context import ContextUsage
+
+
+log = logging.getLogger(__name__)
+
+
+def stamp(at: float) -> str:
+    return datetime.fromtimestamp(at, UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def request_body(
+    reading: ContextUsage, action: str, *, until: float, self_target: bool = False
+) -> str:
+    """The short message that asks for a checkpoint, and says why."""
+    usage = usage_text(reading["tokens"], reading["window"])
+    if reading["urgency"] == "pressure":
+        why = (
+            f"Your context window is nearly full: {usage}, at or above the "
+            f"{reading['threshold']} threshold. Purpose: make room before the window runs out."
+        )
+    else:
+        why = (
+            f"Context optimization opportunity: {usage}, at or above the "
+            f"{reading['threshold']} threshold. Purpose: a smaller context is faster and "
+            "cheaper to work with. This threshold does not mean that the window is full."
+        )
+    skill = "jailbee-orchestration" if self_target else "jailbee-orchestration-child"
+    return (
+        f"{why} Effective follow-up action: {action}.\n\n"
+        "At your next clean boundary, commit your work and send a checkpoint with enough "
+        'text to resume: `jailbee inbox send message --kind checkpoint --wait --text "..."`. '
+        "End your turn after sending it. A checkpoint is not a done report. "
+        f"Reply by {stamp(until)}. Details: the `{skill}` skill."
+    )
+
+
+def send_not_applied(
+    ctx: ActionContext,
+    child: Node,
+    reason: str,
+    *,
+    until: float | None,
+    self_target: bool = False,
+) -> None:
+    """Tell an agent that already sent its checkpoint that no action is coming.
+
+    With ``until`` a new checkpoint is accepted until that wall time; without it
+    none is, and no new request comes until the context level drops and rises again.
+    """
+    body = f"Your checkpoint was not applied ({reason}). Continue the work in this session."
+    if until is not None:
+        body += (
+            " Once your background commands have finished, send a new checkpoint "
+            f"(accepted until {stamp(until)}); no new checkpoint request will come for it."
+        )
+    else:
+        body += (
+            " No restart or compaction is coming, and no new checkpoint request comes "
+            "until your context level drops and becomes high again."
+        )
+    if not self_target:
+        body += (
+            " If you would rather be restarted now, commit, then exit with `/exit`; "
+            "your orchestrator can restart you."
+        )
+    deliver_note(ctx, child, child.config["volatile.uuid"], body)
+
+
+def deliver_note(ctx: ActionContext, child: Node, uuid: str, body: str) -> None:
+    outbox.deliver(
+        ctx.incus,
+        ctx.root,
+        child.full,
+        InboxMessage.model_validate(
+            {
+                "version": 1,
+                "id": new_host_id(),
+                "type": "message",
+                "from": "broker",
+                "kind": "note",
+                "body": body,
+            }
+        ),
+        running=child.running,
+        uid=ctx.cfg.container_user.uid,
+        now=ctx.now,
+        seq=next(ctx.seq),
+        recipient_uuid=uuid,
+    )
+
+
+def continuation(child: Node, note: str) -> str:
+    branch = child.config.get("user.jailbee.branch", child.short)
+    return (
+        f"Continuing on branch {branch} after a context checkpoint. "
+        f"Your checkpoint note: «{note}». Resume from there."
+    )
+
+
+def notify_self_failure(child: Node, action: str, detail: str) -> None:
+    from jailbee.notification_spool import instance_directory, spool_root
+    from jailbee.notify import BODY_LIMIT, queue_notify
+
+    body = "".join(char if char.isprintable() else " " for char in f"{action}: {detail}")
+    try:
+        queue_notify(
+            "Self-checkpoint failed",
+            body[:BODY_LIMIT],
+            spool=instance_directory(spool_root(), child.key),
+        )
+    except (OSError, ValueError):
+        log.warning("Could not queue self-checkpoint notification for %s", child.full)
