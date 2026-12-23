@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import http.client
 import json
 import logging
@@ -382,13 +383,31 @@ def test_a_failed_read_never_looks_complete(served, monkeypatch, sent, end):
     assert served.none_left()
 
 
-def test_a_disconnect_ends_the_container_process(served, tmp_path):
-    connection, response = served.get(sparse(tmp_path / "big", 500 * MIB))
+def test_a_disconnect_ends_the_container_process(served, monkeypatch):
+    # Neither the end of the file nor a stall may be what ends it.
+    script = FIELDS.replace("%d", "200000").replace("{sent}", "100000")
+    monkeypatch.setattr(downloads, "FILE_SCRIPT", script + "sys.stdout.flush(); time.sleep(600)")
+    served.rig.ctx.transfers.stall_seconds = 600
+    connection, response = served.get("/a")
     response.read(1)
     assert len(served.rig.fake.unreaped()) == 1
     response.close()
     connection.close()
     assert served.none_left()
+
+
+def test_content_that_ends_early_is_an_error(tmp_path, monkeypatch):
+    script = FIELDS.replace("%d", "200000").replace("{sent}", "100000")
+    monkeypatch.setattr(downloads, "FILE_SCRIPT", script)
+    source = downloads.file_download("c", "/a", uid=1000, gid=1000, limit=200_000)
+
+    async def run():
+        async with source.opened(FakeIncusBinary(tmp_path).incus(), scaled(10)) as (_, content):
+            async for _chunk in content:
+                pass
+
+    with pytest.raises(downloads.DownloadAbortedError):
+        asyncio.run(run())
 
 
 def test_stopping_the_server_ends_a_download_at_once(served, tmp_path):
