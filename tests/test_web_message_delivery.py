@@ -60,15 +60,15 @@ class Pane:
     busy: threading.Event = field(default_factory=threading.Event)
     release: threading.Event = field(default_factory=threading.Event)
     result: Outcome = field(default_factory=lambda: Outcome("delivered", "Delivered"))
-    unreachable: Outcome | None = None
+    refused_before_paste: Outcome | None = None
     """How a send ends that never gets as far as the paste."""
 
     def send(
         self, cfg, incus, owner, session_id, text, *, before_submit, prepare_seconds
     ) -> Outcome:
         assert prepare_seconds <= 30, "a stopping server waits for this"
-        if self.unreachable is not None:
-            return self.unreachable
+        if self.refused_before_paste is not None:
+            return self.refused_before_paste
         if (refusal := before_submit()) is not None:
             return refusal
         if "wait" in text:
@@ -211,7 +211,7 @@ def test_a_message_that_never_reached_the_paste_leaves_no_files(rig, client, mon
         return written
 
     monkeypatch.setattr(uploads, "write", observe)
-    rig.pane.unreachable = Outcome(code, "")
+    rig.pane.refused_before_paste = Outcome(code, "")
     answer = client.post(url(), files=[("files", ("a", b"x")), ("files", ("b", b"y"))])
     assert answer.json()["code"] == code
     assert len(during) == 2
@@ -408,6 +408,25 @@ def test_a_client_that_leaves_the_queue_sends_nothing(rig, served, kind):
     assert rig.audited == ["client_gone", "delivered"]
     assert rig.pane.sent == ["wait"]
     assert rig.fake.calls == []
+
+
+def test_a_client_that_left_since_the_last_poll_sends_nothing(rig, served, monkeypatch):
+    monkeypatch.setattr(messages, "CLIENT_POLL_SECONDS", 3600)
+    headers = served.log_in(rig.pin.current)
+    first = post(served, headers, text="wait")
+    assert rig.pane.busy.wait(scaled(10))
+    left = post(served, headers, files=b"x")
+    assert rig.waiting(2)
+    time.sleep(0.3)  # Its only poll is over by now.
+    left.close()
+    connections = served.server.server_state.connections
+    assert eventually(lambda: len(connections) == 1), "the server did not notice"
+    rig.pane.release.set()
+    assert answer(first)[0] == 200
+    assert eventually(lambda: len(rig.audited) == 2)
+    assert sorted(rig.audited) == ["client_gone", "delivered"]
+    assert rig.pane.sent == ["wait"]
+    assert rig.ctx.transfers._spooled == 0
 
 
 def test_a_client_that_leaves_during_the_write_does_not_take_its_files(rig, served, monkeypatch):
