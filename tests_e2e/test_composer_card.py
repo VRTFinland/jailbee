@@ -20,11 +20,11 @@ def test_attachment_chip_theme_and_error_styles(
     monkeypatch: pytest.MonkeyPatch,
     theme: str,
 ) -> None:
-    open_questions(page, make_server, tmp_path, monkeypatch)
+    open_questions(page, make_server, tmp_path, monkeypatch, max_file_mib=1)
     page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
     page.get_by_role("button", name="Write message").click()
     page.locator('input[type="file"]').set_input_files(
-        {"name": "large.txt", "mimeType": "text/plain", "buffer": b"x" * (26 * 1048576)}
+        {"name": "large.txt", "mimeType": "text/plain", "buffer": b"x" * (2 * 1048576)}
     )
     chip = page.locator(".attachment-chip").filter(has_text="large.txt")
     expect(chip.get_by_role("alert")).to_have_text("File exceeds upload size limit")

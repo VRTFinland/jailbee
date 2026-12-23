@@ -86,6 +86,7 @@ def open_questions(
     latest: str = QUESTIONS,
     blocks: list[dict[str, object]] | None = None,
     uploads_enabled: bool = True,
+    max_file_mib: int = 500,
 ) -> tuple[E2EServer, Path, Mock]:
     home = tmp_path / "home"
     project = home / "projects" / "-work-repo"
@@ -130,7 +131,7 @@ def open_questions(
         agent_chat=True,
         incus_factory=lambda: incus,
         agent_homes=homes.get,
-        uploads=RemoteWebUploadsConfig(enabled=uploads_enabled),
+        uploads=RemoteWebUploadsConfig(enabled=uploads_enabled, max_file_mib=max_file_mib),
     )
     summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(SESSION,))
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
