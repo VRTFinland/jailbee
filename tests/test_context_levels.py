@@ -22,6 +22,8 @@ TOKENS_300K = ContextThreshold("tokens", 300_000)
         (149_999, 1_000_000, "ok", "normal", None),
         (150_000, 1_000_000, "warn", "warning", ContextThreshold("tokens", 150_000)),
         (140_000, 200_000, "warn", "warning", ContextThreshold("percent", 70)),
+        # Both warnings are reached: the share of the window is named.
+        (150_000, 200_000, "warn", "warning", ContextThreshold("percent", 70)),
         (299_999, 1_000_000, "warn", "warning", ContextThreshold("tokens", 150_000)),
         (300_000, 1_000_000, "high", "optimize", TOKENS_300K),
         (899_999, 1_000_000, "high", "optimize", TOKENS_300K),
