@@ -12,9 +12,12 @@ import tracemalloc
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 from urllib.parse import urlencode
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 
 from jailbee.config.models_remote import RemoteWebFilesConfig
@@ -457,17 +460,49 @@ def test_a_client_that_takes_nothing_loses_its_connection(served, tmp_path):
     assert not left, "the socket stayed open for a client that was not reading"
 
 
-def test_a_slow_reader_of_a_finished_response_keeps_its_connection(served, tmp_path):
-    """The last bytes are in the closing connection's buffer while the client pauses."""
-    size = 6 * MIB
-    target = sparse(tmp_path / "big", size)
-    connection = http.client.HTTPConnection("127.0.0.1", served.port, timeout=scaled(20))
-    url = f"{BASE}/raw?{urlencode({'path': str(target)})}"
-    connection.request("GET", url, headers={**served.headers, "Connection": "close"})
-    response = connection.getresponse()
-    time.sleep(5)  # Longer than two polls, far shorter than a stall.
-    assert read_all(response) == size
-    connection.close()
+@pytest.mark.parametrize(
+    ("reads_every", "stopping", "aborted"),
+    [(None, False, 600), (None, True, 2), (500, False, None)],
+)
+def test_a_closing_connection_is_aborted_only_once_its_client_takes_nothing(
+    monkeypatch, reads_every, stopping, aborted
+):
+    """The last bytes of a finished response, on a clock that only `sleep` moves."""
+    now = 0.0
+    aborts = []
+
+    class Transport:
+        def is_closing(self):
+            return True
+
+        def get_write_buffer_size(self):
+            return 100_000 - (int(now // reads_every) if reads_every else 0)
+
+        def abort(self):
+            aborts.append(now)
+            http_server.server_state.connections.clear()
+
+    class DoneError(Exception):
+        pass
+
+    async def sleep(seconds):
+        nonlocal now
+        now += seconds
+        if now > 3000:
+            raise DoneError
+
+    transfers = downloads.Transfers()
+    assert transfers.client_stall_seconds == 600
+    http_server = DashboardServer(uvicorn.Config(lambda: None), transfers)
+    http_server._stopping = stopping
+    http_server.server_state.connections.add(Mock(transport=Transport()))
+    loop = SimpleNamespace(time=lambda: now)
+    monkeypatch.setattr(
+        "jailbee.web.server.asyncio", SimpleNamespace(get_running_loop=lambda: loop, sleep=sleep)
+    )
+    with pytest.raises(DoneError):
+        asyncio.run(http_server._drop_unread())
+    assert aborts == ([] if aborted is None else [aborted])
 
 
 def slow_probe(served, monkeypatch):
