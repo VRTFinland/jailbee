@@ -759,8 +759,8 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
 
         original = request_body("custom.vendor:123")
         if state == "queued-ordinary":
+            import asyncio
             from concurrent.futures import ThreadPoolExecutor
-            from threading import Lock
 
             from jailbee.web.model_changes import OrdinarySends
 
@@ -768,16 +768,16 @@ def test_web_model_switch_delivery_and_resolution(home, tmp_path, monkeypatch, s
 
             class ObservedLock:
                 def __init__(self):
-                    self.lock = Lock()
+                    self.lock = asyncio.Lock()
                     self.entries = 0
 
-                def __enter__(self):
+                async def __aenter__(self):
                     self.entries += 1
                     if self.entries == 2:
                         queued.set()
-                    self.lock.acquire()
+                    await self.lock.acquire()
 
-                def __exit__(self, *args):
+                async def __aexit__(self, *args):
                     self.lock.release()
 
             monkeypatch.setattr(
@@ -1226,6 +1226,74 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_nam
             record["sha256"] == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         )
         assert record["path"] in message
+
+
+def test_messages_queued_behind_an_upload_leave_the_shared_threads_free(home, monkeypatch):
+    """More waiting messages than the shared pool has threads, all to one session."""
+    import asyncio
+    from threading import Event
+    from unittest.mock import Mock
+
+    import httpx
+    from anyio import to_thread
+
+    from jailbee.agent_input import Outcome
+    from tests.load_env import scaled
+
+    writing, release = Event(), Event()
+
+    def write(*args):
+        writing.set()
+        assert release.wait(scaled(30))
+        return [{"path": "/tmp/a"}]
+
+    monkeypatch.setattr("jailbee.web.uploads.write", write)
+    monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, Mock(), "alpha-1"))
+    send = Mock(return_value=Outcome("delivered", "Delivered"))
+    monkeypatch.setattr("jailbee.agent_input.send", send)
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        agent_chat=True,
+        agent_homes={"alpha": [("claude", home)]}.get,
+    )
+    app = create_app(deps)
+    url = f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages"
+
+    async def run():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+            posts = [asyncio.create_task(client.post(url, files={"files": ("a", b"x")}))]
+            try:
+                async with asyncio.timeout(scaled(15)):
+                    while not writing.is_set():
+                        await asyncio.sleep(0.01)
+                    posts += [
+                        asyncio.create_task(client.post(url, files={"files": ("a", b"x")}))
+                        for _ in range(4)
+                    ]
+                    posts += [
+                        asyncio.create_task(client.post(url, json={"text": f"n{n}"}))
+                        for n in range(45)
+                    ]
+                    key = ("alpha", "claude", SESSION_A)
+                    sending = app.state.web.model_changes.stripe(key).sending
+                    while sending[key].count < 50:
+                        await asyncio.sleep(0.01)
+                    assert to_thread.current_default_thread_limiter().borrowed_tokens == 0
+                    # Nor do they keep other sessions' uploads waiting.
+                    assert app.state.web.transfers.upload_threads.borrowed_tokens == 1
+                    assert await to_thread.run_sync(lambda: "free") == "free"
+            finally:
+                release.set()
+                answers = await asyncio.gather(*posts)
+            return answers
+
+    assert {answer.json()["code"] for answer in asyncio.run(run())} == {"delivered"}
+    assert send.call_count == 50
+    assert not app.state.web.model_changes.stripe(("alpha", "claude", SESSION_A)).sending
 
 
 def test_sent_attachments_require_matching_delivery_and_current_access(home, monkeypatch, tmp_path):

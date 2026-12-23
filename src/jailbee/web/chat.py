@@ -444,10 +444,37 @@ def send(ctx: WebContext, prefix: str, agent: str, session_id: str, text: str) -
     return send_to_target(result, session_id, text)
 
 
-def guarded_send(
-    ctx: WebContext, prefix: str, agent: str, session_id: str, deliver: Callable[[], Outcome]
+async def guarded_send(
+    ctx: WebContext,
+    prefix: str,
+    agent: str,
+    session_id: str,
+    deliver: Callable[[], Outcome],
+    *,
+    limiter: CapacityLimiter | None = None,
 ) -> Outcome:
+    """Run ``deliver`` in a thread of ``limiter`` once it is this message's turn.
+
+    Messages to one session go one at a time, and an upload can take minutes, so
+    a waiting message holds no thread. Finishes even if the caller is cancelled:
+    a delivery in a thread cannot be stopped, and the next must not overtake it.
+    """
     key = (prefix, agent, session_id)
+
+    async def run() -> Outcome:
+        sends = await to_thread.run_sync(_reserve, ctx, key)
+        if isinstance(sends, Outcome):
+            return sends
+        try:
+            async with sends.lock:
+                return await to_thread.run_sync(deliver, limiter=limiter)
+        finally:
+            await to_thread.run_sync(_release, ctx, key, sends)
+
+    return await asyncio.shield(asyncio.create_task(run()))
+
+
+def _reserve(ctx: WebContext, key: SessionKey) -> OrdinarySends | Outcome:
     stripe = ctx.model_changes.stripe(key)
     with stripe.lock:
         previous = stripe.changes.get(key)
@@ -461,14 +488,15 @@ def guarded_send(
         if sends is None:
             sends = stripe.sending[key] = OrdinarySends()
         sends.count += 1
-    try:
-        with sends.lock:
-            return deliver()
-    finally:
-        with stripe.lock:
-            sends.count -= 1
-            if not sends.count:
-                del stripe.sending[key]
+        return sends
+
+
+def _release(ctx: WebContext, key: SessionKey, sends: OrdinarySends) -> None:
+    stripe = ctx.model_changes.stripe(key)
+    with stripe.lock:
+        sends.count -= 1
+        if not sends.count:
+            del stripe.sending[key]
 
 
 def send_to_target(target: tuple[Config, Incus, str], session_id: str, text: str) -> Outcome:

@@ -690,14 +690,13 @@ async def send_message(
                     message = f"{text}\n\n{lines}" if lines and text.strip() else lines or text
                     return chat.send_to_target(current, session_id, message)
 
-                outcome = await to_thread.run_sync(
-                    chat.guarded_send,
+                outcome = await chat.guarded_send(
                     ctx,
                     prefix,
                     agent,
                     session_id,
                     deliver,
-                    limiter=ctx.transfers.upload_threads,
+                    limiter=ctx.transfers.upload_threads if files else None,
                 )
             finally:
                 for file in files:
@@ -709,8 +708,7 @@ async def send_message(
             raise HTTPException(status_code=422, detail="Invalid message") from None
         text = body.text
         _refuse_direct_model_message(text)
-        outcome = await run_in_threadpool(
-            chat.guarded_send,
+        outcome = await chat.guarded_send(
             ctx,
             prefix,
             agent,
