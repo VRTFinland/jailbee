@@ -155,17 +155,20 @@ def test_cancelling_the_reader_kills_a_command_blocked_on_a_full_pipe(fake):
     assert fake.unreaped() == []
 
 
+async def exited(out) -> None:
+    """Let the command finish: everything it wrote fits in the pipe and the buffer."""
+    async with asyncio.timeout(scaled(20)):
+        while out._proc.returncode is None:
+            await asyncio.sleep(0.01)
+
+
 def test_a_client_that_exits_with_unread_output_leaves_no_pipe_open(fake):
     async def run():
         before = len(os.listdir("/proc/self/fd"))
         for _ in range(5):
             async with stream(fake, "print('x' * 180_000, end='')") as out:
                 await out.read(1)
-                # Let it finish: everything it wrote fits in the pipe and the buffer.
-                for _ in range(500):
-                    if out._proc.returncode is not None:
-                        break
-                    await asyncio.sleep(0.01)
+                await exited(out)
         return len(os.listdir("/proc/self/fd")) - before
 
     gc.disable()

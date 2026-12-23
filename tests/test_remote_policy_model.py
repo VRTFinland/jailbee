@@ -102,9 +102,9 @@ def test_web_upload_limits_have_safe_defaults_and_validation():
     uploads = RemoteWebConfig().uploads
     assert (uploads.enabled, uploads.max_file_mib, uploads.max_files, uploads.max_request_mib) == (
         True,
-        25,
+        500,
         10,
-        50,
+        1024,
     )
     for override in (
         {"max_file_mib": 0},

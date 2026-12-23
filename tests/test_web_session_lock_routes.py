@@ -173,6 +173,17 @@ def _api_routes(client: TestClient) -> list[tuple[str, str]]:
     return routes
 
 
+# Authenticated by a one-use ticket, not the bearer header. Each refuses the ticket
+# of a locked session: `test_frame_ticket_is_refused_when_its_session_is_locked` and
+# `test_web_downloads.test_redeeming_repeats_every_check` (both download routes use
+# the same `redeem_ticket`).
+BY_TICKET = {
+    ("GET", "/api/artifact-frame/{mode}/{key}"),
+    ("GET", "/api/containers/{name}/files/download"),
+    ("GET", "/api/repos/{prefix}/sessions/{agent}/{session_id}/attachments/download"),
+}
+
+
 def test_every_route_but_the_allowlist_answers_423_while_locked(
     client: TestClient, pin: PinHolder
 ) -> None:
@@ -182,8 +193,7 @@ def test_every_route_but_the_allowlist_answers_423_while_locked(
     for method, path in _api_routes(client):
         if (method, path) in PUBLIC | ALLOWED_WHILE_LOCKED:
             continue
-        # Frame redemption authenticates via its one-use ticket, not the bearer header.
-        if (method, path) == ("GET", "/api/artifact-frame/{mode}/{key}"):
+        if (method, path) in BY_TICKET:
             continue
         response = _call(client, method, path, auth)
         if response.status_code != 423 or response.json() != {"detail": "locked"}:
