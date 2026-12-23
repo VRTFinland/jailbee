@@ -5,12 +5,13 @@ from __future__ import annotations
 import asyncio
 import gc
 import os
+import threading
 import time
 import tracemalloc
 
 import pytest
 
-from jailbee.incus import IncusError, IncusTimeoutError
+from jailbee.incus import ExecStop, IncusError, IncusTimeoutError
 from tests.fake_incus import FakeIncusBinary
 from tests.load_env import scaled
 
@@ -189,3 +190,50 @@ def test_missing_binary_is_an_incus_error(tmp_path):
 
     with pytest.raises(IncusError):
         asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "error", [PermissionError(13, "Permission denied"), OSError(24, "Too many")]
+)
+def test_a_client_that_cannot_be_started_is_an_incus_error(fake, monkeypatch, error):
+    async def refuse(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr("jailbee.incus.asyncio.create_subprocess_exec", refuse)
+
+    async def run():
+        async with stream(fake, "pass"):
+            pass
+
+    with pytest.raises(IncusError, match=error.strerror):
+        asyncio.run(run())
+
+
+# --- Ending `Incus.exec_bytes` from another thread. ---
+
+
+def test_a_stopped_call_ends_at_once_and_is_reaped(fake):
+    stop = ExecStop()
+    timer = threading.Timer(0.5, stop.stop)
+    timer.start()
+    began = time.monotonic()
+    with pytest.raises(IncusError, match="stopped"):
+        fake.incus().exec_bytes("c", command("import time; time.sleep(60)"), timeout=50, stop=stop)
+    assert time.monotonic() - began < 30
+    assert fake.unreaped() == []
+    with pytest.raises(IncusError, match="stopped"):
+        fake.incus().exec_bytes("c", command("import time; time.sleep(60)"), timeout=50, stop=stop)
+
+
+def test_a_call_that_may_be_stopped_is_otherwise_an_ordinary_one(fake, tmp_path):
+    source = tmp_path / "input"
+    source.write_bytes(b"\x00data\xff")
+    script = "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read()); sys.exit(3)"
+    with source.open("rb") as file:
+        result = fake.incus().exec_bytes("c", command(script), input_file=file, stop=ExecStop())
+    assert (result.returncode, result.stdout) == (3, b"\x00data\xff")
+    with pytest.raises(IncusTimeoutError):
+        fake.incus().exec_bytes(
+            "c", command("import time; time.sleep(60)"), timeout=1, stop=ExecStop()
+        )
+    assert fake.unreaped() == []

@@ -230,3 +230,23 @@ def test_equal_age_conflicting_session_records_refuse(setup_session):
     assert agent_input.send(Mock(), incus, "box", "old", "text").code == "no_live_session"
     assert agent_input.send(Mock(), incus, "box", "new", "text").code == "no_live_session"
     incus.exec_with_input.assert_not_called()
+
+
+def test_a_bounded_send_gives_up_on_a_pane_that_stays_in_use(tmp_path, monkeypatch):
+    """``prepare_seconds`` lets it wait for its turn, but not for ever."""
+    from unittest.mock import Mock
+
+    from jailbee import agent_input
+    from jailbee.agent_input import Outcome
+
+    incus = Mock()
+    incus.with_deadline.return_value = incus
+    monkeypatch.setattr(agent_input, "_resolve", lambda *a, **k: (Outcome("available", ""), "%1"))
+    submit = lambda: None  # noqa: E731
+    bounded = {"before_submit": submit, "prepare_seconds": 0.2}
+    with agent_input._pane_lock("c", "%1"):
+        assert agent_input.send(Mock(), incus, "c", "s", "hi", **bounded).code == "pane_busy"
+    incus.exec_with_input.assert_not_called()
+    assert agent_input.send(Mock(), incus, "c", "s", "hi", **bounded).code == "delivered"
+    calls = [incus.exec_with_input.call_args, *incus.exec.call_args_list]
+    assert [call.kwargs["timeout"] for call in calls] == [15] * 4

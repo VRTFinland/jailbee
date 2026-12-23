@@ -15,6 +15,7 @@ import re
 import selectors
 import subprocess
 import tempfile
+import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Collection, Generator, Mapping
 from dataclasses import dataclass
@@ -111,6 +112,40 @@ def parse_running_instance(out: str) -> RunningInstance | None:
         wayland_display=values.get("WAYLAND_DISPLAY"),
         display=values.get("DISPLAY"),
     )
+
+
+class ExecStop:
+    """Ends `Incus.exec_bytes` calls from another thread, now and from now on.
+
+    A stopped call raises `IncusError`, with its ``incus`` client killed and reaped.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._running: set[subprocess.Popen[bytes]] = set()
+        self._stopped = False
+
+    @property
+    def stopped(self) -> bool:
+        return self._stopped
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stopped = True
+            for proc in self._running:
+                proc.kill()
+
+    @contextlib.contextmanager
+    def covering(self, proc: subprocess.Popen[bytes]) -> Generator[None]:
+        with self._lock:
+            self._running.add(proc)
+            if self._stopped:
+                proc.kill()
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._running.discard(proc)
 
 
 class ExecOutput:
@@ -919,6 +954,7 @@ class Incus:
         max_bytes: int | None = None,
         env: dict[str, str] | None = None,
         init_groups: bool = False,
+        stop: ExecStop | None = None,
     ) -> ExecResult:
         """Run a command in the container with binary stdin/stdout; never raise on its exit.
 
@@ -928,6 +964,7 @@ class Incus:
         through a private pipe (never argv, never the terminal). ``max_bytes``
         is checked only after the whole output has been captured, so it limits
         what is returned (exceeding it is an ``IncusError``), not memory use.
+        ``stop`` lets another thread end the call before its ``timeout``.
         """
         args = self._exec_args(
             name, cmd, uid=uid, gid=gid, cwd=cwd, env=env, init_groups=init_groups
@@ -943,13 +980,16 @@ class Incus:
         )
         bounded_timeout = self._bounded_timeout(timeout, args)
         try:
-            result = subprocess.run(
-                [self.binary, *args],
-                capture_output=True,
-                check=False,
-                timeout=bounded_timeout,
-                **stdin_kwargs,
-            )
+            if stop is None:
+                result = subprocess.run(
+                    [self.binary, *args],
+                    capture_output=True,
+                    check=False,
+                    timeout=bounded_timeout,
+                    **stdin_kwargs,
+                )
+            else:
+                result = self._run_until(stop, args, bounded_timeout, **stdin_kwargs)
         except FileNotFoundError as e:
             raise _missing_binary_error(self.binary) from e
         except subprocess.TimeoutExpired as e:
@@ -959,6 +999,29 @@ class Incus:
         if max_bytes is not None and len(result.stdout) > max_bytes:
             raise IncusError(f"`incus {_render_args(args)}` output exceeded {max_bytes} bytes")
         return ExecResult(result.returncode, result.stdout, result.stderr)
+
+    def _run_until(
+        self,
+        stop: ExecStop,
+        args: list[str],
+        timeout: float | None,
+        *,
+        input: bytes | None = None,
+        stdin: int | BinaryIO = subprocess.PIPE,
+    ) -> subprocess.CompletedProcess[bytes]:
+        """`subprocess.run` with captured output, for a process that ``stop`` can end."""
+        with subprocess.Popen(
+            [self.binary, *args], stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        ) as proc:
+            try:
+                with stop.covering(proc):
+                    stdout, stderr = proc.communicate(input, timeout=timeout)
+            except BaseException:
+                proc.kill()
+                raise
+        if stop.stopped and proc.returncode < 0:
+            raise IncusError(f"`incus {_render_args(args)}` was stopped")
+        return subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
 
     @contextlib.asynccontextmanager
     async def exec_stream(
@@ -1033,6 +1096,8 @@ class Incus:
             )
         except FileNotFoundError as exc:
             raise _missing_binary_error(self.binary) from exc
+        except OSError as exc:
+            raise IncusError(f"could not start `{self.binary}`: {exc.strerror or exc}") from exc
         assert proc.stdout is not None  # stdout=PIPE
         output = ExecOutput(proc, proc.stdout, f"incus {_render_args(args)}", stall_timeout)
         try:
