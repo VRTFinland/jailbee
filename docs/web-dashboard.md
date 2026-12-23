@@ -1145,10 +1145,13 @@ on the same disk, the copy in the container needs as much room again. So is an u
 files are not counted and do not wait for uploads to other sessions.
 
 A message that waits for its turn is sent only if the page that sent it is still
-connected and its login is still valid and unlocked. That is checked again before the
-message is pasted; if it fails then, the files already written are removed. Once
+connected and its login is still valid and unlocked. Closing the page gives up a
+waiting message, and its place among the eight, within a few seconds. The login is
+checked again before the message is pasted. If the message is refused before the paste
+for any reason, the files already written are removed from the container. Once
 delivery has begun, closing the page does not stop it. If the answer is lost on the
-way, the composer says that the message was not confirmed: look at the conversation
+way, or the connection to the container breaks during the paste, the composer says
+that the message was not confirmed: look at the conversation
 before sending it again. If another program is submitting to the same agent for more
 than 30 seconds, the message is refused.
 

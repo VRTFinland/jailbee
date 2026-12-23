@@ -25,7 +25,7 @@ from jailbee.agent_input import Outcome
 from jailbee.db import get_engine
 from jailbee.db.models import WebAuthEvent
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
-from jailbee.web import uploads
+from jailbee.web import messages, uploads
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.messages import STOPPING
@@ -324,6 +324,33 @@ def test_a_cancelled_request_does_not_take_its_files_from_the_delivery(rig, clie
     assert rig.ctx.transfers._spooled == 0
 
 
+def test_a_cancelled_request_leaves_the_queue(rig, client):
+    """The client is still connected, so only the cancellation tells."""
+
+    async def run():
+        transport = httpx.ASGITransport(app=rig.app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://localhost", headers=dict(client.headers)
+        ) as http:
+            first = asyncio.create_task(http.post(url(), json={"text": "wait"}))
+            assert await asyncio.to_thread(rig.pane.busy.wait, scaled(10))
+            queued = asyncio.create_task(http.post(url(), files={"files": ("a", b"x")}))
+            assert await asyncio.to_thread(rig.waiting, 2)
+            queued.cancel()
+            await asyncio.gather(queued, return_exceptions=True)
+            given_up = await asyncio.to_thread(eventually, lambda: rig.audited == ["client_gone"])
+            rig.pane.release.set()
+            assert (await first).json()["code"] == "delivered"
+            async with asyncio.timeout(scaled(10)):
+                await rig.ctx.transfers.sends_finished()
+            return given_up
+
+    assert asyncio.run(run()), "it stayed in the queue"
+    assert rig.pane.sent == ["wait"]
+    assert rig.audited == ["client_gone", "delivered"]
+    assert rig.ctx.transfers._spooled == 0
+
+
 # --- Over a real socket: disconnects and shutdown. ---
 
 
@@ -351,8 +378,12 @@ def post(served, headers, *, files: bytes | None = None, text: str | None = None
     return connection
 
 
-def answer(connection) -> tuple[int, dict[str, str]]:
-    response = connection.getresponse()
+def answer(connection, seconds: float = 10) -> tuple[int, dict[str, str]]:
+    connection.sock.settimeout(scaled(seconds))
+    try:
+        response = connection.getresponse()
+    except TimeoutError:
+        pytest.fail("the server did not answer in time")
     result = response.status, json.loads(response.read())
     connection.close()
     return result
@@ -368,12 +399,38 @@ def test_a_client_that_leaves_the_queue_sends_nothing(rig, served, kind):
     left.close()
     connections = served.server.server_state.connections
     assert eventually(lambda: len(connections) == 1), "the server did not notice"
+    # Given up at once, not when its turn comes: the slot is needed by other sessions.
+    assert eventually(lambda: rig.audited == ["client_gone"])
+    assert rig.ctx.transfers._spooled == 0
     rig.pane.release.set()
     assert answer(first)[0] == 200
     assert eventually(lambda: len(rig.audited) == 2)
-    assert sorted(rig.audited) == ["client_gone", "delivered"]
+    assert rig.audited == ["client_gone", "delivered"]
     assert rig.pane.sent == ["wait"]
     assert rig.fake.calls == []
+
+
+def test_a_client_that_leaves_during_the_write_does_not_take_its_files(rig, served, monkeypatch):
+    monkeypatch.setattr(messages, "CLIENT_POLL_SECONDS", 0.02)
+    writing, go, content = threading.Event(), threading.Event(), []
+
+    def write(incus, owner, session, files, **kwargs):
+        writing.set()
+        assert go.wait(scaled(20))
+        content.append(None if files[0].file.closed else files[0].file.read())
+        return [{"path": "/tmp/a"}]
+
+    monkeypatch.setattr(uploads, "write", write)
+    connection = post(served, served.log_in(rig.pin.current), files=b"abc")
+    assert writing.wait(scaled(10))
+    connection.close()
+    assert eventually(lambda: not served.server.server_state.connections)
+    time.sleep(0.5)  # Many polls.
+    assert rig.ctx.transfers._spooled == 1
+    go.set()
+    assert eventually(lambda: rig.audited == ["delivered"])
+    assert content == [b"abc"]
+    assert rig.ctx.transfers._spooled == 0
 
 
 def test_a_delivery_that_has_begun_outlives_its_client(rig, served):
@@ -488,6 +545,22 @@ def test_stopping_waits_for_a_paste_that_has_begun(rig, served):
     rig.pane.release.set()
     assert answer(connection)[1]["code"] == "delivered"
     assert served.stopped(10)
+    assert rig.audited == ["delivered"]
+
+
+def test_stopping_waits_for_a_paste_whose_request_was_cut_off(rig, served):
+    served.server.config.timeout_graceful_shutdown = 1
+    connection = post(served, served.log_in(rig.pin.current), text="wait")
+    assert rig.pane.busy.wait(scaled(10))
+    tasks = served.server.server_state.tasks
+    served.stop()
+    assert eventually(lambda: not tasks), "the request was not cut off"
+    assert not served.stopped(0.5), "the server did not wait for the paste"
+    assert rig.audited == []
+    rig.pane.release.set()
+    assert served.stopped(10)
+    connection.close()
+    assert rig.pane.sent == ["wait"]
     assert rig.audited == ["delivered"]
 
 

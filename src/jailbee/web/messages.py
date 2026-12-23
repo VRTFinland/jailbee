@@ -1,7 +1,8 @@
 """One message from the web to a live agent, from its place in the queue to its audit row.
 
 Messages to one session go one at a time, and an upload can take minutes, so a
-waiting message holds no thread. Until its turn comes a message can be given up;
+waiting message holds no thread. Until its turn comes a message can be given up,
+and is as soon as its client has left, because its upload holds one of few slots;
 once delivery has started it runs to its end whatever happens to the request,
 because the next message must not overtake it.
 """
@@ -20,7 +21,7 @@ from anyio import CapacityLimiter, to_thread
 from jailbee.agent_input import Outcome
 from jailbee.web import auth_admin, chat, uploads
 from jailbee.web.container_sessions import find_container
-from jailbee.web.downloads import StoppingError
+from jailbee.web.downloads import ClientGoneError, StoppingError
 from jailbee.web.model_changes import DENIED
 
 if TYPE_CHECKING:
@@ -31,6 +32,9 @@ if TYPE_CHECKING:
 STOPPING = Outcome("server_stopping", "The server is stopping. The message was not sent.")
 CLIENT_GONE = Outcome("client_gone", "The client left before delivery started. Nothing was sent.")
 UPLOAD_ERROR = Outcome("upload_error", "Attachment write failed")
+
+CLIENT_POLL_SECONDS = 1.0
+"""How often a waiting message checks that its client is still there."""
 
 
 @dataclass
@@ -128,24 +132,60 @@ class _Delivery:
             return sends
         try:
             async with self._turn(sends):
-                if self.abandoned or await self._disconnected():
+                if await self._client_gone():
                     return CLIENT_GONE
                 # An upload has its slot already, so it needs none of the shared threads.
                 own = CapacityLimiter(1) if self._files else None
                 return await to_thread.run_sync(self._deliver, limiter=own)
         except StoppingError:
             return STOPPING
+        except ClientGoneError:
+            return CLIENT_GONE
         finally:
             await to_thread.run_sync(chat.release, self._ctx, key, sends)
 
     @contextlib.asynccontextmanager
     async def _turn(self, sends: OrdinarySends) -> AsyncIterator[None]:
         async with contextlib.AsyncExitStack() as held:
-            async with self._ctx.transfers.until_stopping():
+            async with self._ctx.transfers.until_stopping(), self._until_client_gone():
                 await held.enter_async_context(sends.lock)
                 if self._files:
                     await held.enter_async_context(self._ctx.transfers.upload_threads)
             yield
+
+    async def _client_gone(self) -> bool:
+        return self.abandoned or await self._disconnected()
+
+    @contextlib.asynccontextmanager
+    async def _until_client_gone(self) -> AsyncIterator[None]:
+        """Raise `ClientGoneError` in the block soon after the client has left.
+
+        Nothing watches once the block has ended, so a delivery that has begun
+        keeps its files.
+        """
+        scope = asyncio.timeout(None)
+        waiting = True
+
+        async def watch() -> None:
+            while waiting:
+                # The block may have ended during the check.
+                if await self._client_gone() and waiting:
+                    scope.reschedule(asyncio.get_running_loop().time())
+                    return
+                await asyncio.sleep(CLIENT_POLL_SECONDS)
+
+        try:
+            async with scope:
+                watcher = asyncio.create_task(watch())
+                try:
+                    yield
+                finally:
+                    waiting = False
+                    watcher.cancel()
+        except TimeoutError as exc:
+            if scope.expired():
+                raise ClientGoneError from exc
+            raise
 
     def _deliver(self) -> Outcome:
         """In a thread. The login may have been revoked or locked while this waited."""
