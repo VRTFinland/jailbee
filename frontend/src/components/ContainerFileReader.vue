@@ -14,6 +14,7 @@ const emit = defineEmits<{entry: [FileEntry | null | undefined]; navigate: [stri
 const entry = ref<FileEntry | null>(null)
 const source = ref(false)
 const error = ref("")
+const downloadError = ref("")
 const previewUrl = ref("")
 const pdfViewerEnabled = navigator.pdfViewerEnabled
 const hidden = ref(props.hidden ?? false)
@@ -98,6 +99,7 @@ function save(url: string, name: string) {
     link.click()
 }
 async function download() {
+    downloadError.value = ""
     try {
         const name = entry.value?.path.split("/").pop() || "download"
         if (props.imageUrl) {
@@ -111,7 +113,7 @@ async function download() {
         // itself. It cannot send the token; the ticket in this URL stands in once.
         const {url} = await apiFetch<{url: string}>(`${filesBase()}/download-ticket`, {method: "POST", body: JSON.stringify({path: props.path})})
         save(url, name)
-    } catch (cause) { error.value = errorMessage(cause, "Unable to download this file.") }
+    } catch (cause) { downloadError.value = errorMessage(cause, "Unable to download this file.") }
 }
 async function refresh() {
     const current = ++generation
@@ -123,6 +125,7 @@ async function refresh() {
     entry.value = null
     emit("entry", undefined)
     error.value = ""
+    downloadError.value = ""
     try {
         const query = new URLSearchParams({path: props.path, show_hidden: String(hidden.value)})
         const image = props.imageUrl ? await blob(true, props.path, true) : null
@@ -188,7 +191,7 @@ defineExpose({refresh, download, source})
             <IconButton v-if="entry.kind !== 'directory'" icon="download" label="Download" @click="download" />
         </div>
         <ArtifactPreview v-if="mode === 'preview' && isHtml(path) && !rawBase && !imageUrl" :container="container" :path="path" :session="session" :refresh="previewRefresh" />
-        <p v-else-if="error" role="alert">{{ error }}</p>
+        <p v-else-if="error || downloadError" role="alert">{{ error || downloadError }}</p>
         <p v-else-if="!entry || ((entry.kind === 'pdf' || entry.kind === 'image') && !previewUrl)" role="status">Loading file...</p>
         <ContainerFolderListing v-else-if="entry.kind === 'directory'" :container="container" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; emit('hiddenChange', $event); refresh()" />
         <div v-else-if="entry.kind === 'markdown' && !source" class="markdown" @click="navigate" v-html="entry.html" />
