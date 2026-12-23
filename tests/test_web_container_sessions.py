@@ -59,6 +59,20 @@ def live(*session_ids: str) -> tuple[AgentSummary, ...]:
     return (AgentSummary("claude", "busy", None, None, len(session_ids), session_ids=session_ids),)
 
 
+def pane_accepts(result: object):
+    """`agent_input.send` that gets as far as the paste, then returns or raises ``result``."""
+    from unittest.mock import Mock
+
+    def send(*args, before_submit, **kwargs):
+        if (refusal := before_submit()) is not None:
+            return refusal
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    return Mock(side_effect=send)
+
+
 @pytest.mark.parametrize(
     "attribution",
     ["gateway", "native", "unknown", "stale", "wrong_pid", "legacy", "historical", "denied"],
@@ -1198,7 +1212,7 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_nam
 
     incus.exec_bytes.side_effect = execute
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
-    send = Mock(return_value=Outcome("delivered", "Delivered"))
+    send = pane_accepts(Outcome("delivered", "Delivered"))
     monkeypatch.setattr("jailbee.agent_input.send", send)
     snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
     engine = get_engine()
@@ -1263,7 +1277,7 @@ def test_messages_queued_behind_an_upload_leave_the_shared_threads_free(home, mo
 
     monkeypatch.setattr("jailbee.web.uploads.write", write)
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, Mock(), "alpha-1"))
-    send = Mock(return_value=Outcome("delivered", "Delivered"))
+    send = pane_accepts(Outcome("delivered", "Delivered"))
     monkeypatch.setattr("jailbee.agent_input.send", send)
     deps = WebDeps(
         snapshot_source=FakeSourceFactory(),
@@ -1345,7 +1359,7 @@ def test_sent_attachments_require_matching_delivery_and_current_access(home, mon
         uploads.ATTACHMENT_SCRIPT.replace("'/tmp'", repr(str(tmp_path))),
     )
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
-    send = Mock(return_value=Outcome("delivered", "Delivered"))
+    send = pane_accepts(Outcome("delivered", "Delivered"))
     monkeypatch.setattr("jailbee.agent_input.send", send)
     monkeypatch.setattr("jailbee.web.files.container_identity", lambda _: (1000, 1000))
     source = FakeSourceFactory(
@@ -1519,7 +1533,7 @@ def test_upload_scripts_enforce_filesystem_boundary(home, monkeypatch, tmp_path,
     incus = Mock()
     incus.exec_bytes.side_effect = execute
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
-    send = Mock(return_value=Outcome("delivered", "Delivered"))
+    send = pane_accepts(Outcome("delivered", "Delivered"))
     monkeypatch.setattr("jailbee.agent_input.send", send)
     pin = PinHolder(generate=pin_sequence())
     deps = WebDeps(
@@ -1683,7 +1697,7 @@ def test_upload_failure_cleanup_and_paste_semantics(home, monkeypatch, fail_writ
     )
     incus.exec_bytes.side_effect = [ok, bad, ok] if fail_write else [ok, ok]
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
-    send = Mock(return_value=Outcome("delivery_error", "Paste failed"))
+    send = pane_accepts(Outcome("delivery_error", "Paste failed"))
     monkeypatch.setattr("jailbee.agent_input.send", send)
     snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
     pin = PinHolder(generate=pin_sequence())
@@ -1742,7 +1756,7 @@ def test_multipart_refusal_and_unexpected_paste_failure_are_audited(home, monkey
         else (None, incus, "alpha-1")
     )
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: target)
-    send = Mock(side_effect=RuntimeError("private error"))
+    send = pane_accepts(RuntimeError("private error"))
     monkeypatch.setattr("jailbee.agent_input.send", send)
     snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
     engine = get_engine()
