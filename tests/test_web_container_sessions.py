@@ -1424,6 +1424,8 @@ def test_sent_attachments_require_matching_delivery_and_current_access(home, mon
         stored[0].write_bytes(b"xyz")
         changed = client.get(f"{session}/attachments/raw", params={"path": paths[0]})
         assert changed.status_code == 404
+        preview = client.get(f"{session}/attachments/entry", params={"path": paths[0]})
+        assert preview.status_code == 404
         refused = client.post(f"{session}/attachments/download-ticket", json={"path": paths[0]})
         assert refused.status_code == 404
         stored[0].unlink()

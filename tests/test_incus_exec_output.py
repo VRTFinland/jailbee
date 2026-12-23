@@ -237,3 +237,17 @@ def test_a_call_that_may_be_stopped_is_otherwise_an_ordinary_one(fake, tmp_path)
             "c", command("import time; time.sleep(60)"), timeout=1, stop=ExecStop()
         )
     assert fake.unreaped() == []
+
+
+@pytest.mark.parametrize("new_session", [True, False])
+def test_captured_commands_can_be_out_of_reach_of_the_callers_ctrl_c(fake, new_session):
+    """A terminal signals the whole foreground process group, a child's included."""
+    incus = fake.incus(new_session=new_session)
+    script = command("import os; print(os.getpgrp() == os.getpid())")
+    answers = [
+        incus.exec("c", script),
+        incus.with_deadline(time.monotonic() + scaled(30)).exec_with_input("c", script, ""),
+        incus.exec_bytes("c", script).stdout.decode(),
+        incus.exec_bytes("c", script, stop=ExecStop()).stdout.decode(),
+    ]
+    assert [answer.strip() for answer in answers] == [str(new_session)] * 4

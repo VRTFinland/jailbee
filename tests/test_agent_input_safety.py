@@ -234,19 +234,62 @@ def test_equal_age_conflicting_session_records_refuse(setup_session):
 
 def test_a_bounded_send_gives_up_on_a_pane_that_stays_in_use(tmp_path, monkeypatch):
     """``prepare_seconds`` lets it wait for its turn, but not for ever."""
+    from concurrent.futures import ThreadPoolExecutor, wait
     from unittest.mock import Mock
 
     from jailbee import agent_input
     from jailbee.agent_input import Outcome
+    from tests.load_env import scaled
 
     incus = Mock()
-    incus.with_deadline.return_value = incus
-    monkeypatch.setattr(agent_input, "_resolve", lambda *a, **k: (Outcome("available", ""), "%1"))
+
+    def resolve(_cfg, used, *args, **kwargs):
+        assert used is incus.with_deadline.return_value, "finding the pane is not bounded"
+        return Outcome("available", ""), "%1"
+
+    monkeypatch.setattr(agent_input, "_resolve", resolve)
     submit = lambda: None  # noqa: E731
     bounded = {"before_submit": submit, "prepare_seconds": 0.2}
-    with agent_input._pane_lock("c", "%1"):
-        assert agent_input.send(Mock(), incus, "c", "s", "hi", **bounded).code == "pane_busy"
+    with ThreadPoolExecutor() as pool:
+        with agent_input._pane_lock("c", "%1"):
+            sending = pool.submit(agent_input.send, Mock(), incus, "c", "s", "hi", **bounded)
+            gave_up = bool(wait([sending], timeout=scaled(10)).done)
+        assert gave_up, "it still waits for the pane"
+        assert sending.result().code == "pane_busy"
     incus.exec_with_input.assert_not_called()
     assert agent_input.send(Mock(), incus, "c", "s", "hi", **bounded).code == "delivered"
     calls = [incus.exec_with_input.call_args, *incus.exec.call_args_list]
     assert [call.kwargs["timeout"] for call in calls] == [15] * 4
+
+
+@pytest.mark.parametrize(
+    ("failing", "timed_out", "confirmed"),
+    [
+        ("paste-buffer", False, True),
+        ("paste-buffer", True, False),
+        ("send-keys", False, False),
+        ("send-keys", True, False),
+    ],
+)
+def test_a_paste_that_may_have_happened_is_not_reported_as_unsent(
+    tmp_path, monkeypatch, failing, timed_out, confirmed
+):
+    """The sender would otherwise send the message a second time."""
+    from unittest.mock import Mock
+
+    from jailbee import agent_input
+    from jailbee.agent_input import Outcome
+    from jailbee.incus import IncusError, IncusTimeoutError
+
+    def run(_container, command, **kwargs):
+        if failing in " ".join(command):
+            raise (IncusTimeoutError if timed_out else IncusError)("tmux trouble")
+
+    incus = Mock()
+    incus.exec.side_effect = run
+    monkeypatch.setattr(agent_input, "_resolve", lambda *a, **k: (Outcome("available", ""), "%1"))
+    outcome = agent_input.send(Mock(), incus, "c", "s", "hi")
+    assert outcome.code == "delivery_error"
+    assert outcome.message.startswith(
+        "Delivery failed" if confirmed else "Delivery was not confirmed"
+    )

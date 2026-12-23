@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from jailbee.accounts.adapters.base import wired_adapters
-from jailbee.incus import IncusError
+from jailbee.incus import IncusError, IncusTimeoutError
 from jailbee.tmux import runuser
 
 if TYPE_CHECKING:
@@ -292,12 +292,20 @@ def send(
 def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int | None) -> Outcome:
     buffer = "jailbee-" + uuid.uuid4().hex
     bound: dict[str, Any] = {} if timeout is None else {"timeout": timeout}
+    pasted = False
     try:
         incus.exec_with_input(
             container, runuser(f"tmux load-buffer -b {buffer} -"), text, timeout=timeout
         )
         try:
-            incus.exec(container, runuser(f"tmux paste-buffer -pr -b {buffer} -t {pane}"), **bound)
+            try:
+                incus.exec(
+                    container, runuser(f"tmux paste-buffer -pr -b {buffer} -t {pane}"), **bound
+                )
+            except IncusTimeoutError:
+                pasted = True  # It may have been: only the answer is missing.
+                raise
+            pasted = True
             incus.exec(container, runuser(f"tmux send-keys -t {pane} Enter"), **bound)
         finally:
             try:
@@ -307,6 +315,12 @@ def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int |
                     "Could not delete tmux input buffer", exc_info=True
                 )
     except IncusError as exc:
+        if pasted:
+            return Outcome(
+                "delivery_error",
+                "Delivery was not confirmed. Check the agent's terminal before sending "
+                f"the message again: {exc}",
+            )
         return Outcome("delivery_error", f"Delivery failed: {exc}")
     return Outcome("delivered", "Delivered")
 

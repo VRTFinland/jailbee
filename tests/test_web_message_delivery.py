@@ -13,9 +13,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from unittest.mock import Mock
 
 import httpx
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 from sqlmodel import Session, col, select
 
@@ -27,6 +29,7 @@ from jailbee.web import uploads
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.messages import STOPPING
+from jailbee.web.server import DashboardServer
 from tests.fake_incus import FakeIncusBinary
 from tests.load_env import scaled
 from tests.web_fakes import FakeSourceFactory, pin_sequence, snapshot_of
@@ -58,7 +61,10 @@ class Pane:
     release: threading.Event = field(default_factory=threading.Event)
     result: Outcome = field(default_factory=lambda: Outcome("delivered", "Delivered"))
 
-    def send(self, cfg, incus, owner, session_id, text, *, before_submit, **kwargs) -> Outcome:
+    def send(
+        self, cfg, incus, owner, session_id, text, *, before_submit, prepare_seconds
+    ) -> Outcome:
+        assert prepare_seconds <= 30, "a stopping server waits for this"
         if (refusal := before_submit()) is not None:
             return refusal
         if "wait" in text:
@@ -397,6 +403,51 @@ def test_a_write_that_ends_within_the_grace_period_is_delivered(rig, served, mon
     assert len(rig.stored) == 1
 
 
+def test_a_grace_period_that_ends_before_the_paste_prevents_it(rig, client, monkeypatch):
+    write = uploads.write
+
+    def last_moment(*args, **kwargs):
+        written = write(*args, **kwargs)
+        rig.ctx.transfers.writes.stop()
+        return written
+
+    monkeypatch.setattr(uploads, "write", last_moment)
+    response = client.post(url(), files=[("files", ("a", b"x"))])
+    assert (response.status_code, response.json()["detail"]) == (503, STOPPING.message)
+    assert rig.pane.sent == []
+    assert rig.stored == []
+    assert rig.audited == ["server_stopping"]
+
+
+def test_a_server_told_to_stop_while_it_starts_stops_cleanly(rig):
+    transfers = rig.ctx.transfers
+    config = uvicorn.Config(rig.app, host="127.0.0.1", port=0)
+    server = DashboardServer(config, transfers)
+    server.should_exit = True
+    asyncio.run(server.serve())
+    assert server.started
+    assert transfers.writes.stopped
+
+
+def test_the_server_keeps_its_commands_from_the_terminals_ctrl_c(monkeypatch):
+    from types import SimpleNamespace
+
+    from jailbee.web import chat
+
+    made = Mock()
+    monkeypatch.setattr(chat, "Incus", made)
+    monkeypatch.setattr(chat, "load_repo_config", lambda path: None)
+    agent = SimpleNamespace(agent="claude", session_ids=["s"])
+    owner = SimpleNamespace(name="alpha-1", agent_status=[agent])
+    group = SimpleNamespace(prefix="alpha", repo_root="/repo", containers=[owner])
+    ctx = SimpleNamespace(
+        deps=SimpleNamespace(agent_chat=True, incus_factory=None),
+        hub=SimpleNamespace(latest=lambda: SimpleNamespace(groups=[group])),
+    )
+    assert chat.target(ctx, "alpha", "claude", "s") == (None, made.return_value, "alpha-1")
+    made.assert_called_once_with(new_session=True)
+
+
 def test_stopping_waits_for_a_paste_that_has_begun(rig, served):
     connection = post(served, served.log_in(rig.pin.current), text="wait")
     assert rig.pane.busy.wait(scaled(10))
@@ -410,6 +461,7 @@ def test_stopping_waits_for_a_paste_that_has_begun(rig, served):
 
 
 def test_a_request_that_never_ends_does_not_hold_up_shutdown(rig, served):
+    assert served.server.config.timeout_graceful_shutdown == 60
     served.server.config.timeout_graceful_shutdown = 1
     connection = served.connect()
     connection.putrequest("POST", url())

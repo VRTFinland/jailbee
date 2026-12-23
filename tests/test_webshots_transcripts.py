@@ -18,6 +18,7 @@ def test_append_is_readable_and_notifies_watch(tmp_path: Path) -> None:
 def test_chat_delivery_and_reply_through_real_route(tmp_path: Path) -> None:
     from types import SimpleNamespace
 
+    from jailbee.agent_input import Outcome
     from jailbee.web import chat
     from jailbee.web.repo_sessions import RepoSessions
 
@@ -37,7 +38,9 @@ def test_chat_delivery_and_reply_through_real_route(tmp_path: Path) -> None:
         hub=SimpleNamespace(latest=lambda: SimpleNamespace(groups=[group])),
     )
     with world.patches():
-        result = chat.send(ctx, "work", "claude", sid, "Q1: a")
+        target = chat.target(ctx, "work", "claude", sid)
+        assert not isinstance(target, Outcome)
+        result = chat.send_to_target(target, sid, "Q1: a", lambda: None)
     assert result.code == "delivered"
     world.flush_deliveries()
     assert world.summary(sid).sessions[0].state == "busy"

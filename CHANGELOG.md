@@ -568,8 +568,8 @@ before editing `## Unreleased`.
   needs matching [limits of its own](docs/web-dashboard.md#behind-a-reverse-proxy)).
   Files are written as the container user before sending their paths. A message
   waiting behind an upload is sent only if its page is still connected and its login
-  still valid, a web server restart ends waiting uploads within seconds, and uploads
-  never fill the host's disk;
+  still valid, a web server restart ends waiting uploads within seconds, and an
+  upload that would leave the host's state disk nearly full is refused;
   trailing attachment lines appear as file-name chips in the transcript. Both
   composer modes preserve drafts when hidden.
   Phone composers reclaim side space for the message while keeping safe-area

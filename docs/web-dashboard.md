@@ -1140,7 +1140,8 @@ so both need room for it. Sending returns once the files are in the container.
 Four messages with files are written at a time, one per session; more wait their
 turn. At most eight are received or waiting at once, and an upload that would leave
 less than 512 MiB of the host's disk free is refused; both are reported in the
-composer. So is an upload whose sender goes quiet for ten minutes. Messages without
+composer. That check covers the waiting copy only: if the containers' storage pool is
+on the same disk, the copy in the container needs as much room again. So is an upload whose sender goes quiet for ten minutes. Messages without
 files are not counted and do not wait for uploads to other sessions.
 
 A message that waits for its turn is sent only if the page that sent it is still
@@ -1148,7 +1149,8 @@ connected and its login is still valid and unlocked. That is checked again befor
 message is pasted; if it fails then, the files already written are removed. Once
 delivery has begun, closing the page does not stop it. If the answer is lost on the
 way, the composer says that the message was not confirmed: look at the conversation
-before sending it again.
+before sending it again. If another program is submitting to the same agent for more
+than 30 seconds, the message is refused.
 
 Stopping or restarting the web server refuses waiting messages at once. A file being
 written into a container gets 10 more seconds, after which the write is ended, the

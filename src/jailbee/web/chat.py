@@ -81,7 +81,8 @@ def target(
     except Exception:
         log.warning("Unable to load repository configuration for agent chat")
         return Outcome("configuration_error", "Repository configuration unavailable")
-    incus = (ctx.deps.incus_factory or Incus)()
+    # A Ctrl-C at the server's terminal must not cut short a paste or a file write.
+    incus = ctx.deps.incus_factory() if ctx.deps.incus_factory else Incus(new_session=True)
     if bounded and ctx.deps.incus_factory is None:
         incus = incus.with_deadline(time.monotonic() + 15)
     return cfg, incus, owner
@@ -442,13 +443,6 @@ async def run_model_changes(ctx: WebContext) -> None:
             ctx.hub.detach(subscriber)
 
 
-def send(ctx: WebContext, prefix: str, agent: str, session_id: str, text: str) -> Outcome:
-    result = target(ctx, prefix, agent, session_id)
-    if isinstance(result, Outcome):
-        return result
-    return send_to_target(result, session_id, text)
-
-
 def reserve(ctx: WebContext, key: SessionKey) -> OrdinarySends | Outcome:
     """Register an ordinary message to one session; `release` it when it has ended."""
     stripe = ctx.model_changes.stripe(key)
@@ -483,7 +477,7 @@ def send_to_target(
     target: tuple[Config, Incus, str],
     session_id: str,
     text: str,
-    before_submit: Callable[[], Outcome | None] | None = None,
+    before_submit: Callable[[], Outcome | None],
 ) -> Outcome:
     """Deliver to an already resolved owner with the usual error handling.
 

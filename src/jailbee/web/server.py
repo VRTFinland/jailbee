@@ -56,6 +56,7 @@ class DashboardServer(uvicorn.Server):
         super().__init__(config)
         self._transfers = transfers
         self._stopping = False
+        self._unread: asyncio.Task[None] | None = None
 
     async def main_loop(self) -> None:
         self._unread = asyncio.create_task(self._drop_unread())
@@ -67,7 +68,8 @@ class DashboardServer(uvicorn.Server):
         try:
             await super().shutdown(sockets)
         finally:
-            self._unread.cancel()
+            if self._unread is not None:  # None if it was told to stop while it started.
+                self._unread.cancel()
             # Nothing is left to stop, unless a second Ctrl-C skipped the waiting.
             self._transfers.writes.stop()
 

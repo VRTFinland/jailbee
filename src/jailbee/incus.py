@@ -299,10 +299,16 @@ class Incus:
 
     Set ``dry_run=True`` to log commands without executing them — useful for
     development debugging. ``binary`` allows overriding the `incus` path.
+    With ``new_session=True`` captured commands run in sessions of their own, so
+    a Ctrl-C at the caller's terminal reaches the caller alone, which can then
+    finish or end them in order.
     """
 
-    def __init__(self, binary: str = "incus", dry_run: bool = False) -> None:
+    def __init__(
+        self, binary: str = "incus", dry_run: bool = False, *, new_session: bool = False
+    ) -> None:
         self.binary = binary
+        self._session_kwargs: dict[str, Any] = {"start_new_session": True} if new_session else {}
         self.dry_run = dry_run
         # Default for `exec` calls that pass no timeout; see `with_exec_timeout`.
         self.exec_timeout: int | None = None
@@ -396,6 +402,7 @@ class Incus:
                 check=False,
                 timeout=timeout,
                 **stdin_kwargs,
+                **self._session_kwargs,
             )
         except FileNotFoundError as e:
             raise _missing_binary_error(self.binary) from e
@@ -987,6 +994,7 @@ class Incus:
                     check=False,
                     timeout=bounded_timeout,
                     **stdin_kwargs,
+                    **self._session_kwargs,
                 )
             else:
                 result = self._run_until(stop, args, bounded_timeout, **stdin_kwargs)
@@ -1011,7 +1019,11 @@ class Incus:
     ) -> subprocess.CompletedProcess[bytes]:
         """`subprocess.run` with captured output, for a process that ``stop`` can end."""
         with subprocess.Popen(
-            [self.binary, *args], stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+            [self.binary, *args],
+            stdin=stdin,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            **self._session_kwargs,
         ) as proc:
             try:
                 with stop.covering(proc):

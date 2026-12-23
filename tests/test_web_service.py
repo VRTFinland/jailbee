@@ -41,6 +41,9 @@ def test_enable_writes_the_unit_and_starts_it_without_the_web_extra(
     unit = web_home / ".config" / "systemd" / "user" / WEB_SERVICE
     assert "ExecStart=/usr/local/bin/jailbee remote web serve" in unit.read_text()
     assert "Restart=on-failure" in unit.read_text()
+    # The server alone gets systemd's SIGTERM: it ends container writes after their
+    # grace period, and lets a paste into an agent finish.
+    assert "KillMode=process" in unit.read_text()
     assert [c.args[0] for c in run.call_args_list] == [
         ["systemctl", "--user", "daemon-reload"],
         ["systemctl", "--user", "enable", "--now", WEB_SERVICE],

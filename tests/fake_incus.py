@@ -24,8 +24,8 @@ class FakeIncusBinary:
         self.path.write_text(_SCRIPT)
         self.path.chmod(0o755)
 
-    def incus(self) -> Incus:
-        return Incus(binary=str(self.path))
+    def incus(self, *, new_session: bool = False) -> Incus:
+        return Incus(binary=str(self.path), new_session=new_session)
 
     @property
     def pids(self) -> list[int]:
