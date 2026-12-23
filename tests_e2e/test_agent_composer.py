@@ -905,6 +905,7 @@ def test_composer_delivery_and_refusal(
     cfg = Config.model_validate(resolve_agents_raw({"agents": {"claude": {"enabled": True}}}))
     monkeypatch.setattr("jailbee.web.chat.load_repo_config", lambda path: cfg)
     incus = Mock()
+    incus.with_deadline.return_value = incus
     incus.list_containers.return_value = [{"name": "work-1", "status": "Running"}]
     busy = False
 
@@ -1130,6 +1131,7 @@ def test_composer_choice_and_focus(
     cfg = Config.model_validate(resolve_agents_raw({"agents": {"claude": {"enabled": True}}}))
     monkeypatch.setattr("jailbee.web.chat.load_repo_config", lambda path: cfg)
     incus = Mock()
+    incus.with_deadline.return_value = incus
     incus.list_containers.return_value = [{"name": "work-1", "status": "Running"}]
     incus.exec.side_effect = lambda name, command: (
         "42 10 123 S 42 42 5\n10 1 22 S 10 42 5\n" if "python3" in command else "%1 10\n"
@@ -1439,6 +1441,7 @@ def test_composer_draft_is_shared_between_devices(
     cfg = Config.model_validate(resolve_agents_raw({"agents": {"claude": {"enabled": True}}}))
     monkeypatch.setattr("jailbee.web.chat.load_repo_config", lambda path: cfg)
     incus = Mock()
+    incus.with_deadline.return_value = incus
     incus.list_containers.return_value = [{"name": "work-1", "status": "Running"}]
 
     def execute(name: str, command: list[str]) -> str:

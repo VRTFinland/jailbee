@@ -73,6 +73,7 @@ def create_app(deps: WebDeps) -> FastAPI:
             yield
         finally:
             ctx.transfers.close()
+            await ctx.transfers.sends_finished()
             for task in (models, push):
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):

@@ -11,13 +11,13 @@ from jailbee.incus import Incus
 _SCRIPT = """#!/bin/sh
 echo "$$" >> "$0.pids"
 echo "$*" | head -n 1 >> "$0.args"
-while [ "$#" -gt 0 ] && [ "$1" != python3 ]; do shift; done
+while [ "$#" -gt 0 ] && [ "$1" != python3 ] && [ "$1" != bash ]; do shift; done
 exec "$@"
 """
 
 
 class FakeIncusBinary:
-    """Runs ``incus exec … python3 …`` on this machine as the current user."""
+    """Runs ``incus exec … python3 …`` (or ``bash``) on this machine as the current user."""
 
     def __init__(self, directory: Path) -> None:
         self.path = directory / "incus"

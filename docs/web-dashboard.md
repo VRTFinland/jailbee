@@ -505,7 +505,8 @@ download manager, so its size is not bounded by memory on either side. Problems
 known beforehand (too large, missing, stopped container) are shown in the page.
 If the file changes or reading it stalls for 30 seconds during the transfer, the
 browser reports a failed download, never a shortened file. A file that grows is
-saved at the size it had at the start. Up to eight downloads run at a time. A
+saved at the size it had at the start. A file that reports no size, as in `/proc`,
+can be downloaded up to 1 MiB; a larger one is refused with a message that says so. Up to eight downloads run at a time. A
 restart of the web server ends them, and so does a client that takes nothing for
 ten minutes, such as one paused in the browser; they cannot be resumed.
 
@@ -1137,7 +1138,23 @@ Behind a reverse proxy, its body size limit applies too: see
 disk, in JailBee's state directory, until it has been written into the container,
 so both need room for it. Sending returns once the files are in the container.
 Four messages with files are written at a time, one per session; more wait their
-turn.
+turn. At most eight are received or waiting at once, and an upload that would leave
+less than 512 MiB of the host's disk free is refused; both are reported in the
+composer. So is an upload whose sender goes quiet for ten minutes. Messages without
+files are not counted and do not wait for uploads to other sessions.
+
+A message that waits for its turn is sent only if the page that sent it is still
+connected and its login is still valid and unlocked. That is checked again before the
+message is pasted; if it fails then, the files already written are removed. Once
+delivery has begun, closing the page does not stop it. If the answer is lost on the
+way, the composer says that the message was not confirmed: look at the conversation
+before sending it again.
+
+Stopping or restarting the web server refuses waiting messages at once. A file being
+written into a container gets 10 more seconds, after which the write is ended, the
+partial files are removed and the message is reported as not sent. A message whose
+paste into the agent has begun is always finished. Other requests that have not
+ended within a minute are cut off.
 Files remain until the container's `/tmp` is cleared. Pasted transcript images
 and sent uploads open in the file drawer. Use **Open in new tab** to inspect a
 copy without moving the transcript. A sent upload is readable only while its
@@ -1292,7 +1309,8 @@ picker and requests the same native change. **Leave the terminal
 input empty.** The dashboard sends to the live foreground session, including
 while it is working. If Claude reports a terminal dialog, the host waits up to
 five minutes for it to close, even if you leave the reader or disconnect. The
-same time limit applies if another send is holding the pane lock. From any
+same time limit applies if another send is holding the pane lock; behind an upload
+to the same session it starts when the upload has ended. From any
 authorized reader you can replace the unsent choice, select the last
 dashboard-confirmed model to cancel it, or use **Cancel pending model change**
 even with the composer collapsed. A transcript model alone is not treated as

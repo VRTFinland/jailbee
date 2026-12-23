@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import http.client
-import json
 import logging
 import os
 import threading
@@ -16,7 +15,6 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import pytest
-import uvicorn
 from fastapi.testclient import TestClient
 
 from jailbee.config.models_remote import RemoteWebFilesConfig
@@ -36,6 +34,7 @@ from tests.web_fakes import (
     repo_group,
     snapshot_of,
 )
+from tests.web_serving import running
 
 MIB = 1048576
 BASE = "/api/containers/alpha-c/files"
@@ -151,6 +150,17 @@ def test_files_that_misreport_their_size_are_sent_whole(client, path):
     response = anonymous(client, ticket(client, path))
     assert response.content == content
     assert response.headers["content-length"] == str(len(content))
+
+
+def test_a_large_file_of_unknown_size_is_refused_by_name(client, monkeypatch):
+    """`/proc` files report size 0; one past the read-ahead bound has no size to declare."""
+    small = downloads.FILE_SCRIPT.replace("SMALL = 1048576", "SMALL = 8")
+    assert small != downloads.FILE_SCRIPT
+    monkeypatch.setattr(downloads, "FILE_SCRIPT", small)
+    assert os.stat("/proc/self/status").st_size == 0
+    params = {"path": "/proc/self/status"}
+    assert code(client.get(f"{BASE}/raw", params=params)) == (422, "unknown_size")
+    assert code(client.post(f"{BASE}/download-ticket", json=params)) == (422, "unknown_size")
 
 
 @pytest.mark.parametrize("way", ["raw", "ticket"])
@@ -288,29 +298,8 @@ class Served:
 
 @pytest.fixture
 def served(rig):
-    server = DashboardServer(
-        uvicorn.Config(rig.app, host="127.0.0.1", port=0, log_level="info"), rig.ctx.transfers
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + scaled(20)
-    while not server.started:
-        assert thread.is_alive() and time.monotonic() < deadline, "server did not start"
-        time.sleep(0.01)
-    port = server.servers[0].sockets[0].getsockname()[1]
-    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=scaled(20))
-    connection.request(
-        "POST",
-        "/api/auth",
-        body=json.dumps({"method": "pin", "pin": rig.pin.current, "device_name": "reader"}),
-        headers={"Content-Type": "application/json"},
-    )
-    token = json.loads(connection.getresponse().read())["token"]
-    connection.close()
-    yield Served(rig, server, thread, port, {"Authorization": f"Bearer {token}"})
-    server.should_exit = True
-    thread.join(scaled(20))
-    assert not thread.is_alive(), "server did not stop"
+    with running(rig.app) as run:
+        yield Served(rig, run.server, run.thread, run.port, run.log_in(rig.pin.current))
 
 
 def sparse(path: Path, size: int) -> Path:
@@ -453,6 +442,31 @@ def test_a_client_that_takes_nothing_loses_its_slot(served, tmp_path):
     assert not served.rig.ctx.transfers._running
     with pytest.raises(http.client.IncompleteRead):
         response.read()
+    connection.close()
+
+
+def test_a_client_that_takes_nothing_loses_its_connection(served, tmp_path):
+    served.rig.ctx.transfers.client_stall_seconds = 0.5
+    connection, response = served.get(sparse(tmp_path / "big", 500 * MIB))
+    response.read(1)
+    deadline = time.monotonic() + scaled(10)
+    while (left := len(served.server.server_state.connections)) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    response.close()
+    connection.close()
+    assert not left, "the socket stayed open for a client that was not reading"
+
+
+def test_a_slow_reader_of_a_finished_response_keeps_its_connection(served, tmp_path):
+    """The last bytes are in the closing connection's buffer while the client pauses."""
+    size = 6 * MIB
+    target = sparse(tmp_path / "big", size)
+    connection = http.client.HTTPConnection("127.0.0.1", served.port, timeout=scaled(20))
+    url = f"{BASE}/raw?{urlencode({'path': str(target)})}"
+    connection.request("GET", url, headers={**served.headers, "Connection": "close"})
+    response = connection.getresponse()
+    time.sleep(5)  # Longer than two polls, far shorter than a stall.
+    assert read_all(response) == size
     connection.close()
 
 

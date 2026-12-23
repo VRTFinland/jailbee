@@ -9,6 +9,7 @@ import tempfile
 import tracemalloc
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -17,7 +18,7 @@ from starlette.requests import ClientDisconnect, Request
 
 from jailbee.config.models_remote import RemoteWebFilesConfig, RemoteWebUploadsConfig
 from jailbee.web import uploads
-from jailbee.web.downloads import DownloadAbortedError
+from jailbee.web.downloads import DownloadAbortedError, Transfers
 from tests.fake_incus import FakeIncusBinary
 from tests.load_env import scaled
 
@@ -68,7 +69,7 @@ def spool_files(spool: Path) -> list[os.stat_result]:
     return found
 
 
-def parse(chunks, **limits):
+def parse(chunks, transfers=None, **limits):
     request = request_of(chunks)
     original = request._receive
 
@@ -79,14 +80,20 @@ def parse(chunks, **limits):
         return message
 
     request._receive = receive
-    return asyncio.run(uploads.parse(request, RemoteWebUploadsConfig(**limits)))
+
+    async def run():
+        return await uploads.parse(
+            request, RemoteWebUploadsConfig(**limits), transfers or Transfers()
+        )
+
+    return asyncio.run(run())
 
 
 def test_an_upload_waits_on_disk_private_and_outside_memory(spool):
     size = 100 * MIB
     tracemalloc.start()
     try:
-        _, [attachment] = parse(body(size, b"\r\n--b--\r\n"))
+        upload = parse(body(size, b"\r\n--b--\r\n"))
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
@@ -96,7 +103,7 @@ def test_an_upload_waits_on_disk_private_and_outside_memory(spool):
     assert stat.st_mode & 0o077 == 0
     assert spool.stat().st_mode & 0o777 == 0o700
     assert list(spool.iterdir()) == []  # Nothing to leave behind after a crash.
-    attachment.file.close()
+    upload.close()
     assert spool_files(spool) == []
 
 
@@ -220,3 +227,132 @@ def test_a_large_attachment_is_offered_for_download_without_reading_it(
     ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(max_view_mib=100))
     entry = client.get(f"{session}/entry", params={"path": path})
     assert (entry.status_code, entry.json().get("too_large")) == (200, True)
+
+
+def test_an_attachment_between_the_view_limit_and_the_preview_ceiling(sent, attachment_client):
+    """Text past the view limit is offered for download; a PDF of that size is previewed."""
+    stored, path, store = sent
+    client, fake, monkeypatch = attachment_client
+    session = "/api/repos/alpha/sessions/claude/s/attachments"
+    script = uploads._READ.replace("'/tmp'", repr(str(stored.parents[2])))
+    monkeypatch.setattr(uploads, "_READ", "raise SystemExit('read for a preview')")
+    content = b"%PDF-" + b"x" * (2 * MIB)
+    record = store(content)
+    monkeypatch.setattr(uploads, "delivery", lambda *args: record)
+    entry = client.get(f"{session}/entry", params={"path": path})
+    assert entry.status_code == 200
+    assert (entry.json()["kind"], entry.json().get("too_large")) == ("binary", True)
+    assert len(fake.calls) == 1
+    monkeypatch.setattr(uploads, "_READ", script)
+    stored.rename(stored.with_name(stored.name.replace("v.mp4", "v.pdf")))
+    entry = client.get(f"{session}/entry", params={"path": path.replace("v.mp4", "v.pdf")})
+    assert entry.status_code == 200
+    assert (entry.json()["kind"], entry.json().get("too_large")) == ("pdf", None)
+
+
+def test_verifying_a_large_attachment_may_outlast_the_stall_timeout(sent, attachment_client):
+    _, path, store = sent
+    client, _, monkeypatch = attachment_client
+    client.app.state.web.transfers.stall_seconds = 0.5
+    monkeypatch.setattr("jailbee.web.downloads._HASH_BYTES_PER_SECOND", 1)
+    monkeypatch.setattr(
+        uploads, "ATTACHMENT_SCRIPT", "import time; time.sleep(1.5)\n" + uploads.ATTACHMENT_SCRIPT
+    )
+    record = store(b"x" * 100)
+    monkeypatch.setattr(uploads, "delivery", lambda *args: record)
+    url = "/api/repos/alpha/sessions/claude/s/attachments/download-ticket"
+    assert client.post(url, json={"path": path}).status_code == 200
+
+
+# --- What a received form may take on the host. ---
+
+END = b"\r\n--b--\r\n"
+TEXT = b'--b\r\nContent-Disposition: form-data; name="text"\r\n\r\nhello'
+
+
+def refused(chunks, transfers=None, **limits) -> HTTPException:
+    with pytest.raises(HTTPException) as raised:
+        parse(chunks, transfers, **limits)
+    return raised.value
+
+
+def test_uploads_on_disk_are_bounded_and_text_is_not_held_up(spool):
+    transfers = Transfers()
+    kept = [parse([HEAD, b"x", END], transfers) for _ in range(8)]
+    ninth = refused([HEAD, b"x", END], transfers)
+    assert (ninth.status_code, "Too many uploads" in ninth.detail) == (503, True)
+    assert parse([TEXT, END], transfers).text == "hello"
+    kept[0].close()
+    kept[0].close()  # Frees its place once.
+    # A failed upload gives its place back.
+    assert refused([HEAD, b"x" * 65536 * 20, END], transfers, max_file_mib=1).status_code == 413
+    parse([HEAD, b"x", END], transfers)
+    assert refused([HEAD, b"x", END], transfers).status_code == 503
+
+
+def test_an_upload_never_takes_the_last_of_the_disk(spool, monkeypatch):
+    free = [uploads.FREE_MARGIN + 3 * MIB]
+    written = []
+
+    def usage(path):
+        assert Path(path) == spool
+        return SimpleNamespace(free=free[0] - sum(written))
+
+    original = uploads.SpooledTemporaryFile.write
+
+    def write(self, data):
+        written.append(len(data))
+        return original(self, data)
+
+    monkeypatch.setattr(uploads.shutil, "disk_usage", usage)
+    monkeypatch.setattr(uploads.SpooledTemporaryFile, "write", write)
+    error = refused(body(10 * MIB, END))
+    assert (error.status_code, error.detail) == (507, "Not enough disk space on the host")
+    assert 2 * MIB <= sum(written) <= 3 * MIB
+    # What fits is accepted, and so is a small file, which never reaches the disk.
+    written.clear()
+    parse(body(2 * MIB, END)).close()
+    written.clear()
+    free[0] = 0
+    parse(body(65536, END)).close()
+
+
+def test_an_upload_that_cannot_fit_is_refused_before_it_is_read(spool, monkeypatch):
+    monkeypatch.setattr(
+        uploads.shutil, "disk_usage", lambda _: SimpleNamespace(free=uploads.FREE_MARGIN + MIB)
+    )
+    chunks = iter(body(10 * MIB, END))
+    request = request_of(chunks)
+    request.scope["headers"].append((b"content-length", str(10 * MIB).encode()))
+
+    async def run():
+        await uploads.parse(request, RemoteWebUploadsConfig(), Transfers())
+
+    with pytest.raises(HTTPException) as raised:
+        asyncio.run(run())
+    assert raised.value.status_code == 507
+    assert next(chunks) == HEAD
+
+
+def test_a_client_that_stops_sending_gives_up_its_place(spool):
+    transfers = Transfers()
+    transfers.client_stall_seconds = 0.2
+    sent = iter([HEAD, b"x"])
+
+    async def receive():
+        if (chunk := next(sent, None)) is None:
+            await asyncio.sleep(scaled(20))
+            pytest.fail("the stalled upload was still waited for")
+        return {"type": "http.request", "body": chunk, "more_body": True}
+
+    request = request_of([])
+    request._receive = receive
+
+    async def run():
+        await uploads.parse(request, RemoteWebUploadsConfig(), transfers)
+
+    with pytest.raises(HTTPException) as raised:
+        asyncio.run(run())
+    assert raised.value.status_code == 408
+    assert transfers._spooled == 0
+    assert spool_files(spool) == []

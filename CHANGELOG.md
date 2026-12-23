@@ -566,7 +566,10 @@ before editing `## Unreleased`.
   image paste and drag-and-drop, with removable chips and configurable streaming
   limits (500 MiB per file and 1 GiB per message by default; a reverse proxy
   needs matching [limits of its own](docs/web-dashboard.md#behind-a-reverse-proxy)).
-  Files are written as the container user before sending their paths;
+  Files are written as the container user before sending their paths. A message
+  waiting behind an upload is sent only if its page is still connected and its login
+  still valid, a web server restart ends waiting uploads within seconds, and uploads
+  never fill the host's disk;
   trailing attachment lines appear as file-name chips in the transcript. Both
   composer modes preserve drafts when hidden.
   Phone composers reclaim side space for the message while keeping safe-area

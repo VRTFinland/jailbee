@@ -39,6 +39,7 @@ def test_new_build_reloads_over_a_saved_composer_draft_once(
     cfg = Config.model_validate(resolve_agents_raw({"agents": {"claude": {"enabled": True}}}))
     monkeypatch.setattr("jailbee.web.chat.load_repo_config", lambda path: cfg)
     incus = Mock()
+    incus.with_deadline.return_value = incus
     incus.list_containers.return_value = [{"name": "work-1", "status": "Running"}]
 
     def execute(name: str, command: list[str]) -> str:

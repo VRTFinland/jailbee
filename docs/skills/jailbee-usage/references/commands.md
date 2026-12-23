@@ -1094,7 +1094,9 @@ request is local. `remote.web.uploads` controls agent-message attachments:
 `max_request_mib` 1024. Limits must be positive and the request limit at least
 the file limit; restart the web server to apply changes. An existing reverse
 proxy keeps its own limits: raise its body size (nginx `client_max_body_size`)
-and read timeout by hand.
+and read timeout by hand. At most eight uploads are received or waiting at once,
+and one that would leave under 512 MiB of host disk free is refused. A server restart
+refuses queued messages and ends a container write after 10 seconds.
 
 ## Config
 

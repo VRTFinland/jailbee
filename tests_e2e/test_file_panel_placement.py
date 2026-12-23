@@ -52,6 +52,7 @@ def chat_server(
             return content
 
     incus = FileIncus()
+    incus.with_deadline.return_value = incus
     incus.list_containers.return_value = [{"name": "alpha-c", "status": "Running"}]
 
     def execute(name: str, command: list[str]) -> str:

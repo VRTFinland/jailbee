@@ -42,42 +42,60 @@ def server_url(listen: str, port: int) -> str:
     return f"http://{host}:{port}/"
 
 
-UNREAD_GRACE_SECONDS = 2.0
+UNREAD_POLL_SECONDS = 2.0
+SHUTDOWN_SECONDS = 60
+"""When a stopping server gives up on requests that still have not ended."""
 
 
 class DashboardServer(uvicorn.Server):
-    """Ends downloads at shutdown, which would otherwise wait for the last of them."""
+    """Bounds what a client or a large transfer can make the server wait for."""
 
     def __init__(self, config: uvicorn.Config, transfers: Transfers) -> None:
+        if config.timeout_graceful_shutdown is None:
+            config.timeout_graceful_shutdown = SHUTDOWN_SECONDS
         super().__init__(config)
         self._transfers = transfers
+        self._stopping = False
+
+    async def main_loop(self) -> None:
+        self._unread = asyncio.create_task(self._drop_unread())
+        await super().main_loop()
 
     async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+        self._stopping = True
         self._transfers.close()
-        unread = asyncio.create_task(self._drop_unread())
         try:
             await super().shutdown(sockets)
         finally:
-            unread.cancel()
+            self._unread.cancel()
+            # Nothing is left to stop, unless a second Ctrl-C skipped the waiting.
+            self._transfers.writes.stop()
 
     async def _drop_unread(self) -> None:
         """Abort closing connections whose client takes none of what is left to send.
 
-        A paused download is the usual one. Without this, closing it, and so the
-        shutdown, waits until the client reads again.
+        A paused download that was given up is the usual one. Closing it would
+        otherwise wait until the client reads again, and a shutdown with it.
         """
-        before: dict[object, int] = {}
+        clock = asyncio.get_running_loop().time
+        unread: dict[object, tuple[int, float]] = {}
         while True:
-            now: dict[object, int] = {}
+            now, before, unread = clock(), unread, {}
+            patience = (
+                UNREAD_POLL_SECONDS if self._stopping else self._transfers.client_stall_seconds
+            )
             for connection in list(self.server_state.connections):
                 transport = connection.transport
-                if transport is None or not transport.is_closing():
+                if transport is None:
                     continue
-                now[connection] = transport.get_write_buffer_size()
-                if now[connection] == before.get(connection):
+                size = transport.get_write_buffer_size()
+                last = before.get(connection)
+                since = last[1] if last is not None and last[0] == size else now
+                if transport.is_closing() and now - since >= patience:
                     transport.abort()
-            before = now
-            await asyncio.sleep(UNREAD_GRACE_SECONDS)
+                else:
+                    unread[connection] = size, since
+            await asyncio.sleep(min(UNREAD_POLL_SECONDS, patience))
 
 
 @contextlib.contextmanager

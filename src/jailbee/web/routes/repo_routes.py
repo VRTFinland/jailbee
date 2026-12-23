@@ -18,7 +18,7 @@ from jailbee.agent_input import Outcome, sanitize_text
 from jailbee.incus import Incus
 from jailbee.transcripts.base import session_display_title
 from jailbee.transcripts.claude import read_image
-from jailbee.web import auth_admin, chat, files, model_choices, uploads
+from jailbee.web import auth_admin, chat, files, messages, model_choices, uploads
 from jailbee.web.container_sessions import (
     find_container,
     live_session_containers,
@@ -637,6 +637,9 @@ def _refuse_direct_model_message(text: str) -> None:
         raise HTTPException(status_code=422, detail="Use the live model-change operation")
 
 
+_UNSENT_STATUS = {messages.UPLOAD_ERROR: 500, messages.STOPPING: 503, messages.CLIENT_GONE: 499}
+
+
 @router.post("/api/repos/{prefix}/sessions/{agent}/{session_id}/messages")
 async def send_message(
     prefix: str,
@@ -654,88 +657,37 @@ async def send_message(
     found = await run_in_threadpool(ctx.repo_sessions.transcript_exists, prefix, agent, session_id)
     if not found and not await _live_here(ctx, prefix, agent, session_id):
         raise HTTPException(status_code=404, detail="Unknown session")
-    attachments = []
-    attachment_owner: str | None = None
-    attachment_uuid: str | None = None
+    message = messages.Message(
+        prefix, agent, session_id, "", token=auth.token, device_name=auth.session.device_name
+    )
     if request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
         if not ctx.deps.uploads.enabled:
             raise HTTPException(status_code=403, detail="Uploads are disabled")
         target = await run_in_threadpool(chat.target, ctx, prefix, agent, session_id)
         if isinstance(target, Outcome):
-            outcome = target
-            text = ""
-        else:
-            text, files = await uploads.parse(request, ctx.deps.uploads)
-            try:
-                text = sanitize_text(text)
-                if len(text) > 65536 or (not text.strip() and not files):
-                    raise HTTPException(status_code=422, detail="Invalid message text")
-                if not files:
-                    _refuse_direct_model_message(text)
-
-                def deliver() -> Outcome:
-                    nonlocal attachments, attachment_owner, attachment_uuid
-                    if isinstance(current := chat.target(ctx, prefix, agent, session_id), Outcome):
-                        return current
-                    _, incus, owner = current
-                    found_owner = find_container(ctx.hub.latest(), owner, ctx.scope)
-                    if found_owner is not None and found_owner[0].prefix == prefix:
-                        attachment_owner, attachment_uuid = owner, found_owner[1].uuid
-                    try:
-                        attachments = uploads.write(incus, owner, session_id, files)
-                    except uploads.UploadWriteError as exc:
-                        attachments = exc.attachments
-                        return Outcome("upload_error", "Attachment write failed")
-                    lines = "\n".join(f"[attachment: {item['path']}]" for item in attachments)
-                    message = f"{text}\n\n{lines}" if lines and text.strip() else lines or text
-                    return chat.send_to_target(current, session_id, message)
-
-                outcome = await chat.guarded_send(
-                    ctx,
-                    prefix,
-                    agent,
-                    session_id,
-                    deliver,
-                    limiter=ctx.transfers.upload_threads if files else None,
-                )
-            finally:
-                for file in files:
-                    file.file.close()
+            await messages.record(ctx, message, target)
+            return MessageResponse(code=target.code, message=target.message)
+        upload = await uploads.parse(request, ctx.deps.uploads, ctx.transfers)
+        try:
+            message.text = sanitize_text(upload.text)
+            if len(message.text) > 65536 or (not message.text.strip() and not upload.files):
+                raise HTTPException(status_code=422, detail="Invalid message text")
+            if not upload.files:
+                _refuse_direct_model_message(message.text)
+        except BaseException:
+            upload.close()
+            raise
+        message.upload = upload
     else:
         try:
             body = MessageRequest.model_validate(await request.json())
         except (ValueError, ValidationError):
             raise HTTPException(status_code=422, detail="Invalid message") from None
-        text = body.text
-        _refuse_direct_model_message(text)
-        outcome = await chat.guarded_send(
-            ctx,
-            prefix,
-            agent,
-            session_id,
-            lambda: chat.send(ctx, prefix, agent, session_id, text),
-        )
-    await run_in_threadpool(
-        auth_admin.record_event,
-        ctx.deps.engine,
-        "agent_message",
-        clock=ctx.deps.clock,
-        method=outcome.code,
-        device_name=auth.session.device_name,
-        source=json.dumps(
-            {
-                "prefix": prefix,
-                "agent": agent,
-                "session_id": session_id,
-                "text": text,
-                "attachments": attachments,
-                "owner": attachment_owner,
-                "owner_uuid": attachment_uuid,
-            }
-        ),
-    )
-    if outcome.code == "upload_error":
-        raise HTTPException(status_code=500, detail=outcome.message)
+        message.text = body.text
+        _refuse_direct_model_message(message.text)
+    outcome = await messages.deliver(ctx, message, request.is_disconnected)
+    if outcome in _UNSENT_STATUS:
+        raise HTTPException(status_code=_UNSENT_STATUS[outcome], detail=outcome.message)
     return MessageResponse(code=outcome.code, message=outcome.message)
 
 

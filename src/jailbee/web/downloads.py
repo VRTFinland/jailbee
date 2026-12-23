@@ -9,6 +9,9 @@ memory (`Incus.exec_output`) that occupies no worker thread.
 The last chunk is held back until the process has ended cleanly and the digest,
 if one is known, matches. A failed transfer is therefore always shorter than
 its ``Content-Length`` and the browser reports it as failed.
+
+`Transfers` also bounds the uploads that travel the other way (`web.messages`),
+so that one object ends everything large when the server stops.
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ import anyio
 from fastapi import HTTPException
 from starlette.responses import Response
 
-from jailbee.incus import ExecOutput, Incus, IncusError
+from jailbee.incus import ExecOutput, ExecStop, Incus, IncusError
 from jailbee.web.file_links import valid_path
 from jailbee.web.files import FileError
 
@@ -40,6 +43,8 @@ STALL_SECONDS = 30.0
 """How long the container may send nothing before a transfer is given up."""
 CLIENT_STALL_SECONDS = 600.0
 """How long a client may take nothing at all before it loses its slot."""
+STOP_GRACE_SECONDS = 10.0
+"""How long a stopping server lets a started container write go on."""
 _HASH_BYTES_PER_SECOND = 20 * 1048576
 """The slowest hashing a verified download waits for before its first byte."""
 
@@ -93,7 +98,7 @@ try:
                 elif size:
                     head = head[:size]
                 else:
-                    code = "read_error"
+                    code = "unknown_size"
 except FileNotFoundError:
     code = "not_found"
 except PermissionError:
@@ -107,11 +112,21 @@ else:
 """
 )
 
-_STATUS = {"not_found": 404, "permission_denied": 403, "unsupported_type": 422, "read_error": 502}
+_STATUS = {
+    "not_found": 404,
+    "permission_denied": 403,
+    "unsupported_type": 422,
+    "unknown_size": 422,
+    "read_error": 502,
+}
 
 
 class ClientGoneError(Exception):
     """The client disconnected; nobody is left to answer."""
+
+
+class StoppingError(Exception):
+    """The server is stopping, so what was waiting is given up."""
 
 
 class DownloadAbortedError(Exception):
@@ -213,6 +228,7 @@ class Transfers:
 
     MAX_DOWNLOADS = 8
     MAX_UPLOADS = 4
+    MAX_SPOOLED = 8
 
     def __init__(self) -> None:
         self.stall_seconds = STALL_SECONDS
@@ -220,7 +236,13 @@ class Transfers:
         # Writing an upload into a container holds a thread for minutes. Its own
         # threads keep the shared pool, which serves every other route, free.
         self.upload_threads = anyio.CapacityLimiter(self.MAX_UPLOADS)
+        self.stop_grace_seconds = STOP_GRACE_SECONDS
+        self.writes = ExecStop()
+        """Ends the container writes; stopped once a stopping server's grace is over."""
         self._running: set[asyncio.Task[Any]] = set()
+        self._sends: set[asyncio.Task[Any]] = set()
+        self._waiting: set[asyncio.Timeout] = set()
+        self._spooled = 0
         self._closed = False
 
     async def run[T](self, work: Callable[[], Coroutine[Any, Any, T]], receive: Receive) -> T:
@@ -244,11 +266,68 @@ class Transfers:
             raise ClientGoneError
         raise DownloadAbortedError("the server is stopping")
 
+    def spool_slot(self) -> SpoolSlot | None:
+        """The right to keep one upload on disk, or None if too many are there."""
+        if self._spooled >= self.MAX_SPOOLED:
+            return None
+        self._spooled += 1
+        return SpoolSlot(self)
+
+    @contextlib.asynccontextmanager
+    async def until_stopping(self) -> AsyncIterator[None]:
+        """Raise `StoppingError` in the block as soon as the server stops."""
+        if self._closed:
+            raise StoppingError
+        scope = asyncio.timeout(None)
+        try:
+            async with scope:
+                self._waiting.add(scope)
+                try:
+                    yield
+                finally:
+                    self._waiting.discard(scope)
+        except TimeoutError as exc:
+            if scope.expired():
+                raise StoppingError from exc
+            raise
+
+    def start_send(self, work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
+        """Run ``work`` to its end, whatever happens to the request that asked for it."""
+        task = asyncio.create_task(work)
+        self._sends.add(task)
+        task.add_done_callback(self._sends.discard)
+        return task
+
     def close(self) -> None:
-        """End everything that runs in a slot; the server is stopping."""
+        """The server is stopping: end downloads and whatever waits, and soon the writes.
+
+        A container write that has started gets a grace period, after which it is
+        killed. A paste into the agent is never interrupted.
+        """
+        if self._closed:
+            return
         self._closed = True
         for task in self._running:
             task.cancel()
+        loop = asyncio.get_running_loop()
+        for scope in self._waiting:
+            scope.reschedule(loop.time())
+        loop.call_later(self.stop_grace_seconds, self.writes.stop)
+
+    async def sends_finished(self) -> None:
+        """Wait for sends whose request is gone; `close` bounds how long they take."""
+        while self._sends:
+            await asyncio.wait(self._sends)
+
+
+class SpoolSlot:
+    def __init__(self, transfers: Transfers) -> None:
+        self._transfers: Transfers | None = transfers
+
+    def release(self) -> None:
+        if self._transfers is not None:
+            self._transfers._spooled -= 1
+            self._transfers = None
 
 
 class DownloadResponse(Response):

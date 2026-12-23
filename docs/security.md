@@ -202,7 +202,12 @@ Every login, failure, logout and revocation is audited
   is revoked or locked meanwhile.
 - **Uploads on disk.** An upload waits in the state directory (`0700`), in a file
   that has no name there, so it disappears when the request ends or the server
-  exits.
+  exits. At most eight uploads are kept at a time, and none may take the disk below
+  512 MiB of free space.
+- **Queued messages.** A message can wait minutes behind an upload to the same
+  session. The login must be valid and unlocked and the repository in scope when its
+  delivery starts, and again just before it is pasted. A refused message is audited
+  as `permission_denied` and its files are removed from the container.
 - **Session attribution is best-effort.** Which container ran a session is
   recorded only while the state service runs, i.e. while some dashboard is
   connected; sessions run with no dashboard open stay unattributed.
