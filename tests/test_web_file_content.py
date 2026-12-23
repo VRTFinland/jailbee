@@ -90,6 +90,16 @@ def test_pdf_above_the_preview_ceiling_is_offered_for_download_unread(files_clie
     assert reads.call_count == 1  # Only the metadata.
 
 
+def test_a_view_limit_above_the_ceiling_does_not_raise_it_for_a_pdf(files_client, mocker):
+    client, fake, ctx, _ = files_client
+    ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(max_view_mib=100))
+    fake.metadata = f"ok\x00/a.pdf\x00file\x00{60 * 1048576}\x000\x00".encode()
+    reads = mocker.spy(fake, "exec_capped_bytes")
+    entry = client.get("/api/containers/alpha-c/files/entry", params={"path": "/a.pdf"})
+    assert entry.json()["too_large"] is True
+    assert reads.call_count == 1  # Only the metadata.
+
+
 def test_pdf_growing_past_the_preview_ceiling_is_refused(files_client, mocker):
     client, fake, _, _ = files_client
     fake.metadata = b"ok\x00/a.pdf\x00file\x005\x000\x00"

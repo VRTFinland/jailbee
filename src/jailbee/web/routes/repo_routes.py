@@ -9,7 +9,6 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Annotated
 from urllib.parse import quote, urlencode
 
-from anyio import to_thread
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
@@ -31,6 +30,7 @@ from jailbee.web.deps import Context, RequireSession, request_session_token
 from jailbee.web.download_links import (
     DownloadRequest,
     issue_ticket,
+    probe_download,
     redeem_ticket,
     stream_download,
 )
@@ -395,6 +395,7 @@ async def attachment_entry(
     agent: str,
     session_id: str,
     ctx: Context,
+    request: Request,
     _auth: RequireSession,
     path: Annotated[str, Query(max_length=4096)],
 ) -> dict[str, object]:
@@ -402,16 +403,13 @@ async def attachment_entry(
 
     record, identity = await _attachment(ctx, prefix, agent, session_id, path)
     view = ctx.deps.files.max_view_mib * 1048576
-    may_be_pdf = path.lower().endswith(".pdf")
-    if record.size > (files.preview_limit(ctx.deps.files) if may_be_pdf else view):
+    ceiling = files.preview_limit(ctx.deps.files)
+    if record.size > (ceiling if path.lower().endswith(".pdf") else min(view, ceiling)):
         # Only its presence is checked here; a download verifies the content.
         unread = replace(record, digest="")
-        try:
-            info = await uploads.download(unread, path, uid=identity[0], gid=identity[1]).probe(
-                (ctx.deps.incus_factory or Incus)(), ctx.transfers.stall_seconds
-            )
-        except files.FileError as exc:
-            raise http_error(exc) from exc
+        info = await probe_download(
+            ctx, request, uploads.download(unread, path, uid=identity[0], gid=identity[1])
+        )
         return {
             "path": path,
             "size": info.size,
@@ -465,6 +463,7 @@ async def attachment_download_ticket(
     agent: str,
     session_id: str,
     ctx: Context,
+    request: Request,
     auth: RequireSession,
     body: DownloadRequest,
     response: Response,
@@ -473,7 +472,7 @@ async def attachment_download_ticket(
     response.headers["Cache-Control"] = "no-store"
     download = await _attachment_download(ctx, prefix, agent, session_id, body.path)
     resource = ("attachment", prefix, agent, session_id, body.path)
-    ticket = await issue_ticket(ctx, auth.token, resource, download)
+    ticket = await issue_ticket(ctx, request, auth.token, resource, download)
     session = "/".join(quote(part, safe="") for part in (prefix, "sessions", agent, session_id))
     query = urlencode({"path": body.path, "ticket": ticket})
     return {"url": f"/api/repos/{session}/attachments/download?{query}"}

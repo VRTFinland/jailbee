@@ -505,8 +505,9 @@ download manager, so its size is not bounded by memory on either side. Problems
 known beforehand (too large, missing, stopped container) are shown in the page.
 If the file changes or reading it stalls for 30 seconds during the transfer, the
 browser reports a failed download, never a shortened file. A file that grows is
-saved at the size it had at the start. Up to eight downloads run at a time, and a
-restart of the web server ends them; they cannot be resumed.
+saved at the size it had at the start. Up to eight downloads run at a time. A
+restart of the web server ends them, and so does a client that takes nothing for
+ten minutes, such as one paused in the browser; they cannot be resumed.
 
 Refresh reloads the file. The path and viewer actions stay visible as you scroll.
 **Open in new tab** opens the current file or folder in a separate viewer,
@@ -1135,6 +1136,8 @@ Behind a reverse proxy, its body size limit applies too: see
 [Behind a reverse proxy](#behind-a-reverse-proxy). An upload waits on the host's
 disk, in JailBee's state directory, until it has been written into the container,
 so both need room for it. Sending returns once the files are in the container.
+Four messages with files are written at a time, one per session; more wait their
+turn.
 Files remain until the container's `/tmp` is cleared. Pasted transcript images
 and sent uploads open in the file drawer. Use **Open in new tab** to inspect a
 copy without moving the transcript. A sent upload is readable only while its
@@ -2102,7 +2105,8 @@ not under a path prefix. Put TLS and the public name in the proxy and keep
   before it reaches the server,
 - wait long enough for the answer to an upload. The server answers once it has
   written the files into the container, which it allows 30 seconds per file plus
-  one second per MiB. nginx gives up after 60 seconds of silence unless
+  one second per MiB, after any uploads ahead of it. nginx gives up after 60
+  seconds of silence unless
   `proxy_read_timeout` is raised, although the message may still be delivered.
 
 ```nginx
@@ -2116,7 +2120,7 @@ server {
         proxy_pass http://127.0.0.1:8910;
         proxy_set_header Host $host;
         proxy_set_header Origin $http_origin;
-        proxy_read_timeout 30m;  # covers writing an upload into the container
+        proxy_read_timeout 1h;   # covers writing an upload into the container
         # Optional: pass uploads on as they arrive instead of storing each one
         # on the proxy's disk first.
         proxy_request_buffering off;

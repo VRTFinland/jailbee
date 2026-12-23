@@ -100,6 +100,7 @@ def client(rig):
 def ticket(client: TestClient, path: object) -> str:
     response = client.post(f"{BASE}/download-ticket", json={"path": str(path)})
     assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
     return response.json()["url"]
 
 
@@ -139,6 +140,17 @@ def test_both_ways_in_deliver_the_exact_file(rig, client, tmp_path, size):
         assert "sandbox" in response.headers["content-security-policy"]
     assert all("--reuid 1000" in call for call in rig.fake.calls)
     assert rig.fake.unreaped() == []
+
+
+@pytest.mark.parametrize("path", ["/proc/version", "/sys/kernel/mm/transparent_hugepage/enabled"])
+def test_files_that_misreport_their_size_are_sent_whole(client, path):
+    if not os.path.exists(path):
+        pytest.skip(f"no {path} here")
+    content = Path(path).read_bytes()
+    assert content and os.stat(path).st_size != len(content)
+    response = anonymous(client, ticket(client, path))
+    assert response.content == content
+    assert response.headers["content-length"] == str(len(content))
 
 
 @pytest.mark.parametrize("way", ["raw", "ticket"])
@@ -420,6 +432,77 @@ def test_stopping_the_server_ends_a_download_at_once(served, tmp_path):
     assert not served.thread.is_alive()
     connection.close()
     assert served.rig.fake.unreaped() == []
+
+
+def test_stopping_the_server_does_not_wait_for_a_paused_client(served, tmp_path):
+    connection, response = served.get(sparse(tmp_path / "big", 500 * MIB))
+    response.read(1)
+    served.server.should_exit = True
+    served.thread.join(scaled(15))
+    stopped = not served.thread.is_alive()
+    response.close()
+    connection.close()
+    assert stopped, "the server waited for a client that was not reading"
+
+
+def test_a_client_that_takes_nothing_loses_its_slot(served, tmp_path):
+    served.rig.ctx.transfers.client_stall_seconds = 0.5
+    connection, response = served.get(sparse(tmp_path / "big", 500 * MIB))
+    response.read(1)
+    assert served.none_left()
+    assert not served.rig.ctx.transfers._running
+    with pytest.raises(http.client.IncompleteRead):
+        response.read()
+    connection.close()
+
+
+def slow_probe(served, monkeypatch):
+    """A ticket request whose check goes on until something ends it."""
+    monkeypatch.setattr(downloads, "FILE_SCRIPT", "import time; time.sleep(600)")
+    served.rig.ctx.transfers.stall_seconds = 600
+    connection = http.client.HTTPConnection("127.0.0.1", served.port, timeout=scaled(20))
+    connection.request(
+        "POST",
+        f"{BASE}/download-ticket",
+        body='{"path": "/a"}',
+        headers={**served.headers, "Content-Type": "application/json"},
+    )
+    return connection
+
+
+def started(served, count: int) -> bool:
+    deadline = time.monotonic() + scaled(10)
+    while len(served.rig.fake.unreaped()) < count:
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.02)
+    return True
+
+
+def test_ticket_checks_take_slots_and_end_with_their_client(served, monkeypatch):
+    waiting = [slow_probe(served, monkeypatch) for _ in range(8)]
+    assert started(served, 8)
+    refused = slow_probe(served, monkeypatch)
+    # Refused at once, not queued: a ninth check would only time out here.
+    refused.sock.settimeout(scaled(5))
+    try:
+        assert refused.getresponse().status == 503
+    except TimeoutError:
+        pytest.fail("a ninth check was started")
+    finally:
+        for connection in (*waiting, refused):
+            connection.close()
+    assert served.none_left()
+
+
+def test_stopping_the_server_ends_a_ticket_check(served, monkeypatch):
+    connection = slow_probe(served, monkeypatch)
+    assert started(served, 1)
+    served.server.should_exit = True
+    assert connection.getresponse().status == 503
+    served.thread.join(scaled(10))
+    assert not served.thread.is_alive()
+    connection.close()
 
 
 def test_parallel_downloads_are_bounded_and_leave_the_dashboard_responsive(served, tmp_path):

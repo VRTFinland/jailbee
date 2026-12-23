@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import ipaddress
 import logging
@@ -41,6 +42,9 @@ def server_url(listen: str, port: int) -> str:
     return f"http://{host}:{port}/"
 
 
+UNREAD_GRACE_SECONDS = 2.0
+
+
 class DashboardServer(uvicorn.Server):
     """Ends downloads at shutdown, which would otherwise wait for the last of them."""
 
@@ -50,7 +54,30 @@ class DashboardServer(uvicorn.Server):
 
     async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
         self._transfers.close()
-        await super().shutdown(sockets)
+        unread = asyncio.create_task(self._drop_unread())
+        try:
+            await super().shutdown(sockets)
+        finally:
+            unread.cancel()
+
+    async def _drop_unread(self) -> None:
+        """Abort closing connections whose client takes none of what is left to send.
+
+        A paused download is the usual one. Without this, closing it, and so the
+        shutdown, waits until the client reads again.
+        """
+        before: dict[object, int] = {}
+        while True:
+            now: dict[object, int] = {}
+            for connection in list(self.server_state.connections):
+                transport = connection.transport
+                if transport is None or not transport.is_closing():
+                    continue
+                now[connection] = transport.get_write_buffer_size()
+                if now[connection] == before.get(connection):
+                    transport.abort()
+            before = now
+            await asyncio.sleep(UNREAD_GRACE_SECONDS)
 
 
 @contextlib.contextmanager

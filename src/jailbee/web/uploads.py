@@ -27,7 +27,7 @@ from jailbee.config.models_remote import RemoteWebUploadsConfig
 from jailbee.db import state_dir
 from jailbee.db.models import WebAuthEvent
 from jailbee.incus import Incus, IncusError
-from jailbee.web.downloads import ATTACHMENT_SCRIPT, Download
+from jailbee.web.downloads import SEND_SCRIPT, Download
 from jailbee.web.files import FileData, FileError
 
 
@@ -171,21 +171,55 @@ except FileNotFoundError: pass
 
 
 # Reopen only the original upload, not a symlink or another object substituted
-# under its name. The host checks the delivery digest before rendering it.
-_READ = """import os,stat,sys
-try:
+# under its name. Both readers below compare its digest before it is trusted.
+_OPEN = """import hashlib,os,stat,sys
+def open_upload(session,name):
  fd=os.open('/tmp',os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
- for part in ('jailbee-uploads',sys.argv[1]):
+ for part in ('jailbee-uploads',session):
   new=os.open(part,os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,dir_fd=fd)
   os.close(fd); fd=new
- file=os.open(sys.argv[2],os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,dir_fd=fd)
- with os.fdopen(file,'rb') as f:
+ return os.open(name,os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,dir_fd=fd)
+"""
+
+# For a preview: the whole content, whose digest the host checks.
+_READ = (
+    _OPEN
+    + """
+try:
+ with os.fdopen(open_upload(sys.argv[1],sys.argv[2]),'rb') as f:
   info=os.fstat(f.fileno())
   size=int(sys.argv[3])
   if stat.S_ISREG(info.st_mode) and info.st_size==size:
    sys.stdout.buffer.write(b'ok\\0'+str(int(info.st_mtime)).encode()+b'\\0'+f.read(size+1))
 except (OSError,ValueError): pass
 """
+)
+
+# For a download: hashes the same descriptor it then sends. An empty digest
+# argument skips the hashing.
+ATTACHMENT_SCRIPT = (
+    _OPEN
+    + SEND_SCRIPT
+    + r"""
+file = None
+try:
+    opened = open_upload(sys.argv[2], sys.argv[3])
+    info = os.fstat(opened)
+    if stat.S_ISREG(info.st_mode) and info.st_size == int(sys.argv[4]):
+        digest = hashlib.sha256()
+        while sys.argv[5] and (data := os.read(opened, 1048576)):
+            digest.update(data)
+        if not sys.argv[5] or digest.hexdigest() == sys.argv[5]:
+            os.lseek(opened, 0, os.SEEK_SET)
+            file = opened
+except OSError:
+    pass
+if file is None:
+    print("not_found", end="\0")
+else:
+    send(file, sys.argv[3], info.st_size, info.st_mtime)
+"""
+)
 
 _UPLOAD_PATH = re.compile(
     r"/tmp/jailbee-uploads/([A-Za-z0-9_-]{1,128})/"

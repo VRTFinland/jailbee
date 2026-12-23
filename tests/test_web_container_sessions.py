@@ -1176,10 +1176,10 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_nam
     from jailbee.incus import ExecResult
 
     incus = Mock()
-    upload_threads = []
+    writes = []
 
     def execute(*args, **kwargs):
-        upload_threads.append(app.state.web.transfers.upload_threads.borrowed_tokens)
+        writes.append(app.state.web.transfers.upload_threads.borrowed_tokens)
         return ExecResult(0, b"", b"")
 
     incus.exec_bytes.side_effect = execute
@@ -1210,7 +1210,7 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_nam
         assert response.json()["code"] == "delivered"
     assert incus.exec_bytes.call_args.kwargs["input_file"] is not None
     # A write can take minutes: it runs on its own few threads, not the shared pool.
-    assert upload_threads == [1]
+    assert writes == [1]
     assert app.state.web.transfers.upload_threads.total_tokens == 4
     message = send.call_args.args[-1]
     assert message.startswith("hello\n\n[attachment: /tmp/jailbee-uploads/")
@@ -1260,7 +1260,7 @@ def test_sent_attachments_require_matching_delivery_and_current_access(home, mon
     monkeypatch.setattr(
         uploads,
         "ATTACHMENT_SCRIPT",
-        uploads.ATTACHMENT_SCRIPT.replace('"/tmp"', repr(str(tmp_path))),
+        uploads.ATTACHMENT_SCRIPT.replace("'/tmp'", repr(str(tmp_path))),
     )
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
     send = Mock(return_value=Outcome("delivered", "Delivered"))
@@ -1308,6 +1308,7 @@ def test_sent_attachments_require_matching_delivery_and_current_access(home, mon
         assert raw.headers["content-type"] == "application/octet-stream"
         assert "sandbox" in raw.headers["content-security-policy"]
         ticket = client.post(f"{session}/attachments/download-ticket", json={"path": paths[0]})
+        assert ticket.headers["cache-control"] == "no-store"
         url = ticket.json()["url"]
         bearer = client.headers.pop("Authorization")
         assert client.get(url.replace(SESSION_A, SESSION_B)).status_code == 404
@@ -1317,7 +1318,9 @@ def test_sent_attachments_require_matching_delivery_and_current_access(home, mon
             "url"
         ]
         del client.headers["Authorization"]
-        assert client.get(url).content == b"abc"
+        plain = client.get(url)
+        assert plain.content == b"abc"
+        assert "sandbox" in plain.headers["content-security-policy"]
         assert client.get(url).status_code == 404
         client.headers["Authorization"] = bearer
         reads = incus.exec_capped_bytes.call_count, len(binary.calls)

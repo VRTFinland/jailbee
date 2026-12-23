@@ -567,12 +567,17 @@ async def raw_file(
 
 @router.post("/api/containers/{name}/files/download-ticket")
 async def file_download_ticket(
-    name: str, ctx: Context, auth: RequireSession, body: DownloadRequest, response: Response
+    name: str,
+    ctx: Context,
+    request: Request,
+    auth: RequireSession,
+    body: DownloadRequest,
+    response: Response,
 ) -> dict[str, str]:
     """Check the download, so its errors show in the page, and name a link that starts it."""
     response.headers["Cache-Control"] = "no-store"
     download = await _download(ctx, name, body.path)
-    ticket = await issue_ticket(ctx, auth.token, ("container", name, body.path), download)
+    ticket = await issue_ticket(ctx, request, auth.token, ("container", name, body.path), download)
     base = f"/api/containers/{quote(name, safe='')}/files/download"
     return {"url": f"{base}?{urlencode({'path': body.path, 'ticket': ticket})}"}
 

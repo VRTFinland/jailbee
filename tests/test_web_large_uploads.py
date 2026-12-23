@@ -7,6 +7,7 @@ import hashlib
 import os
 import tempfile
 import tracemalloc
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -126,7 +127,7 @@ def test_a_full_disk_is_reported_as_such(spool, monkeypatch):
 @pytest.fixture
 def sent(tmp_path, monkeypatch):
     """A stored attachment, and the delivery record that describes it."""
-    script = uploads.ATTACHMENT_SCRIPT.replace('"/tmp"', repr(str(tmp_path)))
+    script = uploads.ATTACHMENT_SCRIPT.replace("'/tmp'", repr(str(tmp_path)))
     monkeypatch.setattr(uploads, "ATTACHMENT_SCRIPT", script)
     name = "1-deadbeef-v.mp4"
     stored = tmp_path / "jailbee-uploads" / "s" / name
@@ -214,3 +215,8 @@ def test_a_large_attachment_is_offered_for_download_without_reading_it(
     assert inline.status_code == 413
     assert len(fake.calls) == 1
     assert client.get(f"{session}/raw", params={"path": path}).status_code == 404
+    # A view limit above the ceiling does not raise it.
+    ctx = client.app.state.web
+    ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(max_view_mib=100))
+    entry = client.get(f"{session}/entry", params={"path": path})
+    assert (entry.status_code, entry.json().get("too_large")) == (200, True)

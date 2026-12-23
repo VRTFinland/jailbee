@@ -19,9 +19,9 @@ import hashlib
 import logging
 import re
 import secrets
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Coroutine
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import anyio
@@ -33,20 +33,26 @@ from jailbee.web.file_links import valid_path
 from jailbee.web.files import FileError
 
 if TYPE_CHECKING:
-    from starlette.types import Receive, Scope, Send
+    from starlette.types import Message, Receive, Scope, Send
 
 CHUNK = 64 * 1024
 STALL_SECONDS = 30.0
 """How long the container may send nothing before a transfer is given up."""
+CLIENT_STALL_SECONDS = 600.0
+"""How long a client may take nothing at all before it loses its slot."""
 _HASH_BYTES_PER_SECOND = 20 * 1048576
 """The slowest hashing a verified download waits for before its first byte."""
 
 # argv: mode, then the script's own arguments. Mode "probe" stops after the fields.
-_SEND = r"""
-def send(fd, info, path):
+# ``head`` is the content if it was read already, else it is read from ``fd``.
+SEND_SCRIPT = r"""
+def send(fd, path, size, mtime, head=None):
     out = sys.stdout.buffer
-    out.write(b"ok\0" + os.fsencode(path) + b"\0%d\0%d\0" % (info.st_size, int(info.st_mtime)))
-    left = 0 if sys.argv[1] == "probe" else info.st_size
+    out.write(b"ok\0" + os.fsencode(path) + b"\0%d\0%d\0" % (size, int(mtime)))
+    left = 0 if sys.argv[1] == "probe" else size
+    if head is not None:
+        out.write(head[:left])
+        left = 0
     while left:
         data = os.read(fd, min(left, 65536))
         if not data:
@@ -57,11 +63,14 @@ def send(fd, info, path):
 """
 
 # The type is checked before the open, which could block on or disturb a device,
-# and again on the descriptor that is read.
+# and again on the descriptor that is read. Files in /proc and /sys report a size
+# that is not their content's, so a small file is read before its size is declared.
 FILE_SCRIPT = (
     "import os, pwd, stat, sys\n"
-    + _SEND
+    + SEND_SCRIPT
     + r"""
+SMALL = 1048576
+head = None
 code = "read_error"
 try:
     path = sys.argv[2]
@@ -74,6 +83,17 @@ try:
         info = os.fstat(fd)
         if stat.S_ISREG(info.st_mode):
             code = None
+            size = info.st_size
+            if size <= SMALL:
+                head = b""
+                while len(head) <= SMALL and (data := os.read(fd, SMALL + 1 - len(head))):
+                    head += data
+                if len(head) <= SMALL:
+                    size = len(head)
+                elif size:
+                    head = head[:size]
+                else:
+                    code = "read_error"
 except FileNotFoundError:
     code = "not_found"
 except PermissionError:
@@ -83,42 +103,15 @@ except OSError:
 if code:
     print(code, end="\0")
 else:
-    send(fd, info, path)
-"""
-)
-
-# Opens only the original upload, never a symlink or another object put under its
-# name, and hashes the same descriptor it then sends.
-ATTACHMENT_SCRIPT = (
-    "import hashlib, os, stat, sys\n"
-    + _SEND
-    + r"""
-file = None
-try:
-    fd = os.open("/tmp", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    for part in ("jailbee-uploads", sys.argv[2]):
-        new = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
-        os.close(fd)
-        fd = new
-    opened = os.open(sys.argv[3], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
-    info = os.fstat(opened)
-    if stat.S_ISREG(info.st_mode) and info.st_size == int(sys.argv[4]):
-        digest = hashlib.sha256()
-        while sys.argv[5] and (data := os.read(opened, 1048576)):
-            digest.update(data)
-        if not sys.argv[5] or digest.hexdigest() == sys.argv[5]:
-            os.lseek(opened, 0, os.SEEK_SET)
-            file = opened
-except OSError:
-    pass
-if file is None:
-    print("not_found", end="\0")
-else:
-    send(file, info, sys.argv[3])
+    send(fd, path, size, info.st_mtime, head)
 """
 )
 
 _STATUS = {"not_found": 404, "permission_denied": 403, "unsupported_type": 422, "read_error": 502}
+
+
+class ClientGoneError(Exception):
+    """The client disconnected; nobody is left to answer."""
 
 
 class DownloadAbortedError(Exception):
@@ -148,7 +141,10 @@ class Download:
     """Bytes the script hashes before it reports, which extends that wait."""
 
     async def probe(self, incus: Incus, stall_seconds: float) -> FileInfo:
-        """Check that the file can be sent, without sending it."""
+        """Check that the file can be sent, without sending it.
+
+        Hashing an attachment can take a while: run it through `Transfers.run`.
+        """
         try:
             async with self.opened(incus, stall_seconds, probe=True) as (info, _):
                 return info
@@ -220,28 +216,38 @@ class Transfers:
 
     def __init__(self) -> None:
         self.stall_seconds = STALL_SECONDS
+        self.client_stall_seconds = CLIENT_STALL_SECONDS
         # Writing an upload into a container holds a thread for minutes. Its own
         # threads keep the shared pool, which serves every other route, free.
         self.upload_threads = anyio.CapacityLimiter(self.MAX_UPLOADS)
-        self._downloads: set[asyncio.Task[None]] = set()
+        self._running: set[asyncio.Task[Any]] = set()
         self._closed = False
 
-    def check_free(self) -> None:
-        if self._closed or len(self._downloads) >= self.MAX_DOWNLOADS:
+    async def run[T](self, work: Callable[[], Coroutine[Any, Any, T]], receive: Receive) -> T:
+        """Do ``work`` in one of the download slots while its client stays connected."""
+        if self._closed or len(self._running) >= self.MAX_DOWNLOADS:
             raise FileError("transfers_busy", 503)
-
-    @contextlib.contextmanager
-    def running(self, task: asyncio.Task[None]) -> Iterator[None]:
-        self._downloads.add(task)
+        task = asyncio.create_task(work())
+        gone = asyncio.create_task(_disconnected(receive))
+        self._running.add(task)
         try:
-            yield
+            await asyncio.wait({task, gone}, return_when=asyncio.FIRST_COMPLETED)
         finally:
-            self._downloads.discard(task)
+            left = gone.done()
+            task.cancel()
+            gone.cancel()
+            await asyncio.gather(task, gone, return_exceptions=True)
+            self._running.discard(task)
+        if not task.cancelled():
+            return task.result()
+        if left:
+            raise ClientGoneError
+        raise DownloadAbortedError("the server is stopping")
 
     def close(self) -> None:
-        """End every running download; the server is stopping."""
+        """End everything that runs in a slot; the server is stopping."""
         self._closed = True
-        for task in self._downloads:
+        for task in self._running:
             task.cancel()
 
 
@@ -258,24 +264,19 @@ class DownloadResponse(Response):
         self._transfers = transfers
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def send_in_time(message: Message) -> None:
+            try:
+                async with asyncio.timeout(self._transfers.client_stall_seconds):
+                    await send(message)
+            except TimeoutError as exc:
+                raise DownloadAbortedError("the client stopped reading") from exc
+
         try:
-            self._transfers.check_free()
+            await self._transfers.run(lambda: self._deliver(send_in_time), receive)
         except FileError as exc:
             raise http_error(exc) from exc
-        work = asyncio.create_task(self._deliver(send))
-        gone = asyncio.create_task(_disconnected(receive))
-        try:
-            with self._transfers.running(work):
-                await asyncio.wait({work, gone}, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            left = gone.done()
-            work.cancel()
-            gone.cancel()
-            await asyncio.gather(work, gone, return_exceptions=True)
-        if not work.cancelled():
-            work.result()
-        elif not left:
-            raise DownloadAbortedError("the server is stopping")
+        except ClientGoneError:
+            pass
 
     async def _deliver(self, send: Send) -> None:
         started = False
@@ -295,11 +296,9 @@ class DownloadResponse(Response):
                 async for data in content:
                     left -= len(data)
                     await send({"type": "http.response.body", "body": data, "more_body": left > 0})
-        except FileError as exc:
-            raise http_error(exc) from exc
         except IncusError as exc:
             if not started:
-                raise http_error(FileError("read_error")) from exc
+                raise FileError("read_error") from exc
             raise DownloadAbortedError("reading from the container failed") from exc
 
 

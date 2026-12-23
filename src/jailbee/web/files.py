@@ -380,9 +380,10 @@ def read_file(
     pdf_candidate = False
     # A PDF too large to preview can still be downloaded, so nothing of it is read.
     downloadable = size <= limits.max_download_mib * 1048576
-    if Path(resolved).suffix.lower() == ".pdf" and not (
-        downloadable and size > preview_limit(limits)
-    ):
+    may_be_pdf = Path(resolved).suffix.lower() == ".pdf"
+    if may_be_pdf:
+        limit = min(limit, preview_limit(limits))
+    if may_be_pdf and not (downloadable and size > preview_limit(limits)):
         from jailbee.web.file_content import is_pdf
 
         probe = execute(_CONTENT, [resolved, "5"], 5)
