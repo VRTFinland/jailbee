@@ -1440,6 +1440,7 @@ def test_web_file_defaults_and_policy_remain_independent() -> None:
 def test_a_request_limit_set_alone_still_loads_under_the_larger_file_default() -> None:
     uploads = RemoteWebConfig.model_validate({"uploads": {"max_request_mib": 100}}).uploads
     assert (uploads.max_file_mib, uploads.max_request_mib) == (100, 100)
+    assert "max_file_mib" not in uploads.model_fields_set  # Still not the user's value.
     kept = RemoteWebConfig.model_validate({"uploads": {"max_file_mib": 25}}).uploads
     assert (kept.max_file_mib, kept.max_request_mib) == (25, 1024)
     with pytest.raises(ValidationError):

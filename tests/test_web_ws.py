@@ -105,9 +105,9 @@ def test_hello_names_the_device(started: tuple[TestClient, str]) -> None:
             "view_timeout_seconds": 70,
             "uploads": {
                 "enabled": True,
-                "max_file_mib": 25,
+                "max_file_mib": 500,
                 "max_files": 10,
-                "max_request_mib": 50,
+                "max_request_mib": 1024,
             },
         }
 
