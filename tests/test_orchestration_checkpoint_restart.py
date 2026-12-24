@@ -306,7 +306,7 @@ def test_used_attempts_and_the_end_of_a_series_survive(
 def test_unused_permission_is_void_and_its_agent_is_asked_anew_in_one_message(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, restarts: int, action: str
 ) -> None:
-    series = Series(rig, monkeypatch, self_target, action=action, attempts=1)
+    series = Series(rig, monkeypatch, self_target, action=action, attempts=2)
     audience = Audience(series.watch)
     series.answer()
     (old,) = series.requests
@@ -323,9 +323,33 @@ def test_unused_permission_is_void_and_its_agent_is_asked_anew_in_one_message(
     _advance(series.watch, 10)
     series.round()
     assert series.counts == (2, 2, 0)
-    # The only attempt is still there: the restart did not use it up.
     series.miss()
-    assert "no action after 1 attempt" in str(audience.heard())
+    assert series.counts == (2, 3, 0)
+    heard = [text for _, text in audience.notices()] if self_target else audience.lines()
+    reports = [text for text in heard if "no action after 2 attempts" in text]
+    assert len(reports) == 1
+    assert "(1) the broker restarted before the action began" in reports[0]
+
+
+@both_roles
+@pytest.mark.parametrize("action", ["compact", "fresh"])
+def test_permissions_voided_by_restarts_use_up_the_series(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, action: str
+) -> None:
+    series = Series(rig, monkeypatch, self_target, action=action)
+    for number in (1, 2, 3):
+        assert series.counts == (number, number, 0)
+        _restart(series.watch, times=2)  # An open request is only given another id.
+        series.round(1)
+        assert series.counts == (number, number, 0)
+        detail = str(series.reply()["detail"])
+        current = detail.partition("the current request is ")[2][:15]
+        assert series.reply(request=current)["state"] == "done"
+        _restart(series.watch)
+        series.round(1)
+        _advance(series.watch, 5)
+    assert series.counts == (3, 4, 0)
+    assert "Answer request" not in series.last and "continue working" in series.last
 
 
 @both_roles
