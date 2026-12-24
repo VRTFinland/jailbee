@@ -425,7 +425,7 @@ without `--wait`; you receive `checkpoint-not-used` unless the series simply goe
 agent without resuming, using its checkpoint text. `compact` waits for the main agent's prompt, submits the agent's compact
 command, and types the continuation with the checkpoint note as soon as that very compaction
 is confirmed. Newer work in the child (a user or inbox message, a task notification) takes the
-place of the continuation, and there is nothing to do. A compaction by the user or the harness ends the request silently.
+place of the continuation, and there is nothing to do; a local command such as `/context` does not. A compaction by the user or the harness ends the request silently.
 `orchestration.checkpoint.completion_timeout` (default `30m`) counts from the
 submission. At that deadline the compact gets one final check and is never submitted again.
 Both actions degrade to `none` without the current `restart` grant; a busy
@@ -441,11 +441,13 @@ A failure is announced once. Read which step failed:
   same blocker returns, resolve it or restart the child yourself at a good moment.
 - `compacted, but the continuation was not sent`: the child has its checkpoint note in its inbox
   if it still runs the same agent. Check that it goes on.
+- `compaction failed`: the child kept its context and got its checkpoint note with the reason.
+  Check that it goes on.
 - `start uncertain`, `compaction not confirmed` or `the continuation is uncertain`: check whether
   the child is working, and send it a message to resume if it is not. The broker repeats nothing.
   After a failed restart the child may have no agent.
 
-The user gets a dashboard notification only for an action that had begun (the last two items).
+The user gets a dashboard notification only for an action that had begun (the last three items).
 
 A checkpoint allows one action at the end of the turn that sent it, started
 within 60 seconds of acceptance; newer work in the child cancels it. In both cases

@@ -105,7 +105,8 @@ An event with `quiet: true` is kept for the record: a follower does not announce
 every step of a negotiation that is going on or worked out, and every event about the
 orchestrator's own checkpoint. A `checkpoint-failed` carries `stage`: `start`, `completion` or
 `continuation`; a failure that ends the checkpoint for good, also one reported as
-`checkpoint-applied`, has `stage` and `uncertain` (bool) as well. When a series has used up its
+`checkpoint-applied` (a restart, or a compact with the `outcome` `degraded`), has `stage` and
+`uncertain` (bool) as well. `completion` with `uncertain: false` means that the compaction failed. When a series has used up its
 attempts, one more `checkpoint-failed` has `exhausted: true`, the reason of each attempt in
 `reasons` (a list of strings) and all of them in `detail`. See
 [Continuation after a compact](orchestration.md#continuation-after-a-compact). A compact whose

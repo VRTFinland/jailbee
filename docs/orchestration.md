@@ -906,9 +906,17 @@ does not delay it, and no notification is needed for it. Newer work takes preced
 message, an inbox message or a task notification that was queued or began after the command
 suppresses the continuation for good, also if its turn is over by then. That is
 a success (`checkpoint-applied` with the outcome `done` and a `detail`), and
-the agent gets no note, because it is already working. The broker repeats all checks with the
+the agent gets no note, because it is already working. A command that Claude Code runs by
+itself, such as `/context` or `/model`, starts no turn and is not newer work: the transcript
+shows its output instead of a turn, and the continuation follows it. Queued input
+that cannot be identified yet, or that the user took back to edit, holds the continuation
+until its own records show what it is, at most until the deadline. The broker repeats all checks with the
 pane locked. Input that arrives between the last check and the paste cannot be seen; the
 continuation is then queued behind it.
+
+If the agent's transcript shows that the compact command ended without a compaction (too few
+messages, cancelled with Esc, an API error), the checkpoint fails at once: the agent gets its
+note and the reason, and goes on with its context as it was.
 
 `completion_timeout` counts from the submission. When it passes, the same checks run a last
 time. The compact command is never typed again. The failure event names in `stage` what went
@@ -918,13 +926,15 @@ wrong, and `uncertain` says whether the input may have arrived all the same:
 |---|---|---|---|
 | `start` | absent or `false` | The action did not start | The reason, often with a new request |
 | `start` | `true` | The command may have been typed | The checkpoint note, in case the context was compacted |
-| `completion` | `true` | Nothing confirmed the compaction in time | Nothing: look at the agent |
+| `completion` | `false` | The agent carried out the command, but the compaction failed or was refused | The reason and the checkpoint note, unless it has newer work |
+| `completion` | `true` | Nothing confirmed the compaction in time | The checkpoint note, in case the context was compacted, unless it has newer work |
 | `continuation` | `false` | The context was compacted, but the continuation was not typed | The checkpoint note, in its inbox, unless the child is finished, has a new owner, or its agent was replaced |
 | `continuation` | `true` | The continuation may have arrived; it is not sent twice | Nothing: look at the agent |
 
 If the action is turned off or changed, or the grant is lost, after the command was typed, no
 continuation is typed. The agent gets its checkpoint note in its inbox instead, unless it has newer
-work or someone else compacted the session. Once the continuation is delivered, the
+work or someone else compacted the session. After a lost grant that note comes once the compaction
+is confirmed or has failed, at the latest at the deadline. Once the continuation is delivered, the
 broker does not watch what the agent does with it.
 
 ### Who hears about a checkpoint
@@ -938,13 +948,13 @@ history, already read. An ending is announced once:
 | Ending | Orchestrator's follower | Dashboard notification |
 |---|---|---|
 | A child's series used up its attempts, or a child's action was refused for good before it began | Yes | No |
-| A child's action had begun, and failed or is uncertain: an uncertain start or restart, an unconfirmed compaction, a missing or uncertain continuation, also after a lost grant or changed action | Yes | Yes |
+| A child's action had begun, and failed or is uncertain: an uncertain start or restart, a failed or unconfirmed compaction, a missing or uncertain continuation, also after a lost grant or changed action | Yes | Yes |
 | Any failure of the orchestrator's own checkpoint | No: its agent gets a note where one applies | Yes |
 | The child was already finished | No | No |
 
 An orchestrator that lost its role gets no more events; the user is still alerted if a compact
 command had been submitted. The follower line says which step failed: `did not start`, `start
-uncertain`, `compaction not confirmed`, or `compacted, but the continuation was not sent` or
+uncertain`, `compaction failed`, `compaction not confirmed`, or `compacted, but the continuation was not sent` or
 `is uncertain`. An alert waits for the next follower connection, and quiet events never replace it.
 Dashboards show one shared notification, however many are open.
 

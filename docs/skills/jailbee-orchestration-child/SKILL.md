@@ -152,8 +152,8 @@ decline.
 
 After a `compact`, the broker types a continuation that quotes your checkpoint text. If newer
 work reached you first, that work goes on instead and no continuation comes. A broker note
-that quotes your checkpoint text means that the continuation was not typed, or that it is not
-known whether the action was carried out: resume from the text if you no longer remember the
+that quotes your checkpoint text means that the continuation was not typed, that the compaction
+failed, or that it is not known whether the action was carried out: resume from the text if you no longer remember the
 work, otherwise carry on. The action is not repeated. To be
 restarted right away instead, commit and exit with `/exit`; your orchestrator
 can restart you.

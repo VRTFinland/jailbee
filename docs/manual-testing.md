@@ -6144,9 +6144,8 @@ those two: the continuation is enqueued, removed as `absorbed_mid_turn` and
 attached to the woken turn, whose only answer is `CONTINUED-1`.
 
 **Yield to the woken turn.** If a notification was enqueued after the last turn
-end, even if it has been dequeued since, a woken turn is coming. Do not send a
-continuation until that turn has written its own `turn_duration` and nothing is
-queued. An empty queue at the boundary is not enough: in every *during* fixture
+end, even if it has been dequeued since, a woken turn is coming. The broker then
+sends no continuation at all, also not after that turn: the agent is already working. An empty queue at the boundary is not enough: in every *during* fixture
 the `dequeue` comes before the boundary and the notification's `user` record
 some time after it. In between, no turn is visible, `latest_compaction` can
 already confirm the compaction, and `subagent-during` had status `shell`. A
@@ -6302,14 +6301,37 @@ first sample with status `shell` already held 18.
     it was always released about 1.5 s in;
   - `/compact` queued into an active turn while background work runs:
     `compact-in-turn` had none.
-- Also not covered: other models and versions, a compaction that fails or is
-  interrupted, Workflows, remote tasks, teammates, background MCP calls, a subagent that compacts itself, and
+- Also not covered: other models and versions, Workflows, remote tasks, teammates, background MCP calls, a subagent that compacts itself, and
   automatic compaction at a real context limit (the limit was lowered with
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`).
 - The monitor event has no fixture. Its records were noted to match the other
   notifications, which cannot be checked here.
 - The stub replaced the JailBee monitor and hooks, so the real plugin was not
   exercised across a compaction.
+
+### Failed compactions and local commands: Claude Code 2.1.358, Haiku, 2026-12-24
+
+One more isolated session, without background work, recorded what `/compact` leaves behind
+when it does not compact, and what other commands do around a compaction. The fixtures are
+in `tests/fixtures/transcripts/claude-compact-commands/`; `tests/test_claude_submitted.py` reads them.
+
+| Input | Records | Fixture |
+|---|---|---|
+| `/compact` in a new session, or right after a compaction: `Not enough messages to compact.` | caveat, `/compact` command, then `system/local_command` with `<local-command-stdout>`; no boundary | none, same shape as `canceled` |
+| `/compact`, then Esc: `Compaction canceled.` | the same | `canceled` |
+| `/compact` with the network cut: `Error during compaction: API Error: ...` | the same with `<local-command-stderr>` and `commandOutcome.kind: failed` | `error` |
+| `/compact` that completes | boundary, summary, caveat, command, then a `user` record with `<local-command-stdout>` | `context-queued` |
+| `/context` queued during the compaction | `enqueue` without its text, `dequeue`, the compaction, then command and output as `system/local_command`, and a `user` record with `isMeta` | `context-queued` |
+| `/model haiku` at rest | caveat, command and output as `user` records | `context-queued` |
+| `/model haiku` during the compaction | none | none |
+| A message queued during the compaction, then taken back with Up | `enqueue`, `popAll`; the text is in the input box again | `taken-back` |
+
+- **An output linked to its command by `parentUuid` proves that a command started no turn.** A command
+  for the model (a skill) has no such record; its `user` record begins with
+  `<command-message>`, and a turn follows.
+- **The command record carries the time at which it was entered**, but is written with its output.
+- To cut the network, let the session use a local relay in front of the proxy, set
+  `CLAUDE_CODE_MAX_RETRIES=0`, and close the relay's connections about 1 s into the compaction.
 
 ## Orchestration over the broker socket (real host)
 
