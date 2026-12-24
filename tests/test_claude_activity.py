@@ -18,7 +18,7 @@ from jailbee.accounts.adapters.claude_compact import latest_compaction
 from jailbee.accounts.models import RECENT_EVENTS, ActivityEvent, ActivityPaths, AgentSession
 from tests.transcript_turns import Turn
 
-SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+SID = "00000101-0000-4000-8000-000000000101"
 
 
 def _session_file(home: Path, **fields: object) -> None:
@@ -640,11 +640,11 @@ def _background_session(tmp_path: Path, fixture: str, *, finished: bool) -> Acti
     transcript.write_bytes(background_fixture(fixture))
     subagents = transcript.parent / SID / "subagents"
     subagents.mkdir(parents=True)
-    (subagents / "agent-a908c8b45f399c921.jsonl").write_text("{}\n", encoding="utf-8")
+    (subagents / "agent-a0000000000000001.jsonl").write_text("{}\n", encoding="utf-8")
     meta = {"agentType": "general-purpose", "requestShape": "background", "spawnDepth": 1}
     if finished:
         meta["finished"] = True
-    (subagents / "agent-a908c8b45f399c921.meta.json").write_text(json.dumps(meta))
+    (subagents / "agent-a0000000000000001.meta.json").write_text(json.dumps(meta))
     return ActivityPaths(transcript, subagents)
 
 
@@ -1523,6 +1523,15 @@ def test_first_model_comes_from_prefix_not_tail(tmp_path):
     activity = ca.read_activity(ActivityPaths(path, tmp_path / "subagents"), now=2e9)
     assert activity.first_model == "claude-opus-4-6"
     assert activity.model == "claude-opus-4-5"
+
+
+def test_paused_capture_keeps_the_same_synthetic_inbox_message_id() -> None:
+    records = map(json.loads, background_fixture("idle-after-paused-subagent.jsonl").splitlines())
+    report = next(record for record in records if record.get("toolUseResult", {}).get("stdout"))
+
+    expected = "message-20261205190543-0001"
+    assert report["toolUseResult"]["stdout"].strip() == expected
+    assert report["message"]["content"][0]["content"].strip() == expected
 
 
 def test_a_recorded_turn_that_a_notification_is_about_to_follow_is_not_idle(

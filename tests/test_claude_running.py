@@ -13,7 +13,7 @@ from jailbee.accounts.models import ActivityPaths, CommandShell, CompactPrompt
 from jailbee.transcripts import claude as claude_transcripts
 from tests.transcript_turns import Record, Turn, append
 
-SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+SID = "00000101-0000-4000-8000-000000000101"
 AT = datetime.now(UTC) - timedelta(minutes=5)
 turn = Turn(SID)
 

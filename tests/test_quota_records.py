@@ -10,7 +10,7 @@ import pytest
 
 from jailbee import quota_records
 
-SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+SID = "00000101-0000-4000-8000-000000000101"
 
 
 def test_absent_windows_preserve_a_prior_observation(tmp_path: Path) -> None:
