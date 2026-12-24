@@ -70,8 +70,8 @@ not be full) or a nearly full window. It also names the effective follow-up acti
 after grant and capability limits, and the reply deadline. At the next clean boundary, commit your work
 and send enough text for a new session to resume: what is complete, what is
 verified and what to do next. Include a progress pointer if the next session
-can access it. A late reply to an expired request is acknowledged with
-`checkpoint-late`; it does not trigger an automatic action.
+can access it. A late reply to an expired request is refused and does not trigger an
+automatic action.
 
 ```bash
 jailbee inbox send message --kind checkpoint --request ck-... --wait --text 'Resume from ...'
@@ -117,8 +117,7 @@ context is being compacted; no action comes in the meantime.
 `accepted` means accepted for the
 requested follow-up, not already applied. If it cannot be used (no open request, or
 the named one expired, was replaced or was used), the status is `refused` with
-`checkpoint not used: <reason>`, even without `--wait`. The orchestrator receives
-`checkpoint-not-used`, or `checkpoint-late` for an expired solicited reply, and
+`checkpoint not used: <reason>`, even without `--wait`. The orchestrator
 still receives your checkpoint text normally; do not resend it because of that
 refusal. Use `checkpoint`, not `done`, even with destroy-on-done policy.
 
@@ -148,7 +147,8 @@ of a limited number of attempts (3 by default). While some are left, the note al
 a new request with its own id and deadline: answer it like any other. If background work
 blocked the action, send the checkpoint once that work is done, or defer or decline. The
 old checkpoint text authorizes nothing. A note without a request ends the series: keep
-working; you may be asked again later if your context changes.
+working; you may be asked again once your context has grown by the same step as after a
+decline.
 
 After a `compact`, the broker types a continuation that quotes your checkpoint text. If newer
 work reached you first, that work goes on instead and no continuation comes. A broker note

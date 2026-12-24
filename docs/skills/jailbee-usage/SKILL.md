@@ -1537,8 +1537,10 @@ import, stop and destroy children, within the grant and the repo's caps.
   start limit. A missed reply, newer work or an action that cannot start uses one of
   `max_attempts` (default 3); while some are left and context stays high, one message gives
   the reason and a new request with its own id and deadline. An unusable checkpoint is `refused`
-  with `checkpoint not used: <reason>`, even without `--wait`; the follower gets
-  `checkpoint-not-used`, or `checkpoint-late` for an expired solicited reply.
+  with `checkpoint not used: <reason>`, even without `--wait`. The orchestrator's follower
+  announces only how a series or an action failed for good, not single attempts; the user gets a
+  dashboard notification for the orchestrator's own failed checkpoint and for a child's action
+  that had begun and failed or is uncertain.
   Child text is still relayed. `accepted` means accepted for the requested
   follow-up, not already applied. An orchestrator uses the same command without
   `--to` for its own checkpoint; its

@@ -101,8 +101,13 @@ passes without an answer. While attempts are left, a new `checkpoint-requested` 
 `request` id follows it, or the `checkpoint-failed` or refused `checkpoint-applied` of an
 accepted checkpoint that could not start. A `checkpoint-applied` with the `outcome`
 `uncertain` is a restart that failed at or after closing the old agent; it is not repeated.
-A `checkpoint-failed` carries `stage`: `start`, `completion` or `continuation`, and for a
-compact that began or ended without a new attempt also `uncertain` (bool). See
+An event with `quiet: true` is kept for the record: a follower does not announce it. That is
+every step of a negotiation that is going on or worked out, and every event about the
+orchestrator's own checkpoint. A `checkpoint-failed` carries `stage`: `start`, `completion` or
+`continuation`; a failure that ends the checkpoint for good, also one reported as
+`checkpoint-applied`, has `stage` and `uncertain` (bool) as well. When a series has used up its
+attempts, one more `checkpoint-failed` has `exhausted: true`, the reason of each attempt in
+`reasons` (a list of strings) and all of them in `detail`. See
 [Continuation after a compact](orchestration.md#continuation-after-a-compact). A compact whose
 continuation gave way to newer work is a `checkpoint-applied` with `outcome` `done` and a
 `detail`. `action` is the effective action after grant and

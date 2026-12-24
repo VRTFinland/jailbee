@@ -803,8 +803,8 @@ alone does not count as a drop. The request states the measured usage, the
 [threshold](config.md#context_levels---context-severity-per-model) that fired,
 its purpose, the effective action and the reply deadline. A `high` token count
 is described as a chance to make the session faster and cheaper; only a `high`
-percentage is described as a nearly full window. The orchestrator's follower receives
-`checkpoint-requested`, then `checkpoint-overdue` if the child has not answered
+percentage is described as a nearly full window. The orchestrator's follower stream
+carries `checkpoint-requested`, then `checkpoint-overdue` if the child has not answered
 within `response_timeout` of the request. The child sends `jailbee inbox send
 message --kind checkpoint --request ck-... --wait --text 'Resume from ...'`. The
 id from the alert binds the reply to that request, its session and the action it
@@ -841,7 +841,7 @@ could not be read, is checked again within the limit as long as nothing was type
 the user or the harness, ends the request without a note; after any other cancellation the
 agent is told to continue, also when its orchestrator loses its grant, even after a
 compact was submitted. The permission is void
-at once, but the note, `checkpoint-failed` and the new request wait for about 5 seconds after
+at once, but the note, the `checkpoint-failed` event and the new request wait for about 5 seconds after
 newer work, because a `done` or a compaction may be on its way. If the turn has ended and the
 session is still busy at the 60-second limit without a record that says why, it may be
 compacting, which leaves no record until it ends: the note then waits until the session
@@ -856,10 +856,11 @@ request included). A reply that does not come in time, a permission that newer w
 cancelled and an action that could not start each cost one attempt, for either action
 and for the orchestrator's own checkpoint. So does a restart that is refused before
 anything was closed. As soon as the attempt is over, one message gives the reason and a new
-request with its own id and deadline, and the orchestrator gets `checkpoint-overdue` or
-`checkpoint-failed` followed by `checkpoint-requested`. After the last attempt the agent
-is told to continue; no request follows until the context drops and rises again, or once if the
-window becomes nearly full, which starts a new series. A deferral, its reminders and a
+request with its own id and deadline. This stays quiet: see [who hears about a
+checkpoint](#who-hears-about-a-checkpoint). After the last attempt the agent
+is told to continue, and one final report gives the reason of every attempt. A new series, with a
+full budget, starts when the context has grown by the same step since then, after a drop below
+`high` and a new crossing, or once if the window becomes nearly full. A deferral, its reminders and a
 repeated request neither use attempts nor give any back. A decline ends the series; the
 request after new growth has a full budget. If the context is no longer high when an
 attempt ends, there is no new request, and the next crossing starts a new series. If it
@@ -867,17 +868,18 @@ is unknown (also when a missing window size hides whether it is still high), or 
 could not be identified, the series goes on after the next
 usable reading. A missing grant or a changed action ends the series without a new request.
 An action that began, or may have begun, is not repeated and costs no attempt:
-when the broker cannot tell, it says so to the agent and quotes the checkpoint note, in case
-the context was compacted after all. Once a restart has begun to close the
+when the broker cannot tell whether it started, it says so to the agent and quotes the
+checkpoint note, in case the context was compacted after all. The next request then waits for a
+growth step, as it does when a compaction was not confirmed in time. Once a restart has begun to close the
 old agent, it has 120 seconds; if it fails or runs out of time, `checkpoint-applied` reports
 the outcome `uncertain`, and the child may have no agent. `accepted` means accepted for the
 requested follow-up, not already applied. If a checkpoint cannot be used (for
 example, no request is open, or the named one expired, was replaced or was used), the
 sender sees `refused` with `checkpoint not used: <reason>`, even
-without `--wait`. The orchestrator receives `checkpoint-not-used`; an expired
-solicited reply instead emits `checkpoint-late`. Child checkpoint text is still
-relayed normally even when no automatic action follows. The follower reports
-timeouts, fallback and compaction that leaves context high; in the latter case the broker asks again after a growth step measured
+without `--wait`. The follower stream carries `checkpoint-not-used`, or
+`checkpoint-late` for an expired solicited reply. Child checkpoint text is still
+relayed normally even when no automatic action follows. The follower announces
+a fallback to another action. If a compaction leaves the context high, the broker asks again after a growth step measured
 from the first fresh reading of the compacted context (at a 1M window, a reduction from
 700k to 320k allows the next request at 370k).
 Action changes cancel pending work with an event. When a container has multiple
@@ -909,7 +911,7 @@ pane locked. Input that arrives between the last check and the paste cannot be s
 continuation is then queued behind it.
 
 `completion_timeout` counts from the submission. When it passes, the same checks run a last
-time. The compact command is never typed again. `checkpoint-failed` names in `stage` what went
+time. The compact command is never typed again. The failure event names in `stage` what went
 wrong, and `uncertain` says whether the input may have arrived all the same:
 
 | `stage` | `uncertain` | Meaning | What the agent is told |
@@ -924,6 +926,27 @@ If the action is turned off or changed, or the grant is lost, after the command 
 continuation is typed. The agent gets its checkpoint note in its inbox instead, unless it has newer
 work or someone else compacted the session. Once the continuation is delivered, the
 broker does not watch what the agent does with it.
+
+### Who hears about a checkpoint
+
+Negotiation is routine, so requests, single failed attempts, late replies, declines, deferrals
+and checkpoints that worked wake neither the orchestrator nor the user. The follower stream
+still carries the events, marked `quiet`, and `jailbee inbox follow` prints nothing for them.
+The broker also keeps a note about every ended attempt and action in the orchestrator's inbox
+history, already read. An ending is announced once:
+
+| Ending | Orchestrator's follower | Dashboard notification |
+|---|---|---|
+| A child's series used up its attempts, or a child's action was refused for good before it began | Yes | No |
+| A child's action had begun, and failed or is uncertain: an uncertain start or restart, an unconfirmed compaction, a missing or uncertain continuation, also after a lost grant or changed action | Yes | Yes |
+| Any failure of the orchestrator's own checkpoint | No: its agent gets a note where one applies | Yes |
+| The child was already finished | No | No |
+
+An orchestrator that lost its role gets no more events; the user is still alerted if a compact
+command had been submitted. The follower line says which step failed: `did not start`, `start
+uncertain`, `compaction not confirmed`, or `compacted, but the continuation was not sent` or
+`is uncertain`. An alert waits for the next follower connection, and quiet events never replace it.
+Dashboards show one shared notification, however many are open.
 
 ### Background work during a checkpoint
 
