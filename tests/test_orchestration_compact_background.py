@@ -298,7 +298,7 @@ def test_work_that_is_neither_bash_nor_subagent_stops_the_compaction(
 
 @both_roles
 @pytest.mark.parametrize("case", ["bash-after", "both-after"])
-@pytest.mark.parametrize("version", ["2.1.356", "2.2.0", "3.0.0", "2.1.357-beta.1"])
+@pytest.mark.parametrize("version", ["2.1.356", "2.2.400", "3.1.357", "2.1.357-beta.1"])
 def test_another_claude_version_gets_the_strict_check(
     rig: Rig,
     monkeypatch: pytest.MonkeyPatch,
@@ -339,6 +339,18 @@ def test_a_dialog_or_a_busy_session_takes_no_command(
     watch.state("shell")
     _advance(watch)
     assert watch.turns == ["/compact"]
+
+
+@both_roles
+@pytest.mark.parametrize("case", ["bash-after", "subagent-after"])
+def test_an_unanswered_dialog_is_named(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, restarts: list[str], self_target: bool, case: str
+) -> None:
+    watch = ReplayWatch(rig, monkeypatch, case, self_target=self_target)
+    watch.checkpoint()
+    watch.rest("waiting")
+    assert "session state is waiting" in _expire(watch)
+    assert (watch.turns, restarts) == ([], [])
 
 
 @both_roles
