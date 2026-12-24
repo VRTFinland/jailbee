@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from jailbee import agent_input
-from jailbee.orchestration import checkpoint_held, checkpoint_report
+from jailbee.orchestration import checkpoint_held, checkpoint_report, watch
 from jailbee.orchestration.checkpoint_actions import (
     FINISHED,
     IDLE_TIMEOUT,
@@ -292,6 +292,9 @@ def _recover_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
         )
         checkpoint_report.succeeded(party, "fresh", detail)
         return True
+    if found == "old" and not party.self_target:
+        # The new watch was registered before the crash, in place of this agent's own.
+        watch.confirm(ctx.root, ctx.sender.full, child.full)
     if now < pending.interrupted:
         return False
     if found == "old":
@@ -334,7 +337,8 @@ def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
     # A former broker was about to do the same: this is its one repetition.
     again = pending.interrupted is not None
     closing = False
-    pending.replacement = str(uuid.uuid4())
+    # Named once: a changed state is written to the disk at every look.
+    pending.replacement = pending.replacement or str(uuid.uuid4())
 
     def unfit() -> str | None:
         return not_offered(ctx, child, pending, cycle.session_id, party.clock, party.wall)

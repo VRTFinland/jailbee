@@ -178,6 +178,18 @@ def record_message(root: Path, orchestrator: str, child_full: str, kind: str, bo
         save_watch(root, watches)
 
 
+def confirm(root: Path, orchestrator: str, child_full: str) -> None:
+    """The agent of a restart that did not happen runs on: nothing is owed for the restart."""
+    with locked(root):
+        watches = load_watch(root)
+        entries = watches.get(orchestrator, [])
+        if any(e.child_full == child_full and not e.confirmed for e in entries):
+            watches[orchestrator] = [
+                replace(e, confirmed=True) if e.child_full == child_full else e for e in entries
+            ]
+            save_watch(root, watches)
+
+
 def cancel(root: Path, orchestrator: str, child_full: str) -> None:
     """A successful broker stop/destroy intentionally ends this run."""
     with locked(root):

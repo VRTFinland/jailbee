@@ -8,13 +8,16 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
 from jailbee import agent_input, tmux
 from jailbee.incus import IncusError
-from jailbee.orchestration import agent_watch, checkpoint_compact, labels
+from jailbee.orchestration import agent_watch, checkpoint_advance, checkpoint_compact, labels
+from jailbee.orchestration.checkpoint_replacement import agent_now
 from jailbee.orchestration.store import BrokerStore, StoreError
 from jailbee.orchestration.watch import load_watch
 from tests.test_orchestration_broker import Rig
@@ -1009,6 +1012,154 @@ def test_unknown_agent_is_waited_for_and_then_reported(
     lines, notices = fresh.audience.heard()
     assert (len(lines), len(notices)) == (0 if self_target else 1, 1)
     assert "start uncertain" in str(lines or notices) and fresh.started == 1
+
+
+@pytest.fixture
+def replies(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> Callable[[], list[Any]]:
+    """What the supervision of started agents tells the orchestrator."""
+    monkeypatch.setattr("jailbee.orchestration.watch.read_jobs", lambda: {})
+    return lambda: [call.args[3] for call in rig.deliver.call_args_list]
+
+
+def test_dead_child_is_reported_by_its_recovery_alone(
+    agents: Callable[[bool], Agents], replies: Callable[[], list[Any]]
+) -> None:
+    """The new watch, registered before the crash, would find it dead as well."""
+    fresh = agents(False)
+    fresh.crash("closed")
+    _restart(fresh.watch)
+    _go_on(fresh.watch, 6)
+    assert len(fresh.audience.lines()) == 1 and replies() == []
+
+
+def test_replacement_is_supervised_after_its_recovery(
+    agents: Callable[[bool], Agents], replies: Callable[[], list[Any]]
+) -> None:
+    fresh = agents(False)
+    fresh.crash("started")
+    _restart(fresh.watch)
+    _go_on(fresh.watch, 4, tokens=10_000)
+    assert ["agent is alive" in item.detail for item in replies()] == [True]
+
+
+def test_agent_that_was_never_closed_is_not_reported_as_restarted(
+    agents: Callable[[bool], Agents], rig: Rig, replies: Callable[[], list[Any]]
+) -> None:
+    fresh = agents(False)
+    fresh.crash("before")
+    fresh.watch.state("busy")
+    _restart(fresh.watch)
+    _go_on(fresh.watch, 6)
+    assert fresh.done == [] and replies() == []
+    ((entry,),) = load_watch(rig.root).values()
+    assert entry.confirmed and entry.child_full == "proj-kid"  # Still supervised.
+
+
+@both_roles
+def test_refused_repetition_of_a_restart_costs_no_attempt(
+    agents: Callable[[bool], Agents], rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    fresh = agents(self_target)
+    fresh.crash("before")
+    limits = {"timeout": "45s", "max_attempts": 1}
+    policy = {"action": "off", "self_action": "fresh"} if self_target else {"action": "fresh"}
+    _checkpoint_policy(rig, **policy, **limits)
+    _restart(fresh.watch)
+    name = "apply_fresh_self" if self_target else "apply_fresh"
+    refused = ("fresh", "refused", "not this time")
+    monkeypatch.setattr(checkpoint_advance, name, lambda *a, **k: refused)
+    _advance(fresh.watch, 5)
+    fresh.watch.sample()
+    assert fresh.done == [] and fresh.audience.heard() == ([], [])
+    assert "not applied (not this time)" in str(fresh.watch.alerts()[-1]["body"])
+
+
+def test_adopted_child_gets_no_note_of_its_former_orchestrator(
+    agents: Callable[[bool], Agents],
+) -> None:
+    fresh = agents(False)
+    fresh.crash("closed")
+    _restart(fresh.watch)
+    fresh.watch.child["config"][labels.SPAWNED_BY] = "proj-other"
+    _advance(fresh.watch, 5)
+    assert not any("not known whether" in str(a["body"]) for a in fresh.watch.alerts())
+
+
+@both_roles
+def test_waiting_restart_does_not_write_at_every_look(
+    agents: Callable[[bool], Agents], monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    from jailbee.orchestration.checkpoint_store import Ledger
+
+    fresh = agents(self_target)
+    if not self_target:
+        fresh.watch.state("busy")
+    else:
+        waiting = agent_input.RestartOutcome("pane_busy", "Another turn is being submitted")
+        monkeypatch.setattr(agent_input, "restart_session", lambda *a, **k: waiting)
+    _advance(fresh.watch)
+    writes: list[object] = []
+    written = Ledger.written
+    monkeypatch.setattr(Ledger, "written", lambda *a: writes.append(a[1]) or written(*a))
+    for _ in range(5):
+        _advance(fresh.watch)
+    assert fresh.done == [] and writes == []
+
+
+OLD, NEW = (42, 123), (42, 456)
+ALIVE, DEAD = True, False
+
+
+@pytest.mark.parametrize(
+    ("self_target", "sessions", "wrapper", "window", "found"),
+    [
+        (False, {OLD: "old"}, (ALIVE, OLD), True, "old"),
+        (False, {OLD: "old"}, None, True, "old"),
+        (False, {}, (ALIVE, OLD), True, "old"),  # Its record can be unreadable for a moment.
+        (False, {NEW: "any"}, (ALIVE, NEW), True, "replaced"),
+        (False, {}, (ALIVE, NEW), True, "replaced"),
+        (False, {}, (DEAD, None), False, "none"),
+        (False, {}, (DEAD, None), True, "unknown"),  # It may be starting.
+        (False, {NEW: "any"}, (DEAD, None), False, "unknown"),  # Started by hand.
+        (False, {}, None, False, "unknown"),
+        (True, {OLD: "old"}, None, True, "old"),
+        (True, {NEW: "planned"}, None, True, "replaced"),
+        (True, {NEW: "any"}, None, True, "unknown"),
+        (True, {NEW: "any", (7, 8): "planned"}, None, True, "replaced"),
+        (True, {}, None, False, "unknown"),
+        (True, None, None, False, "unknown"),
+    ],
+)
+def test_which_agent_runs_after_an_interrupted_restart(
+    monkeypatch: pytest.MonkeyPatch,
+    self_target: bool,
+    sessions: dict[tuple[int, int], str] | None,
+    wrapper: tuple[bool, tuple[int, int] | None] | None,
+    window: bool,
+    found: str,
+) -> None:
+    def live(*args: object) -> list[Any]:
+        if sessions is None:
+            raise IncusError("no answer")
+        return [
+            SimpleNamespace(pid=pid, proc_start=start, session_id=name)
+            for (pid, start), name in sessions.items()
+        ]
+
+    def probe(*args: object, **kwargs: object) -> object:
+        if wrapper is None:
+            return None
+        alive, process = wrapper
+        pid, start = process or (None, None)
+        return agent_watch.AgentStatus(alive, "claude", pid=pid, proc_start=start)
+
+    monkeypatch.setattr(agent_input, "live_sessions", live)
+    monkeypatch.setattr(agent_watch, "probe", probe)
+    monkeypatch.setattr(tmux, "has_window", lambda *a: window)
+    node = SimpleNamespace(full="proj-kid", config={labels.RUNNER: "claude"})
+    party: Any = SimpleNamespace(ctx=MagicMock(), node=node, self_target=self_target)
+    pending: Any = SimpleNamespace(intent=SimpleNamespace(process=OLD), replacement="planned")
+    assert agent_now(party, pending) == found
 
 
 def test_window_without_a_known_agent_is_not_no_agent(

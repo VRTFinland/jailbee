@@ -1034,7 +1034,8 @@ records the repetition before it makes it, so there is only one, however often i
 attempt of the series.
 
 What the broker cannot settle is [reported once](#who-hears-about-a-checkpoint) as
-uncertain, with the reason `the broker restarted while the action was under way`. After a compact
+uncertain, with the reason `the broker restarted while the action was under way`. While the broker
+is finding out which agent runs, the usual supervision of the child stays silent. After a compact
 command that may have been typed, the agent gets its checkpoint text. If its old agent was never
 closed, a `fresh` simply counts as not begun.
 

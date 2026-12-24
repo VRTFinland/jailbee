@@ -155,6 +155,9 @@ def _settle_watches(
             if jobs is None and (entry.supervise or (not entry.confirmed and not entry.agent_only)):
                 continue
             if entry.supervise:
+                node = ctx.nodes.get(entry.child_full)
+                if node is not None and memory.checkpoints.restarting(ctx.sender.key, node.key):
+                    continue  # Its recovery finds out which agent runs, and reports it.
                 _settle_agent_watch(ctx, memory, jobs or {}, watches, entries, entry)
                 continue
             outcome = watch.checked_verdict(

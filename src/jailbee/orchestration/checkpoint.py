@@ -475,6 +475,12 @@ class ChildCheckpoints:
         cycle = self._owner(owner_key, self_target).cycles.get(run)
         return cycle is not None and cycle.awaits_repeat(request)
 
+    def restarting(self, owner_key: str, child: str) -> bool:
+        """Whether a crash left open which agent of this child runs: see `_recover_fresh`."""
+        owner = self._owners.get(owner_key)
+        cycles = owner.cycles.items() if owner is not None else ()
+        return any(run[0] == child and cycle.restart_interrupted() for run, cycle in cycles)
+
     def acting(self, owner_key: str, run: ChildRun, *, self_target: bool = False) -> bool:
         """Whether an accepted checkpoint still has an action to carry out."""
         owner = (self._self if self_target else self._owners).get(owner_key)
