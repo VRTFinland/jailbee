@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from jailbee.accounts.adapters.claude_prompt import (
@@ -60,3 +62,12 @@ def test_text_that_only_begins_like_a_suggestion_is_a_draft() -> None:
 @pytest.mark.parametrize("text", ["", "$ ", "\n" * 50, "─" * 80])
 def test_another_screen_is_unknown(text: str) -> None:
     assert input_blocker(Screen(text, 2, 0, True)) == UNKNOWN
+
+
+def test_blank_lines_are_a_draft_with_the_cursor_at_their_start_too() -> None:
+    shown = screen("blank-lines")
+    assert input_blocker(replace(shown, cursor_y=shown.cursor_y - 1)) == DRAFT
+
+
+def test_a_hidden_cursor_does_not_tell_where_input_goes() -> None:
+    assert input_blocker(replace(screen("no-suggestion"), cursor_visible=False)) == UNKNOWN

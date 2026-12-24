@@ -41,10 +41,13 @@ before editing `## Unreleased`.
     `compact`, started within 60 seconds and only at the end of the turn that
     sent it. Newer work cancels it, and a compaction by someone else ends the
     request silently. `compact` keeps the session, may run beside background Bash
-    commands and subagents on verified Claude Code versions
+    commands and subagents on Claude Code 2.1.357 and later 2.1 releases (tested on
+    2.1.357; later ones are trusted, not tested)
     ([#282](https://github.com/VRTFinland/jailbee/issues/282)), and is followed by
     a separate continuation with the checkpoint text once the compaction is
     confirmed, unless newer work has started. `fresh` still needs an idle agent.
+    Neither touches a message that the user has typed but not sent: the action waits
+    for an empty input box, and names the draft as the reason if it cannot start.
   - `orchestration.checkpoint` sets the actions (`action`, `self_action`) and
     their limits: `response_timeout` (10 minutes), `completion_timeout` (30
     minutes) and `max_attempts` (3). A missed reply, a cancelled checkpoint or an

@@ -400,8 +400,8 @@ Do not combine with `--agent-only`.
 Use `send spawn --checkpoint fresh|compact|none|off` to override the repository
 checkpoint action for one child. `send restart --checkpoint ACTION` replaces
 that override; omitting it preserves the existing one. If compact is unsupported,
-the broker falls back to fresh and retries while busy only until the configured
-bound.
+the broker falls back to fresh. It retries while the child is busy, but only for 60 seconds
+after it accepted the checkpoint.
 
 At high context, the broker alerts the child and negotiates with it; the request names
 the effective action after applying the live grant and agent capability. You are not
@@ -523,19 +523,21 @@ context meanwhile, the request ends without a note.
 
 After a `compact`, the broker types a continuation that quotes your checkpoint text. If newer
 work reached you first, that work goes on instead and no continuation comes. A broker note
-that quotes your checkpoint text means that the continuation was not typed, or that it is not
-known whether your context was compacted: resume from the text if you no longer remember the
+that quotes your checkpoint text means that the continuation was not typed, that the compaction
+failed, or that it is not known whether your context was compacted: resume from the text if you no longer remember the
 work, otherwise carry on.
 
 Work that merely keeps running does not cancel the checkpoint, but it can block the action.
 The inbox monitor or waiter is always fine. With `compact` on Claude Code 2.1.357 or a later
 2.1 release, ordinary background Bash commands and background subagents may also keep
-running: they survive, and their result reaches the same session. `fresh`, and `compact` on
+running: they survived when tested on 2.1.357, and their result reached the same session; later
+2.1 releases are trusted to do the same, not tested. `fresh`, and `compact` on
 any other version, need them stopped. A running workflow, a Monitor command of your own,
 a background command of a subagent or an unrecognised process blocks both actions. Do not
 checkpoint while a WebSocket Monitor, a remote agent, a teammate or a background MCP call runs:
 the broker may not notice such work, and with `fresh` it does not. If you have such work, let it finish first, or defer until it is
-done, or decline. The broker's note names the blocker; the broker does not switch actions.
+done, or decline. Text that the user has typed into your input box but not sent blocks both
+actions too. The broker's note names the blocker; the broker does not switch actions.
 
 To keep your context instead, for example to finish a nearly complete task or
 retain working context that is expensive to rebuild, decline with a short reason
@@ -566,7 +568,8 @@ restarts the idle agent in its own pane with the current runner and checkpoint
 text, without resuming. An unsupported self-session restart degrades to `none`
 with an explicit reason. Ambiguous sessions are left untouched. `none` alerts
 without acting; `off` disables your own alert. The live `restart` grant, idle
-checks, and checkpoint timeout still apply. Your follower does not announce your own
+checks, the 60-second start limit and `orchestration.checkpoint.response_timeout` and
+`completion_timeout` still apply. Your follower does not announce your own
 checkpoint: broker notes in your inbox tell you what to do, and a final failure or an uncertain
 outcome goes to the user as one dashboard notification. If your own checkpoint action times
 out waiting for idle or newer work cancels it, continue in this session. The attempt counts

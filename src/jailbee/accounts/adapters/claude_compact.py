@@ -3,9 +3,10 @@
 Both are read from its transcript, with the session at rest.
 
 A compaction stays in the same process and session, so background work can go on
-through it, unlike through a restart. How Claude Code behaves then was tried on
-one version only (docs/manual-testing.md, "Background work across /compact"),
-so what is allowed here is what was seen there, and nothing else.
+through it, unlike through a restart. Only the kinds of work seen to survive in an
+experiment are allowed (docs/manual-testing.md, "Background work across /compact").
+It ran on one version; later patch releases of it are trusted, not tested: see
+`VERIFIED_VERSION`.
 """
 
 from __future__ import annotations
