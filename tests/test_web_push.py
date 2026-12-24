@@ -185,8 +185,7 @@ def test_push_delivers_without_tabs_and_filters_replay_settings_and_visibility(
     )
     app = create_app(deps)
     ctx = app.state.web
-    feed = PushFeed(ctx.hub, factory)
-    mocker.patch.object(ctx.hub, "attach", feed.attach)
+    feed = PushFeed(ctx, factory, mocker)
     set_visible = mocker.spy(ctx.push_delivery, "set_visible")
     disconnect = mocker.spy(ctx.push_delivery, "disconnect")
     token = ctx.sessions.create("phone")

@@ -706,8 +706,7 @@ def test_a_notice_for_an_excluded_repo_is_never_pushed(
     sent: list[dict[str, Any]] = []
     app, factory = _replayed_app(tmp_path, sent, repo_scope=RemoteRepoScope(frozenset({"secret"})))
     ctx = app.state.web
-    feed = PushFeed(ctx.hub, factory)
-    mocker.patch.object(ctx.hub, "attach", feed.attach)
+    feed = PushFeed(ctx, factory, mocker)
     token = ctx.sessions.create("phone")
     with TestClient(app) as client:
         _enroll(client, token, "https://fcm.googleapis.com/fcm/send/phone")
@@ -727,8 +726,7 @@ def test_a_failed_delivery_does_not_end_web_push(
     sent: list[dict[str, Any]] = []
     app, factory = _replayed_app(tmp_path, sent)
     ctx = app.state.web
-    feed = PushFeed(ctx.hub, factory)
-    mocker.patch.object(ctx.hub, "attach", feed.attach)
+    feed = PushFeed(ctx, factory, mocker)
     token = ctx.sessions.create("phone")
     with TestClient(app) as client:
         _enroll(client, token, "https://fcm.googleapis.com/fcm/send/phone")

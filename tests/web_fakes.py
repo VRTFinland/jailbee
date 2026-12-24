@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -29,9 +30,11 @@ from jailbee.state_service.recent_use import RecentUse
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
+    from pytest_mock import MockerFixture
 
     from jailbee.state_service.protocol import UserNotification
-    from jailbee.web.state import StateHub, Subscriber
+    from jailbee.web.context import WebContext
+    from jailbee.web.state import Subscriber
 
 START = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
@@ -436,22 +439,37 @@ def snapshot(*names: str, seq: int = 1) -> Snapshot:
 class PushFeed:
     """Publish a fake state update and wait for the real push loop to finish it.
 
-    Install before startup in rigs where push enrollment opens the hub before
-    any browser connects. Later subscribers must not acknowledge push work.
+    Install before startup. Only the push task's subscriber can acknowledge
+    a batch; a WebSocket processing the same update is not sufficient.
     """
 
-    def __init__(self, hub: StateHub, factory: FakeSourceFactory) -> None:
+    def __init__(self, ctx: WebContext, factory: FakeSourceFactory, mocker: MockerFixture) -> None:
         self._factory = factory
         self._revision = 0
         self._processed = -1
-        self._attached = False
-        self._attach = hub.attach
+        self._stopped = False
+        attach_source = ctx.hub.attach
+        run = ctx.push_delivery.run
+        push_task: asyncio.Task[Any] | None = None
 
-    def attach(self) -> Subscriber:
-        subscriber = self._attach()
-        if self._attached:
+        async def tracked_run() -> None:
+            nonlocal push_task
+            push_task = asyncio.current_task()
+            try:
+                await run()
+            finally:
+                self._stopped = True
+
+        def attach() -> Subscriber:
+            subscriber = attach_source()
+            if asyncio.current_task() is push_task:
+                self._track(subscriber)
             return subscriber
-        self._attached = True
+
+        mocker.patch.object(ctx.push_delivery, "run", tracked_run)
+        mocker.patch.object(ctx.hub, "attach", attach)
+
+    def _track(self, subscriber: Subscriber) -> None:
         wait = subscriber.wait
         received = -1
 
@@ -472,7 +490,7 @@ class PushFeed:
         *notices: UserNotification,
         generation: int | None = None,
     ) -> None:
-        wait_until(lambda: self._processed >= 0)
+        self._wait_for_revision(0)
 
         def update() -> int:
             # Update the feed and stamp it on the loop: a prior in-flight
@@ -487,7 +505,13 @@ class PushFeed:
 
         assert client.portal is not None, "use PushFeed inside the TestClient context"
         revision = client.portal.call(update)
-        wait_until(lambda: self._processed >= revision)
+        self._wait_for_revision(revision)
+
+    def _wait_for_revision(self, revision: int) -> None:
+        wait_until(lambda: self._processed >= revision or self._stopped)
+        assert self._processed >= revision, (
+            f"push loop exited before processing feed revision {revision}"
+        )
 
 
 def wait_until(predicate: Callable[[], bool], timeout: float | None = None) -> None:

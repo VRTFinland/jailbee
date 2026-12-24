@@ -86,6 +86,17 @@ function fixedTimeouts(path: string, source: string): number[] {
         if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) {
             return numeric(expr.expression)
         }
+        if (ts.isBinaryExpression(expr)) {
+            switch (expr.operatorToken.kind) {
+                case ts.SyntaxKind.PlusToken:
+                case ts.SyntaxKind.MinusToken:
+                case ts.SyntaxKind.AsteriskToken:
+                case ts.SyntaxKind.SlashToken:
+                case ts.SyntaxKind.PercentToken:
+                case ts.SyntaxKind.AsteriskAsteriskToken:
+                    return numeric(expr.left) && numeric(expr.right)
+            }
+        }
         return ts.isNumericLiteral(expr) || (ts.isPrefixUnaryExpression(expr)
             && (expr.operator === ts.SyntaxKind.PlusToken || expr.operator === ts.SyntaxKind.MinusToken)
             && numeric(expr.operand))
@@ -116,6 +127,8 @@ function fixedTimeouts(path: string, source: string): number[] {
 it.each([
     ['it', 'it("sample", {timeout: 60_000}, async () => {})'],
     ['test', 'test("sample", () => {}, 1e4)'],
+    ['it', 'it("sample", () => {}, 60 * 1000)'],
+    ['it', 'it("sample", {timeout: (30_000 + 30_000)}, () => {})'],
     ['describe', 'describe.skip("sample", {"timeout": 0}, () => {})'],
     ['it as check', 'check.each([1])("sample", {timeout: 10_000}, () => {})'],
     ['beforeEach', 'beforeEach(() => {}, 10_000)'],
@@ -133,7 +146,7 @@ it.each([
     expect(fixedTimeouts("sample.test.ts", `import {it, vi} from "vitest"\n${call}`)).toEqual([])
 })
 
-it("uses scaled budgets for explicit Vitest timeouts in test files", () => {
+it("does not give Vitest tests inline fixed numeric timeouts", () => {
     const root = import.meta.dirname
     const files = globSync("**/*.test.ts", {cwd: root}).sort()
     expect(files).toContain("views/GalleryView.samples.test.ts")
