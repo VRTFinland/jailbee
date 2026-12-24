@@ -463,13 +463,13 @@ class PushFeed:
         def attach() -> Subscriber:
             subscriber = attach_source()
             if asyncio.current_task() is push_task:
-                self._track(subscriber)
+                self._track(subscriber, mocker)
             return subscriber
 
         mocker.patch.object(ctx.push_delivery, "run", tracked_run)
         mocker.patch.object(ctx.hub, "attach", attach)
 
-    def _track(self, subscriber: Subscriber) -> None:
+    def _track(self, subscriber: Subscriber, mocker: MockerFixture) -> None:
         wait = subscriber.wait
         received = -1
 
@@ -481,8 +481,7 @@ class PushFeed:
             await wait()
             received = self._revision
 
-        subscriber.wait = tracked_wait
-        return subscriber
+        mocker.patch.object(subscriber, "wait", tracked_wait)
 
     def publish(
         self,
