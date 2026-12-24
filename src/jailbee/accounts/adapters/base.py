@@ -338,12 +338,21 @@ class AccountAdapter(Protocol):
         ...
 
     def submitted_compaction(
-        self, cfg: Config, session_id: str, command: str, *, at: datetime, now: float
+        self,
+        cfg: Config,
+        session_id: str,
+        command: str,
+        *,
+        at: datetime,
+        now: float,
+        sends: int = 1,
     ) -> SubmittedCompaction:
         """What followed a compaction `command` that was typed at rest, at `at`.
 
         Only the command's own echo, with its boundary, completes it; without one it
-        failed. A command that starts no model turn is not newer work. Newer work is
+        failed. `sends` is how often it may have been typed: of so many the last counts,
+        and any further one is somebody else's. A command that starts no model turn is
+        not newer work. Newer work is
         reported before and after the boundary, however far the session has gone on.
         Unreadable records are `pending`. **Never raises.**
         """

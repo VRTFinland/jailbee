@@ -1038,7 +1038,7 @@ class CompactWatch(ContextWatch):
             return f"42 10 {self.start} S 42 42 34816\n10 1 22 S 10 42 34816\n"
         if "tmux list-panes" in cmd[-1]:
             return "%1 10\n"
-        if cmd[-1] == "tmux send-keys -t %1 Enter":
+        if "send-keys -t %1 Enter" in cmd[-1]:
             self.calls.append("submit")
             if self.turns[-1:] == ["/compact"]:
                 self.compacting_since = self.now
@@ -1891,7 +1891,7 @@ def test_checkpoint_deadline_crosses_during_successful_compact_submission(
 
     def cross_deadline(container: str, cmd: list[str], **kwargs: object) -> str:
         result = watch.execute(container, cmd, **kwargs)
-        if watch.turns == ["/compact"] and cmd[-1] == "tmux send-keys -t %1 Enter":
+        if watch.turns == ["/compact"] and "send-keys -t %1 Enter" in cmd[-1]:
             watch.mono += 46
         return result
 

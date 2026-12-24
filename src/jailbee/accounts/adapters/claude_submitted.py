@@ -125,12 +125,18 @@ def submitted_compaction(
     at: datetime,
     now: float,
     window: int | None,
+    sends: int = 1,
 ) -> SubmittedCompaction:
     """See `AccountAdapter.submitted_compaction`."""
     completed: Compaction | None = None
+    completed_at: datetime | None = None
     failed: LocalCommand | None = None
+    # Our own commands whose result has not been seen.
+    left = sends
     # Compactions by someone else, of an unknown origin, and without a readable command.
     foreign = doubtful = unreadable = False
+    # Behind a completed one: another that may be ours, but whose echo is still missing.
+    unfinished = False
     newer: str | None = None
     records, turn_end = _since(paths, at)
     name, _, arguments = command.partition(" ")
@@ -151,46 +157,56 @@ def submitted_compaction(
             continue
         if (local := commands.get(position)) is not None:
             queue.settle(local)
-            if failed is None and local.refused and local.line == line and is_ours(local.at):
-                failed = local
+            if left > 0 and local.refused and local.line == line and is_ours(local.at):
+                failed = failed or local
+                left -= 1
         if kind != "system/compact_boundary":
             newer = newer or _newer_work(record, kind)
-            continue
-        if completed is not None:
-            newer = newer or "the context was compacted again"
             continue
         ended = record_time(record, now)
         metadata = record.get("compactMetadata")
         metadata = metadata if isinstance(metadata, dict) else {}
-        if ended is None or record.get("sessionId") != session_id:
+        readable = ended is not None and record.get("sessionId") == session_id
+        automatic = metadata.get("trigger") == "auto"
+        echo = _echo(records, position) if readable and not automatic else None
+        typed = LocalCommand(echo, echo) if echo is not None else None
+        if completed is not None:
+            unfinished = readable and not automatic and typed is None and left > 0
+            if unfinished:
+                continue
+            if left <= 0 or typed is None or typed.line != line:
+                newer = newer or "the context was compacted again"
+                continue
+        if ended is None or not readable:
             unreadable = True
             continue
-        if metadata.get("trigger") == "auto":
+        if automatic:
             foreign = foreign or ended >= at
             continue
-        echo = _echo(records, position)
-        if echo is None:
+        if typed is None:
             unreadable = True
             continue
-        typed = LocalCommand(echo, echo)
-        if failed is not None or (typed.line != line and ended >= at):
+        theirs = left <= 0 or typed.line != line
+        if theirs and ended >= at:
             foreign = True
-        elif typed.line != line or not is_ours(typed.at):
+        elif theirs or not is_ours(typed.at):
             # Someone may have typed the same just before, or the clock was set back a little.
             doubtful = True
         else:
+            left -= 1
+            completed_at = typed.at
             tokens = metadata.get("postTokens")
             completed = Compaction(
                 ended, tokens if type(tokens) is int and tokens >= 0 else None, window
             )
     if queue.prompted:
         newer = "newer input was queued"
-    unclear = queue.unclear or ("a command has not finished" if unanswered else None)
+    unclear = queue.unclear or ("a command has not finished" if unanswered or unfinished else None)
     if completed is not None:
-        return SubmittedCompaction("completed", completed, newer, unclear)
+        return SubmittedCompaction("completed", completed, newer, unclear, typed_at=completed_at)
     if foreign or (failed is not None and doubtful):
         return SubmittedCompaction("foreign", None, newer, unclear)
     if failed is not None and not unreadable:
         said = one_line(failed.said, MESSAGE_CHARS).rstrip(".") or "no reason was given"
-        return SubmittedCompaction("failed", None, newer, unclear, failure=said)
+        return SubmittedCompaction("failed", None, newer, unclear, failure=said, typed_at=failed.at)
     return SubmittedCompaction("pending", None, newer, unclear)

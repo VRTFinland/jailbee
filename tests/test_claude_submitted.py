@@ -45,12 +45,18 @@ def _typed(records: list[dict[str, Any]]) -> datetime:
 
 
 def _read(
-    tmp_path: Path, records: list[dict[str, Any]], at: datetime, command: str = "/compact"
+    tmp_path: Path,
+    records: list[dict[str, Any]],
+    at: datetime,
+    command: str = "/compact",
+    sends: int = 1,
 ) -> SubmittedCompaction:
     transcript = tmp_path / "session.jsonl"
     transcript.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
     paths = ActivityPaths(transcript, tmp_path / "subagents")
-    return submitted_compaction(paths, SID, command, at=at, now=NOW.timestamp(), window=200_000)
+    return submitted_compaction(
+        paths, SID, command, at=at, now=NOW.timestamp(), window=200_000, sends=sends
+    )
 
 
 @pytest.mark.parametrize("case", QUIET)
@@ -181,20 +187,68 @@ def test_a_compaction_before_the_command_is_not_even_foreign(tmp_path: Path, tri
     assert _read(tmp_path, records[: boundary + 5], after).state == "pending"
 
 
+def _again(records: list[dict[str, Any]], hours: int = 1) -> list[dict[str, Any]]:
+    """The same compaction once more, some hours later."""
+    boundary = _index(records, subtype="compact_boundary")
+    later = timedelta(hours=hours)
+    return [
+        {**r, "timestamp": (datetime.fromisoformat(r["timestamp"]) + later).isoformat()}
+        for r in records[boundary : boundary + 5]
+    ]
+
+
 def test_the_first_compaction_counts_and_the_next_one_is_newer_work(tmp_path: Path) -> None:
     records = _records("idle")
     boundary = _index(records, subtype="compact_boundary")
     first = datetime.fromisoformat(records[boundary]["timestamp"])
-    again = [
-        {
-            **r,
-            "timestamp": (datetime.fromisoformat(r["timestamp"]) + timedelta(hours=1)).isoformat(),
-        }
-        for r in records[boundary : boundary + 5]
-    ]
-    found = _read(tmp_path, [*records[: boundary + 5], *again], _typed(records))
+    found = _read(tmp_path, [*records[: boundary + 5], *_again(records)], _typed(records))
     assert found.compaction is not None and found.compaction.at == first
     assert found.newer_work is not None
+
+
+def test_of_a_command_that_was_typed_twice_the_last_compaction_counts(tmp_path: Path) -> None:
+    records = _records("idle")
+    boundary = _index(records, subtype="compact_boundary")
+    one, two, three = records[: boundary + 5], _again(records), _again(records, 2)
+    at = _typed(records)
+
+    def read(records: list[dict[str, Any]]) -> SubmittedCompaction:
+        return _read(tmp_path, records, at, sends=2)
+
+    assert read(one) == _read(tmp_path, one, at)
+    for size in range(1, 5):  # The second one is not completely on disk.
+        found = read([*one, *two[:size]])
+        assert (found.newer_work, found.unclear) == (None, "a command has not finished"), size
+    found = read([*one, *two])
+    assert (found.state, found.newer_work, found.unclear) == ("completed", None, None)
+    assert found.compaction is not None
+    assert found.compaction.at == datetime.fromisoformat(two[0]["timestamp"])
+    assert read([*one, *two, *three]).newer_work is not None
+    between = [TURN.user(AT, "Do this instead.")]
+    assert read([*one, *between, *two]).newer_work is not None
+    # A second one that provably is not ours.
+    assert read([*one, {**two[0], "compactMetadata": {"trigger": "auto"}}]).newer_work is not None
+    text = two[3]["message"]["content"].replace("<command-args>", "<command-args>keep it")
+    other = {**two[3], "message": {**two[3]["message"], "content": text}}
+    assert read([*one, *two[:3], other, two[4]]).newer_work is not None
+
+
+def test_a_repetition_that_compacts_after_a_failure_is_ours(tmp_path: Path) -> None:
+    records = _records("idle")
+    boundary = _index(records, subtype="compact_boundary")
+    at = _typed(records)
+    failed = TURN.local_command(at, "/compact", "Compaction canceled.", refused=True)
+    both = [*records[:boundary], *failed, *records[boundary : boundary + 5]]
+    assert _read(tmp_path, both, at, sends=2).state == "completed"
+
+
+def test_nothing_is_ours_if_the_command_was_never_typed(tmp_path: Path) -> None:
+    records = _records("idle")
+    at = _typed(records)
+    assert _read(tmp_path, records, at, sends=0).state == "foreign"
+    failed = _records("canceled", COMMANDS)
+    since = datetime.fromisoformat(failed[0]["timestamp"])
+    assert _read(tmp_path, failed, since, sends=0).state == "pending"
 
 
 @pytest.mark.parametrize("transcript", ["", "{}\n", "not json\n"])
@@ -391,6 +445,8 @@ def test_a_clock_set_back_leaves_the_order_of_the_records(
         at -= timedelta(hours=1)
     found = _read(tmp_path, moved, at)
     assert (found.state, found.newer_work) == ("failed" if failed else "completed", None)
+    # Nor does it make a command ours that we never typed.
+    assert _read(tmp_path, moved, at, sends=0).state in ("pending", "foreign")
 
 
 def test_the_same_command_from_a_moment_before_is_neither_ours_nor_somebody_elses(

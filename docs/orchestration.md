@@ -1012,9 +1012,15 @@ The broker records what it is about to type or close, for which agent process an
 until when it must be complete. If it crashes before it can record the result, it looks for
 traces after the restart, for at least 5 seconds:
 
-- **Compact command:** the transcript shows the compaction or its failure: the checkpoint goes on
-  from there. The session is busy: it may be compacting, so the broker waits, at most until
+- **Compact command:** the transcript shows the compaction or its failure, and the command was the
+  broker's: the checkpoint goes on from there. The session is busy: it may be compacting, so the broker waits, at most until
   `completion_timeout`.
+- **A `/compact` that the user typed meanwhile:** the input buffer that the broker left in tmux
+  tells whether its own command was typed. If it was not, the compaction is the user's, and the
+  checkpoint ends without a word. If tmux gives no answer, a command entered more than 60 seconds
+  after the broker's intent is the user's. Otherwise its origin stays open: the broker types no
+  continuation, and at the end of `completion_timeout` the agent gets its checkpoint text in a
+  note that fits both cases.
 - **Continuation:** a turn after the compaction means that the agent works on, and the
   checkpoint is complete.
 - **`fresh`:** if a new agent runs, the restart is complete and is never repeated.
@@ -1022,7 +1028,8 @@ traces after the restart, for at least 5 seconds:
 If there is no trace, the broker repeats the input or the restart once. The same process and
 session must be ready for it, with no newer or queued work, the current grant and action must
 allow it, and the original time limit must not have passed: 60 seconds from acceptance for the
-compact command and for `fresh`, `completion_timeout` for the continuation. The broker
+compact command and for `fresh`, `completion_timeout` for the continuation. The limit is checked
+last before the input. The broker
 records the repetition before it makes it, so there is only one, however often it restarts. It is no
 attempt of the series.
 
@@ -1035,10 +1042,14 @@ If the old agent of a child was closed and no new one runs, the broker starts no
 check an agent first, and might make two. The report then says that `no new one runs` and quotes
 the checkpoint text. Start the agent with `send restart --agent-only`.
 
-Input into a terminal cannot be guaranteed to arrive exactly once. After a crash the agent can
-get the same compact command or continuation twice, or, if the crash came between the text and Enter,
-the text twice in one line. A second compaction or a repeated continuation in the transcript
-right after a broker restart is that, and needs no action.
+The text and Enter go to tmux in one command, so a crash of the broker leaves either both or
+neither. Only a failure inside tmux itself could separate them. Still, input into a terminal cannot
+be guaranteed to arrive exactly once: after a crash the agent can get the same compact command or
+continuation twice. Claude Code 2.1.358 refuses a second `/compact` right after a compaction (`Not
+enough messages to compact`), and the continuation follows as usual. Should both commands compact,
+the broker cannot prove a safe prompt behind them: it types nothing, and at the end of
+`completion_timeout` it reports a missing continuation and gives the agent its checkpoint text.
+A repeated continuation needs no action.
 
 ### Background work during a checkpoint
 

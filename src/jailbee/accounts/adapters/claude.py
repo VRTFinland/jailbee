@@ -1059,7 +1059,14 @@ class ClaudeAdapter:
         )
 
     def submitted_compaction(
-        self, cfg: Config, session_id: str, command: str, *, at: datetime, now: float
+        self,
+        cfg: Config,
+        session_id: str,
+        command: str,
+        *,
+        at: datetime,
+        now: float,
+        sends: int = 1,
     ) -> SubmittedCompaction:
         home = self.config_home(cfg)
         paths = claude_activity.locate(home, session_id)
@@ -1067,7 +1074,7 @@ class ClaudeAdapter:
             return SubmittedCompaction("pending")
         window = claude_activity.recorded_window(home, session_id)
         return claude_submitted.submitted_compaction(
-            paths, session_id, command, at=at, now=now, window=window
+            paths, session_id, command, at=at, now=now, window=window, sends=sends
         )
 
     def compact_prompt(

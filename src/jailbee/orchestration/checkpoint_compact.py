@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from jailbee import agent_input
@@ -64,6 +64,8 @@ UNDELIVERED = "undelivered"
 """Outcome code: the compaction is confirmed, but the continuation was never typed."""
 FOREIGN = "foreign"
 """Outcome code: the user or the agent compacted the session instead."""
+INPUT_LIMIT = timedelta(seconds=60)
+"""How long after its intent a command can still have been typed, and have left its echo."""
 WENT_ON = "went_on"
 """Outcome code: whether a crash cut the command off is open, but the agent has newer work."""
 
@@ -83,10 +85,9 @@ def compact_step(
         return agent_input.Outcome("failed", UNKNOWN_SESSION)
     assert session_id is not None
     step = _Step(ctx, child, pending, clock, wall, self_target, session_id)
-    if pending.interrupted is not None:
-        step.clean_up()
-        if pending.submitted is None:
-            return _recover_command(step)
+    step.clean_up()
+    if pending.interrupted is not None and pending.submitted is None:
+        return _recover_command(step)
     return _submit(step) if pending.submitted is None else _resume(step, pending.submitted)
 
 
@@ -99,7 +100,12 @@ def _on_record(
     submitted = pending.submitted or pending.intent
     assert submitted is not None
     return get_adapter(pending.offer.agent).submitted_compaction(
-        ctx.cfg, session_id or "", submitted.command, at=submitted.at, now=wall
+        ctx.cfg,
+        session_id or "",
+        submitted.command,
+        at=submitted.at,
+        now=wall,
+        sends=pending.sends,
     )
 
 
@@ -243,15 +249,26 @@ class _Step:
         return agent_input.Outcome(UNCONFIRMED, f"{COMPLETION_TIMEOUT}{why}")
 
     def clean_up(self) -> None:
-        """Remove the input buffer of a broker that crashed: it may hold the checkpoint note."""
-        if (buffer := self.pending.buffer) is None:
-            return
+        """Remove the last input buffer, which may hold the checkpoint note.
+
+        That of a command which a crash cut off first tells whether it was submitted; this
+        is stored before the buffer goes.
+        """
+        pending, incus, full = self.pending, self.ctx.incus, self.node.full
         try:
-            agent_input.drop_buffer(self.ctx.incus, self.node.full, buffer)
+            if (buffer := pending.buffer) is not None:
+                if pending.submitted is None:
+                    if agent_input.was_typed(incus, full, buffer):
+                        pending.typed = True
+                    else:
+                        pending.sends -= 1
+                pending.used_buffer, pending.buffer = buffer, None
+            if pending.used_buffer is not None:
+                intend(self.ctx)
+                agent_input.drop_buffer(incus, full, pending.used_buffer)
+                pending.used_buffer = None
         except Exception:
-            log.warning("Could not delete the input buffer in %s", self.node.full, exc_info=True)
-            return
-        self.pending.buffer = None
+            log.warning("Could not settle the input buffer in %s", full, exc_info=True)
 
     def await_evidence(self) -> agent_input.Outcome:
         """The agent may be compacting, which leaves no record until it ends."""
@@ -285,6 +302,7 @@ class _Step:
     ) -> agent_input.Outcome:
         """Paste one input after `last_check`, which runs with the pane locked."""
         typing = False
+        self.pending.buffer = agent_input.new_buffer()
 
         def before_submit() -> agent_input.Outcome | None:
             nonlocal typing
@@ -308,11 +326,15 @@ class _Step:
             )
         except Exception as exc:
             if not typing:
+                self.pending.buffer = None
                 return self.unreadable(exc)
             log.exception("Checkpoint input for %s failed", self.node.full)
-            return agent_input.Outcome(
+            outcome = agent_input.Outcome(
                 "delivery_error", "checkpoint input could not be submitted", typed=True
             )
+        if outcome.typed or outcome.code == "delivered":
+            self.pending.used_buffer = self.pending.buffer
+        self.pending.buffer = None
         if outcome.code in MAY_PASS - {"waiting"} and not outcome.typed:
             self.pending.wait_for(outcome.message, in_doubt=outcome.code == "no_live_session")
             return self.wait_or_expire()
@@ -336,8 +358,14 @@ def _recover_command(step: _Step) -> agent_input.Outcome:
     if found.state == "foreign":
         return agent_input.Outcome(FOREIGN, "someone else compacted the context")
     if found.state != "pending":
-        _submitted(pending)
-        return _resume(step, intent)
+        if pending.typed:
+            _submitted(pending)
+            return _resume(step, intent)
+        # Whether ours was typed is not known yet: this can be the user's own command.
+        late = found.typed_at is not None and found.typed_at > intent.at + INPUT_LIMIT
+        if late and not pending.resent and found.state == "completed":
+            return agent_input.Outcome(FOREIGN, "someone else compacted the context")
+        return step.await_evidence()
     if found.newer_work is not None:
         return agent_input.Outcome(WENT_ON, found.newer_work)
     if step.clock() < pending.interrupted:
@@ -351,7 +379,7 @@ def _recover_command(step: _Step) -> agent_input.Outcome:
         return step.await_evidence()
     if (status.pid, status.proc_start) != intent.process:
         return agent_input.Outcome("failed", AGENT_REPLACED)
-    if found.unclear is not None or step.at_prompt(status) is None:
+    if step.at_prompt(status) is None:
         return step.await_evidence()
     if pending.resent or step.clock() >= pending.deadline:
         return agent_input.Outcome("failed", INTERRUPTED)
@@ -366,7 +394,8 @@ def _submitted(pending: PendingAction) -> None:
     assert pending.complete_by is not None
     pending.submitted = pending.intent
     pending.deadline = pending.complete_by
-    pending.interrupted = pending.buffer = None
+    pending.interrupted = None
+    pending.typed = True
     pending.waiting = pending.waiting_reason = None
 
 
@@ -389,11 +418,10 @@ def _submit(step: _Step) -> agent_input.Outcome:
     if (evidence := step.at_prompt(status)) is None or command is None:
         return step.wait_or_expire()
     session = evidence.session
-    process = (session.pid, session.proc_start)
     # What a former broker may have typed: this is its one repetition, to the same agent.
     former = pending.intent if pending.interrupted is not None else None
-    if former is not None and process != former.process:
-        return agent_input.Outcome("failed", AGENT_REPLACED)
+    process = former.process if former is not None else (session.pid, session.proc_start)
+    sends = pending.sends
 
     def unfit() -> agent_input.Outcome | None:
         """The transcript shows work, or a trace of the command, that a process probe cannot."""
@@ -420,22 +448,25 @@ def _submit(step: _Step) -> agent_input.Outcome:
             pending.intent = Submitted(process, step.session_id, step.now(), command)
             pending.complete_by = step.clock() + pending.completion_seconds
         pending.begun = True
+        pending.sends = sends + 1
         intend(ctx)
         # Once more, as the very last check: storing it may have taken a while.
         return unfit()
 
-    pending.buffer = agent_input.new_buffer()
     outcome = step.type(command, process, last_check)
-    pending.buffer = None
     if outcome.code != "delivered":
+        if not outcome.typed:
+            pending.sends = sends
         # Only text that may have reached the agent can have started a compaction.
         if former is not None:
             pending.resent = outcome.typed
         elif not outcome.typed:
             pending.begun = False
             pending.intent = pending.complete_by = None
+        step.clean_up()
         return outcome
     _submitted(pending)
+    step.clean_up()
     return agent_input.Outcome("waiting", "waiting for idle agent or compaction")
 
 
@@ -536,7 +567,9 @@ def _continue(step: _Step, submitted: Submitted) -> agent_input.Outcome:
         if last.unclear is not None:
             step.blocked_by(last.unclear)
             return step.wait_or_expire()
-        return None if at_rest else step.wait_or_expire()
+        # A repetition keeps to the original limit; a first one may use its last moment.
+        expired = former and step.clock() >= pending.deadline
+        return None if at_rest and not expired else step.wait_or_expire()
 
     # A former broker may have typed it: this is the one repetition, if nothing shows up.
     former = pending.interrupted is not None
@@ -546,9 +579,8 @@ def _continue(step: _Step, submitted: Submitted) -> agent_input.Outcome:
         return step.wait_or_expire()
     if former and pending.continuation_resent:
         return agent_input.Outcome(UNDELIVERED, INTERRUPTED)
-    pending.buffer = agent_input.new_buffer()
     outcome = step.type(continuation(child, pending.note), submitted.process, last_check)
-    pending.buffer = None
+    step.clean_up()
     if outcome.code == "delivered":
         return Completed("delivered", outcome.message, still_high=high())
     if former:

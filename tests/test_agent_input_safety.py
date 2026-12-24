@@ -291,6 +291,21 @@ def test_a_paste_that_may_have_happened_is_not_reported_as_unsent(monkeypatch, f
     assert outcome.message.startswith("Delivery was not confirmed")
 
 
+@pytest.mark.parametrize("buffer", [None, "jailbee-mine"])
+def test_text_that_did_not_reach_tmux_is_known_to_be_unsent(monkeypatch, buffer):
+    from jailbee.agent_input import Outcome
+    from jailbee.incus import IncusTimeoutError
+
+    incus = Mock()
+    incus.exec_with_input.side_effect = IncusTimeoutError("tmux trouble")
+    monkeypatch.setattr(agent_input, "_resolve", lambda *a, **k: (Outcome("available", ""), "%1"))
+    outcome = agent_input.send(Mock(), incus, "c", "s", "hi", buffer=buffer)
+    assert (outcome.code, outcome.typed) == ("delivery_error", False)
+    commands = [call.args[1][-1] for call in incus.exec.call_args_list]
+    assert not any("paste-buffer" in command for command in commands)
+
+
+@pytest.mark.parametrize("buffer", [None, "jailbee-mine"])
 @pytest.mark.parametrize(
     ("tmux_exit", "incus_exit", "message"),
     [
@@ -301,7 +316,7 @@ def test_a_paste_that_may_have_happened_is_not_reported_as_unsent(monkeypatch, f
     ],
 )
 def test_only_tmuxs_own_refusal_proves_that_nothing_was_pasted(
-    tmp_path, monkeypatch, tmux_exit, incus_exit, message
+    tmp_path, monkeypatch, tmux_exit, incus_exit, message, buffer
 ):
     """The real wrapper and command line; `incus` too exits 1 when it loses its connection."""
     from jailbee.agent_input import Outcome
@@ -326,4 +341,79 @@ def test_only_tmuxs_own_refusal_proves_that_nothing_was_pasted(
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(agent_input, "_resolve", lambda *a, **k: (Outcome("available", ""), "%1"))
     incus = Incus(binary=str(tmp_path / "incus"))
-    assert agent_input.send(Mock(), incus, "c", "s", "hi").message.startswith(message)
+    outcome = agent_input.send(Mock(), incus, "c", "s", "hi", buffer=buffer)
+    assert outcome.message.startswith(message)
+
+
+FAKE_TMUX = """#!/usr/bin/env python3
+import json, os, pathlib, sys
+state = pathlib.Path(os.environ["HOME"], "tmux.json")
+buffers, pane = json.loads(state.read_text()) if state.exists() else ({}, "")
+commands, rest = [], sys.argv[1:]
+while ";" in rest:
+    commands.append(rest[: rest.index(";")])
+    rest = rest[rest.index(";") + 1 :]
+for command in [*commands, rest]:
+    named = command[command.index("-b") + 1] if "-b" in command else ""
+    if command[0] == "load-buffer":
+        buffers[named] = sys.stdin.read()
+    elif command[0] == "paste-buffer":
+        if named not in buffers or "%1" not in command:
+            sys.exit(1)
+        pane += buffers[named]
+    elif command[0] == "send-keys":
+        pane += "<" + command[-1] + ">"
+    elif command[0] == "set-buffer":
+        buffers[named] = command[-1]
+    elif command[0] == "delete-buffer":
+        if buffers.pop(named, None) is None:
+            sys.exit(1)
+    elif command[0] == "list-buffers":
+        for name, text in buffers.items():
+            print(command[-1].replace("#{buffer_name}", name).replace("#{buffer_sample}", text))
+    state.write_text(json.dumps([buffers, pane]))
+"""
+
+
+@pytest.mark.parametrize("pane", ["%1", "%9"])
+def test_named_buffer_submits_in_one_tmux_command_and_tells_that_it_did(
+    tmp_path, monkeypatch, pane
+):
+    """The real command lines against a tmux that runs a command list like the real one."""
+    from jailbee.agent_input import Outcome
+    from jailbee.incus import Incus
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    scripts = {
+        bin_dir / "tmux": FAKE_TMUX,
+        tmp_path / "incus": '#!/bin/sh\nwhile [ "$1" != bash ]; do shift; done\nexec "$@"\n',
+    }
+    for path, script in scripts.items():
+        path.write_text(script)
+        path.chmod(0o755)
+    (tmp_path / ".bash_profile").write_text(f"PATH={bin_dir}:$PATH\n")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(agent_input, "_resolve", lambda *a, **k: (Outcome("available", ""), pane))
+    incus = Incus(binary=str(tmp_path / "incus"))
+    calls = []
+    run = Incus.exec
+    monkeypatch.setattr(Incus, "exec", lambda *a, **k: calls.append(a[2][-1]) or run(*a, **k))
+
+    def state():
+        return json.loads((tmp_path / "tmux.json").read_text())
+
+    assert not agent_input.was_typed(incus, "c", "jailbee-a")
+    outcome = agent_input.send(Mock(), incus, "c", "s", "/compact", buffer="jailbee-a")
+    if pane == "%9":  # tmux refused the paste, and with it everything behind it.
+        assert (outcome.code, outcome.typed) == ("delivery_error", False)
+        assert state() == [{}, ""]
+        return
+    assert outcome.code == "delivered"
+    assert state() == [{"jailbee-a": "typed"}, "/compact<Enter>"]
+    assert len([call for call in calls if "paste-buffer" in call or "send-keys" in call]) == 1
+    assert agent_input.was_typed(incus, "c", "jailbee-a")
+    assert not agent_input.was_typed(incus, "c", "jailbee-b")
+    agent_input.drop_buffer(incus, "c", "jailbee-a")
+    agent_input.drop_buffer(incus, "c", "jailbee-a")
+    assert state()[0] == {}

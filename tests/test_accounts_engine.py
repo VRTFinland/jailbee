@@ -103,7 +103,7 @@ class FakeAdapter:
         return None
 
     def submitted_compaction(
-        self, cfg: Any, session_id: str, command: str, *, at: Any, now: float
+        self, cfg: Any, session_id: str, command: str, *, at: Any, now: float, sends: int = 1
     ) -> models.SubmittedCompaction:
         return models.SubmittedCompaction("pending")
 

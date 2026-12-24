@@ -678,9 +678,10 @@ Checkpoint negotiations are JSON documents in the `state` table of `broker.db`, 
 transaction, and delivers them afterwards under fixed ids; a reply is journalled in the same
 transaction as its effect. `checkpoint_store.py` holds the documents and the clocks,
 `checkpoint_recovery.py` decides what a restart voids or has to look into. An input or an agent
-restart is preceded by a stored intent (process, session, time limits); after a crash the
+restart is preceded by a stored intent (process, session, time limits, tmux buffer). The input's
+paste, its Enter and a mark in that buffer are one tmux command. After a crash the mark, the
 transcript and the process table tell what became of it, and one stored allowance permits a single
-repetition if they do not. Unknown fields are ignored and
+repetition if no trace is found. Unknown fields are ignored and
 missing ones get defaults, so new fields need no schema migration, and an older broker never
 reads the documents.
 

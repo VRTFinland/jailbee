@@ -25,6 +25,9 @@ if TYPE_CHECKING:
     from jailbee.incus import Incus
 
 
+log = logging.getLogger(__name__)
+
+
 @dataclass(frozen=True)
 class Outcome:
     code: str
@@ -253,7 +256,8 @@ def send(
     With ``before_submit`` a pane that is in use is refused at once, unless
     ``prepare_seconds`` allows waiting: it bounds everything before the paste,
     that wait included, but never cuts the paste short. ``buffer`` names the tmux
-    buffer, for a caller that must be able to remove it after a crash.
+    buffer, for a caller that must find out after a crash what became of the input: see
+    `_submit_at_once`.
     """
     text = sanitize_text(text)
     if not text.strip():
@@ -295,7 +299,11 @@ def send(
                 if current == pane:
                     if before_submit is not None and (refusal := before_submit()) is not None:
                         return refusal
-                    return _paste(incus, container, pane, text, timeout=timeout, buffer=buffer)
+                    if buffer is not None:
+                        return _submit_at_once(
+                            incus, container, pane, text, buffer=buffer, timeout=timeout
+                        )
+                    return _paste(incus, container, pane, text, timeout=timeout)
                 if current is None:
                     return outcome
                 pane = current
@@ -307,27 +315,78 @@ def send(
 _TMUX_REFUSED = 93
 """Stands for tmux's own exit 1, which `incus` also uses, e.g. for a lost connection."""
 
+_ELSE_REFUSED = f"|| {{ s=$?; [ $s != 1 ] || s={_TMUX_REFUSED}; exit $s; }}"
+
+_TYPED = "typed"
+"""What replaces the text in a named buffer once it was submitted."""
+
 
 def new_buffer() -> str:
     return "jailbee-" + uuid.uuid4().hex
 
 
+def was_typed(incus: Incus, container: str, buffer: str) -> bool:
+    """Whether an interrupted `send` with this buffer submitted its text.
+
+    Without the buffer it did not get that far. Raises `IncusError` if tmux does not say.
+    """
+    names = "#{buffer_name} #{buffer_sample}"
+    listed = incus.exec(container, runuser(f"tmux list-buffers -F '{names}'"))
+    return f"{buffer} {_TYPED}" in listed.splitlines()
+
+
 def drop_buffer(incus: Incus, container: str, buffer: str) -> None:
-    """Remove an input buffer that an interrupted `send` may have left behind."""
+    """Remove the input buffer of a `send` that was given its name."""
     command = f"tmux delete-buffer -b {shlex.quote(buffer)} 2>/dev/null || true"
     incus.exec(container, runuser(command))
 
 
-def _paste(
-    incus: Incus,
-    container: str,
-    pane: str,
-    text: str,
-    *,
-    timeout: int | None,
-    buffer: str | None = None,
+def _undelivered(exc: IncusError, *, typed: bool) -> Outcome:
+    if not typed:
+        return Outcome("delivery_error", f"Delivery failed: {exc}")
+    return Outcome(
+        "delivery_error",
+        "Delivery was not confirmed. Check the agent's terminal before sending "
+        f"the message again: {exc}",
+        typed=True,
+    )
+
+
+def _submit_at_once(
+    incus: Incus, container: str, pane: str, text: str, *, buffer: str, timeout: int | None
 ) -> Outcome:
-    buffer = buffer or new_buffer()
+    """Paste and press Enter in one tmux command, and leave a mark that it was done.
+
+    A caller that dies has submitted the text or left the prompt as it was. The mark replaces
+    the text in `buffer`, which the caller removes once it has recorded the outcome; only
+    a text that was certainly not pasted is removed here.
+    """
+    bound: dict[str, Any] = {} if timeout is None else {"timeout": timeout}
+    command = (
+        f"tmux paste-buffer -pr -b {buffer} -t {pane} \\; send-keys -t {pane} Enter "
+        f"\\; set-buffer -b {buffer} {_TYPED} {_ELSE_REFUSED}"
+    )
+    submitting = False
+    try:
+        incus.exec_with_input(
+            container, runuser(f"tmux load-buffer -b {buffer} -"), text, timeout=timeout
+        )
+        submitting = True
+        # tmux skips the rest of its command if the paste is refused.
+        incus.exec(container, runuser(command), **bound)
+    except IncusError as exc:
+        typed = submitting and exc.returncode != _TMUX_REFUSED
+        if not typed:
+            try:
+                drop_buffer(incus, container, buffer)
+            except IncusError:
+                log.warning("Could not delete tmux input buffer", exc_info=True)
+        return _undelivered(exc, typed=typed)
+    return Outcome("delivered", "Delivered")
+
+
+def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int | None) -> Outcome:
+    buffer = new_buffer()
     bound: dict[str, Any] = {} if timeout is None else {"timeout": timeout}
     pasted = False
     try:
@@ -338,10 +397,7 @@ def _paste(
             try:
                 incus.exec(
                     container,
-                    runuser(
-                        f"tmux paste-buffer -pr -b {buffer} -t {pane} "
-                        f"|| {{ s=$?; [ $s != 1 ] || s={_TMUX_REFUSED}; exit $s; }}"
-                    ),
+                    runuser(f"tmux paste-buffer -pr -b {buffer} -t {pane} {_ELSE_REFUSED}"),
                     **bound,
                 )
             except IncusError as exc:
@@ -354,18 +410,9 @@ def _paste(
             try:
                 incus.exec(container, runuser(f"tmux delete-buffer -b {buffer}"), **bound)
             except IncusError:
-                logging.getLogger(__name__).warning(
-                    "Could not delete tmux input buffer", exc_info=True
-                )
+                log.warning("Could not delete tmux input buffer", exc_info=True)
     except IncusError as exc:
-        if pasted:
-            return Outcome(
-                "delivery_error",
-                "Delivery was not confirmed. Check the agent's terminal before sending "
-                f"the message again: {exc}",
-                typed=True,
-            )
-        return Outcome("delivery_error", f"Delivery failed: {exc}")
+        return _undelivered(exc, typed=pasted)
     return Outcome("delivered", "Delivered")
 
 

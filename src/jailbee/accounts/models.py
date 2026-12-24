@@ -331,6 +331,8 @@ class SubmittedCompaction:
     unclear: str | None = None
     # What the agent said about a command that `failed`.
     failure: str | None = None
+    # When the command that `completed` or `failed` was entered, by its echo.
+    typed_at: datetime | None = None
 
 
 @dataclass(frozen=True)
