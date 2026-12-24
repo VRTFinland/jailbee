@@ -378,7 +378,9 @@ for command in [*commands, rest]:
         assert command[-1] == "#{cursor_flag} #{cursor_x} #{cursor_y}"
         print(os.environ["CURSOR"])
     elif command[0] == "capture-pane" and "%1" in command and "-e" in command:
-        print(os.environ["SCREEN"])
+        screen = os.environ["SCREEN"]
+        # Without -u, a client that has no UTF-8 locale replaces what is not ASCII.
+        print(screen if "-u" in sys.argv else screen.encode("ascii", "replace").decode())
     elif command[0] == "list-buffers":
         for name, text in buffers.items():
             print(command[-1].replace("#{buffer_name}", name).replace("#{buffer_sample}", text))

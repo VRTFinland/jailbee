@@ -217,7 +217,8 @@ _Avoid_: checkpoint cycle, episode
 
 **Attempt**:
 One checkpoint request of a series that ended without a reply in time or without
-its action starting. A declined or deferred request is not one.
+its action starting. A declined or deferred request is not one, and neither is an
+unanswered request whose follow-up action is `none`.
 _Avoid_: retry
 
 **Growth step**:
