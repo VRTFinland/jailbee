@@ -209,9 +209,12 @@ def missed_reply(party: Party, cycle: Cycle, sample: Sample) -> None:
         cycle.expire()
 
     if cycle.action == "none":
-        # Nothing depends on the reply: one request and one event are all there is.
-        report()
-        return
+        # The grant may have been unreadable for a moment when the request went out.
+        available, _ = _effective_action(party, cycle.configured, sample.session_id)
+        if available == "none":
+            # Nothing depends on the reply: one request and one event are all there is.
+            report()
+            return
     ending = unanswered(cycle.known_as())
     attempt_over(party, cycle, sample, ending, "no reply in time", report, waits=False)
 

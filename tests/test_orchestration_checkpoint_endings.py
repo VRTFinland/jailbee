@@ -676,6 +676,28 @@ def test_unanswered_request_without_an_action_is_not_repeated(
     assert series.counts == (asked + 1, asked + 1, 0)
 
 
+@both_roles
+@pytest.mark.parametrize("attempts", [1, 3])
+def test_action_that_is_possible_again_at_the_deadline_continues_the_series(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, attempts: int
+) -> None:
+    name = "jailbee.orchestration.checkpoint_series.live_restart_context"
+    with monkeypatch.context() as unreadable:
+        unreadable.setattr(name, lambda *args, **kwargs: None)
+        series = Series(rig, monkeypatch, self_target, action="compact", attempts=attempts)
+        assert "Effective follow-up action: none." in series.last
+    audience = Audience(series.watch)
+    series.miss()
+    if attempts == 1:
+        assert series.counts == (1, 2, 0)
+        lines, notices = audience.heard()
+        heard = [*lines, *(text for _, text in notices)]
+        assert len([text for text in heard if "no action after 1 attempt" in text]) == 1
+        return
+    assert series.counts == (2, 2, 0)
+    assert "Effective follow-up action: compact." in series.last
+
+
 # -- the orchestrator's wake for a child's first message --------------------------------------
 
 
