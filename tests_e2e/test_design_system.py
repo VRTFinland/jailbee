@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
+import pytest
 from playwright.sync_api import Locator, Page, Position, expect
 
 from tests.load_env import scaled
@@ -234,6 +235,30 @@ def test_context_strip_prioritizes_quota_when_the_runner_no_longer_fits(logged_i
     assert weekly.evaluate("el => getComputedStyle(el).color") == short.evaluate(
         "el => getComputedStyle(el).color"
     )
+
+
+@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
+def test_context_strip_folds_the_runner_beside_optimize_and_quota_on_a_phone(
+    logged_in: Page,
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 844})
+    _open_gallery(page)
+    panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile")
+    strip = panel.locator(".context-strip").filter(has_text="300k / 1M")
+    expect(strip.locator(".runner-text")).to_be_hidden()
+    expect(strip.locator(".cache-short")).to_be_visible()
+    expect(strip.get_by_text("Optimize", exact=True)).to_be_visible()
+    expect(strip.locator('[data-window="seven_day"]')).to_have_text("7d 63 %")
+    expect(strip.locator('[data-window="five_hour"]')).to_have_text("5h 92 %")
+    assert strip.evaluate("""el => {
+        const [facts, quota] = ['.context-facts', '.quota-limits']
+            .map(part => el.querySelector(part).getBoundingClientRect())
+        return facts.right <= quota.left && quota.right <= el.getBoundingClientRect().right
+    }""")
+    # The folded name stays reachable from the quota.
+    strip.get_by_role("button", name="Account quota").focus()
+    expect(page.get_by_role("tooltip")).to_contain_text("Quota for default · opus-5.5")
 
 
 # A reading's text colour, its level's token resolved in place, and the
