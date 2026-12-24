@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from jailbee.host_teardown import TeardownSnapshot, cleanup
-from jailbee.notification_spool import DEVICE, ensure_mount
+from jailbee.notification_spool import DEVICE, ensure_mount, host_spool_root, queue_host_notice
 
 
 def test_spool_mount_replaces_a_copied_containers_source_and_is_idempotent(tmp_path):
@@ -36,6 +36,10 @@ def test_teardown_removes_only_this_incarnations_spool_without_following_links(t
     owned = tmp_path / "owned-uuid"
     owned.mkdir()
     (owned / "entry.json").write_text("{}")
+    queue_host_notice("owned-uuid", "Failed", "Why.")
+    queue_host_notice("other-uuid", "Failed", "Why.")
+    hosts = host_spool_root(tmp_path)
+    assert len(list((hosts / "owned-uuid").iterdir())) == 1
     other = tmp_path / "other-uuid"
     other.mkdir()
     (other / "private").write_text("keep")
@@ -43,3 +47,4 @@ def test_teardown_removes_only_this_incarnations_spool_without_following_links(t
     cleanup(TeardownSnapshot("alpha-work", None, (), "owned-uuid"))
     assert not owned.exists()
     assert (other / "private").read_text() == "keep"
+    assert [directory.name for directory in hosts.iterdir()] == ["other-uuid"]

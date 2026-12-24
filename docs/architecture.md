@@ -599,6 +599,8 @@ a quota, since a container can write its mounted spool directory directly. The
 Claude Code Notification
 hook uses the same spool to refine the matching waiting notice without creating
 a duplicate.
+The host's own notices about a container go through a sibling directory that no container
+mounts, so they are neither rate limited nor folded.
 
 The terminal dashboard consumes the shared stream through its desktop/terminal
 notifier. The authenticated web server forwards it to open browsers and delivers
