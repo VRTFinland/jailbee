@@ -1126,7 +1126,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 <style src="../styles/transcript-timeline.css"></style>
 <style scoped>
 .pending-sample { display: flex; align-items: center; gap: var(--md-space-16); padding: var(--md-space-16); }
-.gallery-strips { position: relative; display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }
+.gallery-strips { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--md-space-8); background: var(--md-panel-bg); }
 .gallery-model-picker { position: absolute; }
 .diagram-sample { height: calc(var(--md-space-32) * 3); overflow: hidden; }
 .notification-rows-sample { margin: 0; padding: 0; list-style: none; }

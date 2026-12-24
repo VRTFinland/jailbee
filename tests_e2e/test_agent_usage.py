@@ -246,13 +246,13 @@ def test_optimization_and_pressure_look_different_on_a_1m_window(
         metric = page.locator('[data-container="work-main"] .metric.context')
         expect(metric).to_have_text(re.compile(rf"ctx {percent}%\s*{word}"))
         expect(metric.get_by_text(word, exact=True)).to_be_visible()
-        # One line: the longest word fits the slot beside the figure.
-        figure = metric.evaluate(
-            "el => { const r = document.createRange(); r.selectNode(el.firstChild); "
-            "return r.getBoundingClientRect().top }"
+        # A narrow card moves the word below the figure as a whole; neither one breaks.
+        lines = metric.evaluate(
+            "el => [...el.childNodes].filter(n => n.textContent.trim()).map(n => {"
+            " const r = document.createRange(); r.selectNodeContents(n);"
+            " return new Set([...r.getClientRects()].map(b => Math.round(b.top))).size })"
         )
-        label = metric.get_by_text(word, exact=True).bounding_box()
-        assert label and abs(label["y"] - figure) < label["height"] / 2
+        assert lines == [1, 1]
         color, expected = metric.evaluate(
             "(el, token) => { const probe = document.createElement('span'); "
             "probe.style.color = `var(${token})`; el.append(probe); "
