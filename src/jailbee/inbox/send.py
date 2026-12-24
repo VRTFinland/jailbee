@@ -233,9 +233,12 @@ def validate(r: SendRequest) -> SendRequest:
     elif t not in {"rights", "cancel"}:
         require(not r.child, f"--child does not apply to {t}")
     require(
-        not r.request or t == "cancel" or (t == "message" and r.kind == "checkpoint"),
-        "--request only applies to cancel and to checkpoint messages",
+        not r.request or t == "cancel" or (t == "message" and r.kind in {"checkpoint", "decline"}),
+        "--request only applies to cancel and to checkpoint and decline messages",
     )
+    if t == "message" and r.kind == "decline":
+        require(bool(r.request), "a decline needs --request with the id from the broker's message")
+        require(not r.to, "a decline answers the broker; leave out --to")
     if t == "message" and r.request:
         require(
             bool(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", r.request)),
@@ -291,8 +294,8 @@ def validate(r: SendRequest) -> SendRequest:
         require(not r.base_branch or r.new, "--base needs --new")
     if t == "message" and r.kind:
         require(
-            r.kind in {"note", "question", "done", "blocked", "checkpoint"},
-            "--kind must be note, question, done, blocked or checkpoint",
+            r.kind in {"note", "question", "done", "blocked", "checkpoint", "decline"},
+            "--kind must be note, question, done, blocked, checkpoint or decline",
         )
     return r
 
@@ -441,4 +444,6 @@ def prepare_send(req: SendRequest) -> tuple[str, dict[str, object], str | None]:
             raise InboxUsage(f"the {req.type} text is not valid UTF-8") from None
         if req.kind == "checkpoint" and not body.strip():
             raise InboxUsage("checkpoint text is required")
+        if req.kind == "decline" and not body.strip():
+            raise InboxUsage("a decline needs a reason")
     return id_, build_manifest(req, id_, body_name), body

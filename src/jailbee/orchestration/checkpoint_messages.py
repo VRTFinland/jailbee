@@ -22,14 +22,15 @@ def stamp(at: float) -> str:
     return datetime.fromtimestamp(at, UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
-def reply_command(request: str) -> str:
-    return f'`jailbee inbox send message --kind checkpoint --request {request} --wait --text "..."`'
+def reply_command(request: str, kind: str = "checkpoint") -> str:
+    text = "..." if kind == "checkpoint" else "<reason>"
+    return f'`jailbee inbox send message --kind {kind} --request {request} --wait --text "{text}"`'
 
 
 def request_body(
     reading: ContextUsage, action: str, *, request: str, until: float, self_target: bool = False
 ) -> str:
-    """The short message that asks for a checkpoint, and says why."""
+    """The short message that asks for a checkpoint, says why, and names the choices."""
     usage = usage_text(reading["tokens"], reading["window"])
     if reading["urgency"] == "pressure":
         why = (
@@ -45,10 +46,14 @@ def request_body(
     skill = "jailbee-orchestration" if self_target else "jailbee-orchestration-child"
     return (
         f"{why} Effective follow-up action: {action}.\n\n"
-        "At your next clean boundary, commit your work and send a checkpoint with enough "
-        f"text to resume: {reply_command(request)}. End your turn after sending it. "
-        "A checkpoint is not a done report. "
-        f"Reply by {stamp(until)}. Details: the `{skill}` skill."
+        f"Answer request {request} by {stamp(until)}:\n"
+        "- checkpoint: at your next clean boundary, commit your work and send enough text "
+        f"to resume: {reply_command(request)}. End your turn after sending it. "
+        "A checkpoint is not a done report.\n"
+        "- decline: keep this context and continue working, for example to finish a nearly "
+        f"complete task: {reply_command(request, 'decline')}. "
+        "You are asked again only after your context has grown.\n"
+        f"Details: the `{skill}` skill."
     )
 
 
@@ -84,6 +89,33 @@ def send_not_applied(
             "your orchestrator can restart you."
         )
     deliver_note(ctx, child, child.config["volatile.uuid"], body)
+
+
+def record_decision(
+    ctx: ActionContext, owner: Node, sender: Node, request: str, reason: str
+) -> None:
+    """Keep an agent's decision in its orchestrator's history, already read: no alert."""
+    outbox.deliver(
+        ctx.incus,
+        ctx.root,
+        owner.full,
+        InboxMessage.model_validate(
+            {
+                "version": 1,
+                "id": new_host_id(),
+                "type": "message",
+                "from": sender.short,
+                "kind": "note",
+                "body": f"Declined context checkpoint request {request}: {reason}",
+            }
+        ),
+        running=owner.running,
+        uid=ctx.cfg.container_user.uid,
+        now=ctx.now,
+        seq=next(ctx.seq),
+        recipient_uuid=owner.config["volatile.uuid"],
+        acked=True,
+    )
 
 
 def deliver_note(ctx: ActionContext, child: Node, uuid: str, body: str) -> None:

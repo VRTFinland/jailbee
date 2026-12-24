@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from jailbee import agent_input
+from jailbee.context_levels import grown_by_step
 from jailbee.orchestration import agent_watch, labels
 from jailbee.orchestration.checkpoint_actions import (
     IDLE_TIMEOUT,
@@ -58,6 +59,32 @@ class _Cycle:
     # A timed-out idle wait reopens the reply window once per request.
     reopened: bool = False
     closed_reason: str = "no checkpoint window is open"
+    # The last measured tokens, and what they were when the agent declined.
+    tokens: int | None = None
+    baseline: int | None = None
+    declined: bool = False
+
+    def decline(self, at: float) -> None:
+        """Close the negotiation; only growth from here, or a drop, reopens it."""
+        self.deadline = None
+        self.armed = False
+        self.declined = True
+        self.baseline = self.tokens
+        self.closed_reason = "it was declined"
+        # A sample from before the decision neither rearms nor counts as growth.
+        self.rearm_after = at
+
+    def measure(self, reading: ContextUsage, sampled_at: float | None) -> bool:
+        """Take a sample; True when a declined context has grown by a step."""
+        tokens = reading["tokens"]
+        if tokens is None:
+            return False
+        self.tokens = tokens
+        if not self.declined or sampled_at is None or sampled_at <= self.rearm_after:
+            return False
+        if self.baseline is None or tokens < self.baseline:
+            self.baseline = tokens
+        return grown_by_step(self.baseline, tokens, reading["window"])
 
     def retire(self) -> dict[str, str]:
         """The retired requests once a newer one replaces the current request."""
@@ -311,6 +338,36 @@ class ChildCheckpoints:
             cycle.pending = PendingAction(text, mono + timeout)
         return None
 
+    def declined(
+        self,
+        owner_key: str,
+        run: ChildRun,
+        *,
+        request: str | None,
+        mono: float,
+        wall: float,
+        self_target: bool = False,
+    ) -> str | None:
+        """Close the named request without an action; else say why it stays as it was."""
+        owner = (self._self if self_target else self._owners).get(owner_key)
+        cycle = owner.cycles.get(run) if owner is not None else None
+        if cycle is None:
+            return "no checkpoint window is open"
+        if (reason := cycle.unusable(request)) is not None:
+            return reason
+        if cycle.overdue or (cycle.deadline is not None and mono >= cycle.deadline):
+            return "late: checkpoint deadline expired"
+        if cycle.deadline is None:
+            return cycle.closed_reason
+        cycle.decline(wall)
+        return None
+
+    def acting(self, owner_key: str, run: ChildRun, *, self_target: bool = False) -> bool:
+        """Whether an accepted checkpoint still has an action to carry out."""
+        owner = (self._self if self_target else self._owners).get(owner_key)
+        cycle = owner.cycles.get(run) if owner is not None else None
+        return cycle is not None and cycle.pending is not None
+
     def unavailable(
         self, owner_key: str, run: ChildRun, child: str, reason: str, *, self_target: bool = False
     ) -> None:
@@ -365,6 +422,7 @@ def _observe_run(
     session_id: str | None = None,
 ) -> bool:
     cycle = owner.cycles.get(run)
+    grown = False
     if cycle is not None:
         if session_id is not None and session_id != cycle.session_id:
             if cycle.deadline is not None or cycle.pending is not None:
@@ -410,11 +468,12 @@ def _observe_run(
             cycle.overdue = True
             owner.notify(run, "checkpoint-overdue", node.short, action=cycle.action)
         _rearm_on_drop(cycle, reading, sampled_at)
+        grown = cycle.measure(reading, sampled_at)
         if cycle.reopened and cycle.deadline is not None and cycle.armed:
             cycle.deadline = None
             cycle.closed_reason = "context dropped"
             owner.events.pop((run, "checkpoint-requested"), None)
-    if reading["level"] != "high" or (cycle is not None and not cycle.armed):
+    if reading["level"] != "high" or (cycle is not None and not cycle.armed and not grown):
         return False
     uuid = node.config["volatile.uuid"]
     effective, limit = action, None
@@ -439,6 +498,7 @@ def _observe_run(
     timeout = ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
     deadline = mono + timeout if cycle is None or cycle.deadline is None else cycle.deadline
     renewed = _Cycle(deadline, effective, action, session_id=session_id)
+    renewed.tokens = reading["tokens"]
     if cycle is not None:
         renewed.retired = cycle.retire()
     body = request_body(

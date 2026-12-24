@@ -34,7 +34,8 @@ def _message(mid: str = "m1", kind: str = "note") -> dict[str, object]:
 def _requests(rig: Rig, uuid: str) -> list[str]:
     """Every checkpoint request id the broker's messages told this agent, oldest first."""
     bodies = [str(row.item.get("body")) for row in rig.store.history(uuid)]
-    return [found for body in bodies for found in re.findall(r"--request (ck-[0-9a-f]+)", body)]
+    named = [found for body in bodies for found in re.findall(r"--request (ck-[0-9a-f]+)", body)]
+    return list(dict.fromkeys(named))
 
 
 def _checkpoint_message(rig: Rig, uuid: str, mid: str, body: str = "hello") -> dict[str, object]:
@@ -1112,6 +1113,7 @@ def test_reply_authorizes_only_the_action_it_was_offered(
         assert "action changed" in str(reply["detail"])
     else:
         assert reply["state"] == "done"  # Accepted for `none`: nothing may follow it.
+        assert "no action follows" in str(reply["detail"])
     watch.orch["config"][labels.GRANT] = with_restart
     watch.state("idle")
     watch.sample()
@@ -2049,7 +2051,7 @@ def test_request_tells_optimization_from_window_pressure(rig: Rig, self_target: 
         assert "Effective follow-up action: none." in body
         assert "jailbee inbox send message --kind checkpoint" in body
         deadline = asked + timedelta(minutes=10)
-        assert f"Reply by {deadline:%Y-%m-%d %H:%M:%S} UTC" in body
+        assert f" by {deadline:%Y-%m-%d %H:%M:%S} UTC:" in body
         skill = "jailbee-orchestration" if self_target else "jailbee-orchestration-child"
         assert f"`{skill}` skill" in body
     requested = [e for e in watch.events() if e["kind"] == "checkpoint-requested"]
@@ -2060,7 +2062,7 @@ def test_repeated_request_keeps_the_open_deadline(rig: Rig) -> None:
     _checkpoint_policy(rig, action="none", timeout="10m")
     watch = ContextWatch(rig)
     watch.observe(180_000)
-    deadline = f"Reply by {watch.now + timedelta(minutes=10):%Y-%m-%d %H:%M:%S} UTC"
+    deadline = f" by {watch.now + timedelta(minutes=10):%Y-%m-%d %H:%M:%S} UTC"
     watch.observe(10_000)
     watch.mono += 60
     watch.observe(180_000)
@@ -2093,6 +2095,161 @@ def test_failed_request_delivery_is_retried(
     assert len(watch.alerts()) == before + 1
     assert any(e["kind"] == "checkpoint-requested" for e in watch.events())
     assert watch.send_checkpoint("after-retry", "Continue.")["state"] == "done"
+
+
+def _negotiation(rig: Rig, *, self_target: bool = False) -> ContextWatch:
+    """A plain watch whose replies go through the real message handlers."""
+    from jailbee.orchestration import actions
+
+    rig.dispatch.side_effect = actions.dispatch
+    _checkpoint_policy(rig, action="none", self_action="none")
+    return ContextWatch(rig, self_target=self_target)
+
+
+def _decline(watch: ContextWatch, mid: str, reason: str, **fields: object) -> dict[str, object]:
+    return watch.send_checkpoint(mid, reason, kind="decline", **fields)
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+@pytest.mark.parametrize("action", ["compact", "fresh", "none"])
+def test_decline_closes_the_request_quietly(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, action: str
+) -> None:
+    from jailbee.orchestration import checkpoint
+
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    _checkpoint_policy(
+        rig, action="off" if self_target else action, self_action=action, timeout="45s"
+    )
+    alarms: list[object] = []
+    monkeypatch.setattr(checkpoint, "notify_self_failure", lambda *args: alarms.append(args))
+    watch.sample()
+    (request,) = _requests(rig, watch.target_uuid)
+    watch.events()
+    unread = len(rig.store.unacked("orch-uuid"))
+
+    first = _decline(watch, "no", "Only the last test run is missing.")
+    assert first["state"] == "done"
+    assert request in str(first["detail"])
+    assert _decline(watch, "no", "Only the last test run is missing.", request=request) == first
+    watch.state("idle")
+    for _ in range(3):
+        watch.mono += 24 * 3600
+        watch.sample()
+    assert _requests(rig, watch.target_uuid) == [request]
+    assert watch.turns == [] and "submit" not in watch.calls
+    assert watch.events() == [] and alarms == []
+    rig.incus.start.assert_not_called()
+    kept = [r for r in rig.store.history("orch-uuid") if "last test run" in str(r.item.get("body"))]
+    (reason,) = kept
+    assert reason.acked_at is not None and request in str(reason.item["body"])
+    assert reason.from_name == ("orch" if self_target else "kid")
+    assert len(rig.store.unacked("orch-uuid")) == unread
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+@pytest.mark.parametrize(
+    ("fields", "reason"),
+    [
+        ({"body": " \n"}, "a decline needs a reason"),
+        ({"request": None}, "names no request"),
+        ({"request": "ck-000000000000"}, "not a request of this session"),
+        ({"request": "first"}, "it was replaced by a newer request"),
+    ],
+)
+def test_unusable_decline_leaves_the_request_open(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    self_target: bool,
+    fields: dict[str, object],
+    reason: str,
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    watch.sample()
+    (first,) = _requests(rig, watch.target_uuid)
+    watch.sample(10_000)
+    watch.sample()
+    fields = {**fields, **({"request": first} if fields.get("request") == "first" else {})}
+    text = str(fields.pop("body", "Nearly done."))
+    refused = _decline(watch, "unusable", text, **fields)
+    assert refused["state"] == "refused"
+    assert reason in str(refused["detail"])
+    assert not any("Declined" in str(r.item.get("body")) for r in rig.store.history("orch-uuid"))
+    assert watch.send_checkpoint("open", "Continue.")["state"] == "done"
+
+
+@pytest.mark.parametrize("closed", ["late", "used", "declined"])
+def test_decline_cannot_answer_a_closed_request(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, closed: str
+) -> None:
+    watch = CompactWatch(rig, monkeypatch)
+    watch.sample()
+    if closed == "late":
+        watch.mono += 46
+    elif closed == "used":
+        assert watch.send_checkpoint("first", "Continue.")["state"] == "done"
+    else:
+        assert _decline(watch, "first", "Nearly done.")["state"] == "done"
+    refused = _decline(watch, "second", "Changed my mind.")
+    assert refused["state"] == "refused"
+    expected = {"late": "deadline expired", "used": "already used", "declined": "was declined"}
+    assert expected[closed] in str(refused["detail"])
+    watch.state("idle")
+    watch.sample()
+    assert watch.turns == (["/compact"] if closed == "used" else [])
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+@pytest.mark.parametrize(
+    ("window", "start", "step"),
+    [
+        (200_000, 180_000, 10_000),
+        (1_000_000, 300_000, 50_000),
+        (2_000_000, 300_000, 50_000),
+        (None, 300_000, 50_000),
+    ],
+)
+def test_declined_context_is_asked_again_after_one_growth_step(
+    rig: Rig, self_target: bool, window: int | None, start: int, step: int
+) -> None:
+    watch = _negotiation(rig, self_target=self_target)
+    watch.observe(start, window=window)
+    assert _decline(watch, "no", "Nearly done.")["state"] == "done"
+    watch.mono += 10
+    watch.observe(start + step - 1, window=window)
+    assert len(_requests(rig, watch.target_uuid)) == 1
+    watch.observe(start + step, window=window)
+    assert len(_requests(rig, watch.target_uuid)) == 2
+    watch.observe(start + 3 * step, window=window)  # One request is open: no second one.
+    assert len(_requests(rig, watch.target_uuid)) == 2
+
+
+def test_growth_counts_from_the_lowest_fresh_sample_after_a_decline(rig: Rig) -> None:
+    watch = _negotiation(rig)
+    watch.observe(500_000, window=1_000_000)
+    assert _decline(watch, "no", "Nearly done.")["state"] == "done"
+    # Neither sample was taken after the decision.
+    watch.observe(900_000, window=1_000_000)
+    watch.observe(100_000, window=1_000_000)
+    watch.mono += 10
+    watch.observe(400_000, window=1_000_000)
+    watch.observe(449_999, window=1_000_000)
+    assert len(_requests(rig, "kid-uuid")) == 1
+    watch.observe(450_000, window=1_000_000)
+    assert len(_requests(rig, "kid-uuid")) == 2
+
+
+def test_fresh_drop_after_a_decline_restores_the_ordinary_crossing(rig: Rig) -> None:
+    watch = _negotiation(rig)
+    watch.observe(300_000, window=1_000_000)
+    assert _decline(watch, "no", "Nearly done.")["state"] == "done"
+    watch.observe(299_999, window=1_000_000)  # Sampled before the decision.
+    watch.observe(300_000, window=1_000_000)
+    assert len(_requests(rig, "kid-uuid")) == 1
+    watch.mono += 10
+    watch.observe(299_999, window=1_000_000)
+    watch.observe(300_000, window=1_000_000)
+    assert len(_requests(rig, "kid-uuid")) == 2
 
 
 @pytest.mark.parametrize("self_target", [False, True])

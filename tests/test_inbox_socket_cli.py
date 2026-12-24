@@ -609,6 +609,8 @@ def test_checkpoint_reply_names_its_request(
     text = ("--text", "Resume here.")
     for args, error in (
         (("--kind", "note", "--request", "ck-1"), "only applies to cancel and to checkpoint"),
+        (("--kind", "decline"), "needs --request"),
+        (("--kind", "decline", "--request", "ck-1", "--to", "kid"), "leave out --to"),
         (("--kind", "checkpoint", "--request", "CK 1"), "must be the request id"),
     ):
         bad = run(sockdir, "send", "message", *args, *text, tmp=tmp_path)

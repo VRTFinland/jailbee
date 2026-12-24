@@ -82,6 +82,19 @@ for the action that request offered. A newer request replaces an older one. A
 checkpoint without the current id is refused with the reason; its text still
 reaches your orchestrator, and an open request stays open.
 
+To keep your context instead, for example to finish a nearly complete task or
+retain working context that is expensive to rebuild, decline with a short reason
+and continue working:
+
+```bash
+jailbee inbox send message --kind decline --request ck-... --wait --text 'Only the last test run is missing.'
+```
+
+A decline is a normal answer: nothing is restarted or compacted, and the reason is
+kept in your orchestrator's inbox history without an alert. You are asked again only
+after your context has grown by 50,000 tokens or 5% of the window, whichever is
+smaller. Without a reason or the current id it is refused and the request stays open.
+
 End your turn after an accepted checkpoint. `accepted` means accepted for the
 requested follow-up, not already applied. If it cannot be used (no open window,
 retry already used, context dropped, or no cycle), the status is `refused` with

@@ -32,7 +32,9 @@ before editing `## Unreleased`.
   tell a cost and speed threshold (a token count) from a nearly full window (a
   percentage), and state the usage, the threshold and the reply deadline. Each has
   an id that the reply must name with `--request`, so a late or repeated reply
-  cannot authorize another request or a different action. The web
+  cannot authorize another request or a different action. An agent can decline
+  with a reason (`--kind decline`); it is asked again only after its context has
+  grown by a step, and the reason stays in the orchestrator's history. The web
   **Orchestration…** dialog shows and edits each orchestrator's checkpoint
   actions for children and for its own session. Alerts name the effective
   action; late replies do not trigger automatic action, and action changes

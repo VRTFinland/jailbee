@@ -1526,7 +1526,8 @@ import, stop and destroy children, within the grant and the repo's caps.
   permanently holds); the default is `ssh`.
 - After a high-context alert from `broker`, a child sends `jailbee inbox send
   message --kind checkpoint --request ck-... --wait --text 'Resume from ...'`,
-  with the request id from the alert. Text is required;
+  with the request id from the alert, or declines with `--kind decline` and a
+  reason. Text is required;
   the orchestrator receives an ordinary message, not `done`. Configure child
   alerts and their timeout with the repo's `orchestration.checkpoint` block.
   `inbox send spawn` and `restart` accept `--checkpoint fresh|compact|none|off`

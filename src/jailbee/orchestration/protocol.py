@@ -218,9 +218,10 @@ class MessageManifest(_Manifest):
     type: Literal["message"]
     to: str | None = None
     body: str
-    kind: Literal["note", "question", "done", "blocked", "checkpoint"] | None = None
+    kind: Literal["note", "question", "done", "blocked", "checkpoint", "decline"] | None = None
     in_reply_to: str | None = None
-    # The broker request a checkpoint answers. Absent: the text is only relayed.
+    # The broker request a checkpoint or decline answers. A checkpoint without it is
+    # only relayed; a decline without it is refused.
     request: str | None = None
 
     @field_validator("body")
@@ -232,8 +233,10 @@ class MessageManifest(_Manifest):
     def _checkpoint_text(self) -> Self:
         if self.kind == "checkpoint" and not self.body.strip():
             raise ValueError("checkpoint text is required")
-        if self.request is not None and self.kind != "checkpoint":
-            raise ValueError("request is only valid for kind 'checkpoint'")
+        if self.kind == "decline" and not self.body.strip():
+            raise ValueError("a decline needs a reason")
+        if self.request is not None and self.kind not in ("checkpoint", "decline"):
+            raise ValueError("request is only valid for kinds 'checkpoint' and 'decline'")
         return self
 
     @field_validator("in_reply_to", "request")

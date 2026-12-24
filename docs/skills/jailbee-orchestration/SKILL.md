@@ -407,7 +407,10 @@ At high context, the broker alerts the child and emits `checkpoint-requested`
 to your inbox follower. Its `action` names the effective action after applying
 the live grant and agent capability. The child sends a `checkpoint` message
 with text to resume from and ends its turn. Read it like any other child
-message; it is not `done` and never triggers destroy-on-done. `checkpoint-overdue`
+message; it is not `done` and never triggers destroy-on-done. A child may instead decline with a reason (`--kind decline`). That is a normal
+outcome: no action and no alert follow, and the child is asked again only after
+its context has grown. The broker keeps the reason in your inbox history as an
+already read note from the child. `checkpoint-overdue`
 means the child did not respond within `orchestration.checkpoint.timeout`
 (default `30m`); no action is forced. A solicited reply received after expiry
 emits `checkpoint-late` and does not trigger an automatic action. `accepted`
@@ -465,6 +468,18 @@ jailbee inbox send message --kind checkpoint --request ck-... --wait --text 'Rea
 Copy the request id from the broker's latest message. It authorizes only the action that request
 offered; a missing, replaced or already used id is refused with the reason and
 leaves an open request open.
+
+To keep your context instead, for example to finish a nearly complete task or
+retain working context that is expensive to rebuild, decline with a short reason
+and continue working:
+
+```bash
+jailbee inbox send message --kind decline --request ck-... --wait --text 'Only the last test run is missing.'
+```
+
+A decline closes the request without an action. The next one comes only after your
+context has grown by 50,000 tokens or 5% of the window, whichever is smaller. A
+decline without a reason or the current id is refused and leaves the request open.
 
 `orchestration.checkpoint.self_action` is independent of the child action.
 The default, `compact`, continues in the same session after compaction. `fresh`

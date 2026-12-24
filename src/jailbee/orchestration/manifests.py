@@ -31,6 +31,7 @@ from jailbee.orchestration.actions import (
     refused,
     settle_cancellations,
 )
+from jailbee.orchestration.checkpoint_messages import record_decision
 from jailbee.orchestration.outbox import flush_pending
 from jailbee.orchestration.protocol import (
     DestroyManifest,
@@ -44,6 +45,7 @@ from jailbee.orchestration.protocol import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from jailbee.orchestration.checkpoint import ChildCheckpoints
     from jailbee.orchestration.journal import Journal
     from jailbee.orchestration.protocol import Manifest
 
@@ -77,7 +79,7 @@ def handle_manifest(
             outcome = refused("broker error")
     if (
         isinstance(manifest, MessageManifest)
-        and manifest.kind != "done"
+        and manifest.kind not in ("done", "decline")
         and outcome is not None
         and outcome.state in ("done", "queued")
         and ctx.role() == "child"
@@ -99,62 +101,26 @@ def handle_manifest(
             json.dumps({"ref": ref, "state": outcome.state, "detail": outcome.detail}),
         )
     delivered = outcome is not None and outcome.state in ("done", "queued")
-    # Stage in-memory checkpoint changes until the outcome has been journalled.
+    # Staged in-memory checkpoint changes, applied once the outcome has been journalled.
     checkpoint_update = None
-    if (
-        isinstance(manifest, MessageManifest)
-        and manifest.kind == "checkpoint"
-        and outcome is not None
-        and outcome.state in ("done", "queued")
-    ):
-        parent_ctx = None
-        parent = None
-        checkpoint_update = copy.deepcopy(memory.checkpoints)
-        self_target = ctx.role() == "orchestrator" and manifest.to is None
-        if self_target and ctx.sender.key not in memory.shared_uuids:
-            parent_ctx = ctx
-        elif ctx.role() == "child":
-            parent = ctx.nodes.get(ctx.sender.config[labels.SPAWNED_BY])
-            if parent is not None:
-                parent_ctx = memory.contexts.get(parent.key)
-        if parent_ctx is not None:
-            reason = checkpoint_update.received(
-                parent_ctx,
-                ctx.sender,
-                memory.child_contexts.identity(ctx.sender),
-                manifest.body,
-                request=manifest.request,
-                mono=memory.clock(),
-                self_target=self_target,
-            )
-            if reason is not None:
-                delivery = "" if self_target else f"; message {outcome.detail}"
-                outcome = refused(f"checkpoint not used: {reason}{delivery}")
-            else:
-                # Receipt only: the follow-up comes after the turn ends, or not at all.
-                receipt = f"checkpoint accepted for request {manifest.request}; not applied yet"
-                detail = receipt if self_target else f"{outcome.detail}; {receipt}"
-                outcome = Outcome("done" if self_target else outcome.state, detail)
-        elif self_target or ctx.role() == "child":
-            reason = "no checkpoint window is open"
-            if self_target:
-                checkpoint_update.unavailable(
-                    ctx.sender.key,
-                    memory.child_contexts.identity(ctx.sender),
-                    ctx.sender.short,
-                    reason,
-                    self_target=True,
-                )
-            elif parent is not None:
-                checkpoint_update.unavailable(
-                    parent.key, memory.child_contexts.identity(ctx.sender), ctx.sender.short, reason
-                )
-            delivery = "" if self_target else f"; message {outcome.detail}"
-            outcome = refused(f"checkpoint not used: {reason}{delivery}")
+    if delivered and isinstance(manifest, MessageManifest) and outcome is not None:
+        if manifest.kind == "checkpoint":
+            outcome, checkpoint_update = _checkpoint_reply(ctx, memory, manifest, outcome)
+        elif manifest.kind == "decline":
+            outcome, checkpoint_update = _decline_reply(ctx, memory, manifest)
     # Journal before anything else: a crash after acting must never act again.
     record(ref, outcome)
     if checkpoint_update is not None:
         memory.checkpoints = checkpoint_update
+    if (
+        isinstance(manifest, MessageManifest)
+        and manifest.kind == "decline"
+        and outcome is not None
+        and outcome.state == "done"
+    ):
+        owner = _checkpoint_owner(ctx)
+        if owner is not None:
+            record_decision(ctx, owner, ctx.sender, manifest.request or "", manifest.body)
     if outcome is not None:
         broker_replies.watch_manifest(ctx, manifest, ref, outcome)
         _refresh_children_snapshot(ctx, manifest, outcome, memory)
@@ -194,6 +160,75 @@ def handle_manifest(
             )
             raise
     return outcome
+
+
+def _checkpoint_owner(ctx: ActionContext) -> Node | None:
+    """The orchestrator whose checkpoint cycles cover the sender: itself or its parent."""
+    if ctx.role() == "orchestrator":
+        return ctx.sender
+    return ctx.nodes.get(ctx.sender.config[labels.SPAWNED_BY]) if ctx.role() == "child" else None
+
+
+def _checkpoint_reply(
+    ctx: ActionContext, memory: broker_state.BrokerMemory, manifest: MessageManifest, sent: Outcome
+) -> tuple[Outcome, ChildCheckpoints | None]:
+    """Classify a checkpoint against the open request; the text itself was already relayed."""
+    self_target = ctx.role() == "orchestrator"
+    if self_target and manifest.to is not None:
+        return sent, None
+    update = copy.deepcopy(memory.checkpoints)
+    owner = _checkpoint_owner(ctx)
+    run = memory.child_contexts.identity(ctx.sender)
+    if self_target:
+        owner_ctx = None if ctx.sender.key in memory.shared_uuids else ctx
+    else:
+        owner_ctx = memory.contexts.get(owner.key) if owner is not None else None
+    if owner_ctx is None:
+        reason: str | None = "no checkpoint window is open"
+        if owner is not None:
+            update.unavailable(
+                owner.key, run, ctx.sender.short, str(reason), self_target=self_target
+            )
+    else:
+        reason = update.received(
+            owner_ctx,
+            ctx.sender,
+            run,
+            manifest.body,
+            request=manifest.request,
+            mono=memory.clock(),
+            self_target=self_target,
+        )
+    if reason is not None:
+        delivery = "" if self_target else f"; message {sent.detail}"
+        return refused(f"checkpoint not used: {reason}{delivery}"), update
+    # Receipt only: the follow-up comes after the turn ends, or not at all.
+    acting = owner is not None and update.acting(owner.key, run, self_target=self_target)
+    follow_up = "not applied yet" if acting else "no action follows, continue working"
+    receipt = f"checkpoint accepted for request {manifest.request}; {follow_up}"
+    if self_target:
+        return Outcome("done", receipt), update
+    return Outcome(sent.state, f"{sent.detail}; {receipt}"), update
+
+
+def _decline_reply(
+    ctx: ActionContext, memory: broker_state.BrokerMemory, manifest: MessageManifest
+) -> tuple[Outcome, ChildCheckpoints | None]:
+    update = copy.deepcopy(memory.checkpoints)
+    owner = _checkpoint_owner(ctx)
+    reason: str | None = "no checkpoint window is open"
+    if owner is not None:
+        reason = update.declined(
+            owner.key,
+            memory.child_contexts.identity(ctx.sender),
+            request=manifest.request,
+            mono=memory.clock(),
+            wall=memory.wall(),
+            self_target=owner is ctx.sender,
+        )
+    if reason is not None:
+        return refused(f"decline not used: {reason}"), None
+    return Outcome("done", f"declined request {manifest.request}; continue working"), update
 
 
 def _refresh_children_snapshot(

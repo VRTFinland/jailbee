@@ -807,7 +807,14 @@ checkpoint within the configured timeout. The child sends `jailbee inbox send
 message --kind checkpoint --request ck-... --wait --text 'Resume from ...'`. The
 id from the alert binds the reply to that request, its session and the action it
 offered; a missing, expired, replaced or used id is refused and never consumes the
-current request. The message enters
+current request. Instead of checkpointing, the agent may answer `--kind decline
+--request ck-... --text REASON`. This closes the request without an action or an
+alert; the broker keeps the reason as an already read note in the orchestrator's
+inbox history. It asks again only when the measured context has grown since the
+decision by the smaller of 50,000 tokens and 5% of the window (50,000 when the window
+is unknown), or after a drop below `high` and a new crossing. Time alone never
+reopens a declined request. The same choices apply to the orchestrator's own
+session. A checkpoint message enters
 its orchestrator's inbox history and does not finish the child. The
 `checkpoint-requested` alert names the effective action after grant and
 capability limits. With `compact`, the broker submits the agent's compact
