@@ -23,7 +23,12 @@ from jailbee.inbox.transport import (
     retry_seconds,
     socket_path,
 )
-from jailbee.inbox.waiting import listed_by_default, matches_wake_filter, parse_wake_filter
+from jailbee.inbox.waiting import (
+    is_checkpoint_report,
+    listed_by_default,
+    matches_wake_filter,
+    parse_wake_filter,
+)
 from jailbee.orchestration import wire
 
 STALE_AFTER = 900
@@ -72,7 +77,9 @@ def cmd_ls(*, wake_on: str | None = None, show_all: bool = False) -> int:
         token = item.get("state" if record_type == "status" else "kind")
         if not show_all and not listed_by_default(record_type, token, wake):
             continue
-        if matches_wake_filter(record_type, token, wake):
+        if is_checkpoint_report(record_type, token, item.get("from")) or matches_wake_filter(
+            record_type, token, wake
+        ):
             print(ls_line(item, now=now))
     return 0
 

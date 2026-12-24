@@ -8,6 +8,7 @@ from typing import Any, Protocol
 from jailbee.inbox.waiting import (
     MESSAGE_KINDS,
     STATUS_STATES,
+    is_checkpoint_report,
     matches_wake_filter,
     valid_wake_token,
 )
@@ -72,14 +73,10 @@ def _number(value: Any) -> bool:
 
 
 def passes_filter(row: WakeRow, wake: frozenset[str] | None) -> bool:
-    """Whether a wake filter lets the row through.
-
-    The broker's own report of a checkpoint that failed always passes: it is sent once, and
-    nobody else tells the orchestrator. A filter written before that kind existed must not
-    hide it.
-    """
-    report = (row.type, row.kind_or_state, row.from_name) == ("message", "checkpoint", "broker")
-    return report or matches_wake_filter(row.type, row.kind_or_state, wake)
+    """Whether a wake filter lets the row through."""
+    return is_checkpoint_report(row.type, row.kind_or_state, row.from_name) or matches_wake_filter(
+        row.type, row.kind_or_state, wake
+    )
 
 
 def newest_from_child(history: Sequence[WakeRow]) -> dict[str, float]:

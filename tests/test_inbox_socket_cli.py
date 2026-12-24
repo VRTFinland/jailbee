@@ -357,6 +357,26 @@ def test_ls_hides_success_acks_unless_asked(
     assert [line.split("\t")[0] for line in result.stdout.splitlines()] == ids
 
 
+@pytest.mark.parametrize("tokens", ["done", "status:failed", "msg:question,blocked"])
+def test_ls_filter_never_hides_the_brokers_checkpoint_report(
+    broker: FakeBroker, sockdir: Path, tmp_path: Path, tokens: str
+) -> None:
+    """As in `wait` and `follow`; the same kind from a child is an ordinary message."""
+
+    def item(ident: str, sender: str, kind: str) -> dict[str, object]:
+        return {"id": ident, "type": "message", "from": sender, "kind": kind, "body": "x"}
+
+    items = [
+        item("report", "broker", "checkpoint"),
+        item("text", "kid", "checkpoint"),
+        item("note", "broker", "note"),
+    ]
+    broker.on("list", {"items": items, "next": None})
+    result = run(sockdir, "ls", "--wake-on", tokens, tmp=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert [line.split("\t")[0] for line in result.stdout.splitlines()] == ["report"]
+
+
 def test_ls_prints_the_message_age_last(broker: FakeBroker, sockdir: Path, tmp_path: Path) -> None:
     broker.on("list", {"items": [_MIXED_INBOX[0]], "next": None})
     result = run(sockdir, "ls", tmp=tmp_path)
