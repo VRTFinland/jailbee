@@ -80,7 +80,7 @@ class Pane:
     ) -> str:
         if self.dead:
             raise Crash
-        mark = next((m for m in (LOAD, SUBMIT, DELETE) if f"tmux {m}" in cmd[-1]), None)
+        mark = next((m for m in (LOAD, SUBMIT, DELETE) if m in cmd[-1]), None)
         at, after = self.crash or (None, False)
         if mark is not None and mark == at and not after:
             self.die()
@@ -267,32 +267,114 @@ def test_command_known_to_be_submitted_keeps_its_completion_deadline(
 
 @both_roles
 @pytest.mark.parametrize("compacted", [False, True])
-def test_mark_that_cannot_be_read_at_first_still_prevents_the_repetition(
+def test_input_is_never_repeated_while_its_mark_is_unread(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool, compacted: bool
 ) -> None:
-    """tmux does not answer, and the repetition is refused at the last moment."""
-    watch, pane, _ = (_compacted if compacted else _accepted)(rig, monkeypatch, power, self_target)
+    """tmux answers no question about it, and nothing else tells either."""
+    watch, pane, audience = (_compacted if compacted else _accepted)(
+        rig, monkeypatch, power, self_target
+    )
     pane.crash_at("entered")
     typed = list(pane.pasted)
-    refused: list[bool] = []
+    _tmux_is_mute(monkeypatch)
+    _restart(watch)
+    for _ in range(3):
+        _advance(watch, 10)
+    assert pane.pasted == typed and audience.heard() == ([], [])  # The answer may still come.
+    _advance(watch, 15)
+    step = "the continuation is uncertain" if compacted else "start uncertain"
+    _reported(audience, self_target, step, "the broker restarted while")
+    _go_on(watch, 3, 20)
+    assert pane.pasted == typed
+    assert audience.lines() == [] and len(audience.notices()) == 1
 
-    def busy() -> None:
-        refused.append(True)
-        watch.state("busy")
+
+@both_roles
+@pytest.mark.parametrize("compacted", [False, True])
+@pytest.mark.parametrize("refused", [False, True])
+def test_mark_that_is_read_late_settles_the_input(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    power: Power,
+    self_target: bool,
+    compacted: bool,
+    refused: bool,
+) -> None:
+    """One question to tmux takes as long as the whole wait for traces.
+
+    `refused`: the grant is lost right before a repetition would be typed.
+    """
+    watch, pane, audience = (_compacted if compacted else _accepted)(
+        rig, monkeypatch, power, self_target
+    )
+    pane.crash_at("entered")
+    typed = list(pane.pasted)
+    ask, asked = agent_input.was_typed, []
+
+    def slow(*args: Any) -> bool:
+        asked.append(True)
+        if len(asked) > 1:
+            return ask(*args)
+        watch.mono += 15
+        raise IncusError("timed out")
 
     with monkeypatch.context() as patch:
-        _tmux_is_mute(patch)
+        patch.setattr(agent_input, "was_typed", slow)
+        if refused:
+            _before_typing(patch, lambda: _limit_grant(rig))
         _restart(watch)
-        _before_typing(patch, busy)
-        _advance(watch, 5)
-    assert refused and pane.pasted == typed
-    watch.state("shell")
-    _advance(watch, 1)
-    assert pane.pasted == typed
+        _advance(watch)
+    assert pane.pasted == typed and len(asked) > 1
+    assert audience.heard() == ([], [])
     if not compacted:
         watch.compact()
-        _advance(watch, 1)
+        _advance(watch)
     assert pane.continuations == 1
+    assert "compact: done" in audience.history()[-1]
+    assert audience.heard() == ([], []) and _said(watch) == []
+    _settled(watch, pane)
+
+
+@both_roles
+@pytest.mark.parametrize("compacted", [False, True])
+@pytest.mark.parametrize("place", ["check", "send"])
+def test_repetition_that_failed_before_it_was_typed_is_still_there(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    power: Power,
+    self_target: bool,
+    compacted: bool,
+    place: str,
+) -> None:
+    """Its own buffer says nothing about the input that the crash cut off."""
+    watch, pane, audience = (_compacted if compacted else _accepted)(
+        rig, monkeypatch, power, self_target
+    )
+    pane.crash_at("before the paste")
+    _restart(watch)
+    failed: list[bool] = []
+
+    def fail(*args: object, **kwargs: object) -> Any:
+        failed.append(True)
+        raise IncusError("no answer")
+
+    with monkeypatch.context() as patch:
+        if place == "check":
+            _before_typing(
+                patch, lambda: patch.setattr(checkpoint_compact, "read_restart_context", fail)
+            )
+        else:
+            patch.setattr(agent_input, "send", fail)
+        _advance(watch, 5)
+    assert failed and pane.pasted == []
+    _advance(watch)
+    assert len(pane.pasted) == 1
+    if not compacted:
+        watch.compact()
+        _go_on(watch)
+        assert pane.commands == 1
+    assert pane.continuations == 1
+    assert audience.heard() == ([], []) and _said(watch) == []
     _settled(watch, pane)
 
 
@@ -450,30 +532,6 @@ def _before_typing(monkeypatch: pytest.MonkeyPatch, happen: Callable[[], None]) 
 
 
 @both_roles
-def test_command_whose_trace_arrives_at_the_last_moment_is_not_repeated(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool
-) -> None:
-    watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
-    pane.crash_at("entered")
-
-    def fail() -> None:
-        said = "Not enough messages to compact."
-        records = watch.turn.local_command(watch.now, "/compact", said, refused=True)
-        append(watch.transcript, records)
-
-    with monkeypatch.context() as patch:
-        _tmux_is_mute(patch)
-        _restart(watch)
-        _before_typing(patch, fail)
-        _go_on(watch, 2)
-        assert "Not enough messages" in watch.transcript.read_text()
-    assert pane.commands == 1 and audience.heard() == ([], [])
-    _go_on(watch, 1)
-    _reported(audience, self_target, "compaction failed", "Not enough messages")
-    _settled(watch, pane)
-
-
-@both_roles
 @pytest.mark.parametrize("kind", ["message", "queued", "inbox", "foreign"])
 @pytest.mark.parametrize("late", [False, True])
 def test_newer_work_or_a_foreign_compaction_ends_the_recovery_silently(
@@ -591,64 +649,19 @@ def test_repetition_that_cannot_be_recorded_is_not_typed(
     assert pane.pasted == ["/compact"]
 
 
-def _type_twice(watch: ReplayWatch, pane: Pane, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The command left no trace, and tmux does not say that it was submitted."""
-    pane.crash_at("entered")
-    with monkeypatch.context() as patch:
-        _tmux_is_mute(patch)
-        _restart(watch)
-        _advance(watch, 5)
-    assert pane.commands == 2
-
-
-def _twice(watch: ReplayWatch) -> None:
-    """Two compactions, each from its own `/compact`."""
-    watch.compact()
-    watch.mono += 2
-    watch.compact()
-
-
 @both_roles
-def test_two_compactions_from_the_command_and_its_repetition_do_not_end_in_silence(
+def test_compaction_beyond_the_command_of_the_broker_is_somebody_elses(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool
-) -> None:
-    """Claude Code 2.1.358 refuses the second one; no safe prompt is known behind two."""
-    watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
-    _type_twice(watch, pane, monkeypatch)
-    _twice(watch)
-    _go_on(watch, 5, 12)
-    assert pane.continuations == 0
-    _reported(audience, self_target, "the continuation was not sent")
-    (note,) = _said(watch)
-    assert "Your context was compacted" in note and f"«{NOTE}»" in note
-    _settled(watch, pane)
-
-
-@both_roles
-@pytest.mark.parametrize("extra", ["not typed", "automatic", "third"])
-def test_compaction_beyond_the_commands_of_the_broker_is_somebody_elses(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool, extra: str
 ) -> None:
     """Whoever compacted last decides how the session goes on."""
     watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
-    if extra == "not typed":
-        pane.crash_at("before the paste")
-        _restart(watch)
-        _advance(watch, 5)
-        assert pane.commands == 1
-    else:
-        _type_twice(watch, pane, monkeypatch)
-    if extra == "automatic":
-        watch.compact()
-        boundary = next(r for r in watch.compaction if r.get("subtype") == "compact_boundary")
-        boundary["compactMetadata"]["trigger"] = "auto"
-        watch.mono += 2
-        watch.compact()
-    else:
-        _twice(watch)
-    if extra == "third":
-        watch.mono += 2
-        watch.compact()
+    pane.crash_at("before the paste")
+    _restart(watch)
+    _advance(watch, 5)
+    assert pane.commands == 1
+    watch.compact()
+    watch.mono += 2
+    watch.compact()
     _go_on(watch, 5, 12)
     assert pane.continuations == 0
     assert audience.heard() == ([], []) and _said(watch) == []
@@ -660,7 +673,11 @@ def test_repetition_that_claude_refuses_does_not_stop_the_continuation(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool
 ) -> None:
     watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
-    _type_twice(watch, pane, monkeypatch)
+    pane.crash_at("entered")
+    pane.buffers.clear()  # Somebody deleted the mark.
+    _restart(watch)
+    _advance(watch, 5)
+    assert pane.commands == 2
     watch.compact()
     watch.mono += 1
     said = "Not enough messages to compact."

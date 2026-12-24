@@ -1026,7 +1026,9 @@ that mark after the restart, and stores what it says before it removes the buffe
   the command again.
 - **Marked continuation:** it is delivered, and the checkpoint is complete.
 
-Without the mark, or if tmux gives no answer, the broker looks for traces for at least 5 seconds:
+If tmux gives no answer about the mark, the broker asks again until the time limit and never
+repeats the input meanwhile. Without the mark, or without an answer, the broker looks for
+traces for at least 5 seconds:
 
 - **Compact command:** the transcript shows the compaction or its failure, and the command was the
   broker's: the checkpoint goes on from there. If the session is busy, it may be compacting, so
@@ -1040,7 +1042,7 @@ Without the mark, or if tmux gives no answer, the broker looks for traces for at
   checkpoint is complete.
 - **`fresh`:** if a new agent runs, the restart is complete and is never repeated.
 
-If there is neither a mark nor a trace, the broker repeats the input or the restart once. The same process and
+If tmux says that there is no mark, and there is no trace, the broker repeats the input or the restart once. The same process and
 session must be ready for it, with no newer or queued work, the current grant and action must
 allow it, and the original time limit must not have passed: 60 seconds from acceptance for the
 compact command and for `fresh`, `completion_timeout` for the continuation. The limit is checked
@@ -1058,13 +1060,11 @@ If the old agent of a child was closed and no new one runs, the broker starts no
 check an agent first, and might make two. The report then says that `no new one runs` and quotes
 the checkpoint text. Start the agent with `send restart --agent-only`.
 
-Input into a terminal still cannot be guaranteed to arrive exactly once: if tmux cannot say after
-a crash whether an input was submitted, the agent can get the same compact command or
-continuation twice. Claude Code 2.1.358 refuses a second `/compact` right after a compaction (`Not
-enough messages to compact`), and the continuation follows as usual. Should both commands compact,
-the broker cannot prove a safe prompt behind them: it types nothing, and at the end of
-`completion_timeout` it reports a missing continuation and gives the agent its checkpoint text.
-A repeated continuation needs no action.
+If tmux cannot say at all whether an input was submitted, the broker does not repeat it. At the
+end of `completion_timeout` it reports the input as uncertain. Input into a terminal still
+cannot be guaranteed to arrive exactly once: if the marked buffer is deleted by hand before the
+broker has read it, the agent can get the same compact command or continuation twice. A repeated
+continuation needs no action.
 
 ### Background work during a checkpoint
 

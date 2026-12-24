@@ -252,7 +252,7 @@ class _Step:
         return agent_input.Outcome(UNCONFIRMED, f"{COMPLETION_TIMEOUT}{why}")
 
     def clean_up(self) -> None:
-        """Remove the last input buffer, which may hold the checkpoint note.
+        """Remove the last input buffer, which may hold the checkpoint text.
 
         That of an input which a crash cut off first tells whether it was submitted; this is
         stored before the buffer goes. If tmux does not say, the next look asks again.
@@ -276,21 +276,12 @@ class _Step:
             log.warning("Could not settle the input buffer in %s", full, exc_info=True)
 
     def was_typed(self, buffer: str) -> bool:
-        """Whether the input is known to be submitted."""
+        """Whether tmux says that the input whose answer was lost is submitted."""
         try:
             return agent_input.was_typed(self.ctx.incus, self.node.full, buffer)
         except Exception:
             log.warning("Could not read the input buffer in %s", self.node.full, exc_info=True)
             return False
-
-    def discard(self, buffer: str | None) -> None:
-        """Remove a buffer that decides nothing any more."""
-        if buffer is None:
-            return
-        try:
-            agent_input.drop_buffer(self.ctx.incus, self.node.full, buffer)
-        except Exception:
-            log.warning("Could not remove an input buffer in %s", self.node.full, exc_info=True)
 
     def await_evidence(self) -> agent_input.Outcome:
         """The agent may be compacting, which leaves no record until it ends."""
@@ -324,8 +315,9 @@ class _Step:
     ) -> agent_input.Outcome:
         """Paste one input after `last_check`, which runs with the pane locked."""
         typing = False
-        # That of an earlier input, if tmux has not said yet whether it was submitted.
-        unread, self.pending.buffer = self.pending.buffer, agent_input.new_buffer()
+        # The callers wait while tmux has not said whether an earlier input was submitted.
+        assert self.pending.buffer is None
+        self.pending.buffer = agent_input.new_buffer()
 
         def before_submit() -> agent_input.Outcome | None:
             nonlocal typing
@@ -349,7 +341,7 @@ class _Step:
             )
         except Exception as exc:
             if not typing:
-                self.pending.buffer = unread
+                self.pending.buffer = None
                 return self.unreadable(exc)
             log.exception("Checkpoint input for %s failed", self.node.full)
             outcome = agent_input.Outcome(
@@ -359,10 +351,8 @@ class _Step:
             # Only the answer was lost: tmux had carried it out.
             outcome = agent_input.Outcome("delivered", "Delivered")
         if outcome.typed or outcome.code == "delivered":
-            self.pending.used_buffer, self.pending.buffer = self.pending.buffer, None
-            self.discard(unread)
-        else:
-            self.pending.buffer = unread
+            self.pending.used_buffer = self.pending.buffer
+        self.pending.buffer = None
         if outcome.code in MAY_PASS - {"waiting"} and not outcome.typed:
             self.pending.wait_for(outcome.message, in_doubt=outcome.code == "no_live_session")
             return self.wait_or_expire()
@@ -372,7 +362,7 @@ class _Step:
 def _recover_command(step: _Step) -> agent_input.Outcome:
     """A crash left open whether the command was submitted: find out, else type it once more.
 
-    tmux says so, unless it could not be asked: see `_Step.clean_up`.
+    tmux says so: see `_Step.clean_up`. Until it has, nothing is repeated.
     Only silence at a prompt that could take the command counts as open, and the repetition
     must start within the original limit. `failed` from here is an uncertain start.
     """
@@ -406,6 +396,8 @@ def _recover_command(step: _Step) -> agent_input.Outcome:
     if (status.pid, status.proc_start) != intent.process:
         return refusal(Reason.AGENT_REPLACED)
     if step.at_prompt(status) is None:
+        return step.await_evidence()
+    if pending.buffer is not None:
         return step.await_evidence()
     if pending.resent or step.clock() >= pending.deadline:
         return agent_input.Outcome("failed", INTERRUPTED)
@@ -637,7 +629,9 @@ def _continue(step: _Step, submitted: Submitted) -> agent_input.Outcome:
         return step.wait_or_expire()
     if not confirmed.at_rest(status):
         return step.wait_or_expire()
-    if again and pending.continuation_resent:
+    if pending.buffer is not None and step.clock() < pending.deadline:
+        return agent_input.Outcome("waiting", "waiting for tmux to tell about the continuation")
+    if pending.buffer is not None or (again and pending.continuation_resent):
         return agent_input.Outcome(UNDELIVERED, INTERRUPTED)
     outcome = step.type(
         continuation(step.node, pending.note), submitted.process, confirmed.last_check
