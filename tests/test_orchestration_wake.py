@@ -63,6 +63,23 @@ def test_filter_and_prefixes(wake, row, expected):
     assert got == (MessageWake(expected) if expected else None)
 
 
+@pytest.mark.parametrize(
+    "wake", [frozenset(), frozenset({"msg:done", "question", "status:failed"})]
+)
+def test_brokers_checkpoint_report_passes_every_filter(wake):
+    from jailbee.orchestration.wake import passes_filter
+
+    report = Row("r", "message", "checkpoint", "broker", 1.0)
+    assert passes_filter(report, wake)
+    assert sel([report], wake=wake)[0] == MessageWake("r")
+    for other in (
+        Row("a", "message", "checkpoint", "c1", 1.0),
+        Row("b", "message", "note", "broker", 1.0),
+        Row("c", "status", "started", None, 1.0),
+    ):
+        assert not passes_filter(other, wake)
+
+
 def test_skips_unmatched_for_later_match():
     got, _ = sel([Row("a"), Row("b", kind_or_state="done")], wake=frozenset({"done"}))
     assert got == MessageWake("b")

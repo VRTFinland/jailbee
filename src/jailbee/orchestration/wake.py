@@ -22,6 +22,7 @@ __all__ = [
     "WakeRow",
     "WakeUsage",
     "newest_from_child",
+    "passes_filter",
     "select_wakeup",
     "valid_wake_token",
 ]
@@ -68,6 +69,17 @@ Wake = MessageWake | QuietChildWake | DigestWake
 
 def _number(value: Any) -> bool:
     return type(value) in (int, float) and math.isfinite(value)
+
+
+def passes_filter(row: WakeRow, wake: frozenset[str] | None) -> bool:
+    """Whether a wake filter lets the row through.
+
+    The broker's own report of a checkpoint that failed always passes: it is sent once, and
+    nobody else tells the orchestrator. A filter written before that kind existed must not
+    hide it.
+    """
+    report = (row.type, row.kind_or_state, row.from_name) == ("message", "checkpoint", "broker")
+    return report or matches_wake_filter(row.type, row.kind_or_state, wake)
 
 
 def newest_from_child(history: Sequence[WakeRow]) -> dict[str, float]:
@@ -144,7 +156,7 @@ def select_wakeup(
                 first.setdefault(name, row.id)
 
     for row in unacked:
-        matches = matches_wake_filter(row.type, row.kind_or_state, wake)
+        matches = passes_filter(row, wake)
         name = row.from_name
         is_first = isinstance(name, str) and first.get(name) == row.id
         if wake is None or matches or is_first:

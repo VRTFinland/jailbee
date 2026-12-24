@@ -3238,7 +3238,7 @@ may set idle-report thresholds and follower notifications freely.
 |---|---|---|
 | `idle_after_seconds` | `900` | Positive seconds a live prompted child must await input before a broker `idle` message; also the repeat interval. Requires an adapter session signal (currently Claude); see [idle monitoring](orchestration.md#the-broker). |
 | `message_retention_days` | `30` | Minimum `1`. Days the broker keeps a container's read (acked) orchestration messages in its message store before deleting them. Unread messages are never purged by this setting. |
-| `follow.wake_on` | all message kinds plus `status:failed`, `status:refused` | List of the same tokens as `inbox wait --wake-on`. `null` announces everything; `[]` suppresses item notifications. Applies only to orchestrator followers. |
+| `follow.wake_on` | all message kinds plus `status:failed`, `status:refused` | List of the same tokens as `inbox wait --wake-on`. `null` announces everything; `[]` suppresses item notifications. The broker's own `checkpoint` report of a failed context checkpoint is always announced. Applies only to orchestrator followers. |
 | `follow.quiet_after` | `120m` | Quiet-child notification threshold: positive seconds or `<n>s\|m\|h`, or `off`. |
 | `follow.digest` | `off` | Periodic child-status digest: positive seconds or `<n>s\|m\|h`, or `off`. |
 | `checkpoint.action` | `fresh` | `fresh` restarts the child's agent. `compact` compacts and continues the same idle session, or falls back to `fresh` for an unsupported agent. Both require the current `restart` grant. `none` leaves follow-up to the orchestrator. `off` sends only the orchestrator's `high-context` event. |

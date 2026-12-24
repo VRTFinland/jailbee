@@ -681,7 +681,7 @@ request ID. This refusal is stored as read history while the connection is live,
 so an ordinary waiter does not report it again. Other `--wait` statuses print
 after the ID. Statuses follow the same pending delivery order as messages.
 
-For waits, use `jailbee inbox wait --wake-on msg:done,question,blocked,idle,status:failed,status:refused --quiet-after 60m --timeout 30m`.
+For waits, use `jailbee inbox wait --wake-on msg:done,question,blocked,checkpoint,idle,status:failed,status:refused --quiet-after 60m --timeout 30m`.
 The broker may send a host-only `message` of kind `idle`, with the child's
 short name in `from` and the spawn/restart ref in `in_reply_to`. Its body names
 the child, elapsed wait, last accepted child message kind and bounded first

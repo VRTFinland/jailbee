@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from jailbee.inbox.render import jq_tostring
-from jailbee.inbox.waiting import matches_wake_filter
 from jailbee.orchestration import (
     broker_replies,
     broker_state,
@@ -577,7 +576,7 @@ class Waiters:
                         destroyed = idle_cleanup.destroyed_children(store, waiter.uuid)
                         for item in store.unacked(waiter.uuid, after=waiter.after):
                             waiter.after = item.seq
-                            if matches_wake_filter(item.type, item.kind_or_state, waiter.wake):
+                            if wake.passes_filter(item, waiter.wake):
                                 answered.append(
                                     (waiter, _message_event(item, ctx, memory, destroyed))
                                 )

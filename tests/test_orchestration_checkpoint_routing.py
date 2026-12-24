@@ -196,6 +196,28 @@ def test_report_waits_in_the_inbox_for_every_way_to_wait_and_outlives_the_broker
         assert audience.lines() == []
 
 
+OLD_RECOMMENDATION = "msg:done question blocked idle status:failed status:refused"
+
+
+@pytest.mark.parametrize(
+    "wake", [None, frozenset(), frozenset({"done"}), frozenset(OLD_RECOMMENDATION.split())]
+)
+def test_final_report_passes_the_filters_that_let_its_event_through(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, wake: frozenset[str] | None
+) -> None:
+    """Filters without the kind `checkpoint`: such an event was never subject to them."""
+    series = Series(rig, monkeypatch, attempts=1)
+    audience = Audience(series.watch)
+    audience.lines()
+    waiters = rig.memory.waiters
+    waiters.drop("orch-uuid", 1)
+    monkeypatch.setattr(series.watch, "follow", lambda: None)
+    waiters.add(socket_ops.Waiter("orch-uuid", 2, wake, 0, 0, None, follow=True))
+    series.miss()
+    (line,) = audience.lines()
+    assert "no action after 1 attempt" in line
+
+
 def test_report_that_cannot_be_stored_is_announced_by_its_event(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
