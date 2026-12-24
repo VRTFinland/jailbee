@@ -1525,6 +1525,15 @@ def test_first_model_comes_from_prefix_not_tail(tmp_path):
     assert activity.model == "claude-opus-4-5"
 
 
+def test_paused_capture_keeps_the_same_synthetic_inbox_message_id() -> None:
+    records = map(json.loads, background_fixture("idle-after-paused-subagent.jsonl").splitlines())
+    report = next(record for record in records if record.get("toolUseResult", {}).get("stdout"))
+
+    expected = "message-20261205190543-0001"
+    assert report["toolUseResult"]["stdout"].strip() == expected
+    assert report["message"]["content"][0]["content"].strip() == expected
+
+
 def test_a_recorded_turn_that_a_notification_is_about_to_follow_is_not_idle(
     tmp_path: Path,
 ) -> None:
