@@ -1,6 +1,7 @@
 """A broker that crashes around an input or a restart of its own, and starts again.
 
-Traces of the action decide. Only where a crash leaves none is it repeated, and once.
+Traces of the action decide, and tmux marks an input that was submitted. Only where a crash
+leaves neither is it repeated, and once.
 Counted at the pane: inputs, submissions, buffers left behind, and restarts.
 """
 
@@ -50,10 +51,8 @@ POINTS = {
     "before the clean-up": (DELETE, False),
     "cleaned up": (DELETE, True),
 }
-
-
-# Up to here a crash leaves open whether the command was typed.
-UNRECORDED = tuple(POINTS)[:4]
+# Nothing was typed up to the first ones; from the others on, the input is known to be submitted.
+UNTYPED, TYPED = tuple(POINTS)[:3], tuple(POINTS)[3:]
 
 
 class Pane:
@@ -65,6 +64,8 @@ class Pane:
         self.buffers: dict[str, str] = {}
         self.crash: tuple[str, bool] | None = None
         self.dead = False
+        # The answer to a submission is lost: whether tmux had carried it out.
+        self.unanswered: bool | None = None
         incus = watch.rig.incus
         incus.exec.side_effect = lambda *a, **k: self.run(watch.execute, *a, **k)
         incus.exec_with_input.side_effect = lambda *a, **k: self.run(self.load, *a, **k)
@@ -82,6 +83,8 @@ class Pane:
         at, after = self.crash or (None, False)
         if mark is not None and mark == at and not after:
             self.die()
+        if mark == SUBMIT and self.unanswered is False:
+            raise IncusError("timed out")
         reply = real(container, cmd, *a, **k)
         if mark in (SUBMIT, DELETE):
             name = cmd[-1].split(" -b ")[1].split()[0]
@@ -91,6 +94,8 @@ class Pane:
                 self.buffers[name] = "typed"
             else:
                 self.buffers.pop(name, None)
+        if mark == SUBMIT and self.unanswered:
+            raise IncusError("timed out")
         if "tmux list-buffers" in cmd[-1]:
             return "".join(f"{name} {text[:50]}\n" for name, text in self.buffers.items())
         if mark is not None and mark == at:
@@ -186,22 +191,21 @@ def _reported(audience: Audience, self_target: bool, *parts: str) -> None:
 
 
 @both_roles
-@pytest.mark.parametrize("point", UNRECORDED)
+@pytest.mark.parametrize("point", UNTYPED)
 def test_command_without_a_trace_is_typed_once_more(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool, point: str
 ) -> None:
     watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
     pane.crash_at(point)
-    before = pane.commands
     _restart(watch)
     _advance(watch, 4)
-    assert pane.commands == before  # Its traces may still arrive.
+    assert pane.commands == 0  # Its traces may still arrive.
     _advance(watch, 1)
-    assert pane.commands == before + 1
+    assert pane.commands == 1
     _restart(watch)  # Now it is known to be submitted.
     watch.compact()
     _go_on(watch)
-    assert (pane.commands, pane.continuations) == (before + 1, 1)
+    assert (pane.commands, pane.continuations) == (1, 1)
     assert audience.heard() == ([], []) and _said(watch) == []
     _settled(watch, pane)
 
@@ -228,8 +232,8 @@ def test_command_that_left_a_trace_is_not_typed_again(
 
 
 @both_roles
-@pytest.mark.parametrize("point", ["before the clean-up", "cleaned up"])
-def test_command_is_recorded_as_submitted_before_the_clean_up(
+@pytest.mark.parametrize("point", TYPED)
+def test_command_known_to_be_submitted_is_not_typed_again(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool, point: str
 ) -> None:
     watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
@@ -245,24 +249,165 @@ def test_command_is_recorded_as_submitted_before_the_clean_up(
 
 
 @both_roles
-@pytest.mark.parametrize("point", UNRECORDED)
+def test_command_known_to_be_submitted_keeps_its_completion_deadline(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool
+) -> None:
+    """45 seconds from the submission, whatever the restarts."""
+    watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
+    pane.crash_at("entered")
+    _restart(watch, down=10, times=2)
+    _advance(watch, 24)
+    assert audience.heard() == ([], [])
+    _advance(watch, 1)
+    _reported(audience, self_target, "compaction not confirmed", "timed out")
+    assert pane.commands == 1
+    _settled(watch, pane)
+
+
+@both_roles
+@pytest.mark.parametrize("compacted", [False, True])
+def test_mark_that_cannot_be_read_at_first_still_prevents_the_repetition(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool, compacted: bool
+) -> None:
+    """tmux does not answer, and the repetition is refused at the last moment."""
+    watch, pane, _ = (_compacted if compacted else _accepted)(rig, monkeypatch, power, self_target)
+    pane.crash_at("entered")
+    typed = list(pane.pasted)
+    refused: list[bool] = []
+
+    def busy() -> None:
+        refused.append(True)
+        watch.state("busy")
+
+    with monkeypatch.context() as patch:
+        _tmux_is_mute(patch)
+        _restart(watch)
+        _before_typing(patch, busy)
+        _advance(watch, 5)
+    assert refused and pane.pasted == typed
+    watch.state("shell")
+    _advance(watch, 1)
+    assert pane.pasted == typed
+    if not compacted:
+        watch.compact()
+        _advance(watch, 1)
+    assert pane.continuations == 1
+    _settled(watch, pane)
+
+
+@both_roles
+@pytest.mark.parametrize("point", TYPED[1:])
+@pytest.mark.parametrize("compacted", [False, True])
+def test_second_crash_does_not_lose_the_proof_of_the_submission(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    power: Power,
+    self_target: bool,
+    point: str,
+    compacted: bool,
+) -> None:
+    """The recovery stores what the mark says before it removes the mark."""
+    start = _compacted if compacted else _accepted
+    watch, pane, audience = start(rig, monkeypatch, power, self_target)
+    pane.crash_at("entered")
+    typed = list(pane.pasted)
+    pane.crash = POINTS[point]
+    with pytest.raises(Crash):
+        _restart(watch)
+    pane.dead = False
+    power.on()
+    pane.buffers.clear()
+    _restart(watch)
+    _go_on(watch, 4)
+    assert pane.pasted == typed
+    if not compacted:
+        watch.compact()
+        _go_on(watch)
+        assert pane.commands == 1
+    assert pane.continuations == 1
+    assert audience.heard() == ([], []) and _said(watch) == []
+    _settled(watch, pane)
+
+
+@both_roles
+@pytest.mark.parametrize("compacted", [False, True])
+def test_submission_whose_answer_was_lost_is_found_by_its_mark(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool, compacted: bool
+) -> None:
+    """The call times out without a crash, after tmux had carried it out."""
+    start = _compacted if compacted else _accepted
+    watch, pane, audience = start(rig, monkeypatch, power, self_target)
+    pane.unanswered = True
+    _advance(watch)
+    assert len(pane.pasted) == 1 and pane.buffers == {}
+    pane.unanswered = None
+    _advance(watch, 5)
+    if not compacted:
+        assert audience.heard() == ([], [])
+        watch.compact()
+        _advance(watch)
+        assert pane.commands == 1
+    assert pane.continuations == 1
+    assert "compact: done" in audience.history()[-1]
+    assert audience.heard() == ([], []) and _said(watch) == []
+    _settled(watch, pane)
+
+
+@both_roles
+@pytest.mark.parametrize("compacted", [False, True])
+@pytest.mark.parametrize("mute", [False, True])
+def test_submission_without_an_answer_or_a_mark_is_uncertain(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    power: Power,
+    self_target: bool,
+    compacted: bool,
+    mute: bool,
+) -> None:
+    start = _compacted if compacted else _accepted
+    watch, pane, audience = start(rig, monkeypatch, power, self_target)
+    pane.unanswered = mute
+    if mute:
+        _tmux_is_mute(monkeypatch)
+    _advance(watch)
+    step = "the continuation is uncertain" if compacted else "start uncertain"
+    _reported(audience, self_target, step, "not confirmed")
+    assert len(pane.pasted) == mute
+    pane.unanswered = None
+    _settled(watch, pane)
+
+
+@both_roles
+def test_lost_answer_leaves_the_completion_deadline_as_it_was(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool
+) -> None:
+    watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
+    pane.unanswered = True
+    _advance(watch)
+    _advance(watch, 44)
+    assert audience.heard() == ([], [])
+    _advance(watch, 1)
+    _reported(audience, self_target, "compaction not confirmed", "timed out")
+    assert pane.commands == 1
+
+
+@both_roles
+@pytest.mark.parametrize("point", UNTYPED)
 def test_command_is_repeated_only_once_across_all_restarts(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool, point: str
 ) -> None:
     watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
-    pane.crash_at("entered")
+    pane.crash_at("before the paste")
     _restart(watch, down=5)
     watch.mono += 4
     pane.crash_at(point)
-    typed = pane.commands
-    assert typed == (2 if point == "entered" else 1)
     _restart(watch)
     _go_on(watch)
     _reported(audience, self_target, "start uncertain", "the broker restarted while")
     (note,) = _said(watch)
     assert "It is not known whether" in note and f"«{NOTE}»" in note
     _settled(watch, pane)
-    assert pane.commands == typed and pane.continuations == 0
+    assert pane.pasted == []
     assert audience.lines() == [] and len(audience.notices()) == 1
 
 
@@ -309,16 +454,20 @@ def test_command_whose_trace_arrives_at_the_last_moment_is_not_repeated(
 ) -> None:
     watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
     pane.crash_at("entered")
-    _restart(watch)
 
     def fail() -> None:
         said = "Not enough messages to compact."
         records = watch.turn.local_command(watch.now, "/compact", said, refused=True)
         append(watch.transcript, records)
 
-    _before_typing(monkeypatch, fail)
-    _go_on(watch, 4)
-    assert pane.commands == 1
+    with monkeypatch.context() as patch:
+        _tmux_is_mute(patch)
+        _restart(watch)
+        _before_typing(patch, fail)
+        _go_on(watch, 2)
+        assert "Not enough messages" in watch.transcript.read_text()
+    assert pane.commands == 1 and audience.heard() == ([], [])
+    _go_on(watch, 1)
     _reported(audience, self_target, "compaction failed", "Not enough messages")
     _settled(watch, pane)
 
@@ -441,6 +590,16 @@ def test_repetition_that_cannot_be_recorded_is_not_typed(
     assert pane.pasted == ["/compact"]
 
 
+def _type_twice(watch: ReplayWatch, pane: Pane, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The command left no trace, and tmux does not say that it was submitted."""
+    pane.crash_at("entered")
+    with monkeypatch.context() as patch:
+        _tmux_is_mute(patch)
+        _restart(watch)
+        _advance(watch, 5)
+    assert pane.commands == 2
+
+
 def _twice(watch: ReplayWatch) -> None:
     """Two compactions, each from its own `/compact`."""
     watch.compact()
@@ -454,10 +613,7 @@ def test_two_compactions_from_the_command_and_its_repetition_do_not_end_in_silen
 ) -> None:
     """Claude Code 2.1.358 refuses the second one; no safe prompt is known behind two."""
     watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
-    pane.crash_at("entered")
-    _restart(watch)
-    _advance(watch, 5)
-    assert pane.commands == 2
+    _type_twice(watch, pane, monkeypatch)
     _twice(watch)
     _go_on(watch, 5, 12)
     assert pane.continuations == 0
@@ -474,10 +630,13 @@ def test_compaction_beyond_the_commands_of_the_broker_is_somebody_elses(
 ) -> None:
     """Whoever compacted last decides how the session goes on."""
     watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
-    pane.crash_at("before the paste" if extra == "not typed" else "entered")
-    _restart(watch)
-    _advance(watch, 5)
-    assert pane.commands == (1 if extra == "not typed" else 2)
+    if extra == "not typed":
+        pane.crash_at("before the paste")
+        _restart(watch)
+        _advance(watch, 5)
+        assert pane.commands == 1
+    else:
+        _type_twice(watch, pane, monkeypatch)
     if extra == "automatic":
         watch.compact()
         boundary = next(r for r in watch.compaction if r.get("subtype") == "compact_boundary")
@@ -500,10 +659,7 @@ def test_repetition_that_claude_refuses_does_not_stop_the_continuation(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool
 ) -> None:
     watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
-    pane.crash_at("entered")
-    _restart(watch)
-    _advance(watch, 5)
-    assert pane.commands == 2
+    _type_twice(watch, pane, monkeypatch)
     watch.compact()
     watch.mono += 1
     said = "Not enough messages to compact."
@@ -535,7 +691,7 @@ def test_users_own_compact_while_the_broker_is_down_is_not_continued(
     _settled(watch, pane)
 
 
-def _tmux_is_mute(pane: Pane, monkeypatch: pytest.MonkeyPatch) -> None:
+def _tmux_is_mute(monkeypatch: pytest.MonkeyPatch) -> None:
     def fail(*args: object) -> Any:
         raise IncusError("no answer")
 
@@ -548,7 +704,7 @@ def test_compact_of_unknown_origin_gets_a_note_and_no_continuation(
 ) -> None:
     watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
     pane.crash_at("entered")
-    _tmux_is_mute(pane, monkeypatch)
+    _tmux_is_mute(monkeypatch)
     watch.compact()
     _restart(watch)
     _go_on(watch, 2)
@@ -567,33 +723,13 @@ def test_compact_of_unknown_origin_that_came_too_late_is_the_users(
 ) -> None:
     watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
     pane.crash_at("before the paste")
-    _tmux_is_mute(pane, monkeypatch)
+    _tmux_is_mute(monkeypatch)
     watch.mono += 61
     watch.compact()
     _restart(watch)
     _go_on(watch, 5, 12)
     assert pane.pasted == []
     assert audience.heard() == ([], []) and _said(watch) == []
-
-
-@both_roles
-def test_answer_of_tmux_is_stored_before_its_buffer_goes(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool
-) -> None:
-    """A second crash at the clean-up does not turn a typed command into the user's."""
-    watch, pane, audience = _accepted(rig, monkeypatch, power, self_target)
-    pane.crash_at("entered")
-    _restart(watch)
-    # The first look after the crash removes the buffer.
-    pane = Pane(watch, power)
-    pane.pasted = ["/compact"]
-    stored = str(rig.store.kv_get(_documents(rig)[0]))
-    assert "'typed': True" in stored
-    watch.compact()
-    _restart(watch)
-    _go_on(watch)
-    assert (pane.commands, pane.continuations) == (1, 1)
-    assert audience.heard() == ([], [])
 
 
 # -- the wait for the compaction --------------------------------------------------------
@@ -661,54 +797,105 @@ def test_begun_compact_of_a_lost_child_is_reported_once(
 
 
 @both_roles
-@pytest.mark.parametrize("point", POINTS)
+@pytest.mark.parametrize("point", UNTYPED)
 def test_continuation_without_a_trace_is_typed_once_more(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool, point: str
 ) -> None:
     watch, pane, audience = _compacted(rig, monkeypatch, power, self_target)
     pane.crash_at(point)
-    before = pane.continuations
     _restart(watch)
     _advance(watch, 4)
-    assert pane.continuations == before
+    assert pane.continuations == 0
     _advance(watch, 1)
-    assert pane.continuations == before + 1 and pane.commands == 0
+    assert pane.continuations == 1 and pane.commands == 0
     assert audience.heard() == ([], []) and _said(watch) == []
     _settled(watch, pane)
 
 
 @both_roles
-def test_continuation_that_arrived_is_finished(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool
+@pytest.mark.parametrize("point", TYPED)
+@pytest.mark.parametrize("high", [False, True])
+def test_continuation_known_to_be_submitted_is_finished_at_once(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    power: Power,
+    self_target: bool,
+    point: str,
+    high: bool,
+) -> None:
+    """Not even a trace of it is needed; the result of the compaction still counts."""
+    watch, pane, audience = _compacted(rig, monkeypatch, power, self_target)
+    monkeypatch.setattr(checkpoint_compact, "context_level", lambda *args: "high" if high else "ok")
+    pane.crash_at(point)
+    _restart(watch)
+    assert "compact: done" in audience.history()[-1]
+    assert audience.heard() == ([], []) and _said(watch) == []
+    kinds = [event["kind"] for event in audience.raw]
+    assert "checkpoint-applied" in kinds and ("checkpoint-ineffective" in kinds) == high
+    _settled(watch, pane)
+    assert pane.continuations == 1
+
+
+@pytest.mark.parametrize("how", ["stopped", "adopted", "grant"])
+def test_lost_child_with_a_delivered_continuation_is_not_reported(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, how: str
+) -> None:
+    """The recovery stored the proof and crashed again, before it could finish."""
+    watch, pane, audience = _compacted(rig, monkeypatch, power, False)
+    pane.crash_at("entered")
+    pane.crash = POINTS["cleaned up"]
+    with pytest.raises(Crash):
+        _restart(watch)
+    pane.dead = False
+    power.on()
+    if how == "stopped":
+        watch.child["status"] = "Stopped"
+    elif how == "adopted":
+        watch.child["config"][labels.SPAWNED_BY] = "proj-other"
+    else:
+        del watch.orch["config"][labels.GRANT]
+    _restart(watch, times=2)
+    assert audience.heard() == ([], []) and _said(watch) == []
+    assert pane.continuations == 1
+
+
+def _wrapped(text: str) -> str:
+    """How Claude Code records a paste of several lines."""
+    return f'\n\n<pasted_content id="a1f3">\n{text}\n</pasted_content id="a1f3">'
+
+
+@both_roles
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_recorded_continuation_is_finished_without_its_mark(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool, wrapped: bool
 ) -> None:
     watch, pane, audience = _compacted(rig, monkeypatch, power, self_target)
     pane.crash_at("entered")
-    append(watch.transcript, [watch.turn.user(watch.now, pane.pasted[0])])
-    watch.state("busy")
+    _tmux_is_mute(monkeypatch)
+    text = _wrapped(pane.pasted[0]) if wrapped else pane.pasted[0]
+    append(watch.transcript, [watch.turn.user(watch.now, text)])
     _restart(watch)
     _go_on(watch, 4)
     assert pane.continuations == 1
     assert audience.heard() == ([], []) and _said(watch) == []
     assert "compact: done" in audience.history()[-1]
-    _settled(watch, pane)
 
 
 @both_roles
-@pytest.mark.parametrize("point", POINTS)
+@pytest.mark.parametrize("point", UNTYPED)
 def test_continuation_is_repeated_only_once_across_all_restarts(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool, point: str
 ) -> None:
     watch, pane, audience = _compacted(rig, monkeypatch, power, self_target)
-    pane.crash_at("entered")
+    pane.crash_at("before the paste")
     _restart(watch)
     watch.mono += 4
     pane.crash_at(point)
-    typed = pane.continuations
     _restart(watch)
     _go_on(watch)
     _reported(audience, self_target, "the continuation is uncertain", "the broker restarted while")
     # It may have arrived: it is not sent by another way either.
-    assert _said(watch) == [] and pane.continuations == typed
+    assert _said(watch) == [] and pane.pasted == []
     _settled(watch, pane)
     assert audience.lines() == [] and len(audience.notices()) == 1
 
@@ -736,7 +923,7 @@ def test_continuation_is_not_repeated_if_a_guard_objects(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool, change: str
 ) -> None:
     watch, pane, audience = _compacted(rig, monkeypatch, power, self_target)
-    pane.crash_at("entered")
+    pane.crash_at("before the paste")
     if change == "process":
         watch.state("shell", start=456)
     elif change == "dialog":
@@ -745,7 +932,7 @@ def test_continuation_is_not_repeated_if_a_guard_objects(
         _limit_grant(rig)
     _restart(watch, down=60 if change == "deadline" else 0)
     _go_on(watch, 5, 12)
-    assert pane.continuations == 1 and _said(watch) == []
+    assert pane.continuations == 0 and _said(watch) == []
     reason = {
         "process": "agent session changed",
         "deadline": "timed out before",
@@ -779,7 +966,7 @@ def test_child_stopped_after_a_crash_at_the_continuation_may_have_received_it(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power
 ) -> None:
     watch, pane, audience = _compacted(rig, monkeypatch, power, False)
-    pane.crash_at(UNRECORDED[-1])
+    pane.crash_at("before the paste")
     _restart(watch)
     watch.child["status"] = "Stopped"
     rig.tick(now=watch.now)

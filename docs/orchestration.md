@@ -824,7 +824,7 @@ activity since the decision, and wakes the agent at most once per growth step. A
 a new request with its own id and deadline. When the window first becomes nearly full (the
 `high` percentage) while a request is open, deferred or declined, one more urgent
 request replaces it. Staying above the percentage does not repeat that; later requests
-follow the growth step until the context is reduced. The same choices apply to the orchestrator's own
+follow the growth step until the context drops below `high` or is compacted, by anyone. The same choices apply to the orchestrator's own
 session. A checkpoint message enters
 its orchestrator's inbox history and does not finish the child: already read if the broker takes
 the action itself, and [unread otherwise](#who-hears-about-a-checkpoint). The
@@ -872,7 +872,7 @@ same growth step.
 An action that began, or may have begun, is not repeated (a [broker
 crash](#checkpoints-across-a-broker-restart) is the one exception) and costs no attempt:
 when the broker cannot tell whether it started, it says so to the agent and quotes the
-checkpoint note, in case the context was compacted after all. The next request then waits for a
+checkpoint text, in case the context was compacted after all. The next request then waits for a
 growth step, as it does when a compaction was not confirmed in time. Once a restart has begun to close the
 old agent, it has 120 seconds; if it fails or runs out of time, `checkpoint-applied` reports
 the outcome `uncertain`, and the child may have no agent. `accepted` means accepted for the
@@ -904,7 +904,7 @@ with the echo of that very command. A lower token count or an idle session does 
 If the user or the harness compacted the session instead, the request ends without a word
 and without a continuation.
 
-Then the broker types one continuation with the branch and the quoted checkpoint note, as soon
+Then the broker types one continuation with the branch and the quoted checkpoint text, as soon
 as the main agent is at its prompt. Background work that [may keep running](#background-work-during-a-checkpoint)
 does not delay it, and no notification is needed for it. Newer work takes precedence: a user
 message, an inbox message or a task notification that was queued or began after the command
@@ -923,20 +923,22 @@ messages, cancelled with Esc, an API error), the checkpoint fails at once: the a
 note and the reason, and goes on with its context as it was.
 
 `completion_timeout` counts from the submission. When it passes, the same checks run a last
-time. The compact command is not typed again. The failure event names in `stage` what went
+time. The compact command is not typed again. If tmux does not answer when an input is submitted, the
+broker asks it once whether the input went out. If so, the checkpoint goes on as usual;
+otherwise the input is uncertain. The failure event names in `stage` what went
 wrong, and `uncertain` says whether the input may have arrived all the same:
 
 | `stage` | `uncertain` | Meaning | What the agent is told |
 |---|---|---|---|
 | `start` | absent or `false` | The action did not start | The reason, often with a new request |
-| `start` | `true` | The command may have been typed | The checkpoint note, in case the context was compacted |
-| `completion` | `false` | The agent carried out the command, but the compaction failed or was refused | The reason and the checkpoint note, unless it has newer work |
-| `completion` | `true` | Nothing confirmed the compaction in time | The checkpoint note, in case the context was compacted, unless it has newer work |
-| `continuation` | `false` | The context was compacted, but the continuation was not typed | The checkpoint note, in its inbox, unless the child is finished, has a new owner, or its agent was replaced |
+| `start` | `true` | The command may have been typed | The checkpoint text, in case the context was compacted |
+| `completion` | `false` | The agent carried out the command, but the compaction failed or was refused | The reason and the checkpoint text, unless it has newer work |
+| `completion` | `true` | Nothing confirmed the compaction in time | The checkpoint text, in case the context was compacted, unless it has newer work |
+| `continuation` | `false` | The context was compacted, but the continuation was not typed | The checkpoint text, in its inbox, unless the child is finished, has a new owner, or its agent was replaced |
 | `continuation` | `true` | The continuation may have arrived; it is not sent twice | Nothing: look at the agent |
 
 If the action is turned off or changed, or the grant is lost, after the command was typed, no
-continuation is typed. The agent gets its checkpoint note in its inbox instead, unless it has newer
+continuation is typed. The agent gets its checkpoint text in its inbox instead, unless it has newer
 work or someone else compacted the session. After a lost grant that note comes once the compaction
 is confirmed or has failed, at the latest at the deadline. Once the continuation is delivered, the
 broker does not watch what the agent does with it.
@@ -992,7 +994,7 @@ nothing had happened. Permissions do not:
 | The deadline passed meanwhile | The attempt counts as missed, and the next request follows as usual. |
 | A checkpoint was accepted, its action had not begun | The permission is void. After about 5 seconds the agent gets the reason, with a new request in the same message if its context is known to be still high. Without a current reading it is told to continue, and a request can follow in a second message. This costs no attempt. |
 | The compact command is known to be submitted | The broker waits on, or types the continuation, under the original `completion_timeout`. It never repeats the command, also not after an ordinary timeout. |
-| The broker crashed right at an input or an agent restart | It looks for traces first, and may [repeat it once](#an-input-or-a-restart-cut-off-by-a-crash). |
+| The broker crashed right at an input or an agent restart | It looks for proof and traces first, and may [repeat it once](#an-input-or-a-restart-cut-off-by-a-crash). |
 
 A child that became `done`, a compaction by someone else, a replaced agent or session, a new
 owner, a lost grant or a changed action is noticed at the start and handled as always.
@@ -1015,15 +1017,22 @@ the action may have begun, that this is not known.
 #### An input or a restart cut off by a crash
 
 The broker records what it is about to type or close, for which agent process and session, and
-until when it must be complete. If it crashes before it can record the result, it looks for
-traces after the restart, for at least 5 seconds:
+until when it must be complete. The text and Enter go to tmux in one command, which also marks
+the input buffer as submitted. If the broker crashes before it can record the result, it reads
+that mark after the restart, and stores what it says before it removes the buffer:
+
+- **Marked compact command:** it is submitted. The broker waits for the compaction under the
+  original `completion_timeout`, also if the transcript shows no trace of it yet, and never types
+  the command again.
+- **Marked continuation:** it is delivered, and the checkpoint is complete.
+
+Without the mark, or if tmux gives no answer, the broker looks for traces for at least 5 seconds:
 
 - **Compact command:** the transcript shows the compaction or its failure, and the command was the
   broker's: the checkpoint goes on from there. If the session is busy, it may be compacting, so
   the broker waits, at most until `completion_timeout`.
-- **A `/compact` that the user typed meanwhile:** the input buffer that the broker left in tmux
-  tells whether its own command was typed. If it was not, the compaction is the user's, and the
-  checkpoint ends without a word. If tmux gives no answer, a command entered more than 60 seconds
+- **A `/compact` that the user typed meanwhile:** without the mark the broker's own command was
+  not typed, so the compaction is the user's, and the checkpoint ends without a word. If tmux gives no answer, a command entered more than 60 seconds
   after the broker's intent is the user's. Otherwise its origin stays open: the broker types no
   continuation, and at the end of `completion_timeout` the agent gets its checkpoint text in a
   note that fits both cases.
@@ -1031,7 +1040,7 @@ traces after the restart, for at least 5 seconds:
   checkpoint is complete.
 - **`fresh`:** if a new agent runs, the restart is complete and is never repeated.
 
-If there is no trace, the broker repeats the input or the restart once. The same process and
+If there is neither a mark nor a trace, the broker repeats the input or the restart once. The same process and
 session must be ready for it, with no newer or queued work, the current grant and action must
 allow it, and the original time limit must not have passed: 60 seconds from acceptance for the
 compact command and for `fresh`, `completion_timeout` for the continuation. The limit is checked
@@ -1049,9 +1058,8 @@ If the old agent of a child was closed and no new one runs, the broker starts no
 check an agent first, and might make two. The report then says that `no new one runs` and quotes
 the checkpoint text. Start the agent with `send restart --agent-only`.
 
-The text and Enter go to tmux in one command, so a crash of the broker leaves either both or
-neither. Only a failure inside tmux itself could separate them. Still, input into a terminal cannot
-be guaranteed to arrive exactly once: after a crash the agent can get the same compact command or
+Input into a terminal still cannot be guaranteed to arrive exactly once: if tmux cannot say after
+a crash whether an input was submitted, the agent can get the same compact command or
 continuation twice. Claude Code 2.1.358 refuses a second `/compact` right after a compaction (`Not
 enough messages to compact`), and the continuation follows as usual. Should both commands compact,
 the broker cannot prove a safe prompt behind them: it types nothing, and at the end of

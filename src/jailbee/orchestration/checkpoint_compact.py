@@ -132,7 +132,9 @@ def answered(
 def went_on(
     ctx: ActionContext, pending: PendingAction, session_id: str | None, wall: float
 ) -> bool:
-    """Whether the agent's own records show that it needed no continuation; unreadable is no."""
+    """Whether the agent is known to have needed no continuation; unreadable records are no."""
+    if pending.continued:
+        return True
     if not _may_be_typed(pending):
         return False
     try:
@@ -159,9 +161,11 @@ def let_go(
 ) -> bool:
     """No continuation will be typed after a `/compact`: hand over the note instead.
 
-    Nothing is said to an agent that has newer work, or whose user compacted the session;
-    then the result is False.
+    Nothing is said to an agent that has the continuation or newer work, or whose user
+    compacted the session; then the result is False.
     """
+    if pending.continued:
+        return False
     compacted = pending.confirmed
     failed = False
     if not _may_be_typed(pending):
@@ -251,17 +255,19 @@ class _Step:
     def clean_up(self) -> None:
         """Remove the last input buffer, which may hold the checkpoint note.
 
-        That of a command which a crash cut off first tells whether it was submitted; this
-        is stored before the buffer goes.
+        That of an input which a crash cut off first tells whether it was submitted; this is
+        stored before the buffer goes. If tmux does not say, the next look asks again.
         """
         pending, incus, full = self.pending, self.ctx.incus, self.node.full
         try:
             if (buffer := pending.buffer) is not None:
-                if pending.submitted is None:
-                    if agent_input.was_typed(incus, full, buffer):
-                        pending.typed = True
-                    else:
-                        pending.sends -= 1
+                typed = agent_input.was_typed(incus, full, buffer)
+                if pending.submitted is not None:
+                    pending.continued = typed
+                elif typed:
+                    _submitted(pending)
+                else:
+                    pending.sends -= 1
                 pending.used_buffer, pending.buffer = buffer, None
             if pending.used_buffer is not None:
                 intend(self.ctx)
@@ -269,6 +275,23 @@ class _Step:
                 pending.used_buffer = None
         except Exception:
             log.warning("Could not settle the input buffer in %s", full, exc_info=True)
+
+    def was_typed(self, buffer: str) -> bool:
+        """Whether the input is known to be submitted."""
+        try:
+            return agent_input.was_typed(self.ctx.incus, self.node.full, buffer)
+        except Exception:
+            log.warning("Could not read the input buffer in %s", self.node.full, exc_info=True)
+            return False
+
+    def discard(self, buffer: str | None) -> None:
+        """Remove a buffer that decides nothing any more."""
+        if buffer is None:
+            return
+        try:
+            agent_input.drop_buffer(self.ctx.incus, self.node.full, buffer)
+        except Exception:
+            log.warning("Could not remove an input buffer in %s", self.node.full, exc_info=True)
 
     def await_evidence(self) -> agent_input.Outcome:
         """The agent may be compacting, which leaves no record until it ends."""
@@ -302,7 +325,8 @@ class _Step:
     ) -> agent_input.Outcome:
         """Paste one input after `last_check`, which runs with the pane locked."""
         typing = False
-        self.pending.buffer = agent_input.new_buffer()
+        # That of an earlier input, if tmux has not said yet whether it was submitted.
+        unread, self.pending.buffer = self.pending.buffer, agent_input.new_buffer()
 
         def before_submit() -> agent_input.Outcome | None:
             nonlocal typing
@@ -326,15 +350,20 @@ class _Step:
             )
         except Exception as exc:
             if not typing:
-                self.pending.buffer = None
+                self.pending.buffer = unread
                 return self.unreadable(exc)
             log.exception("Checkpoint input for %s failed", self.node.full)
             outcome = agent_input.Outcome(
                 "delivery_error", "checkpoint input could not be submitted", typed=True
             )
+        if outcome.typed and self.was_typed(self.pending.buffer):
+            # Only the answer was lost: tmux had carried it out.
+            outcome = agent_input.Outcome("delivered", "Delivered")
         if outcome.typed or outcome.code == "delivered":
-            self.pending.used_buffer = self.pending.buffer
-        self.pending.buffer = None
+            self.pending.used_buffer, self.pending.buffer = self.pending.buffer, None
+            self.discard(unread)
+        else:
+            self.pending.buffer = unread
         if outcome.code in MAY_PASS - {"waiting"} and not outcome.typed:
             self.pending.wait_for(outcome.message, in_doubt=outcome.code == "no_live_session")
             return self.wait_or_expire()
@@ -342,8 +371,9 @@ class _Step:
 
 
 def _recover_command(step: _Step) -> agent_input.Outcome:
-    """A crash left open whether the command was typed: find out, else type it once more.
+    """A crash left open whether the command was submitted: find out, else type it once more.
 
+    tmux says so, unless it could not be asked: see `_Step.clean_up`.
     Only silence at a prompt that could take the command counts as open, and the repetition
     must start within the original limit. `failed` from here is an uncertain start.
     """
@@ -358,10 +388,7 @@ def _recover_command(step: _Step) -> agent_input.Outcome:
     if found.state == "foreign":
         return agent_input.Outcome(FOREIGN, "someone else compacted the context")
     if found.state != "pending":
-        if pending.typed:
-            _submitted(pending)
-            return _resume(step, intent)
-        # Whether ours was typed is not known yet: this can be the user's own command.
+        # Whether ours was typed is not known: this can be the user's own command.
         late = found.typed_at is not None and found.typed_at > intent.at + INPUT_LIMIT
         if late and not pending.resent and found.state == "completed":
             return agent_input.Outcome(FOREIGN, "someone else compacted the context")
@@ -390,12 +417,11 @@ def _recover_command(step: _Step) -> agent_input.Outcome:
 
 
 def _submitted(pending: PendingAction) -> None:
-    """The command is known to have been typed; from here on only its completion counts."""
+    """The command is known to be submitted; from here on only its completion counts."""
     assert pending.complete_by is not None
     pending.submitted = pending.intent
     pending.deadline = pending.complete_by
     pending.interrupted = None
-    pending.typed = True
     pending.waiting = pending.waiting_reason = None
 
 
@@ -471,11 +497,36 @@ def _submit(step: _Step) -> agent_input.Outcome:
 
 
 def _resume(step: _Step, submitted: Submitted) -> agent_input.Outcome:
+    if step.pending.continued:
+        return _finished(step)
     outcome = _continue(step, submitted)
     if step.pending.interrupted is None or isinstance(outcome, Completed):
         return outcome
     # Whatever ends it now, the continuation of the former broker may have arrived.
     return outcome if outcome.code == "waiting" else replace(outcome, typed=True)
+
+
+def _finished(step: _Step) -> Completed:
+    """The continuation is known to be submitted. How much context is left is a bonus."""
+    ctx, high = step.ctx, False
+    try:
+        found = progress(ctx, step.node, step.pending, step.session_id, step.wall())
+        if found.compaction is not None:
+            high = _still_high(ctx, found.compaction, _model(step, step.probe()))
+    except Exception:
+        log.warning("Could not read the context of %s", step.node.full, exc_info=True)
+    return Completed("delivered", "Delivered", still_high=high)
+
+
+def _model(step: _Step, status: agent_watch.AgentStatus | None) -> str | None:
+    if status is None:
+        return None
+    return agent_watch.current_model(step.ctx.cfg, step.node.full, status, now=step.now())
+
+
+def _still_high(ctx: ActionContext, compaction: Compaction, model: str | None) -> bool:
+    level = context_level(compaction.post_tokens, compaction.window, model, ctx.gcfg.context_levels)
+    return level == "high"
 
 
 def _continue(step: _Step, submitted: Submitted) -> agent_input.Outcome:
@@ -510,15 +561,11 @@ def _continue(step: _Step, submitted: Submitted) -> agent_input.Outcome:
     model: str | None = None
 
     def high() -> bool:
-        level = context_level(
-            compaction.post_tokens, compaction.window, model, ctx.gcfg.context_levels
-        )
-        return level == "high"
+        return _still_high(ctx, compaction, model)
 
     try:
         status = step.probe()
-        if status is not None:
-            model = agent_watch.current_model(ctx.cfg, child.full, status, now=step.now())
+        model = _model(step, status)
     except Exception as exc:
         status = None
         waited = step.unreadable(exc)
@@ -580,6 +627,7 @@ def _continue(step: _Step, submitted: Submitted) -> agent_input.Outcome:
     if former and pending.continuation_resent:
         return agent_input.Outcome(UNDELIVERED, INTERRUPTED)
     outcome = step.type(continuation(child, pending.note), submitted.process, last_check)
+    pending.continued = outcome.code == "delivered"
     step.clean_up()
     if outcome.code == "delivered":
         return Completed("delivered", outcome.message, still_high=high())

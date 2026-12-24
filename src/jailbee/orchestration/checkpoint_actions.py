@@ -63,6 +63,8 @@ class PendingAction:
     confirmed: bool = False
     # Its last check has passed too: the continuation may have arrived.
     continuing: bool = False
+    # The continuation was certainly submitted: nothing is left to do.
+    continued: bool = False
     # What was about to be typed or closed, stored before that: the agent's identity, the
     # time and the command (empty for a restart). It outlives a broker crash.
     intent: Submitted | None = None
@@ -70,13 +72,12 @@ class PendingAction:
     complete_by: float | None = None
     # The new session of the orchestrator's own restart, named in advance.
     replacement: str | None = None
-    # The tmux buffer of the input that is being typed: after a crash it tells whether it was.
+    # The tmux buffer of the input that is being typed. Its mark tells whether it was submitted.
     buffer: str | None = None
     # One whose answer is recorded here: it only has to be removed.
     used_buffer: str | None = None
-    # How many compact commands of ours may have been submitted, and whether one certainly was.
+    # How many compact commands of ours may have been submitted.
     sends: int = 0
-    typed: bool = False
     # Set when a broker crash left open whether an input or a restart happened: `clock()`
     # until which evidence of it may still arrive. It ends with that evidence.
     interrupted: float | None = None

@@ -679,9 +679,10 @@ transaction, and delivers them afterwards under fixed ids; a reply is journalled
 transaction as its effect. `checkpoint_store.py` holds the documents and the clocks,
 `checkpoint_recovery.py` decides what a restart voids or has to look into. An input or an agent
 restart is preceded by a stored intent (process, session, time limits, tmux buffer). The input's
-paste, its Enter and a mark in that buffer are one tmux command. After a crash the mark, the
-transcript and the process table tell what became of it, and one stored allowance permits a single
-repetition if no trace is found. Every field
+paste, its Enter and a mark in that buffer are one tmux command. The mark proves the submission:
+it is read after a crash or a lost answer, stored, and only then removed, and a marked input is
+never repeated. Without it the transcript and the process table tell what became of the action,
+and one stored allowance permits a single repetition if they show no trace. Every field
 is checked against its type on load. Unknown fields are ignored, and a missing one gets its
 default if it has one, so such fields need no schema migration; an older broker never reads the
 documents. One without a required field, or with a value of another type, is dropped, except for
