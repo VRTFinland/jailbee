@@ -155,7 +155,8 @@ After a `compact`, the broker types a continuation that quotes your checkpoint t
 work reached you first, that work goes on instead and no continuation comes. A broker note
 that quotes your checkpoint text means that the continuation was not typed, that the compaction
 failed, or that it is not known whether the action was carried out: resume from the text if you no longer remember the
-work, otherwise carry on. The action is not repeated. To be
+work, otherwise carry on. The action is not repeated. If the
+broker crashed meanwhile, the same continuation can arrive twice: ignore the second one. To be
 restarted right away instead, commit and exit with `/exit`; your orchestrator
 can restart you.
 

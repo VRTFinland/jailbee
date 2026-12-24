@@ -448,8 +448,9 @@ A failure is reported once, in a message from `broker`. Read which step failed:
 - `compaction failed`: the child kept its context and got its checkpoint note with the reason.
   Check that it goes on.
 - `start uncertain`, `compaction not confirmed` or `the continuation is uncertain`: check whether
-  the child is working, and send it a message to resume if it is not. The broker repeats nothing.
-  After a failed restart the child may have no agent. The same report comes with the reason if
+  the child is working, and send it a message to resume if it is not. The broker does not try again.
+  After a failed restart the child may have no agent. If the report says that `no new one runs`,
+  start one with `send restart --agent-only` and the checkpoint text that it quotes. The same report comes with the reason if
   the child was stopped, restarted or released after the compact command, or if the broker
   restarted during the action.
 - `cancelled before it started`: the action or the session changed while the child waited.
@@ -468,7 +469,8 @@ some are left the child gets the reason and a new request in one message, and yo
 nothing. After the last one the child is told to continue and you get the report. A new series
 starts after its context has grown by 50,000 tokens or 5% of the window, whichever is
 smaller, after a drop and a new crossing, or once if the window becomes nearly full. Deferring neither uses nor returns attempts; after a decline the next
-request has a full budget. An action that began, or may have begun, is not repeated; the next request waits for the
+request has a full budget. An action that began, or may have begun, is not repeated,
+except once if a broker crash left no trace of it; the next request waits for the
 same growth, as it does after a lost grant or a changed action. `checkpoint-fallback` reports the effective
 action once in a series. An
 unsupported self-session restart degrades to `none` with an explicit reason.

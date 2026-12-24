@@ -100,7 +100,8 @@ and `context`, then `checkpoint-overdue` with `child` and `action` if the deadli
 passes without an answer. While attempts are left, a new `checkpoint-requested` with a new
 `request` id follows it, or the `checkpoint-failed` or refused `checkpoint-applied` of an
 accepted checkpoint that could not start. A `checkpoint-applied` with the `outcome`
-`uncertain` is a restart that failed at or after closing the old agent; it is not repeated.
+`uncertain` is a restart that failed at or after closing the old agent; it is not repeated. After a broker crash a `checkpoint-applied` with the
+`outcome` `started` can also mean that the new agent was found running.
 An event with `quiet: true` is kept for the record: a follower does not announce it. That is
 every step of a negotiation that is going on or worked out, every event about the
 orchestrator's own checkpoint, and the event of a final report: the report itself is one unread

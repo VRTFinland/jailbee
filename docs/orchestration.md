@@ -869,7 +869,8 @@ is unknown (also when a missing window size hides whether it is still high), or 
 could not be identified, the series goes on after the next
 usable reading. A missing grant or a changed action ends the series, and the next request waits for the
 same growth step.
-An action that began, or may have begun, is not repeated and costs no attempt:
+An action that began, or may have begun, is not repeated (a [broker
+crash](#checkpoints-across-a-broker-restart) is the one exception) and costs no attempt:
 when the broker cannot tell whether it started, it says so to the agent and quotes the
 checkpoint note, in case the context was compacted after all. The next request then waits for a
 growth step, as it does when a compaction was not confirmed in time. Once a restart has begun to close the
@@ -922,7 +923,7 @@ messages, cancelled with Esc, an API error), the checkpoint fails at once: the a
 note and the reason, and goes on with its context as it was.
 
 `completion_timeout` counts from the submission. When it passes, the same checks run a last
-time. The compact command is never typed again. The failure event names in `stage` what went
+time. The compact command is not typed again. The failure event names in `stage` what went
 wrong, and `uncertain` says whether the input may have arrived all the same:
 
 | `stage` | `uncertain` | Meaning | What the agent is told |
@@ -990,7 +991,8 @@ nothing had happened. Permissions do not:
 | A request is open or deferred | It stays open with the same deadline, but gets a new id, and nobody is woken for that. A reply with the old id is refused with the new one: send the same reply again. A child's text sent that way is kept as already read. |
 | The deadline passed meanwhile | The attempt counts as missed, and the next request follows as usual. |
 | A checkpoint was accepted, its action had not begun | The permission is void. After about 5 seconds the agent gets one message: the reason, with a new request if its context is still high, otherwise to continue. This costs no attempt. |
-| The action had begun | It is neither repeated nor asked for again. It is [reported once](#who-hears-about-a-checkpoint), as uncertain unless the compaction was already confirmed, and the agent gets its checkpoint text where it would without a restart. Nothing is said if its transcript shows that it worked on. |
+| The compact command is known to be submitted | The broker waits on, or types the continuation, under the original `completion_timeout`. It never repeats the command, also not after an ordinary timeout. |
+| The broker crashed right at an input or an agent restart | It looks for traces first, and may [repeat it once](#an-input-or-a-restart-cut-off-by-a-crash). |
 
 A child that became `done`, a compaction by someone else, a replaced agent or session, a new
 owner, a lost grant or a changed action is noticed at the start and handled as always.
@@ -1003,6 +1005,40 @@ after a reboot of the host does the wall clock say how much time has passed. If 
 earlier time than before, the deadline has passed. A deadline never gets more time than
 it had left when the negotiation last changed. The stored state goes when the agent's run, its
 container or the orchestrator does.
+
+#### An input or a restart cut off by a crash
+
+The broker records what it is about to type or close, for which agent process and session, and
+until when it must be complete. If it crashes before it can record the result, it looks for
+traces after the restart, for at least 5 seconds:
+
+- **Compact command:** the transcript shows the compaction or its failure: the checkpoint goes on
+  from there. The session is busy: it may be compacting, so the broker waits, at most until
+  `completion_timeout`.
+- **Continuation:** a turn after the compaction means that the agent works on, and the
+  checkpoint is complete.
+- **`fresh`:** if a new agent runs, the restart is complete and is never repeated.
+
+If there is no trace, the broker repeats the input or the restart once. The same process and
+session must be ready for it, with no newer or queued work, the current grant and action must
+allow it, and the original time limit must not have passed: 60 seconds from acceptance for the
+compact command and for `fresh`, `completion_timeout` for the continuation. The broker
+records the repetition before it makes it, so there is only one, however often it restarts. It is no
+attempt of the series.
+
+What the broker cannot settle is [reported once](#who-hears-about-a-checkpoint) as
+uncertain, with the reason `the broker restarted while the action was under way`. After a compact
+command that may have been typed, the agent gets its checkpoint text. If its old agent was never
+closed, a `fresh` simply counts as not begun.
+
+If the old agent of a child was closed and no new one runs, the broker starts none: it could not
+check an agent first, and might make two. The report then says that `no new one runs` and quotes
+the checkpoint text. Start the agent with `send restart --agent-only`.
+
+Input into a terminal cannot be guaranteed to arrive exactly once. After a crash the agent can
+get the same compact command or continuation twice, or, if the crash came between the text and Enter,
+the text twice in one line. A second compaction or a repeated continuation in the transcript
+right after a broker restart is that, and needs no action.
 
 ### Background work during a checkpoint
 
