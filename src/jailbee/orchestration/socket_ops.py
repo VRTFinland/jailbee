@@ -87,8 +87,13 @@ def handle_send(
             acked=False,
         )
 
+    # The notice of an unread receipt would itself be new work and cancel the checkpoint.
+    negotiation = manifest.get("kind") in ("checkpoint", "decline", "defer") and not manifest.get(
+        "to"
+    )
+
     def consume_status(status: dict[str, object]) -> None:
-        if wait or status.get("state") == "refused":
+        if wait or negotiation or status.get("state") == "refused":
             acknowledge_delivery(
                 ctx.root,
                 ctx.sender.full,

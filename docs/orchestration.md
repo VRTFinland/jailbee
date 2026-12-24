@@ -826,13 +826,22 @@ follow the growth step until the context is reduced. The same choices apply to t
 session. A checkpoint message enters
 its orchestrator's inbox history and does not finish the child. The
 `checkpoint-requested` alert names the effective action after grant and
-capability limits. With `compact`, the broker submits the agent's compact
+capability limits. An accepted checkpoint allows one action, at the end of the turn
+that sent it. The broker looks for that end in the agent's transcript about once a second and
+starts the action within 60 seconds of acceptance or not at all. A new or queued user message, a new inbox message, a
+background task that reports back, another tool call or a new turn cancels the permission
+at once, and so does a transcript the broker cannot interpret by the time the 60 seconds
+are over. A task that merely keeps running is not new work, but can still keep the agent from being
+idle. The broker repeats these checks right before the input or restart; a passing change
+in the idle state is checked again within the limit. A child's `done`, or a compaction by
+the user or the harness, ends the request without a note; after any other cancellation the
+agent is told to continue. With `compact`, the broker submits the agent's compact
 command only when idle, then continues the same session after it verifies
 completion and idle again. At the deadline the broker gives an already submitted
 compact one final chance to continue, with the same completion, idleness and
 identity checks. It checks the effective `restart` grant before each turn.
 A fallback to `fresh` for an unsupported agent retries while busy only
-until the configured bound. If a `fresh` restart or a not yet submitted
+until that limit. If a `fresh` restart or a not yet submitted
 compact command times out waiting for idle (a child's background command still
 running, for example), `checkpoint-failed` carries the last reason, and the broker
 tells the sender that its checkpoint was not applied so it continues in the same

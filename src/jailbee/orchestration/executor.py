@@ -53,9 +53,32 @@ def serve_requests(
         if event is not None:
             memory.pulse()  # a slow handler must not starve parked waiters (#123)
             handle_event(memory, event, clock=clock)
+        advance_checkpoints(memory)
         evaluate_waiters(memory, clock=clock)
         if wake is not None and wake():
             return
+
+
+def advance_checkpoints(memory: BrokerMemory) -> None:
+    """Start or continue accepted checkpoints, about once a second.
+
+    A slow container gets proportionally longer pauses, so requests are still served.
+    """
+    begun = memory.clock()
+    if begun < memory.checkpoint_due:
+        return
+    try:
+        memory.checkpoints.advance(
+            memory.contexts,
+            memory.child_contexts,
+            clock=memory.clock,
+            wall=memory.wall,
+            shared_uuids=memory.shared_uuids,
+        )
+    except Exception:
+        log.exception("broker: advancing checkpoints failed")
+    ended = memory.clock()
+    memory.checkpoint_due = ended + max(POLL_SECONDS, 2 * (ended - begun))
 
 
 def handle_event(

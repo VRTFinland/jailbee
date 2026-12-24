@@ -7,11 +7,13 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from jailbee import agent_input
+from jailbee.accounts.models import OfferedTurn
 from jailbee.agents import primary_agent
 from jailbee.context_levels import context_level
 from jailbee.orchestration import agent_watch, labels
 from jailbee.orchestration.checkpoint_messages import continuation
 from jailbee.orchestration.protocol import new_host_id
+from jailbee.orchestration.store import BrokerStore, store_path
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -29,8 +31,17 @@ class Submitted:
 
 @dataclass
 class PendingAction:
+    """An accepted checkpoint: permission for one action at the end of its turn."""
+
     note: str
+    request: str
+    # The agent and time that name the turn, and the newest inbox item it knew of.
+    agent: str
+    accepted_at: datetime
+    inbox_seq: int
+    # When the action must have started; once submitted, when it must be complete.
     deadline: float
+    completion_seconds: float
     submitted: Submitted | None = None
     # Why the last attempt had to wait, reported if the action times out: the
     # orchestrator's detail and the bare reason told to the agent itself.
@@ -55,8 +66,41 @@ def self_action(ctx: ActionContext) -> str:
     return ctx.cfg.orchestration_view().repo.checkpoint.self_action
 
 
+START_LIMIT = 60.0
+"""Seconds from acceptance within which the action must start."""
+
 DEGRADED = "restart is not in the current grant"
+FINISHED = "child is already finished or pending destroy"
 IDLE_TIMEOUT = "timed out waiting for the agent to become idle"
+
+
+def offered_turn(
+    ctx: ActionContext, node: Node, pending: PendingAction, session_id: str | None, wall: float
+) -> OfferedTurn:
+    """What became of the turn that sent the checkpoint, from host-side evidence only."""
+    from jailbee.accounts.adapters.base import get_adapter
+
+    try:
+        turn = get_adapter(pending.agent).offered_turn(
+            ctx.cfg, session_id or "", pending.request, accepted_at=pending.accepted_at, now=wall
+        )
+        if turn.state not in ("superseded", "compacted") and BrokerStore(
+            store_path(ctx.root)
+        ).unacked(node.config["volatile.uuid"], after=pending.inbox_seq, limit=1):
+            return OfferedTurn("superseded", "a new inbox message arrived")
+        return turn
+    except Exception:
+        return OfferedTurn("unproven", "the session's records could not be read")
+
+
+def not_offered(
+    ctx: ActionContext, node: Node, pending: PendingAction, session_id: str | None, wall: float
+) -> str | None:
+    """Why the action must not run at this very moment, if so."""
+    turn = offered_turn(ctx, node, pending, session_id, wall)
+    if turn.state == "ended":
+        return None
+    return turn.detail or "the turn that sent the checkpoint has not ended"
 
 
 def compact_command(cfg: Config, agent: str) -> str | None:
@@ -87,7 +131,13 @@ def read_restart_context(ctx: ActionContext, *, self_target: bool = False) -> Ac
 
 
 def apply_fresh(
-    ctx: ActionContext, child: Node, text: str, *, session_id: str | None = None
+    ctx: ActionContext,
+    child: Node,
+    text: str,
+    *,
+    configured: str,
+    still_offered: Callable[[], str | None],
+    session_id: str | None = None,
 ) -> tuple[str, str, str] | CheckpointWaiting:
     from jailbee.orchestration import actions
     from jailbee.orchestration.protocol import RestartManifest
@@ -115,15 +165,35 @@ def apply_fresh(
         if session_id is None or len(sessions) != 1 or sessions[0].session_id != session_id:
             return "fresh", "refused", "child session could not be identified unambiguously"
     except (IncusError, ContainerNotRunningError):
-        return "fresh", "refused", "child session could not be identified unambiguously"
-    outcome = actions.checkpoint_restart(live, manifest, session_id)
+        reason = "its session could not be checked"
+        return actions.CheckpointWaiting(f"child `{child.short}`: {reason}", reason)
+
+    def recheck() -> str | None:
+        current = live_restart_context(ctx)
+        if current is None:
+            return DEGRADED
+        try:
+            override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
+        except IncusError:
+            return "the checkpoint action could not be checked"
+        if child_action(current, {labels.CHECKPOINT: override}) != configured:
+            return "checkpoint action changed"
+        return still_offered()
+
+    outcome = actions.checkpoint_restart(live, manifest, session_id, still_offered=recheck)
     if isinstance(outcome, actions.CheckpointWaiting):
         return outcome
     return "fresh", outcome.state, outcome.detail
 
 
 def apply_fresh_self(
-    ctx: ActionContext, node: Node, session_id: str | None, text: str
+    ctx: ActionContext,
+    node: Node,
+    session_id: str | None,
+    text: str,
+    *,
+    configured: str,
+    still_offered: Callable[[], str | None],
 ) -> tuple[str, str, str] | CheckpointWaiting:
     from jailbee.orchestration.actions import CheckpointWaiting
 
@@ -155,8 +225,10 @@ def apply_fresh_self(
         live = live_restart_context(ctx, self_target=True)
         if live is None:
             return agent_input.Outcome("degraded", DEGRADED)
-        if self_action(live) not in ("fresh", "compact"):
-            return agent_input.Outcome("failed", "checkpoint action is disabled")
+        if self_action(live) != configured:
+            return agent_input.Outcome("failed", "checkpoint action changed")
+        if (reason := still_offered()) is not None:
+            return agent_input.Outcome("waiting", reason)
         return None
 
     outcome = agent_input.restart_session(
@@ -172,7 +244,9 @@ def apply_fresh_self(
         return "none", "degraded", outcome.message
     return (
         "fresh",
-        {"restarted": "started", "waiting": "waiting"}.get(outcome.code, "refused"),
+        {"restarted": "started", "waiting": "waiting", "pane_busy": "waiting"}.get(
+            outcome.code, "refused"
+        ),
         outcome.message,
     )
 
@@ -294,7 +368,7 @@ def compact_step(
                 )
             }
             if labels.is_finished(live_state) or live_state[labels.PENDING_DESTROY]:
-                return agent_input.Outcome("failed", "child is already finished")
+                return agent_input.Outcome("failed", FINISHED)
         current = agent_watch.restart_idle_evidence(ctx.cfg, child.full, probe(), now=now())
         if (
             isinstance(current, str)
@@ -322,8 +396,13 @@ def compact_step(
         if current_action != "compact":
             return agent_input.Outcome("failed", "checkpoint action changed")
         # A submitted /compact gets one final guarded continuation attempt.
-        if submitted is None and clock() >= pending.deadline:
-            return expired
+        if submitted is None:
+            if clock() >= pending.deadline:
+                return expired
+            # The very last check: the transcript shows work that a process probe cannot.
+            if (reason := not_offered(ctx, child, pending, session_id, wall())) is not None:
+                pending.waiting = pending.waiting_reason = reason
+                return wait_or_expire()
         sent_at = now()
         return None
 
@@ -338,12 +417,14 @@ def compact_step(
         before_submit=before_submit,
         expected_process=process,
     )
-    if outcome.code == "pane_busy":
+    if outcome.code in ("pane_busy", "waiting_at_dialog"):
+        pending.waiting = pending.waiting_reason = outcome.message
         return wait_or_expire()
     if outcome.code != "delivered":
         return outcome
     if submitted is None:
         pending.submitted = Submitted(process, session_id, sent_at)
+        pending.deadline = clock() + pending.completion_seconds
         return agent_input.Outcome("waiting", "waiting for idle agent or compaction")
     return (
         agent_input.Outcome("ineffective", "context is still high") if level == "high" else outcome

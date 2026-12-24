@@ -431,8 +431,9 @@ continues only if compaction completed and the same session is verifiably idle.
 Both actions degrade to `none` without the current `restart` grant; a busy
 agent is never interrupted. Unsupported compact falls back to fresh, retrying
 while busy only until the configured bound. `checkpoint-failed` reports a
-failure. If the broker timed out before it could submit the compact or restart,
-it also tells the child to continue in its session. The first such timeout reopens
+failure. A checkpoint allows one action at the end of the turn that sent it, started
+within 60 seconds of acceptance; newer work in the child cancels it. In both cases
+the broker also tells the child to continue in its session. The first such failure reopens
 the reply window once while context stays high and names its deadline; you get a
 new `checkpoint-requested`, and the note to the sender carries the new request id. An expired window
 or a second timeout leaves the cycle disarmed until context drops; there is no
@@ -471,6 +472,13 @@ jailbee inbox send message --kind checkpoint --request ck-... --wait --text 'Rea
 Copy the request id from the broker's latest message. It authorizes only the action that request
 offered; a missing, replaced or already used id is refused with the reason and
 leaves an open request open.
+
+Run the checkpoint as its own command with the request id written out, and end your turn
+right after it. It allows one action, only at the end of that very turn and within 60
+seconds of its acceptance. Anything newer cancels it: another tool call, a new or queued
+user message, a new inbox message, a background task that reports back, or a new turn.
+The broker then tells you to continue in this session. If you or Claude Code compact the
+context meanwhile, the request ends without a note.
 
 To keep your context instead, for example to finish a nearly complete task or
 retain working context that is expensive to rebuild, decline with a short reason

@@ -38,7 +38,10 @@ before editing `## Unreleased`.
   later; a reminder follows after growth, or once before its prompt cache is
   expected to expire. A window that becomes nearly full asks once more, and a
   compaction that leaves context high is followed by a request only after new
-  growth. Reasons stay in the orchestrator's history. The web
+  growth. Reasons stay in the orchestrator's history. An accepted checkpoint
+  allows one action, started within 60 seconds and only at the end of the turn
+  that sent it: newer work cancels it and the agent is told to continue, and a
+  compaction by someone else ends the request silently. The web
   **Orchestration…** dialog shows and edits each orchestrator's checkpoint
   actions for children and for its own session. Alerts name the effective
   action; late replies do not trigger automatic action, and action changes

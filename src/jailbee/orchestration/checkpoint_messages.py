@@ -64,7 +64,9 @@ def request_body(
         f"{why} Effective follow-up action: {action}.\n\n"
         f"Answer request {request} by {stamp(until)}:\n"
         "- checkpoint: at your next clean boundary, commit your work and send enough text "
-        f"to resume: {reply_command(request)}. End your turn after sending it. "
+        f"to resume: {reply_command(request)}. Run it as its own command, with the request "
+        "id written out, and end your turn right after it: the action follows within 60 "
+        "seconds of that turn's end, and any newer work cancels it. "
         "A checkpoint is not a done report.\n"
         "- defer: finish a critical step first, then send that checkpoint with the same "
         f"request id; the deadline no longer applies: {reply_command(request, 'defer')}.\n"
@@ -107,6 +109,14 @@ def send_not_applied(
             "your orchestrator can restart you."
         )
     deliver_note(ctx, child, child.config["volatile.uuid"], body)
+
+
+def release(ctx: ActionContext, child: Node, reason: str, *, self_target: bool = False) -> None:
+    """Best effort: tell an agent that waits for its checkpoint that nothing will come."""
+    try:
+        send_not_applied(ctx, child, reason, until=None, self_target=self_target)
+    except Exception:
+        log.exception("Could not tell %s that its checkpoint was cancelled", child.full)
 
 
 def record_decision(

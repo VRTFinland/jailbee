@@ -574,6 +574,14 @@ class BrokerStore:
             (uuid, after, limit),
         )
 
+    def last_seq(self, uuid: str) -> int:
+        """The ``seq`` of the recipient's newest item, read or not, or 0."""
+        with self._tx() as con:
+            row = con.execute(
+                "SELECT MAX(seq) FROM items WHERE recipient_uuid=?", (uuid,)
+            ).fetchone()
+        return int(row[0] or 0)
+
     def last_report_seq(self, uuid: str) -> int:
         """The ``seq`` of the newest report `report_page` would return, or 0."""
         with self._tx(write=False) as con:

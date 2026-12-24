@@ -108,7 +108,11 @@ If the window becomes nearly full you get one more urgent request, even after a 
 Every such message has a new request id and deadline; the old id no longer works. You
 can defer or decline again; the broker never forces an action.
 
-End your turn after an accepted checkpoint. `accepted` means accepted for the
+Run the checkpoint as its own command with the request id written out, and end your turn
+right after it. It allows one action, only at the end of that very turn and within 60
+seconds of its acceptance. Anything newer cancels it: another tool call, a new or queued
+user message, a new inbox message, a background task that reports back, or a new turn.
+`accepted` means accepted for the
 requested follow-up, not already applied. If it cannot be used (no open window,
 retry already used, context dropped, or no cycle), the status is `refused` with
 `checkpoint not used: <reason>`, even without `--wait`. The orchestrator receives
@@ -118,11 +122,12 @@ refusal. Use `checkpoint`, not `done`, even with destroy-on-done policy.
 
 Send the checkpoint only when no background command of yours is running (a
 Bash `run_in_background` task, a dev server you started): the broker restarts
-or compacts only a verifiably idle agent and gives up after
-`orchestration.checkpoint.timeout`. If the same session wakes after an
-accepted checkpoint (a task notification, an inbox message), the action has
-not happened yet. A broker note saying the checkpoint was not applied means none
-is coming: continue the work in this session. If the note names a time a new checkpoint is
+or compacts only a verifiably idle agent and gives up after 60 seconds.
+If the same session wakes after an
+accepted checkpoint (a task notification, an inbox message), that event has cancelled
+the action. A broker note saying the checkpoint was not applied means none
+is coming: continue the work in this session. If you or Claude Code compact the context
+meanwhile, or you send `done`, the request ends without a note. If the note names a time a new checkpoint is
 accepted until, send one before then once your background work is done, with the
 request id from that note. Both fresh and compact idle timeouts can reopen the window
 once while context stays high; there is no second reopening. Otherwise no new

@@ -298,6 +298,7 @@ def test_agent_only_relaunch_at_capacity_without_boot_or_queue(
     )
     assert kwargs.pop("idle_evidence", None) is None
     assert kwargs.pop("checkpoint_session", None) is None
+    assert kwargs.pop("still_offered", None) is None
     assert kwargs == {"runner": expected, "old_agent": "claude", "resume": None}
     (entry,) = load_watch(tmp_path)[rig.sender.full]
     assert entry.ref == "r-new" and entry.supervise and entry.agent_only and not entry.confirmed

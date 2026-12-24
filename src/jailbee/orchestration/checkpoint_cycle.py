@@ -37,6 +37,8 @@ class Cycle:
     pending: PendingAction | None = None
     rearm_after: float = 0.0
     session_id: str | None = None
+    # Wall time of the request; a compaction after it makes the request pointless.
+    asked_at: float = 0.0
     overdue: bool = False
     # A timed-out idle wait reopens the reply window once per request.
     reopened: bool = False
@@ -84,6 +86,10 @@ class Cycle:
             self.deadline = None
             self.closed_reason = "it was declined"
 
+    def waits_unstarted(self) -> bool:
+        """Whether the agent ended its turn for an action that has not begun."""
+        return self.pending is not None and self.pending.submitted is None
+
     def close(self) -> None:
         """End the negotiation without an answer: nothing is awaited or carried out."""
         self.deadline = None
@@ -102,6 +108,14 @@ class Cycle:
         self.baseline = None
         # Samples from before the end of the action say nothing about its result.
         self.rearm_after = at
+
+    def compacted(self, at: float) -> None:
+        """Someone else compacted the session: drop the negotiation and wait for growth."""
+        self.close()
+        self.armed = False
+        self.overdue = False
+        self.closed_reason = "the context was compacted after the request"
+        self.finish_action(at)
 
     def reminder(self, sample: Sample) -> Reminder | None:
         """Say why an agent that was already asked is asked again, if it is."""

@@ -1298,6 +1298,7 @@ def _restart_agent(
     resume: str | None,
     checkpoint: bool = False,
     checkpoint_session: str | None = None,
+    still_offered: Callable[[], str | None] | None = None,
 ) -> Outcome | CheckpointWaiting:
     from jailbee import initial_prompt
     from jailbee.agents import primary_agent
@@ -1368,6 +1369,7 @@ def _restart_agent(
         return refused(f"child `{child.short}`: previous agent could not be identified")
     if checkpoint:
         from jailbee.orchestration.checkpoint_actions import (
+            FINISHED,
             child_action,
             is_live_child,
             live_restart_context,
@@ -1398,9 +1400,10 @@ def _restart_agent(
                 )
             }
             if labels.is_finished(live_config) or live_config[labels.PENDING_DESTROY]:
-                return refused("child is already finished or pending destroy")
+                return refused(FINISHED)
         except Exception:
-            return refused("child state could not be checked")
+            reason = "its state could not be checked"
+            return CheckpointWaiting(f"child `{child.short}`: {reason}", reason)
     try:
         register(
             ctx.root,
@@ -1443,7 +1446,17 @@ def _restart_agent(
             resume=resume,
             idle_evidence=idle_evidence,
             checkpoint_session=checkpoint_session if checkpoint else None,
+            still_offered=still_offered,
         )
+    except agent_session.NotReadyError as exc:
+        # The old agent still runs, so its own watch must go on.
+        if previous is not None:
+            register(ctx.root, ctx.sender.full, previous)
+        else:
+            _drop_watch(ctx, child.full)
+        if checkpoint:
+            return CheckpointWaiting(f"child `{child.short}` is not ready ({exc})", str(exc))
+        return refused(f"child `{child.short}` agent could not be restarted: {exc}")
     except Exception as exc:
         _drop_watch(ctx, child.full)
         return refused(f"child `{child.short}` agent could not be restarted: {exc}")
@@ -1461,12 +1474,18 @@ def handle_restart(ctx: ActionContext, m: Manifest) -> Outcome:
 
 
 def checkpoint_restart(
-    ctx: ActionContext, m: Manifest, session_id: str | None
+    ctx: ActionContext,
+    m: Manifest,
+    session_id: str | None,
+    *,
+    still_offered: Callable[[], str | None],
 ) -> Outcome | CheckpointWaiting:
     from jailbee.orchestration.watch import mutation_locked
 
     with mutation_locked(ctx.root):
-        return _handle_restart_locked(ctx, m, checkpoint=True, checkpoint_session=session_id)
+        return _handle_restart_locked(
+            ctx, m, checkpoint=True, checkpoint_session=session_id, still_offered=still_offered
+        )
 
 
 def _handle_restart_locked(
@@ -1475,6 +1494,7 @@ def _handle_restart_locked(
     *,
     checkpoint: bool = False,
     checkpoint_session: str | None = None,
+    still_offered: Callable[[], str | None] | None = None,
 ) -> Outcome | CheckpointWaiting:
     """Restart a stopped child with a fresh prompt; queue FIFO when no slot is free."""
     if not isinstance(m, RestartManifest):
@@ -1534,6 +1554,7 @@ def _handle_restart_locked(
             resume=resume,
             checkpoint=checkpoint,
             checkpoint_session=checkpoint_session,
+            still_offered=still_offered,
         )
     if not queued and running_children(ctx) < grant.max_running_children:
         return _boot(

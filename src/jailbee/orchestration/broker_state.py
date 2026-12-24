@@ -63,6 +63,8 @@ class BrokerMemory:
     status: StatusCache = field(default_factory=StatusCache)
     child_contexts: ChildContexts = field(default_factory=ChildContexts)
     checkpoints: ChildCheckpoints = field(default_factory=ChildCheckpoints)
+    # `clock()` before which `executor.advance_checkpoints` does nothing.
+    checkpoint_due: float = 0.0
     # Orchestrator full name -> its children as last published by sync_children.
     children: dict[str, ChildrenView] = field(default_factory=dict)
     # Container key (volatile.uuid) -> the context built for it in the last round.

@@ -11,9 +11,15 @@ from jailbee.orchestration import agent_watch
 from jailbee.orchestration.labels import child_env
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from jailbee.config import Config
     from jailbee.incus import Incus
     from jailbee.orchestration.runner import Runner
+
+
+class NotReadyError(RuntimeError):
+    """The agent changed at the last check; nothing was closed, so it can be tried again."""
 
 
 def relaunch(
@@ -27,8 +33,13 @@ def relaunch(
     resume: str | None = None,
     idle_evidence: agent_watch.RestartIdleEvidence | None = None,
     checkpoint_session: str | None = None,
+    still_offered: Callable[[], str | None] | None = None,
 ) -> None:
-    """Replace one agent window using the same prompt wrapper as a boot."""
+    """Replace one agent window using the same prompt wrapper as a boot.
+
+    `still_offered` is the last check before the old agent is closed: a reason it
+    returns stops the relaunch.
+    """
     target = "claude" if runner is not None else primary_agent(cfg).name
     steps = autostart.agent_autostart_steps(
         cfg,
@@ -47,7 +58,7 @@ def relaunch(
         status = agent_watch.probe(incus, child, uid=cfg.container_user.uid, background=True)
         evidence = agent_watch.restart_idle_evidence(cfg, child, status, now=datetime.now(UTC))
         if evidence != idle_evidence:
-            raise RuntimeError(
+            raise NotReadyError(
                 "agent idle evidence changed before relaunch; refusing to interrupt work"
             )
     if checkpoint_session is not None:
@@ -56,6 +67,8 @@ def relaunch(
         sessions = live_sessions(cfg, incus, child)
         if len(sessions) != 1 or sessions[0].session_id != checkpoint_session:
             raise RuntimeError("checkpoint session changed before relaunch")
+    if still_offered is not None and (reason := still_offered()) is not None:
+        raise NotReadyError(reason)
     tmux.kill_window(incus, child, tmux.window_for(old_agent), checked=True)
     if target != old_agent:
         tmux.kill_window(incus, child, tmux.window_for(step.name), checked=True)

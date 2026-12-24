@@ -200,6 +200,7 @@ def _checkpoint_reply(
             manifest.body,
             request=manifest.request,
             mono=memory.clock(),
+            wall=memory.wall(),
             self_target=self_target,
         )
     if reason is not None:
@@ -207,7 +208,9 @@ def _checkpoint_reply(
         return refused(f"checkpoint not used: {reason}{delivery}"), update
     # Receipt only: the follow-up comes after the turn ends, or not at all.
     acting = owner is not None and update.acting(owner.key, run, self_target=self_target)
-    follow_up = "not applied yet" if acting else "no action follows, continue working"
+    follow_up = (
+        "not applied yet; end your turn now" if acting else "no action follows, continue working"
+    )
     receipt = f"checkpoint accepted for request {manifest.request}; {follow_up}"
     if self_target:
         return Outcome("done", receipt), update
@@ -299,7 +302,10 @@ def remember_children(
                 item["context"] = sample.usage
                 if memory.child_contexts.ambiguous(child):
                     memory.checkpoints.cancel(
-                        ctx.sender.key, memory.child_contexts.identity(child), child=child.short
+                        ctx.sender.key,
+                        memory.child_contexts.identity(child),
+                        child=child.short,
+                        waiting=(ctx, child),
                     )
         identities = {name: memory.child_contexts.identity(nodes[name]) for name in samples}
         for key in memory.checkpoints.observe(
@@ -318,7 +324,11 @@ def remember_children(
         own_sample = contexts.sample(own, now=ctx.now.timestamp(), done=False)
         if contexts.ambiguous(own):
             memory.checkpoints.cancel(
-                ctx.sender.key, contexts.identity(own), self_target=True, child=own.short
+                ctx.sender.key,
+                contexts.identity(own),
+                self_target=True,
+                child=own.short,
+                waiting=(ctx, own),
             )
         if memory.checkpoints.observe_self(
             ctx,

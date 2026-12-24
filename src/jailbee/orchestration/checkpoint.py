@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import logging
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from jailbee import agent_input
 from jailbee.orchestration import agent_watch, labels
 from jailbee.orchestration.checkpoint_actions import (
+    FINISHED,
     IDLE_TIMEOUT,
+    START_LIMIT,
     PendingAction,
     apply_fresh,
     apply_fresh_self,
@@ -16,6 +20,8 @@ from jailbee.orchestration.checkpoint_actions import (
     compact_command,
     compact_step,
     live_restart_context,
+    not_offered,
+    offered_turn,
     read_restart_context,
     self_action,
 )
@@ -23,16 +29,23 @@ from jailbee.orchestration.checkpoint_cycle import Cycle, new_request_id
 from jailbee.orchestration.checkpoint_messages import (
     deliver_note,
     notify_self_failure,
+    release,
     request_body,
     send_not_applied,
 )
+from jailbee.orchestration.store import BrokerStore, store_path
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping
 
-    from jailbee.orchestration.actions import ActionContext, CheckpointWaiting, Node
+    from jailbee.orchestration.actions import ActionContext, Node
     from jailbee.orchestration.checkpoint_cycle import Decision
-    from jailbee.orchestration.child_context import ChildRun, Sample
+    from jailbee.orchestration.child_context import ChildContexts, ChildRun, Sample
+
+
+log = logging.getLogger(__name__)
+
+ACTION_CHANGED = "the checkpoint action changed"
 
 
 @dataclass
@@ -94,6 +107,8 @@ class ChildCheckpoints:
                 if (cycle := owner.cycles.pop(run, None)) is not None and (
                     cycle.deadline is not None or cycle.pending is not None
                 ):
+                    if cycle.waits_unstarted():
+                        release(ctx, child, ACTION_CHANGED)
                     owner.notify(
                         run,
                         "checkpoint-applied",
@@ -144,6 +159,8 @@ class ChildCheckpoints:
                 and (cycle := owner.cycles.pop(run, None)) is not None
                 and (cycle.deadline is not None or cycle.pending is not None)
             ):
+                if cycle.waits_unstarted():
+                    release(ctx, node, ACTION_CHANGED, self_target=True)
                 owner.notify(
                     run,
                     "checkpoint-applied",
@@ -186,6 +203,7 @@ class ChildCheckpoints:
         *,
         request: str | None,
         mono: float,
+        wall: float,
         self_target: bool = False,
     ) -> str | None:
         action = self_action(ctx) if self_target else child_action(ctx, child.config)
@@ -202,7 +220,11 @@ class ChildCheckpoints:
         # Before anything else: a reply to another request must not touch this one.
         if (reason := cycle.unusable(request)) is not None:
             return unused(reason)
+        agent = ""
         if cycle.deadline is not None and cycle.action in ("compact", "fresh"):
+            if _compacted_since(ctx, cycle, cycle.asked_at, wall):
+                cycle.compacted(wall)
+                return unused(cycle.closed_reason)
             if not labels.valid_session_id(cycle.session_id):
                 self.cancel(ctx.sender.key, run, self_target=self_target, child=child.short)
                 return unused("session is ambiguous")
@@ -218,6 +240,7 @@ class ChildCheckpoints:
             if len(sessions) != 1 or sessions[0].session_id != cycle.session_id:
                 self.cancel(ctx.sender.key, run, self_target=self_target, child=child.short)
                 return unused("session is ambiguous")
+            agent = sessions[0].agent
         if cycle.deadline is None:
             if cycle.overdue:
                 cycle.overdue = False
@@ -257,7 +280,15 @@ class ChildCheckpoints:
         if cycle.action in ("compact", "fresh"):
             timeout = ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
             cycle.armed = False
-            cycle.pending = PendingAction(text, mono + timeout)
+            cycle.pending = PendingAction(
+                note=text,
+                request=cycle.request,
+                agent=agent,
+                accepted_at=datetime.fromtimestamp(wall, UTC),
+                inbox_seq=BrokerStore(store_path(ctx.root)).last_seq(run[0]),
+                deadline=mono + START_LIMIT,
+                completion_seconds=timeout,
+            )
         return None
 
     def decided(
@@ -306,9 +337,13 @@ class ChildCheckpoints:
         *,
         self_target: bool = False,
         child: str | None = None,
+        waiting: tuple[ActionContext, Node] | None = None,
     ) -> None:
+        """Drop the negotiation; `waiting` names an agent to tell if it waits for its action."""
         owner = (self._self if self_target else self._owners).get(owner_key)
         if owner is not None and (cycle := owner.cycles.get(run)) is not None:
+            if waiting is not None and cycle.waits_unstarted():
+                release(*waiting, "the session is ambiguous", self_target=self_target)
             if child is not None and (cycle.deadline is not None or cycle.pending is not None):
                 owner.notify(
                     run,
@@ -321,6 +356,63 @@ class ChildCheckpoints:
             cycle.close()
             cycle.armed = False
 
+    def advance(
+        self,
+        contexts: Mapping[str, ActionContext],
+        child_contexts: ChildContexts,
+        *,
+        clock: Callable[[], float],
+        wall: Callable[[], float],
+        shared_uuids: Collection[str],
+    ) -> None:
+        """Carry accepted checkpoints on between rounds, without touching anything else.
+
+        The transcript is read first; the container is asked only when it says that the
+        turn has ended or the compaction is complete.
+        """
+        for cache, self_target in ((self._owners, False), (self._self, True)):
+            for owner_key, owner in cache.items():
+                base = contexts.get(owner_key)
+                if base is None or base.role() != "orchestrator":
+                    continue
+                for run, cycle in list(owner.cycles.items()):
+                    if cycle.pending is None:
+                        continue
+                    submitted = cycle.pending.submitted
+                    nodes = [base.sender] if self_target else base.children()
+                    node = next((n for n in nodes if n.key == run[0]), None)
+                    # Every other change is for the next round, which knows how to report it.
+                    if (
+                        node is None
+                        or not node.running
+                        or node.key in shared_uuids
+                        or child_contexts.identity(node) != run
+                        or (
+                            submitted is not None
+                            and not _compacted_since(base, cycle, submitted.at.timestamp(), wall())
+                        )
+                    ):
+                        continue
+                    action = self_action(base) if self_target else child_action(base, node.config)
+                    if action != cycle.configured:
+                        continue
+                    now = datetime.fromtimestamp(wall(), UTC)
+                    try:
+                        if _advance_action(
+                            replace(base, now=now),
+                            node,
+                            owner,
+                            run,
+                            cycle,
+                            clock,
+                            wall,
+                            child_contexts.sample(node, now=now.timestamp(), done=False),
+                            self_target=self_target,
+                        ):
+                            child_contexts.restarted(node.key, wall())
+                    except Exception:
+                        log.exception("Checkpoint of %s could not be advanced", node.full)
+
     def take_events(self, owner_key: str) -> list[dict[str, object]]:
         events: list[dict[str, object]] = []
         for cache in (self._owners, self._self):
@@ -328,6 +420,22 @@ class ChildCheckpoints:
                 events.extend(owner.events.values())
                 owner.events.clear()
         return events
+
+
+def _compacted_since(ctx: ActionContext, cycle: Cycle, since: float, wall: float) -> bool:
+    """Whether anyone compacted the cycle's session after `since`; host-side evidence only."""
+    from jailbee.accounts.adapters.base import wired_adapters
+
+    if cycle.session_id is None:
+        return False
+    at = datetime.fromtimestamp(since, UTC)
+    try:
+        return any(
+            adapter.compacted_since(ctx.cfg, cycle.session_id, at, now=wall) is not None
+            for adapter in wired_adapters(ctx.cfg)
+        )
+    except Exception:
+        return False
 
 
 def _observe_run(
@@ -360,6 +468,8 @@ def _observe_run(
             owner.cycles.pop(run)
             return False
         if action != cycle.configured:
+            if cycle.waits_unstarted():
+                release(ctx, node, ACTION_CHANGED, self_target=self_target)
             if cycle.deadline is not None or cycle.pending is not None:
                 owner.notify(
                     run,
@@ -385,6 +495,11 @@ def _observe_run(
                 sample,
                 self_target=self_target,
             )
+        if cycle.deadline is not None and _compacted_since(ctx, cycle, cycle.asked_at, wall()):
+            # Silently: the agent has less context now and nothing to wait for.
+            cycle.compacted(wall())
+            owner.events.pop((run, "checkpoint-requested"), None)
+            return False
         if cycle.deadline is not None and mono >= cycle.deadline:
             cycle.deadline = None
             cycle.overdue = True
@@ -422,7 +537,7 @@ def _observe_run(
     deadline = cycle.deadline if cycle is not None and repeated else None
     if deadline is None:
         deadline = mono + ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
-    renewed = Cycle(deadline, effective, action, session_id=session_id)
+    renewed = Cycle(deadline, effective, action, session_id=session_id, asked_at=wall())
     renewed.measure(sample)
     if cycle is not None:
         renewed.retired = cycle.retire()
@@ -461,37 +576,64 @@ def _observe_run(
     return False
 
 
-def _fresh(
+def _attempt_over(
     ctx: ActionContext,
     child: Node,
     owner: _Owner,
     run: ChildRun,
-    text: str,
+    cycle: Cycle,
+    clock: Callable[[], float],
+    wall: Callable[[], float],
+    sample: Sample,
     *,
-    self_session: str | None = None,
-    self_target: bool = False,
-) -> bool | CheckpointWaiting:
-    """True once restarted, False once settled otherwise, else why it must wait."""
-    from jailbee.orchestration.actions import CheckpointWaiting
+    detail: str,
+    reason: str,
+    self_target: bool,
+) -> None:
+    """Nothing was started: tell the agent why, and ask again once while context is high."""
 
-    try:
+    def failed() -> None:
+        cycle.pending = None
+        owner.notify(run, "checkpoint-failed", child.short, action=cycle.action, detail=detail)
         if self_target:
-            result = apply_fresh_self(ctx, child, self_session, text)
-        else:
-            result = apply_fresh(ctx, child, text, session_id=self_session)
-    except Exception:
-        result = ("fresh", "failed", "checkpoint restart could not be applied")
-    if isinstance(result, CheckpointWaiting):
-        return result
-    action, outcome, detail = result
-    if outcome == "waiting":
-        return CheckpointWaiting(detail)
-    owner.notify(
-        run, "checkpoint-applied", child.short, action=action, outcome=outcome, detail=detail
+            notify_self_failure(child, cycle.action, detail)
+
+    # Tell the agent first in both cases: a failed delivery leaves the cycle as it
+    # was, so the next round retries.
+    if cycle.reopened or sample.usage["level"] != "high":
+        # Bound: one reopened window per request, then the cycle stays disarmed.
+        # A drop since the request needs no new checkpoint: it re-arms as usual.
+        send_not_applied(ctx, child, reason, until=None, self_target=self_target)
+        failed()
+        cycle.rearm_on_drop(sample)
+        return
+    # No new high-context request: the agent already checkpointed and is told when
+    # to send another. Leave the cycle disarmed so it cannot loop on busy work.
+    timeout = ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
+    request = new_request_id()
+    send_not_applied(
+        ctx,
+        child,
+        reason,
+        request=request,
+        until=wall() + timeout,
+        self_target=self_target,
     )
-    if self_target and outcome in ("failed", "refused"):
-        notify_self_failure(child, action, detail)
-    return outcome == "started"
+    failed()
+    cycle.reopened = True
+    cycle.armed = False
+    cycle.overdue = False
+    cycle.deadline = clock() + timeout
+    cycle.asked_at = wall()
+    cycle.retired, cycle.request = cycle.retire(), request
+    owner.notify(
+        run,
+        "checkpoint-requested",
+        child.short,
+        action=cycle.action,
+        request=cycle.request,
+        context=sample.usage,
+    )
 
 
 def _advance_action(
@@ -506,77 +648,50 @@ def _advance_action(
     *,
     self_target: bool = False,
 ) -> bool:
+    """Take the accepted checkpoint one step further; True once the agent was restarted."""
     pending = cycle.pending
-    reading = sample.usage
     assert pending is not None
-    timed_out = clock() >= pending.deadline
-    if cycle.action == "fresh" or (pending.submitted is None and timed_out):
-        if timed_out:
-            detail = IDLE_TIMEOUT
-            if pending.waiting:
-                detail += f": {pending.waiting}"
-            reason = IDLE_TIMEOUT
-            if pending.waiting_reason or pending.waiting:
-                reason += f" ({pending.waiting_reason or pending.waiting})"
 
-            def failed() -> None:
-                cycle.pending = None
-                owner.notify(
-                    run, "checkpoint-failed", child.short, action=cycle.action, detail=detail
-                )
-                if self_target:
-                    notify_self_failure(child, cycle.action, detail)
-
-            # Tell the agent first in both cases: a failed delivery leaves the cycle as it
-            # was, so the next round retries.
-            if cycle.reopened or reading["level"] != "high":
-                # Bound: one reopened window per request, then the cycle stays disarmed.
-                # A drop since the request needs no new checkpoint: it re-arms as usual.
-                send_not_applied(ctx, child, reason, until=None, self_target=self_target)
-                failed()
-                cycle.rearm_on_drop(sample)
-                return False
-            # No new high-context request: the agent already checkpointed and is told when
-            # to send another. Leave the cycle disarmed so it cannot loop on busy work.
-            timeout = ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
-            request = new_request_id()
-            send_not_applied(
-                ctx,
-                child,
-                reason,
-                request=request,
-                until=wall() + timeout,
-                self_target=self_target,
-            )
-            failed()
-            cycle.reopened = True
-            cycle.armed = False
-            cycle.overdue = False
-            cycle.deadline = clock() + timeout
-            cycle.retired, cycle.request = cycle.retire(), request
-            owner.notify(
-                run,
-                "checkpoint-requested",
-                child.short,
-                action=cycle.action,
-                request=cycle.request,
-                context=reading,
-            )
-            return False
-        result = _fresh(
+    def over(detail: str, reason: str) -> bool:
+        _attempt_over(
             ctx,
             child,
             owner,
             run,
-            pending.note,
-            self_session=cycle.session_id,
+            cycle,
+            clock,
+            wall,
+            sample,
+            detail=detail,
+            reason=reason,
             self_target=self_target,
         )
-        if not isinstance(result, bool):
-            pending.waiting, pending.waiting_reason = result.detail, result.reason
+        return False
+
+    def expired() -> bool:
+        why = pending.waiting_reason or pending.waiting
+        return over(
+            f"{IDLE_TIMEOUT}: {pending.waiting}" if pending.waiting else IDLE_TIMEOUT,
+            f"{IDLE_TIMEOUT} ({why})" if why else IDLE_TIMEOUT,
+        )
+
+    if pending.submitted is None:
+        turn = offered_turn(ctx, child, pending, cycle.session_id, wall())
+        if turn.state == "compacted":
+            cycle.compacted(wall())
             return False
-        cycle.pending = None
-        return result
+        if turn.state == "superseded":
+            reason = f"newer work took over: {turn.detail}"
+            return over(reason, reason)
+        if turn.state != "ended":
+            pending.waiting = turn.detail or "the turn that sent the checkpoint has not ended"
+            pending.waiting_reason = None
+        if clock() >= pending.deadline:
+            return expired()
+        if turn.state != "ended":
+            return False
+    if cycle.action == "fresh":
+        return _advance_fresh(ctx, child, owner, run, cycle, pending, wall, self_target=self_target)
     try:
         outcome = compact_step(
             ctx, child, pending, clock, wall, self_target=self_target, session_id=cycle.session_id
@@ -585,17 +700,16 @@ def _advance_action(
         outcome = agent_input.Outcome("failed", "checkpoint input could not be submitted")
     if outcome.code == "waiting":
         return False
-    if (
-        outcome.code == "failed"
-        and outcome.message == IDLE_TIMEOUT
-        and pending.submitted is None
-        and clock() >= pending.deadline
-    ):
-        return _advance_action(
-            ctx, child, owner, run, cycle, clock, wall, sample, self_target=self_target
-        )
+    if pending.submitted is None and outcome == agent_input.Outcome("failed", IDLE_TIMEOUT):
+        return expired()
     cycle.pending = None
     name = child.short
+    if outcome.code in ("delivered", "ineffective"):
+        owner.notify(run, "checkpoint-applied", name, action="compact", outcome="done")
+        cycle.finish_action(wall())
+        if outcome.code == "ineffective":
+            owner.notify(run, "checkpoint-ineffective", name, action="compact")
+        return False
     if outcome.code == "degraded":
         owner.notify(
             run,
@@ -605,13 +719,68 @@ def _advance_action(
             outcome="degraded",
             detail=outcome.message,
         )
-    elif outcome.code in ("delivered", "ineffective"):
-        owner.notify(run, "checkpoint-applied", name, action="compact", outcome="done")
-        cycle.finish_action(wall())
-        if outcome.code == "ineffective":
-            owner.notify(run, "checkpoint-ineffective", name, action="compact")
     else:
         owner.notify(run, "checkpoint-failed", name, action="compact", detail=outcome.message)
         if self_target:
             notify_self_failure(child, "compact", outcome.message)
+    if pending.submitted is None and outcome.message != FINISHED:
+        release(ctx, child, outcome.message, self_target=self_target)
+    return False
+
+
+def _advance_fresh(
+    ctx: ActionContext,
+    child: Node,
+    owner: _Owner,
+    run: ChildRun,
+    cycle: Cycle,
+    pending: PendingAction,
+    wall: Callable[[], float],
+    *,
+    self_target: bool,
+) -> bool:
+    from jailbee.orchestration.actions import CheckpointWaiting
+
+    def still_offered() -> str | None:
+        return not_offered(ctx, child, pending, cycle.session_id, wall())
+
+    try:
+        if self_target:
+            result = apply_fresh_self(
+                ctx,
+                child,
+                cycle.session_id,
+                pending.note,
+                configured=cycle.configured,
+                still_offered=still_offered,
+            )
+        else:
+            result = apply_fresh(
+                ctx,
+                child,
+                pending.note,
+                session_id=cycle.session_id,
+                configured=cycle.configured,
+                still_offered=still_offered,
+            )
+    except Exception:
+        log.exception("Checkpoint restart of %s failed", child.full)
+        result = ("fresh", "failed", "checkpoint restart could not be applied")
+    if isinstance(result, CheckpointWaiting):
+        pending.waiting, pending.waiting_reason = result.detail, result.reason
+        return False
+    action, outcome, detail = result
+    if outcome == "waiting":
+        pending.waiting = pending.waiting_reason = detail
+        return False
+    cycle.pending = None
+    owner.notify(
+        run, "checkpoint-applied", child.short, action=action, outcome=outcome, detail=detail
+    )
+    if outcome == "started":
+        return True
+    if self_target and outcome in ("failed", "refused"):
+        notify_self_failure(child, action, detail)
+    if detail != FINISHED:
+        release(ctx, child, detail, self_target=self_target)
     return False
