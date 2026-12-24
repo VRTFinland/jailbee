@@ -423,7 +423,7 @@ means accepted for the requested follow-up, not already applied. If a checkpoint
 cannot be used (no open request, or the named one expired, was replaced or was
 used), the sender sees `refused` with `checkpoint not used: <reason>`, even
 without `--wait`, and you get its text as an unread message. If the grant was lost or the
-action changed, you get only the broker's report, which names the text's message id.
+action changed, you get only the broker's report, which quotes the text.
 
 `orchestration.checkpoint.action: fresh` (the default) restarts the child's
 agent without resuming, using its checkpoint text. `compact` waits for the main agent's prompt, submits the agent's compact

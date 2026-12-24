@@ -309,11 +309,11 @@ def test_refused_reply_has_one_report_with_the_true_reason(
         ((container, notice),) = notices
         assert container == "proj-orch" and reason in notice
     else:
-        (report,) = lines  # One wake-up: it names the text, which is history.
+        (report,) = lines  # One wake-up, with the text: a read message cannot be opened again.
         assert report.startswith("broker (checkpoint): ") and reason in report and notices == []
         (row,) = [r for r in rig.store.history("orch-uuid") if r.from_name == "kid"]
         assert row.item["body"] == "Because." and row.acked_at == row.created_at
-        assert f"message {row.id} in your inbox history" in report
+        assert "its text: «Because.»" in report
     assert series.watch.turns == []
 
 

@@ -413,11 +413,12 @@ class ChildCheckpoints:
         clock: Callable[[], float],
         wall: Callable[[], float],
         self_target: bool = False,
-        message: str,
+        text: str,
     ) -> None:
         """Report a reply that came too late for the grant or the action it was offered.
 
-        `message` is the relayed text of a child, which its orchestrator was not shown.
+        `text` is what a child sent. Its orchestrator was not shown it, and cannot open a
+        message that is already read, so the report carries it.
         """
         owner = self._owner(ctx.sender.key, self_target)
         cycle = owner.cycles.get(run)
@@ -432,7 +433,7 @@ class ChildCheckpoints:
             stage="start",
             uncertain=False,
             outcome="degraded" if degraded else "cancelled",
-            addition=f"; its text is message {message} in your inbox history, already read",
+            addition=f"; its text: «{text}»",
         )
 
     def decided(

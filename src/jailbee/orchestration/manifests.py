@@ -33,7 +33,7 @@ from jailbee.orchestration.actions import (
     settle_cancellations,
 )
 from jailbee.orchestration.checkpoint_messages import record_decision
-from jailbee.orchestration.messages import relay_checkpoint, relayed_checkpoint_id
+from jailbee.orchestration.messages import relay_checkpoint
 from jailbee.orchestration.outbox import flush_pending
 from jailbee.orchestration.protocol import (
     DestroyManifest,
@@ -211,7 +211,7 @@ def _checkpoint_reply(
             clock=memory.clock,
             wall=memory.wall,
             self_target=self_target,
-            message=relayed_checkpoint_id(ctx, manifest),
+            text=manifest.body,
         )
     acting = (
         reason is None

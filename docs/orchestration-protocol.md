@@ -127,7 +127,7 @@ history. A `defer` manifest has the same form and is recorded the same way, but 
 the request open without a deadline until a checkpoint, a decline or a newer request.
 A child's checkpoint reply is an ordinary `message` event unless the broker takes the action, or
 reports that the grant was lost or the action changed: then the text is stored already read, and no
-`message` event follows. That report names its id. A
+`message` event follows. That report quotes the text. A
 solicited reply received after expiry, also when a new request has replaced the expired
 one, emits a quiet `checkpoint-late` and triggers no automatic action. A broker restart gives an
 open or deferred request a new `request` id without an event: a reply with the old id is refused,
