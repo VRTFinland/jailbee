@@ -518,7 +518,7 @@ def child_options(
     )
 
 
-def _drop_watch(ctx: ActionContext, child_full: str) -> None:
+def drop_watch(ctx: ActionContext, child_full: str) -> None:
     """Forget a watch registered for a launch that was refused: nothing runs to supervise."""
     from jailbee.orchestration.watch import cancel
 
@@ -545,13 +545,13 @@ def start_child(ctx: ActionContext, plan: SpawnPlan, *, fork: ForkSource | None)
             ctx.cfg, ctx.incus, ctx.gcfg, opts, interaction=interaction, config_path=None
         )
     except NeedsOperator as e:
-        _drop_watch(ctx, plan.child_full)
+        drop_watch(ctx, plan.child_full)
         return refused(e.reason)
     except CreateError as e:
-        _drop_watch(ctx, plan.child_full)
+        drop_watch(ctx, plan.child_full)
         return refused(e.message)
     except (ForkError, ValueError) as e:
-        _drop_watch(ctx, plan.child_full)
+        drop_watch(ctx, plan.child_full)
         return refused(str(e))
     try:
         reservations = load_reservations(ctx.root)
@@ -890,7 +890,7 @@ def _boot(
         log.info("restart of %s started; boot log: %s", child.full, worker.log_path)
         return Outcome("started", f"child `{child.short}` restarting")
     except Exception as e:
-        _drop_watch(ctx, child.full)
+        drop_watch(ctx, child.full)
         return refused(f"child `{child.short}` could not be restarted: {e}")
 
 
@@ -1459,13 +1459,13 @@ def _restart_agent(
         )
     except Exception as exc:
         if launching and not isinstance(exc, agent_session.NotReadyError):
-            _drop_watch(ctx, child.full)
+            drop_watch(ctx, child.full)
             return refused(f"child `{child.short}` agent could not be restarted: {exc}")
         # The old agent still runs, so its own watch must go on.
         if previous is not None:
             register(ctx.root, ctx.sender.full, previous)
         else:
-            _drop_watch(ctx, child.full)
+            drop_watch(ctx, child.full)
         if checkpoint:
             return CheckpointWaiting(f"child `{child.short}` is not ready ({exc})", str(exc))
         return refused(f"child `{child.short}` agent could not be restarted: {exc}")

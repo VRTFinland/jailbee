@@ -246,12 +246,14 @@ def send(
     expected_pane: str | None = None,
     model_change: bool = False,
     prepare_seconds: float | None = None,
+    buffer: str | None = None,
 ) -> Outcome:
     """Deliver a user turn, optionally requiring a final check under the pane lock.
 
     With ``before_submit`` a pane that is in use is refused at once, unless
     ``prepare_seconds`` allows waiting: it bounds everything before the paste,
-    that wait included, but never cuts the paste short.
+    that wait included, but never cuts the paste short. ``buffer`` names the tmux
+    buffer, for a caller that must be able to remove it after a crash.
     """
     text = sanitize_text(text)
     if not text.strip():
@@ -293,7 +295,7 @@ def send(
                 if current == pane:
                     if before_submit is not None and (refusal := before_submit()) is not None:
                         return refusal
-                    return _paste(incus, container, pane, text, timeout=timeout)
+                    return _paste(incus, container, pane, text, timeout=timeout, buffer=buffer)
                 if current is None:
                     return outcome
                 pane = current
@@ -306,8 +308,26 @@ _TMUX_REFUSED = 93
 """Stands for tmux's own exit 1, which `incus` also uses, e.g. for a lost connection."""
 
 
-def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int | None) -> Outcome:
-    buffer = "jailbee-" + uuid.uuid4().hex
+def new_buffer() -> str:
+    return "jailbee-" + uuid.uuid4().hex
+
+
+def drop_buffer(incus: Incus, container: str, buffer: str) -> None:
+    """Remove an input buffer that an interrupted `send` may have left behind."""
+    command = f"tmux delete-buffer -b {shlex.quote(buffer)} 2>/dev/null || true"
+    incus.exec(container, runuser(command))
+
+
+def _paste(
+    incus: Incus,
+    container: str,
+    pane: str,
+    text: str,
+    *,
+    timeout: int | None,
+    buffer: str | None = None,
+) -> Outcome:
+    buffer = buffer or new_buffer()
     bound: dict[str, Any] = {} if timeout is None else {"timeout": timeout}
     pasted = False
     try:
@@ -511,8 +531,12 @@ def restart_session(
     prompt: str | None = None,
     before_restart: Callable[[], Outcome | None] | None = None,
     expected_process: tuple[int, int] | None = None,
+    new_session: str | None = None,
 ) -> RestartOutcome:
-    """Replay a live launch in its pane, optionally changing runner or resuming."""
+    """Replay a live launch in its pane, optionally changing runner or resuming.
+
+    ``new_session`` is the id for a session that is not resumed, chosen by the caller.
+    """
     import inspect
 
     from jailbee import agent_snapshot, tmux
@@ -662,7 +686,7 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
                 break
             else:
                 argv += ["--model", model]
-        new_id = session_id if resume else str(uuid.uuid4())
+        new_id = session_id if resume else new_session or str(uuid.uuid4())
         if resume:
             resume_args = adapter.resume_args(session_id)
             if not resume_args:

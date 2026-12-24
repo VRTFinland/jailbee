@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -12,10 +13,13 @@ from jailbee.orchestration import checkpoint_held, checkpoint_report
 from jailbee.orchestration.checkpoint_actions import (
     FINISHED,
     IDLE_TIMEOUT,
+    INTERRUPTED,
+    NO_AGENT,
     OWNER_CHANGED,
     SERIES_ENDS,
     SESSION_IN_DOUBT,
     PendingAction,
+    Submitted,
     apply_fresh,
     apply_fresh_self,
     child_refusal,
@@ -28,11 +32,13 @@ from jailbee.orchestration.checkpoint_compact import (
     FAILED,
     FOREIGN,
     UNCONFIRMED,
+    WENT_ON,
     Completed,
     compact_step,
     let_go,
 )
 from jailbee.orchestration.checkpoint_messages import not_applied
+from jailbee.orchestration.checkpoint_replacement import agent_now
 from jailbee.orchestration.checkpoint_series import Party, attempt_over
 
 if TYPE_CHECKING:
@@ -84,7 +90,7 @@ def advance_action(party: Party, cycle: Cycle, sample: Sample) -> bool:
         return False
     pending = cycle.pending
     assert pending is not None
-    if pending.submitted is None:
+    if pending.submitted is None and pending.interrupted is None:
         turn = offered_turn(ctx, child, pending.offer, cycle.session_id, wall())
         if turn.state == "compacted":
             cycle.compacted(wall())
@@ -101,6 +107,8 @@ def advance_action(party: Party, cycle: Cycle, sample: Sample) -> bool:
         if turn.state != "ended":
             return False
     if cycle.action == "fresh":
+        if pending.interrupted is not None:
+            return _recover_fresh(party, cycle, sample, pending)
         return _advance_fresh(party, cycle, sample, pending)
     _advance_compact(party, cycle, sample, pending)
     return False
@@ -188,10 +196,15 @@ def _advance_compact(party: Party, cycle: Cycle, sample: Sample, pending: Pendin
         # Silently: whoever compacted the session decides how it goes on.
         cycle.compacted(party.wall())
         return
+    if outcome.code == WENT_ON:
+        # Silently too: the agent does not wait for anything.
+        cycle.pending = None
+        cycle.action_uncertain(party.wall())
+        return
     if pending.submitted is not None:
         _not_continued(party, cycle, pending, outcome)
         return
-    if outcome == agent_input.Outcome("failed", IDLE_TIMEOUT):
+    if outcome == agent_input.Outcome("failed", IDLE_TIMEOUT) and not pending.begun:
         _start_expired(party, cycle, sample, pending)
         return
     begun = pending.begun
@@ -206,6 +219,8 @@ def _advance_compact(party: Party, cycle: Cycle, sample: Sample, pending: Pendin
         cycle.action_uncertain(party.wall())
     else:
         _wait_for_growth(party, cycle, sample)
+    if begun and (outcome.message in (OWNER_CHANGED, AGENT_REPLACED) or not_ours(party)):
+        return
     if outcome.message != FINISHED:
         party.release(outcome.message, uncertain=begun, note=pending.note)
 
@@ -264,21 +279,78 @@ def not_ours(party: Party) -> bool:
         return False
 
 
+def _recover_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingAction) -> bool:
+    """A crash left open whether the agent was restarted: look first, repeat at most once."""
+    ctx, child, now = party.ctx, party.node, party.clock()
+    assert pending.interrupted is not None
+    found = agent_now(party, pending)
+    if found == "replaced":
+        cycle.pending = None
+        detail = "the new agent was found running after a broker restart"
+        party.notify(
+            "checkpoint-applied", quiet=True, action="fresh", outcome="started", detail=detail
+        )
+        checkpoint_report.succeeded(party, "fresh", detail)
+        return True
+    if now < pending.interrupted:
+        return False
+    if found == "old":
+        if pending.resent or now >= pending.deadline:
+            # It was never closed: the permission is void like any other unused one.
+            cycle.hold(checkpoint_held.not_begun(pending.offer, mono=now))
+            return False
+        return _advance_fresh(party, cycle, sample, pending)
+    if found == "unknown" and pending.complete_by is not None and now < pending.complete_by:
+        return False
+    detail, addition = INTERRUPTED, ""
+    if found == "none":
+        # A start without an agent to check could make two of them: that is for a person.
+        from jailbee.orchestration.actions import drop_watch
+
+        drop_watch(ctx, child.full)
+        detail, addition = NO_AGENT, f"; its checkpoint text: «{pending.note}»"
+    cycle.pending = None
+    checkpoint_report.action_failed(
+        party,
+        "fresh",
+        detail,
+        stage="start",
+        uncertain=True,
+        outcome="uncertain",
+        addition=addition,
+    )
+    cycle.action_uncertain(party.wall())
+    if not not_ours(party):
+        # In its inbox, where the next agent finds it too.
+        party.release(detail, uncertain=True, note=pending.note)
+    return False
+
+
 def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingAction) -> bool:
     from jailbee.orchestration.actions import CheckpointWaiting
 
     ctx, child = party.ctx, party.node
 
-    def still_offered() -> str | None:
+    # A former broker was about to do the same: this is its one repetition.
+    again = pending.interrupted is not None
+    closing = False
+    pending.replacement = str(uuid.uuid4())
+
+    def unfit() -> str | None:
+        return not_offered(ctx, child, pending, cycle.session_id, party.clock, party.wall)
+
+    def still_offered(process: tuple[int, int]) -> str | None:
+        nonlocal closing
+        if (reason := unfit()) is not None:
+            return reason
         # The old agent is closed right after this check, so the record of it comes first.
-        pending.begun = True
-        try:
-            intend(ctx)
-        except Exception:
-            pending.begun = False
-            raise
-        reason = not_offered(ctx, child, pending, cycle.session_id, party.clock, party.wall)
-        pending.begun = reason is None
+        at = datetime.fromtimestamp(party.wall(), UTC)
+        pending.intent = Submitted(process, cycle.session_id or "", at, "")
+        pending.complete_by = party.clock() + agent_input.REPLACE_LIMIT
+        pending.resent, pending.begun = again, True
+        intend(ctx)
+        reason = unfit()
+        closing = reason is None
         return reason
 
     try:
@@ -290,6 +362,7 @@ def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
                 pending.note,
                 configured=cycle.configured,
                 still_offered=still_offered,
+                new_session=pending.replacement,
             )
         else:
             result = apply_fresh(
@@ -303,15 +376,29 @@ def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
     except Exception:
         log.exception("Checkpoint restart of %s failed", child.full)
         result = ("fresh", "failed", "checkpoint restart could not be applied")
-    if isinstance(result, CheckpointWaiting):
+    if not closing:
         pending.begun = False
+    if isinstance(result, CheckpointWaiting):
+        if again:
+            # The old agent still runs, and there is no second repetition to wait for.
+            cycle.hold(checkpoint_held.not_begun(pending.offer, mono=party.clock()))
+            return False
         pending.wait_for(result.reason or result.detail, result.detail, in_doubt=result.in_doubt)
         return False
     action, outcome, detail = result
     failed = outcome in ("failed", "refused")
     if failed and not pending.begun and detail not in SERIES_ENDS:
         in_doubt = detail in SESSION_IN_DOUBT
-        _not_started(party, cycle, sample, detail, detail, in_doubt=in_doubt, refused=outcome)
+        _not_started(
+            party,
+            cycle,
+            sample,
+            detail,
+            detail,
+            in_doubt=in_doubt,
+            refused=outcome,
+            counts=not again,
+        )
         return False
     cycle.pending = None
     if failed and pending.begun:

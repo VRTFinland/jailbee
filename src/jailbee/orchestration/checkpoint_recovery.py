@@ -2,21 +2,19 @@
 
 The policy goes on where it was: decisions, growth thresholds, used attempts and deadlines.
 Authority does not. An open request gets a new id, which a reply to the old one is told; a
-permission that was not used is void, and its agent hears so. An action that had begun is
-neither repeated nor asked for again: it is reported once as uncertain.
+permission that was not used is void, and its agent hears so.
+A submitted compact goes on under its own deadline. An input or a restart that was about to
+happen is marked `interrupted`: `checkpoint_compact` and `checkpoint_advance` look for its
+traces first, and may repeat it once if there are none.
 """
 
 from __future__ import annotations
 
 import logging
-from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from jailbee.orchestration import checkpoint_report
-from jailbee.orchestration.checkpoint_advance import not_ours
-from jailbee.orchestration.checkpoint_compact import let_go, went_on
-from jailbee.orchestration.checkpoint_held import NOTE_HOLD, shortly
+from jailbee.orchestration.checkpoint_held import NOTE_HOLD, not_begun
 from jailbee.orchestration.checkpoint_store import Moment
 
 if TYPE_CHECKING:
@@ -25,14 +23,9 @@ if TYPE_CHECKING:
     from jailbee.incus import Incus
     from jailbee.orchestration.broker_state import BrokerMemory
     from jailbee.orchestration.checkpoint_cycle import Cycle
-    from jailbee.orchestration.checkpoint_series import Party
-    from jailbee.orchestration.child_context import Sample
 
 
 log = logging.getLogger(__name__)
-
-NOT_BEGUN = "the broker restarted before the action began"
-INTERRUPTED = "the broker restarted while the action was under way"
 
 
 def restore(memory: BrokerMemory, incus: Incus, root: Path) -> bool:
@@ -62,42 +55,7 @@ def take_over(cycle: Cycle, mono: float) -> None:
             cycle.reissue()
     elif not pending.underway():
         # As after newer work: a `done` or a compaction may still end it without a word.
-        cycle.hold(replace(shortly(pending.offer, NOT_BEGUN, mono=mono), counts=False))
-    elif pending.interrupted is None:
+        cycle.hold(not_begun(pending.offer, mono=mono))
+    elif pending.submitted is None or pending.continuing:
+        # After every restart anew: the last broker may have repeated it a moment ago.
         pending.interrupted = mono + NOTE_HOLD
-
-
-def settle(party: Party, cycle: Cycle, sample: Sample) -> bool:
-    """Report an action that the restart interrupted; True while a reading is waited for."""
-    pending = cycle.pending
-    if pending is None or pending.interrupted is None:
-        return False
-    if sample.session_id is None and party.clock() < pending.interrupted:
-        return True
-    submitted, confirmed = pending.submitted is not None, pending.confirmed
-    moved_on = went_on(party.ctx, pending, cycle.session_id, party.wall())
-    cycle.pending = None
-    if confirmed:
-        cycle.finish_action(party.wall())
-    else:
-        cycle.action_uncertain(party.wall())
-    if moved_on:
-        return False
-    fresh = cycle.action == "fresh"
-    checkpoint_report.action_failed(
-        party,
-        cycle.action,
-        INTERRUPTED,
-        stage="continuation" if confirmed else "completion" if submitted else "start",
-        uncertain=not confirmed or pending.continuing,
-        outcome="uncertain" if fresh else None,
-    )
-    replaced = sample.session_id not in (None, cycle.session_id)
-    # A new agent after `fresh` may be the one that this very action started.
-    if pending.continuing or (replaced and not fresh) or not_ours(party):
-        return False
-    if submitted:
-        let_go(party.ctx, party.node, pending, cycle.session_id, INTERRUPTED, wall=party.wall())
-    else:
-        party.release(INTERRUPTED, uncertain=True, note=pending.note)
-    return False

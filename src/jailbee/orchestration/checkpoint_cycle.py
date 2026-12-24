@@ -146,6 +146,11 @@ class Cycle:
         """Whether the agent waits for an action that has not begun and may never."""
         return self.held is not None or (self.pending is not None and not self.pending.underway())
 
+    def restart_interrupted(self) -> bool:
+        """Whether a broker crash left open what became of a `fresh` restart."""
+        pending = self.pending
+        return self.action == "fresh" and pending is not None and pending.interrupted is not None
+
     def active(self) -> bool:
         """Whether a request, an action or a note to the agent is outstanding."""
         return self.deadline is not None or self.pending is not None or self.held is not None

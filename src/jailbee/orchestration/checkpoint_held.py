@@ -47,6 +47,14 @@ def shortly(offer: Offer, reason: str, *, mono: float, in_doubt: bool = False) -
     return Held(offer, reason, reason, due=mono + NOTE_HOLD, in_doubt=in_doubt)
 
 
+NOT_BEGUN = "the broker restarted before the action began"
+
+
+def not_begun(offer: Offer, *, mono: float) -> Held:
+    """The broker restarted before it acted: nothing happened, and no attempt is used."""
+    return Held(offer, NOT_BEGUN, NOT_BEGUN, due=mono + NOTE_HOLD, counts=False)
+
+
 def while_busy(
     offer: Offer, detail: str, reason: str, *, mono: float, in_doubt: bool = False
 ) -> Held:

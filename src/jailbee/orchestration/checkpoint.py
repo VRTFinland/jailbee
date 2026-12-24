@@ -536,9 +536,7 @@ class ChildCheckpoints:
             for cache, self_target in ((self._owners, False), (self._self, True))
             for owner_key, owner in cache.items()
             for run, cycle in owner.cycles.items()
-            if cycle.held is not None
-            # What a restart interrupted is reported by the next round.
-            or (cycle.pending is not None and cycle.pending.interrupted is None)
+            if cycle.pending is not None or cycle.held is not None
         }
         self._served &= limits.keys()
         for turn in sorted(limits, key=lambda turn: (turn in self._served, limits[turn])):
@@ -689,8 +687,9 @@ def _observe_run(party: Party, sample: Sample, action: str) -> bool:
     cycle = owner.cycles.get(run)
     reminder = after = None
     if cycle is not None:
-        if checkpoint_recovery.settle(party, cycle, sample):
-            return False
+        if cycle.restart_interrupted():
+            # A changed session is what is looked for, not a reason to end the negotiation.
+            return advance_action(party, cycle, sample)
         if session_id is not None and session_id != cycle.session_id:
             _cancel(party, cycle, "session changed", configured=cycle.action, same_agent=False)
             owner.cycles.pop(run)

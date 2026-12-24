@@ -63,9 +63,22 @@ class PendingAction:
     confirmed: bool = False
     # Its last check has passed too: the continuation may have arrived.
     continuing: bool = False
-    # Set when the broker restarted after the action had begun: `clock()` until which its
-    # report waits for a reading of the session.
+    # What was about to be typed or closed, stored before that: the agent's identity, the
+    # time and the command (empty for a restart). It outlives a broker crash.
+    intent: Submitted | None = None
+    # When the compaction or the replacement must be complete, counted from the intent.
+    complete_by: float | None = None
+    # The new session of the orchestrator's own restart, named in advance.
+    replacement: str | None = None
+    # The tmux buffer of the input that is being typed.
+    buffer: str | None = None
+    # Set when a broker crash left open whether an input or a restart happened: `clock()`
+    # until which evidence of it may still arrive. It ends with that evidence.
     interrupted: float | None = None
+    # The one repetition that such a crash allows is used up: of the command or the restart,
+    # and of the continuation.
+    resent: bool = False
+    continuation_resent: bool = False
     # Why the last attempt had to wait, reported if the action times out: the
     # orchestrator's detail and the bare reason told to the agent itself.
     waiting: str | None = None
@@ -122,6 +135,11 @@ START_LIMIT = 60.0
 
 DEGRADED = "restart is not in the current grant"
 FINISHED = "child is already finished or pending destroy"
+INTERRUPTED = "the broker restarted while the action was under way"
+NO_AGENT = (
+    "the broker restarted while the action was under way; the old agent was closed and "
+    "no new one runs, and none is started automatically"
+)
 IDLE_TIMEOUT = "timed out waiting for the agent to become idle"
 UNREADABLE = "the container could not be checked"
 TOO_SLOW = "the checks before it took longer than the start limit"
@@ -236,10 +254,13 @@ def apply_fresh(
     text: str,
     *,
     configured: str,
-    still_offered: Callable[[], str | None],
+    still_offered: Callable[[tuple[int, int]], str | None],
     session_id: str | None = None,
 ) -> tuple[str, str, str] | CheckpointWaiting:
-    """Restart a child's agent; waiting means that nothing was closed and it may be tried again."""
+    """Restart a child's agent; waiting means that nothing was closed and it may be tried again.
+
+    `still_offered` is the last check before the agent, given by its process, is closed.
+    """
     from jailbee.orchestration import actions
 
     try:
@@ -258,7 +279,7 @@ def _restart_child(
     text: str,
     *,
     configured: str,
-    still_offered: Callable[[], str | None],
+    still_offered: Callable[[tuple[int, int]], str | None],
     session: str | None,
 ) -> tuple[str, str, str] | CheckpointWaiting:
     from jailbee.orchestration import actions
@@ -292,7 +313,7 @@ def _restart_child(
         override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
         if child_action(current, {labels.CHECKPOINT: override}) != configured:
             return ACTION_CHANGED
-        return still_offered()
+        return still_offered((sessions[0].pid, sessions[0].proc_start))
 
     outcome = actions.checkpoint_restart(live, manifest, session, still_offered=recheck)
     if isinstance(outcome, actions.CheckpointWaiting):
@@ -307,9 +328,10 @@ def apply_fresh_self(
     text: str,
     *,
     configured: str,
-    still_offered: Callable[[], str | None],
+    still_offered: Callable[[tuple[int, int]], str | None],
+    new_session: str | None = None,
 ) -> tuple[str, str, str] | CheckpointWaiting:
-    """Restart the orchestrator's own agent; waiting as for `apply_fresh`."""
+    """Restart the orchestrator's own agent; waiting and the last check as for `apply_fresh`."""
     from jailbee.orchestration.actions import CheckpointWaiting
 
     if node != ctx.sender or ctx.role() != "orchestrator":
@@ -350,7 +372,8 @@ def apply_fresh_self(
             return agent_input.Outcome("degraded", DEGRADED)
         if self_action(live) != configured:
             return agent_input.Outcome("failed", ACTION_CHANGED)
-        if (reason := still_offered()) is not None:
+        process = evidence.session.pid, evidence.session.proc_start
+        if (reason := still_offered(process)) is not None:
             return agent_input.Outcome("waiting", reason)
         closing = True
         return None
@@ -364,6 +387,7 @@ def apply_fresh_self(
             prompt=continuation(node, text),
             before_restart=before_restart,
             expected_process=(evidence.session.pid, evidence.session.proc_start),
+            new_session=new_session,
         )
     except Exception as exc:
         if closing:

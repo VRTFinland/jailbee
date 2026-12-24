@@ -12,8 +12,6 @@ from typing import Any
 
 import pytest
 
-from jailbee import agent_input
-from jailbee.incus import IncusError
 from jailbee.notification_spool import SpoolReader
 from jailbee.orchestration import (
     broker,
@@ -25,18 +23,14 @@ from jailbee.orchestration import (
 from jailbee.orchestration.checkpoint_messages import outbox
 from jailbee.orchestration.store import BrokerStore, StoreError, store_path
 from tests.test_orchestration_broker import Rig
-from tests.test_orchestration_checkpoint_actions import _self_fresh
 from tests.test_orchestration_checkpoint_attempts import MINUTE, Series
-from tests.test_orchestration_checkpoint_continuation import NOTE, _said, _submitted
 from tests.test_orchestration_checkpoint_endings import _limit_grant
 from tests.test_orchestration_checkpoint_held import _boundary, _send_done
 from tests.test_orchestration_checkpoint_routing import Audience, rig
-from tests.test_orchestration_compact_background import ReplayWatch
 from tests.test_orchestration_socket_send import (
     ContextWatch,
     _advance,
     _checkpoint_policy,
-    _fresh_child,
     _new_work,
 )
 
@@ -488,217 +482,6 @@ def test_lost_grant_found_at_the_start_allows_no_action(
 
 
 # -- an action that had begun ----------------------------------------------------------
-
-
-def _begin(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, phase: str, self_target: bool
-) -> ReplayWatch:
-    """Crash in a phase of a compact: at the command, waiting for it, or at the continuation."""
-    if phase in ("command", "typed"):
-        watch = ReplayWatch(rig, monkeypatch, "bash-after", self_target=self_target)
-        watch.checkpoint(NOTE)
-        watch.rest()
-    else:
-        watch = _submitted(rig, monkeypatch, self_target=self_target)
-    if phase == "submitted":
-        return watch
-    if phase in ("confirmed", "continuation", "continued"):
-        watch.compact()
-    if phase == "confirmed":
-        rig.incus.exec_with_input.side_effect = IncusError("not now")
-        _advance(watch)
-        rig.incus.exec_with_input.side_effect = watch.load_buffer
-        return watch
-    power.crash_at(agent_input, "_paste", after=phase in ("typed", "continued"))
-    with pytest.raises(Crash):
-        _advance(watch)
-    power.on()
-    return watch
-
-
-PHASES = {
-    "command": ("start uncertain", "It is not known whether"),
-    "typed": ("start uncertain", "It is not known whether"),
-    "submitted": ("compaction not confirmed", "It is not known whether"),
-    "confirmed": ("the continuation was not sent", "but the continuation was not sent"),
-    "continuation": ("the continuation is uncertain", ""),
-    "continued": ("the continuation is uncertain", ""),
-}
-
-
-@both_roles
-@pytest.mark.parametrize("phase", PHASES)
-def test_begun_compact_is_reported_once_as_uncertain_and_never_repeated(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool, phase: str
-) -> None:
-    watch = _begin(rig, monkeypatch, power, phase, self_target)
-    audience = Audience(watch)
-    typed = list(watch.turns)
-    assert len(typed) == {"command": 0, "continued": 2}.get(phase, 1)
-    _restart(watch, times=2)
-    for _ in range(4):
-        watch.sample()
-        _advance(watch, 20)
-        _restart(watch)
-    step, told = PHASES[phase]
-    lines, notices = audience.heard()
-    assert len(lines) == (not self_target)
-    ((container, notice),) = notices
-    assert container == watch.target
-    for report in (*lines, notice):
-        assert step in report and "restarted while the action was under way" in report
-        assert NOTE not in report
-    notes = _said(watch)
-    assert len(notes) == bool(told)
-    assert all(told in note and f"«{NOTE}»" in note for note in notes)
-    assert watch.turns == typed
-    assert len([a for a in watch.alerts() if "Answer request" in str(a["body"])]) == 1
-
-
-@both_roles
-def test_begun_compact_is_reported_without_a_reading_too(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
-) -> None:
-    watch = _submitted(rig, monkeypatch, self_target=self_target)
-    audience = Audience(watch)
-    _restart(watch)
-    assert audience.heard() == ([], [])
-    watch.mono += 5
-    rig.tick(now=watch.now)
-    lines, notices = audience.heard()
-    assert (len(lines), len(notices)) == (0 if self_target else 1, 1)
-
-
-@both_roles
-def test_begun_compact_is_not_carried_on_before_the_first_reading(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
-) -> None:
-    watch = _submitted(rig, monkeypatch, self_target=self_target)
-    watch.compact()
-    _restart(watch)
-    for _ in range(3):
-        _advance(watch, 1)
-    assert watch.turns == ["/compact"]
-
-
-def test_begun_compact_of_a_child_just_finished_sends_it_no_note(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Its label is newer than the list of containers that this round works with."""
-    watch = _submitted(rig, monkeypatch, self_target=False)
-    live = rig.incus.config_get_checked.side_effect
-
-    def finished(container: str, key: str) -> object:
-        return labels.STATE_DONE if key == labels.STATE else live(container, key)
-
-    rig.incus.config_get_checked.side_effect = finished
-    _restart(watch)
-    watch.sample()
-    _advance(watch, 5)
-    watch.sample()
-    assert _said(watch) == [] and watch.turns == ["/compact"]
-
-
-@both_roles
-@pytest.mark.parametrize("change", ["message", "done"])
-def test_begun_compact_whose_agent_works_on_needs_no_report(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, change: str
-) -> None:
-    if self_target and change == "done":
-        pytest.skip("only a child is ever done")
-    watch = _submitted(rig, monkeypatch, self_target=self_target)
-    audience = Audience(watch)
-    if change == "done":
-        watch.child["config"][labels.STATE] = labels.STATE_DONE
-    else:
-        watch.compact()
-        _new_work(watch, "message")
-    _restart(watch)
-    for _ in range(3):
-        watch.sample()
-        _advance(watch, 20)
-    assert audience.heard() == ([], []) and _said(watch) == [] and watch.turns == ["/compact"]
-
-
-@both_roles
-def test_begun_compact_of_a_replaced_session_sends_the_new_one_nothing(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
-) -> None:
-    watch = _submitted(rig, monkeypatch, self_target=self_target)
-    audience = Audience(watch)
-    _restart(watch)
-    for _ in range(3):
-        watch.mono += 1
-        watch.observe(10_000, session_id="00000002-0000-4000-8000-000000000002")
-        _restart(watch)
-    lines, notices = audience.heard()
-    assert (len(lines), len(notices)) == (0 if self_target else 1, 1)
-    assert _said(watch) == [] and watch.turns == ["/compact"]
-
-
-@pytest.mark.parametrize("how", ["stopped", "adopted", "grant"])
-@pytest.mark.parametrize("phase", ["typed", "submitted"])
-def test_begun_compact_of_a_lost_child_is_reported_once(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, how: str, phase: str
-) -> None:
-    watch = _begin(rig, monkeypatch, power, phase, False)
-    audience = Audience(watch)
-    if how == "stopped":
-        watch.child["status"] = "Stopped"
-    elif how == "adopted":
-        watch.child["config"][labels.SPAWNED_BY] = "proj-other"
-    else:
-        del watch.orch["config"][labels.GRANT]
-    _restart(watch, times=2)
-    if how == "grant":  # Nobody follows any more: the user hears of it.
-        assert len(audience.notices()) == 1
-        (note,) = _said(watch)
-        assert f"«{NOTE}»" in note
-    else:
-        (line,) = audience.lines()
-        assert PHASES[phase][0] in line
-        assert len(audience.notices()) == (how == "adopted") and _said(watch) == []
-    assert watch.turns == ["/compact"]
-
-
-@both_roles
-def test_begun_restart_is_reported_once_and_never_repeated(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power, self_target: bool
-) -> None:
-    from jailbee import tmux
-
-    done: list[Any]
-    if self_target:
-        watch, done = _self_fresh(rig, monkeypatch)
-        restart = agent_input.restart_session
-
-        def crashing(*args: Any, **kwargs: Any) -> object:
-            restart(*args, **kwargs)
-            monkeypatch.setattr(BrokerStore, "_tx", power.fail)
-            raise Crash
-
-        monkeypatch.setattr(agent_input, "restart_session", crashing)
-        note = "Continue the tests."
-    else:
-        watch, done, _ = _fresh_child(rig, monkeypatch)
-        power.crash_at(tmux, "launch_step", after=True)
-        note = "Resume the tests."
-    audience = Audience(watch)
-    with pytest.raises(Crash):
-        _advance(watch)
-    power.on()
-    before = list(done)
-    assert before
-    for _ in range(3):
-        _restart(watch)
-        watch.sample()
-        _advance(watch, 10)
-    lines, notices = audience.heard()
-    assert (len(lines), len(notices)) == (0 if self_target else 1, 1)
-    assert "start uncertain" in str(lines or notices) and done == before
-    told = [str(a["body"]) for a in watch.alerts() if "not known whether" in str(a["body"])]
-    assert len(told) == 1 and f"«{note}»" in told[0]
-    assert len(watch.alerts()) == 2
 
 
 @both_roles

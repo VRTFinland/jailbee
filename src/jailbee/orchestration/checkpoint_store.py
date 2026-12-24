@@ -271,10 +271,16 @@ def _pending(data: Document, present: Callable[[Any], float | None]) -> PendingA
     data = _known(PendingAction, data)
     data["offer"] = _offer(data["offer"])
     data["deadline"] = present(data["deadline"])
-    data["interrupted"] = present(data.get("interrupted"))
-    if (submitted := data.get("submitted")) is not None:
-        submitted = _known(Submitted, submitted)
-        pid, start = submitted["process"]
-        at = datetime.fromisoformat(submitted["at"])
-        data["submitted"] = Submitted(**{**submitted, "process": (pid, start), "at": at})
+    for name in ("interrupted", "complete_by"):
+        data[name] = present(data.get(name))
+    for name in ("submitted", "intent"):
+        if (entry := data.get(name)) is not None:
+            data[name] = _submitted(entry)
     return PendingAction(**data)
+
+
+def _submitted(data: Document) -> Submitted:
+    data = _known(Submitted, data)
+    pid, start = data["process"]
+    at = datetime.fromisoformat(data["at"])
+    return Submitted(**{**data, "process": (pid, start), "at": at})
