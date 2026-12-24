@@ -102,6 +102,11 @@ class FakeAdapter:
     ) -> models.Compaction | None:
         return None
 
+    def submitted_compaction(
+        self, cfg: Any, session_id: str, command: str, *, at: Any, now: float
+    ) -> models.SubmittedCompaction:
+        return models.SubmittedCompaction("pending")
+
     def compact_prompt(
         self, cfg: Any, session: models.AgentSession, *, shells: Any
     ) -> models.CompactPrompt | None:

@@ -22,7 +22,13 @@ from typing import TYPE_CHECKING, Any
 
 from jailbee import agent_private
 from jailbee.accounts import engine
-from jailbee.accounts.adapters import base, claude_activity, claude_compact, claude_turn
+from jailbee.accounts.adapters import (
+    base,
+    claude_activity,
+    claude_compact,
+    claude_submitted,
+    claude_turn,
+)
 from jailbee.accounts.models import (
     ActivityPaths,
     AgentActivity,
@@ -32,6 +38,7 @@ from jailbee.accounts.models import (
     Identity,
     LiveAccount,
     OfferedTurn,
+    SubmittedCompaction,
     slug_for,
 )
 from jailbee.claude_locks import ClaudeLockTimeoutError, config_lock
@@ -1049,6 +1056,18 @@ class ClaudeAdapter:
             session.session_id,
             now=now,
             window=claude_activity.recorded_window(home, session.session_id),
+        )
+
+    def submitted_compaction(
+        self, cfg: Config, session_id: str, command: str, *, at: datetime, now: float
+    ) -> SubmittedCompaction:
+        home = self.config_home(cfg)
+        paths = claude_activity.locate(home, session_id)
+        if paths is None:
+            return SubmittedCompaction("pending")
+        window = claude_activity.recorded_window(home, session_id)
+        return claude_submitted.submitted_compaction(
+            paths, session_id, command, at=at, now=now, window=window
         )
 
     def compact_prompt(

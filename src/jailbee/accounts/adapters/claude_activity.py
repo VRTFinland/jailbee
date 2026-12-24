@@ -737,7 +737,7 @@ COMPACT_COMMAND_PREFIXES = (
 )
 
 
-def _user_content(record: dict[str, object]) -> str | None:
+def user_content(record: dict[str, object]) -> str | None:
     message = record.get("message")
     if (
         record.get("type") == "user"
@@ -763,7 +763,7 @@ def _compact_command_echo(
     if not isinstance(parent := caveat.get("parentUuid"), str):
         return False
     for record, prefix in zip((caveat, command, stdout), COMPACT_COMMAND_PREFIXES, strict=True):
-        content = _user_content(record)
+        content = user_content(record)
         if (
             content is None
             or not content.startswith(prefix)
@@ -778,7 +778,7 @@ def _compact_command_echo(
     return True
 
 
-def _compact_tail(boundary: dict[str, object], tail: list[dict[str, object]]) -> str | None:
+def compact_command_id(boundary: dict[str, object], tail: list[dict[str, object]]) -> str | None:
     """The /compact command UUID, only for the linked, completed local-command tail."""
     if not _manual_boundary(boundary) or len(tail) < 4:
         return None
@@ -800,7 +800,7 @@ def _compact_tail(boundary: dict[str, object], tail: list[dict[str, object]]) ->
     if (
         summary.get("isCompactSummary") is not True
         or summary.get("isVisibleInTranscriptOnly") is not True
-        or _user_content(summary) is None
+        or user_content(summary) is None
         or summary.get("promptId") != command.get("promptId")
         or not _compact_command_echo(caveat, command, stdout)
     ):
@@ -905,7 +905,7 @@ def read_last_turn(path: Path) -> TurnTail | None:
     return TurnTail(raw, False)
 
 
-def _starts_work(record: dict[str, Any]) -> bool:
+def starts_work(record: dict[str, Any]) -> bool:
     """Whether a `user` record is input to the agent, not the result of its tool call."""
     message = record.get("message")
     content = message.get("content") if isinstance(message, dict) else None
@@ -931,7 +931,7 @@ def input_pending(raw: bytes, *, compacted: bool = False) -> bool:
     queued = taken = 0
     for record in records:
         if record.get("type") == "user":
-            if _starts_work(record):
+            if starts_work(record):
                 taken = 0
             continue
         operation = record.get("operation")
@@ -958,7 +958,7 @@ def _has_compact_command_echo_line(lines: list[bytes]) -> bool:
         except (ValueError, RecursionError):
             continue
         if isinstance(record, dict):
-            content = _user_content(record)
+            content = user_content(record)
             if content is not None and content.startswith(prefix):
                 return True
     return False
@@ -993,7 +993,7 @@ def find_turn_end(raw: bytes) -> TurnEnd | Literal["truncated_compaction"] | Non
         if kind in TRAILING_METADATA_TYPES:
             continue
         if kind == "system/compact_boundary" and boundary is None:
-            command_id = _compact_tail(record, compact_tail)
+            command_id = compact_command_id(record, compact_tail)
             if command_id is None:
                 return None
             boundary = record
@@ -1008,7 +1008,7 @@ def find_turn_end(raw: bytes) -> TurnEnd | Literal["truncated_compaction"] | Non
                 elif kind == "user":
                     index = len(compact_users)
                     if index < 3:
-                        content = _user_content(record)
+                        content = user_content(record)
                         if content is None or not content.startswith(
                             COMPACT_COMMAND_PREFIXES[2 - index]
                         ):
@@ -1109,7 +1109,7 @@ class SnapshotRepeats:
 
     def follow(self, record: dict[str, Any]) -> bool:
         """Read the next main-session record; whether it is such a repeat."""
-        if record.get("type") == "user" and _starts_work(record):
+        if record.get("type") == "user" and starts_work(record):
             self._messages.add(record.get("uuid"))
         if record.get("type") != "file-history-snapshot":
             return False
@@ -1187,7 +1187,7 @@ def latest_compaction(
             at is None
             or record.get("sessionId") != session_id
             or not isinstance(metadata, dict)
-            or _compact_tail(record, after_boundary) is None
+            or compact_command_id(record, after_boundary) is None
         ):
             return None
         tokens = metadata.get("postTokens")

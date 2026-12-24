@@ -51,6 +51,7 @@ if TYPE_CHECKING:
         Member,
         OfferedTurn,
         Slot,
+        SubmittedCompaction,
     )
     from jailbee.config import Config
     from jailbee.incus import Incus
@@ -334,6 +335,17 @@ class AccountAdapter(Protocol):
         self, cfg: Config, session: AgentSession, *, now: float
     ) -> Compaction | None:
         """Read the latest manual compaction of this session; unknown is not completion."""
+        ...
+
+    def submitted_compaction(
+        self, cfg: Config, session_id: str, command: str, *, at: datetime, now: float
+    ) -> SubmittedCompaction:
+        """What followed a compaction `command` that was typed at rest, at `at`.
+
+        Only the command's own echo, with its boundary, completes it. Newer work is
+        reported before and after the boundary, however far the session has gone on.
+        Unreadable records are `pending`. **Never raises.**
+        """
         ...
 
     def compact_prompt(
