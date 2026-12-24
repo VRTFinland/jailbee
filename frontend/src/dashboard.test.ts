@@ -5,6 +5,7 @@ import {dashboardNotificationRows} from "./actionNotifications"
 import {PROTOCOL_VERSION, type ActionEntry, type ClientMessage, type FollowKey, type ServerMessage} from "./protocol"
 import type {SocketHandlers} from "./socket"
 import {container, repoGroup, snapshotOf} from './test-builders'
+import {CONTEXT_SAMPLES} from './components/ui/context-samples'
 
 class FakeSocket implements SocketLike {
     sent: ClientMessage[] = []
@@ -1082,7 +1083,7 @@ describe("Dashboard", () => {
         expect(sockets[0].sent.filter(message => message.type === "subscribe")).toEqual([{type: "subscribe", v: PROTOCOL_VERSION, key, offset: 120, meta: "hidden"}])
 
         const chat = {available: false, code: "no_pane", message: "No pane"}
-        const context = {context_tokens: 124000, context_window: 200000, context_level: "ok" as const}
+        const context = CONTEXT_SAMPLES.normal
         sockets[0].deliver({type: "append", v: PROTOCOL_VERSION, key, entries: [entry], offset: 200, chat, agent_state: "busy", context})
         const subagents = [{agent_id: "a1", agent_type: "Explore", description: "Find files", started_at: "2026-12-11T12:00:00Z", status: "running" as const}]
         sockets[0].deliver({type: "append", v: PROTOCOL_VERSION, key, entries: [], offset: 200, subagents})

@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from jailbee.agent_activity import ActivityReader
+from jailbee.dashboard.context_usage import annotate_context
 from jailbee.dashboard.model import (
     RepoGroup,
     carry_forward_git_status,
@@ -255,6 +256,7 @@ class Gatherer:
             sample_activity(groups, self._sampler, self._reader)
             for group in groups:
                 annotate_cache_ttl([group], self._cache_ttl, group.cache_aliases)
+            annotate_context(groups, self._context_levels)
             self._annotate_sent(groups)
             self._annotate_pr_heads(groups)
             self._annotate_services(groups)

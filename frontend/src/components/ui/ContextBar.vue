@@ -10,7 +10,7 @@ import MenuRow from './MenuRow.vue'
 import {useOverlayScope} from './overlayScope'
 import {viewportBounds, viewportListeners} from './viewportPlacement'
 import type {CacheState, CardContext} from '../../protocol'
-import {compactNumber, contextPercent} from './context'
+import {compactNumber, contextUrgencyText} from './context'
 import {agentStatus, compactAge, exactAge} from './status'
 import {quotaLevel, quotaWindow} from '../../quota'
 import {useMediaQuery} from '../../composables/usePhoneWidth'
@@ -139,13 +139,13 @@ function inspectDetails(event: MouseEvent) {
     } else open.value = true
 }
 const id = useId()
-const percent = computed(() => props.context ? contextPercent(props.context) : null)
-const known = computed(() => percent.value !== null)
+const percent = computed(() => props.context?.context_percent ?? null)
+const known = computed(() => props.context !== null)
 const used = computed(() => props.context ? compactNumber(props.context.context_tokens) : '')
 const capacity = computed(() => props.context?.context_window ? compactNumber(props.context.context_window) : '')
-const level = computed(() => props.context?.context_level === 'high' ? 'crit' : props.context?.context_level)
-const contextText = computed(() => known.value
-    ? `Context ${used.value} / ${capacity.value} · ${percent.value} % · ${props.context?.context_level}`
+const urgent = computed(() => !!props.context && props.context.context_urgency !== 'normal')
+const contextText = computed(() => props.context
+    ? `Context ${used.value} / ${percent.value === null ? 'unknown window' : `${capacity.value} · ${percent.value} %`} · ${contextUrgencyText(props.context)}`
     : '')
 const idle = computed(() => props.cacheAge == null ? '' : exactAge(props.cacheAge))
 const cacheText = computed(() => !props.cache ? '' : props.cache === 'warm' || !idle.value ? `Cache ${props.cache}` : `Cache ${props.cache} · idle ${idle.value}`)
@@ -241,8 +241,8 @@ const pulse = computed(() => activity.value?.status === 'busy' && !reducedMotion
 const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 'cold' ? '❆' : '')
 </script>
 <template>
-    <div ref="strip" class="context-strip ui-load-track" :data-crowded="crowded || undefined" :data-level="known ? level : undefined" @keydown.esc="closeDetails">
-        <div v-if="known" class="context-fill ui-load-fill" aria-hidden="true" :style="{width: `${Math.min(100, percent ?? 0)}%`}" />
+    <div ref="strip" class="context-strip ui-load-track" :data-crowded="crowded || undefined" :data-level="context?.context_urgency" @keydown.esc="closeDetails">
+        <div v-if="percent !== null" class="context-fill ui-load-fill" aria-hidden="true" :style="{width: `${Math.min(100, percent)}%`}" />
         <div ref="left" class="context-facts">
             <Menu v-if="activity && activityRows.length" v-model:open="activityOpen" :label="menuLabel" :items="[]" side="top" viewport-anchor>
                 <template #trigger><button type="button" class="activity-led ui-load-figure ui-focus-ring" :data-activity="activity.status" :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined" :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined"><span v-if="runningCount" class="subagent-ring" aria-hidden="true" /><span v-if="shellRunning" class="shell-ring" aria-hidden="true" /><span class="activity-dot" aria-hidden="true" /></button></template>
@@ -273,12 +273,12 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
             <span v-else-if="activity" class="activity-led ui-load-figure" role="img" :data-activity="activity.status"
                 :data-shape="activity.status === 'error' ? 'square' : undefined" :data-pulse="pulse || undefined"
                 :aria-label="activityLabel ?? undefined" :title="activityLabel ?? undefined"><span v-if="shellRunning" class="shell-ring" aria-hidden="true" /></span>
-            <div ref="contextTrigger" class="context-bar ui-load-figure ui-focus-ring" :role="known ? 'progressbar' : 'img'"
-                :aria-label="known ? 'Context usage' : label" :aria-valuemin="known ? 0 : undefined" :aria-valuemax="known ? 100 : undefined"
-                :aria-valuenow="known ? Math.min(100, percent ?? 0) : undefined" :aria-valuetext="known ? label : undefined"
-                :aria-describedby="open ? id : undefined" :tabindex="canInspect ? 0 : undefined" :data-level="known ? context?.context_level : undefined" :data-cache="cache || undefined"
+            <div ref="contextTrigger" class="context-bar ui-load-figure ui-focus-ring" :role="percent !== null ? 'progressbar' : 'img'"
+                :aria-label="percent !== null ? 'Context usage' : label" :aria-valuemin="percent !== null ? 0 : undefined" :aria-valuemax="percent !== null ? 100 : undefined"
+                :aria-valuenow="percent !== null ? Math.min(100, percent) : undefined" :aria-valuetext="percent !== null ? label : undefined"
+                :aria-describedby="open ? id : undefined" :tabindex="canInspect ? 0 : undefined" :data-level="context?.context_urgency" :data-cache="cache || undefined"
                 @click="inspectDetails" @mouseenter="enterContext" @mouseleave="closeDetails" @focus="focusContext" @blur="closeDetails">
-                <span v-if="known" class="context-value" aria-hidden="true"><b>{{ used }}</b> / <b>{{ capacity }}</b></span>
+                <span v-if="known" class="context-value" aria-hidden="true"><b>{{ used }}</b> / <b>{{ capacity || '?' }}</b><template v-if="urgent">{{ ' ' }}<span class="context-urgency" :data-level="percent === null ? context?.context_urgency : undefined">{{ context?.context_label }}</span></template></span>
                 <template v-else>—</template>
             </div>
             <span v-if="icon" class="cache-icon ui-load-figure" :data-cache="cache" :aria-hidden="known || undefined" :title="cacheText">{{ icon }}<template v-if="cacheAge != null"> <b>{{ Math.max(0, Math.floor(cacheAge / 60)) }}</b><span class="cache-long"> min</span><span class="cache-short">m</span></template></span>
@@ -365,24 +365,28 @@ span.activity-led[data-pulse], .activity-led[data-pulse] .activity-dot { animati
 .quota-value[data-level="warn"] { color: var(--md-indicator-load-mid); }
 .quota-value[data-level="crit"] { color: var(--md-indicator-load-hi); }
 .context-bar { cursor: default; }
+/* Without a known window there is no fill, so the word carries the colour. */
+.context-urgency[data-level="warning"] { color: var(--md-indicator-caution); }
+.context-urgency[data-level="optimize"] { color: var(--md-indicator-load-mid); }
+.context-urgency[data-level="pressure"] { color: var(--md-indicator-load-hi); }
 .cache-short { position: absolute; visibility: hidden; }
 .cache-icon[data-cache="cooling"] { color: var(--md-cache-cooling); }
 .cache-icon[data-cache="cold"] { color: var(--md-cache-cold); }
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .shell-ring { outline-color: var(--md-indicator-surface); }
-    :is(.quota-value, .cache-icon)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
+    :is(.quota-value, .cache-icon, .context-urgency)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
     .quota-separator { opacity: 1; }
     .activity-led[data-activity] { color: var(--md-indicator-surface); animation: none; }
     .activity-led[data-pulse] .activity-dot { animation: none; }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
     .shell-ring { outline-color: var(--md-indicator-surface); }
-    :is(.quota-value, .cache-icon)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
+    :is(.quota-value, .cache-icon, .context-urgency)[data-level], .cache-icon[data-cache] { color: var(--md-indicator-surface); }
     .quota-separator { opacity: 1; }
     .activity-led[data-activity] { color: var(--md-indicator-surface); animation: none; }
     .activity-led[data-pulse] .activity-dot { animation: none; }
 }
-@media (forced-colors: active) { .quota-value[data-level], .cache-icon[data-cache], .activity-led[data-activity] { color: CanvasText; }
+@media (forced-colors: active) { .quota-value[data-level], .context-urgency[data-level], .cache-icon[data-cache], .activity-led[data-activity] { color: CanvasText; }
     .activity-led { forced-color-adjust: none; }
     .shell-ring { outline-color: CanvasText; } }
 </style>

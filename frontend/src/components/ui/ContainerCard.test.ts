@@ -11,6 +11,7 @@ import SettingsPanel from "../SettingsPanel.vue"
 import {getByRole} from "@testing-library/dom"
 import {MENU_SECTIONS} from "../../test-fixtures"
 import samples from "../../test-data/protocol-samples.json"
+import {CONTEXT_SAMPLES} from './context-samples'
 
 const row: ContainerRow = {
     name: "alpha", short_name: "alpha", agent: "waiting", state: "Running", phase: null,
@@ -69,8 +70,8 @@ it.each(['cpu', 'memory'])('opens %s resource history from breadcrumb', async me
 it.each(['context', 'tokens'])('opens the attributed session from %s', async metric => {
     const router = stubRouter()
     await router.push('/')
-    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'chosen', context_tokens: 100, context_window: 200}
-    const value = {...row, card: {...row.card!, sessions: [session], context: {context_tokens: 100, context_window: 200, context_level: 'ok' as const}, fresh_tokens: 500}}
+    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'chosen', context: CONTEXT_SAMPLES.normal}
+    const value = {...row, card: {...row.card!, sessions: [session], context: CONTEXT_SAMPLES.normal, fresh_tokens: 500}}
     const card = mount(ContainerCard, {props: {row: value, prefix: 'repo', breadcrumb: true, compact: true}, global: {plugins: [router]}})
     await card.get(`[data-session-action="${metric}"]`).trigger('click')
     await flushPromises()
@@ -94,8 +95,8 @@ it.each(['cpu', 'memory'])('uses one focus target for %s history and navigation'
 })
 
 it.each(['context', 'tokens'])('describes the %s session action with its tooltip', async metric => {
-    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'chosen', context_tokens: 100, context_window: 200}
-    const value = {...row, card: {...row.card!, sessions: [session], context: {context_tokens: 100, context_window: 200, context_level: 'ok' as const}, fresh_tokens: 500}}
+    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'chosen', context: CONTEXT_SAMPLES.normal}
+    const value = {...row, card: {...row.card!, sessions: [session], context: CONTEXT_SAMPLES.normal, fresh_tokens: 500}}
     const card = mount(ContainerCard, {attachTo: document.body, props: {row: value, prefix: 'repo'}, global: {plugins: [stubRouter()]}})
     const action = card.get(`[data-session-action="${metric}"]`)
     await action.trigger('focus')
@@ -142,8 +143,8 @@ it('hands mounts to the shared owner before its exception disappears in a live u
 it('selects the first matching context session on a tie but does not attribute summed tokens', async () => {
     const router = stubRouter()
     await router.push('/')
-    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'first', context_tokens: 100, context_window: 200}
-    const value = {...row, card: {...row.card!, sessions: [session, {...session, session_id: 'second'}], context: {context_tokens: 100, context_window: 200, context_level: 'ok' as const}, fresh_tokens: 500}}
+    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'first', context: CONTEXT_SAMPLES.normal}
+    const value = {...row, card: {...row.card!, sessions: [session, {...session, session_id: 'second'}], context: CONTEXT_SAMPLES.normal, fresh_tokens: 500}}
     const card = mount(ContainerCard, {props: {row: value, prefix: 'repo'}, global: {plugins: [router]}})
     expect(card.find('[data-session-action="tokens"]').exists()).toBe(false)
     await card.get('[data-session-action="context"]').trigger('click')
@@ -153,8 +154,8 @@ it('selects the first matching context session on a tie but does not attribute s
 })
 
 it('does not offer a session action for ambiguous metrics', () => {
-    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'one', context_tokens: 100, context_window: 200}
-    const value = {...row, card: {...row.card!, sessions: [session, {...session, session_id: 'two'}], context: {context_tokens: 100, context_window: 200, context_level: 'ok' as const}, fresh_tokens: 500}}
+    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'one', context: CONTEXT_SAMPLES.normal}
+    const value = {...row, card: {...row.card!, sessions: [session, {...session, session_id: 'two'}], context: CONTEXT_SAMPLES.normal, fresh_tokens: 500}}
     const card = mount(ContainerCard, {props: {row: value, prefix: 'repo'}, global: {plugins: [stubRouter()]}})
     expect(card.find('[data-session-action="tokens"]').exists()).toBe(false)
 })
@@ -329,17 +330,21 @@ describe("Token display", () => {
 
 describe("Context display", () => {
     it("provides visible warning words for monochrome display", () => {
-        for (const [level, word] of [['warn', 'Warn'], ['high', 'High']] as const) {
-            const card = render({...row, card: {...row.card!, context: {context_tokens: 160000, context_window: null, context_level: level}}})
-            expect(card.get(`[aria-label="Context 160k, ${level}"]`).text()).toContain(word)
+        for (const [level, figure, word] of [['warning', '71%', 'Warn'], ['optimize', '30%', 'Optimize'], ['pressure', '90%', 'Pressure'], ['optimizeNoWindow', '320k', 'Optimize']] as const) {
+            const card = render({...row, card: {...row.card!, context: CONTEXT_SAMPLES[level]}})
+            const metric = card.get('.metric.context')
+            expect(metric.text()).toBe(`ctx ${figure}${word}`)
+            expect(metric.attributes('data-level')).toBe(CONTEXT_SAMPLES[level].context_urgency)
             card.unmount()
         }
+        const calm = render({...row, card: {...row.card!, context: CONTEXT_SAMPLES.normal}})
+        expect(calm.get('.metric.context').text()).toBe('ctx 62%')
+        calm.unmount()
     })
     it("shows the fullest context with an accessible warning", () => {
-        const card = render({...row, card: {...row.card!, context: {context_tokens: 143000, context_window: 200000, context_level: 'warn'}}})
+        const card = render({...row, card: {...row.card!, context: CONTEXT_SAMPLES.warning}})
         // The fixed agent slot shows the percentage; the exact size stays in the label.
-        expect(card.get('[aria-label="Context 143k, 72 percent, warn"]').text()).toContain('ctx 72%')
-        expect(card.find('[aria-label="Context 143k, 72 percent, warn"]').exists()).toBe(true)
+        expect(card.get('[aria-label="Context 143k, 71 percent, Warn: reached the 70% warning limit"]').text()).toContain('ctx 71%')
         card.unmount()
     })
 })
@@ -718,7 +723,7 @@ it("settings toggle sends independent lists and reset restores defaults", async 
 describe("Fixed card slots", () => {
     const ORDER = ["context", "tokens", "resources", "sync", "attention"]
     const full: ContainerRow = {...row, orchestrator: true, card: {...row.card!,
-        context: {context_tokens: 82000, context_window: 200000, context_level: "ok"}, fresh_tokens: 812000,
+        context: CONTEXT_SAMPLES.normal, fresh_tokens: 812000,
         cpu: {percent: 12, limit_cores: null, load_level: "ok"}, memory: {used_bytes: 1048576, limit_bytes: null, load_level: "ok"},
         git: {ahead: 4, behind: 0, target: "pr", diff: "+12 -3", ref_label: "vs PR #42 head", host_ahead: 9, host_behind: 2, host_ref_label: "vs host branch dev"},
         pr: {number: 42, state: "open"}, inbox_unread: 2, warnings: [], network: "loose"}}

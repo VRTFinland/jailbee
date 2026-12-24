@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from starlette.concurrency import run_in_threadpool
 
-from jailbee.agent_status import context_level
 from jailbee.web import chat
 from jailbee.web.container_sessions import live_session_state, session_liveness
 from jailbee.web.protocol import (
@@ -34,6 +33,7 @@ from jailbee.web.protocol import (
 from jailbee.web.session_file_links import session_link_base
 from jailbee.web.transcript_follow import visible_activity
 from jailbee.web.transcript_render import render_entries
+from jailbee.web.view import card_context
 
 if TYPE_CHECKING:
     from jailbee.transcripts.base import ShellActivity, SubagentActivity
@@ -348,16 +348,7 @@ class ConnectionFollows:
         ]
         if len(matches) != 1:
             return None
-        mark = matches[0]
-        tokens = mark.context_tokens
-        if tokens is None:
-            return None
-        level = context_level(tokens, mark.context_window, mark.model, snapshot.context_levels)
-        if level is None:
-            return None
-        return CardContext(
-            context_tokens=tokens, context_window=mark.context_window, context_level=level
-        )
+        return card_context(matches[0].context)
 
     def _state(self, key: FollowKey) -> str | None:
         if key.subagent_id is not None:

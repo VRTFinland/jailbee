@@ -30,7 +30,10 @@ before editing `## Unreleased`.
   `jailbee inbox children --json` reports context usage, and the orchestrator's
   inbox monitor alerts when a child reaches high context. Checkpoint requests
   tell a cost and speed threshold (a token count) from a nearly full window (a
-  percentage), and state the usage, the threshold and the reply deadline. The web
+  percentage), and state the usage, the threshold and the reply deadline. Both
+  dashboards show the same decision as Warn (yellow), Optimize (orange) or
+  Pressure (red), with the usage and the reason
+  ([#283](https://github.com/VRTFinland/jailbee/issues/283)). The web
   **Orchestration…** dialog shows and edits each orchestrator's checkpoint
   actions for children and for its own session. Alerts name the effective
   action; late replies do not trigger automatic action, and action changes

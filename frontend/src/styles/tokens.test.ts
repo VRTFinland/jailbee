@@ -140,6 +140,16 @@ it.each([
     }
 })
 
+it.each(['light', 'dark'] as const)('keeps the %s context readings apart and their figures readable', (theme) => {
+    const track = resolve(theme, '--md-surface-container-highest')
+    const readings = [['on-surface-variant', 'ok'], ['indicator-caution', 'ok'], ['indicator-load-mid', 'warn'], ['indicator-load-hi', 'crit']]
+    for (const [role, strength] of readings) {
+        const fill = mix(resolve(theme, `--md-${role}`), track, Number.parseFloat(resolve(theme, `--md-load-${strength}-mix`)))
+        expect(contrast(resolve(theme, '--md-on-surface'), fill), `${theme} ${role}`).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(new Set(readings.map(([role]) => resolve(theme, `--md-${role}`))).size).toBe(readings.length)
+})
+
 const SURFACES = [
     "--md-surface",
     "--md-surface-container-lowest",
@@ -149,7 +159,7 @@ const SURFACES = [
     "--md-surface-container-highest",
 ]
 const PHASES = ["booting", "autostart", "job", "failed"]
-const INDICATORS = ["load-ok", "load-mid", "load-hi", "git-ahead", "git-behind", "pr", "network", "info"]
+const INDICATORS = ["load-ok", "load-mid", "load-hi", "caution", "git-ahead", "git-behind", "pr", "network", "info"]
 
 /** [foreground, background] pairs that must reach WCAG AA (4.5:1) for text. */
 const PAIRS: [string, string][] = [

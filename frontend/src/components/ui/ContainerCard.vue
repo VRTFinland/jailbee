@@ -4,7 +4,7 @@ import type {ContainerCardData, ContainerRow} from "../../protocol"
 import {containerProgress, useDashboard} from "../../dashboard"
 import {useRouter} from "vue-router"
 import AgentTimeline from "./AgentTimeline.vue"
-import {compactNumber, contextLabel, contextPercent} from "./context"
+import {compactNumber, contextLabel} from "./context"
 import ContainerActions from "../ContainerActions.vue"
 import {useContainerRowGestures, type RowSelectionGesture} from "../../composables/useContainerRowGestures"
 import ListRow from "./ListRow.vue"
@@ -34,7 +34,7 @@ import ContextActionViews from '../ContextActionViews.vue'
  * fields is selected, and order and widths never change.
  */
 const SLOTS = [
-    {name: "context", fields: ["context"], width: "6.5rem"},
+    {name: "context", fields: ["context"], width: "8.5rem"},
     {name: "tokens", fields: ["tokens"], width: "4.5rem"},
     {name: "resources", fields: ["cpu", "memory"], width: "10.5rem"},
     {name: "sync", fields: ["git"], width: "7.5rem"},
@@ -121,7 +121,7 @@ const containerRoute = computed(() => ({name: 'container', params: {name: props.
 const resourceRoute = computed(() => ({...containerRoute.value, query: {section: 'activity'}}))
 const contextSession = computed(() => {
     const context = props.row.card?.context
-    const matches = props.row.card?.sessions.filter(s => s.context_tokens === context?.context_tokens && (s.context_window ?? null) === context?.context_window) ?? []
+    const matches = props.row.card?.sessions.filter(s => s.context && s.context.context_tokens === context?.context_tokens && s.context.context_window === context.context_window) ?? []
     return matches[0]
 })
 const tokenSession = computed(() => {
@@ -246,7 +246,7 @@ function bytes(value: number | null): string {
                     <span v-if="!filled(slot.name, row.card)" class="slot-empty" aria-hidden="true">—</span>
                     <template v-else-if="!row.card" />
                     <template v-else-if="slot.name === 'context'">
-                        <component :is="sessionRoute(contextSession) ? 'button' : 'span'" v-if="row.card.context" :type="sessionRoute(contextSession) ? 'button' : undefined" :data-session-action="sessionRoute(contextSession) ? 'context' : undefined" :class="sessionRoute(contextSession) ? 'part ui-state-layer ui-focus-ring' : ''" @click.stop="sessionRoute(contextSession) && navigatePart(sessionRoute(contextSession)!)" @mouseenter="sessionRoute(contextSession) && showPartTip($event, 'Open session')" @mouseleave="hidePartTip" @focus="sessionRoute(contextSession) && showPartTip($event, 'Open session')" @blur="hidePartTip" class="metric context" :data-level="row.card.context.context_level" :aria-describedby="tipTrigger?.dataset.sessionAction === 'context' ? tipId : undefined" :aria-label="contextLabel(row.card.context)">ctx {{ contextPercent(row.card.context) !== null ? `${contextPercent(row.card.context)}%` : compactNumber(row.card.context.context_tokens) }}<span v-if="row.card.context.context_level !== 'ok'" class="load-word">{{ row.card.context.context_level === 'warn' ? 'Warn' : 'High' }}</span></component>
+                        <component :is="sessionRoute(contextSession) ? 'button' : 'span'" v-if="row.card.context" :type="sessionRoute(contextSession) ? 'button' : undefined" :data-session-action="sessionRoute(contextSession) ? 'context' : undefined" :class="sessionRoute(contextSession) ? 'part ui-state-layer ui-focus-ring' : ''" @click.stop="sessionRoute(contextSession) && navigatePart(sessionRoute(contextSession)!)" @mouseenter="sessionRoute(contextSession) && showPartTip($event, 'Open session')" @mouseleave="hidePartTip" @focus="sessionRoute(contextSession) && showPartTip($event, 'Open session')" @blur="hidePartTip" class="metric context" :data-level="row.card.context.context_urgency" :aria-describedby="tipTrigger?.dataset.sessionAction === 'context' ? tipId : undefined" :aria-label="contextLabel(row.card.context)">ctx {{ row.card.context.context_percent !== null ? `${row.card.context.context_percent}%` : compactNumber(row.card.context.context_tokens) }}<span v-if="row.card.context.context_urgency !== 'normal'" class="urgency-word">{{ row.card.context.context_label }}</span></component>
                     </template>
                     <component :is="sessionRoute(tokenSession) ? 'button' : 'span'" :type="sessionRoute(tokenSession) ? 'button' : undefined" :data-session-action="sessionRoute(tokenSession) ? 'tokens' : undefined" :class="sessionRoute(tokenSession) ? 'part ui-state-layer ui-focus-ring' : ''" @click.stop="sessionRoute(tokenSession) && navigatePart(sessionRoute(tokenSession)!)" @mouseenter="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @mouseleave="hidePartTip" @focus="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @blur="hidePartTip" v-else-if="slot.name === 'tokens'" class="metric" :aria-describedby="tipTrigger?.dataset.sessionAction === 'tokens' ? tipId : undefined" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`">{{ compactNumber(row.card.fresh_tokens!) }} tok</component>
                     <template v-else-if="slot.name === 'resources'">
@@ -359,8 +359,9 @@ function bytes(value: number | null): string {
 .metric[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .metric[data-load="mid"] { color: var(--md-indicator-load-mid); }
 .metric[data-load="hi"] { color: var(--md-indicator-load-hi); }
-.context[data-level="warn"] { color: var(--md-indicator-load-mid); }
-.context[data-level="high"] { color: var(--md-indicator-load-hi); }
+.context[data-level="warning"] { color: var(--md-indicator-caution); }
+.context[data-level="optimize"] { color: var(--md-indicator-load-mid); }
+.context[data-level="pressure"] { color: var(--md-indicator-load-hi); }
 .git-ahead { color: var(--md-indicator-git-ahead); }
 .git-behind { color: var(--md-indicator-git-behind); }
 .sync-fallback { color: var(--md-on-surface-variant); }
@@ -406,6 +407,8 @@ a.pr:hover { text-decoration: underline; }
     .mount-letter[data-level="unbounded"] { text-decoration: underline double; }
 }
 .load-word { display: none; margin-left: var(--md-space-4); }
+/* Two context limits can share a similar figure, so the word shows in every theme. */
+.urgency-word { margin-left: var(--md-space-4); }
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .load-word { display: inline-block; }
 }

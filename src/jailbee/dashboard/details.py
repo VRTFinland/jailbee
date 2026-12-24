@@ -27,8 +27,10 @@ from rich.table import Table
 from rich.text import Text
 
 from jailbee.agent_activity import describe
+from jailbee.agent_status import fullest_context
 from jailbee.dashboard import format as dashboard_format
 from jailbee.dashboard.advisories import owing_repos
+from jailbee.dashboard.context_usage import context_summary
 from jailbee.dashboard.hit import Hit, hit_style
 from jailbee.dashboard.model import group_warnings
 from jailbee.dashboard.system_bar import min_usage_bar_cells, usage_bar
@@ -453,6 +455,9 @@ def container_panel(c: ContainerInfo, now: datetime) -> ContainerPanel:
     agent = cell("agent")
     if _present(agent):
         summary.append(agent)
+    if any(status.sessions for status in c.agent_status):
+        fullest = fullest_context(c.agent_status)
+        summary.append(context_summary(fullest.context if fullest else None))
     if c.agent_runner:
         where = (
             "this container"

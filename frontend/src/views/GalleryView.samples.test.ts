@@ -82,15 +82,15 @@ describe("GalleryView samples", {timeout: inject("galleryTimeout")}, () => {
         }
     })
 
-    it("shows unknown-window warning levels and shell timeline marks in every panel", () => {
+    it("shows unknown-window context readings and shell timeline marks in every panel", () => {
         const wrapper = mountGallery()
         for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
-            const warning = panel.get('[aria-label="Context 160k, warn"]')
-            const high = panel.get('[aria-label="Context 320k, high"]')
+            const warning = panel.get('[aria-label^="Context 160k, Warn:"]')
+            const optimize = panel.get('.context-meter[aria-label^="Context 320k, Optimize:"]')
             expect(warning.text()).toContain('Warn')
-            expect(high.text()).toContain('High')
+            expect(optimize.text()).toContain('Optimize')
             expect(warning.find('.track').exists()).toBe(false)
-            expect(high.find('.track').exists()).toBe(false)
+            expect(optimize.find('.track').exists()).toBe(false)
             expect(panel.find('rect[data-state="shell"]').exists()).toBe(true)
             expect(panel.text()).toContain('Token rate: 1500 tok/s')
         }

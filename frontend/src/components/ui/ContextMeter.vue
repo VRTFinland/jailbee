@@ -1,24 +1,26 @@
 <script setup lang="ts">
 import type {CardContext} from '../../protocol'
-import {compactNumber, contextLabel, contextPercent} from './context'
+import {compactNumber, contextLabel} from './context'
 defineProps<{context: CardContext}>()
 </script>
 <template>
-    <div class="context-meter" :data-level="context.context_level" role="img" :aria-label="contextLabel(context)">
+    <div class="context-meter" :data-level="context.context_urgency" role="img" :aria-label="contextLabel(context)">
         <span class="context-label" :data-has-track="!!context.context_window">{{ compactNumber(context.context_tokens) }}<template v-if="context.context_window"> / {{ compactNumber(context.context_window) }}</template></span>
-        <span v-if="context.context_level !== 'ok'" class="severity">{{ context.context_level === 'warn' ? 'Warn' : 'High' }}</span>
-        <div v-if="context.context_window" class="track" aria-hidden="true" :style="{'--progress': `${Math.min(100, contextPercent(context) ?? 0)}%`}"><div class="fill" :style="{width: `${Math.min(100, contextPercent(context) ?? 0)}%`}" /><span class="track-label">{{ compactNumber(context.context_tokens) }} / {{ compactNumber(context.context_window) }}</span><span class="track-label inverted">{{ compactNumber(context.context_tokens) }} / {{ compactNumber(context.context_window) }}</span></div>
+        <span v-if="context.context_urgency !== 'normal'" class="severity">{{ context.context_label }}</span>
+        <div v-if="context.context_window" class="track" aria-hidden="true" :style="{'--progress': `${Math.min(100, context.context_percent ?? 0)}%`}"><div class="fill" :style="{width: `${Math.min(100, context.context_percent ?? 0)}%`}" /><span class="track-label">{{ compactNumber(context.context_tokens) }} / {{ compactNumber(context.context_window) }}</span><span class="track-label inverted">{{ compactNumber(context.context_tokens) }} / {{ compactNumber(context.context_window) }}</span></div>
     </div>
 </template>
 <style scoped>
 .context-meter { color: var(--md-on-surface-variant); font-family: var(--md-font-mono); }
 .severity { margin-left: var(--md-space-8); background: var(--md-indicator-surface); }
-.context-meter[data-level="warn"] .severity { color: var(--md-indicator-load-mid); }
-.context-meter[data-level="high"] .severity { color: var(--md-indicator-load-hi); }
+.context-meter[data-level="warning"] .severity { color: var(--md-indicator-caution); }
+.context-meter[data-level="optimize"] .severity { color: var(--md-indicator-load-mid); }
+.context-meter[data-level="pressure"] .severity { color: var(--md-indicator-load-hi); }
 .track { height: var(--md-space-4); background: var(--md-surface-container-highest); border-radius: var(--md-shape-extra-small); overflow: hidden; }
-.fill { height: 100%; background: var(--md-indicator-load-ok); border-radius: var(--md-shape-extra-small); }
-.context-meter[data-level="warn"] .fill { background: var(--md-indicator-load-mid); }
-.context-meter[data-level="high"] .fill { background: var(--md-indicator-load-hi); }
+.fill { height: 100%; background: var(--md-on-surface-variant); border-radius: var(--md-shape-extra-small); }
+.context-meter[data-level="warning"] .fill { background: var(--md-indicator-caution); }
+.context-meter[data-level="optimize"] .fill { background: var(--md-indicator-load-mid); }
+.context-meter[data-level="pressure"] .fill { background: var(--md-indicator-load-hi); }
 .track-label { display: none; }
 [data-profile="eink"] .context-label[data-has-track="true"], [data-theme="eink"] .context-label[data-has-track="true"] { display: none; }
 [data-profile="eink"] .track, [data-theme="eink"] .track { position: relative; height: auto; min-height: 1.4em; background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); }

@@ -2,7 +2,7 @@
 import {computed} from 'vue'
 import {RouterLink} from 'vue-router'
 import type {ContainerCardData, ContainerRow, DisplayMode} from '../../protocol'
-import {compactNumber, contextLabel, contextPercent} from './context'
+import {compactNumber, contextLabel} from './context'
 import MetricPopover from './MetricPopover.vue'
 import StatusChip from './StatusChip.vue'
 import Spinner from './Spinner.vue'
@@ -16,8 +16,10 @@ import {agentStatus, containerStatus, sortSessions} from './status'
 import {sessionLabel} from './pillFit'
 
 function dotLabel(session: ContainerCardData['sessions'][number]) {
-    const percent = session.context_tokens != null && session.context_window ? Math.round(session.context_tokens / session.context_window * 100) : null
-    return [sessionLabel(session), session.model ?? 'Model unknown', percent != null ? `Context ${percent}%` : session.context_tokens != null ? `Context ${compactNumber(session.context_tokens)} tokens` : 'Context unknown', `Cache ${session.cache_state ?? 'unknown'}`, session.latest_task].filter(Boolean).join(' · ')
+    const usage = session.context
+    const amount = !usage ? 'unknown' : usage.context_percent !== null ? `${usage.context_percent}%` : `${compactNumber(usage.context_tokens)} tokens`
+    const urgency = usage && usage.context_urgency !== 'normal' ? ` ${usage.context_label}` : ''
+    return [sessionLabel(session), session.model ?? 'Model unknown', `Context ${amount}${urgency}`, `Cache ${session.cache_state ?? 'unknown'}`, session.latest_task].filter(Boolean).join(' · ')
 }
 function dotRoute(session: ContainerCardData['sessions'][number]) {
     return props.prefix && session.session_id ? {name: 'session', params: {prefix: props.prefix, agent: session.agent, sessionId: session.session_id}} : null
@@ -45,8 +47,7 @@ const hasSection = computed(() => section.value && !exceptionKind.value && (
 ))
 const card = computed(() => props.row.card)
 const context = computed(() => props.column === 'context' ? card.value?.context : null)
-const contextFill = computed(() => context.value ? contextPercent(context.value) : null)
-const contextLoad = computed(() => context.value?.context_level === 'high' ? 'hi' : context.value?.context_level === 'warn' ? 'mid' : 'ok')
+const contextFill = computed(() => context.value?.context_percent ?? null)
 const sessions = computed(() => sortSessions(card.value?.sessions ?? []))
 const state = computed(() => containerStatus(props.row))
 const busy = computed(() => props.row.create_phase ? `Creating · ${props.row.create_phase}` : props.busyLabel)
@@ -83,9 +84,11 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
             <span v-if="fill !== null && displayMode !== 'number'" class="bar ui-load-track" :data-level="level" data-resource-bar aria-hidden="true"><span class="ui-load-fill" :style="{width: fill}" /></span><template v-if="fill === null || displayMode !== 'bar'">{{ text }}</template>
         </span>
     </MetricPopover>
-    <span v-else-if="context" class="resource" :data-load="contextLoad" role="img" :aria-label="contextLabel(context)" :title="contextLabel(context)">
-        <span v-if="contextFill !== null && displayMode !== 'number'" class="bar ui-load-track" data-resource-bar :data-level="contextLoad === 'hi' ? 'crit' : contextLoad === 'mid' ? 'warn' : 'ok'" aria-hidden="true"><span class="ui-load-fill" :style="{width: `${Math.min(100, contextFill)}%`}" /></span>
-        <template v-if="contextFill === null || displayMode !== 'bar'">{{ text }}<template v-if="contextLoad !== 'ok'"> {{ contextLoad === 'hi' ? 'High' : 'Warn' }}</template></template>
+    <span v-else-if="context" class="resource context" :data-urgency="context.context_urgency" role="img" :aria-label="contextLabel(context)" :title="contextLabel(context)">
+        <span v-if="contextFill !== null && displayMode !== 'number'" class="bar ui-load-track" data-resource-bar :data-level="context.context_urgency" aria-hidden="true"><span class="ui-load-fill" :style="{width: `${Math.min(100, contextFill)}%`}" /></span>
+        <!-- The server's text already ends in the urgency's word; a bar alone keeps that word. -->
+        <template v-if="contextFill === null || displayMode !== 'bar'">{{ text }}</template>
+        <template v-else-if="context.context_urgency !== 'normal'">{{ context.context_label }}</template>
     </span>
     <template v-else-if="column === 'agent' || column === 'agent_compact'">
         <span v-if="sessions.length" class="session-dots">
@@ -131,6 +134,9 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
 .resource[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .resource[data-load="mid"] { color: var(--md-indicator-load-mid); }
 .resource[data-load="hi"] { color: var(--md-indicator-load-hi); }
+.context[data-urgency="warning"] { color: var(--md-indicator-caution); }
+.context[data-urgency="optimize"] { color: var(--md-indicator-load-mid); }
+.context[data-urgency="pressure"] { color: var(--md-indicator-load-hi); }
 .shortcut { min-inline-size: var(--md-target-min); min-block-size: var(--md-target-min); justify-content: center; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .badge { padding: 0 var(--md-space-4); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); }
 .section-cell { display: inline-flex; align-items: center; gap: var(--md-space-4); }

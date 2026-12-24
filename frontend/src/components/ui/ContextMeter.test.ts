@@ -2,24 +2,29 @@ import {mount} from '@vue/test-utils'
 import {describe, expect, it} from 'vitest'
 import ContextMeter from './ContextMeter.vue'
 import {compactNumber} from './context'
+import {CONTEXT_SAMPLES} from './context-samples'
 
 describe('Context meter', () => {
     it('renders an accessible warning and a bounded meter', () => {
-        const meter = mount(ContextMeter, {props: {context: {context_tokens: 143000, context_window: 200000, context_level: 'warn'}}})
+        const meter = mount(ContextMeter, {props: {context: CONTEXT_SAMPLES.warning}})
         expect(meter.text()).toContain('143k / 200k')
-        expect(meter.get('[role="img"]').attributes('aria-label')).toBe('Context 143k, 72 percent, warn')
-        expect(meter.get('.fill').attributes('style')).toContain('72%')
+        expect(meter.get('[role="img"]').attributes('aria-label')).toBe('Context 143k, 71 percent, Warn: reached the 70% warning limit')
+        expect(meter.get('.fill').attributes('style')).toContain('71%')
     })
     it('provides matching labels on both sides of the e-ink fill edge', () => {
-        const meter = mount(ContextMeter, {props: {context: {context_tokens: 143000, context_window: 200000, context_level: 'warn'}}})
+        const meter = mount(ContextMeter, {props: {context: CONTEXT_SAMPLES.warning}})
         expect(meter.findAll('.track-label').map(label => label.text())).toEqual(['143k / 200k', '143k / 200k'])
-        expect(meter.get('.fill').attributes('style')).toContain('72%')
+        expect(meter.get('.fill').attributes('style')).toContain('71%')
     })
     it('shows an unknown window without a fabricated bar', () => {
-        const meter = mount(ContextMeter, {props: {context: {context_tokens: 300000, context_window: null, context_level: 'high'}}})
-        expect(meter.text()).toBe('300kHigh')
+        const meter = mount(ContextMeter, {props: {context: CONTEXT_SAMPLES.optimizeNoWindow}})
+        expect(meter.text()).toBe('320kOptimize')
         expect(meter.find('.track').exists()).toBe(false)
-        expect(meter.attributes('aria-label')).toContain('high')
+        expect(meter.attributes('aria-label')).toBe('Context 320k, Optimize: reached 300k tokens; a smaller context would be faster and cheaper')
+    })
+    it('shows the server percentage instead of recomputing one', () => {
+        const meter = mount(ContextMeter, {props: {context: {...CONTEXT_SAMPLES.warning, context_percent: 12}}})
+        expect(meter.get('.fill').attributes('style')).toContain('12%')
     })
     it('formats compact values for usage totals', () => {
         expect([compactNumber(999), compactNumber(143000), compactNumber(1200000)]).toEqual(['999', '143k', '1.2M'])

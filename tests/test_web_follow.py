@@ -1675,8 +1675,6 @@ def test_chat_disabled_follow_sends_current_state_before_next_snapshot(started, 
 
 @pytest.mark.parametrize("configured", [False, True])
 def test_follow_sends_matching_session_context_and_updates(started, configured):
-    from dataclasses import replace
-
     from jailbee.agent_status import AgentSummary, SessionMark
     from jailbee.context_levels import ContextLevelRule
     from tests.web_fakes import container, repo_group, snapshot_of
@@ -1711,8 +1709,8 @@ def test_follow_sends_matching_session_context_and_updates(started, configured):
                 ),
             ),
         )
-        snapshot = snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))))
-        factory.only.push(replace(snapshot, context_levels=rules))
+        group = repo_group("alpha", container("alpha-one", agent_status=(summary,)))
+        factory.only.push(snapshot_of(group, context_levels=rules))
 
     with connect(client, token) as ws:
         push(124_000)
@@ -1722,7 +1720,10 @@ def test_follow_sends_matching_session_context_and_updates(started, configured):
         assert ws.receive_json()["context"] == {
             "context_tokens": 124_000,
             "context_window": 200_000,
-            "context_level": "ok",
+            "context_percent": 62,
+            "context_urgency": "normal",
+            "context_label": "Normal",
+            "context_reason": None,
         }
         push(160_000)
         while True:
@@ -1730,7 +1731,15 @@ def test_follow_sends_matching_session_context_and_updates(started, configured):
             if message["type"] == "append":
                 break
         assert message["context"]["context_tokens"] == 160_000
-        assert message["context"]["context_level"] == ("high" if configured else "warn")
+        context = message["context"]
+        assert (context["context_urgency"], context["context_label"]) == (
+            ("optimize", "Optimize") if configured else ("warning", "Warn")
+        )
+        assert context["context_reason"] == (
+            "reached 160k tokens; a smaller context would be faster and cheaper"
+            if configured
+            else "reached the 70% warning limit"
+        )
 
 
 def test_follow_older_session_never_uses_another_sessions_context(started):
@@ -1766,7 +1775,10 @@ def test_follow_older_session_never_uses_another_sessions_context(started):
         assert ws.receive_json()["context"] == {
             "context_tokens": 24_000,
             "context_window": 200_000,
-            "context_level": "ok",
+            "context_percent": 12,
+            "context_urgency": "normal",
+            "context_label": "Normal",
+            "context_reason": None,
         }
 
 

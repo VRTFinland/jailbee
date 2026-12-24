@@ -245,7 +245,7 @@ def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
     ):
         panel = page.get_by_role("region", name=name)
         expect(
-            panel.locator('.context[data-level="warn"]').first.get_by_text("Warn")
+            panel.locator('.context[data-level="warning"]').first.get_by_text("Warn")
         ).to_be_visible()
         timeline = panel.locator('figure:has(rect[data-state="shell"])').last
         patterns = timeline.locator("line").evaluate_all("""lines => lines.map(line => {

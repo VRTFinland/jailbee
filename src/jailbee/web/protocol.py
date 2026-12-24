@@ -34,6 +34,7 @@ from pydantic import (
     model_serializer,
 )
 
+from jailbee.context_levels import ContextUrgency
 from jailbee.dashboard.format import MountLevel
 from jailbee.state_service.drafts import MAX_KEY_CHARS
 from jailbee.state_service.protocol import UserNotification
@@ -154,7 +155,11 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 81 adds ``TranscriptAppend.shells[].call_id`` for transcript navigation,
 #    a resolved quota account key to live card sessions and output intent
 #    to command-backed action menu items.
-PROTOCOL_VERSION = 81
+# 82 (#283) carries the shared context judgment: ``CardContext`` drops
+#    ``context_level`` for ``context_percent``, ``context_urgency``,
+#    ``context_label`` and ``context_reason``, and a card session nests one
+#    as ``context`` instead of its flat context fields.
+PROTOCOL_VERSION = 82
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -745,7 +750,12 @@ class CardContext(BaseModel):
     model_config = ConfigDict(frozen=True)
     context_tokens: int
     context_window: int | None
-    context_level: Literal["ok", "warn", "high"]
+    # Rounded down; None without a known window.
+    context_percent: int | None
+    context_urgency: ContextUrgency
+    # The word for the urgency, and why it is not normal.
+    context_label: str
+    context_reason: str | None
 
 
 class CardSession(BaseModel):
@@ -757,9 +767,8 @@ class CardSession(BaseModel):
     session_id: str | None = None
     latest_task: str | None = None
     title: str | None = None
-    context_tokens: int | None = None
-    context_window: int | None = None
-    context_level: Literal["ok", "warn", "high"] | None = None
+    # None while the session's usage is unknown.
+    context: CardContext | None = None
     # An idle session whose last real event is within the terminal dashboard's
     # recent-idle window: its card pill is drawn bright instead of dim.
     recent_idle: bool = False

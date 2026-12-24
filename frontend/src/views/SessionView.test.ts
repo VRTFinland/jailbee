@@ -14,6 +14,8 @@ import {container, repoGroup, snapshotOf} from "../test-builders"
 import {removeItem} from "../storage"
 import SessionView from "./SessionView.vue"
 import {readerShortcuts} from "../readerShortcuts"
+import type {CardContext} from '../protocol'
+import {CONTEXT_SAMPLES} from '../components/ui/context-samples'
 
 enableAutoUnmount(afterEach)
 const originalScrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView")
@@ -291,12 +293,12 @@ describe("SessionView", () => {
     })
 
     it("shows the followed session context and its prompt cache as a strip on the bottom panel, not in the title bar", async () => {
-        let handler: ((entries: never[], chat: undefined, state: undefined, context: {context_tokens: number, context_window: number | null, context_level: 'ok' | 'warn' | 'high'} | null) => void) | undefined
+        let handler: ((entries: never[], chat: undefined, state: undefined, context: CardContext | null) => void) | undefined
         const view = {repos: [{containers: [{name: "c", card: {sessions: [{session_id: "s-1", cache_state: "cooling", cache_age_seconds: 250}]}}]}]}
         const dashboard = {state: {connected: true, view}, refreshQuota: () => () => {}, watchDraft: () => () => {}, watchSessionDrafts: () => () => {}, sendDraft: () => true, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, transcript)), dashboard)
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
-        handler?.([], undefined, undefined, {context_tokens: 124000, context_window: 200000, context_level: 'ok'})
+        handler?.([], undefined, undefined, CONTEXT_SAMPLES.normal)
         await flushPromises()
         const bar = wrapper.get('.agent-composer [role="progressbar"]')
         expect(wrapper.findAll('[role="progressbar"]')).toHaveLength(1)
@@ -304,15 +306,15 @@ describe("SessionView", () => {
         expect(wrapper.find('button[aria-label="Context usage details"]').exists()).toBe(false)
         expect(bar.attributes('aria-valuenow')).toBe('62')
         expect(bar.attributes('data-cache')).toBe('cooling')
-        expect(bar.attributes('data-level')).toBe('ok')
+        expect(bar.attributes('data-level')).toBe('normal')
         expect(wrapper.get('.agent-composer .cache-icon b').text()).toBe('4')
         await bar.trigger('mouseenter')
-        expect(document.getElementById(bar.attributes('aria-describedby')!)?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Context 124k / 200k · 62 % · ok Cache cooling · idle 4m 10s')
+        expect(document.getElementById(bar.attributes('aria-describedby')!)?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Context 124k / 200k · 62 % · Normal Cache cooling · idle 4m 10s')
         await bar.trigger('mouseleave')
-        handler?.([], undefined, undefined, {context_tokens: 180000, context_window: 200000, context_level: 'high'})
+        handler?.([], undefined, undefined, CONTEXT_SAMPLES.pressure)
         await flushPromises()
-        expect(bar.attributes('data-level')).toBe('high')
-        handler?.([], undefined, undefined, {context_tokens: 180000, context_window: null, context_level: 'high'})
+        expect(bar.attributes('data-level')).toBe('pressure')
+        handler?.([], undefined, undefined, CONTEXT_SAMPLES.optimizeNoWindow)
         await flushPromises()
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
     })
