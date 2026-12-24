@@ -134,6 +134,7 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
 .resource[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .resource[data-load="mid"] { color: var(--md-indicator-load-mid); }
 .resource[data-load="hi"] { color: var(--md-indicator-load-hi); }
+.context[data-level="normal"] { color: var(--md-on-surface-variant); }
 .context[data-level="warning"] { color: var(--md-indicator-caution); }
 .context[data-level="optimize"] { color: var(--md-indicator-load-mid); }
 .context[data-level="pressure"] { color: var(--md-indicator-load-hi); }
@@ -152,4 +153,8 @@ a.section-cell:hover { text-decoration: underline; }
 .pr:hover { text-decoration: underline; }
 .ahead, .behind, .added, .removed, .pr, .conflict, .resource { background: var(--md-indicator-surface); }
 .muted { color: var(--md-on-surface-variant); }
+/* The light e-ink backing needs black ink, whatever the theme's neutral. */
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .context[data-level="normal"] { color: var(--md-indicator-load-ok); }
+}
 </style>

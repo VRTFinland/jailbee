@@ -262,6 +262,8 @@ const LIST_CELLS = [
     ['wt', '+12 -3'], ['sync', ''], ['conflict', 'conflict'], ['pr', '#42'], ['outbox', '✉3'],
     ['children', '1/2'], ['inbox', '3'], ['network', ''], ['loose_until', ''], ['mounts', ''], ['state', 'Running'], ['age', '3d'], ['context', '90% Pressure'],
 ]
+/** The other context readings as the server words them; LIST_CELLS holds Pressure. */
+const LIST_CONTEXTS = [['normal', '62%'], ['warning', '71% Warn'], ['optimize', '30% Optimize']] as const
 
 const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}, cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [
     {agent: "claude", state: "busy", activity_age_seconds: 180, session_id: "current", title: "UI grilling"},
@@ -509,6 +511,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <ListCell column="cpu" text="42%" display-mode="number" :row="LIST_CELL_SAMPLE" />
                             <ListCell column="mem_pct" text="50%" display-mode="bar" :row="LIST_CELL_SAMPLE" />
                             <ListCell column="context" text="30% Optimize" display-mode="bar" :row="{...LIST_CELL_SAMPLE, card: {...LIST_CELL_SAMPLE.card!, context: CONTEXT_SAMPLES.optimize}}" />
+                            <ListCell v-for="[level, text] in LIST_CONTEXTS" :key="level" column="context" :text="text" :row="{...LIST_CELL_SAMPLE, card: {...LIST_CELL_SAMPLE.card!, context: CONTEXT_SAMPLES[level]}}" />
                             <Menu label="Sample column display" :items="[{kind: 'group', heading: 'Display', selected: 'both', items: [{value: 'number', label: 'Number'}, {value: 'bar', label: 'Bar'}, {value: 'both', label: 'Both'}]}]">
                                 <template #trigger><IconButton icon="menu" label="Sample column display" compact /></template>
                             </Menu>

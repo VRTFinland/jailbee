@@ -236,6 +236,74 @@ def test_context_strip_prioritizes_quota_when_the_runner_no_longer_fits(logged_i
     )
 
 
+# A reading's text colour, its level's token resolved in place, and the
+# contrast against the nearest painted background behind it.
+_CONTEXT_LOOK = """(el, token) => {
+    const channels = color => color.match(/[\\d.]+/g).map(Number)
+    const luminance = color => channels(color).slice(0, 3)
+        .map(c => c / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+        .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0)
+    let behind = el
+    while (channels(getComputedStyle(behind).backgroundColor)[3] === 0)
+        behind = behind.parentElement
+    const color = getComputedStyle(el).color
+    const [light, dark] = [color, getComputedStyle(behind).backgroundColor]
+        .map(luminance).sort((a, b) => b - a)
+    const probe = document.createElement('span')
+    probe.style.color = `var(${token})`
+    el.parentElement.append(probe)
+    const expected = getComputedStyle(probe).color
+    probe.remove()
+    return {color, expected, contrast: (light + 0.05) / (dark + 0.05)}
+}"""
+
+
+def test_card_warning_uses_the_caution_colour(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    for theme in ("Light", "Dark"):
+        panel = page.get_by_role("region", name=f"JailBee palette, {theme} theme, normal profile")
+        reading = panel.locator('.metric.context[data-level="warning"]').first
+        look = reading.evaluate(_CONTEXT_LOOK, "--md-indicator-caution")
+        assert look["color"] == look["expected"], (theme, look)
+
+
+def test_list_context_readings_are_legible_and_coloured_by_level(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    readings = {
+        "62%": "--md-on-surface-variant",
+        "71% Warn": "--md-indicator-caution",
+        "30% Optimize": "--md-indicator-load-mid",
+        "90% Pressure": "--md-indicator-load-hi",
+    }
+    for name in PANELS:
+        cells = page.get_by_role("region", name=name, exact=True).locator(
+            '[data-group="list-cells"] .context'
+        )
+        looks = {}
+        for text, token in readings.items():
+            cell = cells.filter(has_text=text)
+            expect(cell).to_have_count(1)
+            # The e-ink profile's backing is light on every theme, so its ink is black.
+            ink = "--md-indicator-load-ok" if "e-ink profile" in name else token
+            looks[text] = cell.evaluate(_CONTEXT_LOOK, ink)
+            if "e-ink profile" in name:
+                # The solid fill shows only on the backing, not on a dark row.
+                expect(cell).to_have_css("background-color", "rgb(255, 255, 255)")
+                expect(cell.locator(".ui-load-fill")).to_have_css(
+                    "background-color", "rgb(0, 0, 0)"
+                )
+        for text, look in looks.items():
+            assert look["contrast"] >= 4.5, (name, text, look)
+            assert look["color"] == look["expected"], (name, text, look)
+        if name in (
+            "JailBee palette, Light theme, normal profile",
+            "JailBee palette, Dark theme, normal profile",
+        ):
+            assert len({look["color"] for look in looks.values()}) == 4, (name, looks)
+
+
 def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
