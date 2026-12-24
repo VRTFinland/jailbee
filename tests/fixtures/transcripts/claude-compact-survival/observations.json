@@ -1,0 +1,319 @@
+{
+ "idle": [
+  {
+   "label": "safe prompt",
+   "records": 8,
+   "status": "shell"
+  },
+  {
+   "label": "compacting",
+   "records": 9,
+   "status": "busy"
+  },
+  {
+   "label": "boundary observed",
+   "records": 34,
+   "status": "shell"
+  },
+  {
+   "label": "before continuation",
+   "records": 34,
+   "status": "shell"
+  },
+  {
+   "label": "after continuation",
+   "records": 65,
+   "status": "shell"
+  }
+ ],
+ "bash-after": [
+  {
+   "label": "safe prompt",
+   "records": 33,
+   "status": "shell"
+  },
+  {
+   "label": "compacting",
+   "records": 34,
+   "status": "busy"
+  },
+  {
+   "label": "boundary observed",
+   "records": 60,
+   "status": "shell"
+  },
+  {
+   "label": "before continuation, work still running",
+   "records": 60,
+   "status": "shell"
+  },
+  {
+   "label": "after continuation, work still running",
+   "records": 95,
+   "status": "shell"
+  },
+  {
+   "label": "before continuation after wake-up",
+   "records": 110,
+   "status": "shell"
+  },
+  {
+   "label": "after continuation after wake-up",
+   "records": 118,
+   "status": "shell"
+  }
+ ],
+ "bash-during": [
+  {
+   "label": "safe prompt",
+   "records": 27,
+   "status": "shell"
+  },
+  {
+   "label": "compacting",
+   "records": 28,
+   "status": "busy"
+  },
+  {
+   "label": "boundary observed",
+   "records": 48,
+   "status": "busy"
+  },
+  {
+   "label": "before continuation after wake-up",
+   "records": 94,
+   "status": "shell"
+  },
+  {
+   "label": "after continuation after wake-up",
+   "records": 102,
+   "status": "shell"
+  }
+ ],
+ "subagent-after": [
+  {
+   "label": "safe prompt",
+   "records": 26,
+   "status": "busy"
+  },
+  {
+   "label": "compacting",
+   "records": 27,
+   "status": "busy"
+  },
+  {
+   "label": "boundary observed",
+   "records": 53,
+   "status": "busy"
+  },
+  {
+   "label": "before continuation, work still running",
+   "records": 53,
+   "status": "busy"
+  },
+  {
+   "label": "after continuation, work still running",
+   "records": 88,
+   "status": "busy"
+  },
+  {
+   "label": "before continuation after wake-up",
+   "records": 97,
+   "status": "shell"
+  },
+  {
+   "label": "after continuation after wake-up",
+   "records": 105,
+   "status": "shell"
+  }
+ ],
+ "subagent-during": [
+  {
+   "label": "safe prompt",
+   "records": 26,
+   "status": "busy"
+  },
+  {
+   "label": "compacting",
+   "records": 27,
+   "status": "busy"
+  },
+  {
+   "label": "boundary observed",
+   "records": 49,
+   "status": "shell"
+  },
+  {
+   "label": "before continuation after wake-up",
+   "records": 89,
+   "status": "shell"
+  },
+  {
+   "label": "after continuation after wake-up",
+   "records": 97,
+   "status": "shell"
+  }
+ ],
+ "both-after": [
+  {
+   "label": "safe prompt",
+   "records": 48,
+   "status": "busy"
+  },
+  {
+   "label": "compacting",
+   "records": 49,
+   "status": "busy"
+  },
+  {
+   "label": "boundary observed",
+   "records": 76,
+   "status": "busy"
+  },
+  {
+   "label": "before continuation, work still running",
+   "records": 76,
+   "status": "busy"
+  },
+  {
+   "label": "after continuation, work still running",
+   "records": 111,
+   "status": "busy"
+  },
+  {
+   "label": "before continuation after wake-up",
+   "records": 131,
+   "status": "shell"
+  },
+  {
+   "label": "after continuation after wake-up",
+   "records": 146,
+   "status": "shell"
+  }
+ ],
+ "both-during": [
+  {
+   "label": "safe prompt",
+   "records": 48,
+   "status": "busy"
+  },
+  {
+   "label": "compacting",
+   "records": 49,
+   "status": "busy"
+  },
+  {
+   "label": "boundary observed",
+   "records": 82,
+   "status": "busy"
+  },
+  {
+   "label": "before continuation after wake-up",
+   "records": 120,
+   "status": "shell"
+  },
+  {
+   "label": "after continuation after wake-up",
+   "records": 128,
+   "status": "shell"
+  }
+ ],
+ "queued-input": [
+  {
+   "label": "active turn",
+   "records": 8,
+   "status": "busy"
+  },
+  {
+   "label": "input queued in turn",
+   "records": 9,
+   "status": "busy"
+  },
+  {
+   "label": "safe prompt",
+   "records": 20,
+   "status": "shell"
+  },
+  {
+   "label": "compacting",
+   "records": 21,
+   "status": "busy"
+  },
+  {
+   "label": "boundary observed",
+   "records": 44,
+   "status": "busy"
+  }
+ ],
+ "automatic": [
+  {
+   "label": "safe prompt",
+   "records": 1,
+   "status": "busy"
+  },
+  {
+   "label": "boundary observed",
+   "records": 62,
+   "status": "busy"
+  }
+ ],
+ "race": [
+  {
+   "label": "safe prompt",
+   "records": 17,
+   "status": "shell"
+  },
+  {
+   "label": "compacting",
+   "records": 18,
+   "status": "busy"
+  },
+  {
+   "label": "boundary observed",
+   "records": 59,
+   "status": "busy"
+  },
+  {
+   "label": "continuation queued",
+   "records": 67,
+   "status": "busy"
+  },
+  {
+   "label": "before continuation after wake-up",
+   "records": 89,
+   "status": "shell"
+  },
+  {
+   "label": "after continuation after wake-up",
+   "records": 97,
+   "status": "shell"
+  }
+ ],
+ "compact-in-turn": [
+  {
+   "label": "active turn",
+   "records": 8,
+   "status": "busy"
+  },
+  {
+   "label": "input queued in turn",
+   "records": 9,
+   "status": "busy"
+  },
+  {
+   "label": "queued compaction starting",
+   "records": 18,
+   "status": "shell"
+  },
+  {
+   "label": "compacting",
+   "records": 18,
+   "status": "busy"
+  },
+  {
+   "label": "boundary observed",
+   "records": 43,
+   "status": "shell"
+  }
+ ]
+}
