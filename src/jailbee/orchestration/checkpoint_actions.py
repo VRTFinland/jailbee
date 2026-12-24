@@ -56,6 +56,9 @@ class PendingAction:
     deadline: float
     completion_seconds: float
     submitted: Submitted | None = None
+    # The last check has passed and input or a restart followed: from here on the action
+    # may have begun, so a failure is never one to start it.
+    begun: bool = False
     # Why the last attempt had to wait, reported if the action times out: the
     # orchestrator's detail and the bare reason told to the agent itself.
     waiting: str | None = None
@@ -90,6 +93,34 @@ FINISHED = "child is already finished or pending destroy"
 IDLE_TIMEOUT = "timed out waiting for the agent to become idle"
 UNREADABLE = "the container could not be checked"
 TOO_SLOW = "the checks before it took longer than the start limit"
+ACTION_CHANGED = "checkpoint action changed"
+ACTION_DISABLED = "checkpoint action is disabled"
+OWNER_CHANGED = "child identity or ownership changed"
+NOT_OWN_SESSION = "not the orchestrator's own session"
+
+SERIES_ENDS = frozenset(
+    {FINISHED, DEGRADED, ACTION_CHANGED, ACTION_DISABLED, OWNER_CHANGED, NOT_OWN_SESSION}
+)
+"""Refusals after which the same action must not be asked for again."""
+
+AMBIGUOUS_CHILD = "child session could not be identified unambiguously"
+UNKNOWN_SELF = "orchestrator session could not be identified"
+UNKNOWN_SESSION = "checkpoint session could not be identified"
+SESSION_REPLACED = "checkpoint session changed"
+CHILD_REPLACED = "child session changed"
+CHILD_NOT_IDLE = "child session changed or is not idle"
+
+SESSION_IN_DOUBT = frozenset(
+    {
+        AMBIGUOUS_CHILD,
+        UNKNOWN_SELF,
+        UNKNOWN_SESSION,
+        SESSION_REPLACED,
+        CHILD_REPLACED,
+        CHILD_NOT_IDLE,
+    }
+)
+"""Refusals that leave open who would receive a new request."""
 
 
 def offered_turn(
@@ -209,7 +240,7 @@ def _restart_child(
     )
     sessions = agent_input.live_sessions(ctx.cfg, ctx.incus, child.full)
     if session is None or len(sessions) != 1 or sessions[0].session_id != session:
-        return "fresh", "refused", "child session could not be identified unambiguously"
+        return "fresh", "refused", AMBIGUOUS_CHILD
 
     def recheck() -> str | None:
         if (reason := child_refusal(ctx, child)) is not None:
@@ -219,7 +250,7 @@ def _restart_child(
             return DEGRADED
         override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
         if child_action(current, {labels.CHECKPOINT: override}) != configured:
-            return "checkpoint action changed"
+            return ACTION_CHANGED
         return still_offered()
 
     outcome = actions.checkpoint_restart(live, manifest, session, still_offered=recheck)
@@ -241,9 +272,9 @@ def apply_fresh_self(
     from jailbee.orchestration.actions import CheckpointWaiting
 
     if node != ctx.sender or ctx.role() != "orchestrator":
-        return "fresh", "refused", "not the orchestrator's own session"
+        return "fresh", "refused", NOT_OWN_SESSION
     if not labels.valid_session_id(session_id):
-        return "fresh", "refused", "orchestrator session could not be identified"
+        return "fresh", "refused", UNKNOWN_SELF
     assert session_id is not None
     closing = False
 
@@ -262,7 +293,8 @@ def apply_fresh_self(
             f"waiting for the orchestrator to become idle ({evidence})", evidence
         )
     if evidence.session.waiting_for:
-        return "fresh", "waiting", "waiting for the orchestrator to become idle"
+        reason = "waiting for the orchestrator to become idle"
+        return CheckpointWaiting(reason, "a dialog is open")
     if evidence.session.agent != "claude":
         return "none", "degraded", f"{evidence.session.agent} cannot restart; using none"
 
@@ -274,7 +306,7 @@ def apply_fresh_self(
         if live is None:
             return agent_input.Outcome("degraded", DEGRADED)
         if self_action(live) != configured:
-            return agent_input.Outcome("failed", "checkpoint action changed")
+            return agent_input.Outcome("failed", ACTION_CHANGED)
         if (reason := still_offered()) is not None:
             return agent_input.Outcome("waiting", reason)
         closing = True
@@ -328,7 +360,7 @@ def child_refusal(ctx: ActionContext, child: Node) -> str | None:
         return ctx.incus.config_get_checked(child.full, key) or ""
 
     if read("volatile.uuid") != child.key or read(labels.SPAWNED_BY) != ctx.sender.full:
-        return "child identity or ownership changed"
+        return OWNER_CHANGED
     state = {key: read(key) for key in (labels.STATE, labels.DONE_SHA, labels.LAST_IMPORT)}
     if labels.is_finished(state) or read(labels.PENDING_DESTROY):
         return FINISHED
@@ -383,7 +415,7 @@ def compact_step(
         return status if len(sessions) == 1 and sessions[0].session_id == session_id else None
 
     if not labels.valid_session_id(session_id):
-        return agent_input.Outcome("failed", "checkpoint session could not be identified")
+        return agent_input.Outcome("failed", UNKNOWN_SESSION)
     try:
         status = probe()
     except Exception as exc:
@@ -407,7 +439,7 @@ def compact_step(
         return wait_or_expire()
     session = evidence.session
     if session.session_id != session_id:
-        return agent_input.Outcome("failed", "checkpoint session changed")
+        return agent_input.Outcome("failed", SESSION_REPLACED)
     assert session_id is not None
     process = (session.pid, session.proc_start)
     level = None
@@ -439,6 +471,7 @@ def compact_step(
         except Exception as exc:
             return unreadable(exc)
         typing = refusal is None
+        pending.begun = typing or submitted is not None
         return refusal
 
     def last_check() -> agent_input.Outcome | None:
@@ -470,7 +503,7 @@ def compact_step(
             override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
             current_action = child_action(live, {labels.CHECKPOINT: override})
         if current_action != "compact":
-            return agent_input.Outcome("failed", "checkpoint action changed")
+            return agent_input.Outcome("failed", ACTION_CHANGED)
         # A submitted /compact gets one final guarded continuation attempt.
         if submitted is None:
             # The very last check: the transcript shows work that a process probe cannot.
@@ -500,6 +533,7 @@ def compact_step(
     if outcome.code in ("pane_busy", "waiting_at_dialog") or (
         submitted is None and outcome.code in _MAY_PASS - {"waiting"} and not outcome.typed
     ):
+        pending.begun = submitted is not None
         pending.wait_for(outcome.message)
         return wait_or_expire()
     if outcome.code != "delivered":

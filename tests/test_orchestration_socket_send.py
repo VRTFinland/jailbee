@@ -26,6 +26,7 @@ from tests.test_orchestration_broker import NOW, Rig, _child, _orch
 from tests.transcript_turns import Turn, append
 
 if TYPE_CHECKING:
+    from jailbee.config.models_orchestration import CheckpointConfig
     from jailbee.context_levels import ContextLevelRule
     from jailbee.orchestration.actions import ActionContext
 
@@ -417,6 +418,10 @@ def _checkpoint_policy(rig: Rig, **values: object) -> None:
         repo=RepoOrchestration.model_validate({"checkpoint": values})
     )
     rig.configs.return_value = {"proj": cfg}
+
+
+def _checkpoint_of(rig: Rig) -> CheckpointConfig:
+    return rig.configs.return_value["proj"].orchestration_view().repo.checkpoint
 
 
 @pytest.mark.parametrize("kind", ["spawn", "restart"])
@@ -1575,49 +1580,6 @@ def test_self_compact_timeout_accepts_second_checkpoint_while_context_stays_high
     assert watch.turns == ["/compact"]
 
 
-@pytest.mark.parametrize("self_target", [False, True])
-def test_compact_reopened_window_closes_after_context_drop(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
-) -> None:
-    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
-    watch.checkpoint()
-    watch.sample()
-    watch.mono += 60
-    watch.sample()
-    watch.mono += 1
-    watch.sample(100_000)
-    assert not any(e["kind"] == "checkpoint-requested" for e in watch.events())
-    reply = watch.send_checkpoint("after-drop", "continue")
-    assert reply["state"] == "refused"
-    assert "context dropped" in str(reply["detail"])
-    assert any(
-        e["kind"] == "checkpoint-not-used" and e["detail"] == "context dropped"
-        for e in watch.events()
-    )
-    assert watch.turns == []
-
-
-def test_child_compact_reopens_only_once(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
-    watch = CompactWatch(rig, monkeypatch)
-    watch.checkpoint()
-    watch.sample()
-    watch.mono += 60
-    watch.sample()
-    deadline = (watch.now + timedelta(seconds=45)).strftime("%Y-%m-%d %H:%M:%S UTC")
-    assert any(f"accepted until {deadline}" in str(a["body"]) for a in watch.alerts())
-    watch.events()
-    assert watch.send_checkpoint("second", "continue")["state"] == "done"
-    watch.sample()
-    watch.mono += 60
-    watch.sample()
-    events = watch.events()
-    assert any(e["kind"] == "checkpoint-failed" for e in events)
-    assert not any(e["kind"] == "checkpoint-requested" for e in events)
-    reply = watch.send_checkpoint("third", "continue")
-    assert reply["state"] == "refused"
-    assert watch.turns == []
-
-
 def test_self_checkpoint_fresh_timeout_reports_reason_without_child_advice(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1639,12 +1601,12 @@ def test_self_checkpoint_fresh_timeout_reports_reason_without_child_advice(
     assert "/exit" not in str(notice["body"])
 
 
-def test_self_checkpoint_fresh_timeout_reopens_the_window_once(
+def test_self_fresh_that_never_starts_is_asked_for_a_bounded_number_of_times(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#257: the orchestrator's own busy restart gets one reopened window, then a final note."""
+    """#257: the orchestrator's own busy restart is asked for again, then ends with a note."""
     watch = CompactWatch(rig, monkeypatch, self_target=True)
-    _checkpoint_policy(rig, action="off", self_action="fresh", timeout="45s")
+    _checkpoint_policy(rig, action="off", self_action="fresh", timeout="45s", max_attempts=2)
     rig.incus.config_get.side_effect = rig.incus.config_get_checked.side_effect
     watch.checkpoint("Continue.")
     watch.sample()
@@ -1654,9 +1616,9 @@ def test_self_checkpoint_fresh_timeout_reopens_the_window_once(
     events = {e["kind"]: e for e in watch.events()}
     assert events["checkpoint-requested"]["action"] == "fresh"
     assert len(watch.alerts()) == 2
-    reopened = str(watch.alerts()[-1]["body"])
-    assert "not applied" in reopened and "accepted until" in reopened
-    assert "/exit" not in reopened
+    again = str(watch.alerts()[-1]["body"])
+    assert "not applied" in again and "Answer request" in again
+    assert "/exit" not in again
 
     assert watch.send_checkpoint("compact-2", "Continue again.")["state"] == "done"
     watch.events()
@@ -1666,8 +1628,8 @@ def test_self_checkpoint_fresh_timeout_reopens_the_window_once(
     assert [e["kind"] for e in watch.events() if e["kind"] != "message"] == ["checkpoint-failed"]
     assert len(watch.alerts()) == 3
     final = str(watch.alerts()[-1]["body"])
-    assert "accepted until" not in final and "/exit" not in final
-    assert "no new checkpoint request comes until your context level drops" in final
+    assert "Answer request" not in final and "/exit" not in final
+    assert "no further request follows now: continue working" in final
     watch.mono += 60
     watch.sample()
     assert not any(e["kind"] != "message" for e in watch.events())
@@ -1760,8 +1722,7 @@ def test_checkpoint_compact_times_out_without_forcing_input(
     assert len(notices) == (0 if submitted else 1)
     for notice in notices:
         text = str(notice["body"])
-        assert "send a new checkpoint" in text
-        assert "accepted until" in text
+        assert f"Answer request {_requests(rig, 'kid-uuid')[-1]} by " in text
     watch.sample()
     assert watch.events() == []
     assert watch.turns == expect
@@ -1854,7 +1815,7 @@ def test_checkpoint_compact_failure_after_deadline_is_not_idle_timeout(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from jailbee import agent_input
-    from jailbee.orchestration import checkpoint
+    from jailbee.orchestration import checkpoint_advance
 
     watch = CompactWatch(rig, monkeypatch)
     watch.checkpoint()
@@ -1864,14 +1825,15 @@ def test_checkpoint_compact_failure_after_deadline_is_not_idle_timeout(
         watch.mono += 46
         return agent_input.Outcome("failed", "session changed")
 
-    monkeypatch.setattr(checkpoint, "compact_step", fail)
+    monkeypatch.setattr(checkpoint_advance, "compact_step", fail)
     watch.sample()
     events = watch.events()
     assert any(
         e.get("kind") == "checkpoint-failed" and e.get("detail") == "session changed"
         for e in events
     )
-    assert not any(e.get("kind") == "checkpoint-requested" for e in events)
+    (note,) = _notes(watch)
+    assert "not applied (session changed)" in note
 
 
 def test_self_checkpoint_rechecks_compaction_under_pane_lock(
@@ -1944,14 +1906,15 @@ def test_checkpoint_deadline_crosses_during_locked_probe(
 
     rig.incus.exec.side_effect = cross_deadline
     watch.sample()
-    assert probes == 2
+    assert probes == 3  # The third is for the new request.
     assert watch.turns == []
     events = watch.events()
     assert any(
         e.get("kind") == "checkpoint-failed" and "timed out" in str(e.get("detail")) for e in events
     )
     assert any(e.get("kind") == "checkpoint-requested" for e in events)
-    assert any("accepted until" in str(a["body"]) for a in watch.alerts())
+    (note,) = _notes(watch)
+    assert "Answer request" in note
     assert watch.send_checkpoint("retry-after-probe", "continue")["state"] == "done"
     watch.sample()
     assert watch.turns == ["/compact"]
@@ -2165,14 +2128,16 @@ def _decline(watch: ContextWatch, mid: str, reason: str, **fields: object) -> di
 def test_decline_closes_the_request_quietly(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, action: str
 ) -> None:
-    from jailbee.orchestration import checkpoint
+    from jailbee.orchestration import checkpoint_advance
 
     watch = CompactWatch(rig, monkeypatch, self_target=self_target)
     _checkpoint_policy(
         rig, action="off" if self_target else action, self_action=action, timeout="45s"
     )
     alarms: list[object] = []
-    monkeypatch.setattr(checkpoint, "notify_self_failure", lambda *args: alarms.append(args))
+    monkeypatch.setattr(
+        checkpoint_advance, "notify_self_failure", lambda *args: alarms.append(args)
+    )
     watch.sample()
     (request,) = _requests(rig, watch.target_uuid)
     watch.events()
@@ -2402,7 +2367,11 @@ def test_growth_reminder_replaces_the_deferred_request(rig: Rig, self_target: bo
         assert len(_requests(rig, watch.target_uuid)) == step + 1
     reminder = str(watch.alerts()[-1]["body"])
     assert "has grown since your last answer" in reminder
-    timeout = rig.configs.return_value["proj"].orchestration_view().repo.checkpoint.timeout_seconds
+    timeout = (
+        rig.configs.return_value["proj"]
+        .orchestration_view()
+        .repo.checkpoint.response_timeout_seconds
+    )
     assert f" by {watch.now + timedelta(seconds=timeout):%Y-%m-%d %H:%M:%S} UTC:" in reminder
     stale = watch.send_checkpoint("stale", "Old note.", request=first)
     assert "it was replaced by a newer request" in str(stale["detail"])
@@ -2494,7 +2463,7 @@ def test_answer_after_a_dip_below_high_waits_for_growth(rig: Rig) -> None:
     assert len(_requests(rig, "kid-uuid")) == 1
 
 
-def test_deferral_in_a_reopened_window_survives_a_drop(
+def test_deferral_after_a_failed_attempt_survives_a_drop(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     watch = CompactWatch(rig, monkeypatch)
@@ -2534,17 +2503,23 @@ def test_window_pressure_escalates_once(rig: Rig, self_target: bool, answer: str
     (first,) = _requests(rig, watch.target_uuid)
     if answer in ("decline", "defer"):
         assert watch.send_checkpoint("answer", "Busy.", kind=answer)["state"] == "done"
-    timeout = rig.configs.return_value["proj"].orchestration_view().repo.checkpoint.timeout_seconds
+    timeout = (
+        rig.configs.return_value["proj"]
+        .orchestration_view()
+        .repo.checkpoint.response_timeout_seconds
+    )
     watch.mono += timeout + 1 if answer == "overdue" else 10
+    before = 1 + (answer == "overdue")  # The missed reply is asked for again on its own.
     watch.observe(899_999, window=1_000_000)
-    assert _requests(rig, watch.target_uuid) == [first]
+    assert len(_requests(rig, watch.target_uuid)) == before
     watch.observe(900_000, window=1_000_000)
-    assert len(_requests(rig, watch.target_uuid)) == 2
+    assert len(_requests(rig, watch.target_uuid)) == before + 1
     urgent = str(watch.alerts()[-1]["body"])
     assert "context window is nearly full" in urgent and "replaces any earlier one" in urgent
     assert f" by {watch.now + timedelta(seconds=timeout):%Y-%m-%d %H:%M:%S} UTC:" in urgent
     stale = watch.send_checkpoint("stale", "Old note.", request=first)
-    assert "it was replaced by a newer request" in str(stale["detail"])
+    why = "deadline expired" if answer == "overdue" else "it was replaced by a newer request"
+    assert why in str(stale["detail"])
 
     assert _decline(watch, "still-no", "Nearly done.")["state"] == "done"
     watch.mono += 10
@@ -2552,9 +2527,9 @@ def test_window_pressure_escalates_once(rig: Rig, self_target: bool, answer: str
         watch.observe(tokens, window=1_000_000)
     watch.observe(910_000, window=None)
     watch.observe(910_000, window=1_000_000)
-    assert len(_requests(rig, watch.target_uuid)) == 2
+    assert len(_requests(rig, watch.target_uuid)) == before + 1
     watch.observe(949_000, window=1_000_000)
-    assert len(_requests(rig, watch.target_uuid)) == 3
+    assert len(_requests(rig, watch.target_uuid)) == before + 2
 
 
 def test_growth_and_pressure_together_make_one_request(rig: Rig) -> None:
@@ -2661,7 +2636,7 @@ def test_reduction_that_stays_high_rearms_after_growth(
 
 
 @pytest.mark.parametrize("self_target", [False, True])
-def test_failed_delivery_of_a_reopened_request_is_retried(
+def test_failed_delivery_of_the_next_request_is_retried(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
 ) -> None:
     watch = CompactWatch(rig, monkeypatch, self_target=self_target)
@@ -2858,10 +2833,10 @@ def test_review_fallback_retries_busy_child(rig: Rig, monkeypatch: pytest.Monkey
     assert len(launches) == 1
 
 
-def test_fallback_fresh_timeout_accepts_a_checkpoint_in_the_reopened_window(
+def test_fallback_fresh_timeout_accepts_a_checkpoint_for_the_next_request(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An offered fallback stays the offered action in the reopened window."""
+    """An offered fallback stays the offered action in the next request."""
     from jailbee import initial_prompt
     from jailbee.orchestration import actions, agent_session, agent_watch
 
@@ -2878,7 +2853,7 @@ def test_fallback_fresh_timeout_accepts_a_checkpoint_in_the_reopened_window(
     watch.sample()
     events = {e["kind"]: e for e in watch.events()}
     assert events["checkpoint-requested"]["action"] == "fresh"
-    assert "accepted until" in str(watch.alerts()[-1]["body"])
+    assert "Effective follow-up action: fresh." in str(watch.alerts()[-1]["body"])
     assert watch.send_checkpoint("compact-2", "Resume.")["state"] == "done"
     watch.end_turn()
     assert not any(e["kind"] == "checkpoint-applied" for e in watch.events())
@@ -2907,10 +2882,12 @@ def test_review_late_checkpoint_reports_outcome(rig: Rig) -> None:
     watch.follow()
     watch.observe(180_000)
     watch.events()
+    request = _requests(rig, watch.target_uuid)[-1]
     watch.mono += 46
     watch.observe(180_000)
     watch.events()
-    assert watch.send_checkpoint("late-review", "Continue.")["state"] == "refused"
+    late = watch.send_checkpoint("late-review", "Continue.", request=request)
+    assert late["state"] == "refused"
     watch.observe(180_000)
     events = watch.events()
     assert any(e["kind"] == "checkpoint-late" for e in events), events
@@ -3372,7 +3349,7 @@ def _fresh_busy_watch(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> tuple[Contex
     from jailbee.orchestration.grant import Grant
 
     _turn_ended(monkeypatch)
-    _checkpoint_policy(rig, action="fresh", timeout="45s")
+    _checkpoint_policy(rig, action="fresh", timeout="45s", max_attempts=2)
     monkeypatch.setattr("jailbee.agent_input.live_sessions", lambda *args: [recorded_session()])
     rig.dispatch.side_effect = actions.dispatch
     watch = ContextWatch(rig)
@@ -3395,7 +3372,7 @@ def _fresh_busy_watch(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> tuple[Contex
 BUSY = "busy: non-waiter process `gradle` (pid 77)"
 
 
-def test_fresh_checkpoint_timeout_reopens_the_window_once_without_a_new_request(
+def test_fresh_checkpoint_timeout_makes_a_new_request_with_the_reason(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """#257: a fresh restart that never sees an idle agent must not strand the child."""
@@ -3416,7 +3393,7 @@ def test_fresh_checkpoint_timeout_reopens_the_window_once_without_a_new_request(
     assert failed["action"] == "fresh" and events["checkpoint-requested"]["action"] == "fresh"
     assert "timed out" in str(failed["detail"])
     assert f"child `kid` is working ({BUSY})" in str(failed["detail"])
-    # One combined note, no second high-context request.
+    # The reason and the new request in one message.
     assert len(watch.alerts()) == 2
     notice = watch.alerts()[-1]
     assert notice["kind"] == "note"
@@ -3425,15 +3402,14 @@ def test_fresh_checkpoint_timeout_reopens_the_window_once_without_a_new_request(
     assert "child `kid`" not in text and "wait for accepted done" not in text
     assert "Continue the work in this session" in text
     deadline = (watch.now + timedelta(seconds=45)).strftime("%Y-%m-%d %H:%M:%S UTC")
-    assert f"send a new checkpoint (accepted until {deadline})" in text
-    assert "exit with `/exit`" in text
+    assert f"Answer request {_requests(rig, 'kid-uuid')[-1]} by {deadline}" in text
 
-    # Context is still high, but nothing re-requests a checkpoint while the window is open.
+    # Context is still high, but nothing re-requests a checkpoint while one is open.
     watch.mono += 1
     watch.observe(180_000)
     assert watch.events() == [] and len(watch.alerts()) == 2
 
-    # The reopened window accepts a checkpoint; a second timeout is final.
+    # The new request accepts a checkpoint; the last attempt's timeout is final.
     assert watch.send_checkpoint("cp-2", "Resume again.")["state"] == "done"
     watch.events()
     watch.mono += 60
@@ -3441,8 +3417,8 @@ def test_fresh_checkpoint_timeout_reopens_the_window_once_without_a_new_request(
     assert [e["kind"] for e in watch.events()] == ["checkpoint-failed"]
     assert len(watch.alerts()) == 3
     final = str(watch.alerts()[-1]["body"])
-    assert "not applied" in final and "accepted until" not in final
-    assert "no new checkpoint request comes until your context level drops" in final
+    assert "not applied" in final and "Answer request" not in final
+    assert "no further request follows now: continue working" in final
 
 
 def test_fresh_checkpoint_never_idle_sends_a_bounded_number_of_messages(
@@ -3461,7 +3437,7 @@ def test_fresh_checkpoint_never_idle_sends_a_bounded_number_of_messages(
         watch.events()
         watch.mono += 15
     watch.observe(180_000)
-    # The request, the reopened window and the final note.
+    # Two requests and the final note.
     assert len(watch.alerts()) == 3
     assert len(attempts) >= 2
 
@@ -3472,7 +3448,7 @@ def test_fresh_checkpoint_never_idle_sends_a_bounded_number_of_messages(
     assert len(watch.alerts()) == 4
 
 
-def test_fresh_checkpoint_timeout_after_a_context_drop_does_not_reopen(
+def test_fresh_checkpoint_timeout_after_a_context_drop_asks_for_nothing(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Context dropped (e.g. auto-compaction) while waiting: final note, normal re-arm."""
@@ -3485,8 +3461,8 @@ def test_fresh_checkpoint_timeout_after_a_context_drop_does_not_reopen(
     assert [e["kind"] for e in watch.events()] == ["checkpoint-failed"]
     assert len(watch.alerts()) == 2
     final = str(watch.alerts()[-1]["body"])
-    assert "accepted until" not in final
-    assert "no new checkpoint request comes until your context level drops" in final
+    assert "Answer request" not in final
+    assert "no further request follows now: continue working" in final
 
     # The drop itself re-armed the cycle: the next high crossing is a new request.
     watch.mono += 1
@@ -3495,10 +3471,10 @@ def test_fresh_checkpoint_timeout_after_a_context_drop_does_not_reopen(
     assert len(watch.alerts()) == 3
 
 
-def test_fresh_checkpoint_reopened_request_follows_an_unread_original(
+def test_next_request_follows_the_failure_before_it(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A follower that missed the original request reads the reopen after the failure."""
+    """A follower that missed the original request reads the new one after the failure."""
     watch, _ = _fresh_busy_watch(rig, monkeypatch)
     watch.observe(180_000)
     assert watch.send_checkpoint("cp-1", "Resume.")["state"] == "done"

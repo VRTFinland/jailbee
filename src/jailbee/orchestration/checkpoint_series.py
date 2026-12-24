@@ -1,0 +1,216 @@
+"""One series of checkpoint requests: how a request is made, and what a failed attempt costs.
+
+A series begins when the context crosses a threshold or has grown since the last answer.
+A reply that never came, a permission that became stale and an action that could not
+start each cost one attempt; the next request goes out as soon as the attempt is over,
+in one message with the reason. An action that began, or may have begun, is never
+repeated and costs nothing.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+from jailbee.orchestration import agent_watch
+from jailbee.orchestration.checkpoint_actions import compact_command, live_restart_context
+from jailbee.orchestration.checkpoint_cycle import Cycle
+from jailbee.orchestration.checkpoint_messages import (
+    deliver_note,
+    release,
+    request_body,
+    send_final_note,
+    unanswered,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Collection
+
+    from jailbee.config.models_orchestration import CheckpointConfig
+    from jailbee.orchestration.actions import ActionContext, Node
+    from jailbee.orchestration.checkpoint_cycle import Reminder
+    from jailbee.orchestration.child_context import ChildRun, Sample
+
+
+@dataclass
+class Owner:
+    cycles: dict[ChildRun, Cycle] = field(default_factory=dict)
+    # Keep one pending event of each kind per run across follower reconnects.
+    events: dict[tuple[ChildRun, str], dict[str, object]] = field(default_factory=dict)
+
+    def prune(self, runs: Collection[ChildRun]) -> None:
+        for run in self.cycles.keys() - runs:
+            del self.cycles[run]
+        active_instances = {run[0] for run in runs}
+        for key in list(self.events):
+            if key[0][0] not in active_instances:
+                del self.events[key]
+
+    def notify(self, run: ChildRun, kind: str, child: str, **fields: object) -> None:
+        # A newer event replaces an unread one of its kind and moves to the end, so it is read
+        # after any event notified in between (e.g. a new request after the failure before it).
+        self.events.pop((run, kind), None)
+        self.events[run, kind] = {"kind": kind, "child": child, **fields}
+
+
+@dataclass(frozen=True)
+class Party:
+    """The agent that is asked, and what it takes to ask it."""
+
+    ctx: ActionContext
+    node: Node
+    owner: Owner
+    run: ChildRun
+    clock: Callable[[], float]
+    wall: Callable[[], float]
+    self_target: bool = False
+
+    @property
+    def policy(self) -> CheckpointConfig:
+        return self.ctx.cfg.orchestration_view().repo.checkpoint
+
+    def notify(self, kind: str, **fields: object) -> None:
+        self.owner.notify(self.run, kind, self.node.short, **fields)
+
+    def release(self, reason: str, *, uncertain: bool = False) -> None:
+        release(self.ctx, self.node, reason, self_target=self.self_target, uncertain=uncertain)
+
+
+def open_request(
+    party: Party,
+    cycle: Cycle | None,
+    sample: Sample,
+    action: str,
+    *,
+    reminder: Reminder | None = None,
+    after: str | None = None,
+    failed: int | None = None,
+    report: Callable[[], None] | None = None,
+) -> None:
+    """Send a request under a new id, in place of `cycle`.
+
+    `after` says how the previous attempt of the series ended, and `failed` how many have
+    by now; `report` publishes that end once the message is on its way.
+    """
+    ctx, node, reading = party.ctx, party.node, sample.usage
+    effective, limit = _effective_action(party, action, sample.session_id)
+    # A second crossing repeats the request under a new id, but does not extend its deadline.
+    # One that says something new gets the full time.
+    repeated = cycle is not None and cycle.waiting is None and reminder is None and after is None
+    deadline = cycle.deadline if cycle is not None and repeated else None
+    now = party.clock()
+    if deadline is None:
+        deadline = now + party.policy.response_timeout_seconds
+    renewed = Cycle(
+        deadline, effective, action, session_id=sample.session_id, asked_at=party.wall()
+    )
+    renewed.measure(sample)
+    if cycle is not None:
+        renewed.retired = cycle.retire(now)
+        renewed.cooling_used = cycle.cooling_used or reminder == "cooling"
+        renewed.pressure_seen = cycle.pressure_seen
+        renewed.window_known |= cycle.window_known
+        if failed is not None:
+            renewed.failed = failed
+        elif cycle.unsettled():
+            # Replacing an open or deferred request neither uses an attempt nor returns one.
+            renewed.failed = cycle.failed
+    if reading["urgency"] == "pressure":
+        renewed.pressure_seen = True
+    body = request_body(
+        reading,
+        effective,
+        request=renewed.request,
+        until=party.wall() + deadline - now,
+        reminder=reminder,
+        self_target=party.self_target,
+    )
+    if after is not None:
+        body = f"{after}\n\n{body}"
+    # Deliver first: a failed delivery leaves the cycle as it was, so the next round retries.
+    deliver_note(ctx, node, node.config["volatile.uuid"], body)
+    party.owner.cycles[party.run] = renewed
+    if report is not None:
+        report()
+    if limit is not None and after is None:
+        party.notify("checkpoint-fallback", action=effective, detail=f"{limit}; using {effective}")
+    party.notify("checkpoint-requested", action=effective, request=renewed.request, context=reading)
+
+
+def _effective_action(party: Party, action: str, session_id: str | None) -> tuple[str, str | None]:
+    """The action after grant and capability limits, and the capability that is missing."""
+    if action not in ("fresh", "compact"):
+        return action, None
+    ctx, self_target = party.ctx, party.self_target
+    if live_restart_context(ctx, self_target=self_target) is None:
+        return "none", None
+    status = (
+        agent_watch.probe_live_session(ctx.cfg, ctx.incus, party.node.full, session_id)
+        if self_target
+        else agent_watch.probe(
+            ctx.incus, party.node.full, uid=ctx.cfg.container_user.uid, background=True
+        )
+    )
+    if status is not None and status.agent not in ("", "agent"):
+        if action == "compact" and compact_command(ctx.cfg, status.agent) is None:
+            return (
+                "none" if self_target else "fresh",
+                f"{status.agent} does not support compaction",
+            )
+        if action == "fresh" and self_target and status.agent != "claude":
+            return "none", f"{status.agent} cannot restart"
+    return action, None
+
+
+def missed_reply(party: Party, cycle: Cycle, sample: Sample) -> None:
+    """The reply deadline has passed. A late reply may have been refused for it already."""
+
+    def report() -> None:
+        if not cycle.overdue:
+            party.notify("checkpoint-overdue", action=cycle.action)
+        cycle.expire()
+
+    attempt_over(party, cycle, sample, unanswered(cycle.request), report, waits=False)
+
+
+def attempt_over(
+    party: Party,
+    cycle: Cycle,
+    sample: Sample,
+    ending: str,
+    report: Callable[[], None],
+    *,
+    waits: bool = True,
+    same_session: bool = True,
+) -> None:
+    """Nothing was started: ask again while attempts are left and the context is still high.
+
+    `ending` tells the agent how the attempt ended, `report` publishes it. With `waits` the
+    agent has ended its turn for the action, so it must hear something in any case. Whatever
+    is delivered goes first: if that fails, the cycle stays as it was for the next try.
+    """
+    failed = cycle.failed + 1
+    exhausted = failed >= party.policy.max_attempts
+    level = sample.usage["level"]
+    # A drop ends the series: the next crossing is an ordinary one.
+    dropped = cycle.armed or level in ("ok", "warn")
+    known = level == "high" and same_session and sample.session_id == cycle.session_id
+    if not exhausted and not dropped and known:
+        open_request(
+            party, cycle, sample, cycle.configured, after=ending, failed=failed, report=report
+        )
+        return
+    if exhausted and not dropped:
+        _exhausted(party, ending)
+    elif waits:
+        send_final_note(party.ctx, party.node, ending, self_target=party.self_target)
+    report()
+    # Without a reading of this very session there is nothing to ask about yet.
+    later = None if exhausted or dropped else ending
+    cycle.end_attempt(failed, ask_later=later, at=party.wall())
+    cycle.rearm_on_drop(sample)
+
+
+def _exhausted(party: Party, ending: str) -> None:
+    """The last attempt of a series failed: the agent goes on without an action."""
+    send_final_note(party.ctx, party.node, ending, self_target=party.self_target)

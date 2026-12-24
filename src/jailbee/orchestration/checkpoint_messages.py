@@ -77,32 +77,23 @@ def request_body(
     )
 
 
-def send_not_applied(
-    ctx: ActionContext,
-    child: Node,
-    reason: str,
-    *,
-    request: str | None = None,
-    until: float | None,
-    self_target: bool = False,
-) -> None:
-    """Tell an agent that already sent its checkpoint that no action is coming.
+def not_applied(reason: str) -> str:
+    """How an accepted checkpoint ended, for the agent that waits for its action."""
+    return f"Your checkpoint was not applied ({reason}). Continue the work in this session."
 
-    With ``request`` a new checkpoint is accepted ``until`` that wall time; without it
-    none is, and no new request comes until the context level drops and rises again.
-    """
-    body = f"Your checkpoint was not applied ({reason}). Continue the work in this session."
-    if request is not None and until is not None:
-        body += (
-            " Once your background commands have finished, send a new checkpoint "
-            f"(accepted until {stamp(until)}): {reply_command(request)}. "
-            "No new checkpoint request will come for it."
-        )
-    else:
-        body += (
-            " No restart or compaction is coming, and no new checkpoint request comes "
-            "until your context level drops and becomes high again."
-        )
+
+def unanswered(request: str) -> str:
+    return f"Checkpoint request {request} was not answered in time and is closed."
+
+
+def send_final_note(
+    ctx: ActionContext, child: Node, ending: str, *, self_target: bool = False
+) -> None:
+    """Tell an agent how its request ended, and that neither an action nor a request follows."""
+    body = (
+        f"{ending} No restart or compaction is coming for it, and no further request follows "
+        "now: continue working. You may be asked again later if your context changes."
+    )
     if not self_target:
         body += (
             " If you would rather be restarted now, commit, then exit with `/exit`; "
@@ -111,10 +102,27 @@ def send_not_applied(
     deliver_note(ctx, child, child.config["volatile.uuid"], body)
 
 
-def release(ctx: ActionContext, child: Node, reason: str, *, self_target: bool = False) -> None:
-    """Best effort: tell an agent that waits for its checkpoint that nothing will come."""
+def release(
+    ctx: ActionContext,
+    child: Node,
+    reason: str,
+    *,
+    self_target: bool = False,
+    uncertain: bool = False,
+) -> None:
+    """Best effort: tell an agent that waits for its checkpoint that nothing will come.
+
+    `uncertain` is for an action that may have begun: then only that is known.
+    """
     try:
-        send_not_applied(ctx, child, reason, until=None, self_target=self_target)
+        if uncertain:
+            body = (
+                f"It is not known whether the action for your checkpoint began ({reason}). "
+                "It is not tried again. Continue the work in this session."
+            )
+            deliver_note(ctx, child, child.config["volatile.uuid"], body)
+        else:
+            send_final_note(ctx, child, not_applied(reason), self_target=self_target)
     except Exception:
         log.exception("Could not tell %s that its checkpoint was cancelled", child.full)
 
