@@ -185,8 +185,9 @@ def _expire(watch: ReplayWatch) -> str:
     """Let the start limit pass; what the agent is then told."""
     for _ in range(4):
         _advance(watch, 20)
-    (note,) = _notes(watch)
-    return note
+    notes = _notes(watch)
+    assert len(notes) == 1, watch.turns
+    return notes[0]
 
 
 @both_roles

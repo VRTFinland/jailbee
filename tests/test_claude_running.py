@@ -162,6 +162,9 @@ def test_a_turn_that_is_too_long_to_read_refuses(
         append(paths.transcript, _at([*first, turn.queue(AT, "enqueue"), *long], "2.1.357"))
         return compact_prompt(paths, shells=())
 
+    # The first turn of a session has none before it, and is read to its start all the same.
+    append(paths.transcript, _at([turn.user(AT, "x"), *turn.end(AT)], "2.1.357"))
+    assert compact_prompt(paths, shells=()) == CompactPrompt(None)
     assert prompt(8192) == CompactPrompt(claude_compact.INPUT_PENDING)
     assert prompt(65536) == CompactPrompt(claude_compact.TURN_TOO_LONG)
     append(paths.transcript, _at([turn.user(AT, "z")], "2.1.357"))
