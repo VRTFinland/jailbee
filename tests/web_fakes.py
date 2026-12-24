@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.context_levels import ContextLevelRule
@@ -26,6 +26,12 @@ from jailbee.state_service.protocol import (
     Snapshot,
 )
 from jailbee.state_service.recent_use import RecentUse
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+
+    from jailbee.state_service.protocol import UserNotification
+    from jailbee.web.state import StateHub, Subscriber
 
 START = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
@@ -425,6 +431,63 @@ def snapshot(*names: str, seq: int = 1) -> Snapshot:
     group = RepoGroup("alpha", "/repos/alpha", Path("/repos/alpha/.jailbee/config.yaml"), [])
     group.containers.extend(container(n) for n in names)
     return Snapshot(seq=seq, gathered_at=START, git_enabled=False, groups=[group])
+
+
+class PushFeed:
+    """Publish a fake state update and wait for the real push loop to finish it.
+
+    Install before startup in rigs where push enrollment opens the hub before
+    any browser connects. Later subscribers must not acknowledge push work.
+    """
+
+    def __init__(self, hub: StateHub, factory: FakeSourceFactory) -> None:
+        self._factory = factory
+        self._revision = 0
+        self._processed = -1
+        self._attached = False
+        self._attach = hub.attach
+
+    def attach(self) -> Subscriber:
+        subscriber = self._attach()
+        if self._attached:
+            return subscriber
+        self._attached = True
+        wait = subscriber.wait
+        received = -1
+
+        async def tracked_wait() -> None:
+            nonlocal received
+            # The next wait starts only after the previous batch's sends and
+            # filtering finish, including batches with nothing to deliver.
+            self._processed = received
+            await wait()
+            received = self._revision
+
+        subscriber.wait = tracked_wait
+        return subscriber
+
+    def publish(
+        self,
+        client: TestClient,
+        *notices: UserNotification,
+        generation: int | None = None,
+    ) -> None:
+        wait_until(lambda: self._processed >= 0)
+
+        def update() -> int:
+            # Update the feed and stamp it on the loop: a prior in-flight
+            # batch cannot acknowledge the new contents just by finishing.
+            source = self._factory.only
+            source.user_notifications.update((notice.key, notice) for notice in notices)
+            if generation is not None:
+                source.notification_generation = generation
+            self._revision += 1
+            source.on_update()
+            return self._revision
+
+        assert client.portal is not None, "use PushFeed inside the TestClient context"
+        revision = client.portal.call(update)
+        wait_until(lambda: self._processed >= revision)
 
 
 def wait_until(predicate: Callable[[], bool], timeout: float | None = None) -> None:

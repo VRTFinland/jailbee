@@ -11,11 +11,12 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pytest_mock import MockerFixture
 
 from jailbee.db import get_engine
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder, token_hash
-from tests.web_fakes import FakeClock, FakeSourceFactory, pin_sequence
+from tests.web_fakes import FakeClock, FakeSourceFactory, PushFeed, pin_sequence
 
 
 @pytest.fixture(autouse=True)
@@ -152,9 +153,8 @@ def test_anonymous_device_cannot_enroll(tmp_path: Path) -> None:
 
 
 def test_push_delivers_without_tabs_and_filters_replay_settings_and_visibility(
-    tmp_path: Path,
+    tmp_path: Path, mocker: MockerFixture
 ) -> None:
-    import asyncio
     from dataclasses import replace
     from datetime import timedelta
 
@@ -175,16 +175,6 @@ def test_push_delivers_without_tabs_and_filters_replay_settings_and_visibility(
         prefix="alpha",
         agent="claude",
     )
-    # Replay includes old unresolved history: it is the baseline, not a new event.
-    original = factory.__class__.__call__
-
-    class HistoryFactory(FakeSourceFactory):
-        def __call__(self, callback):
-            source = original(self, callback)
-            source.notification_generation = None
-            return source
-
-    factory = HistoryFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(
         snapshot_source=factory,
         engine=get_engine(),
@@ -194,30 +184,31 @@ def test_push_delivers_without_tabs_and_filters_replay_settings_and_visibility(
         push_send=lambda sub, payload, keys, headers: sent.append((sub, payload)),
     )
     app = create_app(deps)
-    token = app.state.web.sessions.create("phone")
+    ctx = app.state.web
+    feed = PushFeed(ctx.hub, factory)
+    mocker.patch.object(ctx.hub, "attach", feed.attach)
+    set_visible = mocker.spy(ctx.push_delivery, "set_visible")
+    disconnect = mocker.spy(ctx.push_delivery, "disconnect")
+    token = ctx.sessions.create("phone")
     headers = {"Authorization": f"Bearer {token}"}
     with TestClient(app) as client:
-        client.put("/api/push/subscription", headers=headers, json=subscription())
-        wait_until(lambda: len(factory.made) == 1)
-        assert factory.only.started and not factory.only.closed
-        client.put(
+        assert client.put("/api/push/subscription", headers=headers, json=subscription()).is_success
+        assert client.put(
             "/api/session/notifications",
             headers=headers,
             json={"browser_enabled": True, "enabled_types": ["waiting"]},
-        )
-        factory.only.on_update()  # Actions synced but Notifications replay has not arrived.
-        client.portal.call(asyncio.sleep, 0.1)
-        factory.only.user_notifications[notice.key] = notice
-        factory.only.notification_generation = 1
-        factory.only.on_update()
-        client.portal.call(asyncio.sleep, 0.1)
-        assert sent == []
+        ).is_success
+        # Notice state is not authoritative until the notification replay arrives.
+        feed.publish(client, notice)
+        assert factory.only.started and not factory.only.closed
+        assert sent == [], "push must wait for notification replay"
+        feed.publish(client, notice, generation=1)
+        assert sent == [], "history replay must not announce old notices"
         updated = replace(
             notice, title="Needs Bash permission", created_at=START + timedelta(seconds=1)
         )
-        factory.only.user_notifications[notice.key] = updated
-        factory.only.on_update()
-        wait_until(lambda: len(sent) == 1)
+        feed.publish(client, updated)
+        assert len(sent) == 1
         assert len(str(sent[0][1].pop("dismiss"))) == 64
         assert sent[0][1] == {
             "kind": "notification",
@@ -229,43 +220,32 @@ def test_push_delivers_without_tabs_and_filters_replay_settings_and_visibility(
         }
         with client.websocket_connect("/api/ws") as ws:
             ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": token})
-            ws.receive_json()
             ws.send_json(
                 {"type": "notification_visibility", "v": PROTOCOL_VERSION, "visible": True}
             )
-            # Messages are handled in order: this reply means visibility is in.
-            ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
-            while ws.receive_json()["type"] not in ("card_settings", "card_settings_error"):
-                pass
-            factory.only.user_notifications[notice.key] = replace(
-                updated, title="Visible: do not push"
-            )
-            factory.only.on_update()
-            client.portal.call(asyncio.sleep, 0.1)
-        assert len(sent) == 1
-        attempts = iter(range(1000))
+            wait_until(lambda: set_visible.called)
+            feed.publish(client, replace(updated, title="Visible: do not push"))
+            assert len(sent) == 1, "a visible tab must suppress push"
 
-        def pushed_once_the_tab_is_gone() -> bool:
-            # Each change is delivered once: keep changing until the closed
-            # tab's presence is gone and a push goes out.
-            title = f"Hidden: push again {next(attempts)}"
-            factory.only.user_notifications[notice.key] = replace(updated, title=title)
-            factory.only.on_update()
-            client.portal.call(asyncio.sleep, 0.05)
-            return len(sent) == 2
-
-        wait_until(pushed_once_the_tab_is_gone)
-        factory.only.user_notifications["success"] = replace(
-            notice, key="success", type="action_succeeded"
-        )
-        factory.only.on_update()
-        client.portal.call(asyncio.sleep, 0.1)
-        assert len(sent) == 2
-        client.put("/api/session/notifications", headers=headers, json={"browser_enabled": False})
-        factory.only.user_notifications[notice.key] = replace(updated, title="Disabled: no push")
-        factory.only.on_update()
-        client.portal.call(asyncio.sleep, 0.1)
-        assert len(sent) == 2, [payload["title"] for _, payload in sent]
+        wait_until(lambda: disconnect.called)
+        feed.publish(client, replace(updated, title="Hidden: push again"))
+        assert [payload["title"] for _, payload in sent] == [
+            "Needs Bash permission",
+            "Hidden: push again",
+        ]
+        feed.publish(client, replace(notice, key="success", type="action_succeeded"))
+        assert len(sent) == 2, "an unselected notification type must not push"
+        assert client.put(
+            "/api/session/notifications",
+            headers=headers,
+            json={"browser_enabled": False, "enabled_types": ["waiting"]},
+        ).is_success
+        assert client.get("/api/push/subscription", headers=headers).json() == {"subscribed": False}
+        # Re-enroll without changing the saved preferences so the disabled
+        # check exercises delivery even when a subscription exists.
+        assert client.put("/api/push/subscription", headers=headers, json=subscription()).is_success
+        feed.publish(client, replace(updated, title="Disabled: no push"))
+        assert len(sent) == 2, "disabled browser notifications must not push"
     assert factory.only.closed
 
 
