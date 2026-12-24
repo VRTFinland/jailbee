@@ -802,8 +802,8 @@ alone does not count as a drop. The request states the measured usage, the
 its purpose, the effective action and the reply deadline. A `high` token count
 is described as a chance to make the session faster and cheaper; only a `high`
 percentage is described as a nearly full window. The orchestrator's follower receives
-`checkpoint-requested`, then `checkpoint-overdue` if the child has not sent a
-checkpoint within the configured timeout. The child sends `jailbee inbox send
+`checkpoint-requested`, then `checkpoint-overdue` if the child has not answered
+within `response_timeout` of the request. The child sends `jailbee inbox send
 message --kind checkpoint --request ck-... --wait --text 'Resume from ...'`. The
 id from the alert binds the reply to that request, its session and the action it
 offered; a missing, expired, replaced or used id is refused and never consumes the
@@ -844,27 +844,32 @@ session is still busy at the 60-second limit without a record that says why, it 
 compacting, which leaves no record until it ends: the note then waits until the session
 settles, at most 5 minutes. With `compact`, the broker submits the agent's compact
 command only when idle, then continues the same session after it verifies
-completion and idle again. At the deadline the broker gives an already submitted
+completion and idle again. The completion deadline, `completion_timeout`,
+starts at the submission; when it passes, the broker gives the
 compact one final chance to continue, with the same completion, idleness and
-identity checks. It checks the effective `restart` grant before each turn.
+identity checks, and never submits it again. It checks the effective `restart` grant before each turn.
 A fallback to `fresh` for an unsupported agent retries while busy only
-until that limit. If a `fresh` restart or a not yet submitted
-compact command times out waiting for idle (a child's background command still
-running, for example), `checkpoint-failed` carries the last reason, and the broker
-tells the sender that its checkpoint was not applied so it continues in the same
-session. For either action, including the
-orchestrator's own checkpoint, the first idle timeout or cancellation by newer work
-reopens the reply window once while context stays high. The note names the deadline for sending one new
-checkpoint after background work ends and carries the new request id for it, and
-the orchestrator gets a new `checkpoint-requested`. If that window expires, or
-the retry also times out, the cycle stays disarmed until context drops
-and rises again. There is no second reopening. If context already dropped (an
-automatic compaction, for example), the note is final and the drop re-arms the
-cycle as usual, so each high crossing wakes the child at most three times
-(request, reopened window, final note). `accepted` means accepted for the
+until the start limit.
+
+Requests form a series with one budget, `max_attempts` (3 by default, the first
+request included). A reply that does not come in time, a permission that newer work
+cancelled and an action that could not start each cost one attempt, for either action
+and for the orchestrator's own checkpoint. So does a restart that is refused before
+anything was closed. As soon as the attempt is over, one message gives the reason and a new
+request with its own id and deadline, and the orchestrator gets `checkpoint-overdue` or
+`checkpoint-failed` followed by `checkpoint-requested`. After the last attempt the agent
+is told to continue; no request follows until the context drops and rises again, or once if the
+window becomes nearly full, which starts a new series. A deferral, its reminders and a
+repeated request neither use attempts nor give any back. A decline ends the series; the
+request after new growth has a full budget. If the context is no longer high when an
+attempt ends, there is no new request, and the next crossing starts a new series. If it
+is unknown, or the session could not be identified, the series goes on after the next
+usable reading. A missing grant or a changed action ends the series without a new request.
+An action that began, or may have begun, is not repeated and costs no attempt:
+when the broker cannot tell, it says so to the agent. `accepted` means accepted for the
 requested follow-up, not already applied. If a checkpoint cannot be used (for
-example, no window is open, the retry was used, context dropped, or no cycle
-exists), the sender sees `refused` with `checkpoint not used: <reason>`, even
+example, no request is open, or the named one expired, was replaced or was used), the
+sender sees `refused` with `checkpoint not used: <reason>`, even
 without `--wait`. The orchestrator receives `checkpoint-not-used`; an expired
 solicited reply instead emits `checkpoint-late`. Child checkpoint text is still
 relayed normally even when no automatic action follows. The follower reports

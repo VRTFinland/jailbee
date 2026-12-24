@@ -1529,13 +1529,14 @@ import, stop and destroy children, within the grant and the repo's caps.
   with the request id from the alert, or declines (`--kind decline`)
   or postpones it (`--kind defer`) with a reason. Text is required;
   the orchestrator receives an ordinary message, not `done`. Configure child
-  alerts and their timeout with the repo's `orchestration.checkpoint` block.
+  alerts, their waits and the number of attempts with the repo's `orchestration.checkpoint` block.
   `inbox send spawn` and `restart` accept `--checkpoint fresh|compact|none|off`
   as a per-child override; restart without it keeps the existing override.
   Alerts name the effective action after grant and capability limits. Unsupported
   compact falls back to fresh and retries while busy only within the 60-second
-  start limit. An idle timeout or newer work can reopen the reply window once while
-  context stays high, with a stated deadline. An unusable checkpoint is `refused`
+  start limit. A missed reply, newer work or an action that cannot start uses one of
+  `max_attempts` (default 3); while some are left and context stays high, one message gives
+  the reason and a new request with its own id and deadline. An unusable checkpoint is `refused`
   with `checkpoint not used: <reason>`, even without `--wait`; the follower gets
   `checkpoint-not-used`, or `checkpoint-late` for an expired solicited reply.
   Child text is still relayed. `accepted` means accepted for the requested

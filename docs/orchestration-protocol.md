@@ -97,7 +97,9 @@ client exits 4 (`jb apply` / restart the broker to align versions).
 
 For child context, `follow` emits `checkpoint-requested` with `child`, `action`
 and `context`, then `checkpoint-overdue` with `child` and `action` if the deadline
-passes without a checkpoint. `action` is the effective action after grant and
+passes without an answer. While attempts are left, a new `checkpoint-requested` with a new
+`request` id follows it, or the `checkpoint-failed` or refused `checkpoint-applied` of an
+accepted checkpoint that could not start. `action` is the effective action after grant and
 capability limits. With `orchestration.checkpoint.action: off` it emits
 `high-context` instead. `checkpoint-requested` also carries the `request` id. A
 checkpoint `message` manifest names it in `request`; without the current id the
@@ -107,8 +109,8 @@ relayed, emits no event and is kept as an already read `note` in the orchestrato
 history. A `defer` manifest has the same form and is recorded the same way, but keeps
 the request open without a deadline until a checkpoint, a decline or a newer request.
 The checkpoint reply is an ordinary `message` event; a
-solicited reply received after expiry also emits `checkpoint-late` and triggers
-no automatic action.
+solicited reply received after expiry, also when a new request has replaced the expired
+one, emits `checkpoint-late` and triggers no automatic action.
 
 The broker serves `list`, `read` and `ack` outside the executor, including
 while a long-running handler is executing. Each container may have at most two
