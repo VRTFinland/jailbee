@@ -112,6 +112,9 @@ class FakeAdapter:
     ) -> models.CompactPrompt | None:
         return None
 
+    def input_blocker(self, screen: models.Screen) -> str | None:
+        return "unknown"
+
     def offered_turn(
         self, cfg: Any, session_id: str, request: str, *, accepted_at: Any, now: float
     ) -> models.OfferedTurn:
