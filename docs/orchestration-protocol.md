@@ -125,8 +125,9 @@ current `request`, no `to` from an orchestrator) closes the request: it is not
 relayed, emits no event and is kept as an already read `note` in the orchestrator's
 history. A `defer` manifest has the same form and is recorded the same way, but keeps
 the request open without a deadline until a checkpoint, a decline or a newer request.
-A child's checkpoint reply is an ordinary `message` event unless the broker takes the action: then
-the text is stored already read, and no `message` event follows. A
+A child's checkpoint reply is an ordinary `message` event unless the broker takes the action, or
+reports that the grant was lost or the action changed: then the text is stored already read, and no
+`message` event follows. That report names its id. A
 solicited reply received after expiry, also when a new request has replaced the expired
 one, emits a quiet `checkpoint-late` and triggers no automatic action.
 

@@ -291,8 +291,12 @@ class ChildCheckpoints:
         clock: Callable[[], float],
         wall: Callable[[], float],
         self_target: bool = False,
+        message: str,
     ) -> None:
-        """Report a reply that came too late for the grant or the action it was offered."""
+        """Report a reply that came too late for the grant or the action it was offered.
+
+        `message` is the relayed text of a child, which its orchestrator was not shown.
+        """
         owner = self._owner(ctx.sender.key, self_target)
         cycle = owner.cycles.get(run)
         if cycle is None or (reason := cycle.unreported) is None:
@@ -306,6 +310,7 @@ class ChildCheckpoints:
             stage="start",
             uncertain=False,
             outcome="degraded" if degraded else "cancelled",
+            addition=f"; its text is message {message} in your inbox history, already read",
         )
 
     def decided(
@@ -334,6 +339,11 @@ class ChildCheckpoints:
             return "it is already deferred; send a checkpoint for it when you are ready"
         cycle.decide(decision, wall)
         return None
+
+    def refused_for_good(self, owner_key: str, run: ChildRun, *, self_target: bool = False) -> bool:
+        """Whether the reply just refused ended its series, which gets a report of its own."""
+        cycle = self._owner(owner_key, self_target).cycles.get(run)
+        return cycle is not None and cycle.unreported is not None
 
     def acting(self, owner_key: str, run: ChildRun, *, self_target: bool = False) -> bool:
         """Whether an accepted checkpoint still has an action to carry out."""

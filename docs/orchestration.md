@@ -880,7 +880,7 @@ example, no request is open, or the named one expired, was replaced or was used)
 sender sees `refused` with `checkpoint not used: <reason>`, even
 without `--wait`. The follower stream carries a quiet `checkpoint-not-used`, or
 `checkpoint-late` for an expired solicited reply, and the orchestrator gets the child's text as an
-unread message. The follower announces
+unread message, unless [a report](#who-hears-about-a-checkpoint) names it. The follower announces
 a fallback to another action once in a series. If a compaction leaves the context high, the broker asks again after a growth step measured
 from the first fresh reading of the compacted context (at a 1M window, a reduction from
 700k to 320k allows the next request at 370k).
@@ -965,9 +965,10 @@ the stream, `quiet`. If the message cannot be stored, the event is announced ins
 
 A child's own checkpoint text is already read history when the broker takes the action (`fresh` or
 `compact`). It is an ordinary unread message when the orchestrator may have to act: with the action
-`none`, and for an unsolicited, late or refused reply. So an unread `checkpoint` message from a child
+`none`, and for an unsolicited, late or otherwise refused reply. So an unread `checkpoint` message from a child
 always means that the broker takes no action on it. A reply that is refused because the grant was
-lost or the action changed ends the series, and its report follows as a second message.
+lost or the action changed ends the series: its text is history too, and the one report gives the
+reason and the id of that message.
 
 A child that is released, or whose instance id becomes ambiguous, before its action began is told
 that nothing is coming. An orchestrator that lost its role gets no more events; the user is still

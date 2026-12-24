@@ -68,11 +68,13 @@ def action_failed(
     uncertain: bool,
     outcome: str | None = None,
     stranded: bool = True,
+    addition: str = "",
 ) -> None:
     """An accepted checkpoint ended for good without its action, or without its continuation.
 
     `outcome` is the result of a restart, or `degraded`, which have an event of their own.
     `stranded` is False if no agent can be waiting for what follows an action that had begun.
+    `addition` is for the orchestrator's message alone.
     """
     # A child that is done needs neither the action nor anybody's attention.
     finished = detail == FINISHED
@@ -82,7 +84,7 @@ def action_failed(
     fields.update(stage=stage, uncertain=uncertain, detail=detail)
     kind = "checkpoint-failed" if outcome is None else "checkpoint-applied"
     text = f"{checkpoint_step(stage, uncertain)}: {detail}"
-    told = not finished and _tell(party, f"{action}: {text}")
+    told = not finished and _tell(party, f"{action}: {text}{addition}")
     if not told:
         _record(party.ctx, party.node, f"{action}: {text}")
     party.notify(kind, quiet=finished or told, **fields)

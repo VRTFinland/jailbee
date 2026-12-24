@@ -33,7 +33,7 @@ from jailbee.orchestration.actions import (
     settle_cancellations,
 )
 from jailbee.orchestration.checkpoint_messages import record_decision
-from jailbee.orchestration.messages import relay_checkpoint
+from jailbee.orchestration.messages import relay_checkpoint, relayed_checkpoint_id
 from jailbee.orchestration.outbox import flush_pending
 from jailbee.orchestration.protocol import (
     DestroyManifest,
@@ -223,6 +223,7 @@ def _checkpoint_reply(
             clock=memory.clock,
             wall=memory.wall,
             self_target=self_target,
+            message=relayed_checkpoint_id(ctx, manifest),
         )
     acting = (
         reason is None
@@ -230,9 +231,10 @@ def _checkpoint_reply(
         and update.acting(owner.key, run, self_target=self_target)
     )
     if not self_target:
-        # Unread only if the broker does not act on it: then the orchestrator may have to.
+        # Unread only if nothing else follows: neither the broker's action nor its report.
+        reported = owner is not None and update.refused_for_good(owner.key, run)
         try:
-            sent = relay_checkpoint(ctx, manifest, read=acting)
+            sent = relay_checkpoint(ctx, manifest, read=acting or reported)
         except Exception:
             log.exception("broker: %s: relaying a checkpoint failed", ctx.sender.full)
             sent = refused("broker error")
