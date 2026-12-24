@@ -133,7 +133,7 @@ def test_an_active_turn_is_neither_idle_nor_complete(
 def test_a_queued_compaction_about_to_start_is_not_idle(tmp_path: Path, mocker) -> None:
     # Really observed: the turn has ended and the status says so, but the
     # `/compact` typed during that turn is already taken from the queue. Only the
-    # trailing file-history-snapshot refuses it; see the known gap below.
+    # trailing file-history-snapshot refuses it after the turn end; the next test drops it.
     records, state = _seen("compact-in-turn", "queued compaction starting")
     assert state == "shell"
     assert [r.get("subtype", r["type"]) for r in records[-2:]] == [
@@ -146,12 +146,6 @@ def test_a_queued_compaction_about_to_start_is_not_idle(tmp_path: Path, mocker) 
     assert evidence == "subagents running or background activity unknown"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="known gap: a queued `/compact` taken before the turn end leaves nothing after it, "
-    "and the guard does not look before it (github.com/VRTFinland/jailbee/issues/283)",
-)
 def test_a_dequeued_compaction_is_not_idle_at_the_bare_turn_end(tmp_path: Path, mocker) -> None:
     # One record earlier than above. Whether the disk ever held exactly this
     # while the status said `shell` was not observed.

@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ import pytest
 from jailbee.accounts.adapters import claude_activity as ca
 from jailbee.accounts.adapters.claude import ClaudeAdapter, read_session_files
 from jailbee.accounts.models import RECENT_EVENTS, ActivityEvent, ActivityPaths, AgentSession
+from tests.transcript_turns import Turn
 
 SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
 
@@ -647,6 +649,76 @@ def test_a_prerelease_version_suffix_still_counts(tmp_path: Path) -> None:
     paths.transcript.write_text(text.replace('"2.1.332"', '"2.1.340-beta.1"'))
 
     assert ca.read_activity(paths, now=1_000_000).background_clear is True
+
+
+def _finished_turn(*names: str, padding: int = 0) -> bytes:
+    """What Claude writes between two turn ends: queue operations and other records."""
+    at = datetime(2026, 12, 24, 12, 0, tzinfo=UTC)
+    turn = Turn(SID)
+    records = turn.end(at)
+    for name in names:
+        if name == "user":
+            records.append(turn.user(at, "Do this."))
+        elif name == "tool":
+            records += [turn.bash(at, "make", "t"), turn.result(at, "t", "x" * padding)]
+        elif name == "end":
+            records += turn.end(at)
+        else:
+            records.append(turn.queue(at, name))
+    records += turn.end(at)
+    return "".join(json.dumps(record) + "\n" for record in records).encode()
+
+
+@pytest.mark.parametrize(
+    ("records", "pending"),
+    [
+        (["user", "tool"], False),
+        (["user", "enqueue", "tool"], True),
+        (["user", "enqueue", "remove", "tool"], False),
+        (["user", "enqueue", "enqueue", "remove", "tool"], True),
+        (["user", "enqueue", "enqueue", "popAll", "tool"], False),
+        (["user", "enqueue", "tool", "dequeue"], True),
+        (["user", "enqueue", "dequeue", "tool"], True),  # A tool result starts no turn.
+        (["dequeue", "user", "tool"], False),  # A woken turn: queued in the turn before.
+        (["dequeue", "user", "enqueue", "dequeue"], True),
+    ],
+)
+def test_input_left_behind_by_the_last_turn_is_pending(
+    tmp_path: Path, records: list[str], pending: bool
+) -> None:
+    raw = _finished_turn(*records)
+    assert ca.input_pending(raw) is pending
+    assert ca.turn_end_background(raw) is not pending
+    # Even without any subagent history, which alone would count as clear.
+    transcript = _transcript(tmp_path)
+    transcript.write_bytes(raw)
+    paths = ActivityPaths(transcript, tmp_path / "none")
+    activity = ca.read_activity(paths, now=1_000_000)
+    assert activity is not None and activity.background_clear is not pending
+
+
+def test_a_removal_lost_in_an_earlier_turn_does_not_block_for_ever() -> None:
+    raw = _finished_turn("user", "enqueue", "dequeue", "enqueue", "end", "user", "tool")
+
+    assert ca.input_pending(raw) is False
+
+
+def test_a_compaction_settles_only_its_own_dequeue() -> None:
+    assert ca.input_pending(_finished_turn("user", "enqueue", "dequeue"), compacted=True) is False
+    raw = _finished_turn("user", "enqueue", "dequeue", "dequeue")
+    assert ca.input_pending(raw, compacted=True) is True
+    assert ca.input_pending(_finished_turn("user", "enqueue"), compacted=True) is True
+
+
+def test_input_queued_early_in_a_long_turn_is_found(tmp_path: Path) -> None:
+    transcript = _transcript(tmp_path)
+    transcript.write_bytes(_finished_turn("user", "enqueue", "tool", padding=2 * ca.TAIL_BYTES))
+    activity = ca.read_activity(ActivityPaths(transcript, tmp_path / "none"), now=1_000_000)
+    assert activity is not None and activity.background_clear is False
+
+    transcript.write_bytes(_finished_turn("user", "tool", padding=2 * ca.TAIL_BYTES))
+    activity = ca.read_activity(ActivityPaths(transcript, tmp_path / "none"), now=1_000_000)
+    assert activity is not None and activity.background_clear is True
 
 
 def test_a_running_background_subagent_is_not_clear(tmp_path: Path) -> None:

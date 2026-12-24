@@ -829,13 +829,89 @@ def turn_end_background(raw: bytes) -> bool | None:
     (2.1.332 writes `pendingWorkflowCount` for a running Workflow and then
     omits the subagent count), so every one of them must be zero.
 
-    True when every count is zero, False when any is positive. None (unknown)
+    True when every count is zero, False when any is positive or when input taken
+    or queued during that turn is still to run (`input_pending`). None (unknown)
     when another turn may have started, the tail holds no usable turn end,
     or a line is malformed. Known session metadata and a completed manual
     /compact do not start a turn.
     """
-    result = _scan_turn_end(raw)
-    return None if result == "truncated_compaction" else result
+    end = find_turn_end(raw)
+    return _nothing_pending(raw, end) if isinstance(end, TurnEnd) else None
+
+
+def _nothing_pending(raw: bytes, end: TurnEnd) -> bool | None:
+    counts = turn_end_pending_counts(end.record)
+    if counts is None:
+        return None
+    return not any(counts.values()) and not input_pending(raw, compacted=end.compacted)
+
+
+def _lines_of_last_turn(raw: bytes) -> tuple[list[dict[str, Any]], bool]:
+    """The queue and user records of the turn that ended last, oldest first.
+
+    Also whether the end of the turn before it, where they start, is in `raw`.
+    """
+    found: list[dict[str, Any]] = []
+    ended = False
+    for line in reversed(raw.splitlines()):
+        # Most of a transcript is large records of other kinds: do not decode them.
+        if not any(mark in line for mark in (b"turn_duration", b"queue-operation", b'"user"')):
+            continue
+        try:
+            record = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(record, dict) or record.get("isSidechain") is True:
+            continue
+        kind = record_kind(record)
+        if kind == "system/turn_duration":
+            if ended:
+                return found[::-1], True
+            ended = True
+        elif ended and kind in ("queue-operation", "user"):
+            found.append(record)
+    return found[::-1], False
+
+
+def _starts_work(record: dict[str, Any]) -> bool:
+    """Whether a `user` record is input to the agent, not the result of its tool call."""
+    message = record.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    return not (
+        isinstance(content, list)
+        and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
+    )
+
+
+def input_pending(raw: bytes, *, compacted: bool = False) -> bool:
+    """Whether the last finished turn left input behind that is about to start another.
+
+    Either it is still queued, or it was taken from the queue and its own `user`
+    record is still to come. A queued `/compact` never gets one, only the
+    boundary: `compacted` says that a manual compaction followed the turn.
+
+    File order counts, not the timestamps: a `dequeue` can carry a later time
+    than the turn end written after it. Only the last turn is read. Claude Code
+    loses removal records, and a count carried over a turn end would then stay
+    wrong for good; here it is wrong until the next turn end at most.
+    """
+    records, _ = _lines_of_last_turn(raw)
+    queued = taken = 0
+    for record in records:
+        if record.get("type") == "user":
+            if _starts_work(record):
+                taken = 0
+            continue
+        operation = record.get("operation")
+        if operation == "enqueue":
+            queued += 1
+        elif operation == "popAll":
+            queued = 0
+        else:
+            queued = max(0, queued - 1)
+            if operation == "dequeue":
+                taken += 1
+    return queued > 0 or taken > int(compacted)
 
 
 def _has_compact_command_echo_line(lines: list[bytes]) -> bool:
@@ -856,7 +932,17 @@ def _has_compact_command_echo_line(lines: list[bytes]) -> bool:
     return False
 
 
-def _scan_turn_end(raw: bytes) -> bool | Literal["truncated_compaction"] | None:
+@dataclass(frozen=True)
+class TurnEnd:
+    """The end of the last main-session turn, with nothing but metadata after it."""
+
+    record: dict[str, object]
+    # A completed manual /compact followed it.
+    compacted: bool
+
+
+def find_turn_end(raw: bytes) -> TurnEnd | Literal["truncated_compaction"] | None:
+    """The last turn's end; None when another turn may have started since."""
     compact_tail: list[dict[str, object]] = []
     compact_users: list[dict[str, object]] = []
     boundary: dict[str, object] | None = None
@@ -919,8 +1005,7 @@ def _scan_turn_end(raw: bytes) -> bool | Literal["truncated_compaction"] | None:
             or record.get("isSidechain") is not False
         ):
             return None
-        counts = turn_end_pending_counts(record)
-        return not any(counts.values()) if counts is not None else None
+        return TurnEnd(record, compacted=boundary is not None)
     if boundary is not None or len(compact_users) >= 3:
         return "truncated_compaction"
     return None
@@ -1028,16 +1113,19 @@ def read_activity(paths: ActivityPaths, *, now: float) -> AgentActivity | None:
     except OSError:
         modified = None
     parsed = parse_tail(tail, now=now)
-    turn_end = _scan_turn_end(tail)
-    if turn_end == "truncated_compaction":
-        turn_end = None
-        if modified is not None and info.st_size > TAIL_BYTES:
-            # The summary can be longer than the ordinary tail, leaving only
-            # the linked /compact echo. The wider tail must still prove the
-            # full compaction and its link to the finished turn.
-            wider = read_tail(paths.transcript, COMPACTION_TAIL_BYTES)
-            if wider is not None:
-                turn_end = turn_end_background(wider)
+    found = find_turn_end(tail)
+    turn_end = _nothing_pending(tail, found) if isinstance(found, TurnEnd) else None
+    if (
+        # The summary can be longer than the ordinary tail, leaving only
+        # the linked /compact echo. The wider tail must still prove the
+        # full compaction and its link to the finished turn.
+        (found == "truncated_compaction" or (turn_end and not _lines_of_last_turn(tail)[1]))
+        and modified is not None
+        and info.st_size > TAIL_BYTES
+    ):
+        # So can the last turn itself, with input queued near its start.
+        wider = read_tail(paths.transcript, COMPACTION_TAIL_BYTES)
+        turn_end = turn_end_background(wider) if wider is not None else None
     return AgentActivity(
         last_tool=parsed.last_tool,
         last_message=parsed.last_message,
