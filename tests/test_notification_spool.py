@@ -205,6 +205,19 @@ def test_the_hosts_own_notices_are_kept_apart_from_the_containers(tmp_path, mock
     assert not [e for e in tick(gatherer) if e.title == "alpha-work: Failed"]
 
 
+def test_a_named_host_notice_is_the_same_one_when_queued_again(tmp_path, mocker):
+    mocker.patch("jailbee.notification_spool.spool_root", return_value=tmp_path)
+    gatherer, _, _ = rig(tmp_path, mocker)
+    keys = []
+    for repeats in (2, 1):  # Twice before it is read, and once more after.
+        for _ in range(repeats):
+            queue_host_notice("instance-uuid", "Failed", "Once.", "h-0123456789abcdef")
+        keys.append([e.key for e in tick(gatherer) if e.title == "alpha-work: Failed"])
+    assert len(keys[0]) == 1 and set(keys[1]) <= set(keys[0])
+    with pytest.raises(ValueError):
+        queue_host_notice("instance-uuid", "Failed", "Once.", "../escape")
+
+
 def test_a_runaway_container_updates_its_fold_at_most_once_a_minute(tmp_path, mocker):
     g, directory, clock = rig(tmp_path, mocker)
     write(directory)

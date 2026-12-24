@@ -61,16 +61,19 @@ def host_spool_root(root: Path) -> Path:
     return root.with_name(root.name + "-host")
 
 
-def queue_host_notice(identity: str, title: str, body: str) -> None:
+def queue_host_notice(identity: str, title: str, body: str, name: str | None = None) -> None:
     """Queue a notice of the host's own about an instance.
 
     No container can write there, so the notice needs no rate limit, and an agent's own
-    `jailbee notify` calls never fold it away.
+    `jailbee notify` calls never fold it away. One queued again under the same ``name`` is
+    the same notice, also after it was read.
     """
+    if name is not None and not _ID.fullmatch(name):
+        raise ValueError("invalid notice name")
     directory = instance_directory(host_spool_root(spool_root()), identity)
     directory.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     directory.mkdir(exist_ok=True, mode=0o700)
-    queue_notify(title, body, spool=directory)
+    queue_notify(title, body, spool=directory, name=name)
 
 
 def ensure_mount(incus: Incus, name: str, *, root: Path | None = None) -> Path | None:
@@ -220,7 +223,7 @@ class SpoolReader:
             return []
         return [
             UserNotification(
-                key=source_key("agent", container.uuid, uuid.uuid4().hex),
+                key=source_key("agent", container.uuid, record["name"] or uuid.uuid4().hex),
                 type="agent",
                 container=container.name,
                 session=None,
@@ -299,7 +302,8 @@ class SpoolReader:
                         continue  # left for the next gather
                     read += 1
                     try:
-                        records.append(self._read_entry(fd, name))
+                        record = self._read_entry(fd, name)
+                        records.append({**record, "name": name.removesuffix(".json")})
                     except (OSError, ValueError, UnicodeError, RecursionError):
                         log.warning("malformed notification spool entry dropped")
                     finally:
