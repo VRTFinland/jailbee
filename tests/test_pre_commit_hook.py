@@ -123,3 +123,16 @@ def test_hook_reports_index_read_failure(tmp_path: Path, git_env: dict[str, str]
 
     assert result.returncode != 0, result.stdout + result.stderr
     assert "error:" in result.stderr or "fatal:" in result.stderr
+
+
+def test_hook_reports_unreadable_staged_blob(repo: tuple[Path, Git]) -> None:
+    _, git = repo
+    path = "tests/missing.py"
+    # A missing loose object leaves the path in the diff but no data to lint.
+    git("update-index", "--add", "--cacheinfo", f"100644,{'1' * 40},{path}")
+    assert git("diff", "--cached", "--name-only").stdout == f"{path}\n"
+
+    result = git("hook", "run", "pre-commit", check=False)
+
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "fatal:" in result.stderr and path in result.stderr

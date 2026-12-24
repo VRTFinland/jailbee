@@ -314,10 +314,10 @@ simply never arrives.
 
 ## Test isolation
 
-- All tests are **fully mocked** — none spin up a real Incus daemon, real
-  container, or hit the network.
-- `subprocess.run` is mocked via `pytest-mock`.
-- Filesystem operations use `tmp_path`.
+- Ordinary tests never start an Incus daemon or container and never hit the
+  network. Mock calls to external services via `pytest-mock`.
+- Use `tmp_path` for filesystem operations and local process-boundary tests,
+  such as exercising the pre-commit hook with real Git and Ruff.
 - If you find yourself wanting to run a real `incus` command in a test, that
   test belongs in a future integration test suite, not the unit suite.
 

@@ -138,8 +138,9 @@ as soon as its inputs are merged, without waiting for unrelated work:
 3. Compare each tested SHA with final HEAD. Use the web CI paths as a
    minimum; check other changed build or test dependencies too. Reuse a
    passing result if its inputs are unchanged; rerun the affected checks
-   if later merges changed their inputs. An up-to-date `make web-e2e-full`
-   result covers both the everyday tier and gallery snapshots.
+   if later merges changed their inputs. An up-to-date, unfiltered
+   `make web-e2e-full` run covers both tiers; a filtered run covers only
+   the cases it selected.
 
 Background long commands with separate `/tmp` logs and yield to completion
 notifications. Read the summary and failing test IDs first. Send failures to

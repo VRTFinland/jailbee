@@ -73,11 +73,10 @@ changes again.
 
 ## Test isolation
 
-**All tests are fully mocked — no real Incus daemon, no real containers, no
-network.** `subprocess.run` is mocked via `pytest-mock`; filesystem
-operations use `tmp_path`. If you find yourself wanting to run a real
-`incus` command from a test, that test belongs in a future integration
-suite, not the unit suite under `tests/`.
+Ordinary tests use no real Incus daemon, containers or network. Mock calls
+that would reach external services and isolate filesystem operations with
+`tmp_path`. Local process-boundary tests, such as the Git hook tests, run
+real tools in temporary repositories.
 
 Every module in `src/jailbee/` has a matching `tests/test_*.py`. If
 you change behavior, update the corresponding test file in the same PR.
