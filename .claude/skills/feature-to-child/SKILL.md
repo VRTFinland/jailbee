@@ -51,7 +51,7 @@ Design (decided): <the grilling decisions that bound the work, especially securi
 ```
 
 For a high-context restart, ask the child to append its progress to the
-current ticket's notes and name the ticket id in the checkpoint note. After the
+current ticket's notes and name the ticket id in the checkpoint text. After the
 note, start a fresh `--agent-only` session without `--resume`; point the new
 brief at that ticket id and any review notes.
 

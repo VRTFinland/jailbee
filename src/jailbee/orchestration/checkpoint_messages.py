@@ -192,7 +192,7 @@ def release(
     try:
         if uncertain:
             branch = child.config.get("user.jailbee.branch", child.short)
-            quoted = f"your checkpoint note on branch {branch}: «{note}»"
+            quoted = f"your checkpoint text on branch {branch}: «{note}»"
             if compacted:
                 body = (
                     "Your context was compacted after your checkpoint, but the continuation was "
@@ -274,5 +274,5 @@ def continuation(child: Node, note: str) -> str:
     branch = child.config.get("user.jailbee.branch", child.short)
     return (
         f"Continuing on branch {branch} after a context checkpoint. "
-        f"Your checkpoint note: «{note}». Resume from there."
+        f"Your checkpoint text: «{note}». Resume from there."
     )

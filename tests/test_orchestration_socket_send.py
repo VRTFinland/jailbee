@@ -684,7 +684,7 @@ def test_checkpoint_fresh_restarts_agent_with_verbatim_note(
     assert manifest.agent_only and manifest.resume is None
     assert (
         manifest.prompt == "Continuing on branch feature/test after a context checkpoint. "
-        f"Your checkpoint note: «{body}». Resume from there."
+        f"Your checkpoint text: «{body}». Resume from there."
     )
     assert any(
         e.get("kind") == "checkpoint-applied" and e.get("action") == "fresh" for e in watch.events()
@@ -805,7 +805,7 @@ def test_checkpoint_runs_guarded_restart_path(rig: Rig, monkeypatch: pytest.Monk
     assert "You are a child container" in args[3]
     assert (
         "Continuing on branch feature/test after a context checkpoint. "
-        "Your checkpoint note: «progress». Resume from there." in args[3]
+        "Your checkpoint text: «progress». Resume from there." in args[3]
     )
     assert kwargs["resume"] is None
 
@@ -1330,7 +1330,7 @@ def test_checkpoint_compact_waits_for_each_idle_and_a_new_completion(
     assert watch.turns == [
         "/compact",
         "Continuing on branch feature/test after a context checkpoint. "
-        f"Your checkpoint note: «{body}». Resume from there.",
+        f"Your checkpoint text: «{body}». Resume from there.",
     ]
     first, second = [i for i, stage in enumerate(watch.calls) if stage == "submit"]
     assert watch.calls[0] == "probe:busy"
@@ -1487,7 +1487,7 @@ def test_self_checkpoint_compacts_default_and_continues_in_own_pane(
     assert watch.turns == [
         "/compact",
         "Continuing on branch feature/test after a context checkpoint. "
-        "Your checkpoint note: «Continue from the saved plan.». Resume from there.",
+        "Your checkpoint text: «Continue from the saved plan.». Resume from there.",
     ]
     assert watch.calls.count("submit") == 2
     events = watch.events()
@@ -1566,7 +1566,7 @@ def test_self_checkpoint_fresh_replays_runner_in_same_pane(
     assert "--resume" not in argv and watch.session_id not in argv
     assert argv[-1] == (
         "Continuing on branch feature/test after a context checkpoint. "
-        "Your checkpoint note: «Continue from the saved plan.\n"
+        "Your checkpoint text: «Continue from the saved plan.\n"
         "Keep 'this' text.». Resume from there."
     )
     assert watch.turns == []
@@ -2010,7 +2010,7 @@ def test_checkpoint_compact_falls_back_to_guarded_fresh_for_unsupported_agent(
     events = watch.events()
     assert any(e["kind"] == "checkpoint-applied" and e["outcome"] == "started" for e in events)
     ((args, kwargs),) = launches
-    assert "Your checkpoint note: «Continue with the remaining tests.»" in args[3]
+    assert "Your checkpoint text: «Continue with the remaining tests.»" in args[3]
     assert kwargs["resume"] is None
 
 
@@ -2971,7 +2971,7 @@ def test_checkpoint_ineffective_compact_continues_once_but_does_not_loop(
     watch.sample()
     assert len(watch.turns) == 2
     assert watch.turns[0] == "/compact"
-    assert "Your checkpoint note:" in watch.turns[1]
+    assert "Your checkpoint text:" in watch.turns[1]
     assert [e["kind"] for e in watch.events()] == ["checkpoint-applied", "checkpoint-ineffective"]
     watch.sample(None)
     watch.sample(140_000)  # Its snapshot predates the completed compaction.
