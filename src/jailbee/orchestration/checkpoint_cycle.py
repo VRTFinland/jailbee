@@ -80,9 +80,9 @@ class Cycle:
     # The fallback action this series has announced.
     fallback: str | None = None
     # What the next request waits after: the agent's decision, an action that is over or
-    # may have run, or a series without attempts left.
+    # may have run, a series without attempts left, or a request that something else voided.
     # `baseline` is the measured context at that point, which growth is counted from.
-    waiting: Decision | Literal["action", "exhausted"] | None = None
+    waiting: Decision | Literal["action", "exhausted", "voided"] | None = None
     tokens: int | None = None
     # A reading without a window cannot show a drop below a percentage.
     window_known: bool = False
@@ -218,8 +218,13 @@ class Cycle:
         self.rearm_after = at
 
     def exhaust(self, tokens: int | None, at: float) -> None:
-        """The series is over: wait for growth from the context at this point, if it is known."""
+        """No attempt is left: only growth starts a new series, not a nearly full window alone."""
+        self.void(tokens, at)
         self.waiting = "exhausted"
+
+    def void(self, tokens: int | None, at: float) -> None:
+        """The series is over: wait for growth from the context at this point, if it is known."""
+        self.waiting = "voided"
         self.baseline = tokens
         self.rearm_after = at
 
@@ -233,10 +238,10 @@ class Cycle:
         self.configured = configured
         if waiting is None:
             if not self.armed:
-                self.exhaust(self.tokens, at)
+                self.void(self.tokens, at)
         else:
             # Only the request was deferred, and it is gone: nothing is left to remind of.
-            self.waiting = "exhausted" if waiting == "defer" else waiting
+            self.waiting = "voided" if waiting == "defer" else waiting
 
     def action_uncertain(self, at: float) -> None:
         """The action may have run: wait for growth from the last reading before its end.
@@ -280,7 +285,8 @@ class Cycle:
             if grown:
                 self.cooling_used = False
         # After a drop, the next crossing is an ordinary one, however high it goes.
-        if urgency == "pressure" and not self.pressure_seen and not self.armed:
+        escalates = not self.pressure_seen and not self.armed and self.waiting != "exhausted"
+        if urgency == "pressure" and escalates:
             return "pressure"
         if grown:
             return "growth"

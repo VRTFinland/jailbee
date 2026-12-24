@@ -227,7 +227,7 @@ def _advance_compact(party: Party, cycle: Cycle, sample: Sample, pending: Pendin
 def _wait_for_growth(party: Party, cycle: Cycle, sample: Sample) -> None:
     """The series ended before its action began, for a reason that asking again does not change."""
     known = sample.session_id == cycle.session_id
-    cycle.exhaust(sample.usage["tokens"] if known else None, party.wall())
+    cycle.void(sample.usage["tokens"] if known else None, party.wall())
 
 
 def _report_failure(

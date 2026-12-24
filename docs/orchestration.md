@@ -860,8 +860,8 @@ anything was closed. As soon as the attempt is over, one message gives the reaso
 request with its own id and deadline. This stays quiet: see [who hears about a
 checkpoint](#who-hears-about-a-checkpoint). After the last attempt the agent
 is told to continue, and one final report gives the reason of every attempt. A new series, with a
-full budget, starts when the context has grown by the same step since then, after a drop below
-`high` and a new crossing, or once if the window becomes nearly full. A deferral, its reminders and a
+full budget, starts when the context has grown by the same step since then, or after a drop below
+`high` and a new crossing. Until then a window that becomes nearly full does not start one either. A deferral, its reminders and a
 repeated request neither use attempts nor give any back. A decline ends the series; the
 request after new growth has a full budget. If the context is no longer high when an
 attempt ends, there is no new request, and the next crossing starts a new series. If it

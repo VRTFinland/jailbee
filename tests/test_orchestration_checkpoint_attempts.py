@@ -475,7 +475,24 @@ def test_drop_seen_around_an_unknown_context_starts_anew(
 
 
 @both_roles
-def test_full_window_asks_once_more_after_the_last_attempt(
+def test_full_window_after_the_last_attempt_waits_for_growth(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    series.round(5, tokens=880_000)
+    for _ in range(3):
+        series.miss()
+    assert series.counts == (3, 4, 0)
+    for tokens in (900_000, 929_999):
+        series.round(5, tokens=tokens)
+        assert series.counts == (3, 4, 0)
+    series.round(5, tokens=930_000)
+    assert series.counts == (4, 5, 0)
+    assert "has grown since the last request" in series.last and "nearly full" in series.last
+
+
+@both_roles
+def test_growth_into_a_full_window_starts_only_one_new_series(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
 ) -> None:
     series = Series(rig, monkeypatch, self_target)
@@ -483,12 +500,28 @@ def test_full_window_asks_once_more_after_the_last_attempt(
         series.miss()
     assert series.counts == (3, 4, 0)
     series.round(5, tokens=900_000)
-    assert "nearly full" in series.last
-    for _ in range(5):  # A new series with a budget of its own.
+    assert series.counts == (4, 5, 0)
+    assert "has grown since the last request" in series.last and "nearly full" in series.last
+    for _ in range(5):
         series.miss()
     assert series.counts == (6, 8, 0)
-    series.round(5, tokens=920_000)
+    series.round(5, tokens=949_999)
     assert series.counts == (6, 8, 0)
+
+
+@pytest.mark.parametrize("exhausted", [False, True])
+def test_full_window_escalates_after_a_changed_action_unless_the_series_was_used_up(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, exhausted: bool
+) -> None:
+    series = Series(rig, monkeypatch, attempts=1)
+    series.round(5, tokens=880_000)
+    if exhausted:
+        series.miss()
+    _checkpoint_policy(rig, action="fresh", **series.policy, max_attempts=1)
+    series.round(5)
+    assert len(series.requests) == 1
+    series.round(5, tokens=900_000)
+    assert len(series.requests) == (1 if exhausted else 2)
 
 
 def test_full_window_in_a_series_does_not_refund_an_attempt(

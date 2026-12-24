@@ -402,7 +402,7 @@ class ChildCheckpoints:
             cycle.unreported = (
                 Reason.DEGRADED if action == cycle.configured else Reason.ACTION_CHANGED
             )
-            cycle.exhaust(cycle.tokens, wall)
+            cycle.void(cycle.tokens, wall)
             return unused(cycle.unreported.text)
         if cycle.action in ("compact", "fresh"):
             policy = ctx.cfg.orchestration_view().repo.checkpoint
