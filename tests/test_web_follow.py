@@ -1782,6 +1782,36 @@ def test_follow_older_session_never_uses_another_sessions_context(started):
         }
 
 
+def test_follow_sends_no_context_when_two_live_sessions_share_the_id(started):
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    client, token = started
+
+    def live(name, tokens):
+        mark = SessionMark(
+            "busy", session_id=SESSION, context_tokens=tokens, context_window=200_000
+        )
+        summary = AgentSummary("claude", "busy", None, None, 1, sessions=(mark,))
+        return container(name, agent_status=(summary,))
+
+    def push(*containers):
+        client.app.state.web.deps.snapshot_source.only.push(
+            snapshot_of(repo_group("alpha", *containers))
+        )
+
+    with connect(client, token) as ws:
+        push(live("alpha-one", 24_000))
+        while ws.receive_json()["type"] != "front_page":
+            pass
+        subscribe(ws, rest_offset(client))
+        assert ws.receive_json()["context"]["context_tokens"] == 24_000
+        push(live("alpha-one", 25_000), live("alpha-two", 180_000))
+        while (message := ws.receive_json())["type"] != "append":
+            pass
+        assert message["context"] is None
+
+
 @pytest.mark.parametrize("subagent", [False, True])
 def test_follow_without_chat_does_not_start_a_polling_task(started, watches, subagent):
     import asyncio
