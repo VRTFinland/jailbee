@@ -849,9 +849,13 @@ def _linked_row(page: Page, title: str) -> tuple[Locator, Locator]:
 
 def _over_secondary(row: Locator) -> Position:
     """A point of `row` over its secondary line, clear of the title."""
-    box, line = row.bounding_box(), row.locator(".list-row-secondary").bounding_box()
-    assert box and line
-    return {"x": line["x"] - box["x"] + 4, "y": line["y"] - box["y"] + line["height"] / 2}
+    # Read both boxes at once: the page may still scroll between two calls.
+    x, y = row.evaluate("""el => {
+        const box = el.getBoundingClientRect()
+        const line = el.querySelector('.list-row-secondary').getBoundingClientRect()
+        return [line.x - box.x + 4, line.y - box.y + line.height / 2]
+    }""")
+    return {"x": x, "y": y}
 
 
 def test_linked_list_row_opens_from_anywhere_with_layer_and_focus_ring(logged_in: Page) -> None:
