@@ -57,7 +57,7 @@ class Sample:
     # When the last usable measurement was gathered, and of which session.
     at: float | None = None
     session_id: str | None = None
-    # None while the agent works, without a measurement, or without a known last event.
+    # None unless the agent is idle, and without a measurement, or without a known last event.
     cache: CacheReading | None = None
 
 
@@ -109,7 +109,8 @@ class ChildContexts:
         if reading is None or reading.mark is None:
             return Sample(usage)
         cache = None
-        if usage["tokens"] is not None:
+        # An agent at a dialog cannot answer, so its cache calls for nothing either.
+        if usage["tokens"] is not None and reading.mark.state in ("idle", "shell"):
             cache = session_cache(reading.mark, datetime.fromtimestamp(now, UTC))
         return Sample(usage, reading.at, reading.mark.session_id, cache)
 

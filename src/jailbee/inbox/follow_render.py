@@ -86,7 +86,7 @@ def render_event(event: dict[str, Any], *, now: float | None = None) -> str | No
         child = clean_c0c1(str(event.get("child", "")))
         return (
             f"JailBee inbox: child {child} still has high context after compaction "
-            "— no repeat until its context drops"
+            "— asked again after new growth"
         )
     if kind == "digest":
         return "JailBee inbox: child status digest — check it with jailbee inbox children"

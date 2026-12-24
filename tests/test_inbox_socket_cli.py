@@ -238,7 +238,7 @@ def test_follow_prints_safe_message_without_ack(
         (
             {"kind": "checkpoint-ineffective", "child": "kid", "action": "compact"},
             "JailBee inbox: child kid still has high context after compaction "
-            "— no repeat until its context drops",
+            "— asked again after new growth",
         ),
         (
             {"kind": "checkpoint-applied", "child": "kid", "action": "compact", "outcome": "done"},

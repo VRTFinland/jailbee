@@ -2397,7 +2397,8 @@ def test_cooling_cache_reminds_a_deferred_agent_once_per_growth_step(
 
 
 @pytest.mark.parametrize(
-    "case", ["cold", "busy", "no event", "old event", "old sample", "declined", "dropped"]
+    "case",
+    ["cold", "busy", "waiting", "no event", "old event", "old sample", "declined", "dropped"],
 )
 def test_unusable_cache_evidence_does_not_wake_the_agent(rig: Rig, case: str) -> None:
     watch = _negotiation(rig)
@@ -2416,11 +2417,53 @@ def test_unusable_cache_evidence_does_not_wake_the_agent(rig: Rig, case: str) ->
     watch.observe(
         100_000 if case == "dropped" else 300_000,
         window=1_000_000,
-        state="busy" if case == "busy" else "idle",
+        state=case if case in ("busy", "waiting") else "idle",
         event_at=event,
         age=91 if case == "old sample" else 2,
     )
     assert len(_requests(rig, "kid-uuid")) == 1
+
+
+@pytest.mark.parametrize("end", ["checkpoint", "done"])
+def test_answered_or_finished_deferral_gets_no_cooling_reminder(rig: Rig, end: str) -> None:
+    from jailbee.orchestration import labels
+
+    watch = _negotiation(rig)
+    watch.observe(300_000, window=1_000_000)
+    assert _defer(watch, "later")["state"] == "done"
+    if end == "checkpoint":
+        assert watch.send_checkpoint("ready", "Continue.")["state"] == "done"
+    else:
+        watch.child["config"].update({labels.STATE: labels.STATE_DONE, labels.DONE_SHA: "a" * 40})
+        watch.observe(300_000, window=1_000_000)
+        watch.child["config"].update({labels.STATE: "", labels.DONE_SHA: ""})
+    event = watch.mono + 5
+    watch.mono = event + 250
+    watch.observe(300_000, window=1_000_000, state="idle", event_at=event)
+    assert len(_requests(rig, "kid-uuid")) == 1
+
+
+def test_answer_after_a_dip_below_high_waits_for_growth(rig: Rig) -> None:
+    watch = _negotiation(rig)
+    watch.observe(300_000, window=1_000_000)
+    watch.observe(299_999, window=1_000_000)
+    assert _decline(watch, "no", "Nearly done.")["state"] == "done"
+    watch.mono += 10
+    watch.observe(300_000, window=1_000_000)
+    assert len(_requests(rig, "kid-uuid")) == 1
+
+
+def test_deferral_in_a_reopened_window_survives_a_drop(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch)
+    watch.checkpoint()
+    watch.mono += 46
+    watch.sample()
+    assert _defer(watch, "later")["state"] == "done"
+    watch.mono += 10
+    watch.sample(100_000)
+    assert watch.send_checkpoint("ready", "Continue.")["state"] == "done"
 
 
 def test_cooling_reminder_stays_used_when_the_context_dips_and_returns(rig: Rig) -> None:
@@ -2481,6 +2524,38 @@ def test_growth_and_pressure_together_make_one_request(rig: Rig) -> None:
     watch.observe(900_000, window=1_000_000)
     watch.observe(900_000, window=1_000_000)
     assert len(_requests(rig, "kid-uuid")) == 2
+
+
+def test_unknown_window_does_not_count_as_a_drop(rig: Rig) -> None:
+    watch = _negotiation(rig)
+    watch.observe(185_000)
+    assert _decline(watch, "no", "Nearly done.")["state"] == "done"
+    watch.mono += 10
+    for _ in range(3):
+        watch.observe(185_000, window=None)
+        watch.observe(185_000)
+    assert len(_requests(rig, "kid-uuid")) == 1
+
+
+def test_old_reading_after_an_action_does_not_hide_later_pressure(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch)
+
+    def sample(tokens: int) -> int:
+        watch.observe(tokens, session_id=watch.session_id, window=1_000_000)
+        return len(_requests(rig, "kid-uuid"))
+
+    sample(980_000)
+    assert watch.send_checkpoint("compact-1", "Continue.")["state"] == "done"
+    watch.state("idle")
+    sample(980_000)
+    watch.complete(post_tokens=860_000)
+    sample(980_000)
+    watch.mono += 10
+    # The transcript's last reply still predates the compaction.
+    assert [sample(980_000), sample(860_000)] == [1, 1]
+    assert sample(900_000) == 2
 
 
 def test_unknown_window_never_escalates(rig: Rig) -> None:

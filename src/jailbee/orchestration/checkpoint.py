@@ -109,8 +109,7 @@ class ChildCheckpoints:
                 continue
             if name in finished:
                 if (cycle := owner.cycles.get(run)) is not None:
-                    cycle.deadline = None
-                    cycle.pending = None
+                    cycle.close()
                 continue
             if _observe_run(
                 ctx,
@@ -319,8 +318,7 @@ class ChildCheckpoints:
                     outcome="cancelled",
                     detail="session is ambiguous",
                 )
-            cycle.deadline = None
-            cycle.pending = None
+            cycle.close()
             cycle.armed = False
 
     def take_events(self, owner_key: str) -> list[dict[str, object]]:
@@ -371,11 +369,9 @@ def _observe_run(
                     outcome="cancelled",
                     detail="action changed",
                 )
-            cycle.deadline = None
-            cycle.pending = None
+            cycle.close()
             cycle.overdue = False
-        if reading["tokens"] is not None:
-            cycle.tokens = reading["tokens"]
+        cycle.measure(sample)
         if cycle.pending is not None:
             # Ignore crossings during an in-flight action, including stale samples.
             return _advance_action(
@@ -395,7 +391,7 @@ def _observe_run(
             owner.notify(run, "checkpoint-overdue", node.short, action=cycle.action)
         cycle.rearm_on_drop(sample)
         reminder = cycle.reminder(sample)
-        if cycle.reopened and cycle.deadline is not None and cycle.armed:
+        if cycle.reopened and cycle.deadline is not None and cycle.waiting is None and cycle.armed:
             cycle.deadline = None
             cycle.closed_reason = "context dropped"
             owner.events.pop((run, "checkpoint-requested"), None)
@@ -427,11 +423,12 @@ def _observe_run(
     if deadline is None:
         deadline = mono + ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
     renewed = Cycle(deadline, effective, action, session_id=session_id)
-    renewed.tokens = reading["tokens"]
+    renewed.measure(sample)
     if cycle is not None:
         renewed.retired = cycle.retire()
         renewed.cooling_used = cycle.cooling_used or reminder == "cooling"
         renewed.pressure_seen = cycle.pressure_seen
+        renewed.window_known |= cycle.window_known
     if reading["urgency"] == "pressure":
         renewed.pressure_seen = True
     body = request_body(

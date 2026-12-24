@@ -45,6 +45,8 @@ class Cycle:
     # `baseline` is the measured context at that point, which growth is counted from.
     waiting: Decision | Literal["action"] | None = None
     tokens: int | None = None
+    # A reading without a window cannot show a drop below a percentage.
+    window_known: bool = False
     baseline: int | None = None
     # One cooling reminder per growth step, however often the agent defers.
     cooling_used: bool = False
@@ -82,6 +84,18 @@ class Cycle:
             self.deadline = None
             self.closed_reason = "it was declined"
 
+    def close(self) -> None:
+        """End the negotiation without an answer: nothing is awaited or carried out."""
+        self.deadline = None
+        self.pending = None
+        self.waiting = None
+
+    def measure(self, sample: Sample) -> None:
+        if sample.usage["tokens"] is not None:
+            self.tokens = sample.usage["tokens"]
+        if sample.usage["window"] is not None:
+            self.window_known = True
+
     def finish_action(self, at: float) -> None:
         """Wait for growth from the context that a completed action left behind."""
         self.waiting = "action"
@@ -103,6 +117,9 @@ class Cycle:
         if self.waiting is not None:
             if self.baseline is None or tokens < self.baseline:
                 self.baseline = tokens
+                if self.waiting == "action":
+                    # The first reading can still show the last reply before the action.
+                    self.pressure_seen = urgency == "pressure"
             grown = grown_by_step(self.baseline, tokens, sample.usage["window"])
             if grown:
                 self.cooling_used = False
@@ -129,6 +146,7 @@ class Cycle:
             sample.usage["level"] in ("ok", "warn")
             and sample.at is not None
             and sample.at > self.rearm_after
+            and (sample.usage["window"] is not None or not self.window_known)
         ):
             self.armed = True
             self.pressure_seen = False
