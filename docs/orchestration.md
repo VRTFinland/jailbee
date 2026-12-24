@@ -1626,9 +1626,10 @@ inbox commands; the schema page is for protocol development and review.
 
 Two skills teach the agents the inbox workflow, so they cooperate without help:
 
-- `jailbee-orchestration` for the orchestrator: using `jailbee inbox grant`,
-  writing a good child prompt, choosing child rights, the inbox loop, importing,
-  merging and destroying children, and finishing with a PR.
+- `jailbee-orchestration` for the orchestrator: start with the operational
+  `SKILL.md` for grant checks, child briefs, the inbox loop and integration.
+  Its links lead to the bundled `references/` for the active branch of the
+  workflow, such as a checkpoint, service refresh, restart or publication.
 - `jailbee-orchestration-child` for the child: that it is a worker, how to use
   inbox commands to send
   `note`, `question`, `blocked` and `done`, and that everything must be
