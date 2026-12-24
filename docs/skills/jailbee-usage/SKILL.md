@@ -1533,8 +1533,8 @@ import, stop and destroy children, within the grant and the repo's caps.
   `inbox send spawn` and `restart` accept `--checkpoint fresh|compact|none|off`
   as a per-child override; restart without it keeps the existing override.
   Alerts name the effective action after grant and capability limits. Unsupported
-  compact falls back to fresh and retries while busy only until the configured
-  bound. A fresh or compact idle timeout can reopen the reply window once while
+  compact falls back to fresh and retries while busy only within the 60-second
+  start limit. An idle timeout or newer work can reopen the reply window once while
   context stays high, with a stated deadline. An unusable checkpoint is `refused`
   with `checkpoint not used: <reason>`, even without `--wait`; the follower gets
   `checkpoint-not-used`, or `checkpoint-late` for an expired solicited reply.

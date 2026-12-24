@@ -430,10 +430,12 @@ At the deadline, an already submitted compact gets one final check: the broker
 continues only if compaction completed and the same session is verifiably idle.
 Both actions degrade to `none` without the current `restart` grant; a busy
 agent is never interrupted. Unsupported compact falls back to fresh, retrying
-while busy only until the configured bound. `checkpoint-failed` reports a
+while busy only within the 60-second start limit. `checkpoint-failed` reports a
 failure. A checkpoint allows one action at the end of the turn that sent it, started
 within 60 seconds of acceptance; newer work in the child cancels it. In both cases
-the broker also tells the child to continue in its session. The first such failure reopens
+the broker also tells the child to continue in its session. The permission ends at once,
+but the note and `checkpoint-failed` follow about 5 seconds after newer work, and up to
+5 minutes later if the child may be compacting its context. The first such failure reopens
 the reply window once while context stays high and names its deadline; you get a
 new `checkpoint-requested`, and the note to the sender carries the new request id. An expired window
 or a second timeout leaves the cycle disarmed until context drops; there is no
@@ -477,7 +479,9 @@ Run the checkpoint as its own command with the request id written out, and end y
 right after it. It allows one action, only at the end of that very turn and within 60
 seconds of its acceptance. Anything newer cancels it: another tool call, a new or queued
 user message, a new inbox message, a background task that reports back, or a new turn.
-The broker then tells you to continue in this session. If you or Claude Code compact the
+The broker then tells you to continue in this session. Its note can take from a few
+seconds to 5 minutes longer, in case your context is being compacted; no action comes in
+the meantime. If you or Claude Code compact the
 context meanwhile, the request ends without a note.
 
 To keep your context instead, for example to finish a nearly complete task or
@@ -511,7 +515,7 @@ with an explicit reason. Ambiguous sessions are left untouched. `none` alerts
 without acting; `off` disables your own alert. The live `restart` grant, idle
 checks, and checkpoint timeout still apply. Failures also queue a notification
 for the host dashboard. If your own checkpoint action times
-out waiting for idle, the same one-time retry-window rules apply to both actions:
+out waiting for idle or newer work cancels it, the same one-time retry-window rules apply to both actions:
 continue in this session and, if the note names a deadline, send one new
 checkpoint before it once your background work is done. Acceptance means
 accepted for the requested follow-up, not already applied; an unusable

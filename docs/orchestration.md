@@ -827,15 +827,22 @@ session. A checkpoint message enters
 its orchestrator's inbox history and does not finish the child. The
 `checkpoint-requested` alert names the effective action after grant and
 capability limits. An accepted checkpoint allows one action, at the end of the turn
-that sent it. The broker looks for that end in the agent's transcript about once a second and
-starts the action within 60 seconds of acceptance or not at all. A new or queued user message, a new inbox message, a
-background task that reports back, another tool call or a new turn cancels the permission
+that sent it. The broker looks for that end in the agent's transcript about once a second,
+one waiting agent at a time, and
+starts the action within 60 seconds of acceptance or not at all. A new or queued user message, a new inbox message
+(read or not), a background task that reports back, another tool call or a new turn cancels the permission
 at once, and so does a transcript the broker cannot interpret by the time the 60 seconds
 are over. A task that merely keeps running is not new work, but can still keep the agent from being
-idle. The broker repeats these checks right before the input or restart; a passing change
-in the idle state is checked again within the limit. A child's `done`, or a compaction by
+idle. The broker repeats these checks right before the input or restart, with the agent's
+pane locked against other input. A passing change in the idle state, or a container that
+could not be read, is checked again within the limit as long as nothing was typed or closed. A child's `done`, or a compaction by
 the user or the harness, ends the request without a note; after any other cancellation the
-agent is told to continue. With `compact`, the broker submits the agent's compact
+agent is told to continue, also when its orchestrator loses its grant. The permission is void
+at once, but the note, `checkpoint-failed` and the new request wait for about 5 seconds after
+newer work, because a `done` or a compaction may be on its way. If the turn has ended and the
+session is still busy at the 60-second limit without a record that says why, it may be
+compacting, which leaves no record until it ends: the note then waits until the session
+settles, at most 5 minutes. With `compact`, the broker submits the agent's compact
 command only when idle, then continues the same session after it verifies
 completion and idle again. At the deadline the broker gives an already submitted
 compact one final chance to continue, with the same completion, idleness and
@@ -846,8 +853,8 @@ compact command times out waiting for idle (a child's background command still
 running, for example), `checkpoint-failed` carries the last reason, and the broker
 tells the sender that its checkpoint was not applied so it continues in the same
 session. For either action, including the
-orchestrator's own checkpoint, the first idle timeout reopens the reply window
-once while context stays high. The note names the deadline for sending one new
+orchestrator's own checkpoint, the first idle timeout or cancellation by newer work
+reopens the reply window once while context stays high. The note names the deadline for sending one new
 checkpoint after background work ends and carries the new request id for it, and
 the orchestrator gets a new `checkpoint-requested`. If that window expires, or
 the retry also times out, the cycle stays disarmed until context drops
