@@ -6,11 +6,11 @@ Use `send spawn --checkpoint fresh|compact|none|off` to override the repository
 checkpoint action for one child. `send restart --checkpoint ACTION` replaces
 that override; omitting it preserves the existing one.
 
-At high context, the broker alerts the child and negotiates with it; the request names
-the effective action after applying the live grant and agent capability. You are not
-woken for that: only an ending that may need you reaches you, as one unread `checkpoint` message
-from `broker`, also through `inbox wait`. Every ended
-attempt stays in your inbox history as an already read note from `broker`. The child sends a `checkpoint` message
+At high context, the broker negotiates with the child. The request names its
+effective action after grant and capability limits. The request itself does not
+wake you. A report that may need your attention arrives as one unread `checkpoint`
+message from `broker`, also through `inbox wait`. Every ended attempt stays in your
+inbox history as an already read note from `broker`. The child sends a `checkpoint` message
 with text to resume from and ends its turn. If the broker carries out the action, that text
 is already read history. An unread `checkpoint` message from a child means that the broker does nothing
 with it (action `none`, or an unsolicited, late or refused reply): read it and decide whether to act.

@@ -414,6 +414,35 @@ def test_orchestration_entry_links_directly_to_each_branch(reference: str, headi
     assert heading in anchors(target), (path, heading)
 
 
+def test_orchestration_entry_exposes_model_policy_before_delegation() -> None:
+    text = _skill_text(ORCH)
+    _, heading, rest = text.partition("## Containers are not subagents\n")
+    assert heading
+    section = rest.split("\n## ", 1)[0]
+    before_delegation, delegation, _ = section.partition("For each new user task")
+    assert delegation
+    assert re.search(r"^Run `jailbee agent models`", before_delegation, re.M)
+    assert re.search(r"^Follow [^.]*`model_policy`", before_delegation, re.M)
+
+
+@pytest.mark.parametrize(
+    "trigger",
+    ["`high-context`", "`off`", "checkpoint request", "changed action", "cancellation", "failure"],
+)
+def test_orchestration_entry_routes_child_checkpoint_notices(trigger: str) -> None:
+    text = _skill_text(ORCH)
+    _, heading, rest = text.partition("## Recovery and change requests\n")
+    assert heading
+    section = rest.split("\n## ", 1)[0]
+    link = "](references/checkpoints.md#child-context-checkpoints)"
+    assert any(
+        re.match(r"\*\*[^*]+:\*\* read \[", item)
+        and link in item
+        and trigger in " ".join(item.split())
+        for item in section.split("\n- ")
+    )
+
+
 @pytest.mark.parametrize(
     ("reference", "heading", "guidance"),
     [

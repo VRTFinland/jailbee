@@ -81,6 +81,10 @@ the user asked you to orchestrate: stay the orchestrator for the rest of
 the session. Save your context for watching children, merging their work,
 reviews and conversation with the user.
 
+Run `jailbee agent models` before dispatching a subagent or choosing a child runner.
+Follow the live repo `model_policy` and per-model guidance alongside the session's
+explicit instructions, even if no child will be spawned.
+
 For each new user task, investigate in this container first, through
 subagents: root cause, relevant files and open design questions. Do only a
 few lookups yourself. Then choose the implementation vehicle by what the
@@ -258,9 +262,8 @@ sibling's overlapping functions in each brief so they can coordinate.
 
 Read the matching branch before sending the request:
 
-- **Runner:** run `jailbee inbox runners` before selecting a runner, and
-  `jailbee agent models` before choosing a model for a child or subagent. Follow
-  the effective model policy; see [runner choices and refusals](references/spawning.md#choosing-the-childs-agent-runner).
+- **Runner:** run `jailbee inbox runners` before selecting a runner; see
+  [runner choices and refusals](references/spawning.md#choosing-the-childs-agent-runner).
 - **Warm paths:** read [fork warm paths](references/spawning.md#fork-warm-paths)
   for seeding build outputs or changing what a fork copies.
 - **Startup:** read [startup services](references/services.md#selecting-startup-services)
@@ -327,7 +330,9 @@ A message to an already-ready but stopped child is `queued` until it runs again.
   before replying. Save the state file; a checkpoint is not `done`. Send it
   as its own command and yield immediately or newer work can cancel it.
 - **Child context:** read [child context checkpoints](references/checkpoints.md#child-context-checkpoints)
-  when a child sends checkpoint text or the broker reports a failure or uncertain outcome.
+  for `high-context` follower alerts (action `off`), when checking a child's
+  checkpoint request or reading its reply, and on broker reports of a changed
+  action, cancellation, failure or uncertain outcome.
 - **Refresh:** when an update changes dependencies or migrations, or the child
   asks for service preparation, read [refreshing a child's services](references/services.md#refreshing-a-childs-services)
   before `send refresh`, especially for elevated refresh and restoration.

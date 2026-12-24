@@ -6,7 +6,7 @@ The interactive Claude Code monitor wakes idle sessions and delivers notices
 mid-turn without acknowledging them. For orchestrators it surfaces every child
 message and failed/refused statuses, while routine success acks stay unread. Quiet-child
 notifications default to 120 minutes; digests are off. The monitor announces
-each child's crossing into high context. The host repo's
+high-context crossings for children whose checkpoint action is `off`. The host repo's
 `orchestration.follow` block configures `wake_on` (the `wait` token grammar),
 `quiet_after` and `digest` (positive duration or `off`); reconnect the monitor
 after the broker loads changes. `jailbee inbox wait` leaves those interval
