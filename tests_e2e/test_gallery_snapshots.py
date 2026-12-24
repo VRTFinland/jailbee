@@ -29,7 +29,8 @@ _LONG_CAPTURE = pytest.mark.timeout(600)
 
 
 def dismiss_unrelated_tooltips(page: Page, subject: Locator) -> None:
-    page.evaluate("""overlay => {
+    page.evaluate(
+        """overlay => {
         document.querySelectorAll('[role="tooltip"]').forEach(tip => {
             if (overlay.contains(tip) || !tip.id) return;
             for (const trigger of document.querySelectorAll('[aria-describedby]')) {
@@ -39,7 +40,9 @@ def dismiss_unrelated_tooltips(page: Page, subject: Locator) -> None:
                 }
             }
         });
-    }""", subject.element_handle())
+    }""",
+        subject.element_handle(),
+    )
 
 
 def capture_overlay(page: Page, overlay: Locator) -> bytes:
@@ -108,15 +111,23 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
 def dismiss_captured_popup(page: Page, popup: Locator) -> None:
     viewport = page.viewport_size
     assert viewport is not None
-    surfaces = popup.locator('[data-submenu-level]').all() + [popup]
+    surfaces = [*popup.locator("[data-submenu-level]").all(), popup]
     boxes = [surface.bounding_box() for surface in surfaces if surface.is_visible()]
     assert boxes and all(box is not None for box in boxes)
     point = next(
-        ((x, y) for x in (1, viewport["width"] - 1) for y in (1, viewport["height"] - 1)
-         if all(box is not None and not (
-             box["x"] <= x <= box["x"] + box["width"]
-             and box["y"] <= y <= box["y"] + box["height"]
-         ) for box in boxes)),
+        (
+            (x, y)
+            for x in (1, viewport["width"] - 1)
+            for y in (1, viewport["height"] - 1)
+            if all(
+                box is not None
+                and not (
+                    box["x"] <= x <= box["x"] + box["width"]
+                    and box["y"] <= y <= box["y"] + box["height"]
+                )
+                for box in boxes
+            )
+        ),
         None,
     )
     assert point is not None, boxes
@@ -754,7 +765,9 @@ def test_gallery_snapshot(
                 )
             except AssertionError as error:
                 failures.append(str(error))
-            dialog.get_by_role("button", name=re.compile(r"^(Close action output|Later question)$")).click()
+            dialog.get_by_role(
+                "button", name=re.compile(r"^(Close action output|Later question)$")
+            ).click()
             expect(dialog).not_to_be_visible()
 
     if selected is None or "command-question" in selected:
@@ -806,7 +819,11 @@ def test_gallery_snapshot(
             if name == "select":
                 page.keyboard.press("Tab")
             control.click()
-            overlay = page.get_by_role(role, name="Container actions", exact=True) if name == "menu" else page.get_by_role(role)
+            overlay = (
+                page.get_by_role(role, name="Container actions", exact=True)
+                if name == "menu"
+                else page.get_by_role(role)
+            )
             expect(overlay).to_be_visible()
             if name == "preferences" or name.startswith("breadcrumb-"):
                 assert trigger_box is not None
@@ -820,9 +837,19 @@ def test_gallery_snapshot(
                             const gap = box.top - anchor.bottom;
                             if (gap >= 0 && gap <= 8 && box.left >= 0 && box.right <= innerWidth)
                                 resolve();
-                            else if (performance.now() >= deadline)
-                                reject(new Error(`Popover placement did not settle: gap=${gap}, overlay=${JSON.stringify(box.toJSON())}, anchor=${JSON.stringify(anchor.toJSON())}, scroll=${scrollX},${scrollY}, viewport=${innerWidth}x${innerHeight}, visual=${JSON.stringify(window.visualViewport && {x: visualViewport.offsetLeft, y: visualViewport.offsetTop, width: visualViewport.width, height: visualViewport.height, scale: visualViewport.scale})}`));
-                            else requestAnimationFrame(check);
+                            else if (performance.now() >= deadline) {
+                                const visual = window.visualViewport && {
+                                    x: visualViewport.offsetLeft, y: visualViewport.offsetTop,
+                                    width: visualViewport.width, height: visualViewport.height,
+                                    scale: visualViewport.scale,
+                                };
+                                reject(new Error(`Popover placement did not settle: gap=${gap}, `
+                                    + `overlay=${JSON.stringify(box.toJSON())}, `
+                                    + `anchor=${JSON.stringify(anchor.toJSON())}, `
+                                    + `scroll=${scrollX},${scrollY}, `
+                                    + `viewport=${innerWidth}x${innerHeight}, `
+                                    + `visual=${JSON.stringify(visual)}`));
+                            } else requestAnimationFrame(check);
                         }
                         check();
                     })""",
@@ -1192,7 +1219,9 @@ def test_group_capture_excludes_unrelated_mount_tooltip(
     page.set_viewport_size({"width": width, "height": 844})
     page.emulate_media(reduced_motion="reduce")
     page.goto(f"{page.url.split('#')[0]}#/ui")
-    panel = page.get_by_role("region", name="JailBee palette, E-ink theme, e-ink profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, E-ink theme, e-ink profile", exact=True
+    )
     target = gallery_group(panel, "Card part hover").get_by_role(
         "button", name=re.compile(r"^9 exceptions: ")
     )
@@ -1216,7 +1245,9 @@ def test_overlay_capture_excludes_unrelated_mount_tooltip(logged_in: Page, width
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
     page.goto(f"{page.url.split('#')[0]}#/ui")
-    panel = page.get_by_role("region", name="JailBee palette, E-ink theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, E-ink theme, normal profile", exact=True
+    )
     target = gallery_group(panel, "Card part hover").get_by_role(
         "button", name=re.compile(r"^9 exceptions: ")
     )

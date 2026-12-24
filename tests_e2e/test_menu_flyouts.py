@@ -77,15 +77,22 @@ def test_pinned_card_submenu_keeps_actions_and_card_accessible(
     focused = page.locator(":focus")
     assert focused.count() == 1
     assert not focused.evaluate("el => !!el.closest('.ui-menu-card-header')")
-    first_box, header_box, level_box = focused.bounding_box(), header.bounding_box(), level.bounding_box()
+    first_box, header_box, level_box = (
+        focused.bounding_box(),
+        header.bounding_box(),
+        level.bounding_box(),
+    )
     assert first_box and header_box and level_box
     assert first_box["y"] >= header_box["y"] + header_box["height"] - 1
-    assert first_box["y"] + first_box["height"] <= min(height, level_box["y"] + level_box["height"]) + 1
+    assert (
+        first_box["y"] + first_box["height"]
+        <= min(height, level_box["y"] + level_box["height"]) + 1
+    )
     focused.evaluate("el => el.setAttribute('data-test-first-action', '')")
     page.keyboard.press("Shift+Tab")
     assert page.locator(":focus").evaluate("el => !!el.closest('.ui-menu-card-header')")
     page.keyboard.press("Tab")
-    expect(page.locator('[data-test-first-action]')).to_be_focused()
+    expect(page.locator("[data-test-first-action]")).to_be_focused()
     link = header.get_by_role("link", name="dev-plan-2", exact=True)
     page.keyboard.press("ArrowUp")
     expect(link).to_be_focused()
@@ -106,7 +113,9 @@ def test_title_bar_menu_dismisses_by_escape_and_outside_click(logged_in: Page) -
     page = logged_in
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto(f"{page.url.split('#')[0]}#/ui")
-    panel = page.get_by_role("region", name="JailBee palette, E-ink theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, E-ink theme, normal profile", exact=True
+    )
     trigger = panel.get_by_role("button", name="Container actions for waiting", exact=True)
     trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
     menu = page.get_by_role("menu", name="Actions for waiting", exact=True)
@@ -126,7 +135,9 @@ def test_column_submenu_escape_and_outside_click(logged_in: Page, width: int) ->
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
     page.goto(f"{page.url.split('#')[0]}#/ui")
-    panel = page.get_by_role("region", name="JailBee palette, E-ink theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, E-ink theme, normal profile", exact=True
+    )
     trigger = panel.get_by_role("button", name="MEM column menu", exact=True)
     trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
     menu = page.get_by_role("menu", name="MEM column menu", exact=True)

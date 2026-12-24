@@ -266,7 +266,9 @@ def test_wheeling_over_the_minimized_card_interrupts_transcript_follow(
         assert manual_position is not None and manual_position < start
         page.clock.run_for(1000)
         assert page.evaluate("window.scrollY") == manual_position
-        assert page.get_by_role("button", name=re.compile("^Jump to end, following paused")).is_visible()
+        assert page.get_by_role(
+            "button", name=re.compile("^Jump to end, following paused")
+        ).is_visible()
 
 
 @pytest.mark.browser_context_args(has_touch=True, is_mobile=True)

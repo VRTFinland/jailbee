@@ -454,11 +454,14 @@ def test_auto_side_follows_the_window_and_narrow_windows_use_the_drawer(
 def test_details_card_is_capped(server: E2EServer, logged_in: Page, side: str, width: int) -> None:
     page = logged_in
     page.set_viewport_size({"width": width, "height": 900})
-    page.evaluate("""side => {
+    page.evaluate(
+        """side => {
         localStorage.setItem('jailbee.containerLayout', 'list');
         localStorage.setItem('jailbee.detailsPaneSide', side);
         localStorage.setItem('jailbee.interfaceScale', '100');
-    }""", side)
+    }""",
+        side,
+    )
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
     page.reload()
     page.locator('tr[data-container="work-main"] td').first.click(position={"x": 2, "y": 2})
