@@ -15,9 +15,19 @@ from jailbee import agent_input
 from jailbee.agents import primary_agent
 from jailbee.context_levels import context_level
 from jailbee.orchestration import agent_watch, labels
-from jailbee.orchestration.checkpoint_actions import (
+from jailbee.orchestration.checkpoint_actions import intend, new_inbox_item, not_offered
+from jailbee.orchestration.checkpoint_messages import continuation, release
+from jailbee.orchestration.checkpoint_policy import (
+    child_action,
+    child_refusal,
+    compact_command,
+    read_restart_context,
+    self_action,
+)
+from jailbee.orchestration.checkpoint_state import (
     ACTION_CHANGED,
     DEGRADED,
+    EXEC_TIMEOUT,
     IDLE_TIMEOUT,
     INTERRUPTED,
     MAY_PASS,
@@ -25,16 +35,7 @@ from jailbee.orchestration.checkpoint_actions import (
     UNREADABLE,
     PendingAction,
     Submitted,
-    child_action,
-    child_refusal,
-    compact_command,
-    intend,
-    new_inbox_item,
-    not_offered,
-    read_restart_context,
-    self_action,
 )
-from jailbee.orchestration.checkpoint_messages import continuation, release
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -340,7 +341,7 @@ class _Step:
         try:
             outcome = agent_input.send(
                 self.ctx.cfg,
-                self.ctx.incus.with_exec_timeout(15),
+                self.ctx.incus.with_exec_timeout(EXEC_TIMEOUT),
                 self.node.full,
                 self.session_id,
                 text,

@@ -8,10 +8,10 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
 from jailbee.context_levels import grown_by_step
+from jailbee.orchestration.checkpoint_held import Held
 
 # `checkpoint_store` checks a stored `Cycle` against its annotations.
-from jailbee.orchestration.checkpoint_actions import PendingAction
-from jailbee.orchestration.checkpoint_held import Held
+from jailbee.orchestration.checkpoint_state import PendingAction
 
 if TYPE_CHECKING:
     from jailbee.orchestration.child_context import Sample

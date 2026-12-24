@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING
 
 from jailbee.inbox.follow_render import checkpoint_step
 from jailbee.notify import BODY_LIMIT
-from jailbee.orchestration.checkpoint_actions import FINISHED
 from jailbee.orchestration.checkpoint_messages import keep_in_history, notify_user, report
+from jailbee.orchestration.checkpoint_state import FINISHED
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

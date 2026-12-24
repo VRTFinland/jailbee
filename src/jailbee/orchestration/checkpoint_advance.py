@@ -10,19 +10,10 @@ from typing import TYPE_CHECKING
 
 from jailbee import agent_input
 from jailbee.orchestration import checkpoint_held, checkpoint_report, watch
+from jailbee.orchestration.actions import drop_watch
 from jailbee.orchestration.checkpoint_actions import (
-    FINISHED,
-    IDLE_TIMEOUT,
-    INTERRUPTED,
-    NO_AGENT,
-    OWNER_CHANGED,
-    SERIES_ENDS,
-    SESSION_IN_DOUBT,
-    PendingAction,
-    Submitted,
     apply_fresh,
     apply_fresh_self,
-    child_refusal,
     intend,
     not_offered,
     offered_turn,
@@ -38,8 +29,22 @@ from jailbee.orchestration.checkpoint_compact import (
     let_go,
 )
 from jailbee.orchestration.checkpoint_messages import not_applied
+from jailbee.orchestration.checkpoint_policy import child_refusal
 from jailbee.orchestration.checkpoint_replacement import agent_now
 from jailbee.orchestration.checkpoint_series import Party, attempt_over
+from jailbee.orchestration.checkpoint_state import (
+    EXEC_TIMEOUT,
+    FINISHED,
+    IDLE_TIMEOUT,
+    INTERRUPTED,
+    NO_AGENT,
+    OWNER_CHANGED,
+    SERIES_ENDS,
+    SESSION_IN_DOUBT,
+    CheckpointWaiting,
+    PendingAction,
+    Submitted,
+)
 
 if TYPE_CHECKING:
     from jailbee.orchestration.actions import ActionContext
@@ -48,9 +53,6 @@ if TYPE_CHECKING:
 
 
 log = logging.getLogger(__name__)
-
-EXEC_TIMEOUT = 15
-"""Seconds one look into a container may take on the thread that serves every request."""
 
 
 def compacted_since(ctx: ActionContext, cycle: Cycle, since: float, wall: float) -> bool:
@@ -308,8 +310,6 @@ def _recover_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
     detail, addition = INTERRUPTED, ""
     if found == "none":
         # A start without an agent to check could make two of them: that is for a person.
-        from jailbee.orchestration.actions import drop_watch
-
         drop_watch(ctx, child.full)
         detail, addition = NO_AGENT, f"; its checkpoint text: «{pending.note}»"
     cycle.pending = None
@@ -330,8 +330,6 @@ def _recover_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
 
 
 def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingAction) -> bool:
-    from jailbee.orchestration.actions import CheckpointWaiting
-
     ctx, child = party.ctx, party.node
 
     # A former broker was about to do the same: this is its one repetition.

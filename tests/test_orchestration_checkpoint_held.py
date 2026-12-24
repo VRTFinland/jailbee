@@ -229,9 +229,9 @@ def test_held_note_keeps_no_permission(
 def test_holding_a_note_voids_the_permission() -> None:
     from datetime import UTC, datetime
 
-    from jailbee.orchestration.checkpoint_actions import Offer, PendingAction
     from jailbee.orchestration.checkpoint_cycle import Cycle
     from jailbee.orchestration.checkpoint_held import shortly
+    from jailbee.orchestration.checkpoint_state import Offer, PendingAction
 
     offer = Offer("ck-1", "claude", datetime(2026, 12, 24, tzinfo=UTC), "m1", 0)
     pending = PendingAction("Note.", offer, deadline=60, completion_seconds=60)

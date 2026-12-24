@@ -14,6 +14,20 @@ from jailbee.forking import ForkError, ForkSource
 from jailbee.incus import IncusError
 from jailbee.lifecycle import NewContainerOptions
 from jailbee.orchestration import labels, profiles
+from jailbee.orchestration.checkpoint_policy import (
+    child_action,
+    child_refusal,
+    compact_command,
+    read_restart_context,
+)
+from jailbee.orchestration.checkpoint_state import (
+    ACTION_DISABLED,
+    CHILD_NOT_IDLE,
+    CHILD_REPLACED,
+    DEGRADED,
+    FINISHED,
+    CheckpointWaiting,
+)
 from jailbee.orchestration.grant import (
     ChildRights,
     Grant,
@@ -107,16 +121,6 @@ class Outcome:
     state: Literal["queued", "started", "done", "refused", "failed"]
     detail: str
     results: list[dict[str, object]] = field(default_factory=list)
-
-
-@dataclass(frozen=True)
-class CheckpointWaiting:
-    detail: str
-    # The bare reason, phrased for the agent itself rather than its orchestrator.
-    reason: str | None = None
-    # Whether it could not even be told whose session this is.
-    in_doubt: bool = False
-    state: Literal["waiting"] = field(default="waiting", init=False)
 
 
 def refused(detail: str) -> Outcome:
@@ -361,7 +365,6 @@ def _checkpoint_problem(
     ctx: ActionContext, action: str | None, runner: Runner | None
 ) -> str | None:
     from jailbee.agents import primary_agent
-    from jailbee.orchestration.checkpoint_actions import compact_command
 
     agent = "claude" if runner is not None else primary_agent(ctx.cfg).name
     if action == "compact" and (agent is None or not compact_command(ctx.cfg, agent)):
@@ -1335,8 +1338,6 @@ def _restart_agent(
         return refused(detail)
     finished = labels.is_finished(live_config)
     if checkpoint and finished:
-        from jailbee.orchestration.checkpoint_actions import FINISHED
-
         return refused(FINISHED)
     ended = (
         status is not None
@@ -1361,8 +1362,6 @@ def _restart_agent(
         and checkpoint_session is not None
         and (idle_evidence is None or idle_evidence.session.session_id != checkpoint_session)
     ):
-        from jailbee.orchestration.checkpoint_actions import CHILD_NOT_IDLE
-
         return refused(CHILD_NOT_IDLE)
     problem = initial_prompt.prompt_problem(ctx.cfg, runner)
     if problem is not None:
@@ -1382,15 +1381,6 @@ def _restart_agent(
     if old_agent is None:
         return refused(f"child `{child.short}`: previous agent could not be identified")
     if checkpoint:
-        from jailbee.orchestration.checkpoint_actions import (
-            ACTION_DISABLED,
-            CHILD_REPLACED,
-            DEGRADED,
-            child_action,
-            child_refusal,
-            read_restart_context,
-        )
-
         try:
             if checkpoint_session is not None:
                 from jailbee.agent_input import live_sessions

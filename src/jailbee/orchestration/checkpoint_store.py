@@ -22,9 +22,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from jailbee.orchestration.checkpoint_actions import Offer, PendingAction
 from jailbee.orchestration.checkpoint_cycle import Cycle
 from jailbee.orchestration.checkpoint_messages import Outgoing, hand_over
+from jailbee.orchestration.checkpoint_state import Offer, PendingAction
 from jailbee.orchestration.child_context import ChildRun
 from jailbee.orchestration.store import BrokerStore, StoreError, store_path, write_state
 

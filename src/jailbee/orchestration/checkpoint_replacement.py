@@ -10,8 +10,8 @@ from jailbee.agents import primary_agent
 from jailbee.orchestration import agent_watch, labels
 
 if TYPE_CHECKING:
-    from jailbee.orchestration.checkpoint_actions import PendingAction
     from jailbee.orchestration.checkpoint_series import Party
+    from jailbee.orchestration.checkpoint_state import PendingAction
 
 
 log = logging.getLogger(__name__)

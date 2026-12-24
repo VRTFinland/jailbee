@@ -14,11 +14,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from jailbee.orchestration import agent_watch, checkpoint_report
-from jailbee.orchestration.checkpoint_actions import (
-    action_now,
-    compact_command,
-    live_restart_context,
-)
 from jailbee.orchestration.checkpoint_cycle import Cycle
 from jailbee.orchestration.checkpoint_messages import (
     deliver_note,
@@ -26,6 +21,11 @@ from jailbee.orchestration.checkpoint_messages import (
     request_body,
     send_final_note,
     unanswered,
+)
+from jailbee.orchestration.checkpoint_policy import (
+    action_now,
+    compact_command,
+    live_restart_context,
 )
 
 if TYPE_CHECKING:

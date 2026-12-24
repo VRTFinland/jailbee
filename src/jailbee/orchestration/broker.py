@@ -579,7 +579,7 @@ def run_broker(incus: Incus) -> int:
             if installed is not None and installed != __version__:
                 log.info("jailbee %s installed, running %s; restarting", installed, __version__)
                 return UPGRADED_EXIT
-            from jailbee.orchestration.checkpoint_actions import self_action
+            from jailbee.orchestration.checkpoint_policy import self_action
 
             has_context_targets = any(
                 ctx.sender.running

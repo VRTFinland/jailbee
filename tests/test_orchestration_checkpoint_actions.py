@@ -956,9 +956,9 @@ def test_urgency_puts_start_limits_first() -> None:
     from datetime import UTC, datetime
 
     from jailbee.orchestration.checkpoint import _urgency
-    from jailbee.orchestration.checkpoint_actions import Offer, PendingAction, Submitted
     from jailbee.orchestration.checkpoint_cycle import Cycle
     from jailbee.orchestration.checkpoint_held import shortly
+    from jailbee.orchestration.checkpoint_state import Offer, PendingAction, Submitted
 
     at = datetime(2026, 12, 24, tzinfo=UTC)
     offer = Offer("ck-1", "claude", at, "m1", 0)

@@ -22,7 +22,7 @@ from jailbee.lifecycle import ContainerInfo
 from jailbee.notification_spool import SpoolReader, instance_directory, spool_root
 from jailbee.orchestration import agent_session, checkpoint_report, labels, socket_ops
 from jailbee.orchestration.checkpoint import ChildCheckpoints
-from jailbee.orchestration.checkpoint_actions import DEGRADED
+from jailbee.orchestration.checkpoint_state import DEGRADED
 from jailbee.state_service.notifications import NotificationProducer
 from jailbee.state_service.protocol import Snapshot
 from tests.test_orchestration_broker import Rig
