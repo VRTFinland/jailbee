@@ -427,11 +427,7 @@ class BrokerStore:
 
     def kv_put(self, key: str, value: object) -> None:
         with self._tx() as con:
-            con.execute(
-                "INSERT INTO state(key, value) VALUES (?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                (key, json.dumps(value)),
-            )
+            write_state(con, key, value)
 
     def kv_delete(self, key: str) -> None:
         with self._tx() as con:
@@ -444,6 +440,16 @@ class BrokerStore:
                 (len(prefix), prefix),
             ).fetchall()
         return [str(row[0]) for row in rows]
+
+    def kv_raw(self, prefix: str) -> list[tuple[bytes, bytes]]:
+        """Keys and values as stored: a row that is no text does not hide the others."""
+        with self._tx(write=False) as con:
+            rows = con.execute(
+                "SELECT CAST(key AS BLOB), CAST(value AS BLOB) FROM state "
+                "WHERE substr(key, 1, ?) = ? ORDER BY key",
+                (len(prefix), prefix),
+            ).fetchall()
+        return [(bytes(key), bytes(value)) for key, value in rows]
 
     def import_once(self, name: str, loader: Callable[[sqlite3.Connection], None]) -> bool:
         """Run loader and record its marker in the same write transaction.
@@ -573,6 +579,29 @@ class BrokerStore:
             "ORDER BY seq LIMIT ?",
             (uuid, after, limit),
         )
+
+    def newer_than(self, uuid: str, seq: int, *, except_ref: str) -> bool:
+        """Whether an item for the recipient's attention was stored after ``seq``.
+
+        One it has read since counts too. History that was stored as already read,
+        and the receipt of the request ``except_ref``, call for nothing.
+        """
+        return bool(
+            self._items(
+                f"SELECT {_ITEM_COLS} FROM items WHERE recipient_uuid=? AND seq>? "
+                "AND (acked_at IS NULL OR acked_at > created_at) "
+                "AND NOT (type='status' AND ref IS ?) LIMIT 1",
+                (uuid, seq, except_ref),
+            )
+        )
+
+    def last_seq(self, uuid: str) -> int:
+        """The ``seq`` of the recipient's newest item, read or not, or 0."""
+        with self._tx() as con:
+            row = con.execute(
+                "SELECT MAX(seq) FROM items WHERE recipient_uuid=?", (uuid,)
+            ).fetchone()
+        return int(row[0] or 0)
 
     def last_report_seq(self, uuid: str) -> int:
         """The ``seq`` of the newest report `report_page` would return, or 0."""
@@ -721,13 +750,17 @@ class BrokerStore:
         detail: str,
         item: Mapping[str, object] | None,
         now: float,
+        also: Callable[[sqlite3.Connection], None] | None = None,
     ) -> None:
+        """Journal a request's outcome, with what `also` writes in the same transaction."""
         with self._tx() as con:
             con.execute(
                 "INSERT OR REPLACE INTO requests(sender_uuid, id, digest, state, detail, "
                 "item_json, at) VALUES(?,?,?,?,?,?,?)",
                 (uuid, id, digest, state, detail, None if item is None else json.dumps(item), now),
             )
+            if also is not None:
+                also(con)
 
     def lookup_request(self, uuid: str, id: str) -> RecordedRequest | None:
         with self._tx(write=False) as con:
@@ -849,6 +882,18 @@ class BrokerStore:
             )
             con.execute("DELETE FROM requests WHERE sender_uuid=? AND at<?", (uuid, cutoff))
             return max(cur.rowcount, 0)
+
+
+def write_state(con: sqlite3.Connection, key: str, value: object | None) -> None:
+    """Put a state document, or delete it for None, in the caller's transaction."""
+    if value is None:
+        con.execute("DELETE FROM state WHERE key=?", (key,))
+        return
+    con.execute(
+        "INSERT INTO state(key, value) VALUES (?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (key, json.dumps(value)),
+    )
 
 
 def _insert(

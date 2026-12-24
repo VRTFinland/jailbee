@@ -46,11 +46,13 @@ def queue_notify(
     source: Literal["notify", "hook"] = "notify",
     hook_kind: str | None = None,
     spool: Path | None = None,
+    name: str | None = None,
 ) -> Path:
     """Queue atomically; return after writing, without awaiting host delivery.
 
     Hooks use the same transport with ``source='hook'``, ``session`` and
     ``hook_kind``. The host alone decides whether that session belongs here.
+    A second entry of the same ``name`` replaces the first.
     """
     title = plain_text(title, TITLE_LIMIT, required=True)
     if body is not None:
@@ -62,7 +64,7 @@ def queue_notify(
     if hook_kind is not None:
         plain_text(hook_kind, 80, required=True)
     directory = CONTAINER_SPOOL if spool is None else spool
-    name = uuid.uuid4().hex
+    name = name or uuid.uuid4().hex
     entry = {
         "title": title,
         "body": body,
@@ -72,7 +74,7 @@ def queue_notify(
     }
     # The host ignores temporary files, so it never consumes a partial write.
     fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    temporary = "." + name + ".tmp"
+    temporary = "." + uuid.uuid4().hex + ".tmp"
     try:
         with os.scandir(fd) as scan:
             if sum(1 for _ in islice(scan, MAX_QUEUED_ENTRIES)) >= MAX_QUEUED_ENTRIES:

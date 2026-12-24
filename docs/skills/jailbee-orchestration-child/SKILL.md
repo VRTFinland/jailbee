@@ -70,32 +70,99 @@ not be full) or a nearly full window. It also names the effective follow-up acti
 after grant and capability limits, and the reply deadline. At the next clean boundary, commit your work
 and send enough text for a new session to resume: what is complete, what is
 verified and what to do next. Include a progress pointer if the next session
-can access it. A late reply to an expired request is acknowledged with
-`checkpoint-late`; it does not trigger an automatic action.
+can access it. A late reply to an expired request is refused and does not trigger an
+automatic action.
 
 ```bash
-jailbee inbox send message --kind checkpoint --wait --text 'Resume from ...'
+jailbee inbox send message --kind checkpoint --request ck-... --wait --text 'Resume from ...'
 ```
 
-End your turn after an accepted checkpoint. `accepted` means accepted for the
-requested follow-up, not already applied. If it cannot be used (no open window,
-retry already used, context dropped, or no cycle), the status is `refused` with
-`checkpoint not used: <reason>`, even without `--wait`. The orchestrator receives
-`checkpoint-not-used`, or `checkpoint-late` for an expired solicited reply, and
-still receives your checkpoint text normally; do not resend it because of that
-refusal. Use `checkpoint`, not `done`, even with destroy-on-done policy.
+Copy the request id from the broker's latest message: a reply authorizes only the request it names,
+for the action that request offered. A newer request replaces an older one. A
+checkpoint without the current id is refused with the reason; its text still
+reaches your orchestrator, and an open request stays open.
 
-Send the checkpoint only when no background command of yours is running (a
-Bash `run_in_background` task, a dev server you started): the broker restarts
-or compacts only a verifiably idle agent and gives up after
-`orchestration.checkpoint.timeout`. If the same session wakes after an
-accepted checkpoint (a task notification, an inbox message), the action has
-not happened yet. A broker note saying the checkpoint was not applied means none
-is coming: continue the work in this session. If the note names a time a new checkpoint is
-accepted until, send one before then once your background work is done; no new
-request comes for it. Both fresh and compact idle timeouts can reopen the window
-once while context stays high; there is no second reopening. Otherwise no new
-request comes until your context level drops and becomes high again. To be
+To keep your context instead, for example to finish a nearly complete task or
+retain working context that is expensive to rebuild, decline with a short reason
+and continue working:
+
+```bash
+jailbee inbox send message --kind decline --request ck-... --wait --text 'Only the last test run is missing.'
+```
+
+A decline is a normal answer: nothing is restarted or compacted, and the reason is
+kept in your orchestrator's inbox history without an alert. You are asked again only
+after your context has grown by 50,000 tokens or 5% of the window, whichever is
+smaller. Without a reason or the current id it is refused and the request stays open.
+
+If you are in a critical step, defer with a short reason, finish it, and then send
+the checkpoint yourself with the same request id:
+
+```bash
+jailbee inbox send message --kind defer --request ck-... --wait --text 'Mid-migration; checkpointing after it.'
+```
+
+A defer stops the reply deadline and authorizes nothing. You may be reminded after your
+context grows by the same step, or once before your prompt cache is expected to expire.
+If the window becomes nearly full you get one more urgent request, even after a decline, but not
+after the last attempt of a series.
+Every such message has a new request id and deadline; the old id no longer works. You
+can defer or decline again; the broker never forces an action.
+
+Run the checkpoint as its own command with the request id written out, and end your turn
+right after it. It allows one action, only at the end of that very turn and within 60
+seconds of its acceptance. Anything newer cancels it: another tool call, a new or queued
+user message, a new inbox message, a background task that reports back, or a new turn.
+The broker's note about it can take from a few seconds to 5 minutes longer, in case your
+context is being compacted; no action comes in the meantime.
+`accepted` means accepted for the
+requested follow-up, not already applied. If it cannot be used (no open request, or
+the named one expired, was replaced or was used), the status is `refused` with
+`checkpoint not used: <reason>`, even without `--wait`. The orchestrator
+still receives your checkpoint text; do not resend it because of that
+refusal. Two exceptions: if the reason says that the broker restarted and names the current
+request id, send the same answer again with that id; if it says that the broker is still
+starting, send the same answer again. Use `checkpoint`, not `done`, even with destroy-on-done policy.
+
+Before you send the checkpoint, check what of yours still runs in the background. The broker
+acts only at your idle prompt and gives up after 60 seconds. The request names the action:
+
+- `fresh` ends your process: no background command (a Bash `run_in_background` task, a dev
+  server you started), subagent or other background work may be running.
+- `compact` keeps your session. On Claude Code 2.1.357 or a later 2.1 release, ordinary
+  background Bash commands and background subagents may keep running: they survived when
+  tested on 2.1.357, and their result reached the same session. Later 2.1 releases are trusted
+  to do the same, not tested. On any other version the rules for `fresh` apply.
+  A running workflow, a Monitor of your own, a background command of a subagent or an
+  unrecognised process blocks it. Do not checkpoint while a remote agent, a teammate or a
+  background MCP call runs: the broker may not notice such work, and with `fresh` it does not.
+
+Text that a user has typed into your input box but not sent also blocks both actions; you
+cannot clear it, so continue or decline.
+
+The JailBee inbox monitor or waiter never blocks. If something else does, let it finish
+first, or defer until it is done, or decline. The broker's note names the blocker; the broker
+does not switch to the other action.
+If the same session wakes after an
+accepted checkpoint (a task notification, an inbox message), that event has cancelled
+the action. A broker note saying the checkpoint was not applied means none
+is coming: continue the work in this session. If you or Claude Code compact the context
+meanwhile, or you send `done`, the request ends without a note.
+
+A missed reply, a cancelled permission and an action that could not start each use one
+of a limited number of attempts (3 by default). While some are left, the note also carries
+a new request with its own id and deadline: answer it like any other. If background work
+blocked the action, send the checkpoint once that work is done, or defer or decline. The
+old checkpoint text authorizes nothing. A note without a request ends the series: keep
+working; you may be asked again once your context has grown by the same step as after a
+decline.
+
+After a `compact`, the broker types a continuation that quotes your checkpoint text. If newer
+work reached you first, that work goes on instead and no continuation comes. A broker note
+that quotes your checkpoint text means that the continuation was not typed, that the compaction
+failed, or that it is not known whether the action was carried out: resume from the text if you no longer remember the
+work, otherwise carry on. The action is not repeated. If the
+broker crashed meanwhile, the same continuation can in rare cases arrive twice: ignore the second one. To be
 restarted right away instead, commit and exit with `/exit`; your orchestrator
 can restart you.
 

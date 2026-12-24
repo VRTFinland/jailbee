@@ -756,6 +756,14 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
         actions=frozenset({"apply"}),
         reason="`jailbee apply` syncs the new `jailbee-artifact` skill into containers",
     ),
+    UpgradeNote(
+        version=(1, 8, 10),
+        actions=frozenset({"apply"}),
+        reason=(
+            "`jailbee apply` syncs orchestration skills describing how to answer a "
+            "checkpoint request: checkpoint, decline or defer, with its request id"
+        ),
+    ),
 )
 """What each release requires, ascending by version. Maintained by hand.
 

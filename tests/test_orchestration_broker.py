@@ -322,7 +322,7 @@ class Rig:
             except ManifestError as exc:
                 manifest, outcome = None, actions.refused(str(exc))
 
-            def record(ref, outcome):
+            def record(ref, outcome, also):
                 self.store.record_request(
                     ctx.sender.key,
                     ref,
@@ -331,6 +331,7 @@ class Rig:
                     detail=outcome.detail,
                     item=None,
                     now=NOW.timestamp(),
+                    also=also,
                 )
 
             manifests.handle_manifest(
@@ -1134,7 +1135,9 @@ def test_run_broker_subscribes_for_running_orchestrator_without_children(
     factory = MagicMock(side_effect=[observed, second])
     monkeypatch.setattr(client, "StateClient", factory)
     observations = iter([(True, "compact", False), (True, "off", False), (True, "off", True)])
-    monkeypatch.setattr("jailbee.orchestration.checkpoint._self_action", lambda ctx: ctx.action)
+    monkeypatch.setattr(
+        "jailbee.orchestration.checkpoint_policy.self_action", lambda ctx: ctx.action
+    )
 
     def tick(*args, memory, **kwargs):
         running, action, child_running = next(observations)

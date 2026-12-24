@@ -39,6 +39,15 @@ def matches_wake_filter(record_type: str, token: object, wake: frozenset[str] | 
     return isinstance(token, str) and (token in wake or prefix + token in wake)
 
 
+def is_checkpoint_report(record_type: str, token: object, sender: object) -> bool:
+    """Whether this is the broker's own report of a checkpoint that failed.
+
+    No wake filter hides it: it is sent once, and nobody else tells the orchestrator. A
+    filter written before that kind existed must not hide it either.
+    """
+    return (record_type, token, sender) == ("message", "checkpoint", "broker")
+
+
 # What `inbox ls` lists by default, and what the dashboard INBOX count counts:
 # messages and failed/refused statuses. Success acks stay unread but are noise.
 SUCCESS_STATES = ("queued", "started", "done")

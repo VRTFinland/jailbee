@@ -72,6 +72,15 @@ def usage_text(tokens: int | None, window: int | None) -> str:
     return f"{tokens:,} of {window:,} tokens ({_percent(tokens, window)}%)"
 
 
+def grown_by_step(baseline: int, tokens: int, window: int | None) -> bool:
+    """Whether a context grew enough since `baseline` to ask its agent again.
+
+    A step is the smaller of 50,000 tokens and 5% of a known window.
+    """
+    grown = tokens - baseline
+    return grown >= 50_000 or (window is not None and window > 0 and grown * 100 >= window * 5)
+
+
 def _parse(threshold: Threshold) -> dict[_Unit, int]:
     values = threshold if isinstance(threshold, list) else [threshold]
     if not values:

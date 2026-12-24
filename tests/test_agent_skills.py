@@ -571,8 +571,10 @@ def test_child_checkpoint_records_progress_and_yields_without_done() -> None:
     assert "commit your work and send enough text for a new session to resume" in text
     assert "what is complete, what is verified and what to do next" in text
     assert "Include a progress pointer if the next session can access it" in text
-    assert "jailbee inbox send message --kind checkpoint --wait" in text
-    assert "End your turn after an accepted checkpoint" in text
+    assert "jailbee inbox send message --kind checkpoint --request ck-... --wait" in text
+    assert "a reply authorizes only the request it names" in text
+    assert "end your turn right after it" in text
+    assert "It allows one action, only at the end of that very turn" in text
     assert "Use `checkpoint`, not `done`" in text
 
 

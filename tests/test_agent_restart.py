@@ -8,6 +8,7 @@ from typer.testing import CliRunner
 
 from jailbee import agent_input, cli, prompting
 from jailbee.accounts.models import AgentSession
+from tests.claude_screens import EMPTY, captured
 from tests.test_prompt_channel import channel as channel
 
 SID = "11111111-1111-4111-8111-111111111111"
@@ -385,6 +386,7 @@ def _restart_case(
     changed=None,
     overrides=None,
     via_cli=False,
+    box=EMPTY,
 ):
     from dataclasses import replace
 
@@ -395,6 +397,7 @@ def _restart_case(
     cfg.agents = {}
     session = AgentSession(agent, 42, 123, "idle", None, None, None, SID, profile)
     incus = Mock()
+    incus.exec.return_value = captured(box)
     mocker.patch.object(agent_input, "_running", return_value=True)
     mocker.patch.object(agent_input, "_processes", return_value={})
     mocker.patch.object(
@@ -662,3 +665,42 @@ def test_restart_cli_respawns_selected_runner(mocker):
     assert result.exit_code == 0, result.output
     assert "--model opus" in opened.call_args.args[3]
     assert f"--resume {SID}" in opened.call_args.args[3]
+
+
+def test_guarded_restart_has_a_longer_limit_after_its_last_check(mocker):
+    """Cut short like the checks, closing the old agent could leave no new one."""
+    mocker.patch("jailbee.agent_input.time.monotonic", return_value=1000.0)
+    order = []
+
+    def last_check():
+        order.append("checked")
+
+    result, incus, opened = _restart_case(
+        mocker, ["claude"], "claude-opus-5-6", overrides={"before_restart": last_check}
+    )
+    assert result.code == "restarted" and order == ["checked"]
+    incus.with_exec_timeout.assert_called_once_with(None)
+    lifted = incus.with_exec_timeout.return_value
+    lifted.with_deadline.assert_called_once_with(1120.0)
+    assert opened.call_args.args[0] is lifted.with_deadline.return_value
+
+
+@pytest.mark.parametrize("box", ["draft", "stashed", "transcript-view"])
+def test_guarded_restart_keeps_a_draft_that_nobody_asked_about(mocker, box):
+    checked = []
+    result, _, opened = _restart_case(
+        mocker,
+        ["claude"],
+        "claude-opus-5-6",
+        overrides={"before_restart": lambda: checked.append("checked")},
+        box=box,
+    )
+    assert result.code == agent_input.INPUT_BLOCKED and "input box" in result.message
+    assert checked == []  # Nothing is recorded as begun.
+    opened.assert_not_called()
+
+
+def test_a_restart_that_the_user_asked_for_does_not_look_for_a_draft(mocker):
+    result, _, opened = _restart_case(mocker, ["claude"], "claude-opus-5-6", box="draft")
+    assert result.code == "restarted"
+    opened.assert_called_once()

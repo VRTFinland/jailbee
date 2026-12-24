@@ -304,27 +304,49 @@ class FollowConfig(BaseModel):
 
 
 class CheckpointConfig(BaseModel):
-    """Policy for requesting a checkpoint at high context."""
+    """Policy for requesting a checkpoint at high context.
+
+    Durations are stored as `None` when unset, so that "explicitly configured"
+    survives copies and serialisation round trips. Read the waits through the
+    `*_seconds` properties, which apply the defaults and the legacy fallback.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     action: CheckpointAction = "fresh"
     self_action: CheckpointAction = "compact"
-    timeout: str = "30m"
+    timeout: str | None = Field(
+        default=None,
+        description="Legacy: supplies each of the two waits below that is not set itself.",
+    )
+    response_timeout: str | None = Field(
+        default=None, description="Wait for a reply to a checkpoint request (default 10m)."
+    )
+    completion_timeout: str | None = Field(
+        default=None, description="Wait for a submitted action to complete (default 30m)."
+    )
+    max_attempts: int = Field(
+        default=3,
+        ge=1,
+        strict=True,
+        description="Attempts per series of checkpoint requests, including the first.",
+    )
 
     @field_validator("action", "self_action", mode="before")
     @classmethod
     def _yaml_action(cls, value: object) -> object:
         return "off" if value is False else value  # YAML 1.1 reads unquoted off as false.
 
-    @field_validator("timeout", mode="before")
+    @field_validator("timeout", "response_timeout", "completion_timeout", mode="before")
     @classmethod
-    def _yaml_timeout(cls, value: object) -> object:
+    def _yaml_duration(cls, value: object) -> object:
         return str(value) if type(value) is int else value
 
-    @field_validator("timeout")
+    @field_validator("timeout", "response_timeout", "completion_timeout")
     @classmethod
-    def _timeout(cls, value: str) -> str:
+    def _duration(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         try:
             seconds = parse_duration(value)
         except InboxUsage as exc:
@@ -334,8 +356,12 @@ class CheckpointConfig(BaseModel):
         return value
 
     @property
-    def timeout_seconds(self) -> int:
-        return parse_duration(self.timeout)
+    def response_timeout_seconds(self) -> int:
+        return parse_duration(self.response_timeout or self.timeout or "10m")
+
+    @property
+    def completion_timeout_seconds(self) -> int:
+        return parse_duration(self.completion_timeout or self.timeout or "30m")
 
 
 class RepoOrchestration(BaseModel):

@@ -2945,16 +2945,25 @@ a different runner. If already started, use `send stop`/`send destroy` instead.
 See [orchestration](https://jailbee.gisgro.io/docs/orchestration/#lifecycle).
 
 A child answers a broker high-context alert with `jailbee inbox send message
---kind checkpoint --wait --text 'Resume from ...'`. This requires text and
-appears in its orchestrator's inbox history without marking the child done.
+--kind checkpoint --request ck-... --wait --text 'Resume from ...'`. The id in
+the alert names the one request the reply authorizes. `--kind decline --request ck-...
+--text REASON` keeps the current context instead; the child is asked again only after
+its context has grown. `--kind defer` with the same options defers the checkpoint
+without a deadline. A missed answer, or a checkpoint whose action could not start, is
+followed by a new request with its own id, up to `orchestration.checkpoint.max_attempts`
+(default 3) in one series; an expired or replaced id is refused. A checkpoint requires text and
+appears in its orchestrator's inbox history without marking the child done; it is unread only if
+the broker takes no action on it.
 Use `checkpoint` or `msg:checkpoint` in inbox wake filters. With repo action
-`compact`, the broker waits for verified idle, submits the agent's compact
-command, then continues the same session once compaction and idle are verified.
-Both turns require a current `restart` grant. The follower reports timeout,
-unsupported-agent fallback to `fresh`, or a compact that left context high.
+`compact`, the broker submits the agent's compact command at the end of the turn that sent
+the checkpoint, then continues the same session once the compaction is confirmed.
+Both turns require a current `restart` grant. A final failure reaches the orchestrator as one
+unread `checkpoint` message from `broker`; the follower announces a fallback to `fresh` for an
+unsupported agent once in a series.
 When a container has multiple live agent sessions, `inbox children` reports
-unknown context, no high-context or checkpoint alert is emitted, and pending
-checkpoint work is cancelled rather than choosing a session.
+unknown context, no high-context or checkpoint alert is emitted, and an accepted
+checkpoint that has not started is cancelled at the cost of one attempt. Open and
+deferred requests, and a compact that was already submitted, stay.
 
 | Command | Notes |
 |---|---|

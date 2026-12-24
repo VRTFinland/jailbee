@@ -63,6 +63,8 @@ class BrokerMemory:
     status: StatusCache = field(default_factory=StatusCache)
     child_contexts: ChildContexts = field(default_factory=ChildContexts)
     checkpoints: ChildCheckpoints = field(default_factory=ChildCheckpoints)
+    # `clock()` before which `executor.advance_checkpoints` does nothing.
+    checkpoint_due: float = 0.0
     # Orchestrator full name -> its children as last published by sync_children.
     children: dict[str, ChildrenView] = field(default_factory=dict)
     # Container key (volatile.uuid) -> the context built for it in the last round.
@@ -102,6 +104,10 @@ class BrokerMemory:
 
     # Per-container failure key -> signature of the failure last logged for it.
     failures: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        # Looked up at each call: a reply replaces the negotiations by a changed copy.
+        self.child_contexts.on_restart = lambda key, at: self.checkpoints.replaced(key, at)
 
     def pulse(self) -> None:
         """Keep parked waiters alive from inside a long round (#123).

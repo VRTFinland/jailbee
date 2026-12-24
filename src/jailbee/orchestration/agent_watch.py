@@ -17,7 +17,7 @@ from jailbee.initial_prompt import AGENT_EXIT_PATH, AGENT_PID_PATH
 
 if TYPE_CHECKING:
     from jailbee.accounts.adapters.base import AccountAdapter
-    from jailbee.accounts.models import AgentActivity, AgentApiError, AgentSession
+    from jailbee.accounts.models import AgentActivity, AgentApiError, AgentSession, CommandShell
     from jailbee.config import Config
     from jailbee.incus import Incus
     from jailbee.orchestration.actions import Node, Outcome
@@ -82,6 +82,10 @@ class AgentStatus:
     process_snapshot: str | None = None
     # The non-waiter process that kept the snapshot from being taken, if any.
     process_blocker: str | None = None
+    # The agent's command shells besides the inbox waiters; None when it has
+    # another child process too (named here), or the processes are unknown.
+    commands: tuple[CommandShell, ...] | None = None
+    foreign_process: str | None = None
 
 
 def _matched_session(
@@ -114,6 +118,15 @@ def _session_activity(
     paths = adapter.locate_activity(adapter.config_home(cfg), session)
     activity = adapter.read_activity(paths, now=now.timestamp()) if paths is not None else None
     return session, activity
+
+
+def current_model(cfg: Config, name: str, status: AgentStatus, *, now: datetime) -> str | None:
+    """The model this process last used, best effort."""
+    try:
+        read = _session_activity(cfg, name, status, now=now)
+    except Exception:
+        return None
+    return read[1].model if read is not None and read[1] is not None else None
 
 
 class Unknown(Enum):
@@ -214,6 +227,48 @@ def restart_idle_evidence(
         if session.state == "shell" and status.waiters_only is True:
             return RestartIdleEvidence(status, session, activity)
         return "background commands running or process state unknown"
+    except Exception:
+        return "unreadable session or activity state"
+
+
+def compact_idle_evidence(
+    cfg: Config, name: str, status: AgentStatus | None, *, now: datetime
+) -> RestartIdleEvidence | str:
+    """Fail closed unless this exact agent's main prompt can take a compaction.
+
+    Nothing is killed, so ordinary background commands and subagents may go on
+    running where the adapter has evidence that they survive. Everywhere else this is the
+    restart check. The session's state never suffices: it can look idle just
+    before queued input starts a turn.
+    """
+    if status is None or not status.alive:
+        return "unknown agent state"
+    try:
+        matched = _matched_session(cfg, name, status)
+        if matched is None:
+            return "unreadable session state"
+        adapter, session = matched
+        prompt = adapter.compact_prompt(cfg, session, shells=status.commands)
+        if prompt is None:
+            return restart_idle_evidence(cfg, name, status, now=now)
+        if session.state == "waiting":
+            return "session state is waiting"
+        if prompt.blocker is not None:
+            return prompt.blocker
+        if prompt.busy and session.state != "busy":
+            # The count of running subagents stands until the next turn ends.
+            return "a background subagent has finished and is about to report back"
+        if not prompt.busy and session.state not in ("idle", "shell"):
+            return f"session state is {session.state}"
+        if status.foreign_process is not None:
+            return f"busy: {status.foreign_process}"
+        if status.commands is None:
+            return "process state unknown"
+        paths = adapter.locate_activity(adapter.config_home(cfg), session)
+        activity = adapter.read_activity(paths, now=now.timestamp()) if paths is not None else None
+        if activity is None:
+            return "unreadable session or activity state"
+        return RestartIdleEvidence(status, session, activity)
     except Exception:
         return "unreadable session or activity state"
 
@@ -359,6 +414,8 @@ def home():
     # Trust only Claude-generated snapshots, using the exec uid's home.
     return pathlib.Path(pwd.getpwuid(os.getuid()).pw_dir)
 
+SHELLS = ('bash', 'sh', 'dash', 'zsh', 'fish')
+
 def process_tree():
     procs = {}
     for path in pathlib.Path('/proc').iterdir():
@@ -396,7 +453,7 @@ def background(pid, start):
     for child in sorted(roots):
         descendants = children.get(child, [])
         if descendants:
-            if procs[child][2] not in ('bash', 'sh', 'dash', 'zsh', 'fish'):
+            if procs[child][2] not in SHELLS:
                 return False, False, *busy(procs, child)
             raw = pathlib.Path('/proc', str(child), 'cmdline').read_bytes()
             argv = raw.rstrip(b'\0').decode('utf-8').split('\0')
@@ -432,6 +489,46 @@ def background(pid, start):
                            for child in sorted({pid, *roots, *leaves})])
     return bool(leaves), not roots, snapshot, None
 
+def argv_of(child):
+    raw = pathlib.Path('/proc', str(child), 'cmdline').read_bytes()
+    return raw.rstrip(b'\0').decode('utf-8').split('\0')
+
+def task_of(child):
+    # Claude writes a Bash command's output to a file named by the task id that the
+    # transcript records. A Monitor's output goes to a socket.
+    path = pathlib.Path(os.readlink(f'/proc/{child}/fd/1'))
+    task = path.name.removesuffix('.output')
+    named = path.parent.name == 'tasks' and path.suffix == '.output'
+    return task if named and task.isascii() and task.isalnum() and len(task) <= 64 else None
+
+# (command shells besides the inbox waiters, a child that is neither).
+def command_shells(pid, start):
+    procs, children = process_tree()
+    if pid not in procs or procs[pid][1] != start:
+        return None, None
+    shells = []
+    for child in sorted(children.get(pid, set())):
+        argv = argv_of(child)
+        if statusline(argv):
+            continue
+        below = children.get(child, set())
+        shell = procs[child][2] in SHELLS
+        waits = all(waiter(argv_of(leaf)) and not children.get(leaf) for leaf in below)
+        if shell and waiter_shell(argv, home()) and waits:
+            continue
+        if waiter(argv) and not below:
+            continue
+        if not shell or not (task_wrapper(argv, home()) or opaque_claude_wrapper(argv)):
+            return None, busy(procs, child, 'unrecognised process')[1]
+        shells.append([task_of(child), bool(below) and waits])
+    return shells, None
+
+def add_command_shells(result, pid, start):
+    try:
+        result['commands'], result['foreign_process'] = command_shells(pid, start)
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        pass
+
 result = dict(alive=False, agent='agent', rc=None, recorded=False)
 if sys.argv[3:4] == ['--live-session']:
     # Orchestrator panes don't write the prompted child's runtime or exit files.
@@ -443,6 +540,7 @@ if sys.argv[3:4] == ['--live-session']:
             result.update(alive=True, agent=agent, pid=pid, proc_start=int(start),
                           waiters_only=waits, processes_clear=clear, process_snapshot=snapshot,
                           process_blocker=blocker)
+            add_command_shells(result, pid, start)
     except (OSError, ValueError, KeyError, TypeError, IndexError):
         pass
     print(json.dumps(result))
@@ -466,6 +564,7 @@ try:
                     pid, data['start'])
             except (OSError, ValueError, KeyError, TypeError, IndexError):
                 pass
+            add_command_shells(result, pid, data['start'])
 except (OSError, ValueError, KeyError, TypeError, IndexError):
     pass
 try:
@@ -540,10 +639,19 @@ def _probe(incus: Incus, name: str, args: list[str], *, uid: int) -> AgentStatus
         snapshot = data.get("process_snapshot")
         if snapshot is not None and not isinstance(snapshot, str):
             return None
-        blocker = data.get("process_blocker")
+        blocker, foreign = data.get("process_blocker"), data.get("foreign_process")
         if blocker is not None:
             blocker = _blocker(blocker)
             if blocker is None:
+                return None
+        if foreign is not None:
+            foreign = _blocker(foreign)
+            if foreign is None:
+                return None
+        commands = data.get("commands")
+        if commands is not None:
+            commands = _command_shells(commands)
+            if commands is None:
                 return None
         return AgentStatus(
             data["alive"],
@@ -556,12 +664,34 @@ def _probe(incus: Incus, name: str, args: list[str], *, uid: int) -> AgentStatus
             processes_clear,
             snapshot,
             blocker,
+            commands,
+            foreign,
         )
     except (IncusError, ValueError, TypeError):
         return None
 
 
-_BLOCKERS = ("non-waiter process", "unrecognised shell wrapper", "opaque Claude command wrapper")
+def _command_shells(raw: object) -> tuple[CommandShell, ...] | None:
+    """The probe's ``[task id, waiter]`` entries; None if any is malformed."""
+    from jailbee.accounts.models import CommandShell
+
+    shells = []
+    for entry in raw if isinstance(raw, list) else (None,):
+        if not isinstance(entry, list) or len(entry) != 2:
+            return None
+        task, waits = entry
+        if not (task is None or isinstance(task, str)) or not isinstance(waits, bool):
+            return None
+        shells.append(CommandShell(task, waits))
+    return tuple(shells)
+
+
+_BLOCKERS = (
+    "non-waiter process",
+    "unrecognised shell wrapper",
+    "opaque Claude command wrapper",
+    "unrecognised process",
+)
 
 
 def _blocker(raw: object) -> str | None:

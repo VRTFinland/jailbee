@@ -6,6 +6,7 @@ import fcntl
 import logging
 import signal
 import time
+from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
 from importlib.metadata import PackageNotFoundError
@@ -18,6 +19,7 @@ from jailbee.global_config import default_global_config_path, load_global_config
 from jailbee.orchestration import (
     broker_replies,
     broker_state,
+    checkpoint_recovery,
     finishing,
     inbox_state,
     labels,
@@ -50,7 +52,7 @@ from jailbee.orchestration.state import (
 from jailbee.orchestration.store import BrokerStore, store_path
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from jailbee.config import Config
     from jailbee.incus import Incus
@@ -194,6 +196,7 @@ def tick(
         and not parked
         and not publishes
         and not (former_publishers & present)
+        and not memory.checkpoints.owners()
     ):
         memory.contexts.clear()
         memory.children.clear()
@@ -241,6 +244,18 @@ def tick(
             if not _clear_stale_stop_labels(incus, node, memory):
                 stale_failed.add(f"stale-stop:{node.full}")
     memory.settle_failures("stale-stop:", stale_failed)
+
+    # An agent that waits for a checkpoint of a former orchestrator would wait forever.
+    for node in nodes.values():
+        if node.key not in memory.checkpoints.owners():
+            continue
+        try:
+            owner_ctx = context(node)
+            if owner_ctx is not None and owner_ctx.role() != "orchestrator":
+                memory.checkpoints.disown(owner_ctx, clock=memory.clock, wall=memory.wall)
+        except Exception:
+            log.exception("broker: releasing the checkpoints of %s failed", node.full)
+    _release_orphans(memory, nodes, context)
 
     orchestrators: list[ActionContext] = []
     # A name can be reused by a different instance; never carry its child view over.
@@ -400,6 +415,31 @@ def tick(
     return active
 
 
+def _release_orphans(
+    memory: broker_state.BrokerMemory,
+    nodes: Mapping[str, Node],
+    context: Callable[[Node], ActionContext | None],
+) -> None:
+    """Tell the children that wait for a checkpoint of a destroyed orchestrator.
+
+    What fails is kept and tried again in the next round.
+    """
+    for key in memory.checkpoints.owners() - {node.key for node in nodes.values()}:
+        children = memory.checkpoints.children_of(key)
+        for child in [node for node in nodes.values() if node.key in children]:
+            try:
+                if (ctx := context(child)) is None:
+                    continue
+                name = child.config.get(labels.SPAWNED_BY) or key
+                gone = Node(full=name, short=name, running=False, config={"volatile.uuid": key})
+                memory.checkpoints.disown(
+                    replace(ctx, sender=gone), clock=memory.clock, wall=memory.wall
+                )
+            except Exception:
+                log.exception("broker: releasing the children of a destroyed orchestrator failed")
+            break
+
+
 def _clear_stale_stop_labels(incus: Incus, node: Node, memory: broker_state.BrokerMemory) -> bool:
     """A running container's recorded stop-time HEAD and dirty flag are stale.
 
@@ -550,8 +590,11 @@ def run_broker(incus: Incus) -> int:
         _stage_container_app(memory)
         from jailbee.orchestration import executor
 
+        restored = False
         while not stop.requested:
             started = time.monotonic()
+            # Before the first round, which would take a known agent for a new one.
+            restored = restored or checkpoint_recovery.restore(memory, incus, root)
             try:
                 active = tick(
                     incus, root=root, journal=journal, now=datetime.now(UTC), memory=memory
@@ -563,12 +606,12 @@ def run_broker(incus: Incus) -> int:
             if installed is not None and installed != __version__:
                 log.info("jailbee %s installed, running %s; restarting", installed, __version__)
                 return UPGRADED_EXIT
-            from jailbee.orchestration.checkpoint import _self_action
+            from jailbee.orchestration.checkpoint_policy import self_action
 
             has_context_targets = any(
                 ctx.sender.running
                 and ctx.role() == "orchestrator"
-                and (_self_action(ctx) != "off" or any(child.running for child in ctx.children()))
+                and (self_action(ctx) != "off" or any(child.running for child in ctx.children()))
                 for ctx in memory.contexts.values()
             )
             if has_context_targets and state is None:

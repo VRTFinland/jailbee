@@ -131,3 +131,32 @@ def test_announcement_suffix_shows_only_what_is_known(
     line = render_event(_blocked(**event), now=NOW)
     assert line is not None
     assert line.split(" — read it with:")[0].endswith("accepted done" + suffix)
+
+
+@pytest.mark.parametrize(
+    ("stage", "uncertain", "step"),
+    [
+        ("start", False, "did not start"),
+        ("start", True, "start uncertain, the action may have run"),
+        ("completion", True, "compaction not confirmed"),
+        ("completion", None, "compaction not confirmed"),
+        ("completion", False, "compaction failed"),
+        ("continuation", False, "compacted, but the continuation was not sent"),
+        ("continuation", True, "compacted, but the continuation is uncertain"),
+        ("later-stage", True, ""),
+        (None, None, ""),
+    ],
+)
+def test_failed_checkpoint_names_the_step(stage: object, uncertain: object, step: str) -> None:
+    event = {"kind": "checkpoint-failed", "child": "kid", "action": "compact", "detail": "Why."}
+    line = render_event({**event, "stage": stage, "uncertain": uncertain})
+    suffix = f"{step}; Why." if step else "Why."
+    assert line == f"JailBee inbox: checkpoint failed for child kid (compact): {suffix}"
+
+
+@pytest.mark.parametrize(
+    ("quiet", "announced"), [(True, False), (False, True), ("yes", True), (None, True)]
+)
+def test_only_a_quiet_event_is_not_announced(quiet: object, announced: bool) -> None:
+    event = {"kind": "checkpoint-overdue", "child": "kid", "quiet": quiet}
+    assert (render_event(event) is not None) is announced

@@ -595,6 +595,29 @@ def short_tmp_path() -> Iterator[Path]:
     shutil.rmtree(short, ignore_errors=True)
 
 
+@pytest.fixture(scope="session")
+def _runtime_root() -> Iterator[Path]:
+    """The parent of every test's `$XDG_RUNTIME_DIR`: short, for the sockets inside."""
+    root = Path(tempfile.mkdtemp(prefix="jb-", dir="/tmp"))
+    yield root
+    shutil.rmtree(root, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_runtime_dir(_runtime_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give each test a runtime directory that no other process uses.
+
+    The developer's real one holds the sockets of the running state service and the
+    pane locks of `agent_input`. Those locks are named after the container and pane,
+    which tests repeat, so parallel workers refused each other with `pane_busy`.
+    Only the path is new here: the code under test creates the directory if it needs it.
+    """
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(_runtime_root / str(next(_RUNTIME_COUNTER))))
+
+
+_RUNTIME_COUNTER = itertools.count()
+
+
 # Names the per-test isolation dirs. A counter rather than pytest's own
 # numbering, which costs a directory listing per call — see `_isolation_root`.
 _ISOLATION_COUNTER = itertools.count()

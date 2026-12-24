@@ -11,6 +11,7 @@ import json
 import os
 from collections.abc import Sequence
 from contextlib import nullcontext
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -99,6 +100,29 @@ class FakeAdapter:
     def latest_compaction(
         self, cfg: Any, session: models.AgentSession, *, now: float
     ) -> models.Compaction | None:
+        return None
+
+    def submitted_compaction(
+        self, cfg: Any, session_id: str, command: str, *, at: Any, now: float, sends: int = 1
+    ) -> models.SubmittedCompaction:
+        return models.SubmittedCompaction("pending")
+
+    def compact_prompt(
+        self, cfg: Any, session: models.AgentSession, *, shells: Any
+    ) -> models.CompactPrompt | None:
+        return None
+
+    def input_blocker(self, screen: models.Screen) -> str | None:
+        return "unknown"
+
+    def offered_turn(
+        self, cfg: Any, session_id: str, request: str, *, accepted_at: Any, now: float
+    ) -> models.OfferedTurn:
+        return models.OfferedTurn("unproven")
+
+    def compacted_since(
+        self, cfg: Any, session_id: str, since: Any, *, now: float
+    ) -> datetime | None:
         return None
 
     def session_home(self, cfg: Any, container: str) -> Path:

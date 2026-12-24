@@ -8,6 +8,7 @@ from typing import Any, Protocol
 from jailbee.inbox.waiting import (
     MESSAGE_KINDS,
     STATUS_STATES,
+    is_checkpoint_report,
     matches_wake_filter,
     valid_wake_token,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "WakeRow",
     "WakeUsage",
     "newest_from_child",
+    "passes_filter",
     "select_wakeup",
     "valid_wake_token",
 ]
@@ -68,6 +70,13 @@ Wake = MessageWake | QuietChildWake | DigestWake
 
 def _number(value: Any) -> bool:
     return type(value) in (int, float) and math.isfinite(value)
+
+
+def passes_filter(row: WakeRow, wake: frozenset[str] | None) -> bool:
+    """Whether a wake filter lets the row through."""
+    return is_checkpoint_report(row.type, row.kind_or_state, row.from_name) or matches_wake_filter(
+        row.type, row.kind_or_state, wake
+    )
 
 
 def newest_from_child(history: Sequence[WakeRow]) -> dict[str, float]:
@@ -139,12 +148,15 @@ def select_wakeup(
     first: dict[str, str] = {}
     for row in sorted(history, key=lambda r: (r.created_at, r.id)):
         name = row.from_name
+        # Stored as already read, like a declined checkpoint: nobody was shown it.
+        if row.acked_at == row.created_at:
+            continue
         if row.type == "message" and isinstance(name, str) and name in started:
             if row.created_at >= started[name]:
                 first.setdefault(name, row.id)
 
     for row in unacked:
-        matches = matches_wake_filter(row.type, row.kind_or_state, wake)
+        matches = passes_filter(row, wake)
         name = row.from_name
         is_first = isinstance(name, str) and first.get(name) == row.id
         if wake is None or matches or is_first:

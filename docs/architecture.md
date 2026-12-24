@@ -599,6 +599,8 @@ a quota, since a container can write its mounted spool directory directly. The
 Claude Code Notification
 hook uses the same spool to refine the matching waiting notice without creating
 a duplicate.
+The host's own notices about a container go through a sibling directory that no container
+mounts, so they are neither rate limited nor folded.
 
 The terminal dashboard consumes the shared stream through its desktop/terminal
 notifier. The authenticated web server forwards it to open browsers and delivers
@@ -670,6 +672,21 @@ unattended. The net-refresh timer is a one-minute `Type=oneshot`, so every
 relay hop would wait up to a minute and systemd would kill the
 container-creation workers left in its cgroup. And one long-lived process
 serialises all orchestration actions without cross-process locking.
+
+Checkpoint negotiations are JSON documents in the `state` table of `broker.db`, under
+`checkpoint:`. A step stores its new state and the messages that follow from it in one
+transaction, and delivers them afterwards under fixed ids; a reply is journalled in the same
+transaction as its effect. `checkpoint_store.py` holds the documents and the clocks,
+`checkpoint_recovery.py` decides what a restart voids or has to look into. An input or an agent
+restart is preceded by a stored intent (process, session, time limits, tmux buffer). The input's
+paste, its Enter and a mark in that buffer are one tmux command. The mark proves the submission:
+it is read after a crash or a lost answer, stored, and only then removed, and a marked input is
+never repeated. Without it the transcript and the process table tell what became of the action,
+and one stored allowance permits a single repetition if they show no trace. Every field
+is checked against its type on load. Unknown fields are ignored, and a missing one gets its
+default if it has one, so such fields need no schema migration; an older broker never reads the
+documents. One without a required field, or with a value of another type, is dropped, except for
+what is needed to tell an agent that waits for its action.
 
 The in-container `inbox/container_cmd.py` Typer adapter handles command parsing,
 help and usage errors. Inbox command logic, waiting, rendering and manifest

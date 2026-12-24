@@ -1525,23 +1525,29 @@ import, stop and destroy children, within the grant and the repo's caps.
   what the session could do itself) or `orchestrator` (what the orchestrator
   permanently holds); the default is `ssh`.
 - After a high-context alert from `broker`, a child sends `jailbee inbox send
-  message --kind checkpoint --wait --text 'Resume from ...'`. Text is required;
-  the orchestrator receives an ordinary message, not `done`. Configure child
-  alerts and their timeout with the repo's `orchestration.checkpoint` block.
+  message --kind checkpoint --request ck-... --wait --text 'Resume from ...'`,
+  with the request id from the alert, or declines (`--kind decline`)
+  or defers it (`--kind defer`) with a reason. Text is required;
+  it is not `done`, and the orchestrator finds it in its inbox: already read if the broker
+  takes the action, unread otherwise. Configure child
+  alerts, their waits and the number of attempts with the repo's `orchestration.checkpoint` block.
   `inbox send spawn` and `restart` accept `--checkpoint fresh|compact|none|off`
   as a per-child override; restart without it keeps the existing override.
   Alerts name the effective action after grant and capability limits. Unsupported
-  compact falls back to fresh and retries while busy only until the configured
-  bound. A fresh or compact idle timeout can reopen the reply window once while
-  context stays high, with a stated deadline. An unusable checkpoint is `refused`
-  with `checkpoint not used: <reason>`, even without `--wait`; the follower gets
-  `checkpoint-not-used`, or `checkpoint-late` for an expired solicited reply.
-  Child text is still relayed. `accepted` means accepted for the requested
+  compact falls back to fresh and retries while busy only within the 60-second
+  start limit. A missed reply, newer work or an action that cannot start uses one of
+  `max_attempts` (default 3); while some are left and context stays high, one message gives
+  the reason and a new request with its own id and deadline. An unusable checkpoint is `refused`
+  with `checkpoint not used: <reason>`, even without `--wait`. The orchestrator gets one unread
+  `checkpoint` message from `broker` when a series or an action failed for good, not for single attempts; the user gets a
+  dashboard notification for the orchestrator's own failed checkpoint and for a child's action
+  that had begun and failed or is uncertain.
+  `accepted` means accepted for the requested
   follow-up, not already applied. An orchestrator uses the same command without
   `--to` for its own checkpoint; its
   separate `self_action` defaults to `compact`. Unsupported self-session restart
   degrades to `none` with an explicit reason; ambiguous sessions stay untouched.
-  Action changes cancel pending work with an event, and oversized continuations
+  Action changes cancel pending work, and oversized continuations
   fail explicitly.
 - What an agent does with a grant is covered by two separate skills: an
   orchestrator agent uses `jailbee-orchestration`, a child agent uses

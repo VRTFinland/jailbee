@@ -51,8 +51,8 @@ Design (decided): <the grilling decisions that bound the work, especially securi
 ```
 
 For a high-context restart, ask the child to append its progress to the
-current ticket's notes and name the ticket id in the checkpoint note. After the
-note, start a fresh `--agent-only` session without `--resume`; point the new
+current ticket's notes and name the ticket id in the checkpoint text. After the
+checkpoint, start a fresh `--agent-only` session without `--resume`; point the new
 brief at that ticket id and any review notes.
 
 The harness allows a child's Skill call for a user-only skill only when the command starts a line of the user message. Mid-sentence or in backticks, the child's Skill tool refuses it and the child stops to ask. The broker's preamble goes before the brief; that is fine.

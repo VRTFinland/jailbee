@@ -6,6 +6,7 @@ import copy
 import json
 import logging
 import time
+from functools import partial
 from typing import TYPE_CHECKING
 
 from jailbee.orchestration import (
@@ -31,6 +32,8 @@ from jailbee.orchestration.actions import (
     refused,
     settle_cancellations,
 )
+from jailbee.orchestration.checkpoint_messages import record_decision
+from jailbee.orchestration.messages import relay_checkpoint
 from jailbee.orchestration.outbox import flush_pending
 from jailbee.orchestration.protocol import (
     DestroyManifest,
@@ -42,10 +45,16 @@ from jailbee.orchestration.protocol import (
 )
 
 if TYPE_CHECKING:
+    import sqlite3
     from collections.abc import Callable
 
+    from jailbee.orchestration.checkpoint import ChildCheckpoints
+    from jailbee.orchestration.checkpoint_cycle import Decision
     from jailbee.orchestration.journal import Journal
     from jailbee.orchestration.protocol import Manifest
+
+    # Journals an outcome, and in the same transaction what the last argument writes.
+    type Record = Callable[[str, Outcome | None, Callable[[sqlite3.Connection], None] | None], None]
 
 log = logging.getLogger(__name__)
 
@@ -57,7 +66,7 @@ def handle_manifest(
     ref: str,
     manifest: Manifest | None,
     outcome: Outcome | None,
-    record: Callable[[str, Outcome | None], None],
+    record: Record,
     reply: Callable[[str, Outcome], None],
     before_publish: Callable[[], None],
     label: str | None = None,
@@ -65,7 +74,8 @@ def handle_manifest(
     """Dispatch a parsed socket request, recording before replying or publishing.
 
     `outcome` is a preset refusal (parse failure); with a `manifest` and no
-    preset the manifest is dispatched. `record` journals, `reply` delivers the
+    preset the manifest is dispatched. `record` journals, together with what its
+    third argument writes in the same transaction; `reply` delivers the
     status; `before_publish` is the caller's pre-activation hook.
     """
     if manifest is not None and outcome is None:
@@ -77,7 +87,7 @@ def handle_manifest(
             outcome = refused("broker error")
     if (
         isinstance(manifest, MessageManifest)
-        and manifest.kind != "done"
+        and manifest.kind not in ("done", "decline", "defer")
         and outcome is not None
         and outcome.state in ("done", "queued")
         and ctx.role() == "child"
@@ -99,58 +109,19 @@ def handle_manifest(
             json.dumps({"ref": ref, "state": outcome.state, "detail": outcome.detail}),
         )
     delivered = outcome is not None and outcome.state in ("done", "queued")
-    # Stage in-memory checkpoint changes until the outcome has been journalled.
-    checkpoint_update = None
-    if (
-        isinstance(manifest, MessageManifest)
-        and manifest.kind == "checkpoint"
-        and outcome is not None
-        and outcome.state in ("done", "queued")
-    ):
-        parent_ctx = None
-        parent = None
-        checkpoint_update = copy.deepcopy(memory.checkpoints)
-        self_target = ctx.role() == "orchestrator" and manifest.to is None
-        if self_target and ctx.sender.key not in memory.shared_uuids:
-            parent_ctx = ctx
-        elif ctx.role() == "child":
-            parent = ctx.nodes.get(ctx.sender.config[labels.SPAWNED_BY])
-            if parent is not None:
-                parent_ctx = memory.contexts.get(parent.key)
-        if parent_ctx is not None:
-            reason = checkpoint_update.received(
-                parent_ctx,
-                ctx.sender,
-                memory.child_contexts.identity(ctx.sender),
-                manifest.body,
-                mono=memory.clock(),
-                self_target=self_target,
-            )
-            if reason is not None:
-                delivery = "" if self_target else f"; message {outcome.detail}"
-                outcome = refused(f"checkpoint not used: {reason}{delivery}")
-            elif self_target:
-                outcome = Outcome("done", "self-checkpoint accepted by the broker")
-        elif self_target or ctx.role() == "child":
-            reason = "no checkpoint window is open"
-            if self_target:
-                checkpoint_update.unavailable(
-                    ctx.sender.key,
-                    memory.child_contexts.identity(ctx.sender),
-                    ctx.sender.short,
-                    reason,
-                    self_target=True,
-                )
-            elif parent is not None:
-                checkpoint_update.unavailable(
-                    parent.key, memory.child_contexts.identity(ctx.sender), ctx.sender.short, reason
-                )
-            delivery = "" if self_target else f"; message {outcome.detail}"
-            outcome = refused(f"checkpoint not used: {reason}{delivery}")
+    # A changed copy of the negotiations, with what it has to say: both are stored in the
+    # transaction that journals the outcome, and only then used and said.
+    checkpoint_update: ChildCheckpoints | None = None
+    if delivered and isinstance(manifest, MessageManifest) and outcome is not None:
+        if manifest.kind == "checkpoint":
+            outcome, checkpoint_update = _checkpoint_reply(ctx, memory, manifest, outcome)
+        elif manifest.kind in ("decline", "defer"):
+            outcome, checkpoint_update = _decision_reply(ctx, memory, manifest, manifest.kind)
     # Journal before anything else: a crash after acting must never act again.
-    record(ref, outcome)
+    record(ref, outcome, checkpoint_update.write if checkpoint_update is not None else None)
     if checkpoint_update is not None:
         memory.checkpoints = checkpoint_update
+        checkpoint_update.adopted(ctx)
     if outcome is not None:
         broker_replies.watch_manifest(ctx, manifest, ref, outcome)
         _refresh_children_snapshot(ctx, manifest, outcome, memory)
@@ -161,7 +132,9 @@ def handle_manifest(
                 if parent_ctx is not None:
                     if manifest.kind == "done":
                         memory.checkpoints.cancel(
-                            parent.key, memory.child_contexts.identity(ctx.sender)
+                            parent.key,
+                            memory.child_contexts.identity(ctx.sender),
+                            wall=memory.wall(),
                         )
                     query.publish_context(memory, parent_ctx)
         reply(ref, outcome)
@@ -190,6 +163,135 @@ def handle_manifest(
             )
             raise
     return outcome
+
+
+def _checkpoint_owner(ctx: ActionContext) -> Node | None:
+    """The orchestrator whose checkpoint cycles cover the sender: itself or its parent."""
+    if ctx.role() == "orchestrator":
+        return ctx.sender
+    return ctx.nodes.get(ctx.sender.config[labels.SPAWNED_BY]) if ctx.role() == "child" else None
+
+
+STARTING = "the broker is still starting; send it again"
+
+
+def _checkpoint_reply(
+    ctx: ActionContext, memory: broker_state.BrokerMemory, manifest: MessageManifest, sent: Outcome
+) -> tuple[Outcome, ChildCheckpoints | None]:
+    """Classify a checkpoint against the open request, then relay a child's text."""
+    self_target = ctx.role() == "orchestrator"
+    if self_target and manifest.to is not None:
+        return sent, None
+    if not memory.checkpoints.ready():
+        return refused(f"checkpoint not used: {STARTING}"), None
+    mono = memory.clock()
+    update = copy.deepcopy(memory.checkpoints)
+    owner = _checkpoint_owner(ctx)
+    run = memory.child_contexts.identity(ctx.sender)
+    if self_target:
+        owner_ctx = None if ctx.sender.key in memory.shared_uuids else ctx
+    else:
+        owner_ctx = memory.contexts.get(owner.key) if owner is not None else None
+    report: Callable[[], None] | None = None
+    if owner_ctx is None:
+        reason: str | None = "no checkpoint window is open"
+        if owner is not None:
+            update.unavailable(
+                owner.key, run, ctx.sender.short, str(reason), self_target=self_target
+            )
+    else:
+        reason = update.received(
+            owner_ctx,
+            ctx.sender,
+            run,
+            manifest.body,
+            request=manifest.request,
+            message=manifest.id,
+            mono=mono,
+            wall=memory.wall(),
+            self_target=self_target,
+        )
+        report = partial(
+            update.report_refused,
+            owner_ctx,
+            ctx.sender,
+            run,
+            clock=memory.clock,
+            wall=memory.wall,
+            self_target=self_target,
+            text=manifest.body,
+        )
+    acting = (
+        reason is None
+        and owner is not None
+        and update.acting(owner.key, run, self_target=self_target)
+    )
+    if not self_target:
+        # Unread only if nothing else follows: the broker's action, its report or a repetition.
+        handled = acting or (
+            owner is not None
+            and (
+                update.refused_for_good(owner.key, run)
+                or update.awaits_repeat(owner.key, run, manifest.request, mono=mono)
+            )
+        )
+        try:
+            sent = relay_checkpoint(ctx, manifest, read=handled)
+        except Exception:
+            log.exception("broker: %s: relaying a checkpoint failed", ctx.sender.full)
+            sent = refused("broker error")
+        if sent.state == "refused":
+            return sent, None
+    if report is not None:
+        report()
+    if reason is not None:
+        delivery = "" if self_target else f"; message {sent.detail}"
+        return refused(f"checkpoint not used: {reason}{delivery}"), update
+    # Receipt only: the follow-up comes after the turn ends, or not at all.
+    follow_up = (
+        "not applied yet; end your turn now" if acting else "no action follows, continue working"
+    )
+    receipt = f"checkpoint accepted for request {manifest.request}; {follow_up}"
+    if self_target:
+        return Outcome("done", receipt), update
+    return Outcome(sent.state, f"{sent.detail}; {receipt}"), update
+
+
+def _decision_reply(
+    ctx: ActionContext,
+    memory: broker_state.BrokerMemory,
+    manifest: MessageManifest,
+    decision: Decision,
+) -> tuple[Outcome, ChildCheckpoints | None]:
+    if not memory.checkpoints.ready():
+        return refused(f"{decision} not used: {STARTING}"), None
+    update = copy.deepcopy(memory.checkpoints)
+    owner = _checkpoint_owner(ctx)
+    reason: str | None = "no checkpoint window is open"
+    if owner is not None:
+        reason = update.decided(
+            owner.key,
+            memory.child_contexts.identity(ctx.sender),
+            decision,
+            request=manifest.request,
+            mono=memory.clock(),
+            wall=memory.wall(),
+            self_target=owner is ctx.sender,
+        )
+    if reason is not None:
+        return refused(f"{decision} not used: {reason}"), None
+    if decision == "defer":
+        detail = (
+            f"deferred request {manifest.request}; continue working and send the checkpoint "
+            "for it at your next clean boundary"
+        )
+    else:
+        detail = f"declined request {manifest.request}; continue working"
+    assert owner is not None
+    record_decision(
+        update.staged(ctx), owner, ctx.sender, decision, manifest.request or "", manifest.body
+    )
+    return Outcome("done", detail), update
 
 
 def _refresh_children_snapshot(
@@ -233,33 +335,29 @@ def remember_children(
 ) -> None:
     if isinstance(children, list):
         nodes = {child.short: child for child in ctx.children()}
-        readings = {}
-        sample_times = {}
-        sessions = {}
+        samples = {}
         finished = set()
         for item in children:
             child = nodes.get(item["name"])
             if child is not None:
                 if item["done"]:
                     finished.add(child.short)
-                reading = memory.child_contexts.read(
+                sample = samples[child.short] = memory.child_contexts.sample(
                     child, now=ctx.now.timestamp(), done=item["done"]
                 )
-                item["context"] = readings[child.short] = reading
-                sample_times[child.short] = memory.child_contexts.sampled_at(child)
-                sessions[child.short] = memory.child_contexts.sampled_session(child)
+                item["context"] = sample.usage
                 if memory.child_contexts.ambiguous(child):
-                    memory.checkpoints.cancel(
-                        ctx.sender.key, memory.child_contexts.identity(child), child=child.short
+                    memory.checkpoints.in_doubt(
+                        ctx.sender.key,
+                        memory.child_contexts.identity(child),
+                        mono=memory.clock(),
                     )
-        identities = {name: memory.child_contexts.identity(nodes[name]) for name in readings}
+        identities = {name: memory.child_contexts.identity(nodes[name]) for name in samples}
         for key in memory.checkpoints.observe(
             ctx,
             nodes,
             identities,
-            readings,
-            sample_times,
-            sessions,
+            samples,
             finished,
             clock=memory.clock,
             wall=memory.wall,
@@ -268,17 +366,15 @@ def remember_children(
             memory.child_contexts.restarted(key, time.time())
         own = ctx.sender
         contexts = memory.child_contexts
-        own_reading = contexts.read(own, now=ctx.now.timestamp(), done=False)
+        own_sample = contexts.sample(own, now=ctx.now.timestamp(), done=False)
         if contexts.ambiguous(own):
-            memory.checkpoints.cancel(
-                ctx.sender.key, contexts.identity(own), self_target=True, child=own.short
+            memory.checkpoints.in_doubt(
+                ctx.sender.key, contexts.identity(own), mono=memory.clock(), self_target=True
             )
         if memory.checkpoints.observe_self(
             ctx,
             contexts.identity(own),
-            own_reading,
-            contexts.sampled_at(own),
-            contexts.sampled_session(own),
+            own_sample,
             clock=memory.clock,
             wall=memory.wall,
             shared_uuids=memory.shared_uuids,

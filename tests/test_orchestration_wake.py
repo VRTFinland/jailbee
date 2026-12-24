@@ -63,6 +63,23 @@ def test_filter_and_prefixes(wake, row, expected):
     assert got == (MessageWake(expected) if expected else None)
 
 
+@pytest.mark.parametrize(
+    "wake", [frozenset(), frozenset({"msg:done", "question", "status:failed"})]
+)
+def test_brokers_checkpoint_report_passes_every_filter(wake):
+    from jailbee.orchestration.wake import passes_filter
+
+    report = Row("r", "message", "checkpoint", "broker", 1.0)
+    assert passes_filter(report, wake)
+    assert sel([report], wake=wake)[0] == MessageWake("r")
+    for other in (
+        Row("a", "message", "checkpoint", "c1", 1.0),
+        Row("b", "message", "note", "broker", 1.0),
+        Row("c", "status", "started", None, 1.0),
+    ):
+        assert not passes_filter(other, wake)
+
+
 def test_skips_unmatched_for_later_match():
     got, _ = sel([Row("a"), Row("b", kind_or_state="done")], wake=frozenset({"done"}))
     assert got == MessageWake("b")
@@ -129,6 +146,20 @@ def test_quiet_ignores_hostile_activity_at(bad):
 def test_quiet_excludes_done_and_stopped():
     cs = [child("a", done=True), child("b", running=False)]
     assert sel([], children=cs, quiet=10, wake=frozenset())[0] is None
+
+
+def test_row_stored_as_already_read_is_not_the_first_message():
+    decision = Row("a", from_name="c1", created_at=100.0, acked_at=100.0)
+    note = Row("b", from_name="c1", created_at=200.0)
+    kids = [child()]
+    assert sel([note], history=[decision, note], children=kids, wake=frozenset({"done"}))[0] == (
+        MessageWake("b")
+    )
+    quickly_read = Row("a", from_name="c1", created_at=100.0, acked_at=100.001)
+    assert (
+        sel([note], history=[quickly_read, note], children=kids, wake=frozenset({"done"}))[0]
+        is None
+    )
 
 
 def test_quiet_oldest_first_ties_by_name():

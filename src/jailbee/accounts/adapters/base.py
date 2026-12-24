@@ -37,16 +37,22 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
+    from datetime import datetime
     from pathlib import Path
 
     from jailbee.accounts.models import (
         ActivityPaths,
         AgentActivity,
         AgentSession,
+        CommandShell,
         Compaction,
+        CompactPrompt,
         LiveAccount,
         Member,
+        OfferedTurn,
+        Screen,
         Slot,
+        SubmittedCompaction,
     )
     from jailbee.config import Config
     from jailbee.incus import Incus
@@ -330,6 +336,63 @@ class AccountAdapter(Protocol):
         self, cfg: Config, session: AgentSession, *, now: float
     ) -> Compaction | None:
         """Read the latest manual compaction of this session; unknown is not completion."""
+        ...
+
+    def submitted_compaction(
+        self,
+        cfg: Config,
+        session_id: str,
+        command: str,
+        *,
+        at: datetime,
+        now: float,
+        sends: int = 1,
+    ) -> SubmittedCompaction:
+        """What followed a compaction `command` that was typed at rest, at `at`.
+
+        Only the command's own echo, with its boundary, completes it; without one it
+        failed. `sends` is how often it may have been typed: of so many the last counts,
+        and any further one is somebody else's. A command that starts no model turn is
+        not newer work. Newer work is
+        reported before and after the boundary, however far the session has gone on.
+        Unreadable records are `pending`. **Never raises.**
+        """
+        ...
+
+    def compact_prompt(
+        self, cfg: Config, session: AgentSession, *, shells: Sequence[CommandShell] | None
+    ) -> CompactPrompt | None:
+        """Whether the main agent is at a prompt where a compaction loses no work.
+
+        `shells` are the agent's command shells besides the inbox waiters, or None
+        when unknown: the caller must then refuse. The result is None when it is not
+        verified for this agent or its version that background work survives: the
+        stricter restart check applies then.
+        """
+        ...
+
+    def input_blocker(self, screen: Screen) -> str | None:
+        """Why text typed into this pane now would not arrive alone, if so.
+
+        Nothing but the main agent's empty input box is clear; an appearance that is not
+        recognised is a blocker too.
+        """
+        ...
+
+    def offered_turn(
+        self, cfg: Config, session_id: str, request: str, *, accepted_at: datetime, now: float
+    ) -> OfferedTurn:
+        """What followed the command that sent the checkpoint for `request`.
+
+        The command is the last one naming the request before `accepted_at`.
+        Anything not recognised is `unproven`. **Never raises.**
+        """
+        ...
+
+    def compacted_since(
+        self, cfg: Config, session_id: str, since: datetime, *, now: float
+    ) -> datetime | None:
+        """When this session was last compacted, by anyone, if that was after `since`."""
         ...
 
     def session_home(self, cfg: Config, container: str) -> Path:

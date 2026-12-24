@@ -318,6 +318,72 @@ class Compaction:
 
 
 @dataclass(frozen=True)
+class SubmittedCompaction:
+    """What an agent's own records say about a compaction command that JailBee typed."""
+
+    # `completed` and `failed` need the command's own echo; `foreign` is a compaction by
+    # someone else.
+    state: Literal["pending", "completed", "failed", "foreign"]
+    compaction: Compaction | None = None
+    # Input or a turn that came after the command; it stays set once that turn is over.
+    newer_work: str | None = None
+    # Something was entered that may or may not turn out to be newer work.
+    unclear: str | None = None
+    # What the agent said about a command that `failed`.
+    failure: str | None = None
+    # When the command that `completed` or `failed` was entered, by its echo.
+    typed_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class CommandShell:
+    """A shell in which the agent runs a command or a Monitor."""
+
+    task: str | None
+    """The task that its output goes to; None where that names none, as for a Monitor."""
+    waiter: bool = False
+    """All that runs in it is an inbox waiter; what follows it is not known."""
+
+
+@dataclass(frozen=True)
+class CompactPrompt:
+    """Whether an agent's main prompt can take a compaction, by the agent's own records."""
+
+    # Why not, naming what is in the way; None when it can.
+    blocker: str | None
+    # Subagents go on running, so the session is to report itself busy at this prompt.
+    busy: bool = False
+
+
+@dataclass(frozen=True)
+class Screen:
+    """What an agent's pane shows: tmux's capture with its colours, and the cursor in it."""
+
+    text: str
+    cursor_x: int
+    cursor_y: int
+    cursor_visible: bool
+
+
+type TurnState = Literal["open", "ended", "superseded", "compacted", "unproven"]
+
+
+@dataclass(frozen=True)
+class OfferedTurn:
+    """What became of the turn in which an agent sent a checkpoint.
+
+    Only `ended` allows an action. `open` and `unproven` can still become
+    `ended`; `superseded` (newer work) and `compacted` are final.
+    """
+
+    state: TurnState
+    detail: str = ""
+    # No record explains a session that is still busy now. It may be compacting:
+    # that leaves no record until it ends.
+    may_compact: bool = False
+
+
+@dataclass(frozen=True)
 class AgentActivity:
     """What one live agent session is doing, from what the agent itself wrote.
 

@@ -238,7 +238,7 @@ def test_follow_prints_safe_message_without_ack(
         (
             {"kind": "checkpoint-ineffective", "child": "kid", "action": "compact"},
             "JailBee inbox: child kid still has high context after compaction "
-            "— no repeat until its context drops",
+            "— asked again after new growth",
         ),
         (
             {"kind": "checkpoint-applied", "child": "kid", "action": "compact", "outcome": "done"},
@@ -355,6 +355,26 @@ def test_ls_hides_success_acks_unless_asked(
     result = run(sockdir, "ls", *args, tmp=tmp_path)
     assert result.returncode == 0, result.stderr
     assert [line.split("\t")[0] for line in result.stdout.splitlines()] == ids
+
+
+@pytest.mark.parametrize("tokens", ["done", "status:failed", "msg:question,blocked"])
+def test_ls_filter_never_hides_the_brokers_checkpoint_report(
+    broker: FakeBroker, sockdir: Path, tmp_path: Path, tokens: str
+) -> None:
+    """As in `wait` and `follow`; the same kind from a child is an ordinary message."""
+
+    def item(ident: str, sender: str, kind: str) -> dict[str, object]:
+        return {"id": ident, "type": "message", "from": sender, "kind": kind, "body": "x"}
+
+    items = [
+        item("report", "broker", "checkpoint"),
+        item("text", "kid", "checkpoint"),
+        item("note", "broker", "note"),
+    ]
+    broker.on("list", {"items": items, "next": None})
+    result = run(sockdir, "ls", "--wake-on", tokens, tmp=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert [line.split("\t")[0] for line in result.stdout.splitlines()] == ["report"]
 
 
 def test_ls_prints_the_message_age_last(broker: FakeBroker, sockdir: Path, tmp_path: Path) -> None:
@@ -598,7 +618,31 @@ def test_checkpoint_requires_text_and_sends_a_message(
     (request,) = broker.requests
     assert request.op == "send"
     assert request.args["manifest"]["kind"] == "checkpoint"
+    assert "request" not in request.args["manifest"]
     assert request.args["body"] == "Resume with the parser tests."
+
+
+def test_checkpoint_reply_names_its_request(
+    broker: FakeBroker, sockdir: Path, tmp_path: Path
+) -> None:
+    broker.on("send", send_status("done"))
+    text = ("--text", "Resume here.")
+    for args, error in (
+        (("--kind", "note", "--request", "ck-1"), "only applies to cancel and to checkpoint"),
+        (("--kind", "decline"), "needs --request"),
+        (("--kind", "defer"), "needs --request"),
+        (("--kind", "decline", "--request", "ck-1", "--to", "kid"), "leave out --to"),
+        (("--kind", "checkpoint", "--request", "CK 1"), "must be the request id"),
+    ):
+        bad = run(sockdir, "send", "message", *args, *text, tmp=tmp_path)
+        assert bad.returncode == 2
+        assert error in " ".join(bad.stderr.replace("│", " ").split())
+    assert broker.requests == []
+
+    args = ("--kind", "checkpoint", "--request", "ck-0123456789ab")
+    result = run(sockdir, "send", "message", *args, *text, tmp=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert broker.requests[0].args["manifest"]["request"] == "ck-0123456789ab"
 
 
 @pytest.mark.parametrize("kind", ["spawn", "restart"])

@@ -14,6 +14,13 @@ from jailbee.forking import ForkError, ForkSource
 from jailbee.incus import IncusError
 from jailbee.lifecycle import NewContainerOptions
 from jailbee.orchestration import labels, profiles
+from jailbee.orchestration.checkpoint_policy import (
+    child_action,
+    child_refusal,
+    compact_command,
+    read_restart_context,
+)
+from jailbee.orchestration.checkpoint_state import CheckpointWaiting, Reason
 from jailbee.orchestration.grant import (
     ChildRights,
     Grant,
@@ -58,6 +65,7 @@ if TYPE_CHECKING:
     from jailbee.config import Config
     from jailbee.global_config import GlobalConfig
     from jailbee.incus import Incus
+    from jailbee.orchestration.checkpoint_store import Ledger
     from jailbee.orchestration.runner_model import DefaultRunnerSource
 
 #: ``plain``: a container with no orchestration label. It keeps a broker
@@ -109,11 +117,14 @@ class Outcome:
 
 
 @dataclass(frozen=True)
-class CheckpointWaiting:
-    detail: str
-    # The bare reason, phrased for the agent itself rather than its orchestrator.
-    reason: str | None = None
-    state: Literal["waiting"] = field(default="waiting", init=False)
+class CheckpointRefused(Outcome):
+    """A checkpoint's restart that was refused for a reason that decides what follows."""
+
+    reason: Reason = field(kw_only=True)
+
+    @classmethod
+    def because(cls, reason: Reason) -> CheckpointRefused:
+        return cls("refused", reason.text, reason=reason)
 
 
 def refused(detail: str) -> Outcome:
@@ -146,6 +157,8 @@ class ActionContext:
     # The broker's keepalive pulse (`BrokerMemory.pulse`), called between the
     # slow steps of a handler so a long round keeps parked waiters alive (#123).
     pulse: Callable[[], None] = field(default_factory=lambda: _no_pulse)
+    # Set during a step of a checkpoint negotiation: its state and messages are stored together.
+    ledger: Ledger | None = None
 
     def role(self) -> Role:
         if self.sender.config.get(labels.SPAWNED_BY):
@@ -356,7 +369,6 @@ def _checkpoint_problem(
     ctx: ActionContext, action: str | None, runner: Runner | None
 ) -> str | None:
     from jailbee.agents import primary_agent
-    from jailbee.orchestration.checkpoint import compact_command
 
     agent = "claude" if runner is not None else primary_agent(ctx.cfg).name
     if action == "compact" and (agent is None or not compact_command(ctx.cfg, agent)):
@@ -513,7 +525,7 @@ def child_options(
     )
 
 
-def _drop_watch(ctx: ActionContext, child_full: str) -> None:
+def drop_watch(ctx: ActionContext, child_full: str) -> None:
     """Forget a watch registered for a launch that was refused: nothing runs to supervise."""
     from jailbee.orchestration.watch import cancel
 
@@ -540,13 +552,13 @@ def start_child(ctx: ActionContext, plan: SpawnPlan, *, fork: ForkSource | None)
             ctx.cfg, ctx.incus, ctx.gcfg, opts, interaction=interaction, config_path=None
         )
     except NeedsOperator as e:
-        _drop_watch(ctx, plan.child_full)
+        drop_watch(ctx, plan.child_full)
         return refused(e.reason)
     except CreateError as e:
-        _drop_watch(ctx, plan.child_full)
+        drop_watch(ctx, plan.child_full)
         return refused(e.message)
     except (ForkError, ValueError) as e:
-        _drop_watch(ctx, plan.child_full)
+        drop_watch(ctx, plan.child_full)
         return refused(str(e))
     try:
         reservations = load_reservations(ctx.root)
@@ -885,7 +897,7 @@ def _boot(
         log.info("restart of %s started; boot log: %s", child.full, worker.log_path)
         return Outcome("started", f"child `{child.short}` restarting")
     except Exception as e:
-        _drop_watch(ctx, child.full)
+        drop_watch(ctx, child.full)
         return refused(f"child `{child.short}` could not be restarted: {e}")
 
 
@@ -1298,6 +1310,7 @@ def _restart_agent(
     resume: str | None,
     checkpoint: bool = False,
     checkpoint_session: str | None = None,
+    still_offered: Callable[[], str | None] | None = None,
 ) -> Outcome | CheckpointWaiting:
     from jailbee import initial_prompt
     from jailbee.agents import primary_agent
@@ -1323,8 +1336,13 @@ def _restart_agent(
             for key in (labels.STATE, labels.DONE_SHA, labels.LAST_IMPORT)
         }
     except Exception as exc:
-        return refused(f"child `{child.short}` state could not be checked: {exc}")
+        detail = f"child `{child.short}` state could not be checked: {exc}"
+        if checkpoint:
+            return CheckpointWaiting(detail, "its state could not be checked")
+        return refused(detail)
     finished = labels.is_finished(live_config)
+    if checkpoint and finished:
+        return CheckpointRefused.because(Reason.FINISHED)
     ended = (
         status is not None
         and not status.alive
@@ -1348,7 +1366,7 @@ def _restart_agent(
         and checkpoint_session is not None
         and (idle_evidence is None or idle_evidence.session.session_id != checkpoint_session)
     ):
-        return refused("child session changed or is not idle")
+        return CheckpointRefused.because(Reason.CHILD_NOT_IDLE)
     problem = initial_prompt.prompt_problem(ctx.cfg, runner)
     if problem is not None:
         return refused(problem)
@@ -1367,40 +1385,25 @@ def _restart_agent(
     if old_agent is None:
         return refused(f"child `{child.short}`: previous agent could not be identified")
     if checkpoint:
-        from jailbee.orchestration.checkpoint import (
-            _is_live_child,
-            _live_restart_context,
-            child_action,
-        )
-
         try:
             if checkpoint_session is not None:
                 from jailbee.agent_input import live_sessions
 
                 sessions = live_sessions(ctx.cfg, ctx.incus, child.full)
                 if len(sessions) != 1 or sessions[0].session_id != checkpoint_session:
-                    return refused("child session changed")
-            live = _live_restart_context(ctx)
+                    return CheckpointRefused.because(Reason.CHILD_REPLACED)
+            live = read_restart_context(ctx)
             if live is None:
-                return refused("restart is not in the current grant")
+                return CheckpointRefused.because(Reason.DEGRADED)
             override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
             if child_action(live, {labels.CHECKPOINT: override}) not in ("fresh", "compact"):
-                return refused("checkpoint action is disabled")
-            if not _is_live_child(ctx, child):
-                return refused("child identity or ownership changed")
-            live_config = {
-                key: ctx.incus.config_get_checked(child.full, key) or ""
-                for key in (
-                    labels.STATE,
-                    labels.DONE_SHA,
-                    labels.LAST_IMPORT,
-                    labels.PENDING_DESTROY,
-                )
-            }
-            if labels.is_finished(live_config) or live_config[labels.PENDING_DESTROY]:
-                return refused("child is already finished or pending destroy")
+                return CheckpointRefused.because(Reason.ACTION_DISABLED)
+            if (denied := child_refusal(ctx, child)) is not None:
+                return CheckpointRefused.because(denied)
         except Exception:
-            return refused("child state could not be checked")
+            reason = "its state could not be checked"
+            return CheckpointWaiting(f"child `{child.short}`: {reason}", reason)
+    launching = False
     try:
         register(
             ctx.root,
@@ -1422,6 +1425,8 @@ def _restart_agent(
             labels.STOPPED_DIRTY,
             labels.STOPPED_OUTBOX,
         ):
+            if checkpoint and key == labels.PENDING_DESTROY:
+                continue  # It was unset a moment ago: set now, it must stop the last check.
             ctx.incus.config_unset_checked(child.full, key)
         if set_runner:
             if runner is None:
@@ -1433,6 +1438,7 @@ def _restart_agent(
             ctx.incus.config_set(child.full, labels.ON_DONE, m.on_done)
         if m.checkpoint is not None:
             ctx.incus.config_set(child.full, labels.CHECKPOINT, m.checkpoint)
+        launching = True
         agent_session.relaunch(
             ctx.cfg,
             ctx.incus,
@@ -1443,9 +1449,19 @@ def _restart_agent(
             resume=resume,
             idle_evidence=idle_evidence,
             checkpoint_session=checkpoint_session if checkpoint else None,
+            still_offered=still_offered,
         )
     except Exception as exc:
-        _drop_watch(ctx, child.full)
+        if launching and not isinstance(exc, agent_session.NotReadyError):
+            drop_watch(ctx, child.full)
+            return refused(f"child `{child.short}` agent could not be restarted: {exc}")
+        # The old agent still runs, so its own watch must go on.
+        if previous is not None:
+            register(ctx.root, ctx.sender.full, previous)
+        else:
+            drop_watch(ctx, child.full)
+        if checkpoint:
+            return CheckpointWaiting(f"child `{child.short}` is not ready ({exc})", str(exc))
         return refused(f"child `{child.short}` agent could not be restarted: {exc}")
     return Outcome("started", f"child `{child.short}` agent restarting (container kept running)")
 
@@ -1461,12 +1477,18 @@ def handle_restart(ctx: ActionContext, m: Manifest) -> Outcome:
 
 
 def checkpoint_restart(
-    ctx: ActionContext, m: Manifest, session_id: str | None
+    ctx: ActionContext,
+    m: Manifest,
+    session_id: str | None,
+    *,
+    still_offered: Callable[[], str | None],
 ) -> Outcome | CheckpointWaiting:
     from jailbee.orchestration.watch import mutation_locked
 
     with mutation_locked(ctx.root):
-        return _handle_restart_locked(ctx, m, checkpoint=True, checkpoint_session=session_id)
+        return _handle_restart_locked(
+            ctx, m, checkpoint=True, checkpoint_session=session_id, still_offered=still_offered
+        )
 
 
 def _handle_restart_locked(
@@ -1475,6 +1497,7 @@ def _handle_restart_locked(
     *,
     checkpoint: bool = False,
     checkpoint_session: str | None = None,
+    still_offered: Callable[[], str | None] | None = None,
 ) -> Outcome | CheckpointWaiting:
     """Restart a stopped child with a fresh prompt; queue FIFO when no slot is free."""
     if not isinstance(m, RestartManifest):
@@ -1534,6 +1557,7 @@ def _handle_restart_locked(
             resume=resume,
             checkpoint=checkpoint,
             checkpoint_session=checkpoint_session,
+            still_offered=still_offered,
         )
     if not queued and running_children(ctx) < grant.max_running_children:
         return _boot(

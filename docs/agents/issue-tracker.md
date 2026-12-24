@@ -110,7 +110,7 @@ commits is expected.
   another claimant, but `bd reclaim` would reopen every finished ticket that
   is waiting for its merge.
 - **High-context checkpoint**: append the progress to the current ticket's
-  notes first and name the ticket id in the checkpoint note.
+  notes first and name the ticket id in the checkpoint text.
 - **When the spec is done**: every child closed, close the epic
   (`bd close <epic> --reason "merged <sha>"`) and the spec issue on GitHub as
   in **Publishing** above.

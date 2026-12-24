@@ -175,6 +175,56 @@ announced messages explicitly. Other agents and headless Claude sessions use
 `jailbee inbox wait`.
 _Avoid_: inbox waiter (for the follower)
 
+## Context checkpoints
+
+**Checkpoint request**:
+The broker's question to one agent session whose context is high: whether it
+offers a checkpoint. It has its own id, and only the newest one is open.
+_Avoid_: checkpoint window, high-context alert (for the request)
+
+**Checkpoint**:
+An agent's reply that its progress is saved, with the text to resume from. It
+is not a report that the work is done.
+_Avoid_: snapshot (that is a container's), checkpoint note (for its text)
+
+**Decline**:
+A reply that closes a checkpoint request without a checkpoint; the next one waits
+for a growth step.
+
+**Defer**:
+A reply that keeps a checkpoint request open without a deadline, for a
+checkpoint that the agent sends when it is ready.
+_Avoid_: postpone, snooze
+
+**Checkpoint permission**:
+What an accepted checkpoint allows: one checkpoint action, only at the end of the
+turn that sent it. Newer work voids it.
+_Avoid_: authorization, grant (for this)
+
+**Checkpoint action**:
+What the broker does with a checkpoint: `fresh` replaces the agent session,
+`compact` shortens its context.
+
+**Continuation**:
+The input that the broker types after a confirmed compaction so that the agent
+resumes from its checkpoint.
+_Avoid_: resume prompt
+
+**Checkpoint series**:
+The checkpoint requests that share one budget of attempts. It ends with a decline,
+an action, a drop in context or the last attempt.
+_Avoid_: checkpoint cycle, episode
+
+**Attempt**:
+One checkpoint request of a series that ended without a reply in time or without
+its action starting. A declined or deferred request is not one, and neither is an
+unanswered request whose follow-up action is `none`.
+_Avoid_: retry
+
+**Growth step**:
+How much a session's context must grow before the broker asks again: 50,000 tokens or
+5% of the window, whichever is smaller.
+
 ## Agent sessions
 
 **Agent session**:

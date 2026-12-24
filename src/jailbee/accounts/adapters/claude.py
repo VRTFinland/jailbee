@@ -22,14 +22,25 @@ from typing import TYPE_CHECKING, Any
 
 from jailbee import agent_private
 from jailbee.accounts import engine
-from jailbee.accounts.adapters import base, claude_activity
+from jailbee.accounts.adapters import (
+    base,
+    claude_activity,
+    claude_compact,
+    claude_prompt,
+    claude_submitted,
+    claude_turn,
+)
 from jailbee.accounts.models import (
     ActivityPaths,
     AgentActivity,
     AgentSession,
     Compaction,
+    CompactPrompt,
     Identity,
     LiveAccount,
+    OfferedTurn,
+    Screen,
+    SubmittedCompaction,
     slug_for,
 )
 from jailbee.claude_locks import ClaudeLockTimeoutError, config_lock
@@ -41,7 +52,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
     from pathlib import Path
 
-    from jailbee.accounts.models import Member, Slot
+    from jailbee.accounts.models import CommandShell, Member, Slot
     from jailbee.config import Config
     from jailbee.incus import Incus
 
@@ -1042,12 +1053,54 @@ class ClaudeAdapter:
         paths = self.locate_activity(home, session)
         if paths is None or session.session_id is None:
             return None
-        return claude_activity.latest_compaction(
+        return claude_compact.latest_compaction(
             paths,
             session.session_id,
             now=now,
             window=claude_activity.recorded_window(home, session.session_id),
         )
+
+    def submitted_compaction(
+        self,
+        cfg: Config,
+        session_id: str,
+        command: str,
+        *,
+        at: datetime,
+        now: float,
+        sends: int = 1,
+    ) -> SubmittedCompaction:
+        home = self.config_home(cfg)
+        paths = claude_activity.locate(home, session_id)
+        if paths is None:
+            return SubmittedCompaction("pending")
+        window = claude_activity.recorded_window(home, session_id)
+        return claude_submitted.submitted_compaction(
+            paths, session_id, command, at=at, now=now, window=window, sends=sends
+        )
+
+    def compact_prompt(
+        self, cfg: Config, session: AgentSession, *, shells: Sequence[CommandShell] | None
+    ) -> CompactPrompt | None:
+        paths = self.locate_activity(self.config_home(cfg), session)
+        return None if paths is None else claude_compact.compact_prompt(paths, shells=shells)
+
+    def input_blocker(self, screen: Screen) -> str | None:
+        return claude_prompt.input_blocker(screen)
+
+    def offered_turn(
+        self, cfg: Config, session_id: str, request: str, *, accepted_at: datetime, now: float
+    ) -> OfferedTurn:
+        paths = claude_activity.locate(self.config_home(cfg), session_id)
+        if paths is None:
+            return OfferedTurn("unproven", "the session has no readable transcript")
+        return claude_turn.offered_turn(paths, request, accepted_at=accepted_at, now=now)
+
+    def compacted_since(
+        self, cfg: Config, session_id: str, since: datetime, *, now: float
+    ) -> datetime | None:
+        paths = claude_activity.locate(self.config_home(cfg), session_id)
+        return None if paths is None else claude_turn.compacted_since(paths, since, now=now)
 
     def session_home(self, cfg: Config, container: str) -> Path:
         """The container's private overlay of `~/.claude` (see `agent_private`).

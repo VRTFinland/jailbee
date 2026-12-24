@@ -47,19 +47,82 @@ def test_repo_checkpoint_loads_yaml(repo_and_global, action, self_action, timeou
         f"    self_action: {self_action}\n    timeout: {timeout}\n"
     )
     policy = load_config(repo_path).orchestration_view().repo.checkpoint
-    assert policy.model_dump() == {
-        "action": action,
-        "self_action": self_action,
-        "timeout": str(timeout),
-    }
+    assert (policy.action, policy.self_action, policy.timeout) == (
+        action,
+        self_action,
+        str(timeout),
+    )
 
 
-def test_repo_checkpoint_defaults_to_child_fresh_self_compact_and_thirty_minutes():
-    assert RepoOrchestration().checkpoint.model_dump() == {
-        "action": "fresh",
-        "self_action": "compact",
-        "timeout": "30m",
-    }
+def _waits(policy):
+    return (policy.response_timeout_seconds, policy.completion_timeout_seconds)
+
+
+def test_repo_checkpoint_defaults():
+    policy = RepoOrchestration().checkpoint
+    assert (policy.action, policy.self_action) == ("fresh", "compact")
+    assert _waits(policy) == (600, 1800)
+    assert policy.max_attempts == 3
+
+
+@pytest.mark.parametrize(
+    "block, expected",
+    [
+        ({"response_timeout": "2m"}, (120, 1800)),
+        ({"completion_timeout": "1h"}, (600, 3600)),
+        ({"response_timeout": 45, "completion_timeout": 90}, (45, 90)),
+        ({"timeout": "1h"}, (3600, 3600)),
+        ({"timeout": "1h", "response_timeout": "2m"}, (120, 3600)),
+        ({"timeout": "1h", "completion_timeout": "2m"}, (3600, 120)),
+        ({"timeout": "1h", "response_timeout": "2m", "completion_timeout": "3m"}, (120, 180)),
+        ({"timeout": "30m"}, (1800, 1800)),
+        ({"timeout": None}, (600, 1800)),
+        ({"max_attempts": 5}, (600, 1800)),
+    ],
+)
+def test_checkpoint_durations_fall_back_to_explicit_legacy_timeout(block, expected):
+    policy = RepoOrchestration.model_validate({"checkpoint": block}).checkpoint
+    assert _waits(policy) == expected
+
+
+@pytest.mark.parametrize(
+    "block, expected",
+    [({}, (600, 1800)), ({"timeout": "30m"}, (1800, 1800)), ({"timeout": "1h"}, (3600, 3600))],
+)
+def test_checkpoint_fallback_survives_copies_and_round_trips(block, expected):
+    repo = RepoOrchestration.model_validate({"checkpoint": block})
+    copies = [
+        repo.model_copy(),
+        repo.model_copy(deep=True),
+        RepoOrchestration.model_validate(repo.model_dump()),
+        RepoOrchestration.model_validate(repo.model_dump(exclude_unset=True)),
+        RepoOrchestration.model_validate(repo.model_dump(exclude_defaults=True)),
+        RepoOrchestration.model_validate_json(repo.model_dump_json()),
+    ]
+    assert [_waits(c.checkpoint) for c in copies] == [expected] * len(copies)
+
+
+def test_checkpoint_max_attempts_is_configurable():
+    policy = RepoOrchestration.model_validate({"checkpoint": {"max_attempts": 1}}).checkpoint
+    assert policy.max_attempts == 1
+
+
+@pytest.mark.parametrize(
+    "body, expected",
+    [
+        ("{}", (600, 1800, 3)),
+        ("{timeout: 30m}", (1800, 1800, 3)),
+        ("{timeout: 3600, completion_timeout: 2h, max_attempts: 2}", (3600, 7200, 2)),
+    ],
+)
+def test_checkpoint_waits_survive_config_layers(repo_and_global, body, expected):
+    _, repo_path, global_path = repo_and_global
+    _write(global_path, {"orchestration": {"profiles": {"p": {}}}})
+    repo_path.write_text(f"container_prefix: myrepo\norchestration:\n  checkpoint: {body}\n")
+    _write(local_config_path("myrepo"), {"orchestration": {"default_profile": "p"}})
+    cfg = load_config(repo_path)
+    policy = cfg.model_copy(deep=True).orchestration_view().repo.checkpoint
+    assert (*_waits(policy), policy.max_attempts) == expected
 
 
 @pytest.mark.parametrize(
@@ -72,6 +135,12 @@ def test_repo_checkpoint_defaults_to_child_fresh_self_compact_and_thirty_minutes
         ("timeout", "0m"),
         ("timeout", -1),
         ("timeout", False),
+        *[
+            (key, value)
+            for key in ("response_timeout", "completion_timeout")
+            for value in ("off", "15d", "0m", 0, -1, False, True, 1.5)
+        ],
+        *[("max_attempts", value) for value in (0, -1, True, False, "3", 2.0, 1.5, None)],
     ],
 )
 def test_repo_checkpoint_rejects_invalid_values(key, value):

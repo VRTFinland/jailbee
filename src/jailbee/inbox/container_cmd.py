@@ -359,11 +359,24 @@ def message(
     kind: Annotated[
         str,
         typer.Option(
-            "--kind", callback=_nonempty, help="note, question, done, blocked or checkpoint."
+            "--kind",
+            callback=_nonempty,
+            help="note, question, done, blocked, checkpoint, decline or defer.",
         ),
     ] = "",
     reply_to: Annotated[
         str, typer.Option("--reply-to", callback=_nonempty, help="Message id being answered.")
+    ] = "",
+    request: Annotated[
+        str,
+        typer.Option(
+            "--request",
+            callback=_nonempty,
+            help=(
+                "Checkpoint request answered by kind checkpoint, decline or defer "
+                "(ck-..., from the broker's message)."
+            ),
+        ),
     ] = "",
     wait: Wait = False,
     timeout: Timeout = "",
@@ -377,6 +390,7 @@ def message(
             to=to,
             kind=kind,
             reply_to=reply_to,
+            request=request,
             wait=wait,
             timeout=timeout,
         ),

@@ -17,12 +17,21 @@ from itertools import islice
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from jailbee.notify import BODY_LIMIT, CONTAINER_SPOOL, MAX_ENTRY_BYTES, TITLE_LIMIT, plain_text
+from jailbee.notify import (
+    BODY_LIMIT,
+    CONTAINER_SPOOL,
+    MAX_ENTRY_BYTES,
+    TITLE_LIMIT,
+    plain_text,
+    queue_notify,
+)
 from jailbee.state_service.notifications import source_key
 from jailbee.state_service.protocol import Snapshot, UserNotification
 
 if TYPE_CHECKING:
+    from jailbee.dashboard.model import RepoGroup
     from jailbee.incus import Incus
+    from jailbee.lifecycle import ContainerInfo
 
 log = logging.getLogger(__name__)
 DEVICE = "notification-spool"
@@ -45,6 +54,26 @@ def instance_directory(root: Path, identity: str) -> Path:
     if not _ID.fullmatch(identity):
         raise ValueError("invalid notification spool instance identity")
     return root / identity
+
+
+def host_spool_root(root: Path) -> Path:
+    """Where the host queues its own notices, beside the spools that containers can write to."""
+    return root.with_name(root.name + "-host")
+
+
+def queue_host_notice(identity: str, title: str, body: str, name: str | None = None) -> None:
+    """Queue a notice of the host's own about an instance.
+
+    No container can write there, so the notice needs no rate limit, and an agent's own
+    `jailbee notify` calls never fold it away. One queued again under the same ``name`` is
+    the same notice, also after it was read.
+    """
+    if name is not None and not _ID.fullmatch(name):
+        raise ValueError("invalid notice name")
+    directory = instance_directory(host_spool_root(spool_root()), identity)
+    directory.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    directory.mkdir(exist_ok=True, mode=0o700)
+    queue_notify(title, body, spool=directory, name=name)
 
 
 def ensure_mount(incus: Incus, name: str, *, root: Path | None = None) -> Path | None:
@@ -72,11 +101,15 @@ def ensure_mount(incus: Incus, name: str, *, root: Path | None = None) -> Path |
 
 def cleanup_spool(identity: str) -> None:
     """Delete only the destroyed instance; fd-safe rmtree never follows symlinks."""
-    directory = instance_directory(spool_root(), identity)
-    if directory.is_symlink():
-        directory.unlink()
-    elif directory.exists():
-        shutil.rmtree(directory)
+    root = spool_root()
+    for directory in (
+        instance_directory(root, identity),
+        instance_directory(host_spool_root(root), identity),
+    ):
+        if directory.is_symlink():
+            directory.unlink()
+        elif directory.exists():
+            shutil.rmtree(directory)
 
 
 FOLD_UPDATE_SECONDS = 60.0
@@ -125,6 +158,7 @@ class SpoolReader:
                 if not identity or identity in live:
                     continue
                 live.add(identity)
+                out.extend(self._host_notices(root, snapshot, group, container))
                 sessions = {
                     session.session_id: summary.agent
                     for summary in container.agent_status
@@ -173,6 +207,35 @@ class SpoolReader:
         self._hook_rates = {key: rate for key, rate in self._hook_rates.items() if key in live}
         # Multiple excess files in this pass update the same folded notice once.
         return list({entry.key: entry for entry in out}.values())
+
+    def _host_notices(
+        self, root: Path, snapshot: Snapshot, group: RepoGroup, container: ContainerInfo
+    ) -> list[UserNotification]:
+        """What `queue_host_notice` left for this container: every one, whatever the rate."""
+        assert container.uuid is not None
+        try:
+            directory = instance_directory(host_spool_root(root), container.uuid)
+            records = self._read_directory(directory)
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError):
+            log.warning("host notices could not be read for %s", container.name)
+            return []
+        return [
+            UserNotification(
+                key=source_key("agent", container.uuid, record["name"] or uuid.uuid4().hex),
+                type="agent",
+                container=container.name,
+                session=None,
+                title=f"{container.name}: {record['title']}",
+                body=record["body"],
+                created_at=snapshot.gathered_at,
+                prefix=group.prefix,
+                repo_root=str(group.repo_root) if group.repo_root else None,
+                source="notify",
+            )
+            for record in records
+        ]
 
     def _admit(self, rate: _Rate) -> bool:
         """At most one per 10 seconds and 20 per hour; records an admission."""
@@ -239,7 +302,8 @@ class SpoolReader:
                         continue  # left for the next gather
                     read += 1
                     try:
-                        records.append(self._read_entry(fd, name))
+                        record = self._read_entry(fd, name)
+                        records.append({**record, "name": name.removesuffix(".json")})
                     except (OSError, ValueError, UnicodeError, RecursionError):
                         log.warning("malformed notification spool entry dropped")
                     finally:

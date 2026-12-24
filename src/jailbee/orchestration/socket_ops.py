@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from jailbee.inbox.render import jq_tostring
-from jailbee.inbox.waiting import matches_wake_filter
 from jailbee.orchestration import (
     broker_replies,
     broker_state,
@@ -29,6 +28,7 @@ from jailbee.orchestration.store import StoreError
 from jailbee.outbox_io import _validate_outbox_name
 
 if TYPE_CHECKING:
+    import sqlite3
     from collections.abc import Callable, Mapping
 
     from jailbee.orchestration.actions import ActionContext
@@ -87,8 +87,13 @@ def handle_send(
             acked=False,
         )
 
+    # The notice of an unread receipt would itself be new work and cancel the checkpoint.
+    negotiation = manifest.get("kind") in ("checkpoint", "decline", "defer") and not manifest.get(
+        "to"
+    )
+
     def consume_status(status: dict[str, object]) -> None:
-        if wait or status.get("state") == "refused":
+        if wait or negotiation or status.get("state") == "refused":
             acknowledge_delivery(
                 ctx.root,
                 ctx.sender.full,
@@ -129,7 +134,11 @@ def handle_send(
 
     item: dict[str, object] | None = None
 
-    def record(ref: str, outcome: Outcome | None) -> None:
+    def record(
+        ref: str,
+        outcome: Outcome | None,
+        also: Callable[[sqlite3.Connection], None] | None,
+    ) -> None:
         nonlocal item
         if outcome is not None:
             item = _item(ref, outcome)
@@ -141,6 +150,7 @@ def handle_send(
             detail=outcome.detail if outcome else "",
             item=item,
             now=time.time(),
+            also=also,
         )
 
     def reply(ref: str, outcome: Outcome) -> None:
@@ -566,7 +576,7 @@ class Waiters:
                         destroyed = idle_cleanup.destroyed_children(store, waiter.uuid)
                         for item in store.unacked(waiter.uuid, after=waiter.after):
                             waiter.after = item.seq
-                            if matches_wake_filter(item.type, item.kind_or_state, waiter.wake):
+                            if wake.passes_filter(item, waiter.wake):
                                 answered.append(
                                     (waiter, _message_event(item, ctx, memory, destroyed))
                                 )
@@ -725,7 +735,7 @@ def _context_events(
         identity = view.identities.get(name) if isinstance(name, str) else None
         if identity is None:
             continue
-        from jailbee.orchestration.checkpoint import child_action
+        from jailbee.orchestration.checkpoint_policy import child_action
 
         node = next((node for node in ctx.children() if node.short == name), None)
         if node is None or child_action(ctx, node.config) != "off":

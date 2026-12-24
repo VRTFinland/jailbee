@@ -25,30 +25,46 @@ import shlex
 from collections.abc import Sequence
 
 
-def waiter(argv: Sequence[str]) -> bool:
-    # Match inbox listener entry points, not arguments that mention wait or follow.
+def _jailbee_args(argv: Sequence[str]) -> list[str] | None:
+    """The arguments of an exact JailBee invocation, else None."""
     if not argv:
-        return False
+        return None
     entry = pathlib.Path(argv[0]).name
     args = list(argv[1:])
     if entry in ("python", "python3") or entry.startswith("python3."):
         # The container entry point uses safe-path mode; without it, -m can
         # import a different jailbee from the wrapper's working directory.
         if args[:1] != ["-P"]:
-            return False
+            return None
         args = args[1:]
         if (
             len(args) < 2
             or args[0] != "-m"
             or args[1] not in ("jailbee", "jailbee.container_main", "jailbee.inbox")
         ):
-            return False
-        args = args[2:]
-    elif entry not in ("jailbee", "jb"):
+            return None
+        return args[2:]
+    return args if entry in ("jailbee", "jb") else None
+
+
+def waiter(argv: Sequence[str]) -> bool:
+    # Match inbox listener entry points, not arguments that mention wait or follow.
+    args = _jailbee_args(argv)
+    if args is None:
         return False
     if args[:1] == ["inbox"]:
         args = args[1:]
     return args[:1] in (["wait"], ["follow"])
+
+
+def statusline(argv: Sequence[str]) -> bool:
+    """JailBee's own Claude status line, as Claude starts it or after the shell's exec.
+
+    It then becomes the user's status line command, which nothing identifies.
+    """
+    return list(argv) == ["/bin/sh", "-c", "jailbee hook statusline"] or (
+        _jailbee_args(argv) == ["hook", "statusline"]
+    )
 
 
 def strip_redirects(script: str) -> str:

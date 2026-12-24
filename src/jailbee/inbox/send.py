@@ -64,6 +64,10 @@ def _refuse_linked_worktree_done() -> None:
         )
 
 
+# Message kinds that answer a broker checkpoint request, named with `--request`.
+ANSWERS = frozenset({"checkpoint", "decline", "defer"})
+
+
 @dataclass(frozen=True)
 class SendRequest:
     type: str
@@ -232,7 +236,20 @@ def validate(r: SendRequest) -> SendRequest:
         require(bool(r.child), f"{t} needs --child")
     elif t not in {"rights", "cancel"}:
         require(not r.child, f"--child does not apply to {t}")
-    require(not r.request or t == "cancel", "--request only applies to cancel")
+    require(
+        not r.request or t == "cancel" or (t == "message" and r.kind in ANSWERS),
+        "--request only applies to cancel and to checkpoint, decline and defer messages",
+    )
+    if t == "message" and r.kind in ANSWERS - {"checkpoint"}:
+        require(
+            bool(r.request), f"a {r.kind} needs --request with the id from the broker's message"
+        )
+        require(not r.to, f"a {r.kind} answers the broker; leave out --to")
+    if t == "message" and r.request:
+        require(
+            bool(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", r.request)),
+            "--request must be the request id from the broker's message",
+        )
     if t == "cancel":
         require(
             bool(r.request) != bool(r.child), "cancel needs exactly one of --request or --child"
@@ -283,8 +300,8 @@ def validate(r: SendRequest) -> SendRequest:
         require(not r.base_branch or r.new, "--base needs --new")
     if t == "message" and r.kind:
         require(
-            r.kind in {"note", "question", "done", "blocked", "checkpoint"},
-            "--kind must be note, question, done, blocked or checkpoint",
+            r.kind in {"note", "question", "done", "blocked", "checkpoint", "decline", "defer"},
+            "--kind must be note, question, done, blocked, checkpoint, decline or defer",
         )
     return r
 
@@ -319,7 +336,12 @@ def build_manifest(r: SendRequest, id_: str, body_name: str | None) -> dict[str,
             runner[key] = value
     if r.type == "message":
         m["body_file"] = body_name
-        for key, value in (("to", r.to), ("kind", r.kind), ("in_reply_to", r.reply_to)):
+        for key, value in (
+            ("to", r.to),
+            ("kind", r.kind),
+            ("in_reply_to", r.reply_to),
+            ("request", r.request),
+        ):
             if value:
                 m[key] = value
     elif r.type == "rights":
@@ -428,4 +450,6 @@ def prepare_send(req: SendRequest) -> tuple[str, dict[str, object], str | None]:
             raise InboxUsage(f"the {req.type} text is not valid UTF-8") from None
         if req.kind == "checkpoint" and not body.strip():
             raise InboxUsage("checkpoint text is required")
+        if req.kind in {"decline", "defer"} and not body.strip():
+            raise InboxUsage(f"a {req.kind} needs a reason")
     return id_, build_manifest(req, id_, body_name), body

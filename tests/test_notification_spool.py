@@ -9,6 +9,7 @@ import pytest
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo
+from jailbee.notification_spool import queue_host_notice
 from jailbee.state_service.gatherer import Cadence, Gatherer
 from jailbee.state_service.protocol import Snapshot
 from tests.load_env import scaled
@@ -186,6 +187,35 @@ def test_ten_second_and_hourly_limits_fold_into_one_stable_notice(tmp_path, mock
     clock[0] = 3601
     write(directory)
     assert tick(g)[0].title == "alpha-work: Build finished"
+
+
+def test_the_hosts_own_notices_are_kept_apart_from_the_containers(tmp_path, mocker):
+    """No container can write there, so neither its rate nor its fold concerns them."""
+    mocker.patch("jailbee.notification_spool.spool_root", return_value=tmp_path)
+    gatherer, directory, _ = rig(tmp_path, mocker)
+    for number in range(3):
+        write(directory, str(number))
+        queue_host_notice("instance-uuid", "Failed", f"Reason {number}.")
+    assert len(list(directory.iterdir())) == 3  # The mounted directory holds only its own.
+    found = tick(gatherer)
+    ours = [e for e in found if e.title == "alpha-work: Failed"]
+    assert sorted(e.body for e in ours) == ["Reason 0.", "Reason 1.", "Reason 2."]
+    assert len({e.key for e in ours}) == 3 and {e.repo_root for e in ours} == {"/repo"}
+    assert len(found) == 5  # One admitted and one fold besides.
+    assert not [e for e in tick(gatherer) if e.title == "alpha-work: Failed"]
+
+
+def test_a_named_host_notice_is_the_same_one_when_queued_again(tmp_path, mocker):
+    mocker.patch("jailbee.notification_spool.spool_root", return_value=tmp_path)
+    gatherer, _, _ = rig(tmp_path, mocker)
+    keys = []
+    for repeats in (2, 1):  # Twice before it is read, and once more after.
+        for _ in range(repeats):
+            queue_host_notice("instance-uuid", "Failed", "Once.", "h-0123456789abcdef")
+        keys.append([e.key for e in tick(gatherer) if e.title == "alpha-work: Failed"])
+    assert len(keys[0]) == 1 and set(keys[1]) <= set(keys[0])
+    with pytest.raises(ValueError):
+        queue_host_notice("instance-uuid", "Failed", "Once.", "../escape")
 
 
 def test_a_runaway_container_updates_its_fold_at_most_once_a_minute(tmp_path, mocker):

@@ -7,13 +7,16 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from jailbee.accounts.adapters import claude_activity as ca
 from jailbee.accounts.adapters.claude import ClaudeAdapter, read_session_files
+from jailbee.accounts.adapters.claude_compact import latest_compaction
 from jailbee.accounts.models import RECENT_EVENTS, ActivityEvent, ActivityPaths, AgentSession
+from tests.transcript_turns import Turn
 
 SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
 
@@ -619,10 +622,22 @@ BACKGROUND_FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "clau
 paused on request and finished, then the agent stopped while the JailBee inbox
 monitor kept running; and a later turn that resumed that subagent."""
 
+PAUSED = "paused-at-rest"
+"""Not a file: `idle-after-paused-subagent.jsonl` without its queue records. That
+session was about to wake for a notification, this one is at rest."""
+
+
+def background_fixture(name: str) -> bytes:
+    if name != PAUSED:
+        return (BACKGROUND_FIXTURES / name).read_bytes()
+    recorded = (BACKGROUND_FIXTURES / "idle-after-paused-subagent.jsonl").read_bytes()
+    lines = recorded.splitlines(keepends=True)
+    return b"".join(line for line in lines if json.loads(line)["type"] != "queue-operation")
+
 
 def _background_session(tmp_path: Path, fixture: str, *, finished: bool) -> ActivityPaths:
     transcript = _transcript(tmp_path)
-    transcript.write_bytes((BACKGROUND_FIXTURES / fixture).read_bytes())
+    transcript.write_bytes(background_fixture(fixture))
     subagents = transcript.parent / SID / "subagents"
     subagents.mkdir(parents=True)
     (subagents / "agent-a908c8b45f399c921.jsonl").write_text("{}\n", encoding="utf-8")
@@ -636,17 +651,87 @@ def _background_session(tmp_path: Path, fixture: str, *, finished: bool) -> Acti
 def test_a_finished_subagent_and_the_inbox_monitor_leave_background_clear(
     tmp_path: Path,
 ) -> None:
-    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    paths = _background_session(tmp_path, PAUSED, finished=True)
 
     assert ca.read_activity(paths, now=1_000_000).background_clear is True
 
 
 def test_a_prerelease_version_suffix_still_counts(tmp_path: Path) -> None:
-    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    paths = _background_session(tmp_path, PAUSED, finished=True)
     text = paths.transcript.read_text(encoding="utf-8")
     paths.transcript.write_text(text.replace('"2.1.332"', '"2.1.340-beta.1"'))
 
     assert ca.read_activity(paths, now=1_000_000).background_clear is True
+
+
+def _finished_turn(*names: str, padding: int = 0) -> bytes:
+    """What Claude writes between two turn ends: queue operations and other records."""
+    at = datetime(2026, 12, 24, 12, 0, tzinfo=UTC)
+    turn = Turn(SID)
+    records = turn.end(at)
+    for name in names:
+        if name == "user":
+            records.append(turn.user(at, "Do this."))
+        elif name == "tool":
+            records += [turn.bash(at, "make", "t"), turn.result(at, "t", "x" * padding)]
+        elif name == "end":
+            records += turn.end(at)
+        else:
+            records.append(turn.queue(at, name))
+    records += turn.end(at)
+    return "".join(json.dumps(record) + "\n" for record in records).encode()
+
+
+@pytest.mark.parametrize(
+    ("records", "pending"),
+    [
+        (["user", "tool"], False),
+        (["user", "enqueue", "tool"], True),
+        (["user", "enqueue", "remove", "tool"], False),
+        (["user", "enqueue", "enqueue", "remove", "tool"], True),
+        (["user", "enqueue", "enqueue", "popAll", "tool"], False),
+        (["user", "enqueue", "tool", "dequeue"], True),
+        (["user", "enqueue", "dequeue", "tool"], True),  # A tool result starts no turn.
+        (["dequeue", "user", "tool"], False),  # A woken turn: queued in the turn before.
+        (["dequeue", "user", "enqueue", "dequeue"], True),
+    ],
+)
+def test_input_left_behind_by_the_last_turn_is_pending(
+    tmp_path: Path, records: list[str], pending: bool
+) -> None:
+    raw = _finished_turn(*records)
+    assert ca.input_pending(raw) is pending
+    assert ca.turn_end_background(raw) is not pending
+    # Even without any subagent history, which alone would count as clear.
+    transcript = _transcript(tmp_path)
+    transcript.write_bytes(raw)
+    paths = ActivityPaths(transcript, tmp_path / "none")
+    activity = ca.read_activity(paths, now=1_000_000)
+    assert activity is not None and activity.background_clear is not pending
+
+
+def test_a_removal_lost_in_an_earlier_turn_does_not_block_for_ever() -> None:
+    raw = _finished_turn("user", "enqueue", "dequeue", "enqueue", "end", "user", "tool")
+
+    assert ca.input_pending(raw) is False
+
+
+def test_a_compaction_settles_only_its_own_dequeue() -> None:
+    assert ca.input_pending(_finished_turn("user", "enqueue", "dequeue"), compacted=True) is False
+    raw = _finished_turn("user", "enqueue", "dequeue", "dequeue")
+    assert ca.input_pending(raw, compacted=True) is True
+    assert ca.input_pending(_finished_turn("user", "enqueue"), compacted=True) is True
+
+
+def test_input_queued_early_in_a_long_turn_is_found(tmp_path: Path) -> None:
+    transcript = _transcript(tmp_path)
+    transcript.write_bytes(_finished_turn("user", "enqueue", "tool", padding=2 * ca.TAIL_BYTES))
+    activity = ca.read_activity(ActivityPaths(transcript, tmp_path / "none"), now=1_000_000)
+    assert activity is not None and activity.background_clear is False
+
+    transcript.write_bytes(_finished_turn("user", "tool", padding=2 * ca.TAIL_BYTES))
+    activity = ca.read_activity(ActivityPaths(transcript, tmp_path / "none"), now=1_000_000)
+    assert activity is not None and activity.background_clear is True
 
 
 def test_a_running_background_subagent_is_not_clear(tmp_path: Path) -> None:
@@ -656,7 +741,7 @@ def test_a_running_background_subagent_is_not_clear(tmp_path: Path) -> None:
 
 
 def test_a_turn_still_in_progress_proves_nothing(tmp_path: Path) -> None:
-    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    paths = _background_session(tmp_path, PAUSED, finished=True)
     record = {
         "type": "assistant",
         "isSidechain": False,
@@ -682,7 +767,7 @@ def test_a_turn_end_from_an_unknown_claude_version_proves_nothing(
     tmp_path: Path, version: str | None
 ) -> None:
     # Before 2.1.160 an omitted pendingBackgroundAgentCount need not mean zero.
-    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    paths = _background_session(tmp_path, PAUSED, finished=True)
     lines = paths.transcript.read_text(encoding="utf-8").splitlines()
     last = json.loads(lines[-1])
     assert last["subtype"] == "turn_duration"
@@ -711,14 +796,14 @@ def _append(paths: ActivityPaths, *records: dict[str, object]) -> None:
 
 def test_a_running_workflow_is_not_clear(tmp_path: Path) -> None:
     # 2.1.332 counts a running Workflow here and omits pendingBackgroundAgentCount.
-    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    paths = _background_session(tmp_path, PAUSED, finished=True)
     _edit_turn_end(paths, pendingWorkflowCount=1)
 
     assert ca.read_activity(paths, now=1_000_000).background_clear is False
 
 
 def test_any_positive_pending_count_is_not_clear(tmp_path: Path) -> None:
-    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    paths = _background_session(tmp_path, PAUSED, finished=True)
     _edit_turn_end(paths, pendingShellCount=2)
 
     assert ca.read_activity(paths, now=1_000_000).background_clear is False
@@ -726,14 +811,14 @@ def test_any_positive_pending_count_is_not_clear(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("value", ["1", -1, True, None, 1.5, [1]])
 def test_an_unreadable_pending_count_proves_nothing(tmp_path: Path, value: object) -> None:
-    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    paths = _background_session(tmp_path, PAUSED, finished=True)
     _edit_turn_end(paths, pendingFutureThingCount=value)
 
     assert ca.read_activity(paths, now=1_000_000).background_clear is None
 
 
 def test_explicit_zero_counts_stay_clear(tmp_path: Path) -> None:
-    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    paths = _background_session(tmp_path, PAUSED, finished=True)
     _edit_turn_end(paths, pendingWorkflowCount=0, pendingBackgroundAgentCount=0)
 
     assert ca.read_activity(paths, now=1_000_000).background_clear is True
@@ -744,7 +829,7 @@ COMPACT_FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude-
 
 @pytest.mark.parametrize("ending", ["tool result", "prompt", "other local command"])
 def test_busy_activity_reads_only_the_normal_tail(tmp_path: Path, mocker, ending: str) -> None:
-    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    paths = _background_session(tmp_path, PAUSED, finished=True)
     tool_result = {
         "type": "user",
         "sessionId": SID,
@@ -849,7 +934,7 @@ def test_large_compaction_keeps_boundary_and_turn_end_visible(tmp_path: Path) ->
     paths = ActivityPaths(transcript, subagents)
     now = 1_800_000_000
     assert ca.read_activity(paths, now=now).background_clear is True
-    assert ca.latest_compaction(paths, records[0]["sessionId"], now=now, window=None) is not None
+    assert latest_compaction(paths, records[0]["sessionId"], now=now, window=None) is not None
 
 
 def test_automatic_compaction_cannot_confirm_a_manual_request(tmp_path: Path) -> None:
@@ -858,7 +943,7 @@ def test_automatic_compaction_cannot_confirm_a_manual_request(tmp_path: Path) ->
     transcript.write_bytes(raw.replace(b'"trigger":"manual"', b'"trigger":"auto"'))
     paths = ActivityPaths(transcript, tmp_path / "subagents")
     session_id = json.loads(raw.splitlines()[0])["sessionId"]
-    assert ca.latest_compaction(paths, session_id, now=1_800_000_000, window=None) is None
+    assert latest_compaction(paths, session_id, now=1_800_000_000, window=None) is None
 
 
 @pytest.mark.parametrize("missing_both", [False, True], ids=["renamed-parent", "both-missing"])
@@ -903,6 +988,12 @@ def test_manual_compaction_does_not_hide_new_work(later: str) -> None:
 
 
 TRAILING_METADATA: list[dict[str, object]] = [
+    {
+        "type": "api-request-route",
+        "provider": "customEndpoint",
+        "credential": "token",
+        "sessionId": SID,
+    },
     {"type": "last-prompt", "lastPrompt": "ok", "sessionId": SID},
     {"type": "ai-title", "aiTitle": "Fix things", "sessionId": SID},
     {"type": "cost-state", "sessionId": SID},
@@ -935,7 +1026,7 @@ TRAILING_METADATA: list[dict[str, object]] = [
 @pytest.mark.parametrize(
     ("fixture", "finished", "expected"),
     [
-        ("idle-after-paused-subagent.jsonl", True, True),
+        (PAUSED, True, True),
         ("idle-with-running-subagent.jsonl", False, False),
     ],
 )
@@ -969,7 +1060,7 @@ def test_anything_but_known_metadata_after_the_turn_end_proves_nothing(
 ) -> None:
     # Turn starters can precede the new turn's user record by tens of seconds,
     # and an unknown record type cannot be told apart from one.
-    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    paths = _background_session(tmp_path, PAUSED, finished=True)
     _append(paths, {"sessionId": SID, **record})
 
     assert ca.read_activity(paths, now=1_000_000).background_clear is None
@@ -996,7 +1087,7 @@ def test_an_empty_workflows_directory_is_no_history(tmp_path: Path) -> None:
 
 
 def test_an_attachment_led_turn_without_a_user_record_proves_nothing(tmp_path: Path) -> None:
-    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    paths = _background_session(tmp_path, PAUSED, finished=True)
     _append(
         paths,
         {"type": "attachment", "sessionId": SID},
@@ -1031,7 +1122,7 @@ def test_a_partly_written_or_odd_line_after_the_turn_end_proves_nothing(
     tmp_path: Path, tail: str
 ) -> None:
     # A record still being written may be the start of a new turn.
-    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    paths = _background_session(tmp_path, PAUSED, finished=True)
     with paths.transcript.open("a", encoding="utf-8") as out:
         out.write(tail + "\n")
 
@@ -1432,3 +1523,73 @@ def test_first_model_comes_from_prefix_not_tail(tmp_path):
     activity = ca.read_activity(ActivityPaths(path, tmp_path / "subagents"), now=2e9)
     assert activity.first_model == "claude-opus-4-6"
     assert activity.model == "claude-opus-4-5"
+
+
+def test_a_recorded_turn_that_a_notification_is_about_to_follow_is_not_idle(
+    tmp_path: Path,
+) -> None:
+    # Really observed: a Monitor event was enqueued and taken from the queue in the
+    # last turn, and the turn that it starts is not on disk yet.
+    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    raw = paths.transcript.read_bytes()
+    assert ca.input_pending(raw) is True
+    assert ca.turn_end_background(raw) is False
+    settled = _background_session(tmp_path / "settled", PAUSED, finished=True)
+    assert ca.turn_end_background(settled.transcript.read_bytes()) is True
+
+
+@pytest.mark.parametrize(
+    ("padding", "whole", "size"),
+    [
+        (ca.TAIL_BYTES, True, ca.COMPACTION_TAIL_BYTES),
+        (2 * ca.COMPACTION_TAIL_BYTES, True, ca.TURN_TAIL_BYTES),
+        (ca.TURN_TAIL_BYTES + 1, False, ca.TURN_TAIL_BYTES),
+    ],
+)
+def test_the_last_turn_is_read_from_its_start_or_said_to_be_cut(
+    tmp_path: Path, padding: int, whole: bool, size: int
+) -> None:
+    transcript = tmp_path / "session.jsonl"
+    before = _finished_turn("user", padding=ca.COMPACTION_TAIL_BYTES)
+    transcript.write_bytes(before + _finished_turn("user", "enqueue", "tool", padding=padding))
+
+    tail = ca.read_last_turn(transcript)
+
+    assert tail is not None and tail.whole_turn is whole
+    assert len(tail.raw) <= size
+    assert ca.input_pending(tail.raw) is whole
+
+
+def _sidechain(raw: bytes) -> bytes:
+    records = [json.loads(line) for line in raw.splitlines()]
+    return b"".join(json.dumps({**r, "isSidechain": True}).encode() + b"\n" for r in records)
+
+
+def test_records_of_a_sidechain_say_nothing_about_the_main_queue() -> None:
+    raw = _finished_turn("user", "enqueue", "dequeue")
+    assert ca.input_pending(raw) is True
+    # Neither its prompt nor its turn end settles what the main agent has taken.
+    prompt = _sidechain(_finished_turn("user"))
+    lines = raw.splitlines(keepends=True)
+    assert ca.input_pending(b"".join([*lines[:-1], prompt, lines[-1]])) is True
+
+
+def test_a_sidechain_neither_opens_nor_counts_for_a_snapshot_repeat() -> None:
+    def snapshot(**marks: bool) -> dict[str, object]:
+        body = {"messageId": "m", "trackedFileBackups": {}, **marks}
+        kind = "file-history-snapshot"
+        return {"type": kind, "messageId": "m", "snapshot": body, "isSnapshotUpdate": False}
+
+    end = {"type": "system", "subtype": "turn_duration", "version": "2.1.357"}
+    prompt = {"type": "user", "uuid": "m", "message": {"role": "user", "content": "x"}}
+    repeat = snapshot(hasUntrackedChanges=True)
+    counted = {**end, "pendingBackgroundAgentCount": 1}
+
+    def kept(*records: dict[str, object]) -> int:
+        raw = b"".join(json.dumps(r).encode() + b"\n" for r in records)
+        return len(records) - len(ca.without_subagent_snapshots(raw).splitlines())
+
+    side = {"isSidechain": True}
+    assert kept(snapshot(), prompt, counted, repeat) == 1
+    assert kept(snapshot(), {**prompt, **side}, counted, repeat) == 0
+    assert kept(snapshot(), prompt, end, {**counted, **side}, repeat) == 0

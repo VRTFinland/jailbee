@@ -97,11 +97,43 @@ client exits 4 (`jb apply` / restart the broker to align versions).
 
 For child context, `follow` emits `checkpoint-requested` with `child`, `action`
 and `context`, then `checkpoint-overdue` with `child` and `action` if the deadline
-passes without a checkpoint. `action` is the effective action after grant and
-capability limits. With `orchestration.checkpoint.action: off` it emits
-`high-context` instead. The checkpoint reply is an ordinary `message` event; a
-solicited reply received after expiry also emits `checkpoint-late` and triggers
-no automatic action.
+passes without an answer. While attempts are left, a new `checkpoint-requested` with a new
+`request` id follows it, or the `checkpoint-failed` or refused `checkpoint-applied` of an
+accepted checkpoint that could not start. A `checkpoint-applied` with the `outcome`
+`uncertain` is a restart that failed at or after closing the old agent; it is not repeated.
+After a broker crash a `checkpoint-applied` with the `outcome` `started` can also mean that the new
+agent was found running.
+An event with `quiet: true` is kept for the record: a follower does not announce it. That is
+every step of a negotiation that is going on or worked out, every event about the
+orchestrator's own checkpoint, and the event of a final report: the report itself is one unread
+`message` with `from` `broker` and `kind` `checkpoint`, which `next` returns as well. The event is
+announced only if that message could not be stored. A `checkpoint-applied` with the `outcome`
+`cancelled` is a changed action or a replaced session. A child that is lost after the compact command
+(stopped, restarted, released, or no longer unique) ends with a `checkpoint-failed` of the stage
+`completion` or `continuation`. A `checkpoint-failed` carries `stage`: `start`, `completion` or
+`continuation`; a failure that ends the checkpoint for good, also one reported as
+`checkpoint-applied` (a restart, or a compact with the `outcome` `degraded`), has `stage` and
+`uncertain` (bool) as well. `completion` with `uncertain: false` means that the compaction failed. When a series has used up its
+attempts, one more `checkpoint-failed` has `exhausted: true`, the reason of each attempt in
+`reasons` (a list of strings) and all of them in `detail`. See
+[Continuation after a compact](orchestration.md#continuation-after-a-compact). A compact whose
+continuation gave way to newer work is a `checkpoint-applied` with `outcome` `done` and a
+`detail`. `action` is the effective action after grant and
+capability limits; `checkpoint-fallback` announces another one than configured, once in a series. With `orchestration.checkpoint.action: off` it emits
+`high-context` instead. `checkpoint-requested` also carries the `request` id. A
+checkpoint `message` manifest names it in `request`; without the current id the
+text is relayed but authorizes nothing, and a quiet `checkpoint-not-used` names the reason in `detail`. A `decline` manifest (nonblank `body`, the
+current `request`, no `to` from an orchestrator) closes the request: it is not
+relayed, emits no event and is kept as an already read `note` in the orchestrator's
+history. A `defer` manifest has the same form and is recorded the same way, but keeps
+the request open without a deadline until a checkpoint, a decline or a newer request.
+A child's checkpoint reply is an ordinary `message` event unless the broker takes the action, or
+reports that the grant was lost or the action changed: then the text is stored already read, and no
+`message` event follows. That report quotes the text. A
+solicited reply received after expiry, also when a new request has replaced the expired
+one, emits a quiet `checkpoint-late` and triggers no automatic action. A broker restart gives an
+open or deferred request a new `request` id without an event: a reply with the old id is refused,
+and the refusal names the new one ([details](orchestration.md#checkpoints-across-a-broker-restart)).
 
 The broker serves `list`, `read` and `ack` outside the executor, including
 while a long-running handler is executing. Each container may have at most two
@@ -349,7 +381,8 @@ or `--pr N`, then import and stage `pr: N` with the new source. See the
 
 Send a message to a child. `to` is the child's short name; `body` or
 `body_file`; `kind` is optional (`note`, `question`, `done`, `blocked`,
-`checkpoint`). A checkpoint requires nonblank text and is not a done report.
+`checkpoint`, `decline`, `defer`). A checkpoint requires nonblank text and is not a done
+report. A decline or defer requires a nonblank reason and the `request` it answers.
 `in_reply_to` is the `h-<hex>` id of the inbox message you answer (the
 host re-ids every relayed message, so use the id you read in the inbox). The
 broker maps a reply back for its recipient: when `in_reply_to` names a message
@@ -648,7 +681,7 @@ request ID. This refusal is stored as read history while the connection is live,
 so an ordinary waiter does not report it again. Other `--wait` statuses print
 after the ID. Statuses follow the same pending delivery order as messages.
 
-For waits, use `jailbee inbox wait --wake-on msg:done,question,blocked,idle,status:failed,status:refused --quiet-after 60m --timeout 30m`.
+For waits, use `jailbee inbox wait --wake-on msg:done,question,blocked,checkpoint,idle,status:failed,status:refused --quiet-after 60m --timeout 30m`.
 The broker may send a host-only `message` of kind `idle`, with the child's
 short name in `from` and the spawn/restart ref in `in_reply_to`. Its body names
 the child, elapsed wait, last accepted child message kind and bounded first

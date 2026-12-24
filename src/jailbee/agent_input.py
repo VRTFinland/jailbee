@@ -10,10 +10,11 @@ import shlex
 import time
 import uuid
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from jailbee.accounts.adapters.base import wired_adapters
+from jailbee.accounts.adapters.base import get_adapter, wired_adapters
+from jailbee.accounts.models import Screen
 from jailbee.incus import IncusError
 from jailbee.tmux import runuser
 
@@ -25,10 +26,15 @@ if TYPE_CHECKING:
     from jailbee.incus import Incus
 
 
+log = logging.getLogger(__name__)
+
+
 @dataclass(frozen=True)
 class Outcome:
     code: str
     message: str
+    # The text may have reached the agent although delivery was not confirmed.
+    typed: bool = field(default=False, kw_only=True)
 
 
 _PROCESS_SCRIPT = """import os
@@ -89,6 +95,17 @@ def _sessions(cfg: Config, container: str, tree: dict[int, _Process]) -> list[Ag
         if len(newest) == 1 and newest[0].session_id:
             sessions.append(newest[0])
     return sessions
+
+
+REPLACE_LIMIT = 120.0
+"""Seconds that closing an agent and starting its replacement may take for a caller that
+bounds its checks. Generous, because a cut there can leave no agent; finite, because that
+caller serves others from the same thread."""
+
+
+def for_replacement(incus: Incus) -> Incus:
+    """The wrapper for everything from the kill on: `REPLACE_LIMIT` from now, in total."""
+    return incus.with_exec_timeout(None).with_deadline(time.monotonic() + REPLACE_LIMIT)
 
 
 class ContainerNotRunningError(Exception):
@@ -233,12 +250,17 @@ def send(
     expected_pane: str | None = None,
     model_change: bool = False,
     prepare_seconds: float | None = None,
+    buffer: str | None = None,
+    alone: bool = False,
 ) -> Outcome:
     """Deliver a user turn, optionally requiring a final check under the pane lock.
 
     With ``before_submit`` a pane that is in use is refused at once, unless
     ``prepare_seconds`` allows waiting: it bounds everything before the paste,
-    that wait included, but never cuts the paste short.
+    that wait included, but never cuts the paste short. ``buffer`` names the tmux
+    buffer, for a caller that must find out after a crash what became of the input: see
+    `_submit_at_once`. With ``alone`` nothing is typed unless the input box is empty, so
+    that the text never joins a user's draft; this is checked last.
     """
     text = sanitize_text(text)
     if not text.strip():
@@ -280,6 +302,12 @@ def send(
                 if current == pane:
                     if before_submit is not None and (refusal := before_submit()) is not None:
                         return refusal
+                    if alone and (blocked := input_blocked(incus, container, pane)) is not None:
+                        return blocked
+                    if buffer is not None:
+                        return _submit_at_once(
+                            incus, container, pane, text, buffer=buffer, timeout=timeout
+                        )
                     return _paste(incus, container, pane, text, timeout=timeout)
                 if current is None:
                     return outcome
@@ -289,12 +317,107 @@ def send(
     return Outcome("delivery_error", "Agent pane changed during delivery")
 
 
+INPUT_BLOCKED = "input_blocked"
+"""Outcome code: the input box holds a draft, or it could not be told that it does not."""
+
+
+def input_blocked(incus: Incus, container: str, pane: str) -> Outcome | None:
+    """Why typing into the pane, or closing it, could touch a user's unsent input, if so."""
+    # Only Claude Code sessions get this far: see `_resolve`.
+    adapter = get_adapter("claude")
+    cursor = "#{cursor_flag} #{cursor_x} #{cursor_y}"
+    # `-u`: a tmux client without a UTF-8 locale may replace what is not ASCII.
+    command = f"tmux -u display-message -p -t {pane} '{cursor}' \\; capture-pane -p -e -t {pane}"
+    try:
+        head, _, text = incus.exec(container, runuser(command), timeout=15).partition("\n")
+    except IncusError as exc:
+        return Outcome("delivery_error", f"The agent's screen could not be read: {exc}")
+    shown = re.fullmatch(r"([01]) (\d+) (\d+)", head.strip())
+    if shown is None:
+        return Outcome(INPUT_BLOCKED, "the agent's screen could not be read")
+    visible, x, y = map(int, shown.groups())
+    blocker = adapter.input_blocker(Screen(text, x, y, bool(visible)))
+    return None if blocker is None else Outcome(INPUT_BLOCKED, blocker)
+
+
 _TMUX_REFUSED = 93
 """Stands for tmux's own exit 1, which `incus` also uses, e.g. for a lost connection."""
 
+_ELSE_REFUSED = f"|| {{ s=$?; [ $s != 1 ] || s={_TMUX_REFUSED}; exit $s; }}"
+
+_TYPED = "typed"
+"""What replaces the text in a named buffer once it was submitted."""
+
+
+def new_buffer() -> str:
+    return "jailbee-" + uuid.uuid4().hex
+
+
+def was_typed(incus: Incus, container: str, buffer: str) -> bool:
+    """Whether an interrupted `send` with this buffer submitted its text.
+
+    Without the buffer it did not get that far. Raises `IncusError` if tmux does not say.
+    """
+    names = "#{buffer_name} #{buffer_sample}"
+    listed = incus.exec(container, runuser(f"tmux list-buffers -F '{names}'"))
+    return f"{buffer} {_TYPED}" in listed.splitlines()
+
+
+def drop_buffer(incus: Incus, container: str, buffer: str) -> None:
+    """Remove the input buffer of a `send` that was given its name."""
+    command = f"tmux delete-buffer -b {shlex.quote(buffer)} 2>/dev/null || true"
+    incus.exec(container, runuser(command))
+
+
+def _undelivered(exc: IncusError, *, typed: bool) -> Outcome:
+    if not typed:
+        return Outcome("delivery_error", f"Delivery failed: {exc}")
+    return Outcome(
+        "delivery_error",
+        "Delivery was not confirmed. Check the agent's terminal before sending "
+        f"the message again: {exc}",
+        typed=True,
+    )
+
+
+def _submit_at_once(
+    incus: Incus, container: str, pane: str, text: str, *, buffer: str, timeout: int | None
+) -> Outcome:
+    """Paste and press Enter in one tmux command, and leave a mark that it was done.
+
+    A caller that dies has submitted the text or left the prompt as it was. The mark replaces
+    the text in `buffer`, which the caller removes once it has recorded the outcome; only
+    a text that was certainly not pasted is removed here.
+
+    Copy mode, or any other mode of the pane, is left first: it lets the paste through but
+    takes the Enter, and tmux would mark the text as submitted all the same.
+    """
+    bound: dict[str, Any] = {} if timeout is None else {"timeout": timeout}
+    command = (
+        f"tmux copy-mode -q -t {pane} \\; paste-buffer -pr -b {buffer} -t {pane} "
+        f"\\; send-keys -t {pane} Enter \\; set-buffer -b {buffer} {_TYPED} {_ELSE_REFUSED}"
+    )
+    submitting = False
+    try:
+        incus.exec_with_input(
+            container, runuser(f"tmux load-buffer -b {buffer} -"), text, timeout=timeout
+        )
+        submitting = True
+        # tmux skips the rest of its command if the pane or the paste is refused.
+        incus.exec(container, runuser(command), **bound)
+    except IncusError as exc:
+        typed = submitting and exc.returncode != _TMUX_REFUSED
+        if not typed:
+            try:
+                drop_buffer(incus, container, buffer)
+            except IncusError:
+                log.warning("Could not delete tmux input buffer", exc_info=True)
+        return _undelivered(exc, typed=typed)
+    return Outcome("delivered", "Delivered")
+
 
 def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int | None) -> Outcome:
-    buffer = "jailbee-" + uuid.uuid4().hex
+    buffer = new_buffer()
     bound: dict[str, Any] = {} if timeout is None else {"timeout": timeout}
     pasted = False
     try:
@@ -305,10 +428,7 @@ def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int |
             try:
                 incus.exec(
                     container,
-                    runuser(
-                        f"tmux paste-buffer -pr -b {buffer} -t {pane} "
-                        f"|| {{ s=$?; [ $s != 1 ] || s={_TMUX_REFUSED}; exit $s; }}"
-                    ),
+                    runuser(f"tmux paste-buffer -pr -b {buffer} -t {pane} {_ELSE_REFUSED}"),
                     **bound,
                 )
             except IncusError as exc:
@@ -321,17 +441,9 @@ def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int |
             try:
                 incus.exec(container, runuser(f"tmux delete-buffer -b {buffer}"), **bound)
             except IncusError:
-                logging.getLogger(__name__).warning(
-                    "Could not delete tmux input buffer", exc_info=True
-                )
+                log.warning("Could not delete tmux input buffer", exc_info=True)
     except IncusError as exc:
-        if pasted:
-            return Outcome(
-                "delivery_error",
-                "Delivery was not confirmed. Check the agent's terminal before sending "
-                f"the message again: {exc}",
-            )
-        return Outcome("delivery_error", f"Delivery failed: {exc}")
+        return _undelivered(exc, typed=pasted)
     return Outcome("delivered", "Delivered")
 
 
@@ -350,6 +462,26 @@ def _same_pane(
         == (session.agent, session.pid, session.proc_start)
         and _pane_of(incus, container, tree, same[0]) == pane
     )
+
+
+@contextmanager
+def hold_session(cfg: Config, incus: Incus, container: str, session_id: str) -> Iterator[str]:
+    """Keep other turns out of a live session's pane, for a caller that will close it.
+
+    Yields the pane.
+
+    LookupError if the session has no pane of its own; BlockingIOError if a turn is
+    being submitted right now.
+    """
+    tree = _processes(incus, container)
+    matches = [s for s in _sessions(cfg, container, tree) if s.session_id == session_id]
+    pane = _pane_of(incus, container, tree, matches[0]) if len(matches) == 1 else None
+    if pane is None:
+        raise LookupError("the agent's tmux pane could not be identified")
+    with _pane_lock(container, pane, wait=0.0):
+        if not _same_pane(cfg, incus, container, _processes(incus, container), matches[0], pane):
+            raise LookupError("the agent's tmux pane changed")
+        yield pane
 
 
 def close_session(cfg: Config, incus: Incus, container: str, session_id: str) -> Outcome:
@@ -479,8 +611,13 @@ def restart_session(
     prompt: str | None = None,
     before_restart: Callable[[], Outcome | None] | None = None,
     expected_process: tuple[int, int] | None = None,
+    new_session: str | None = None,
 ) -> RestartOutcome:
-    """Replay a live launch in its pane, optionally changing runner or resuming."""
+    """Replay a live launch in its pane, optionally changing runner or resuming.
+
+    ``new_session`` is the id for a session that is not resumed, chosen by the caller.
+    With ``before_restart`` a draft in the input box refuses too: nobody is there to be asked.
+    """
     import inspect
 
     from jailbee import agent_snapshot, tmux
@@ -630,7 +767,7 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
                 break
             else:
                 argv += ["--model", model]
-        new_id = session_id if resume else str(uuid.uuid4())
+        new_id = session_id if resume else new_session or str(uuid.uuid4())
         if resume:
             resume_args = adapter.resume_args(session_id)
             if not resume_args:
@@ -657,8 +794,14 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
                 return RestartOutcome(
                     "no_live_session", "Session changed before restart; nothing closed"
                 )
+            if before_restart is not None:
+                if (blocked := input_blocked(incus, container, pane)) is not None:
+                    return RestartOutcome(blocked.code, blocked.message)
             if before_restart is not None and (refusal := before_restart()) is not None:
                 return RestartOutcome(refusal.code, refusal.message)
+            if before_restart is not None:
+                # The limit of that caller's checks is too short for the replacement itself.
+                incus = for_replacement(incus)
             tmux.respawn_pane(incus, container, pane, run, {**env, "REPO_DIR": repo_dir}, repo_dir)
         return RestartOutcome("restarted", f"Restarted session {session_id}", new_id)
     except BlockingIOError:

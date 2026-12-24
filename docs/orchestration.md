@@ -587,7 +587,9 @@ command lines. Each waiter must have no descendants, and both cases require
 readable activity proving no subagents remain: for Claude, every
 background-work count on the latest turn-end record (background agents,
 workflows) is zero (finished or paused subagents and the inbox monitor are
-not counted), or the session never started a subagent or workflow. Only
+not counted), or the session never started a subagent or workflow. A turn that
+ended with input still queued, or just taken from the queue, refuses too: that input
+is about to start the next turn. Only
 known session metadata may follow that record; any other record, including a
 metadata type a newer Claude Code adds, makes the evidence unknown and the
 restart refuses until JailBee learns the type (workaround: exit the agent). Process identities,
@@ -801,48 +803,320 @@ alone does not count as a drop. The request states the measured usage, the
 [threshold](config.md#context_levels---context-severity-per-model) that fired,
 its purpose, the effective action and the reply deadline. A `high` token count
 is described as a chance to make the session faster and cheaper; only a `high`
-percentage is described as a nearly full window. The orchestrator's follower receives
-`checkpoint-requested`, then `checkpoint-overdue` if the child has not sent a
-checkpoint within the configured timeout. The child sends `jailbee inbox send
-message --kind checkpoint --wait --text 'Resume from ...'`; the message enters
-its orchestrator's inbox history and does not finish the child. The
+percentage is described as a nearly full window. The orchestrator's follower stream
+carries `checkpoint-requested`, then `checkpoint-overdue` if the child has not answered
+within `response_timeout` of the request. The child sends `jailbee inbox send
+message --kind checkpoint --request ck-... --wait --text 'Resume from ...'`. The
+id from the alert binds the reply to that request, its session and the action it
+offered; a missing, expired, replaced or used id is refused and never consumes the
+current request. Instead of checkpointing, the agent may answer `--kind decline
+--request ck-... --text REASON`. This closes the request without an action or an
+alert; the broker keeps the reason as an already read note in the orchestrator's
+inbox history. It asks again only when the measured context has grown since the
+decision by the smaller of 50,000 tokens and 5% of the window (50,000 when the window
+is unknown), or after a drop below `high` and a new crossing. Changing the action keeps that wait. Time alone never
+reopens a declined request. With `--kind defer --request ck-... --text REASON` the agent
+keeps the request open without a deadline and sends the checkpoint for it later. The
+broker reminds a deferred agent after the same growth step, or when its prompt cache
+starts to cool, whichever comes first. Cooling uses the [prompt-cache
+lifetime](config.md#dashboardprompt_cache_ttl--prompt-cache-marker-per-model) the dashboards show (80% of it), only for an idle session with
+activity since the decision, and wakes the agent at most once per growth step. A reminder is
+a new request with its own id and deadline. When the window first becomes nearly full (the
+`high` percentage) while a request is open, deferred or declined, one more urgent
+request replaces it. Staying above the percentage does not repeat that; later requests
+follow the growth step until the context drops below `high` or is compacted, by anyone. The same choices apply to the orchestrator's own
+session. A checkpoint message enters
+its orchestrator's inbox history and does not finish the child: already read if the broker takes
+the action itself, and [unread otherwise](#who-hears-about-a-checkpoint). The
 `checkpoint-requested` alert names the effective action after grant and
-capability limits. With `compact`, the broker submits the agent's compact
-command only when idle, then continues the same session after it verifies
-completion and idle again. At the deadline the broker gives an already submitted
-compact one final chance to continue, with the same completion, idleness and
-identity checks. It checks the effective `restart` grant before each turn.
+capability limits. An accepted checkpoint allows one action, at the end of the turn
+that sent it. The broker looks for that end in the agent's transcript about once a second,
+one waiting agent at a time, and
+starts the action within 60 seconds of acceptance or not at all. A new or queued user message, a new inbox message
+(read or not), a background task that reports back, another tool call or a new turn cancels the permission
+at once, and so does a transcript the broker cannot interpret by the time the 60 seconds
+are over. A task that merely keeps running is not new work, but can still block the action
+([what may keep running](#background-work-during-a-checkpoint)). The broker repeats these checks right before the input or restart, with the agent's
+pane locked against other input. A passing change in the idle state, or a container that
+could not be read, is checked again within the limit as long as nothing was typed or closed. A child's `done`, or a compaction by
+the user or the harness, ends the request without a note (a child resumed in the same session
+after `done` is asked again after a growth step); after any other cancellation the
+agent is told to continue, also when its orchestrator loses its grant or is destroyed, even after a
+compact was submitted. The permission is void
+at once, but the note, the `checkpoint-failed` event and the new request wait for about 5 seconds after
+newer work, because a `done` or a compaction may be on its way. If the turn has ended and the
+session is still busy at the 60-second limit without a record that says why, it may be
+compacting, which leaves no record until it ends: the note then waits until the session
+settles, at most 5 minutes. With `compact`, the broker types the agent's compact
+command alone, and [the continuation](#continuation-after-a-compact) separately once the
+compaction is confirmed. It checks the effective `restart` grant before each input.
 A fallback to `fresh` for an unsupported agent retries while busy only
-until the configured bound. If a `fresh` restart or a not yet submitted
-compact command times out waiting for idle (a child's background command still
-running, for example), `checkpoint-failed` carries the last reason, and the broker
-tells the sender that its checkpoint was not applied so it continues in the same
-session. For either action, including the
-orchestrator's own checkpoint, the first idle timeout reopens the reply window
-once while context stays high. The note names the deadline for sending one new
-checkpoint after background work ends; no new high-context request is sent, and
-the orchestrator gets a new `checkpoint-requested`. If that window expires, or
-the retry also times out, the cycle stays disarmed until context drops
-and rises again. There is no second reopening. If context already dropped (an
-automatic compaction, for example), the note is final and the drop re-arms the
-cycle as usual, so each high crossing wakes the child at most three times
-(request, reopened window, final note). `accepted` means accepted for the
+until the start limit.
+
+Requests form a series with one budget, `max_attempts` (3 by default, the first
+request included). A reply that does not come in time, a permission that newer work or a broker
+restart cancelled and an action that could not start each cost one attempt, for either action
+and for the orchestrator's own checkpoint. So does a restart that is refused before
+anything was closed. As soon as the attempt is over, one message gives the reason and a new
+request with its own id and deadline. This stays quiet: see [who hears about a
+checkpoint](#who-hears-about-a-checkpoint). After the last attempt the agent
+is told to continue, and one final report gives the reason of every attempt. A new series, with a
+full budget, starts when the context has grown by the same step since then, or after a drop below
+`high` and a new crossing. Until then a window that becomes nearly full does not start one either. A deferral, its reminders and a
+repeated request neither use attempts nor give any back. A decline ends the series; the
+request after new growth has a full budget. If the context is no longer high when an
+attempt ends, there is no new request, and the next crossing starts a new series. If it
+is unknown (also when a missing window size hides whether it is still high), or the session
+could not be identified, the series goes on after the next
+usable reading. A missing grant or a changed action ends the series, and the next request waits for the
+same growth step or, once, for a nearly full window.
+With the effective action `none`, also after a lost grant or for an agent that supports no other,
+an unanswered request is neither repeated nor reported as a failure. The next one comes after a drop
+below `high` and a new crossing, or once if the window becomes nearly full. If the configured
+action is possible again when the time to answer runs out, for example because the grant could not
+be read for a moment, the unanswered request costs an attempt and the series goes on.
+An action that began, or may have begun, is not repeated (a [broker
+crash](#checkpoints-across-a-broker-restart) is the one exception) and costs no attempt:
+when the broker cannot tell whether it started, it says so to the agent and quotes the
+checkpoint text, in case the context was compacted after all. The next request then waits for a
+growth step, as it does when a compaction was not confirmed in time. Once a restart has begun to close the
+old agent, it has 120 seconds; if it fails or runs out of time, `checkpoint-applied` reports
+the outcome `uncertain`, and the child may have no agent. `accepted` means accepted for the
 requested follow-up, not already applied. If a checkpoint cannot be used (for
-example, no window is open, the retry was used, context dropped, or no cycle
-exists), the sender sees `refused` with `checkpoint not used: <reason>`, even
-without `--wait`. The orchestrator receives `checkpoint-not-used`; an expired
-solicited reply instead emits `checkpoint-late`. Child checkpoint text is still
-relayed normally even when no automatic action follows. The follower reports
-timeouts, fallback and compaction that leaves context high; in the latter case
-the agent continues once but the broker does not retry until it measures a drop.
+example, no request is open, or the named one expired, was replaced or was used), the
+sender sees `refused` with `checkpoint not used: <reason>`, even
+without `--wait`. The follower stream carries a quiet `checkpoint-not-used`, or
+`checkpoint-late` for an expired solicited reply, and the orchestrator gets the child's text as an
+unread message, unless [a report](#who-hears-about-a-checkpoint) quotes it. The follower announces
+a fallback to another action once in a series. If a compaction leaves the context high, the broker asks again after a growth step measured
+from the first fresh reading of the compacted context (at a 1M window, a reduction from
+700k to 320k allows the next request at 370k).
 Action changes cancel pending work with an event. When a container has multiple
 live agent sessions, its context is unknown in `inbox children`; no high-context
-or checkpoint alert is emitted, and pending checkpoint work is cancelled rather
-than choosing a session. Unsupported self-session restart degrades to `none` with an explicit
+or checkpoint alert is emitted, and an accepted checkpoint that has not started is
+cancelled, at the cost of one attempt, rather than choosing a session. An open or deferred
+request and an already submitted compact are kept. Unsupported self-session restart degrades to `none` with an explicit
 reason. Oversized continuation text fails explicitly. With an effective child
 action of `off`, only the orchestrator receives a `high-context` event. The
-broker remembers the crossing across follower reconnects until it restarts.
+broker remembers the crossing for the `high-context` event across follower reconnects until it
+restarts; [a checkpoint negotiation](#checkpoints-across-a-broker-restart) survives that too.
 Child followers stay unfiltered.
+
+### Continuation after a compact
+
+The broker looks for the result of its compact command about once a second. Only the agent's
+own transcript confirms it: a manual compaction of the same session, after the submission,
+with the echo of that very command. A lower token count or an idle session does not count.
+If the user or the harness compacted the session instead, the request ends without a word
+and without a continuation.
+
+Then the broker types one continuation with the branch and the quoted checkpoint text, as soon
+as the main agent is at its prompt. Background work that [may keep running](#background-work-during-a-checkpoint)
+does not delay it, and no notification is needed for it. Newer work takes precedence: a user
+message, an inbox message or a task notification that was queued or began after the command
+suppresses the continuation for good, also if its turn is over by then. That is
+a success (`checkpoint-applied` with the outcome `done` and a `detail`), and
+the agent gets no note, because it is already working. A command that Claude Code runs by
+itself, such as `/context` or `/model`, starts no turn and is not newer work: the transcript
+shows its output instead of a turn, and the continuation follows it. Queued input
+that cannot be identified yet, or that the user took back to edit, holds the continuation
+until its own records show what it is, at most until the deadline. The broker repeats all checks with the
+pane locked. Input that arrives between the last check and the paste cannot be seen; the
+continuation is then queued behind it.
+
+If the agent's transcript shows that the compact command ended without a compaction (too few
+messages, cancelled with Esc, an API error), the checkpoint fails at once: the agent gets its
+note and the reason, and goes on with its context as it was.
+
+`completion_timeout` counts from the submission. When it passes, the same checks run a last
+time. The compact command is not typed again. If tmux does not answer when an input is submitted, the
+broker asks it once whether the input went out. If so, the checkpoint goes on as usual;
+otherwise the input is uncertain. The failure event names in `stage` what went
+wrong, and `uncertain` says whether the input may have arrived all the same:
+
+| `stage` | `uncertain` | Meaning | What the agent is told |
+|---|---|---|---|
+| `start` | absent or `false` | The action did not start | The reason, often with a new request |
+| `start` | `true` | The command may have been typed | The checkpoint text, in case the context was compacted |
+| `completion` | `false` | The agent carried out the command, but the compaction failed or was refused | The reason and the checkpoint text, unless it has newer work |
+| `completion` | `true` | Nothing confirmed the compaction in time | The checkpoint text, in case the context was compacted, unless it has newer work |
+| `continuation` | `false` | The context was compacted, but the continuation was not typed | The checkpoint text, in its inbox, unless the child is finished, has a new owner, or its agent was replaced |
+| `continuation` | `true` | The continuation may have arrived; it is not sent twice | Nothing: look at the agent |
+
+If the action is turned off or changed, or the grant is lost, after the command was typed, no
+continuation is typed. The agent gets its checkpoint text in its inbox instead, unless it has newer
+work or someone else compacted the session. After a lost grant that note comes once the compaction
+is confirmed or has failed, at the latest at the deadline. Once the continuation is delivered, the
+broker does not watch what the agent does with it.
+
+### Who hears about a checkpoint
+
+Negotiation is routine, so requests, single failed attempts, declines, deferrals
+and checkpoints that worked wake neither the orchestrator nor the user. The follower stream
+still carries the events, marked `quiet`, and `jailbee inbox follow` prints nothing for them.
+The broker also keeps a note about every ended attempt and action in the orchestrator's inbox
+history, already read.
+
+An ending that somebody may have to act on is reported once. The orchestrator gets one unread
+message of the kind `checkpoint` from `broker`. `inbox wait`, the monitor and `follow` all deliver
+it, whatever their filter is, and it waits in the inbox if nobody listens or the broker restarts. The matching event stays in
+the stream, `quiet`. If the message cannot be stored, the event is announced instead.
+
+| Ending | Orchestrator | Dashboard notification |
+|---|---|---|
+| A child's series used up its attempts, or a child's action was refused for good before it began (grant lost, action changed) | Yes | No |
+| The action was changed or turned off, or the session was replaced, while a child waited for its accepted checkpoint | Yes | No |
+| The same change while no checkpoint was accepted | No | No |
+| A child's action had begun, and failed or is uncertain: an uncertain start or restart, a failed or unconfirmed compaction, a missing or uncertain continuation, also after a lost grant or changed action | Yes | Yes, unless the agent has newer work |
+| The child was lost after the compact command: its container restarted, it was released or adopted, or another container has the same instance id | Yes | Yes |
+| The child's container was stopped after the compact command, or the orchestrator restarted its agent | Yes | No: no agent is waiting |
+| Any failure of the orchestrator's own checkpoint after its reply | No: its agent gets a note where one applies | Yes, except for a permission cancelled by a changed action or session |
+| The child is done or was destroyed, or its transcript shows that it worked on after the command | No | No |
+
+A child's own checkpoint text is already read history when the broker takes the action (`fresh` or
+`compact`). It is an ordinary unread message when the orchestrator may have to act: with the action
+`none`, and for an unsolicited, late or otherwise refused reply. So an unread `checkpoint` message from a child
+always means that the broker takes no action on it. A reply that is refused because the grant was
+lost or the action changed ends the series: its text is history too, and the one report gives the
+reason and quotes the text.
+
+A child that is released, or whose instance id becomes ambiguous, before its action began is told
+that nothing is coming. An orchestrator that lost its role gets no more events; the user is still
+alerted if a compact command had been submitted. The report says which step failed: `did not start`,
+`start uncertain`, `compaction failed`, `compaction not confirmed`, or `compacted, but the
+continuation was not sent` or `is uncertain`. Dashboards show one shared notification, however many
+are open. An agent's own `jailbee notify` messages and their rate limit never hide it.
+
+### Checkpoints across a broker restart
+
+The broker keeps each negotiation in `broker.db`, which only the host user can read. That
+includes an accepted checkpoint text, until its action is over. Decisions, growth
+thresholds, used attempts, the used cooling reminder and deadlines go on after a restart as if
+nothing had happened. Permissions do not:
+
+| At the restart | Afterwards |
+|---|---|
+| A request is open or deferred | It stays open with the same deadline, but gets a new id, and nobody is woken for that. While it is open, a reply with the old id is refused with the new one: send the same reply again. A child's text sent that way is kept as already read. Once the request is closed or too late, the old id gets the same answer as the new one. |
+| The deadline passed meanwhile | The attempt counts as missed, and the next request follows as usual. |
+| A checkpoint was accepted, its action had not begun | The permission is void. After about 5 seconds the agent gets the reason, with a new request in the same message if its context is known to be still high. Without a current reading it is told to continue, and a request can follow in a second message. This uses one attempt. |
+| The compact command is known to be submitted | The broker waits on, or types the continuation, under the original `completion_timeout`. It never repeats the command, also not after an ordinary timeout. |
+| The broker crashed right at an input or an agent restart | It looks for proof and traces first, and may [repeat it once](#an-input-or-a-restart-cut-off-by-a-crash). |
+
+A child that became `done`, a compaction by someone else, a replaced agent or session, a new
+owner, a lost grant or a changed action is noticed at the start and handled as always.
+Each message is stored with the state behind it before it is sent, so a crash or a
+second restart neither loses nor repeats it. The broker records an input or an agent restart
+right before it happens; if that cannot be stored, it does not act.
+
+Deadlines count on the host's monotonic clock, so a change of the wall clock does not matter. A
+reboot of the host also restarts the containers. That starts a new run of every agent, so its
+negotiation ends, with its decisions, thresholds and used attempts. The stored state goes when the
+agent's run, its container or the orchestrator does. An agent that the orchestrator restarted just
+before a crash gets no note about the one before it.
+
+Until the broker has read the stored state, it refuses checkpoints, declines and deferrals with
+`the broker is still starting; send it again`. A stored negotiation that it cannot read is dropped
+and logged by its key only, without the checkpoint text; the others go on. If the agent of a dropped
+one waits for its action and its session can still be read, it is told that nothing is coming or, if
+the action may have begun, that this is not known.
+
+#### An input or a restart cut off by a crash
+
+The broker records what it is about to type or close, for which agent process and session, and
+until when it must be complete. The text and Enter go to tmux in one command, which also marks
+the input buffer as submitted. If the broker crashes before it can record the result, it reads
+that mark after the restart, and stores what it says before it removes the buffer:
+
+- **Marked compact command:** it is submitted. The broker waits for the compaction under the
+  original `completion_timeout`, also if the transcript shows no trace of it yet, and never types
+  the command again.
+- **Marked continuation:** it is delivered, and the checkpoint is complete.
+
+The command first leaves copy mode, or any other mode of the pane: that would take the Enter.
+If tmux gives no answer about the mark, the broker asks again until the time limit and never
+repeats the input meanwhile. Without the mark, or without an answer, the broker looks for
+traces for at least 5 seconds:
+
+- **Compact command:** the transcript shows the compaction or its failure, and the command was the
+  broker's: the checkpoint goes on from there. If the session is busy, it may be compacting, so
+  the broker waits, at most until `completion_timeout`.
+- **A `/compact` that the user typed meanwhile:** without the mark the broker's own command was
+  not typed, so the compaction is the user's, and the checkpoint ends without a word. If tmux gives no answer, a command entered more than 60 seconds
+  after the broker's intent is the user's. Otherwise its origin stays open: the broker types no
+  continuation, and at the end of `completion_timeout` the agent gets its checkpoint text in a
+  note that fits both cases.
+- **Continuation:** a turn after the compaction means that the agent works on, and the
+  checkpoint is complete.
+- **`fresh`:** if a new agent runs, the restart is complete and is never repeated.
+
+If tmux says that there is no mark, and there is no trace, the broker repeats the input or the restart once. The same process and
+session must be ready for it, with no newer or queued work, the current grant and action must
+allow it, and the original time limit must not have passed: 60 seconds from acceptance for the
+compact command and for `fresh`, `completion_timeout` for the continuation. The limit is checked
+last before the input. The broker
+records the repetition before it makes it, so there is only one, however often it restarts. It is no
+attempt of the series.
+
+What the broker cannot settle is [reported once](#who-hears-about-a-checkpoint) as
+uncertain, with the reason `the broker restarted while the action was under way`. While the broker
+is finding out which agent runs, the usual supervision of the child stays silent. After a compact
+command that may have been typed, the agent gets its checkpoint text. If its old agent was never
+closed, a `fresh` counts as not begun, which uses one attempt.
+
+If the old agent of a child was closed and no new one runs, the broker starts none: it could not
+check an agent first, and might make two. The report then says that `no new one runs` and quotes
+the checkpoint text. Start the agent with `send restart --agent-only`.
+
+If tmux cannot say at all whether an input was submitted, the broker does not repeat it. At the
+end of `completion_timeout` it reports the input as uncertain. Input into a terminal still
+cannot be guaranteed to arrive exactly once: if the marked buffer is deleted by hand before the
+broker has read it, the agent can get the same compact command or continuation twice. A repeated
+continuation needs no action.
+
+### Background work during a checkpoint
+
+A `fresh` restart ends the agent's process, so it needs the same idle agent as
+[`--agent-only`](#reuse-a-running-worker-without-autostart). `compact` keeps the process and
+the session, and so does its continuation. Both are typed only at the main agent's prompt:
+its transcript must show that the turn has ended, with no input queued, no newer record
+and no open dialog. The session status alone is not enough: it is `busy` at a prompt whose
+subagent still runs, and can look idle just before that subagent reports back.
+
+| Still running | `compact` | `fresh` |
+|---|---|---|
+| JailBee inbox monitor or waiter | allowed | allowed |
+| Background Bash command, background subagent and the command it waits for | allowed on Claude Code 2.1.357 and later 2.1 releases | refused |
+| Workflow | refused | refused |
+| Any other process: a Monitor command of the agent's own, a background command of a subagent, a stdio MCP server | refused | refused |
+| Work without a process: a WebSocket Monitor, a remote agent or teammate, an MCP call moved to the background | refused if recognised in the transcript | not detected |
+
+For `compact`, each running command must be the one that a transcript records: a background Bash by
+its task id, a command of a subagent by an unanswered Bash call and an id that no transcript
+mentions. If the records do not tell which is which, the action waits. The running subagents
+must be as many as the last turn end counted, and none may have given its final answer.
+Work without a process shows only in the record of its launch. Remote agents, teammates and
+MCP calls are recognised by the names and messages in Claude Code 2.1.358 itself; none was tried
+live. A kind of work that JailBee does not know, or such work started by a subagent, can go
+unnoticed.
+
+Survival across `/compact` was [tested on Claude Code 2.1.357](manual-testing.md#background-work-across-compact-live-claude-code).
+Later 2.1 releases are trusted to behave the same; a record or count they add refuses until
+JailBee learns it. Any other version gets the `fresh` rules for `compact` as well.
+
+Both actions also need an empty input box, on every version. Typed text would join a draft that
+the user has not sent, and a restart would lose it. JailBee looks at the agent's terminal just
+before it types, or before the final checks of a restart. A suggested prompt that nobody typed
+does not count. A draft, a draft stashed with Ctrl+S, an open view of a subagent, and a screen
+that is not recognised all block the action, each with its own reason. The limits are listed with
+[what the input box shows](manual-testing.md#what-the-input-box-shows). Queued input that the user took back with Up may
+be in the box as well: it blocks until the user's next message.
+
+A task that finishes is new work: before the command it cancels the checkpoint, and
+after the command it [takes the place of the continuation](#continuation-after-a-compact). A blocked action is checked again until
+the 60-second limit. The agent and the orchestrator then get the blocker by name, for example
+`workflow still running (1)`. The broker never switches to the other
+action. The agent can stop or finish the work and checkpoint again, defer until it is
+done, or decline.
 
 In the web dashboard, open the orchestrator's **Orchestration…** dialog to
 see the effective child and self actions and their sources. If your session can
@@ -895,7 +1169,7 @@ sender instructions, not new authority. Headless Claude
 sessions and other agents use `jailbee inbox wait` instead. `jailbee inbox grant`
 shows the effective grant; `jailbee inbox children [--json]` shows each child's
 running and done state and latest agent session. The JSON includes
-`context: {tokens, window, level}` per child, using the same measurements as
+`context: {tokens, window, level, urgency, threshold}` per child, using the same measurements as
 the dashboard. Any unknown field is `null`. After `wait`, run `ls` and
 handle every unread message with `read <id>`. `wait` uses a broker socket
 long-poll and returns immediately when a matching unread message is already
@@ -916,14 +1190,14 @@ For lower-noise orchestration, use the helper directly, not a wrapper that
 reads and discards progress notes:
 
 ```bash
-jailbee inbox wait --wake-on msg:done,question,blocked,idle,status:failed,status:refused --quiet-after 60m --timeout 30m
+jailbee inbox wait --wake-on msg:done,question,blocked,checkpoint,idle,status:failed,status:refused --quiet-after 60m --timeout 30m
 ```
 
 For a background orchestrator waiter, use `--timeout none` only together with
 `--quiet-after` so silent children still wake it.
 
 `--wake-on` accepts comma-separated message kinds (`note`, `question`, `done`,
-`blocked`, host-generated `idle`) and status states (`queued`, `started`, `done`, `failed`, `refused`).
+`blocked`, `checkpoint`, host-generated `idle`) and status states (`queued`, `started`, `done`, `failed`, `refused`).
 `done` is both a kind and a state, so a bare word matches either: a plain
 `done` also wakes on the `delivered to <child>` status ack that every
 `inbox send message` gets. Prefix a token to say which you mean: `msg:<kind>`
@@ -935,8 +1209,8 @@ already returns.
 It prints the oldest matching unread message's id; use `jailbee inbox read <id>`
 to inspect it. The obsolete `--path` option also prints the ID. **Nothing is marked
 read**, even when a message does not match. Omit the filter for any unread
-message. The first message from a child after each spawn/restart always wakes, regardless of
-kind; read history prevents later notes from counting as first again.
+message. Two kinds of message wake regardless of the filter: the broker's own `checkpoint`
+[report](#who-hears-about-a-checkpoint), and the first message from a child after each spawn/restart; read history prevents later notes from counting as first again, except what the broker stored as already read (a decline, a deferral, a checkpoint that it handles itself).
 After waking, list and handle all unread child messages, including filtered
 notes, and failed/refused statuses. Inspect useful success details (such as
 publish results with issue numbers and URLs), then run
@@ -956,7 +1230,7 @@ success acks. `jailbee inbox ls --wake-on TOKENS` filters the list with the
 same bare-word, `msg:<kind>` and `status:<state>` syntax as `wait`; a
 `status:<state>` token (or bare `queued`/`started`) also lists those success
 acks without `--all`, while a bare `done` means the message kind. For example,
-`jailbee inbox ls --wake-on msg:done,question,blocked,idle,status:failed,status:refused`
+`jailbee inbox ls --wake-on msg:done,question,blocked,checkpoint,idle,status:failed,status:refused`
 shows the recommended wake categories. Listing never marks items read and has
 no first-child-message override.
 

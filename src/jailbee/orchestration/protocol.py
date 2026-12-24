@@ -218,8 +218,13 @@ class MessageManifest(_Manifest):
     type: Literal["message"]
     to: str | None = None
     body: str
-    kind: Literal["note", "question", "done", "blocked", "checkpoint"] | None = None
+    kind: (
+        Literal["note", "question", "done", "blocked", "checkpoint", "decline", "defer"] | None
+    ) = None
     in_reply_to: str | None = None
+    # The broker request that a checkpoint, decline or defer answers. A checkpoint
+    # without it is only relayed; the others are refused.
+    request: str | None = None
 
     @field_validator("body")
     @classmethod
@@ -230,9 +235,13 @@ class MessageManifest(_Manifest):
     def _checkpoint_text(self) -> Self:
         if self.kind == "checkpoint" and not self.body.strip():
             raise ValueError("checkpoint text is required")
+        if self.kind in ("decline", "defer") and not self.body.strip():
+            raise ValueError(f"a {self.kind} needs a reason")
+        if self.request is not None and self.kind not in ("checkpoint", "decline", "defer"):
+            raise ValueError("request is only valid for kinds 'checkpoint', 'decline' and 'defer'")
         return self
 
-    @field_validator("in_reply_to")
+    @field_validator("in_reply_to", "request")
     @classmethod
     def _reply_to(cls, v: str | None) -> str | None:
         # Relayed verbatim into the other container's inbox: an id, nothing else.

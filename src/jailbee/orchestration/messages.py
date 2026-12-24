@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from typing import TYPE_CHECKING
 
@@ -58,7 +59,28 @@ def original_reply_ref(ctx: ActionContext, recipient: Node, ref: str | None) -> 
     return origin if isinstance(origin, str) and origin else ref
 
 
-def _relay(ctx: ActionContext, target: Node, manifest: MessageManifest) -> Outcome:
+def relayed_checkpoint_id(ctx: ActionContext, manifest: MessageManifest) -> str:
+    """The id of a relayed checkpoint text, the same when an unanswered request is repeated."""
+    parts = "\0".join((ctx.sender.key, manifest.id, manifest.body))
+    return "h-" + hashlib.sha256(parts.encode()).hexdigest()[:16]
+
+
+def relay_checkpoint(ctx: ActionContext, manifest: MessageManifest, *, read: bool) -> Outcome:
+    """Pass a child's checkpoint text on, as `read` history if the orchestrator need not act."""
+    target = ctx.nodes.get(ctx.sender.config[labels.SPAWNED_BY])
+    if target is None:
+        return refused("your orchestrator no longer exists; message was not queued")
+    return _relay(ctx, target, manifest, read=read, item_id=relayed_checkpoint_id(ctx, manifest))
+
+
+def _relay(
+    ctx: ActionContext,
+    target: Node,
+    manifest: MessageManifest,
+    *,
+    read: bool = False,
+    item_id: str | None = None,
+) -> Outcome:
     """Deliver to the target instance, parking only when store delivery is unavailable."""
     if not _recipient_uuid(target):
         return refused(f"cannot identify {target.short}; message was not queued")
@@ -66,7 +88,7 @@ def _relay(ctx: ActionContext, target: Node, manifest: MessageManifest) -> Outco
     msg = InboxMessage.model_validate(
         {
             "version": 1,
-            "id": new_host_id(),
+            "id": item_id or new_host_id(),
             "type": "message",
             "from": ctx.sender.short,
             "body": manifest.body,
@@ -85,6 +107,7 @@ def _relay(ctx: ActionContext, target: Node, manifest: MessageManifest) -> Outco
         now=ctx.now,
         seq=next(ctx.seq),
         recipient_uuid=_recipient_uuid(target),
+        acked=read,
     )
     if result == "delivered":
         return done(f"delivered to {target.short}")
@@ -92,11 +115,17 @@ def _relay(ctx: ActionContext, target: Node, manifest: MessageManifest) -> Outco
 
 
 def _from_orchestrator(ctx: ActionContext, manifest: MessageManifest) -> Outcome:
+    if manifest.kind in ("decline", "defer"):
+        if manifest.to is not None:
+            return refused(f"a {manifest.kind} answers the broker; leave out `to`")
+        return done(f"{manifest.kind} received")
     if manifest.to is None:
         if manifest.kind == "checkpoint":
             # The broker classifies the receipt before returning its final status.
             return done("self-checkpoint submitted")
         return refused("`to` is required for a message from an orchestrator")
+    if manifest.request is not None:
+        return refused("`request` answers the broker about your own session; leave out `to`")
     from jailbee.orchestration.watch import load_watch
 
     # A spawn is registered before its worker starts, even before Incus lists
@@ -216,6 +245,9 @@ def _from_child(ctx: ActionContext, manifest: MessageManifest) -> Outcome:
     short = lifecycle.short_name(ctx.cfg, full)
     if manifest.to is not None and manifest.to != short:
         return refused("a child can only message its orchestrator")
+    if manifest.kind in ("decline", "defer"):
+        # Answers the broker, which keeps the reason in the orchestrator's history.
+        return done(f"{manifest.kind} received")
     if manifest.kind == "done":
         target = ctx.nodes.get(full)
         if target is not None and not _recipient_uuid(target):
@@ -224,6 +256,9 @@ def _from_child(ctx: ActionContext, manifest: MessageManifest) -> Outcome:
     target = ctx.nodes.get(full)
     if target is None:
         return refused(f"your orchestrator {short} no longer exists; message was not queued")
+    if manifest.kind == "checkpoint" and _recipient_uuid(target):
+        # Relayed once the broker knows whether it acts on it itself (`relay_checkpoint`).
+        return done("checkpoint received")
     return _relay(ctx, target, manifest)
 
 

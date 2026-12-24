@@ -14,13 +14,15 @@ import time
 from typing import TYPE_CHECKING
 
 from jailbee.inbox.cli import parse_duration
-from jailbee.orchestration import socket_ops, wire
+from jailbee.orchestration import broker_state, socket_ops, wire
 from jailbee.orchestration.listener import DisconnectEvent, RequestEvent
 from jailbee.orchestration.store import StoreError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from jailbee.config import Config
+    from jailbee.orchestration.actions import ActionContext
     from jailbee.orchestration.broker_state import BrokerMemory, StopFlag
     from jailbee.orchestration.listener import Event
     from jailbee.orchestration.store import BrokerStore
@@ -53,9 +55,40 @@ def serve_requests(
         if event is not None:
             memory.pulse()  # a slow handler must not starve parked waiters (#123)
             handle_event(memory, event, clock=clock)
+        advance_checkpoints(memory)
         evaluate_waiters(memory, clock=clock)
         if wake is not None and wake():
             return
+
+
+def advance_checkpoints(memory: BrokerMemory) -> None:
+    """Take one accepted checkpoint a step further, about once a second.
+
+    Only one per call: requests are served in between. A slow container gets
+    proportionally longer pauses for the same reason.
+    """
+    begun = memory.clock()
+    if begun < memory.checkpoint_due:
+        return
+    memory.pulse()  # its container may be slow to answer (#123)
+
+    def reload(ctx: ActionContext) -> Config | None:
+        configs = broker_state.repo_configs(memory)
+        return broker_state.owner_config(ctx.sender.full, ctx.sender.config, configs)
+
+    try:
+        memory.checkpoints.advance(
+            memory.contexts,
+            memory.child_contexts,
+            clock=memory.clock,
+            wall=memory.wall,
+            shared_uuids=memory.shared_uuids,
+            reload=reload,
+        )
+    except Exception:
+        log.exception("broker: advancing checkpoints failed")
+    ended = memory.clock()
+    memory.checkpoint_due = ended + max(POLL_SECONDS, 2 * (ended - begun))
 
 
 def handle_event(

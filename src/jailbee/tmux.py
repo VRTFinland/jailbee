@@ -181,6 +181,15 @@ def kill_window(incus: Incus, container: str, window: str, *, checked: bool = Fa
         pass  # window didn't exist — fine
 
 
+def has_window(incus: Incus, container: str, window: str) -> bool:
+    """Whether a window of exactly this name exists; raises if the container cannot say."""
+    listing = incus.exec(
+        container,
+        runuser(f"tmux list-windows -t {SESSION_NAME} -F '#{{window_name}}' 2>/dev/null || true"),
+    )
+    return window in listing.splitlines()
+
+
 def select_window(incus: Incus, container: str, window: str) -> bool:
     """Select ``window`` as the active one in the autostart session.
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from unittest.mock import MagicMock
 
 import pytest
@@ -110,10 +111,11 @@ def test_checkpoint_relaunch_refuses_replaced_session(cfg, monkeypatch):
     monkeypatch.setattr(agent_session.lifecycle, "container_repo_dir", lambda *a: "/repo")
     kill = MagicMock()
     monkeypatch.setattr(agent_session.tmux, "kill_window", kill)
+    monkeypatch.setattr(agent_input, "hold_session", lambda *a: nullcontext())
     monkeypatch.setattr(
         agent_input, "live_sessions", lambda *a: [SimpleNamespace(session_id="new")]
     )
-    with pytest.raises(RuntimeError, match="session changed"):
+    with pytest.raises(agent_session.NotReadyError, match="session changed"):
         agent_session.relaunch(
             cfg,
             incus,
