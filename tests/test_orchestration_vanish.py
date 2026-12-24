@@ -24,6 +24,8 @@ from jailbee.orchestration import (
     watch,
 )
 from jailbee.orchestration.agent_watch import AgentStatus
+from jailbee.orchestration.checkpoint_cycle import Cycle
+from jailbee.orchestration.checkpoint_store import Moment
 from jailbee.orchestration.child_status import StatusCache
 from jailbee.orchestration.journal import Journal
 from jailbee.orchestration.store import open_state_store
@@ -102,6 +104,10 @@ DOCUMENT_LIFETIMES = {
     "publish-budget.json": (INSTANCE, "publishing.prune drops vanished names"),
     "publish-result:": (INSTANCE, "publishing.prune audits orphan results"),
     "destroyed-children:": (INSTANCE, "idle_cleanup.prune_destroyed drops vanished orchestrators"),
+    "checkpoint:": (
+        INSTANCE,
+        "ChildCheckpoints.prune; checkpoint:outgoing is emptied by the step that fills it",
+    ),
     "socket-retired:": (GLOBAL, "security tombstone: never revive a copied socket generation"),
     "outbox.claim:": (
         PERSISTENT,
@@ -307,6 +313,7 @@ def test_every_memory_field_and_store_document_has_a_lifetime(tmp_path):
             "_result_key(entry.get('container_key', ctx.sender.full), entry['ref'])",
         },
         "orchestration/view.py": {"QUEUE_FILE"},
+        "orchestration/checkpoint_store.py": {"PREFIX", "key"},
         "orchestration/idle_cleanup.py": {
             "_destroyed_key(recipient_uuid)",
             "_DESTROYED_PREFIX",
@@ -337,6 +344,7 @@ def test_every_memory_field_and_store_document_has_a_lifetime(tmp_path):
                     "socket-retired:",
                     "outbox.claim:",
                     "destroyed-children:",
+                    "checkpoint:",
                 }:
                     documents.add(node.value)
             if not isinstance(node, ast.Call):
@@ -589,6 +597,12 @@ def test_vanished_container_has_no_unclassified_surviving_state(tmp_path, monkey
     store.kv_put(result_key, {"state": "done", "ref": "publish-1"})
     destroyed_key = f"destroyed-children:{UUID}"
     store.kv_put(destroyed_key, {"kid": NOW.timestamp()})
+    cycle = Cycle(deadline=None, action="compact", configured="compact")
+    negotiations = memory.checkpoints._owner(UUID, False).cycles
+    negotiations[("kid-uuid", 1.0, None)] = cycle
+    memory.checkpoints._ledger.begin(root, Moment(0.0, NOW.timestamp()))
+    memory.checkpoints._save()
+    (checkpoint_key,) = store.kv_keys("checkpoint:")
     document_expectations = {
         "queue.json": ("queue.json", {"version": 1, "queues": {}}),
         "queue-cancellations": ("queue-cancellations", {}),
@@ -599,6 +613,7 @@ def test_vanished_container_has_no_unclassified_surviving_state(tmp_path, monkey
         "publish-budget.json": ("publish-budget.json", {}),
         "publish-result:": (result_key, None),
         "destroyed-children:": (destroyed_key, None),
+        "checkpoint:": (checkpoint_key, None),
     }
     assert set(document_expectations) == {
         name for name, (kind, _) in DOCUMENT_LIFETIMES.items() if kind == INSTANCE

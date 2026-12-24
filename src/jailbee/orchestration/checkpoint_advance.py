@@ -19,6 +19,7 @@ from jailbee.orchestration.checkpoint_actions import (
     apply_fresh,
     apply_fresh_self,
     child_refusal,
+    intend,
     not_offered,
     offered_turn,
 )
@@ -71,7 +72,15 @@ def advance_action(party: Party, cycle: Cycle, sample: Sample) -> bool:
         if compacted_since(ctx, cycle, held.offer.accepted_at.timestamp(), wall()):
             cycle.compacted(wall())
         elif checkpoint_held.is_due(ctx, child, held, cycle.session_id, mono=clock(), wall=wall()):
-            _not_started(party, cycle, sample, held.detail, held.reason, in_doubt=held.in_doubt)
+            _not_started(
+                party,
+                cycle,
+                sample,
+                held.detail,
+                held.reason,
+                in_doubt=held.in_doubt,
+                counts=held.counts,
+            )
         return False
     pending = cycle.pending
     assert pending is not None
@@ -106,6 +115,7 @@ def _not_started(
     *,
     in_doubt: bool,
     refused: str | None = None,
+    counts: bool = True,
 ) -> None:
     """The permission is void and nothing was typed or closed: that costs one attempt.
 
@@ -128,6 +138,7 @@ def _not_started(
         detail,
         report,
         same_session=not in_doubt,
+        counts=counts,
     )
 
 
@@ -240,12 +251,12 @@ def _not_continued(
     if outcome.typed or outcome.message in (FINISHED, OWNER_CHANGED, AGENT_REPLACED):
         return
     # The look that ended it like this did not ask whose child it is now.
-    if (unconfirmed or outcome.code == FAILED) and _not_ours(party):
+    if (unconfirmed or outcome.code == FAILED) and not_ours(party):
         return
     let_go(party.ctx, party.node, pending, cycle.session_id, outcome.message, wall=party.wall())
 
 
-def _not_ours(party: Party) -> bool:
+def not_ours(party: Party) -> bool:
     """Whether the child is known to be finished, or somebody else's."""
     try:
         return not party.self_target and child_refusal(party.ctx, party.node) is not None
@@ -259,8 +270,14 @@ def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
     ctx, child = party.ctx, party.node
 
     def still_offered() -> str | None:
+        # The old agent is closed right after this check, so the record of it comes first.
+        pending.begun = True
+        try:
+            intend(ctx)
+        except Exception:
+            pending.begun = False
+            raise
         reason = not_offered(ctx, child, pending, cycle.session_id, party.clock, party.wall)
-        # The old agent is closed right after this check.
         pending.begun = reason is None
         return reason
 
@@ -287,6 +304,7 @@ def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
         log.exception("Checkpoint restart of %s failed", child.full)
         result = ("fresh", "failed", "checkpoint restart could not be applied")
     if isinstance(result, CheckpointWaiting):
+        pending.begun = False
         pending.wait_for(result.reason or result.detail, result.detail, in_doubt=result.in_doubt)
         return False
     action, outcome, detail = result

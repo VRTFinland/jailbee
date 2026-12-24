@@ -61,12 +61,21 @@ class PendingAction:
     begun: bool = False
     # The agent's records confirmed the submitted compaction: only the continuation is left.
     confirmed: bool = False
+    # Its last check has passed too: the continuation may have arrived.
+    continuing: bool = False
+    # Set when the broker restarted after the action had begun: `clock()` until which its
+    # report waits for a reading of the session.
+    interrupted: float | None = None
     # Why the last attempt had to wait, reported if the action times out: the
     # orchestrator's detail and the bare reason told to the agent itself.
     waiting: str | None = None
     waiting_reason: str | None = None
     # At the last look it could not be told who would receive a new request.
     in_doubt: bool = False
+
+    def underway(self) -> bool:
+        """Whether the permission is used: the action has, or may have, begun."""
+        return self.begun or self.submitted is not None
 
     def wait_for(self, reason: str, detail: str | None = None, *, in_doubt: bool = False) -> None:
         self.waiting, self.waiting_reason = detail or reason, reason
@@ -144,6 +153,12 @@ SESSION_IN_DOUBT = frozenset(
     }
 )
 """Refusals that leave open who would receive a new request."""
+
+
+def intend(ctx: ActionContext) -> None:
+    """Record what is about to be typed or closed. If this raises, it must not happen."""
+    if ctx.ledger is not None:
+        ctx.ledger.intend()
 
 
 def new_inbox_item(ctx: ActionContext, node: Node, offer: Offer) -> bool:

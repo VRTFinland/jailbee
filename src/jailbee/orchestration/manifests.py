@@ -45,12 +45,16 @@ from jailbee.orchestration.protocol import (
 )
 
 if TYPE_CHECKING:
+    import sqlite3
     from collections.abc import Callable
 
     from jailbee.orchestration.checkpoint import ChildCheckpoints
     from jailbee.orchestration.checkpoint_cycle import Decision
     from jailbee.orchestration.journal import Journal
     from jailbee.orchestration.protocol import Manifest
+
+    # Journals an outcome, and in the same transaction what the last argument writes.
+    type Record = Callable[[str, Outcome | None, Callable[[sqlite3.Connection], None] | None], None]
 
 log = logging.getLogger(__name__)
 
@@ -62,7 +66,7 @@ def handle_manifest(
     ref: str,
     manifest: Manifest | None,
     outcome: Outcome | None,
-    record: Callable[[str, Outcome | None], None],
+    record: Record,
     reply: Callable[[str, Outcome], None],
     before_publish: Callable[[], None],
     label: str | None = None,
@@ -70,7 +74,8 @@ def handle_manifest(
     """Dispatch a parsed socket request, recording before replying or publishing.
 
     `outcome` is a preset refusal (parse failure); with a `manifest` and no
-    preset the manifest is dispatched. `record` journals, `reply` delivers the
+    preset the manifest is dispatched. `record` journals, together with what its
+    third argument writes in the same transaction; `reply` delivers the
     status; `before_publish` is the caller's pre-activation hook.
     """
     if manifest is not None and outcome is None:
@@ -104,33 +109,19 @@ def handle_manifest(
             json.dumps({"ref": ref, "state": outcome.state, "detail": outcome.detail}),
         )
     delivered = outcome is not None and outcome.state in ("done", "queued")
-    # Staged in-memory checkpoint changes, applied once the outcome has been journalled.
-    checkpoint_update = None
-    report_checkpoint: Callable[[], None] | None = None
+    # A changed copy of the negotiations, with what it has to say: both are stored in the
+    # transaction that journals the outcome, and only then used and said.
+    checkpoint_update: ChildCheckpoints | None = None
     if delivered and isinstance(manifest, MessageManifest) and outcome is not None:
         if manifest.kind == "checkpoint":
-            outcome, checkpoint_update, report_checkpoint = _checkpoint_reply(
-                ctx, memory, manifest, outcome
-            )
+            outcome, checkpoint_update = _checkpoint_reply(ctx, memory, manifest, outcome)
         elif manifest.kind in ("decline", "defer"):
             outcome, checkpoint_update = _decision_reply(ctx, memory, manifest, manifest.kind)
     # Journal before anything else: a crash after acting must never act again.
-    record(ref, outcome)
+    record(ref, outcome, checkpoint_update.write if checkpoint_update is not None else None)
     if checkpoint_update is not None:
         memory.checkpoints = checkpoint_update
-    if report_checkpoint is not None:
-        report_checkpoint()
-    if (
-        isinstance(manifest, MessageManifest)
-        and manifest.kind in ("decline", "defer")
-        and outcome is not None
-        and outcome.state == "done"
-    ):
-        owner = _checkpoint_owner(ctx)
-        if owner is not None:
-            record_decision(
-                ctx, owner, ctx.sender, manifest.kind, manifest.request or "", manifest.body
-            )
+        checkpoint_update.adopted(ctx)
     if outcome is not None:
         broker_replies.watch_manifest(ctx, manifest, ref, outcome)
         _refresh_children_snapshot(ctx, manifest, outcome, memory)
@@ -181,14 +172,11 @@ def _checkpoint_owner(ctx: ActionContext) -> Node | None:
 
 def _checkpoint_reply(
     ctx: ActionContext, memory: broker_state.BrokerMemory, manifest: MessageManifest, sent: Outcome
-) -> tuple[Outcome, ChildCheckpoints | None, Callable[[], None] | None]:
-    """Classify a checkpoint against the open request, then relay a child's text.
-
-    The third value reports a reply that ended its series, once the outcome is journalled.
-    """
+) -> tuple[Outcome, ChildCheckpoints | None]:
+    """Classify a checkpoint against the open request, then relay a child's text."""
     self_target = ctx.role() == "orchestrator"
     if self_target and manifest.to is not None:
-        return sent, None, None
+        return sent, None
     update = copy.deepcopy(memory.checkpoints)
     owner = _checkpoint_owner(ctx)
     run = memory.child_contexts.identity(ctx.sender)
@@ -231,26 +219,34 @@ def _checkpoint_reply(
         and update.acting(owner.key, run, self_target=self_target)
     )
     if not self_target:
-        # Unread only if nothing else follows: neither the broker's action nor its report.
-        reported = owner is not None and update.refused_for_good(owner.key, run)
+        # Unread only if nothing else follows: the broker's action, its report or a repetition.
+        handled = acting or (
+            owner is not None
+            and (
+                update.refused_for_good(owner.key, run)
+                or update.awaits_repeat(owner.key, run, manifest.request)
+            )
+        )
         try:
-            sent = relay_checkpoint(ctx, manifest, read=acting or reported)
+            sent = relay_checkpoint(ctx, manifest, read=handled)
         except Exception:
             log.exception("broker: %s: relaying a checkpoint failed", ctx.sender.full)
             sent = refused("broker error")
         if sent.state == "refused":
-            return sent, None, None
+            return sent, None
+    if report is not None:
+        report()
     if reason is not None:
         delivery = "" if self_target else f"; message {sent.detail}"
-        return refused(f"checkpoint not used: {reason}{delivery}"), update, report
+        return refused(f"checkpoint not used: {reason}{delivery}"), update
     # Receipt only: the follow-up comes after the turn ends, or not at all.
     follow_up = (
         "not applied yet; end your turn now" if acting else "no action follows, continue working"
     )
     receipt = f"checkpoint accepted for request {manifest.request}; {follow_up}"
     if self_target:
-        return Outcome("done", receipt), update, None
-    return Outcome(sent.state, f"{sent.detail}; {receipt}"), update, None
+        return Outcome("done", receipt), update
+    return Outcome(sent.state, f"{sent.detail}; {receipt}"), update
 
 
 def _decision_reply(
@@ -281,6 +277,10 @@ def _decision_reply(
         )
     else:
         detail = f"declined request {manifest.request}; continue working"
+    assert owner is not None
+    record_decision(
+        update.staged(ctx), owner, ctx.sender, decision, manifest.request or "", manifest.body
+    )
     return Outcome("done", detail), update
 
 

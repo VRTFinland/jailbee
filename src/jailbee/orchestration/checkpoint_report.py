@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from jailbee.inbox.follow_render import checkpoint_step
 from jailbee.notify import BODY_LIMIT
 from jailbee.orchestration.checkpoint_actions import FINISHED
-from jailbee.orchestration.checkpoint_messages import keep_in_history, report
+from jailbee.orchestration.checkpoint_messages import keep_in_history, notify_user, report
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -35,6 +35,11 @@ def attempt_failed(party: Party, request: str, failures: Sequence[str]) -> None:
     """An attempt is over; the series goes on or ends without a report of its own."""
     text = f"Attempt {len(failures)} of {party.policy.max_attempts}"
     _record(party.ctx, party.node, f"{text}, request {request}: {failures[-1]}")
+
+
+def attempt_cancelled(party: Party, request: str, reason: str) -> None:
+    """An attempt ended for a reason that is not charged to the series."""
+    _record(party.ctx, party.node, f"request {request} was cancelled: {reason}")
 
 
 def exhausted(party: Party, action: str, failures: Sequence[str]) -> None:
@@ -56,7 +61,7 @@ def exhausted(party: Party, action: str, failures: Sequence[str]) -> None:
         # Every reason gets its share of the notification.
         share = max(24, (BODY_LIMIT - len(action) - len(intro) - 4) // count - 6)
         short = [textwrap.shorten(reason, share, placeholder="…") for reason in failures]
-        _alert_user(party.node, action, f"{intro}: {_numbered(short)}", self_target=True)
+        _alert_user(party.ctx, party.node, action, f"{intro}: {_numbered(short)}", self_target=True)
 
 
 def action_failed(
@@ -90,7 +95,7 @@ def action_failed(
     party.notify(kind, quiet=finished or told, **fields)
     begun = uncertain or stage != "start"
     if not finished and (party.self_target or (begun and stranded)):
-        _alert_user(party.node, action, text, self_target=party.self_target)
+        _alert_user(party.ctx, party.node, action, text, self_target=party.self_target)
 
 
 def cancelled(
@@ -123,14 +128,15 @@ def cancelled(
         detail=reason,
     )
     if begun and stranded:
-        _alert_user(party.node, action, f"{_CUT_SHORT}: {reason}", self_target=party.self_target)
+        text = f"{_CUT_SHORT}: {reason}"
+        _alert_user(party.ctx, party.node, action, text, self_target=party.self_target)
 
 
 def cut_short(ctx: ActionContext, node: Node, reason: str, *, self_target: bool) -> None:
     """A submitted compact lost its continuation, and there is no orchestrator to tell."""
     text = f"{_CUT_SHORT}: {reason}"
     _record(ctx, node, f"compact: {text}")
-    _alert_user(node, "compact", text, self_target=self_target)
+    _alert_user(ctx, node, "compact", text, self_target=self_target)
 
 
 def succeeded(party: Party, action: str, detail: str = "") -> None:
@@ -161,12 +167,9 @@ def _record(ctx: ActionContext, node: Node, text: str) -> None:
         log.warning("Could not record the checkpoint of %s", node.full, exc_info=True)
 
 
-def _alert_user(node: Node, action: str, detail: str, *, self_target: bool) -> None:
-    from jailbee.notification_spool import queue_host_notice
-
+def _alert_user(
+    ctx: ActionContext, node: Node, action: str, detail: str, *, self_target: bool
+) -> None:
     title = "Self-checkpoint failed" if self_target else "Child checkpoint needs a look"
     body = "".join(char if char.isprintable() else " " for char in f"{action}: {detail}")
-    try:
-        queue_host_notice(node.key, title, body[:BODY_LIMIT])
-    except (OSError, ValueError):
-        log.warning("Could not queue the checkpoint notification for %s", node.full)
+    notify_user(ctx, node, title, body[:BODY_LIMIT])

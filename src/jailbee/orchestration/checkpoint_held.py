@@ -39,6 +39,8 @@ class Held:
     settles_by: float | None = None
     # Whether a new request must wait for a later reading of the same session.
     in_doubt: bool = False
+    # False if only a broker restart ended the permission: that uses no attempt.
+    counts: bool = True
 
 
 def shortly(offer: Offer, reason: str, *, mono: float, in_doubt: bool = False) -> Held:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -11,12 +12,66 @@ from jailbee.orchestration import outbox
 from jailbee.orchestration.protocol import InboxMessage, new_host_id
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from pathlib import Path
+
+    from jailbee.incus import Incus
     from jailbee.orchestration.actions import ActionContext, Node
     from jailbee.orchestration.checkpoint_cycle import Reminder
     from jailbee.orchestration.child_context import ContextUsage
 
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Outgoing:
+    """A message or a notice for the user; repeated under the same `id`, it counts once."""
+
+    uuid: str
+    full: str
+    id: str
+    # An inbox item; None for a notice.
+    item: Mapping[str, object] | None = None
+    read: bool = False
+    title: str = ""
+    body: str = ""
+
+
+def send(ctx: ActionContext, message: Outgoing) -> None:
+    """Deliver it, or during a negotiation step leave it to the ledger."""
+    if ctx.ledger is not None:
+        ctx.ledger.outgoing.append(message)
+    else:
+        hand_over(ctx.incus, ctx.root, message, now=ctx.now, seq=next(ctx.seq))
+
+
+def hand_over(incus: Incus, root: Path, message: Outgoing, *, now: datetime, seq: int) -> None:
+    """Deliver by its id: a second time nothing is added."""
+    if message.item is None:
+        from jailbee.notification_spool import queue_host_notice
+
+        try:
+            queue_host_notice(message.uuid, message.title, message.body, message.id)
+        except (OSError, ValueError):
+            log.warning("Could not queue the checkpoint notification for %s", message.full)
+        return
+    outbox.deliver(
+        incus,
+        root,
+        message.full,
+        dict(message.item),
+        running=True,
+        uid=None,
+        now=now,
+        seq=seq,
+        recipient_uuid=message.uuid,
+        acked=message.read,
+    )
+
+
+def notify_user(ctx: ActionContext, node: Node, title: str, body: str) -> None:
+    send(ctx, Outgoing(node.key, node.full, new_host_id(), title=title, body=body))
 
 
 def stamp(at: float) -> str:
@@ -184,50 +239,35 @@ def report(ctx: ActionContext, owner: Node, text: str) -> None:
 def _to_orchestrator(
     ctx: ActionContext, owner: Node, sender: str, kind: str, text: str, *, read: bool
 ) -> None:
-    outbox.deliver(
-        ctx.incus,
-        ctx.root,
-        owner.full,
-        InboxMessage.model_validate(
-            {
-                "version": 1,
-                "id": new_host_id(),
-                "type": "message",
-                "from": sender,
-                "kind": kind,
-                "body": text,
-            }
-        ),
-        running=owner.running,
-        uid=ctx.cfg.container_user.uid,
-        now=ctx.now,
-        seq=next(ctx.seq),
-        recipient_uuid=owner.config["volatile.uuid"],
-        acked=read,
-    )
+    _send_message(ctx, owner, owner.config["volatile.uuid"], sender, kind, text, read=read)
 
 
 def deliver_note(ctx: ActionContext, child: Node, uuid: str, body: str) -> None:
-    outbox.deliver(
-        ctx.incus,
-        ctx.root,
-        child.full,
-        InboxMessage.model_validate(
-            {
-                "version": 1,
-                "id": new_host_id(),
-                "type": "message",
-                "from": "broker",
-                "kind": "note",
-                "body": body,
-            }
-        ),
-        running=child.running,
-        uid=ctx.cfg.container_user.uid,
-        now=ctx.now,
-        seq=next(ctx.seq),
-        recipient_uuid=uuid,
+    _send_message(ctx, child, uuid, "broker", "note", body)
+
+
+def _send_message(
+    ctx: ActionContext,
+    to: Node,
+    uuid: str,
+    sender: str,
+    kind: str,
+    body: str,
+    *,
+    read: bool = False,
+) -> None:
+    message = InboxMessage.model_validate(
+        {
+            "version": 1,
+            "id": new_host_id(),
+            "type": "message",
+            "from": sender,
+            "kind": kind,
+            "body": body,
+        }
     )
+    item = message.model_dump(mode="json", by_alias=True)
+    send(ctx, Outgoing(uuid, to.full, message.id, item, read))
 
 
 def continuation(child: Node, note: str) -> str:

@@ -29,6 +29,7 @@ from jailbee.orchestration.store import StoreError
 from jailbee.outbox_io import _validate_outbox_name
 
 if TYPE_CHECKING:
+    import sqlite3
     from collections.abc import Callable, Mapping
 
     from jailbee.orchestration.actions import ActionContext
@@ -134,7 +135,11 @@ def handle_send(
 
     item: dict[str, object] | None = None
 
-    def record(ref: str, outcome: Outcome | None) -> None:
+    def record(
+        ref: str,
+        outcome: Outcome | None,
+        also: Callable[[sqlite3.Connection], None] | None,
+    ) -> None:
         nonlocal item
         if outcome is not None:
             item = _item(ref, outcome)
@@ -146,6 +151,7 @@ def handle_send(
             detail=outcome.detail if outcome else "",
             item=item,
             now=time.time(),
+            also=also,
         )
 
     def reply(ref: str, outcome: Outcome) -> None:

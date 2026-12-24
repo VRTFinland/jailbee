@@ -427,11 +427,7 @@ class BrokerStore:
 
     def kv_put(self, key: str, value: object) -> None:
         with self._tx() as con:
-            con.execute(
-                "INSERT INTO state(key, value) VALUES (?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                (key, json.dumps(value)),
-            )
+            write_state(con, key, value)
 
     def kv_delete(self, key: str) -> None:
         with self._tx() as con:
@@ -744,13 +740,17 @@ class BrokerStore:
         detail: str,
         item: Mapping[str, object] | None,
         now: float,
+        also: Callable[[sqlite3.Connection], None] | None = None,
     ) -> None:
+        """Journal a request's outcome, with what `also` writes in the same transaction."""
         with self._tx() as con:
             con.execute(
                 "INSERT OR REPLACE INTO requests(sender_uuid, id, digest, state, detail, "
                 "item_json, at) VALUES(?,?,?,?,?,?,?)",
                 (uuid, id, digest, state, detail, None if item is None else json.dumps(item), now),
             )
+            if also is not None:
+                also(con)
 
     def lookup_request(self, uuid: str, id: str) -> RecordedRequest | None:
         with self._tx(write=False) as con:
@@ -872,6 +872,18 @@ class BrokerStore:
             )
             con.execute("DELETE FROM requests WHERE sender_uuid=? AND at<?", (uuid, cutoff))
             return max(cur.rowcount, 0)
+
+
+def write_state(con: sqlite3.Connection, key: str, value: object | None) -> None:
+    """Put a state document, or delete it for None, in the caller's transaction."""
+    if value is None:
+        con.execute("DELETE FROM state WHERE key=?", (key,))
+        return
+    con.execute(
+        "INSERT INTO state(key, value) VALUES (?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (key, json.dumps(value)),
+    )
 
 
 def _insert(

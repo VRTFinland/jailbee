@@ -207,7 +207,7 @@ def missed_reply(party: Party, cycle: Cycle, sample: Sample) -> None:
             party.notify("checkpoint-overdue", quiet=True, action=cycle.action)
         cycle.expire()
 
-    ending = unanswered(cycle.request)
+    ending = unanswered(cycle.known_as())
     attempt_over(party, cycle, sample, ending, "no reply in time", report, waits=False)
 
 
@@ -221,16 +221,18 @@ def attempt_over(
     *,
     waits: bool = True,
     same_session: bool = True,
+    counts: bool = True,
 ) -> None:
     """Nothing was started: ask again while attempts are left and the context is still high.
 
     `ending` tells the agent how the attempt ended, `reason` the final report, and `report`
     publishes the attempt itself. With `waits` the
-    agent has ended its turn for the action, so it must hear something in any case. Whatever
+    agent has ended its turn for the action, so it must hear something in any case. Without
+    `counts` the attempt is not charged to the series. Whatever
     is delivered goes first: if that fails, the cycle stays as it was for the next try.
     """
-    failures = (*cycle.failures, reason)
-    exhausted = len(failures) >= party.policy.max_attempts
+    failures = (*cycle.failures, reason) if counts else cycle.failures
+    exhausted = counts and len(failures) >= party.policy.max_attempts
     # A drop ends the series: the next crossing is an ordinary one.
     cycle.rearm_on_drop(sample)
     over = cycle.armed
@@ -239,7 +241,10 @@ def attempt_over(
 
     def publish() -> None:
         report()
-        checkpoint_report.attempt_failed(party, cycle.request, failures)
+        if counts:
+            checkpoint_report.attempt_failed(party, cycle.known_as(), failures)
+        else:
+            checkpoint_report.attempt_cancelled(party, cycle.known_as(), reason)
 
     if known and not exhausted and not over and party.reload is not None:
         action = action_now(

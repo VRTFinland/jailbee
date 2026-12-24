@@ -19,6 +19,7 @@ type Reminder = Literal["growth", "cooling", "pressure"]
 
 
 LATE = "checkpoint deadline expired"
+RESTARTED = "the broker restarted since; send your answer again with the current id"
 
 
 def new_request_id() -> str:
@@ -35,6 +36,8 @@ class Cycle:
     # The configured action behind it; a change cancels the request.
     configured: str
     request: str = field(default_factory=new_request_id)
+    # The id the agent was last asked under, if a restart has replaced it since.
+    announced: str | None = None
     # Earlier requests of this session and why each can no longer be answered.
     retired: dict[str, str] = field(default_factory=dict)
     armed: bool = False
@@ -71,6 +74,22 @@ class Cycle:
     def unsettled(self) -> bool:
         """Whether the series of requests goes on: its next request belongs to the same budget."""
         return self.deadline is not None or self.ask_later is not None
+
+    def known_as(self) -> str:
+        """The request id that the agent was told."""
+        return self.announced or self.request
+
+    def reissue(self) -> None:
+        """Give the open request a new id: everything else about it stays as it was."""
+        retired = {**self.retired, self.request: RESTARTED}
+        self.retired = dict(list(retired.items())[-20:])
+        self.announced = self.known_as()
+        self.request = new_request_id()
+
+    def awaits_repeat(self, request: str | None) -> bool:
+        """Whether this reply is refused only because the open request has a new id."""
+        reissued = request is not None and self.retired.get(request) == RESTARTED
+        return reissued and self.deadline is not None
 
     def retire(self, now: float) -> dict[str, str]:
         """The retired requests once a newer one replaces the current request."""
@@ -125,9 +144,7 @@ class Cycle:
 
     def owes_note(self) -> bool:
         """Whether the agent waits for an action that has not begun and may never."""
-        return self.held is not None or (
-            self.pending is not None and self.pending.submitted is None
-        )
+        return self.held is not None or (self.pending is not None and not self.pending.underway())
 
     def active(self) -> bool:
         """Whether a request, an action or a note to the agent is outstanding."""

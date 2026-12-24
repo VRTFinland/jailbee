@@ -27,6 +27,7 @@ from jailbee.orchestration.checkpoint_actions import (
     child_action,
     child_refusal,
     compact_command,
+    intend,
     new_inbox_item,
     not_offered,
     read_restart_context,
@@ -119,6 +120,8 @@ def went_on(
     ctx: ActionContext, pending: PendingAction, session_id: str | None, wall: float
 ) -> bool:
     """Whether the agent's own records show that it needed no continuation; unreadable is no."""
+    if pending.submitted is None:
+        return False
     try:
         found = _on_record(ctx, pending, session_id, wall)
     except Exception:
@@ -135,13 +138,16 @@ def let_go(
     *,
     wall: float,
 ) -> bool:
-    """No continuation will be typed after a submitted `/compact`: hand over the note instead.
+    """No continuation will be typed after a `/compact`: hand over the note instead.
 
     Nothing is said to an agent that has newer work, or whose user compacted the session;
     then the result is False.
     """
     compacted = pending.confirmed
     failed = False
+    if pending.submitted is None:
+        release(ctx, node, reason, uncertain=True, note=pending.note)
+        return True
     try:
         found = progress(ctx, node, pending, session_id or "", wall)
         if found.newer_work is not None or found.state == "foreign":
@@ -312,13 +318,15 @@ def _submit(step: _Step) -> agent_input.Outcome:
             return step.wait_or_expire()
         if (refusal := step.not_allowed()) is not None:
             return refusal
+        # Recorded first, so that a crash never makes a typed command look like none.
+        pending.begun = True
+        intend(ctx)
         # The very last check: the transcript shows work that a process probe cannot.
         reason = not_offered(ctx, child, pending, step.session_id, step.clock, step.wall)
         if reason is not None:
             pending.wait_for(reason)
             return step.wait_or_expire()
         sent_at = step.now()
-        pending.begun = True
         return None
 
     outcome = step.type(command, process, last_check)
@@ -405,6 +413,9 @@ def _resume(step: _Step, submitted: Submitted) -> agent_input.Outcome:
         if (refusal := step.not_allowed()) is not None:
             return refusal
         at_rest = ready(step.probe())
+        if at_rest:
+            pending.continuing = True
+            intend(ctx)
         # The very last look: whatever is on record now takes precedence.
         last = look()
         if last.newer_work is not None:
@@ -419,6 +430,7 @@ def _resume(step: _Step, submitted: Submitted) -> agent_input.Outcome:
     outcome = step.type(continuation(child, pending.note), submitted.process, last_check)
     if outcome.code == "delivered":
         return Completed("delivered", outcome.message, still_high=high())
+    pending.continuing = outcome.typed
     return outcome
 
 

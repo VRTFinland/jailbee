@@ -18,6 +18,7 @@ from jailbee.global_config import default_global_config_path, load_global_config
 from jailbee.orchestration import (
     broker_replies,
     broker_state,
+    checkpoint_recovery,
     finishing,
     inbox_state,
     labels,
@@ -250,7 +251,7 @@ def tick(
         try:
             owner_ctx = context(node)
             if owner_ctx is not None and owner_ctx.role() != "orchestrator":
-                memory.checkpoints.disown(owner_ctx)
+                memory.checkpoints.disown(owner_ctx, clock=memory.clock, wall=memory.wall)
         except Exception:
             log.exception("broker: releasing the checkpoints of %s failed", node.full)
 
@@ -562,8 +563,11 @@ def run_broker(incus: Incus) -> int:
         _stage_container_app(memory)
         from jailbee.orchestration import executor
 
+        restored = False
         while not stop.requested:
             started = time.monotonic()
+            # Before the first round, which would take a known agent for a new one.
+            restored = restored or checkpoint_recovery.restore(memory, incus, root)
             try:
                 active = tick(
                     incus, root=root, journal=journal, now=datetime.now(UTC), memory=memory

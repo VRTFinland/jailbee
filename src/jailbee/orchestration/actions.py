@@ -58,6 +58,7 @@ if TYPE_CHECKING:
     from jailbee.config import Config
     from jailbee.global_config import GlobalConfig
     from jailbee.incus import Incus
+    from jailbee.orchestration.checkpoint_store import Ledger
     from jailbee.orchestration.runner_model import DefaultRunnerSource
 
 #: ``plain``: a container with no orchestration label. It keeps a broker
@@ -148,6 +149,8 @@ class ActionContext:
     # The broker's keepalive pulse (`BrokerMemory.pulse`), called between the
     # slow steps of a handler so a long round keeps parked waiters alive (#123).
     pulse: Callable[[], None] = field(default_factory=lambda: _no_pulse)
+    # Set during a step of a checkpoint negotiation: its state and messages are stored together.
+    ledger: Ledger | None = None
 
     def role(self) -> Role:
         if self.sender.config.get(labels.SPAWNED_BY):

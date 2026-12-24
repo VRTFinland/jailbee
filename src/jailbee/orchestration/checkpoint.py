@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
+import copy
 import logging
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from jailbee.orchestration import checkpoint_report, labels
+from jailbee.orchestration import checkpoint_recovery, checkpoint_report, labels
 from jailbee.orchestration.checkpoint_actions import (
     DEGRADED,
     START_LIMIT,
@@ -27,12 +29,16 @@ from jailbee.orchestration.checkpoint_cycle import LATE
 from jailbee.orchestration.checkpoint_held import shortly
 from jailbee.orchestration.checkpoint_messages import not_applied, release, send_final_note
 from jailbee.orchestration.checkpoint_series import Owner, Party, missed_reply, open_request
+from jailbee.orchestration.checkpoint_store import Ledger, Moment
 from jailbee.orchestration.store import BrokerStore, store_path
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Mapping
+    import sqlite3
+    from collections.abc import Callable, Collection, Iterator, Mapping
+    from pathlib import Path
 
     from jailbee.config import Config
+    from jailbee.incus import Incus
     from jailbee.orchestration.actions import ActionContext, Node
     from jailbee.orchestration.checkpoint_cycle import Cycle, Decision
     from jailbee.orchestration.child_context import ChildContexts, ChildRun, Sample
@@ -59,6 +65,86 @@ class ChildCheckpoints:
         self._self: dict[str, Owner] = {}
         # The cycles that `advance` has served since it last began with the most urgent one.
         self._served: set[Turn] = set()
+        self._ledger = Ledger(self._owners, self._self)
+
+    def restore(
+        self, incus: Incus, root: Path, now: Moment, *, at: datetime, seq: Iterator[int]
+    ) -> list[ChildRun]:
+        """Go on with a former broker's negotiations; raises `OSError` if they cannot be read.
+
+        The result is every run found. What the broker had stored but perhaps not delivered
+        goes out now.
+        """
+        ledger = self._ledger
+        found = ledger.load(root, now)
+        for entry in found:
+            owner = self._owner(entry.owner, entry.own)
+            if entry.run not in owner.cycles:
+                checkpoint_recovery.take_over(entry.cycle, now.mono)
+                owner.cycles[entry.run] = entry.cycle
+        self._save()
+        self._deliver(incus, root, at, seq)
+        return [entry.run for entry in found]
+
+    @contextlib.contextmanager
+    def _step(self, ctx: ActionContext, now: Moment) -> Iterator[ActionContext]:
+        """One step of the negotiations: its state and its messages are stored together.
+
+        If neither can be done and nothing was typed, the step has not happened: the next
+        round takes it again.
+        """
+        ledger = self._ledger
+        before = copy.deepcopy((self._owners, self._self)), list(ledger.outgoing)
+        ledger.begin(ctx.root, now)
+        try:
+            yield replace(ctx, ledger=ledger)
+        finally:
+            try:
+                ledger.save()
+                ledger.deliver(ctx.incus, ctx.root, now=ctx.now, seq=ctx.seq)
+                ledger.save()
+            except OSError:
+                if not ledger.undoable():
+                    log.exception("broker: a checkpoint step of %s is not stored", ctx.sender.full)
+                else:
+                    (owners, own), ledger.outgoing = before
+                    for cache, former in ((self._owners, owners), (self._self, own)):
+                        cache.clear()
+                        cache.update(former)
+                    with contextlib.suppress(OSError):
+                        ledger.save()
+                    raise
+
+    def _save(self) -> None:
+        """Store a change that nobody is told of; a failure is made good by the next step."""
+        try:
+            self._ledger.save()
+        except OSError:
+            log.exception("broker: the checkpoint negotiations could not be stored")
+
+    def _deliver(self, incus: Incus, root: Path, now: datetime, seq: Iterator[int]) -> None:
+        """Send what is stored; the next step tries again what fails."""
+        try:
+            self._ledger.deliver(incus, root, now=now, seq=seq)
+            self._ledger.save()
+        except OSError:
+            log.exception("broker: a checkpoint message is delayed")
+
+    # A reply is handled on a copy, which replaces this object once it is journalled.
+
+    def staged(self, ctx: ActionContext) -> ActionContext:
+        """`ctx` for what a reply has to say; it is stored with the reply."""
+        return replace(ctx, ledger=self._ledger)
+
+    def write(self, con: sqlite3.Connection) -> None:
+        """Store this copy in the transaction that journals its reply."""
+        self._ledger.write(con, self._ledger.changes())
+
+    def adopted(self, ctx: ActionContext) -> None:
+        """The reply is journalled: say what follows from it. A failure is tried again."""
+        ledger = self._ledger
+        ledger.written(ledger.changes())
+        self._deliver(ctx.incus, ctx.root, ctx.now, ctx.seq)
 
     def prune(self, owners: Collection[str], children: Collection[str]) -> None:
         for cache in (self._owners, self._self):
@@ -67,14 +153,21 @@ class ChildCheckpoints:
         for owner in self._owners.values():
             runs = {*owner.cycles, *(key[0] for key in owner.events)}
             owner.prune({run for run in runs if run[0] in children})
+        self._save()
 
     def owners(self) -> set[str]:
         """Everyone with a negotiation of its own or of a child."""
         caches = (self._owners, self._self)
         return {key for cache in caches for key, owner in cache.items() if owner.cycles}
 
-    def disown(self, ctx: ActionContext) -> None:
+    def disown(
+        self, ctx: ActionContext, *, clock: Callable[[], float], wall: Callable[[], float]
+    ) -> None:
         """The sender is no orchestrator any more: tell each waiting agent once, then forget."""
+        with self._step(ctx, Moment(clock(), wall())) as ctx:
+            self._disown(ctx)
+
+    def _disown(self, ctx: ActionContext) -> None:
         for cache, own in ((self._owners, False), (self._self, True)):
             if (owner := cache.get(ctx.sender.key)) is None:
                 continue
@@ -97,6 +190,22 @@ class ChildCheckpoints:
         samples: Mapping[str, Sample],
         finished: Collection[str],
         *,
+        clock: Callable[[], float],
+        wall: Callable[[], float],
+        shared_uuids: Collection[str],
+    ) -> list[str]:
+        with self._step(ctx, Moment(clock(), wall())) as ctx:
+            return self._observe(
+                ctx, nodes, identities, samples, finished, clock, wall, shared_uuids
+            )
+
+    def _observe(
+        self,
+        ctx: ActionContext,
+        nodes: Mapping[str, Node],
+        identities: Mapping[str, ChildRun],
+        samples: Mapping[str, Sample],
+        finished: Collection[str],
         clock: Callable[[], float],
         wall: Callable[[], float],
         shared_uuids: Collection[str],
@@ -146,6 +255,18 @@ class ChildCheckpoints:
         wall: Callable[[], float],
         shared_uuids: Collection[str],
     ) -> bool:
+        with self._step(ctx, Moment(clock(), wall())) as ctx:
+            return self._observe_self(ctx, run, sample, clock, wall, shared_uuids)
+
+    def _observe_self(
+        self,
+        ctx: ActionContext,
+        run: ChildRun,
+        sample: Sample,
+        clock: Callable[[], float],
+        wall: Callable[[], float],
+        shared_uuids: Collection[str],
+    ) -> bool:
         action = self_action(ctx)
         node = ctx.sender
         owner = self._self.get(node.key)
@@ -188,6 +309,7 @@ class ChildCheckpoints:
     ) -> str | None:
         action = self_action(ctx) if self_target else child_action(ctx, child.config)
         allowed = True
+        self._ledger.begin(ctx.root, Moment(mono, wall))
         owner = self._owner(ctx.sender.key, self_target)
 
         def unused(reason: str) -> str:
@@ -304,7 +426,7 @@ class ChildCheckpoints:
         cycle.unreported = None
         degraded = reason == DEGRADED
         checkpoint_report.action_failed(
-            Party(ctx, node, owner, run, clock, wall, self_target),
+            Party(self.staged(ctx), node, owner, run, clock, wall, self_target),
             "none" if degraded else cycle.action,
             reason,
             stage="start",
@@ -345,6 +467,13 @@ class ChildCheckpoints:
         cycle = self._owner(owner_key, self_target).cycles.get(run)
         return cycle is not None and cycle.unreported is not None
 
+    def awaits_repeat(
+        self, owner_key: str, run: ChildRun, request: str | None, *, self_target: bool = False
+    ) -> bool:
+        """Whether the reply only has to be sent again under the request's new id."""
+        cycle = self._owner(owner_key, self_target).cycles.get(run)
+        return cycle is not None and cycle.awaits_repeat(request)
+
     def acting(self, owner_key: str, run: ChildRun, *, self_target: bool = False) -> bool:
         """Whether an accepted checkpoint still has an action to carry out."""
         owner = (self._self if self_target else self._owners).get(owner_key)
@@ -367,6 +496,7 @@ class ChildCheckpoints:
         if owner is not None and (cycle := owner.cycles.get(run)) is not None:
             cycle.close()
             cycle.armed = False
+            self._save()
 
     def in_doubt(
         self, owner_key: str, run: ChildRun, *, mono: float, self_target: bool = False
@@ -379,7 +509,7 @@ class ChildCheckpoints:
         """
         owner = (self._self if self_target else self._owners).get(owner_key)
         cycle = owner.cycles.get(run) if owner is not None else None
-        if cycle is None or cycle.pending is None or cycle.pending.submitted is not None:
+        if cycle is None or cycle.pending is None or cycle.pending.underway():
             return
         cycle.hold(shortly(cycle.pending.offer, AMBIGUOUS, mono=mono, in_doubt=True))
 
@@ -405,7 +535,9 @@ class ChildCheckpoints:
             for cache, self_target in ((self._owners, False), (self._self, True))
             for owner_key, owner in cache.items()
             for run, cycle in owner.cycles.items()
-            if cycle.pending is not None or cycle.held is not None
+            if cycle.held is not None
+            # What a restart interrupted is reported by the next round.
+            or (cycle.pending is not None and cycle.pending.interrupted is None)
         }
         self._served &= limits.keys()
         for turn in sorted(limits, key=lambda turn: (turn in self._served, limits[turn])):
@@ -436,10 +568,11 @@ class ChildCheckpoints:
             self._served.add(turn)
             now = datetime.fromtimestamp(wall(), UTC)
             try:
-                ctx = replace(base, now=now)
                 sample = child_contexts.sample(node, now=now.timestamp(), done=False)
-                party = Party(ctx, node, owner, run, clock, wall, self_target, reload)
-                if advance_action(party, cycle, sample):
+                with self._step(replace(base, now=now), Moment(clock(), wall())) as ctx:
+                    party = Party(ctx, node, owner, run, clock, wall, self_target, reload)
+                    restarted = advance_action(party, cycle, sample)
+                if restarted:
                     child_contexts.restarted(node.key, wall())
             except Exception:
                 log.exception("Checkpoint of %s could not be advanced", node.full)
@@ -519,9 +652,9 @@ def _lose_identity(party: Party, cycle: Cycle) -> None:
 
 
 def _report_lost(party: Party, cycle: Cycle, reason: str, *, stranded: bool) -> None:
-    """Report once that nobody will learn what became of a submitted compact."""
+    """Report once that nobody will learn what became of an action that had begun."""
     pending = cycle.pending
-    if pending is None or pending.submitted is None:
+    if pending is None or not pending.underway():
         return
     if went_on(party.ctx, pending, cycle.session_id, party.wall()):
         return
@@ -529,8 +662,14 @@ def _report_lost(party: Party, cycle: Cycle, reason: str, *, stranded: bool) -> 
         party,
         cycle.action,
         reason,
-        stage="continuation" if pending.confirmed else "completion",
-        uncertain=not pending.confirmed,
+        stage=(
+            "continuation"
+            if pending.confirmed
+            else "start"
+            if pending.submitted is None
+            else "completion"
+        ),
+        uncertain=not pending.confirmed or pending.continuing,
         stranded=stranded,
     )
 
@@ -549,6 +688,8 @@ def _observe_run(party: Party, sample: Sample, action: str) -> bool:
     cycle = owner.cycles.get(run)
     reminder = after = None
     if cycle is not None:
+        if checkpoint_recovery.settle(party, cycle, sample):
+            return False
         if session_id is not None and session_id != cycle.session_id:
             _cancel(party, cycle, "session changed", configured=cycle.action, same_agent=False)
             owner.cycles.pop(run)

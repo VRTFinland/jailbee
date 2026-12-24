@@ -322,7 +322,7 @@ class Rig:
             except ManifestError as exc:
                 manifest, outcome = None, actions.refused(str(exc))
 
-            def record(ref, outcome):
+            def record(ref, outcome, also):
                 self.store.record_request(
                     ctx.sender.key,
                     ref,
@@ -331,6 +331,7 @@ class Rig:
                     detail=outcome.detail,
                     item=None,
                     now=NOW.timestamp(),
+                    also=also,
                 )
 
             manifests.handle_manifest(
