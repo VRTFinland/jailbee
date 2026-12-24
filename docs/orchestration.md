@@ -587,7 +587,9 @@ command lines. Each waiter must have no descendants, and both cases require
 readable activity proving no subagents remain: for Claude, every
 background-work count on the latest turn-end record (background agents,
 workflows) is zero (finished or paused subagents and the inbox monitor are
-not counted), or the session never started a subagent or workflow. Only
+not counted), or the session never started a subagent or workflow. A turn that
+ended with input still queued, or just taken from the queue, refuses too: that input
+is about to start the next turn. Only
 known session metadata may follow that record; any other record, including a
 metadata type a newer Claude Code adds, makes the evidence unknown and the
 restart refuses until JailBee learns the type (workaround: exit the agent). Process identities,
@@ -832,8 +834,8 @@ one waiting agent at a time, and
 starts the action within 60 seconds of acceptance or not at all. A new or queued user message, a new inbox message
 (read or not), a background task that reports back, another tool call or a new turn cancels the permission
 at once, and so does a transcript the broker cannot interpret by the time the 60 seconds
-are over. A task that merely keeps running is not new work, but can still keep the agent from being
-idle. The broker repeats these checks right before the input or restart, with the agent's
+are over. A task that merely keeps running is not new work, but can still block the action
+([what may keep running](#background-work-during-a-checkpoint)). The broker repeats these checks right before the input or restart, with the agent's
 pane locked against other input. A passing change in the idle state, or a container that
 could not be read, is checked again within the limit as long as nothing was typed or closed. A child's `done`, or a compaction by
 the user or the harness, ends the request without a note; after any other cancellation the
@@ -849,8 +851,8 @@ compact one final chance to continue, with the same completion, idleness and
 identity checks. It checks the effective `restart` grant before each turn.
 A fallback to `fresh` for an unsupported agent retries while busy only
 until that limit. If a `fresh` restart or a not yet submitted
-compact command times out waiting for idle (a child's background command still
-running, for example), `checkpoint-failed` carries the last reason, and the broker
+compact command times out waiting for idle (a background command before a `fresh`
+restart, for example), `checkpoint-failed` carries the last reason, and the broker
 tells the sender that its checkpoint was not applied so it continues in the same
 session. For either action, including the
 orchestrator's own checkpoint, the first idle timeout or cancellation by newer work
@@ -880,6 +882,32 @@ reason. Oversized continuation text fails explicitly. With an effective child
 action of `off`, only the orchestrator receives a `high-context` event. The
 broker remembers the crossing across follower reconnects until it restarts.
 Child followers stay unfiltered.
+
+### Background work during a checkpoint
+
+A `fresh` restart ends the agent's process, so it needs the same idle agent as
+[`--agent-only`](#reuse-a-running-worker-without-autostart). `compact` keeps the process and
+the session, and so does its continuation. Both are typed only at the main agent's prompt:
+its transcript must show that the turn has ended, with no input queued, no newer record
+and no open dialog. An idle-looking session status alone is not enough.
+
+| Still running | `compact` | `fresh` |
+|---|---|---|
+| JailBee inbox monitor or waiter | allowed | allowed |
+| Background Bash command | allowed on Claude Code 2.1.357 and later 2.1 releases | refused |
+| Subagent, workflow, a Monitor of the agent's own | refused | refused |
+| Any other child process (a stdio MCP server, for example) or unknown work | refused | refused |
+
+Survival across `/compact` was [tested on Claude Code 2.1.357](manual-testing.md#background-work-across-compact-live-claude-code).
+Later 2.1 releases are trusted to behave the same; a record or count they add refuses until
+JailBee learns it. Any other version gets the `fresh` rules for `compact` as well.
+
+A task that finishes is new work: before the command it cancels the checkpoint, and
+after the command it holds the continuation back. A blocked action is checked again until
+the 60-second limit. The agent and the orchestrator then get the blocker by name, for example
+`background subagent still running (1)`. The broker never switches to the other
+action. The agent can stop or finish the work and checkpoint again, defer until it is
+done, or decline.
 
 In the web dashboard, open the orchestrator's **Orchestration…** dialog to
 see the effective child and self actions and their sources. If your session can

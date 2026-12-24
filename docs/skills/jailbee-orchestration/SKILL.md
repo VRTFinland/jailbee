@@ -424,12 +424,14 @@ for an expired solicited reply). Child checkpoint text is still relayed normally
 
 `orchestration.checkpoint.action: fresh` (the default) restarts the child's
 agent without resuming, using its checkpoint text. `checkpoint-applied` reports
-the outcome. `compact` waits for verifiable idle, submits the agent's compact
+the outcome. `compact` waits for the main agent's prompt, submits the agent's compact
 command, then waits for completion and idle before continuing the same session.
 At the deadline, an already submitted compact gets one final check: the broker
 continues only if compaction completed and the same session is verifiably idle.
 Both actions degrade to `none` without the current `restart` grant; a busy
-agent is never interrupted. Unsupported compact falls back to fresh, retrying
+agent is never interrupted. Background work can block either action (see "Your own context
+checkpoint" for what may keep running); `checkpoint-failed` names the blocker, and the
+broker never takes the other action instead. Unsupported compact falls back to fresh, retrying
 while busy only within the 60-second start limit. `checkpoint-failed` reports a
 failure. A checkpoint allows one action at the end of the turn that sent it, started
 within 60 seconds of acceptance; newer work in the child cancels it. In both cases
@@ -483,6 +485,14 @@ The broker then tells you to continue in this session. Its note can take from a 
 seconds to 5 minutes longer, in case your context is being compacted; no action comes in
 the meantime. If you or Claude Code compact the
 context meanwhile, the request ends without a note.
+
+Work that merely keeps running does not cancel the checkpoint, but it can block the action.
+The inbox monitor or waiter is always fine. With `compact` on Claude Code 2.1.357 or a later
+2.1 release, ordinary background Bash commands may also keep running: they survive, and their
+result reaches the same session. `fresh`, and `compact` on any other version, need them
+stopped. A running subagent, workflow, Monitor of your own or unrecognised process blocks
+both actions. If you have such work, let it finish first, or defer until it is
+done, or decline. The broker's note names the blocker; the broker does not switch actions.
 
 To keep your context instead, for example to finish a nearly complete task or
 retain working context that is expensive to rebuild, decline with a short reason

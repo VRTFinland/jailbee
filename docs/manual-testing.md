@@ -6025,7 +6025,8 @@ on the host.
 ## Background work across /compact (live Claude Code)
 
 Which background work survives a same-session `/compact`, and what the harness
-writes while it happens. The results feed the compact idle guard
+writes while it happens. The results decide what the
+[compact idle guard](orchestration.md#background-work-during-a-checkpoint) allows
 ([issue 282](https://github.com/VRTFinland/jailbee/issues/282),
 [issue 283](https://github.com/VRTFinland/jailbee/issues/283)). Repeat the
 experiment when a new Claude Code version changes its transcript, and refresh
@@ -6111,9 +6112,9 @@ noted during the experiment; they cannot be checked from the repository. A
 single run without a fixture is therefore unverified, whatever its outcome.
 
 "Safe" means that `/compact` submitted **at a safe main prompt** does not stop
-the work or lose its notification, under the conditions tested here. It does not
-mean that today's guards can recognise that prompt; see the limitations and the
-uncovered conditions.
+the work or lose its notification, under the conditions tested here; see the
+limitations and the uncovered conditions. The guard allows less: a background Bash,
+but no subagent yet.
 
 When work finishes during the compaction, its notification starts a turn right
 after the boundary, so a continuation without a wake-up cannot be tested there.
@@ -6177,26 +6178,26 @@ other fields.
 `/compact` typed into an active turn is queued and runs when that turn ends.
 Between the two, `status` was `shell` for about half a second.
 
-**That queued `/compact` can pass for a safe prompt.** In `compact-in-turn.jsonl`
+**That queued `/compact` can look like a safe prompt.** In `compact-in-turn.jsonl`
 it is enqueued (record 9) and dequeued (record 15) before the `turn_duration`
 (record 17), so no queue record follows the turn end. Given the first 17 records
-and status `shell`, `restart_idle_evidence` answers idle. At 18 records it
-refuses, but only because of the `file-history-snapshot`. It was not observed
+and status `shell`, nothing after the turn end refuses. At 18 records the
+`file-history-snapshot` does. It was not observed
 whether the disk and the status were ever in the 17-record state together: the
-first sample with status `shell` already held 18. A strict expected failure in
-the replay tests pins the gap.
+first sample with status `shell` already held 18.
 
-Evidence that would close it:
-
-- **The queue before the turn end.** Refuse if an `enqueue` in the last turn is
-  unsettled, or if a `dequeue` has no `user` record between it and the turn end.
+- **The guards read the queue before the turn end** (`input_pending`). They refuse if
+  an `enqueue` in the last turn is
+  unsettled, or if a `dequeue` has no `user` record between it and the turn end; a
+  tool result does not count as one. A completed `/compact` settles its own `dequeue`.
   Among the retained turn ends only this one has such a `dequeue`; the woken
   turns also begin with one, but their `user` record follows it. Use file order:
   the `dequeue` carries a later timestamp than the `turn_duration` after it.
-- **A stable re-read.** Read the transcript and the status again after a delay
-  and require both unchanged. This works only if the delay outlasts the gap,
-  whose length was not measured; the status alone stayed `shell` for about half
-  a second here.
+- **Only the last turn counts.** Claude Code loses removal records, so a count
+  over the whole session would block for ever. Of 13,067 turn ends in 1,477 real
+  transcripts (2026-12) the check refuses 385. In 342 the next turn began within
+  5 seconds. The other 43 (0.3%) were false refusals, which lasted until the next turn
+  end: 2.5 minutes in the median, 38 minutes at most.
 
 ### Limitations and findings for the guards
 
@@ -6208,7 +6209,8 @@ Evidence that would close it:
 - **`status` cannot prove a safe prompt.** It is `busy` both in an active turn
   and at a prompt with a running subagent. The transcript's turn end tells them
   apart.
-- **A turn end can hide a `/compact` that is about to run**, as described above.
+- **A turn end can hide a `/compact` that is about to run**; only the queue records
+  before it show that, as described above.
 - **The turn end does not count a background Bash.** The process tree and the
   pane show it, as does `task_status` after a compaction.
 - **The pane is not proof either.** An empty-looking prompt can hold a suggested

@@ -122,9 +122,19 @@ retry already used, context dropped, or no cycle), the status is `refused` with
 still receives your checkpoint text normally; do not resend it because of that
 refusal. Use `checkpoint`, not `done`, even with destroy-on-done policy.
 
-Send the checkpoint only when no background command of yours is running (a
-Bash `run_in_background` task, a dev server you started): the broker restarts
-or compacts only a verifiably idle agent and gives up after 60 seconds.
+Before you send the checkpoint, check what of yours still runs in the background. The broker
+acts only at your idle prompt and gives up after 60 seconds. The request names the action:
+
+- `fresh` ends your process: no background command (a Bash `run_in_background` task, a dev
+  server you started), subagent or other background work may be running.
+- `compact` keeps your session. On Claude Code 2.1.357 or a later 2.1 release, ordinary
+  background Bash commands may keep running: they survive, and their result reaches the
+  same session. On any other version the rules for `fresh` apply. A running subagent,
+  workflow, Monitor of your own or unrecognised process blocks it.
+
+The JailBee inbox monitor or waiter never blocks. If something else does, let it finish
+first, or defer until it is done, or decline. The broker's note names the blocker; the broker
+does not switch to the other action.
 If the same session wakes after an
 accepted checkpoint (a task notification, an inbox message), that event has cancelled
 the action. A broker note saying the checkpoint was not applied means none
