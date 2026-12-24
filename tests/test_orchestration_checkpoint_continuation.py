@@ -6,8 +6,9 @@ sessions are recorded ones (docs/manual-testing.md, "Background work across /com
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -108,9 +109,11 @@ def test_a_session_at_rest_with_less_context_is_no_completion(
         True,
     )
     assert "timed out waiting for compaction to finish" in str(failed["detail"])
+    (note,) = _said(watch)
+    assert "If your context was compacted" in note and f"«{NOTE}»" in note
     watch.compact()  # Too late: nobody waits for it any more.
     _settle(watch)
-    assert watch.turns == ["/compact"] and _said(watch) == []
+    assert watch.turns == ["/compact"] and len(_said(watch)) == 1
 
 
 @both_roles
@@ -150,7 +153,231 @@ def test_a_compaction_by_someone_else_ends_it_silently(
     assert _said(watch) == [] and _events(watch) == []
 
 
+# -- a command that fails ----------------------------------------------------------
+
+
+REFUSALS = [
+    ("stdout", "Not enough messages to compact."),
+    ("stdout", "Compaction canceled."),
+    ("stderr", "Error during compaction: API Error: Connection dropped (ECONNRESET)."),
+]
+
+
+def _refuse(watch: ReplayWatch, stream: str = "stdout", said: str = REFUSALS[0][1]) -> None:
+    records = watch.turn.local_command(watch.now, "/compact", said, stream=stream, refused=True)
+    append(watch.transcript, records)
+
+
+@both_roles
+@pytest.mark.parametrize(("stream", "said"), REFUSALS)
+def test_a_failed_compact_ends_at_once_and_hands_over_the_note(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, stream: str, said: str
+) -> None:
+    watch = _submitted(rig, monkeypatch, self_target=self_target)
+    _refuse(watch, stream, said)
+    _advance(watch)
+    (failed,) = _events(watch)
+    assert (failed["kind"], failed["stage"], failed["uncertain"]) == (
+        "checkpoint-failed",
+        "completion",
+        False,
+    )
+    assert failed["detail"] == said.rstrip(".")
+    (note,) = _said(watch)
+    assert f"compaction for your checkpoint failed ({said.rstrip('.')})" in note
+    assert "was not compacted" in note
+    assert f"«{NOTE}»" in note and "branch feature/test" in note
+    _settle(watch)
+    assert watch.turns == ["/compact"] and len(_said(watch)) == 1 and _events(watch) == []
+
+
+@both_roles
+@pytest.mark.parametrize("kind", ["message", "inbox"])
+def test_a_failed_compact_says_nothing_to_an_agent_with_newer_work(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, kind: str
+) -> None:
+    watch = _submitted(rig, monkeypatch, self_target=self_target)
+    _refuse(watch)
+    _new_work(watch, kind)
+    _advance(watch)
+    assert [e["kind"] for e in _events(watch)] == ["checkpoint-failed"]
+    _settle(watch)
+    assert watch.turns == ["/compact"] and _said(watch) == []
+
+
+@both_roles
+def test_a_failed_compact_is_named_when_the_action_was_turned_off(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = _submitted(rig, monkeypatch, self_target=self_target)
+    _refuse(watch, *REFUSALS[2])
+    _turn_off(watch, "off", self_target)
+    watch.sample()
+    (note,) = _said(watch)
+    assert "compaction for your checkpoint failed (Error during compaction" in note
+
+
+@both_roles
+def test_the_users_compact_after_our_failed_one_is_never_continued(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = _submitted(rig, monkeypatch, self_target=self_target)
+    _refuse(watch)
+    watch.compact()
+    _advance(watch)
+    _settle(watch)
+    assert watch.turns == ["/compact"] and _said(watch) == [] and _events(watch) == []
+
+
+@both_roles
+def test_grant_lost_before_the_confirmation_hands_over_the_note(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = _submitted(rig, monkeypatch, self_target=self_target)
+    _turn_off(watch, "grant", self_target)
+    _settle(watch)
+    (note,) = _said(watch)
+    assert "If your context was compacted" in note and f"«{NOTE}»" in note
+    assert watch.turns == ["/compact"]
+
+
+@pytest.mark.parametrize("failed", [False, True])
+@pytest.mark.parametrize(
+    ("key", "value"), [(labels.STATE, labels.STATE_DONE), (labels.SPAWNED_BY, "proj-other")]
+)
+def test_an_unconfirmed_end_says_nothing_to_a_child_that_is_done_or_has_a_new_owner(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, key: str, value: str, failed: bool
+) -> None:
+    watch = _submitted(rig, monkeypatch, self_target=False)
+    real = rig.incus.config_get_checked.side_effect
+    rig.incus.config_get_checked.side_effect = lambda name, field: (
+        value if (name, field) == ("proj-kid", key) else real(name, field)
+    )
+    if failed:
+        _refuse(watch)
+    else:
+        watch.mono += 60
+    _advance(watch)
+    assert [e["stage"] for e in _events(watch)] == ["completion"]
+    assert _said(watch) == []
+
+
+# -- a clock that is set back --------------------------------------------------------
+
+
+def _set_back(watch: ReplayWatch, seconds: float) -> None:
+    """The compaction's records carry times from before the step."""
+    lines = watch.transcript.read_text().splitlines()
+    records = [json.loads(line) for line in lines]
+    end = max(i for i, r in enumerate(records) if r.get("subtype") == "turn_duration")
+    for record in records[end + 1 :]:
+        if "timestamp" in record:
+            at = datetime.fromisoformat(record["timestamp"]) - timedelta(seconds=seconds)
+            record["timestamp"] = at.isoformat()
+    watch.transcript.write_text("".join(json.dumps(r) + "\n" for r in records))
+
+
+@both_roles
+def test_a_large_clock_step_does_not_delay_the_continuation(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = _submitted(rig, monkeypatch, self_target=self_target)
+    watch.compact()
+    _set_back(watch, 3600)
+    _advance(watch)
+    assert _continued(watch) and _said(watch) == []
+
+
+@both_roles
+def test_a_small_clock_step_is_an_uncertain_end_with_a_note(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    """The records cannot tell it from the same command that the user typed a moment before."""
+    watch = _submitted(rig, monkeypatch, self_target=self_target)
+    watch.compact()
+    lines = [json.loads(line) for line in watch.transcript.read_text().splitlines()]
+    end = max(
+        datetime.fromisoformat(r["timestamp"]) for r in lines if r.get("subtype") == "turn_duration"
+    )
+    for record in lines:
+        if "<command-name>" in str((record.get("message") or {}).get("content")):
+            record["timestamp"] = end.isoformat()
+    watch.transcript.write_text("".join(json.dumps(r) + "\n" for r in lines))
+    _advance(watch)
+    assert watch.turns == ["/compact"] and _events(watch) == []
+    _settle(watch)
+    (failed,) = _events(watch)
+    assert (failed["stage"], failed["uncertain"]) == ("completion", True)
+    assert watch.turns == ["/compact"] and len(_said(watch)) == 1
+
+
 # -- newer work ------------------------------------------------------------------
+
+
+@both_roles
+@pytest.mark.parametrize("text", ["/context", "/model opus", None])
+def test_a_queued_local_command_does_not_replace_the_continuation(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, text: str | None
+) -> None:
+    watch = _submitted(rig, monkeypatch, self_target=self_target)
+    end = next(i for i, r in enumerate(watch.compaction) if r.get("subtype") == "compact_boundary")
+    at = datetime.fromisoformat(watch.compaction[end]["timestamp"])
+    queued = [watch.turn.queue(at, "enqueue", text), watch.turn.queue(at, "dequeue")]
+    watch.compaction[end:end] = queued
+    watch.compact()
+    _advance(watch)
+    assert watch.turns == ["/compact"] and _events(watch) == []  # Its own record is to come.
+    ran = watch.turn.local_command(watch.now, text or "/context", queued=True)
+    append(watch.transcript, ran)
+    _advance(watch)
+    assert _continued(watch)
+    assert [e["kind"] for e in _events(watch)] == ["checkpoint-applied"]
+    _settle(watch)
+    assert len(watch.turns) == 2 and _said(watch) == []
+
+
+@both_roles
+def test_our_own_compact_from_the_queue_does_not_hold_the_continuation(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = _submitted(rig, monkeypatch, self_target=self_target)
+    queued = [watch.turn.queue(watch.now, "enqueue"), watch.turn.queue(watch.now, "dequeue")]
+    append(watch.transcript, queued)
+    watch.compact()
+    _advance(watch)
+    assert _continued(watch) and _said(watch) == []
+
+
+@both_roles
+def test_a_local_command_after_the_compaction_does_not_hold_the_continuation(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = _submitted(rig, monkeypatch, self_target=self_target)
+    watch.compact()
+    append(watch.transcript, watch.turn.local_command(watch.now, "/model opus"))
+    _advance(watch)
+    assert _continued(watch) and _said(watch) == []
+
+
+@both_roles
+@pytest.mark.parametrize("text", ["Do this instead.", None])
+def test_input_taken_back_for_editing_holds_the_continuation_until_the_note(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, text: str | None
+) -> None:
+    """It is in the input box again: a paste would be sent together with it."""
+    watch = _submitted(rig, monkeypatch, self_target=self_target)
+    queued = [
+        watch.turn.queue(watch.now, "enqueue", text),
+        watch.turn.queue(watch.now, "popAll", text),
+    ]
+    append(watch.transcript, queued)
+    watch.compact()
+    _advance(watch)
+    assert watch.turns == ["/compact"] and _events(watch) == []
+    _settle(watch)
+    (failed,) = _events(watch)
+    assert failed["stage"] == "continuation" and len(_said(watch)) == 1
+    assert watch.turns == ["/compact"]
 
 
 @both_roles
@@ -431,6 +658,48 @@ def test_uncertain_start_hands_over_the_note_in_words_that_fit_both_cases(
     (note,) = _said(watch)
     assert "If your context was compacted" in note and f"«{NOTE}»" in note
     assert "Otherwise continue the work in this session" in note
+
+
+@both_roles
+def test_a_transcript_that_is_gone_after_the_confirmation_still_hands_over_the_note(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = _submitted(rig, monkeypatch, self_target=self_target)
+    watch.compact()
+    rig.incus.exec_with_input.side_effect = IncusError("load-buffer failed")
+    _advance(watch)
+    watch.transcript.unlink()
+    _settle(watch)
+    (failed,) = _events(watch)
+    assert (failed["stage"], failed["uncertain"]) == ("continuation", False)
+    (note,) = _said(watch)
+    assert "Your context was compacted" in note
+
+
+@both_roles
+@pytest.mark.parametrize("submitted", [False, True])
+def test_an_agent_replaced_right_before_the_paste_gets_no_input(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, submitted: bool
+) -> None:
+    if submitted:
+        watch = _submitted(rig, monkeypatch, self_target=self_target)
+        watch.compact()
+    else:
+        watch = ReplayWatch(rig, monkeypatch, "bash-after", self_target=self_target)
+        watch.checkpoint(NOTE)
+        watch.rest()
+    typed = list(watch.turns)
+    send = agent_input.send
+    swapped: list[int] = []
+
+    def swap(*args: Any, **kwargs: Any) -> object:
+        swapped.append(1)
+        watch.state("shell", start=456)
+        return send(*args, **kwargs)
+
+    monkeypatch.setattr(agent_input, "send", swap)
+    _advance(watch)
+    assert swapped and watch.turns == typed
 
 
 # -- an action that is turned off after the command --------------------------------

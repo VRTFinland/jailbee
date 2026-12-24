@@ -26,7 +26,7 @@ def checkpoint_step(stage: object, uncertain: object) -> str:
     if stage == "start":
         return "start uncertain, the action may have run" if uncertain else "did not start"
     if stage == "completion":
-        return "compaction not confirmed"
+        return "compaction failed" if uncertain is False else "compaction not confirmed"
     if stage == "continuation":
         if uncertain:
             return "compacted, but the continuation is uncertain"

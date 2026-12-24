@@ -125,12 +125,14 @@ def release(
     uncertain: bool = False,
     note: str = "",
     compacted: bool = False,
+    failed: bool = False,
 ) -> None:
     """Best effort: tell an agent that waits for its checkpoint that nothing will come.
 
     `uncertain` is for an action that may have begun, or, with `compacted`, is known to have
     ended in a compacted context. The agent may then remember nothing, so its own `note` is
-    quoted, in words that also hold if its context is intact.
+    quoted, in words that also hold if its context is intact. `failed` says that it is: the
+    agent carried out the compact command, and nothing was compacted.
     """
     try:
         if uncertain:
@@ -140,6 +142,11 @@ def release(
                 body = (
                     "Your context was compacted after your checkpoint, but the continuation was "
                     f"not sent ({reason}). Resume from {quoted}."
+                )
+            elif failed:
+                body = (
+                    f"The compaction for your checkpoint failed ({reason}). Your context was not "
+                    f"compacted, and it is not tried again. Continue from {quoted}."
                 )
             else:
                 body = (

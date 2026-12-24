@@ -139,6 +139,8 @@ def test_announcement_suffix_shows_only_what_is_known(
         ("start", False, "did not start"),
         ("start", True, "start uncertain, the action may have run"),
         ("completion", True, "compaction not confirmed"),
+        ("completion", None, "compaction not confirmed"),
+        ("completion", False, "compaction failed"),
         ("continuation", False, "compacted, but the continuation was not sent"),
         ("continuation", True, "compacted, but the continuation is uncertain"),
         ("later-stage", True, ""),

@@ -20,7 +20,6 @@ from jailbee.orchestration.checkpoint_actions import (
     DEGRADED,
     IDLE_TIMEOUT,
     MAY_PASS,
-    SESSION_REPLACED,
     UNKNOWN_SESSION,
     UNREADABLE,
     PendingAction,
@@ -57,6 +56,8 @@ class Completed(agent_input.Outcome):
 
 UNCONFIRMED = "unconfirmed"
 """Outcome code: no evidence of the compaction came in time."""
+FAILED = "compaction_failed"
+"""Outcome code: the agent carried out the command, and no compaction came of it."""
 UNDELIVERED = "undelivered"
 """Outcome code: the compaction is confirmed, but the continuation was never typed."""
 FOREIGN = "foreign"
@@ -97,6 +98,23 @@ def progress(
     return found
 
 
+def answered(
+    ctx: ActionContext, pending: PendingAction, session_id: str | None, wall: float
+) -> bool:
+    """Whether the agent's records say what became of the command; host-side evidence only."""
+    from jailbee.accounts.adapters.base import get_adapter
+
+    submitted = pending.submitted
+    assert submitted is not None
+    try:
+        found = get_adapter(pending.offer.agent).submitted_compaction(
+            ctx.cfg, session_id or "", submitted.command, at=submitted.at, now=wall
+        )
+    except Exception:
+        return False
+    return found.state != "pending"
+
+
 def let_go(
     ctx: ActionContext,
     node: Node,
@@ -112,14 +130,19 @@ def let_go(
     then the result is False.
     """
     compacted = pending.confirmed
+    failed = False
     try:
         found = progress(ctx, node, pending, session_id or "", wall)
         if found.newer_work is not None or found.state == "foreign":
             return False
         compacted = compacted or found.state == "completed"
+        failed = found.state == "failed"
+        reason = found.failure or reason
     except Exception:
         log.warning("Could not read what became of %s", node.full, exc_info=True)
-    release(ctx, node, reason, uncertain=True, note=pending.note, compacted=compacted)
+    release(
+        ctx, node, reason, uncertain=True, note=pending.note, compacted=compacted, failed=failed
+    )
     return True
 
 
@@ -266,8 +289,6 @@ def _submit(step: _Step) -> agent_input.Outcome:
     if (evidence := step.at_prompt(status)) is None or command is None:
         return step.wait_or_expire()
     session = evidence.session
-    if session.session_id != step.session_id:
-        return agent_input.Outcome("failed", SESSION_REPLACED)
     process = (session.pid, session.proc_start)
     sent_at = step.now()
 
@@ -320,6 +341,8 @@ def _resume(step: _Step, submitted: Submitted) -> agent_input.Outcome:
         return step.unreadable(exc)
     if found.state == "foreign":
         return agent_input.Outcome(FOREIGN, "someone else compacted the context")
+    if found.state == "failed":
+        return agent_input.Outcome(FAILED, found.failure or "no reason was given")
     if found.compaction is None:
         return step.wait_or_expire()
     compaction: Compaction = found.compaction
@@ -378,7 +401,7 @@ def _resume(step: _Step, submitted: Submitted) -> agent_input.Outcome:
         if last.unclear is not None:
             step.blocked_by(last.unclear)
             return step.wait_or_expire()
-        return None if at_rest and last.compaction == compaction else step.wait_or_expire()
+        return None if at_rest else step.wait_or_expire()
 
     if not ready(status):
         return step.wait_or_expire()

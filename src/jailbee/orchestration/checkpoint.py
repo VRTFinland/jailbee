@@ -21,7 +21,7 @@ from jailbee.orchestration.checkpoint_advance import (
     advance_action,
     compacted_since,
 )
-from jailbee.orchestration.checkpoint_compact import let_go
+from jailbee.orchestration.checkpoint_compact import answered, let_go
 from jailbee.orchestration.checkpoint_cycle import LATE
 from jailbee.orchestration.checkpoint_held import shortly
 from jailbee.orchestration.checkpoint_messages import not_applied, release, send_final_note
@@ -381,7 +381,6 @@ class ChildCheckpoints:
             if (base := contexts.get(owner_key)) is None:
                 continue
             pending = cycle.pending
-            submitted = pending.submitted if pending is not None else None
             nodes = [base.sender] if self_target else base.children()
             node = next((n for n in nodes if n.key == run[0]), None)
             # Every other change is for the next round, which knows how to report it.
@@ -391,9 +390,10 @@ class ChildCheckpoints:
                 or node.key in shared_uuids
                 or child_contexts.identity(node) != run
                 or (
-                    submitted is not None
+                    pending is not None
+                    and pending.submitted is not None
                     and clock() < limits[turn][1]
-                    and not compacted_since(base, cycle, submitted.at.timestamp(), wall())
+                    and not answered(base, pending, cycle.session_id, wall())
                 )
             ):
                 continue

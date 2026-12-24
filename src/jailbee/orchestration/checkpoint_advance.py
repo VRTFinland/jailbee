@@ -18,11 +18,13 @@ from jailbee.orchestration.checkpoint_actions import (
     PendingAction,
     apply_fresh,
     apply_fresh_self,
+    child_refusal,
     not_offered,
     offered_turn,
 )
 from jailbee.orchestration.checkpoint_compact import (
     AGENT_REPLACED,
+    FAILED,
     FOREIGN,
     UNCONFIRMED,
     Completed,
@@ -219,7 +221,7 @@ def _not_continued(
     _report_failure(
         party,
         outcome,
-        stage="completion" if unconfirmed else "continuation",
+        stage="completion" if unconfirmed or outcome.code == FAILED else "continuation",
         uncertain=unconfirmed or outcome.typed,
     )
     if pending.confirmed:
@@ -227,9 +229,20 @@ def _not_continued(
     else:
         cycle.action_uncertain(party.wall())
     # Text that may have arrived is not sent a second time by another way.
-    if unconfirmed or outcome.typed or outcome.message in (FINISHED, OWNER_CHANGED, AGENT_REPLACED):
+    if outcome.typed or outcome.message in (FINISHED, OWNER_CHANGED, AGENT_REPLACED):
+        return
+    # The look that ended it like this did not ask whose child it is now.
+    if (unconfirmed or outcome.code == FAILED) and _not_ours(party):
         return
     let_go(party.ctx, party.node, pending, cycle.session_id, outcome.message, wall=party.wall())
+
+
+def _not_ours(party: Party) -> bool:
+    """Whether the child is known to be finished, or somebody else's."""
+    try:
+        return not party.self_target and child_refusal(party.ctx, party.node) is not None
+    except Exception:
+        return False
 
 
 def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingAction) -> bool:
