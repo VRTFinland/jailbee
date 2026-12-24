@@ -329,15 +329,25 @@ class ContextWatch:
         model: str | None = None,
         rules: tuple[ContextLevelRule, ...] = (),
         age: float = 2,
+        state: str = "busy",
+        event_at: float | None = None,
+        ttl: float | None = None,
     ) -> None:
         from jailbee.agent_status import AgentSummary, SessionMark
         from jailbee.state_service.protocol import Snapshot
 
         mark = SessionMark(
-            "busy", None, session_id, context_tokens=tokens, context_window=window, model=model
+            state,
+            None,
+            session_id,
+            context_tokens=tokens,
+            context_window=window,
+            model=model,
+            last_event_at=None if event_at is None else NOW + timedelta(seconds=event_at - 100),
+            cache_ttl_seconds=ttl,
         )
         self.row.agent_status = (
-            (AgentSummary("claude", "busy", None, None, 1, sessions=(mark,)),)
+            (AgentSummary("claude", state, None, None, 1, sessions=(mark,)),)
             if tokens is not None
             else ()
         )
@@ -2250,6 +2260,186 @@ def test_fresh_drop_after_a_decline_restores_the_ordinary_crossing(rig: Rig) -> 
     watch.observe(299_999, window=1_000_000)
     watch.observe(300_000, window=1_000_000)
     assert len(_requests(rig, "kid-uuid")) == 2
+
+
+def test_decline_after_a_failed_action_counts_growth_from_the_decision(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch)
+    watch.checkpoint()
+    watch.mono += 46
+    watch.sample(190_000)  # Grown while the action waited, which now times out.
+    asked = len(_requests(rig, "kid-uuid"))
+    assert _decline(watch, "no", "Nearly done.")["state"] == "done"
+    watch.mono += 10
+    watch.sample(199_999)
+    assert len(_requests(rig, "kid-uuid")) == asked
+    watch.sample(200_000)
+    assert len(_requests(rig, "kid-uuid")) == asked + 1
+
+
+@pytest.mark.parametrize("kind", ["decline", "defer"])
+def test_orchestrator_cannot_send_its_decision_to_a_child(rig: Rig, kind: str) -> None:
+    watch = _negotiation(rig, self_target=True)
+    watch.observe(180_000)
+    reply = watch.send_checkpoint("misdirected", "Nearly done.", kind=kind, to="kid")
+    assert reply["state"] == "refused"
+    assert "leave out `to`" in str(reply["detail"])
+    assert watch.send_checkpoint("own", "Continue.")["state"] == "done"
+
+
+@pytest.mark.parametrize("kind", ["decline", "defer"])
+def test_decision_does_not_replace_the_last_reported_message(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    from jailbee.orchestration import watch as watching
+
+    watch = _negotiation(rig)
+    watch.observe(180_000)
+    recorded: list[object] = []
+    monkeypatch.setattr(watching, "record_message", lambda *args: recorded.append(args[3]))
+    assert watch.send_checkpoint("stuck", "Need access.", kind="blocked", request=None)
+    assert watch.send_checkpoint("answer", "Nearly done.", kind=kind)["state"] == "done"
+    assert recorded == ["blocked"]
+
+
+def _defer(watch: ContextWatch, mid: str, reason: str = "Mid-migration.") -> dict[str, object]:
+    return watch.send_checkpoint(mid, reason, kind="defer")
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+def test_deferred_request_waits_for_a_later_checkpoint(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    watch.sample()
+    (request,) = _requests(rig, watch.target_uuid)
+    watch.events()
+    unread = len(rig.store.unacked("orch-uuid"))
+    refused = _defer(watch, "no-reason", " \n")
+    assert refused["state"] == "refused" and "needs a reason" in str(refused["detail"])
+
+    deferred = _defer(watch, "later")
+    assert deferred["state"] == "done" and request in str(deferred["detail"])
+    assert "already deferred" in str(_defer(watch, "again")["detail"])
+    watch.state("idle")
+    for _ in range(3):
+        watch.mono += 24 * 3600  # Far beyond the response timeout.
+        watch.sample()
+    assert watch.events() == [] and watch.turns == []
+    assert _requests(rig, watch.target_uuid) == [request]
+    (kept,) = [r for r in rig.store.history("orch-uuid") if "Mid-migration" in str(r.item)]
+    assert kept.acked_at is not None and request in str(kept.item["body"])
+    assert len(rig.store.unacked("orch-uuid")) == unread
+
+    assert watch.send_checkpoint("ready", "Continue.", request=request)["state"] == "done"
+    watch.sample()
+    assert watch.turns == ["/compact"]
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+def test_deferred_request_can_still_be_declined(rig: Rig, self_target: bool) -> None:
+    watch = _negotiation(rig, self_target=self_target)
+    watch.observe(180_000)
+    assert _defer(watch, "later")["state"] == "done"
+    assert _decline(watch, "no", "Finished after all.")["state"] == "done"
+    assert "was declined" in str(watch.send_checkpoint("late", "Continue.")["detail"])
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+def test_growth_reminder_replaces_the_deferred_request(rig: Rig, self_target: bool) -> None:
+    watch = _negotiation(rig, self_target=self_target)
+    watch.observe(300_000, window=1_000_000)
+    (first,) = _requests(rig, watch.target_uuid)
+    for step in (1, 2, 3):
+        assert _defer(watch, f"defer-{step}")["state"] == "done"
+        watch.mono += 3600
+        tokens = 300_000 + step * 50_000
+        watch.observe(tokens - 1, window=1_000_000)
+        assert len(_requests(rig, watch.target_uuid)) == step
+        watch.observe(tokens, window=1_000_000)
+        assert len(_requests(rig, watch.target_uuid)) == step + 1
+    reminder = str(watch.alerts()[-1]["body"])
+    assert "has grown since your last answer" in reminder
+    timeout = rig.configs.return_value["proj"].orchestration_view().repo.checkpoint.timeout_seconds
+    assert f" by {watch.now + timedelta(seconds=timeout):%Y-%m-%d %H:%M:%S} UTC:" in reminder
+    stale = watch.send_checkpoint("stale", "Old note.", request=first)
+    assert "it was replaced by a newer request" in str(stale["detail"])
+    assert watch.send_checkpoint("current", "Continue.")["state"] == "done"
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+@pytest.mark.parametrize(("ttl", "cooling"), [(None, 240), (300, 240), (3600, 2880)])
+def test_cooling_cache_reminds_a_deferred_agent_once_per_growth_step(
+    rig: Rig, self_target: bool, ttl: float | None, cooling: int
+) -> None:
+    watch = _negotiation(rig, self_target=self_target)
+
+    def cool(tokens: int) -> int:
+        """Defer, work briefly, then sit idle until the cache starts to cool."""
+        assert _defer(watch, f"defer-{watch.mono:.0f}")["state"] == "done"
+        event = watch.mono + 5
+        before = len(_requests(rig, watch.target_uuid))
+        watch.mono = event + cooling - 1
+        watch.observe(tokens, window=1_000_000, state="idle", event_at=event, ttl=ttl)
+        assert len(_requests(rig, watch.target_uuid)) == before
+        watch.mono += 1
+        watch.observe(tokens, window=1_000_000, state="idle", event_at=event, ttl=ttl)
+        return len(_requests(rig, watch.target_uuid)) - before
+
+    watch.observe(300_000, window=1_000_000)
+    assert cool(310_000) == 1
+    assert "prompt cache is about to expire" in str(watch.alerts()[-1]["body"])
+    assert cool(320_000) == 0  # Deferring again does not rearm it.
+    watch.observe(380_000, window=1_000_000)  # A growth step allows one more.
+    assert len(_requests(rig, watch.target_uuid)) == 3
+    assert [cool(381_000), cool(382_000)] == [1, 0]
+
+
+@pytest.mark.parametrize(
+    "case", ["cold", "busy", "no event", "old event", "old sample", "declined", "dropped"]
+)
+def test_unusable_cache_evidence_does_not_wake_the_agent(rig: Rig, case: str) -> None:
+    watch = _negotiation(rig)
+    watch.observe(300_000, window=1_000_000)
+    decided = watch.mono
+    answer = _decline if case == "declined" else _defer
+    assert answer(watch, "answer", "Mid-migration.")["state"] == "done"
+    event: float | None = decided + 5
+    watch.mono = decided + 5 + 250
+    if case == "cold":
+        watch.mono = decided + 5 + 300
+    elif case == "no event":
+        event = None
+    elif case == "old event":
+        event, watch.mono = decided - 1, decided + 250
+    watch.observe(
+        100_000 if case == "dropped" else 300_000,
+        window=1_000_000,
+        state="busy" if case == "busy" else "idle",
+        event_at=event,
+        age=91 if case == "old sample" else 2,
+    )
+    assert len(_requests(rig, "kid-uuid")) == 1
+
+
+def test_cooling_reminder_stays_used_when_the_context_dips_and_returns(rig: Rig) -> None:
+    watch = _negotiation(rig)
+
+    def cool(mid: str) -> None:
+        assert _defer(watch, mid)["state"] == "done"
+        event = watch.mono + 5
+        watch.mono = event + 250
+        watch.observe(300_000, window=1_000_000, state="idle", event_at=event)
+
+    watch.observe(300_000, window=1_000_000)
+    cool("first")
+    assert len(_requests(rig, "kid-uuid")) == 2
+    watch.observe(299_999, window=1_000_000)
+    watch.observe(300_000, window=1_000_000)
+    assert len(_requests(rig, "kid-uuid")) == 3  # The ordinary crossing.
+    cool("second")
+    assert len(_requests(rig, "kid-uuid")) == 3
 
 
 @pytest.mark.parametrize("self_target", [False, True])

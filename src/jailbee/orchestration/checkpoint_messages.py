@@ -12,6 +12,7 @@ from jailbee.orchestration.protocol import InboxMessage, new_host_id
 
 if TYPE_CHECKING:
     from jailbee.orchestration.actions import ActionContext, Node
+    from jailbee.orchestration.checkpoint_cycle import Reminder
     from jailbee.orchestration.child_context import ContextUsage
 
 
@@ -28,7 +29,13 @@ def reply_command(request: str, kind: str = "checkpoint") -> str:
 
 
 def request_body(
-    reading: ContextUsage, action: str, *, request: str, until: float, self_target: bool = False
+    reading: ContextUsage,
+    action: str,
+    *,
+    request: str,
+    until: float,
+    reminder: Reminder | None = None,
+    self_target: bool = False,
 ) -> str:
     """The short message that asks for a checkpoint, says why, and names the choices."""
     usage = usage_text(reading["tokens"], reading["window"])
@@ -43,6 +50,13 @@ def request_body(
             f"{reading['threshold']} threshold. Purpose: a smaller context is faster and "
             "cheaper to work with. This threshold does not mean that the window is full."
         )
+    if reminder == "growth":
+        why = f"Your context has grown since your last answer. {why}"
+    elif reminder == "cooling":
+        why = (
+            "You deferred a checkpoint and your prompt cache is about to expire; "
+            f"checkpointing now is cheaper than after that. {why}"
+        )
     skill = "jailbee-orchestration" if self_target else "jailbee-orchestration-child"
     return (
         f"{why} Effective follow-up action: {action}.\n\n"
@@ -50,6 +64,8 @@ def request_body(
         "- checkpoint: at your next clean boundary, commit your work and send enough text "
         f"to resume: {reply_command(request)}. End your turn after sending it. "
         "A checkpoint is not a done report.\n"
+        "- defer: finish a critical step first, then send that checkpoint with the same "
+        f"request id; the deadline no longer applies: {reply_command(request, 'defer')}.\n"
         "- decline: keep this context and continue working, for example to finish a nearly "
         f"complete task: {reply_command(request, 'decline')}. "
         "You are asked again only after your context has grown.\n"
@@ -92,9 +108,10 @@ def send_not_applied(
 
 
 def record_decision(
-    ctx: ActionContext, owner: Node, sender: Node, request: str, reason: str
+    ctx: ActionContext, owner: Node, sender: Node, kind: str, request: str, reason: str
 ) -> None:
     """Keep an agent's decision in its orchestrator's history, already read: no alert."""
+    verb = {"decline": "Declined", "defer": "Deferred"}[kind]
     outbox.deliver(
         ctx.incus,
         ctx.root,
@@ -106,7 +123,7 @@ def record_decision(
                 "type": "message",
                 "from": sender.short,
                 "kind": "note",
-                "body": f"Declined context checkpoint request {request}: {reason}",
+                "body": f"{verb} context checkpoint request {request}: {reason}",
             }
         ),
         running=owner.running,

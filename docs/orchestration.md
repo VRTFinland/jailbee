@@ -813,7 +813,13 @@ alert; the broker keeps the reason as an already read note in the orchestrator's
 inbox history. It asks again only when the measured context has grown since the
 decision by the smaller of 50,000 tokens and 5% of the window (50,000 when the window
 is unknown), or after a drop below `high` and a new crossing. Time alone never
-reopens a declined request. The same choices apply to the orchestrator's own
+reopens a declined request. With `--kind defer --request ck-... --text REASON` the agent
+keeps the request open without a deadline and sends the checkpoint for it later. The
+broker reminds a deferred agent after the same growth step, or when its prompt cache
+starts to cool, whichever comes first. Cooling uses the [prompt-cache
+lifetime](config.md#dashboardprompt_cache_ttl--prompt-cache-marker-per-model) the dashboards show (80% of it), only for an idle session with
+activity since the decision, and wakes the agent at most once per growth step. A reminder is
+a new request with its own id and deadline. The same choices apply to the orchestrator's own
 session. A checkpoint message enters
 its orchestrator's inbox history and does not finish the child. The
 `checkpoint-requested` alert names the effective action after grant and

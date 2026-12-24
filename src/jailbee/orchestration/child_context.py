@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal, TypedDict
 
 from jailbee.agent_status import fullest_context
 from jailbee.context_levels import judge_context
+from jailbee.dashboard.prompt_cache import session_cache
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
 
+    from jailbee.agent_status import SessionMark
     from jailbee.context_levels import ContextJudgment
+    from jailbee.dashboard.prompt_cache import CacheReading
     from jailbee.orchestration.actions import Node
     from jailbee.state_service.protocol import Snapshot
 
@@ -46,12 +50,24 @@ def context_usage(judgment: ContextJudgment | None) -> ContextUsage:
 
 
 @dataclass(frozen=True)
+class Sample:
+    """One look at an agent's context, for its checkpoint negotiation."""
+
+    usage: ContextUsage
+    # When the last usable measurement was gathered, and of which session.
+    at: float | None = None
+    session_id: str | None = None
+    # None while the agent works, without a measurement, or without a known last event.
+    cache: CacheReading | None = None
+
+
+@dataclass(frozen=True)
 class _Reading:
     boot: float | None
     at: float
     usage: ContextUsage
     finished: bool = False
-    session_id: str | None = None
+    mark: SessionMark | None = None
 
 
 class ChildContexts:
@@ -86,13 +102,16 @@ class ChildContexts:
     def ambiguous(self, node: Node) -> bool:
         return node.key in self._ambiguous
 
-    def sampled_at(self, child: Node) -> float | None:
-        reading = self._last.get(child.key)
-        return reading.at if reading is not None else None
-
-    def sampled_session(self, node: Node) -> str | None:
+    def sample(self, node: Node, *, now: float, done: bool) -> Sample:
+        """`read`, with the measurement's time, session and prompt cache."""
+        usage = self.read(node, now=now, done=done)
         reading = self._last.get(node.key)
-        return reading.session_id if reading is not None else None
+        if reading is None or reading.mark is None:
+            return Sample(usage)
+        cache = None
+        if usage["tokens"] is not None:
+            cache = session_cache(reading.mark, datetime.fromtimestamp(now, UTC))
+        return Sample(usage, reading.at, reading.mark.session_id, cache)
 
     def read(self, child: Node, *, now: float, done: bool) -> ContextUsage:
         unknown = context_usage(None)
@@ -132,7 +151,7 @@ class ChildContexts:
                                 )
                             )
                             self._last[child.key] = _Reading(
-                                child.started_at, at, usage, done, mark.session_id
+                                child.started_at, at, usage, done, mark
                             )
                             return usage
         previous = self._last.get(child.key)

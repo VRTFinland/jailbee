@@ -92,10 +92,10 @@ def _relay(ctx: ActionContext, target: Node, manifest: MessageManifest) -> Outco
 
 
 def _from_orchestrator(ctx: ActionContext, manifest: MessageManifest) -> Outcome:
-    if manifest.kind == "decline":
+    if manifest.kind in ("decline", "defer"):
         if manifest.to is not None:
-            return refused("a decline answers the broker; leave out `to`")
-        return done("decline received")
+            return refused(f"a {manifest.kind} answers the broker; leave out `to`")
+        return done(f"{manifest.kind} received")
     if manifest.to is None:
         if manifest.kind == "checkpoint":
             # The broker classifies the receipt before returning its final status.
@@ -222,9 +222,9 @@ def _from_child(ctx: ActionContext, manifest: MessageManifest) -> Outcome:
     short = lifecycle.short_name(ctx.cfg, full)
     if manifest.to is not None and manifest.to != short:
         return refused("a child can only message its orchestrator")
-    if manifest.kind == "decline":
+    if manifest.kind in ("decline", "defer"):
         # Answers the broker, which keeps the reason in the orchestrator's history.
-        return done("decline received")
+        return done(f"{manifest.kind} received")
     if manifest.kind == "done":
         target = ctx.nodes.get(full)
         if target is not None and not _recipient_uuid(target):

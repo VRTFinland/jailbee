@@ -104,7 +104,9 @@ checkpoint `message` manifest names it in `request`; without the current id the
 text is relayed but authorizes nothing. A `decline` manifest (nonblank `body`, the
 current `request`, no `to` from an orchestrator) closes the request: it is not
 relayed, emits no event and is kept as an already read `note` in the orchestrator's
-history. The checkpoint reply is an ordinary `message` event; a
+history. A `defer` manifest has the same form and is recorded the same way, but keeps
+the request open without a deadline until a checkpoint, a decline or a newer request.
+The checkpoint reply is an ordinary `message` event; a
 solicited reply received after expiry also emits `checkpoint-late` and triggers
 no automatic action.
 
@@ -354,8 +356,8 @@ or `--pr N`, then import and stage `pr: N` with the new source. See the
 
 Send a message to a child. `to` is the child's short name; `body` or
 `body_file`; `kind` is optional (`note`, `question`, `done`, `blocked`,
-`checkpoint`, `decline`). A checkpoint requires nonblank text and is not a done
-report. A decline requires a nonblank reason and the `request` it answers.
+`checkpoint`, `decline`, `defer`). A checkpoint requires nonblank text and is not a done
+report. A decline or defer requires a nonblank reason and the `request` it answers.
 `in_reply_to` is the `h-<hex>` id of the inbox message you answer (the
 host re-ids every relayed message, so use the id you read in the inbox). The
 broker maps a reply back for its recipient: when `in_reply_to` names a message

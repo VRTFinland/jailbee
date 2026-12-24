@@ -2947,7 +2947,8 @@ A child answers a broker high-context alert with `jailbee inbox send message
 --kind checkpoint --request ck-... --wait --text 'Resume from ...'`. The id in
 the alert names the one request the reply authorizes. `--kind decline --request ck-...
 --text REASON` keeps the current context instead; the child is asked again only after
-its context has grown. A checkpoint requires text and
+its context has grown. `--kind defer` with the same options postpones the checkpoint
+without a deadline. A checkpoint requires text and
 appears in its orchestrator's inbox history without marking the child done.
 Use `checkpoint` or `msg:checkpoint` in inbox wake filters. With repo action
 `compact`, the broker waits for verified idle, submits the agent's compact

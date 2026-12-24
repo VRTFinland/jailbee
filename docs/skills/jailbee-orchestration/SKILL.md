@@ -407,9 +407,11 @@ At high context, the broker alerts the child and emits `checkpoint-requested`
 to your inbox follower. Its `action` names the effective action after applying
 the live grant and agent capability. The child sends a `checkpoint` message
 with text to resume from and ends its turn. Read it like any other child
-message; it is not `done` and never triggers destroy-on-done. A child may instead decline with a reason (`--kind decline`). That is a normal
-outcome: no action and no alert follow, and the child is asked again only after
-its context has grown. The broker keeps the reason in your inbox history as an
+message; it is not `done` and never triggers destroy-on-done. A child may instead decline (`--kind decline`) or defer (`--kind defer`) with a reason.
+Both are normal outcomes: no action and no alert follow. A child that declined is asked
+again only after its context has grown; one that deferred may send its checkpoint
+at any later time and is reminded after growth, or once before its prompt cache is
+expected to expire. The broker keeps the reason in your inbox history as an
 already read note from the child. `checkpoint-overdue`
 means the child did not respond within `orchestration.checkpoint.timeout`
 (default `30m`); no action is forced. A solicited reply received after expiry
@@ -480,6 +482,17 @@ jailbee inbox send message --kind decline --request ck-... --wait --text 'Only t
 A decline closes the request without an action. The next one comes only after your
 context has grown by 50,000 tokens or 5% of the window, whichever is smaller. A
 decline without a reason or the current id is refused and leaves the request open.
+
+If you are in a critical step, defer with a short reason, finish it, and then send
+the checkpoint yourself with the same request id:
+
+```bash
+jailbee inbox send message --kind defer --request ck-... --wait --text 'Mid-migration; checkpointing after it.'
+```
+
+A defer stops the reply deadline and authorizes nothing. A reminder may follow after
+the same growth, or once before your prompt cache is expected to expire. It has a new
+request id and deadline, replaces the old request, and can be deferred again.
 
 `orchestration.checkpoint.self_action` is independent of the child action.
 The default, `compact`, continues in the same session after compaction. `fresh`

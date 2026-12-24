@@ -361,7 +361,7 @@ def message(
         typer.Option(
             "--kind",
             callback=_nonempty,
-            help="note, question, done, blocked, checkpoint or decline.",
+            help="note, question, done, blocked, checkpoint, decline or defer.",
         ),
     ] = "",
     reply_to: Annotated[
@@ -373,7 +373,7 @@ def message(
             "--request",
             callback=_nonempty,
             help=(
-                "Checkpoint request answered by kind checkpoint or decline "
+                "Checkpoint request answered by kind checkpoint, decline or defer "
                 "(ck-..., from the broker's message)."
             ),
         ),

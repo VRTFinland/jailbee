@@ -95,6 +95,18 @@ kept in your orchestrator's inbox history without an alert. You are asked again 
 after your context has grown by 50,000 tokens or 5% of the window, whichever is
 smaller. Without a reason or the current id it is refused and the request stays open.
 
+If you are in a critical step, defer with a short reason, finish it, and then send
+the checkpoint yourself with the same request id:
+
+```bash
+jailbee inbox send message --kind defer --request ck-... --wait --text 'Mid-migration; checkpointing after it.'
+```
+
+A defer stops the reply deadline and authorizes nothing. You may be reminded after your
+context grows by the same step, or once before your prompt cache is expected to expire.
+A reminder has a new request id and deadline; the old id no longer works. You can defer
+again.
+
 End your turn after an accepted checkpoint. `accepted` means accepted for the
 requested follow-up, not already applied. If it cannot be used (no open window,
 retry already used, context dropped, or no cycle), the status is `refused` with
