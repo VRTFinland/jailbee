@@ -52,7 +52,8 @@ before editing `## Unreleased`.
     their limits: `response_timeout` (10 minutes), `completion_timeout` (30
     minutes) and `max_attempts` (3). A missed reply, a cancelled checkpoint or an
     action that cannot start uses one attempt, and the next request follows with
-    the reason. `inbox send spawn` and `restart` accept `--checkpoint` for one
+    the reason. After the last attempt the next request waits until the context has
+    grown by a step or dropped and risen again. `inbox send spawn` and `restart` accept `--checkpoint` for one
     child, and the web **Orchestration…** dialog edits an orchestrator's actions
     for children and for its own session.
   - Routine steps wake nobody. The orchestrator gets one final report when a

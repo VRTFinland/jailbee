@@ -1002,6 +1002,23 @@ def test_child_resumed_after_done_is_asked_again_after_growth(
     assert series.counts == (2, 2, 0)
 
 
+def test_child_resumed_after_exhaustion_and_done_still_waits_for_growth(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    series = Series(rig, monkeypatch)
+    series.round(5, tokens=880_000)
+    for _ in range(3):
+        series.miss()
+    assert series.counts == (3, 4, 0)
+    series.watch.child["config"][labels.STATE] = labels.STATE_DONE
+    series.round(5)
+    del series.watch.child["config"][labels.STATE]
+    series.round(5, tokens=929_999)  # Nearly full, without a growth step.
+    assert series.counts == (3, 4, 0)
+    series.round(5, tokens=930_000)
+    assert series.counts == (4, 5, 0)
+
+
 def test_child_that_stays_done_is_stored_once(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
     series = Series(rig, monkeypatch)
     series.watch.child["config"][labels.STATE] = labels.STATE_DONE

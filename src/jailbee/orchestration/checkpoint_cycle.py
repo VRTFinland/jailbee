@@ -205,10 +205,12 @@ class Cycle:
 
     def finish(self, at: float) -> None:
         """The child is done: end without a word. If it is resumed, growth counts from here."""
-        if self.waiting != "voided":
+        exhausted = self.waiting == "exhausted"
+        if self.waiting not in ("voided", "exhausted"):
             self.rearm_after = at
         self.close()
-        self.waiting = "voided"
+        # Being done gives back no attempts.
+        self.waiting = "exhausted" if exhausted else "voided"
         self.baseline = self.tokens
 
     def measure(self, sample: Sample) -> None:
