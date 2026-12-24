@@ -425,7 +425,7 @@ def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
         kinds = (
             ("text", "thinking", "tool_use") if record["type"] == "assistant" else ("tool_result",)
         )
-        date = _record_time(record, now)
+        date = record_time(record, now)
         if (
             not failed
             and date is not None
@@ -509,7 +509,7 @@ def _real_reply(record: dict[str, object]) -> bool:
     )
 
 
-def _record_time(record: dict[str, object], now: float | None) -> datetime | None:
+def record_time(record: dict[str, object], now: float | None) -> datetime | None:
     stamp = record.get("timestamp")
     if not isinstance(stamp, str):
         return None
@@ -587,7 +587,7 @@ def classify_api_error(record: dict[str, object], *, now: float | None = None) -
         kind = "overloaded"
     else:
         kind = "other"
-    at = _record_time(record, now)
+    at = record_time(record, now)
     uuid = record.get("uuid")
     ident = one_line(uuid, 64) if isinstance(uuid, str) else ""
     if at is None and not ident:
@@ -708,7 +708,7 @@ seconds), so it makes the turn end unknown. A metadata type a newer Claude
 Code adds therefore makes the gate refuse until it is listed here."""
 
 
-def _record_kind(record: dict[str, object]) -> str:
+def record_kind(record: dict[str, object]) -> str:
     kind = record.get("type")
     subtype = record.get("subtype")
     return f"{kind}/{subtype}" if kind == "system" else str(kind)
@@ -722,7 +722,7 @@ PENDING_COUNT = re.compile(r"pending[A-Za-z]*Count")
 def _manual_boundary(record: dict[str, object]) -> bool:
     metadata = record.get("compactMetadata")
     return (
-        _record_kind(record) == "system/compact_boundary"
+        record_kind(record) == "system/compact_boundary"
         and record.get("isSidechain") is False
         and isinstance(metadata, dict)
         and metadata.get("trigger") == "manual"
@@ -782,7 +782,7 @@ def _compact_tail(boundary: dict[str, object], tail: list[dict[str, object]]) ->
     if not _manual_boundary(boundary) or len(tail) < 4:
         return None
     summary, caveat, command, stdout, *attachments = reversed(tail)
-    at = _record_time(boundary, None)
+    at = record_time(boundary, None)
     parent = boundary.get("uuid")
     session = boundary.get("sessionId")
     if at is None or not isinstance(session, str) or not isinstance(parent, str):
@@ -807,7 +807,7 @@ def _compact_tail(boundary: dict[str, object], tail: list[dict[str, object]]) ->
     # Compaction builds attachments before writing the boundary. A starter
     # for the next turn can be appended before its user message is visible.
     for record in attachments:
-        stamp = _record_time(record, None)
+        stamp = record_time(record, None)
         if record.get("type") != "attachment" or stamp is None or stamp > at:
             return None
     command_id = command["uuid"]
@@ -871,7 +871,7 @@ def _scan_turn_end(raw: bytes) -> bool | Literal["truncated_compaction"] | None:
             return None
         if not isinstance(record, dict):
             return None
-        kind = _record_kind(record)
+        kind = record_kind(record)
         if kind in TRAILING_METADATA_TYPES:
             continue
         if kind == "system/compact_boundary" and boundary is None:
@@ -928,7 +928,7 @@ def _scan_turn_end(raw: bytes) -> bool | Literal["truncated_compaction"] | None:
 
 def turn_end_pending_counts(record: dict[str, object]) -> dict[str, int] | None:
     """The known pending counts of a turn end; a supported writer omits zeroes."""
-    if _record_kind(record) != "system/turn_duration" or not _counts_background(
+    if record_kind(record) != "system/turn_duration" or not _counts_background(
         record.get("version")
     ):
         return None
@@ -992,7 +992,7 @@ def latest_compaction(
             return None
         if not isinstance(record, dict):
             return None
-        kind = _record_kind(record)
+        kind = record_kind(record)
         if kind in TRAILING_METADATA_TYPES:
             continue
         if kind != "system/compact_boundary":
@@ -1001,7 +1001,7 @@ def latest_compaction(
             after_boundary.append(record)
             continue
         metadata = record.get("compactMetadata")
-        at = _record_time(record, now)
+        at = record_time(record, now)
         if (
             at is None
             or record.get("sessionId") != session_id

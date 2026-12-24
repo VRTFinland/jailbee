@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 from jailbee import agent_private
 from jailbee.accounts import engine
-from jailbee.accounts.adapters import base, claude_activity
+from jailbee.accounts.adapters import base, claude_activity, claude_turn
 from jailbee.accounts.models import (
     ActivityPaths,
     AgentActivity,
@@ -30,6 +30,7 @@ from jailbee.accounts.models import (
     Compaction,
     Identity,
     LiveAccount,
+    OfferedTurn,
     slug_for,
 )
 from jailbee.claude_locks import ClaudeLockTimeoutError, config_lock
@@ -1048,6 +1049,20 @@ class ClaudeAdapter:
             now=now,
             window=claude_activity.recorded_window(home, session.session_id),
         )
+
+    def offered_turn(
+        self, cfg: Config, session_id: str, request: str, *, accepted_at: datetime, now: float
+    ) -> OfferedTurn:
+        paths = claude_activity.locate(self.config_home(cfg), session_id)
+        if paths is None:
+            return OfferedTurn("unproven", "the session has no readable transcript")
+        return claude_turn.offered_turn(paths, request, accepted_at=accepted_at, now=now)
+
+    def compacted_since(
+        self, cfg: Config, session_id: str, since: datetime, *, now: float
+    ) -> datetime | None:
+        paths = claude_activity.locate(self.config_home(cfg), session_id)
+        return None if paths is None else claude_turn.compacted_since(paths, since, now=now)
 
     def session_home(self, cfg: Config, container: str) -> Path:
         """The container's private overlay of `~/.claude` (see `agent_private`).

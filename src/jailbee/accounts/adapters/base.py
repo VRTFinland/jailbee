@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
+    from datetime import datetime
     from pathlib import Path
 
     from jailbee.accounts.models import (
@@ -46,6 +47,7 @@ if TYPE_CHECKING:
         Compaction,
         LiveAccount,
         Member,
+        OfferedTurn,
         Slot,
     )
     from jailbee.config import Config
@@ -330,6 +332,22 @@ class AccountAdapter(Protocol):
         self, cfg: Config, session: AgentSession, *, now: float
     ) -> Compaction | None:
         """Read the latest manual compaction of this session; unknown is not completion."""
+        ...
+
+    def offered_turn(
+        self, cfg: Config, session_id: str, request: str, *, accepted_at: datetime, now: float
+    ) -> OfferedTurn:
+        """What followed the command that sent the checkpoint for `request`.
+
+        The command is the last one naming the request before `accepted_at`.
+        Anything not recognised is `unproven`. **Never raises.**
+        """
+        ...
+
+    def compacted_since(
+        self, cfg: Config, session_id: str, since: datetime, *, now: float
+    ) -> datetime | None:
+        """When this session was last compacted, by anyone, if that was after `since`."""
         ...
 
     def session_home(self, cfg: Config, container: str) -> Path:

@@ -317,6 +317,21 @@ class Compaction:
     window: int | None
 
 
+type TurnState = Literal["open", "ended", "superseded", "compacted", "unproven"]
+
+
+@dataclass(frozen=True)
+class OfferedTurn:
+    """What became of the turn in which an agent sent a checkpoint.
+
+    Only `ended` allows an action. `open` and `unproven` can still become
+    `ended`; `superseded` (newer work) and `compacted` are final.
+    """
+
+    state: TurnState
+    detail: str = ""
+
+
 @dataclass(frozen=True)
 class AgentActivity:
     """What one live agent session is doing, from what the agent itself wrote.
