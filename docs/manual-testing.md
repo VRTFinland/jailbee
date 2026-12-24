@@ -6200,13 +6200,11 @@ Evidence that would close it:
 
 ### Limitations and findings for the guards
 
-- **`latest_compaction` misses completed compactions on 2.1.357.** An
-  `api-request-route` record follows the restored attachments, and
-  `TRAILING_METADATA_TYPES` does not list it. It was written after eleven of the
-  nineteen manual compactions, including every one with nothing queued, and none
-  of those is recognised once it is written. All nineteen are recognised, until the next
-  turn starts, once the record is removed. The same record can follow a turn end
-  and hides that too. The replay tests mark this as a strict expected failure.
+- **2.1.357 writes an `api-request-route` record at rest.** It followed eleven of
+  the nineteen manual compactions, including every one with nothing queued, and
+  can follow a turn end. `TRAILING_METADATA_TYPES` lists it; before it did,
+  `latest_compaction` missed those compactions. A new record type after a turn
+  end or a compaction has the same effect until it is classified.
 - **`status` cannot prove a safe prompt.** It is `busy` both in an active turn
   and at a prompt with a running subagent. The transcript's turn end tells them
   apart.

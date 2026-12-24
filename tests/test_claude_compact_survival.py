@@ -44,13 +44,6 @@ DURING = ["bash-during", "subagent-during", "both-during", "race"]
 """Work finished during these compactions; its notification waited in the queue."""
 WITH_SUBAGENT = ["subagent-after", "subagent-during", "both-after", "both-during"]
 
-MISREAD = pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="2.1.357 writes `api-request-route` after a turn end and after a compaction; "
-    "TRAILING_METADATA_TYPES does not list it (github.com/VRTFinland/jailbee/issues/283)",
-)
-
 
 def _seen(case: str, label: str) -> tuple[list[dict[str, Any]], str]:
     """The records on disk and the session status at one observed moment."""
@@ -61,10 +54,6 @@ def _seen(case: str, label: str) -> tuple[list[dict[str, Any]], str]:
 
 def _raw(records: list[dict[str, Any]]) -> bytes:
     return "".join(json.dumps(record) + "\n" for record in records).encode()
-
-
-def _without_route(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [record for record in records if record["type"] != "api-request-route"]
 
 
 def _compaction(tmp_path: Path, records: list[dict[str, Any]]) -> Compaction | None:
@@ -262,8 +251,7 @@ def test_a_running_bash_is_refused_by_the_process_check(tmp_path: Path, mocker, 
     assert evidence == "background commands running or process state unknown"
 
 
-@MISREAD
-def test_the_idle_control_is_idle_as_written(tmp_path: Path, mocker) -> None:
+def test_the_idle_control_is_idle(tmp_path: Path, mocker) -> None:
     records, state = _seen("idle", SAFE)
 
     evidence = _guard(tmp_path, mocker, records, state, waiters_only=True)
@@ -271,30 +259,12 @@ def test_the_idle_control_is_idle_as_written(tmp_path: Path, mocker) -> None:
     assert isinstance(evidence, RestartIdleEvidence), evidence
 
 
-def test_the_idle_control_is_idle_without_the_unlisted_record(tmp_path: Path, mocker) -> None:
-    records, state = _seen("idle", SAFE)
-
-    evidence = _guard(tmp_path, mocker, _without_route(records), state, waiters_only=True)
-
-    assert isinstance(evidence, RestartIdleEvidence), evidence
-
-
-@MISREAD
 @pytest.mark.parametrize("case", QUIET)
-def test_a_finished_compaction_is_confirmed_as_written(tmp_path: Path, case: str) -> None:
-    records, _ = _seen(case, BOUNDARY)
-
-    assert _compaction(tmp_path, records) is not None
-
-
-@pytest.mark.parametrize("case", QUIET)
-def test_a_finished_compaction_is_confirmed_without_the_unlisted_record(
-    tmp_path: Path, case: str
-) -> None:
+def test_a_finished_compaction_is_confirmed(tmp_path: Path, case: str) -> None:
     records, _ = _seen(case, BOUNDARY)
     boundary = _boundary(records)
 
-    found = _compaction(tmp_path, _without_route(records))
+    found = _compaction(tmp_path, records)
 
     assert found is not None
     assert found.at == datetime.fromisoformat(boundary["timestamp"])
@@ -305,7 +275,7 @@ def test_an_attachment_without_a_time_is_not_part_of_the_compaction(tmp_path: Pa
     # A next turn's attachment can reach the disk before its user record does, so
     # one that cannot be placed before the boundary proves nothing. A later time
     # is covered by test_manual_compaction_does_not_hide_new_work.
-    records = _without_route(_seen("idle", BOUNDARY)[0])
+    records = _seen("idle", BOUNDARY)[0]
     last = next(r for r in reversed(records) if r["type"] == "attachment")
     assert _compaction(tmp_path, records) is not None
     evidence = _guard(tmp_path, mocker, records, "shell", waiters_only=True)
@@ -322,7 +292,7 @@ def test_an_attachment_without_a_time_is_not_part_of_the_compaction(tmp_path: Pa
 def test_a_subagent_still_counts_as_running_after_the_compaction(case: str) -> None:
     records, _ = _seen(case, BOUNDARY)
 
-    assert ca.turn_end_background(_raw(_without_route(records))) is False
+    assert ca.turn_end_background(_raw(records)) is False
 
 
 @pytest.mark.parametrize("case", DURING)
@@ -335,7 +305,7 @@ def test_work_finishing_during_compaction_leaves_the_turn_end_unknown(
     assert [r["operation"] for r in before if r["type"] == "queue-operation"].count("enqueue")
 
     # Unknown, not merely "a subagent runs": a new turn is about to begin.
-    assert ca.turn_end_background(_raw(_without_route(records))) is None
+    assert ca.turn_end_background(_raw(records)) is None
     # `shell` was seen here in one case and `busy` in the others; neither may pass.
     evidence = _guard(tmp_path, mocker, records, "shell", waiters_only=True)
     assert evidence == "subagents running or background activity unknown"
@@ -366,7 +336,7 @@ def test_the_next_turn_hides_the_compaction(tmp_path: Path, case: str, label: st
     records, _ = _seen(case, label)
     assert _boundary(records)["compactMetadata"]["trigger"] == "manual"
 
-    assert _compaction(tmp_path, _without_route(records)) is None
+    assert _compaction(tmp_path, records) is None
 
 
 @pytest.mark.parametrize("case", DURING)
@@ -380,8 +350,8 @@ def test_a_delivered_notification_alone_hides_the_compaction(tmp_path: Path, cas
         if i > start and (r.get("origin") or {}).get("kind") == "task-notification"
     )
 
-    assert _compaction(tmp_path, _without_route(records[: woken + 1])) is None
-    assert _compaction(tmp_path, _without_route(records[:woken])) is not None
+    assert _compaction(tmp_path, records[: woken + 1]) is None
+    assert _compaction(tmp_path, records[:woken]) is not None
 
 
 def test_an_automatic_compaction_is_neither_idle_nor_a_manual_completion(
@@ -394,7 +364,7 @@ def test_an_automatic_compaction_is_neither_idle_nor_a_manual_completion(
     summary = next(i for i, r in enumerate(records) if r.get("isCompactSummary"))
 
     assert _compaction(tmp_path, records[: summary + 1]) is None
-    assert ca.turn_end_background(_raw(_without_route(records))) is None
+    assert ca.turn_end_background(_raw(records)) is None
     # Refused on the transcript alone, even if the status file lagged behind.
     evidence = _guard(tmp_path, mocker, records, "shell", waiters_only=True)
     assert evidence == "subagents running or background activity unknown"
