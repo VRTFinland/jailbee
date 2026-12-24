@@ -28,7 +28,6 @@ from jailbee.accounts.models import (
     AgentActivity,
     AgentApiError,
     ApiErrorKind,
-    Compaction,
 )
 
 TAIL_BYTES = 64 * 1024
@@ -1154,48 +1153,6 @@ def without_subagent_snapshots(raw: bytes) -> bytes:
                     continue
         kept.append(line)
     return b"".join(kept)
-
-
-def latest_compaction(
-    paths: ActivityPaths, session_id: str, *, now: float, window: int | None
-) -> Compaction | None:
-    """A manual compact boundary, not the command echo or an arbitrary idle turn."""
-    tail = read_tail(paths.transcript, COMPACTION_TAIL_BYTES)
-    if tail is None:
-        return None
-    from jailbee.accounts.adapters.claude_commands import without_local_commands
-
-    after_boundary: list[dict[str, object]] = []
-    rest = without_local_commands(without_subagent_snapshots(tail))
-    for line in reversed(rest.splitlines()):
-        if not line.strip():
-            continue
-        try:
-            record = json.loads(line)
-        except (ValueError, RecursionError):
-            return None
-        if not isinstance(record, dict):
-            return None
-        kind = record_kind(record)
-        if kind in TRAILING_METADATA_TYPES:
-            continue
-        if kind != "system/compact_boundary":
-            if kind not in ("user", "attachment"):
-                return None
-            after_boundary.append(record)
-            continue
-        metadata = record.get("compactMetadata")
-        at = record_time(record, now)
-        if (
-            at is None
-            or record.get("sessionId") != session_id
-            or not isinstance(metadata, dict)
-            or compact_command_id(record, after_boundary) is None
-        ):
-            return None
-        tokens = metadata.get("postTokens")
-        return Compaction(at, tokens if type(tokens) is int and tokens >= 0 else None, window)
-    return None
 
 
 def read_activity(paths: ActivityPaths, *, now: float) -> AgentActivity | None:

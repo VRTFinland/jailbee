@@ -1051,7 +1051,7 @@ class ClaudeAdapter:
         paths = self.locate_activity(home, session)
         if paths is None or session.session_id is None:
             return None
-        return claude_activity.latest_compaction(
+        return claude_compact.latest_compaction(
             paths,
             session.session_id,
             now=now,

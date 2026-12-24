@@ -478,8 +478,11 @@ def test_the_boundary_of_another_session_proves_nothing(tmp_path: Path) -> None:
 def test_local_commands_do_not_hide_a_finished_compaction_or_a_safe_prompt(
     tmp_path: Path, output: bool
 ) -> None:
-    from jailbee.accounts.adapters.claude_activity import latest_compaction
-    from jailbee.accounts.adapters.claude_compact import NO_TURN_END, compact_prompt
+    from jailbee.accounts.adapters.claude_compact import (
+        NO_TURN_END,
+        compact_prompt,
+        latest_compaction,
+    )
 
     records = _records("context-queued", COMMANDS)
     # Only the second compact is part of this case: its boundary follows the first one's output.

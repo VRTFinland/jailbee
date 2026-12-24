@@ -21,7 +21,7 @@ import pytest
 
 from jailbee.accounts.adapters import claude_activity as ca
 from jailbee.accounts.adapters.claude import ClaudeAdapter
-from jailbee.accounts.adapters.claude_compact import NO_TURN_END
+from jailbee.accounts.adapters.claude_compact import NO_TURN_END, latest_compaction
 from jailbee.accounts.models import ActivityPaths, CommandShell, Compaction
 from jailbee.orchestration.agent_watch import (
     AgentStatus,
@@ -70,7 +70,7 @@ def _compaction(tmp_path: Path, records: list[dict[str, Any]]) -> Compaction | N
     transcript = tmp_path / "session.jsonl"
     transcript.write_bytes(_raw(records))
     paths = ActivityPaths(transcript, tmp_path / "subagents")
-    return ca.latest_compaction(paths, SID, now=NOW.timestamp(), window=None)
+    return latest_compaction(paths, SID, now=NOW.timestamp(), window=None)
 
 
 def _boundary(records: list[dict[str, Any]]) -> dict[str, Any]:

@@ -1,4 +1,6 @@
-"""Whether Claude Code may be told to `/compact`, read from its transcript.
+"""Whether Claude Code may be told to `/compact`, and whether it has finished one.
+
+Both are read from its transcript, with the session at rest.
 
 A compaction stays in the same process and session, so background work can go on
 through it, unlike through a restart. How Claude Code behaves then was tried on
@@ -14,16 +16,22 @@ from collections.abc import Sequence
 
 from jailbee.accounts.adapters.claude_activity import (
     BACKGROUND_AGENTS,
+    COMPACTION_TAIL_BYTES,
+    TRAILING_METADATA_TYPES,
     TurnEnd,
+    compact_command_id,
     find_turn_end,
     input_pending,
     read_last_turn,
+    read_tail,
+    record_kind,
+    record_time,
     turn_end_pending_counts,
     without_subagent_snapshots,
 )
 from jailbee.accounts.adapters.claude_commands import without_local_commands
 from jailbee.accounts.adapters.claude_running import unknown_work
-from jailbee.accounts.models import ActivityPaths, CommandShell, CompactPrompt
+from jailbee.accounts.models import ActivityPaths, CommandShell, Compaction, CompactPrompt
 
 VERIFIED_VERSION = (2, 1, 357)
 """The Claude Code version the experiment ran on.
@@ -86,3 +94,43 @@ def compact_prompt(
             return CompactPrompt(f"{work} still running ({count})")
     blocker = unknown_work(paths, shells, subagents=subagents)
     return CompactPrompt(blocker, busy=subagents > 0)
+
+
+def latest_compaction(
+    paths: ActivityPaths, session_id: str, *, now: float, window: int | None
+) -> Compaction | None:
+    """A manual compact boundary, not the command echo or an arbitrary idle turn."""
+    tail = read_tail(paths.transcript, COMPACTION_TAIL_BYTES)
+    if tail is None:
+        return None
+    after_boundary: list[dict[str, object]] = []
+    rest = without_local_commands(without_subagent_snapshots(tail))
+    for line in reversed(rest.splitlines()):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except (ValueError, RecursionError):
+            return None
+        if not isinstance(record, dict):
+            return None
+        kind = record_kind(record)
+        if kind in TRAILING_METADATA_TYPES:
+            continue
+        if kind != "system/compact_boundary":
+            if kind not in ("user", "attachment"):
+                return None
+            after_boundary.append(record)
+            continue
+        metadata = record.get("compactMetadata")
+        at = record_time(record, now)
+        if (
+            at is None
+            or record.get("sessionId") != session_id
+            or not isinstance(metadata, dict)
+            or compact_command_id(record, after_boundary) is None
+        ):
+            return None
+        tokens = metadata.get("postTokens")
+        return Compaction(at, tokens if type(tokens) is int and tokens >= 0 else None, window)
+    return None

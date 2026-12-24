@@ -14,6 +14,7 @@ import pytest
 
 from jailbee.accounts.adapters import claude_activity as ca
 from jailbee.accounts.adapters.claude import ClaudeAdapter, read_session_files
+from jailbee.accounts.adapters.claude_compact import latest_compaction
 from jailbee.accounts.models import RECENT_EVENTS, ActivityEvent, ActivityPaths, AgentSession
 from tests.transcript_turns import Turn
 
@@ -925,7 +926,7 @@ def test_large_compaction_keeps_boundary_and_turn_end_visible(tmp_path: Path) ->
     paths = ActivityPaths(transcript, subagents)
     now = 1_800_000_000
     assert ca.read_activity(paths, now=now).background_clear is True
-    assert ca.latest_compaction(paths, records[0]["sessionId"], now=now, window=None) is not None
+    assert latest_compaction(paths, records[0]["sessionId"], now=now, window=None) is not None
 
 
 def test_automatic_compaction_cannot_confirm_a_manual_request(tmp_path: Path) -> None:
@@ -934,7 +935,7 @@ def test_automatic_compaction_cannot_confirm_a_manual_request(tmp_path: Path) ->
     transcript.write_bytes(raw.replace(b'"trigger":"manual"', b'"trigger":"auto"'))
     paths = ActivityPaths(transcript, tmp_path / "subagents")
     session_id = json.loads(raw.splitlines()[0])["sessionId"]
-    assert ca.latest_compaction(paths, session_id, now=1_800_000_000, window=None) is None
+    assert latest_compaction(paths, session_id, now=1_800_000_000, window=None) is None
 
 
 @pytest.mark.parametrize("missing_both", [False, True], ids=["renamed-parent", "both-missing"])
