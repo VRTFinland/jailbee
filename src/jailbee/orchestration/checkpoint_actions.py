@@ -361,6 +361,9 @@ def compact_step(
             return expired
         return agent_input.Outcome("waiting", "waiting for idle agent or compaction")
 
+    def blocked_by(reason: str) -> None:
+        pending.wait_for(reason, f"child `{child.short}` is working ({reason})")
+
     def unreadable(exc: Exception) -> agent_input.Outcome:
         log.warning("Checkpoint of %s will be tried again", child.full, exc_info=True)
         pending.wait_for(UNREADABLE, f"{UNREADABLE}: {exc}")
@@ -398,12 +401,11 @@ def compact_step(
     if command is None and agent and pending.submitted is None:
         # The agent agreed to a compaction: never carry out another action on that reply.
         return agent_input.Outcome("failed", f"{agent} does not support compaction")
-    evidence = agent_watch.restart_idle_evidence(ctx.cfg, child.full, status, now=now())
+    evidence = agent_watch.compact_idle_evidence(ctx.cfg, child.full, status, now=now())
     if isinstance(evidence, str) or evidence.session.waiting_for:
-        reason = (
+        blocked_by(
             evidence if isinstance(evidence, str) else f"waiting for {evidence.session.waiting_for}"
         )
-        pending.wait_for(reason, f"child `{child.short}` is working ({reason})")
         return wait_or_expire()
     session = evidence.session
     if session.session_id != session_id:
@@ -445,13 +447,15 @@ def compact_step(
         nonlocal sent_at
         if not self_target and (reason := child_refusal(ctx, child)) is not None:
             return agent_input.Outcome("failed", reason)
-        current = agent_watch.restart_idle_evidence(ctx.cfg, child.full, probe(), now=now())
-        if (
-            isinstance(current, str)
-            or current.session.waiting_for
-            or (current.session.pid, current.session.proc_start, current.session.session_id)
-            != (*process, session_id)
-        ):
+        current = agent_watch.compact_idle_evidence(ctx.cfg, child.full, probe(), now=now())
+        if isinstance(current, str):
+            blocked_by(current)
+            return wait_or_expire()
+        if current.session.waiting_for or (
+            current.session.pid,
+            current.session.proc_start,
+            current.session.session_id,
+        ) != (*process, session_id):
             return wait_or_expire()
         if (
             submitted is not None

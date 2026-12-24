@@ -102,6 +102,11 @@ class FakeAdapter:
     ) -> models.Compaction | None:
         return None
 
+    def compact_prompt(
+        self, cfg: Any, session: models.AgentSession, *, commands: int
+    ) -> models.CompactPrompt | None:
+        return None
+
     def offered_turn(
         self, cfg: Any, session_id: str, request: str, *, accepted_at: Any, now: float
     ) -> models.OfferedTurn:

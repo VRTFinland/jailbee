@@ -317,6 +317,14 @@ class Compaction:
     window: int | None
 
 
+@dataclass(frozen=True)
+class CompactPrompt:
+    """Whether an agent's main prompt can take a compaction, by the agent's own records."""
+
+    # Why not, naming what is in the way; None when it can.
+    blocker: str | None
+
+
 type TurnState = Literal["open", "ended", "superseded", "compacted", "unproven"]
 
 

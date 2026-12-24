@@ -45,6 +45,7 @@ if TYPE_CHECKING:
         AgentActivity,
         AgentSession,
         Compaction,
+        CompactPrompt,
         LiveAccount,
         Member,
         OfferedTurn,
@@ -332,6 +333,17 @@ class AccountAdapter(Protocol):
         self, cfg: Config, session: AgentSession, *, now: float
     ) -> Compaction | None:
         """Read the latest manual compaction of this session; unknown is not completion."""
+        ...
+
+    def compact_prompt(
+        self, cfg: Config, session: AgentSession, *, commands: int
+    ) -> CompactPrompt | None:
+        """Whether the main agent is at a prompt where a compaction loses no work.
+
+        `commands` is how many of the agent's command shells run besides the
+        inbox waiters. None when it is not verified for this agent or its version
+        that background work survives: the stricter restart check applies then.
+        """
         ...
 
     def offered_turn(

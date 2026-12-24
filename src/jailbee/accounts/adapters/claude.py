@@ -22,12 +22,13 @@ from typing import TYPE_CHECKING, Any
 
 from jailbee import agent_private
 from jailbee.accounts import engine
-from jailbee.accounts.adapters import base, claude_activity, claude_turn
+from jailbee.accounts.adapters import base, claude_activity, claude_compact, claude_turn
 from jailbee.accounts.models import (
     ActivityPaths,
     AgentActivity,
     AgentSession,
     Compaction,
+    CompactPrompt,
     Identity,
     LiveAccount,
     OfferedTurn,
@@ -1049,6 +1050,12 @@ class ClaudeAdapter:
             now=now,
             window=claude_activity.recorded_window(home, session.session_id),
         )
+
+    def compact_prompt(
+        self, cfg: Config, session: AgentSession, *, commands: int
+    ) -> CompactPrompt | None:
+        paths = self.locate_activity(self.config_home(cfg), session)
+        return None if paths is None else claude_compact.compact_prompt(paths, commands=commands)
 
     def offered_turn(
         self, cfg: Config, session_id: str, request: str, *, accepted_at: datetime, now: float

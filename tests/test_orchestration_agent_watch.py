@@ -695,6 +695,11 @@ def test_probe_checks_real_waiter_command_and_descendants(
         assert status.processes_clear is (extra == "no-children")
     if expected is True or extra == "no-children":
         assert isinstance(status.process_snapshot, str) and status.process_snapshot
+        assert (status.commands, status.foreign_process) == (0, None)
+    elif expected is False:
+        # Whatever the restart check refuses is at least counted or named here.
+        assert status.commands != 0
+        assert (status.commands is None) is (status.foreign_process is not None)
 
 
 def test_output_tail_is_bounded_and_best_effort() -> None:
@@ -1167,6 +1172,63 @@ def test_live_session_probe_reports_a_blocker_on_a_busy_tree(tmp_path):
     assert status.process_blocker.endswith(f"(pid {child})")
     evidence = restart_idle_evidence(MagicMock(), "kid", status, now=NOW)
     assert isinstance(evidence, str) and evidence.startswith("busy: non-waiter process `")
+
+
+BACKGROUND_WRAPPER = "sleep 600 && pwd -P >| /tmp/claude-0000-cwd"
+OPAQUE_WRAPPER = r'\eval "\builtin unset -v __CLAUDE_CC_COMMAND_TEXT; ${__CLAUDE_CC_COMMAND_TEXT?}"'
+
+
+@pytest.mark.parametrize(
+    ("argv", "commands", "foreign"),
+    [
+        (["bash", "-c", BACKGROUND_WRAPPER], 1, None),
+        (["bash", "-c", OPAQUE_WRAPPER], 1, None),
+        (["bash", "-c", "sleep 600; true"], None, "unrecognised process `bash` (pid {})"),
+        (["sleep", "600"], None, "unrecognised process `sleep` (pid {})"),
+    ],
+)
+@pytest.mark.parametrize("live", [False, True])
+def test_probe_counts_command_shells_and_names_any_other_process(
+    tmp_path, monkeypatch, argv, commands, foreign, live
+):
+    monkeypatch.setenv("__CLAUDE_CC_COMMAND_TEXT", "sleep 600; true")
+    agent, child, runtime = _real_agent(tmp_path, "", child_argv=argv)
+    try:
+        cmdline = Path(f"/proc/{child}/cmdline")
+        deadline = time.monotonic() + 10
+        while not cmdline.read_bytes().startswith(argv[0].encode() + b"\0"):
+            assert time.monotonic() < deadline  # Not yet past its own exec.
+            time.sleep(0.05)
+        start = Path(f"/proc/{agent.pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+        session = ("claude", agent.pid, start) if live else None
+        status = _run_real_probe(runtime, tmp_path, live_session=session)
+    finally:
+        os.killpg(agent.pid, signal.SIGKILL)
+        agent.wait()
+    assert status is not None and status.process_snapshot is None  # A restart stays refused.
+    assert status.commands == commands
+    assert status.foreign_process == (foreign and foreign.format(child))
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"commands": -1},
+        {"commands": "1"},
+        {"commands": True},
+        {"foreign_process": "unrecognised process `x` (pid 3)"},
+        {"foreign_process": ["anything", "x", 3]},
+    ],
+)
+def test_probe_rejects_malformed_command_evidence(fields):
+    from jailbee.orchestration.agent_watch import _probe
+
+    incus = MagicMock()
+    reply = {"alive": True, "agent": "claude", "pid": 1, "proc_start": 2}
+    incus.exec.return_value = json.dumps(reply)
+    assert _probe(incus, "kid", ["--background"], uid=1000) is not None
+    incus.exec.return_value = json.dumps({**reply, **fields})
+    assert _probe(incus, "kid", ["--background"], uid=1000) is None
 
 
 def test_restart_reports_unknown_only_without_a_blocker():

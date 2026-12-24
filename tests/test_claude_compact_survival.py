@@ -24,6 +24,7 @@ from jailbee.accounts.models import ActivityPaths, Compaction
 from jailbee.orchestration.agent_watch import (
     AgentStatus,
     RestartIdleEvidence,
+    compact_idle_evidence,
     restart_idle_evidence,
 )
 from jailbee.transcripts.claude import ClaudeSource
@@ -42,6 +43,7 @@ QUIET = ["idle", "bash-after", "subagent-after", "both-after", "compact-in-turn"
 """Nothing was queued during these compactions, so the session came to rest."""
 DURING = ["bash-during", "subagent-during", "both-during", "race"]
 """Work finished during these compactions; its notification waited in the queue."""
+BASH_RUNS = "opaque Claude command wrapper `bash` (pid 9)"
 WITH_SUBAGENT = ["subagent-after", "subagent-during", "both-after", "both-during"]
 
 
@@ -68,7 +70,14 @@ def _boundary(records: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _guard(
-    tmp_path: Path, mocker, records: list[dict[str, Any]], state: str, *, waiters_only: bool
+    tmp_path: Path,
+    mocker,
+    records: list[dict[str, Any]],
+    state: str,
+    *,
+    waiters_only: bool,
+    commands: int | None = None,
+    check=restart_idle_evidence,
 ) -> RestartIdleEvidence | str:
     """The idle guard's answer for these records and this session status."""
     cfg = make_config(tmp_path)
@@ -91,9 +100,11 @@ def _guard(
         proc_start=42,
         waiters_only=waiters_only,
         processes_clear=False,
-        process_snapshot="stable",
+        process_snapshot="stable" if waiters_only else None,
+        process_blocker=None if waiters_only else BASH_RUNS,
+        commands=commands,
     )
-    return restart_idle_evidence(cfg, "kid", status, now=NOW)
+    return check(cfg, "kid", status, now=NOW)
 
 
 @pytest.mark.parametrize("case", ["bash-after", "bash-during", "race", *WITH_SUBAGENT])
@@ -242,7 +253,63 @@ def test_a_running_bash_is_refused_by_the_process_check(tmp_path: Path, mocker, 
 
     evidence = _guard(tmp_path, mocker, records, state, waiters_only=False)
 
-    assert evidence == "background commands running or process state unknown"
+    assert evidence == f"busy: {BASH_RUNS}"
+
+
+READY = {
+    "idle": {SAFE, BOUNDARY, "before continuation", "after continuation"},
+    "bash-after": {
+        SAFE,
+        BOUNDARY,
+        "before continuation, work still running",
+        "after continuation, work still running",
+        "before continuation after wake-up",
+        "after continuation after wake-up",
+    },
+    "bash-during": {
+        SAFE,
+        "before continuation after wake-up",
+        "after continuation after wake-up",
+    },
+    "race": {SAFE, "before continuation after wake-up", "after continuation after wake-up"},
+    "subagent-after": {"before continuation after wake-up", "after continuation after wake-up"},
+    "subagent-during": {"before continuation after wake-up", "after continuation after wake-up"},
+    "both-after": {"before continuation after wake-up", "after continuation after wake-up"},
+    "both-during": {"before continuation after wake-up", "after continuation after wake-up"},
+    "queued-input": {SAFE},
+    "compact-in-turn": {BOUNDARY},
+    "automatic": set(),
+}
+"""Every observed moment at which the main agent was at rest with at most a Bash running."""
+
+
+@pytest.mark.parametrize("state", ["observed", "shell"])
+@pytest.mark.parametrize(
+    ("case", "label"), [(case, o["label"]) for case, seen in OBSERVATIONS.items() for o in seen]
+)
+def test_compaction_is_allowed_only_at_the_verified_prompts(
+    tmp_path: Path, mocker, monkeypatch: pytest.MonkeyPatch, case: str, label: str, state: str
+) -> None:
+    # The second run shows that the transcript refuses even if the status lagged behind.
+    monkeypatch.setattr("jailbee.transcripts.claude.BACKGROUND_STALE_AFTER", timedelta.max)
+    records, observed = _seen(case, label)
+    running = [
+        kind for kind, done in _background(tmp_path / "work", monkeypatch, records) if not done
+    ]
+
+    evidence = _guard(
+        tmp_path,
+        mocker,
+        records,
+        observed if state == "observed" else state,
+        waiters_only=False,
+        commands=running.count("bash"),
+        check=compact_idle_evidence,
+    )
+
+    assert isinstance(evidence, RestartIdleEvidence) is (label in READY[case]), evidence
+    if label == SAFE and case in WITH_SUBAGENT:
+        assert evidence == "background subagent still running (1)"
 
 
 def test_the_idle_control_is_idle(tmp_path: Path, mocker) -> None:
