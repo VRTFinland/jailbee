@@ -315,5 +315,193 @@
    "records": 43,
    "status": "shell"
   }
+ ],
+ "subagent-steps": [
+  {
+   "label": "safe prompt",
+   "records": 34,
+   "status": "busy",
+   "agent_records": 25
+  },
+  {
+   "label": "compacting",
+   "records": 35,
+   "status": "busy",
+   "agent_records": 25
+  },
+  {
+   "label": "boundary observed",
+   "records": 62,
+   "status": "busy",
+   "agent_records": 25
+  },
+  {
+   "label": "before continuation, work still running",
+   "records": 63,
+   "status": "busy",
+   "agent_records": 30
+  },
+  {
+   "label": "after continuation, work still running",
+   "records": 98,
+   "status": "busy",
+   "agent_records": 30
+  },
+  {
+   "label": "before continuation after wake-up",
+   "records": 108,
+   "status": "shell",
+   "agent_records": 40
+  },
+  {
+   "label": "after continuation after wake-up",
+   "records": 116,
+   "status": "shell",
+   "agent_records": 40
+  }
+ ],
+ "both-steps": [
+  {
+   "label": "safe prompt",
+   "records": 43,
+   "status": "busy",
+   "agent_records": 27
+  },
+  {
+   "label": "compacting",
+   "records": 44,
+   "status": "busy",
+   "agent_records": 27
+  },
+  {
+   "label": "boundary observed",
+   "records": 71,
+   "status": "busy",
+   "agent_records": 27
+  },
+  {
+   "label": "before continuation, work still running",
+   "records": 72,
+   "status": "busy",
+   "agent_records": 34
+  },
+  {
+   "label": "after continuation, work still running",
+   "records": 107,
+   "status": "busy",
+   "agent_records": 34
+  },
+  {
+   "label": "before continuation after wake-up",
+   "records": 127,
+   "status": "shell",
+   "agent_records": 48
+  },
+  {
+   "label": "after continuation after wake-up",
+   "records": 142,
+   "status": "shell",
+   "agent_records": 48
+  }
+ ],
+ "subagent-stream": [
+  {
+   "label": "safe prompt",
+   "records": 40,
+   "status": "busy",
+   "agent_records": 36
+  },
+  {
+   "label": "compacting",
+   "records": 41,
+   "status": "busy",
+   "agent_records": 39
+  },
+  {
+   "label": "boundary observed",
+   "records": 69,
+   "status": "busy",
+   "agent_records": 65
+  },
+  {
+   "label": "before continuation, work still running",
+   "records": 69,
+   "status": "busy",
+   "agent_records": 65
+  },
+  {
+   "label": "after continuation, work still running",
+   "records": 105,
+   "status": "busy",
+   "agent_records": 79
+  },
+  {
+   "label": "subagent finishing, not yet notified",
+   "records": 105,
+   "status": "shell",
+   "agent_records": 179
+  },
+  {
+   "label": "before continuation after wake-up",
+   "records": 114,
+   "status": "shell",
+   "agent_records": 180
+  },
+  {
+   "label": "after continuation after wake-up",
+   "records": 122,
+   "status": "shell",
+   "agent_records": 180
+  }
+ ],
+ "both-stream": [
+  {
+   "label": "safe prompt",
+   "records": 42,
+   "status": "busy",
+   "agent_records": 39
+  },
+  {
+   "label": "compacting",
+   "records": 43,
+   "status": "busy",
+   "agent_records": 43
+  },
+  {
+   "label": "boundary observed",
+   "records": 72,
+   "status": "busy",
+   "agent_records": 80
+  },
+  {
+   "label": "before continuation, work still running",
+   "records": 72,
+   "status": "busy",
+   "agent_records": 80
+  },
+  {
+   "label": "after continuation, work still running",
+   "records": 108,
+   "status": "busy",
+   "agent_records": 97
+  },
+  {
+   "label": "subagent finishing, not yet notified",
+   "records": 122,
+   "status": "shell",
+   "agent_records": 211
+  },
+  {
+   "label": "before continuation after wake-up",
+   "records": 131,
+   "status": "shell",
+   "agent_records": 212
+  },
+  {
+   "label": "after continuation after wake-up",
+   "records": 146,
+   "status": "shell",
+   "agent_records": 212
+  }
  ]
 }
