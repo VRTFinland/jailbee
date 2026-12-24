@@ -227,8 +227,8 @@ def compact_idle_evidence(
 ) -> RestartIdleEvidence | str:
     """Fail closed unless this exact agent's main prompt can take a compaction.
 
-    Nothing is killed, so ordinary background commands may go on running where
-    the adapter has evidence that they survive. Everywhere else this is the
+    Nothing is killed, so ordinary background commands and subagents may go on
+    running where the adapter has evidence that they survive. Everywhere else this is the
     restart check. The session's state never suffices: it can look idle just
     before queued input starts a turn.
     """
@@ -246,7 +246,10 @@ def compact_idle_evidence(
             return "session state is waiting"
         if prompt.blocker is not None:
             return prompt.blocker
-        if session.state not in ("idle", "shell"):
+        if prompt.busy and session.state != "busy":
+            # The count of running subagents stands until the next turn ends.
+            return "a background subagent has finished and is about to report back"
+        if not prompt.busy and session.state not in ("idle", "shell"):
             return f"session state is {session.state}"
         if status.foreign_process is not None:
             return f"busy: {status.foreign_process}"

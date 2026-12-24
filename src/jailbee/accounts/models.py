@@ -323,6 +323,8 @@ class CompactPrompt:
 
     # Why not, naming what is in the way; None when it can.
     blocker: str | None
+    # Subagents go on running, so the session is to report itself busy at this prompt.
+    busy: bool = False
 
 
 type TurnState = Literal["open", "ended", "superseded", "compacted", "unproven"]

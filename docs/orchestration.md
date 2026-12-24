@@ -889,13 +889,14 @@ A `fresh` restart ends the agent's process, so it needs the same idle agent as
 [`--agent-only`](#reuse-a-running-worker-without-autostart). `compact` keeps the process and
 the session, and so does its continuation. Both are typed only at the main agent's prompt:
 its transcript must show that the turn has ended, with no input queued, no newer record
-and no open dialog. An idle-looking session status alone is not enough.
+and no open dialog. The session status alone is not enough: it is `busy` at a prompt whose
+subagent still runs, and can look idle just before that subagent reports back.
 
 | Still running | `compact` | `fresh` |
 |---|---|---|
 | JailBee inbox monitor or waiter | allowed | allowed |
-| Background Bash command | allowed on Claude Code 2.1.357 and later 2.1 releases | refused |
-| Subagent, workflow, a Monitor of the agent's own | refused | refused |
+| Background Bash command, background subagent and the command it waits for | allowed on Claude Code 2.1.357 and later 2.1 releases | refused |
+| Workflow, remote task, a Monitor of the agent's own, a background command of a subagent | refused | refused |
 | Any other child process (a stdio MCP server, for example) or unknown work | refused | refused |
 
 Survival across `/compact` was [tested on Claude Code 2.1.357](manual-testing.md#background-work-across-compact-live-claude-code).
@@ -905,7 +906,7 @@ JailBee learns it. Any other version gets the `fresh` rules for `compact` as wel
 A task that finishes is new work: before the command it cancels the checkpoint, and
 after the command it holds the continuation back. A blocked action is checked again until
 the 60-second limit. The agent and the orchestrator then get the blocker by name, for example
-`background subagent still running (1)`. The broker never switches to the other
+`workflow still running (1)`. The broker never switches to the other
 action. The agent can stop or finish the work and checkpoint again, defer until it is
 done, or decline.
 

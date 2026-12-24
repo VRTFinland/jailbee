@@ -15,11 +15,14 @@ from datetime import UTC, datetime
 from typing import Any
 
 from jailbee.accounts.adapters.claude_activity import (
+    BACKGROUND_AGENTS,
     COMPACTION_TAIL_BYTES,
     TRAILING_METADATA_TYPES,
+    SnapshotRepeats,
     read_tail,
     record_kind,
     record_time,
+    subagents_running,
 )
 from jailbee.accounts.models import ActivityPaths, OfferedTurn
 
@@ -214,8 +217,9 @@ def offered_turn(
         return OfferedTurn("unproven", "the session has no readable transcript")
     queue = _Queue()
     compaction = _QueuedCompaction()
+    snapshots = SnapshotRepeats()
     call: str | None = None
-    ended = explained = False
+    ended = explained = subagents = False
     doubt: OfferedTurn | None = None
     newer: OfferedTurn | None = None
     for line in raw.splitlines():
@@ -233,11 +237,13 @@ def offered_turn(
             continue
         kind = record_kind(record)
         at = record_time(record, now)
+        repeated = snapshots.follow(record)
         if (offered := _offering(record, request)) is not None and (
             at is not None and at <= accepted_at
         ):
             # A later command for the same request replaces this one, e.g. after a defer.
-            call, ended, explained, doubt, newer = offered, False, False, None, None
+            call, ended, explained, subagents = offered, False, False, False
+            doubt = newer = None
             compaction = _QueuedCompaction()
             message = _blocks(record) or []
             position = next(i for i, block in enumerate(message) if block.get("id") == offered)
@@ -254,7 +260,12 @@ def offered_turn(
         if kind == "system/turn_duration" and not ended:
             ended = True
             # A session stays busy while its subagents run.
-            explained = bool(record.get("pendingBackgroundAgentCount"))
+            explained = bool(record.get(BACKGROUND_AGENTS))
+            subagents = subagents_running(record)
+            continue
+        if repeated and (not ended or subagents):
+            # Written by the first tool call under the prompt, the checkpoint's own
+            # included. At rest only a running subagent can make one.
             continue
         if kind == "queue-operation":
             found = compaction.follow(record)

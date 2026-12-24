@@ -128,9 +128,9 @@ acts only at your idle prompt and gives up after 60 seconds. The request names t
 - `fresh` ends your process: no background command (a Bash `run_in_background` task, a dev
   server you started), subagent or other background work may be running.
 - `compact` keeps your session. On Claude Code 2.1.357 or a later 2.1 release, ordinary
-  background Bash commands may keep running: they survive, and their result reaches the
-  same session. On any other version the rules for `fresh` apply. A running subagent,
-  workflow, Monitor of your own or unrecognised process blocks it.
+  background Bash commands and background subagents may keep running: they survive, and
+  their result reaches the same session. On any other version the rules for `fresh` apply.
+  A running workflow, remote task, Monitor of your own or unrecognised process blocks it.
 
 The JailBee inbox monitor or waiter never blocks. If something else does, let it finish
 first, or defer until it is done, or decline. The broker's note names the blocker; the broker

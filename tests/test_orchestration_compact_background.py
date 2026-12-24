@@ -26,6 +26,8 @@ from tests.transcript_turns import Record, append
 FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude-compact-survival"
 OBSERVATIONS = json.loads((FIXTURES / "observations.json").read_text(encoding="utf-8"))
 SAFE, BOUNDARY = "safe prompt", "boundary observed"
+RESUMED = "before continuation, work still running"
+STEPS = ["subagent-steps", "both-steps", "subagent-stream", "both-stream"]
 
 both_roles = pytest.mark.parametrize("self_target", [False, True])
 
@@ -57,16 +59,45 @@ class ReplayWatch(CompactWatch):
         lines = (FIXTURES / f"{case}.jsonl").read_text(encoding="utf-8").splitlines()
         records = [json.loads(line) for line in lines]
         self.seen = {o["label"]: o for o in OBSERVATIONS[case]}
-        safe, boundary = self.seen[SAFE]["records"], self.seen[BOUNDARY]["records"]
-        self.compaction, self.woken = records[safe:boundary], records[boundary:]
-        end = next(r for r in records[safe - 1 :: -1] if r.get("subtype") == "turn_duration")
-        self.pending = {k: v for k, v in end.items() if k.startswith("pending")}
+        safe = self.seen[SAFE]["records"]
+        # With a snapshot that a working subagent may add before the continuation.
+        compacted = self.seen.get(RESUMED, self.seen[BOUNDARY])
+        self.compaction = records[safe : compacted["records"]]
+        end = max(i for i, r in enumerate(records[:safe]) if r.get("subtype") == "turn_duration")
+        self.pending = {k: v for k, v in records[end].items() if k.startswith("pending")}
+        # What was written at rest comes after the turn that sends the checkpoint.
+        self.at_rest = records[end + 1 : safe]
         self.transcript.write_text("")
-        self.write(records[:safe])
+        self.write(records[: end + 1])
+        self.subagents = self.transcript.with_suffix("") / "subagents"
+        for log in self.subagents.iterdir():
+            log.unlink()
         # The process tree besides the inbox monitor: command shells, and anything else.
-        self.commands: int | None = 1
+        self.commands: int | None = (not case.startswith("subagent")) + self.agent_calls(case, SAFE)
         self.foreign: list[object] | None = None
         self.mono += 1
+
+    def agent_calls(self, case: str, label: str) -> int:
+        """Write the subagent's own transcript; how many commands it is waiting for."""
+        if not self.pending:
+            return 0
+        source = FIXTURES / f"{case}.agent.jsonl"
+        if source.exists():
+            lines = source.read_text(encoding="utf-8").splitlines()
+            records = [json.loads(line) for line in lines[: self.seen[label]["agent_records"]]]
+        else:  # Not retained: the recipe has it wait in a single command.
+            records = [self.turn.bash(self.now, "bash hold.sh S", "toolu_S")]
+        log = self.subagents / "agent-a0000000000000001.jsonl"
+        log.write_text("")
+        append(log, records)
+        blocks = [
+            block
+            for r in records
+            if isinstance((r.get("message") or {}).get("content"), list)
+            for block in r["message"]["content"]
+        ]
+        calls = {b["id"] for b in blocks if b["type"] == "tool_use" and b["name"] == "Bash"}
+        return len(calls - {b["tool_use_id"] for b in blocks if b["type"] == "tool_result"})
 
     def write(self, records: list[Record]) -> None:
         """Append recorded records as if the last of them were written now."""
@@ -82,14 +113,14 @@ class ReplayWatch(CompactWatch):
         append(self.transcript, moved)
 
     def end_turn(self) -> None:
-        """End the checkpoint's turn with the recorded count of running subagents."""
+        """End the checkpoint's turn as recorded: the count of subagents, then records at rest."""
         if not self.in_turn:
             return
         self.in_turn = False
         records = self.turn.end(self.now)
         self.end = next(r for r in records if r.get("subtype") == "turn_duration")
         self.end.update(self.pending)
-        self.write(records)
+        self.write([*records, *self.at_rest])
 
     def compact(self) -> None:
         """Claude Code carries out `/compact`, exactly as recorded."""
@@ -155,10 +186,11 @@ def _expire(watch: ReplayWatch) -> str:
 
 
 @both_roles
-def test_compaction_and_continuation_go_on_beside_a_running_bash(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, restarts: list[str], self_target: bool
+@pytest.mark.parametrize("case", ["bash-after", "subagent-after", "both-after", *STEPS])
+def test_compaction_and_continuation_go_on_beside_running_work(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, restarts: list[str], self_target: bool, case: str
 ) -> None:
-    watch = ReplayWatch(rig, monkeypatch, "bash-after", self_target=self_target)
+    watch = ReplayWatch(rig, monkeypatch, case, self_target=self_target)
     watch.checkpoint("Wait for the build.")
     _advance(watch)
     assert watch.turns == []  # The turn that sent it is still open.
@@ -166,7 +198,9 @@ def test_compaction_and_continuation_go_on_beside_a_running_bash(
     _advance(watch)
     assert watch.turns == ["/compact"]
     watch.compact()
-    watch.state(watch.seen[BOUNDARY]["status"])
+    bash = not case.startswith("subagent")
+    watch.commands = bash + watch.agent_calls(case, RESUMED)
+    watch.state(watch.seen[RESUMED]["status"])
     _advance(watch)
     assert len(watch.turns) == 2 and "«Wait for the build.»" in watch.turns[1]
     assert watch.calls.count("submit") == 2
@@ -177,23 +211,36 @@ def test_compaction_and_continuation_go_on_beside_a_running_bash(
 
 
 @both_roles
-@pytest.mark.parametrize("case", ["subagent-after", "both-after"])
-@pytest.mark.parametrize("state", ["busy", "shell"])
-def test_a_running_subagent_stops_the_compaction_and_is_named(
+@pytest.mark.parametrize("submitted", [False, True])
+@pytest.mark.parametrize("case", ["subagent-after", "both-stream"])
+def test_a_subagent_about_to_report_back_holds_the_input(
     rig: Rig,
     monkeypatch: pytest.MonkeyPatch,
     restarts: list[str],
     self_target: bool,
+    submitted: bool,
     case: str,
-    state: str,
 ) -> None:
     watch = ReplayWatch(rig, monkeypatch, case, self_target=self_target)
-    watch.commands = 2 if case == "both-after" else 1  # The subagent runs a command itself.
     watch.checkpoint()
-    watch.rest(state)
-    note = _expire(watch)
-    assert "background subagent still running (1)" in note
-    assert (watch.turns, restarts) == ([], [])
+    watch.rest("busy")
+    if submitted:
+        _advance(watch)
+        watch.compact()
+    typed = list(watch.turns)
+    # Its last turn end still counts the subagent, but the session no longer waits for it.
+    watch.state("shell")
+    for _ in range(3):
+        _advance(watch)
+    assert watch.turns == typed == (["/compact"] if submitted else [])
+    if submitted:
+        watch.state("busy")
+        _advance(watch, 5)
+        assert len(watch.turns) == 2  # Nothing else was in the way.
+    else:
+        assert "about to report back" in _expire(watch)
+        assert watch.turns == []
+    assert restarts == []
 
 
 def _monitor(watch: ReplayWatch) -> None:
@@ -203,7 +250,7 @@ def _monitor(watch: ReplayWatch) -> None:
     result = watch.turn.result(watch.now, "toolu_mon", "started")
     result["toolUseResult"] = {"taskId": "bmonitor1", "timeoutMs": 0, "persistent": True}
     append(watch.transcript, [start, result])
-    watch.commands = 2
+    watch.commands = (watch.commands or 0) + 1
 
 
 BLOCKERS: dict[str, tuple[Callable[[ReplayWatch], object], str]] = {
@@ -214,7 +261,10 @@ BLOCKERS: dict[str, tuple[Callable[[ReplayWatch], object], str]] = {
     ),
     "count": (lambda w: w.pending.update(pendingWorkflowCount="?"), "unreadable"),
     "monitor": (_monitor, "a Monitor that is not the inbox monitor is running"),
-    "shell": (lambda w: setattr(w, "commands", 2), "not a known background Bash command"),
+    "shell": (
+        lambda w: setattr(w, "commands", w.commands + 1),
+        "not a known background Bash command",
+    ),
     "process": (
         lambda w: (
             setattr(w, "commands", None),
@@ -227,33 +277,37 @@ BLOCKERS: dict[str, tuple[Callable[[ReplayWatch], object], str]] = {
 
 
 @both_roles
+@pytest.mark.parametrize("case", ["bash-after", "both-after"])
 @pytest.mark.parametrize("blocker", BLOCKERS)
-def test_work_that_is_not_an_ordinary_bash_stops_the_compaction(
+def test_work_that_is_neither_bash_nor_subagent_stops_the_compaction(
     rig: Rig,
     monkeypatch: pytest.MonkeyPatch,
     restarts: list[str],
     self_target: bool,
+    case: str,
     blocker: str,
 ) -> None:
-    watch = ReplayWatch(rig, monkeypatch, "bash-after", self_target=self_target)
+    watch = ReplayWatch(rig, monkeypatch, case, self_target=self_target)
     arrange, reason = BLOCKERS[blocker]
     arrange(watch)
     watch.checkpoint()
-    watch.rest()
+    watch.rest(watch.seen[SAFE]["status"])
     assert reason in _expire(watch)
     assert (watch.turns, restarts) == ([], [])
 
 
 @both_roles
+@pytest.mark.parametrize("case", ["bash-after", "both-after"])
 @pytest.mark.parametrize("version", ["2.1.356", "2.2.0", "3.0.0", "2.1.357-beta.1"])
 def test_another_claude_version_gets_the_strict_check(
     rig: Rig,
     monkeypatch: pytest.MonkeyPatch,
     restarts: list[str],
     self_target: bool,
+    case: str,
     version: str,
 ) -> None:
-    watch = ReplayWatch(rig, monkeypatch, "bash-after", self_target=self_target, version=version)
+    watch = ReplayWatch(rig, monkeypatch, case, self_target=self_target, version=version)
     watch.checkpoint()
     watch.rest()
     assert "busy: opaque Claude command wrapper `bash` (pid 77)" in _expire(watch)
@@ -346,26 +400,28 @@ def test_the_prompt_is_checked_again_with_the_pane_locked(
 
 
 @both_roles
-@pytest.mark.parametrize("case", ["bash-during", "race"])
+@pytest.mark.parametrize("case", ["bash-during", "race", "subagent-during", "both-during"])
 def test_no_continuation_while_a_notification_is_about_to_start_a_turn(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, restarts: list[str], self_target: bool, case: str
 ) -> None:
     # At the boundary the queue is already empty and no turn is visible yet.
     watch = ReplayWatch(rig, monkeypatch, case, self_target=self_target)
     watch.checkpoint()
-    watch.rest()
+    watch.rest(watch.seen[SAFE]["status"])
     _advance(watch)
     assert watch.turns == ["/compact"]
     records = watch.compaction
     end = next(i for i, r in enumerate(records) if r.get("subtype") == "compact_boundary")
     woken = next((i for i, r in enumerate(records) if r.get("origin")), len(records))
-    assert [r["operation"] for r in records[:end] if "operation" in r] == ["enqueue", "dequeue"]
+    operations = [r["operation"] for r in records[:end] if "operation" in r]
+    assert (operations[0], operations[-1]) == ("enqueue", "dequeue")
     watch.compaction = records[:woken]
     watch.compact()
     watch.commands = 0
-    watch.state("shell")
-    for _ in range(5):
-        _advance(watch)
+    for state in ("shell", "busy"):  # Both were seen here.
+        watch.state(state)
+        for _ in range(3):
+            _advance(watch)
     assert (watch.turns, restarts) == (["/compact"], [])
 
 
@@ -382,6 +438,26 @@ def test_a_fresh_restart_still_waits_for_a_running_bash(
     watch.commands = 0
     _advance(watch, 5)
     assert (watch.turns, restarts) == ([], ["self" if self_target else "child"])
+
+
+@both_roles
+@pytest.mark.parametrize("state", ["busy", "shell"])
+@pytest.mark.parametrize("case", ["subagent-after", "subagent-steps"])
+def test_a_fresh_restart_still_refuses_a_running_subagent(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    restarts: list[str],
+    self_target: bool,
+    case: str,
+    state: str,
+) -> None:
+    watch = ReplayWatch(rig, monkeypatch, case, self_target=self_target, action="fresh")
+    watch.commands = 0  # Between two commands of its own.
+    watch.checkpoint()
+    watch.rest(state)
+    note = _expire(watch)
+    assert ("session state is busy" if state == "busy" else "subagents running") in note
+    assert (watch.turns, restarts) == ([], [])
 
 
 @both_roles

@@ -12,6 +12,7 @@ prove which records come in which order, not that full payloads are tolerated.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ import pytest
 
 from jailbee.accounts.adapters import claude_activity as ca
 from jailbee.accounts.adapters.claude import ClaudeAdapter
+from jailbee.accounts.adapters.claude_compact import NO_TURN_END
 from jailbee.accounts.models import ActivityPaths, Compaction
 from jailbee.orchestration.agent_watch import (
     AgentStatus,
@@ -172,6 +174,9 @@ def test_a_dequeued_compaction_is_not_idle_at_the_bare_turn_end(tmp_path: Path, 
     assert not isinstance(evidence, RestartIdleEvidence)
 
 
+COMPACT: dict[str, Any] = {"commands": 0, "check": compact_idle_evidence}
+
+
 def _background(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, records: list[dict[str, Any]]
 ) -> list[tuple[str, bool]]:
@@ -265,6 +270,11 @@ def test_a_running_bash_is_refused_by_the_process_check(tmp_path: Path, mocker, 
     assert evidence == f"busy: {BASH_RUNS}"
 
 
+def _subagent_counted(records: list[dict[str, Any]]) -> bool:
+    end = next(r for r in reversed(records) if r.get("subtype") == "turn_duration")
+    return "pendingBackgroundAgentCount" in end
+
+
 READY = {
     "idle": {SAFE, BOUNDARY, "before continuation", "after continuation"},
     "bash-after": {
@@ -281,25 +291,41 @@ READY = {
         "after continuation after wake-up",
     },
     "race": {SAFE, "before continuation after wake-up", "after continuation after wake-up"},
-    "subagent-after": {"before continuation after wake-up", "after continuation after wake-up"},
-    "subagent-during": {"before continuation after wake-up", "after continuation after wake-up"},
-    "both-after": {"before continuation after wake-up", "after continuation after wake-up"},
-    "both-during": {"before continuation after wake-up", "after continuation after wake-up"},
+    "subagent-during": {
+        SAFE,
+        "before continuation after wake-up",
+        "after continuation after wake-up",
+    },
+    "both-during": {SAFE, "before continuation after wake-up", "after continuation after wake-up"},
+    **{
+        case: {
+            SAFE,
+            BOUNDARY,
+            "before continuation, work still running",
+            "after continuation, work still running",
+            # Refused as seen, with status `shell`; nothing else gives it away.
+            "subagent finishing, not yet notified",
+            "before continuation after wake-up",
+            "after continuation after wake-up",
+        }
+        for case in ["subagent-after", "both-after", *STEPS]
+    },
     "queued-input": {SAFE},
     "compact-in-turn": {BOUNDARY},
-    "automatic": set(),
+    "automatic": {SAFE},
 }
-"""Every observed moment at which the main agent was at rest with at most a Bash running."""
+"""Every observed moment at which the main agent was at rest."""
 
 
-@pytest.mark.parametrize("state", ["observed", "shell"])
+@pytest.mark.parametrize("state", ["observed", "shell", "busy"])
 @pytest.mark.parametrize(
     ("case", "label"), [(case, o["label"]) for case, seen in OBSERVATIONS.items() for o in seen]
 )
 def test_compaction_is_allowed_only_at_the_verified_prompts(
     tmp_path: Path, mocker, monkeypatch: pytest.MonkeyPatch, case: str, label: str, state: str
 ) -> None:
-    # The second run shows that the transcript refuses even if the status lagged behind.
+    # The other runs give a status that was not seen then: the transcript must refuse alone,
+    # and a prompt with a running subagent passes only as busy, any other one never does.
     monkeypatch.setattr("jailbee.transcripts.claude.BACKGROUND_STALE_AFTER", timedelta.max)
     records, observed = _seen(case, label)
     running = [
@@ -316,9 +342,11 @@ def test_compaction_is_allowed_only_at_the_verified_prompts(
         check=compact_idle_evidence,
     )
 
-    assert isinstance(evidence, RestartIdleEvidence) is (label in READY[case]), evidence
-    if label == SAFE and case in WITH_SUBAGENT:
-        assert evidence == "background subagent still running (1)"
+    status = observed if state == "observed" else state
+    ready = label in READY[case] and (status == "busy") is _subagent_counted(records)
+    assert isinstance(evidence, RestartIdleEvidence) is ready, evidence
+    if label in READY[case] and status == "shell" and not ready:
+        assert evidence == "a background subagent has finished and is about to report back"
 
 
 def test_the_idle_control_is_idle(tmp_path: Path, mocker) -> None:
@@ -552,14 +580,68 @@ def test_a_turn_end_stays_readable_once_the_snapshot_was_repeated_in_the_turn(ca
 
 
 @pytest.mark.parametrize("case", ["subagent-steps", "both-steps"])
-def test_a_subagents_tool_call_can_hide_a_finished_compaction(tmp_path: Path, case: str) -> None:
-    # No turn has begun, yet the completion evidence is gone.
+def test_a_subagents_tool_call_does_not_hide_a_finished_compaction(
+    tmp_path: Path, case: str
+) -> None:
     records, _ = _seen(case, "before continuation, work still running")
     assert records[-1]["type"] == "file-history-snapshot"
 
-    assert _compaction(tmp_path, records) is None
+    assert _compaction(tmp_path, records) is not None
+    # The restart check reads every record and stays with unknown.
     assert ca.turn_end_background(_raw(records)) is None
-    assert _compaction(tmp_path, records[:-1]) is not None
+
+
+def _no_untracked(records: list[dict[str, Any]]) -> None:
+    del records[-1]["snapshot"]["hasUntrackedChanges"]
+
+
+def _names_a_new_message(records: list[dict[str, Any]]) -> None:
+    records[-1]["messageId"] = "not-written-yet"
+
+
+def _first_of_its_message(records: list[dict[str, Any]]) -> None:
+    message = records[-1]["messageId"]
+    records[:-1] = [r for r in records[:-1] if r.get("messageId") != message]
+
+
+def _message_not_on_disk(records: list[dict[str, Any]]) -> None:
+    message = records[-1]["messageId"]
+    next(r for r in records if r.get("uuid") == message)["uuid"] = "other"
+
+
+def _an_update(records: list[dict[str, Any]]) -> None:
+    records[-1]["isSnapshotUpdate"] = True
+
+
+def _no_subagent(records: list[dict[str, Any]]) -> None:
+    end = next(r for r in reversed(records) if r.get("subtype") == "turn_duration")
+    del end["pendingBackgroundAgentCount"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        _no_untracked,
+        _names_a_new_message,
+        _first_of_its_message,
+        _message_not_on_disk,
+        _an_update,
+        _no_subagent,
+    ],
+)
+def test_only_a_proven_repeat_of_a_snapshot_is_passed_over(
+    tmp_path: Path, mocker, change: Callable[[list[dict[str, Any]]], None]
+) -> None:
+    records, _ = _seen("subagent-steps", SAFE)
+    assert records[-1]["type"] == "file-history-snapshot"
+    accepted = _guard(tmp_path, mocker, records, "busy", waiters_only=True, **COMPACT)
+    assert isinstance(accepted, RestartIdleEvidence), accepted
+
+    change(records)
+
+    for state in ("busy", "shell"):
+        evidence = _guard(tmp_path, mocker, records, state, waiters_only=True, **COMPACT)
+        assert evidence == NO_TURN_END
 
 
 def test_a_repeated_snapshot_names_a_message_already_on_disk() -> None:

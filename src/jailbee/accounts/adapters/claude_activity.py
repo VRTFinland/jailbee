@@ -714,6 +714,7 @@ def record_kind(record: dict[str, object]) -> str:
     return f"{kind}/{subtype}" if kind == "system" else str(kind)
 
 
+BACKGROUND_AGENTS = "pendingBackgroundAgentCount"
 PENDING_COUNT = re.compile(r"pending[A-Za-z]*Count")
 """A turn end's count of background work still running, e.g.
 `pendingBackgroundAgentCount` or `pendingWorkflowCount`."""
@@ -1060,6 +1061,70 @@ def _non_empty(directory: Path) -> bool:
         return True
 
 
+class SnapshotRepeats:
+    """Tells a repeated `file-history-snapshot` from one that opens something new.
+
+    Claude Code writes one before each prompt and each `/compact`, naming a
+    message that is not in the transcript yet. The first tool call that runs
+    under that prompt, a subagent's included, can repeat it with
+    `hasUntrackedChanges` set; the message is there by then. All 745 repeats
+    like that in 1,477 real transcripts (2026-12) had these marks, and none of
+    the snapshots that opened something. Any other shape is not a repeat.
+    """
+
+    def __init__(self) -> None:
+        self._messages: set[object] = set()
+        self._snapshots: set[object] = set()
+
+    def follow(self, record: dict[str, Any]) -> bool:
+        """Read the next main-session record; whether it is such a repeat."""
+        if record.get("type") == "user" and _starts_work(record):
+            self._messages.add(record.get("uuid"))
+        if record.get("type") != "file-history-snapshot":
+            return False
+        message, snapshot = record.get("messageId"), record.get("snapshot")
+        if not isinstance(message, str):
+            return False
+        repeated = message in self._snapshots and message in self._messages
+        self._snapshots.add(message)
+        return (
+            repeated
+            and record.get("isSnapshotUpdate") is False
+            and isinstance(snapshot, dict)
+            and snapshot.get("hasUntrackedChanges") is True
+        )
+
+
+def subagents_running(turn_end: dict[str, Any]) -> bool:
+    count = (turn_end_pending_counts(turn_end) or {}).get(BACKGROUND_AGENTS, 0)
+    return count > 0
+
+
+def without_subagent_snapshots(raw: bytes) -> bytes:
+    """`raw` without the snapshots that a running subagent added to it at rest.
+
+    They say nothing about the main agent, but hide its turn end or a finished
+    compaction from the parsers here. Only for `/compact`: a restart must refuse
+    a running subagent anyway, so its check reads every record.
+    """
+    repeats = SnapshotRepeats()
+    running = False
+    kept: list[bytes] = []
+    for line in raw.splitlines(keepends=True):
+        if any(mark in line for mark in (b"turn_duration", b"file-history-snapshot", b'"user"')):
+            try:
+                record = json.loads(line)
+            except (ValueError, RecursionError):
+                record = None
+            if isinstance(record, dict) and record.get("isSidechain") is not True:
+                if record_kind(record) == "system/turn_duration":
+                    running = subagents_running(record)
+                if repeats.follow(record) and running:
+                    continue
+        kept.append(line)
+    return b"".join(kept)
+
+
 def latest_compaction(
     paths: ActivityPaths, session_id: str, *, now: float, window: int | None
 ) -> Compaction | None:
@@ -1068,7 +1133,7 @@ def latest_compaction(
     if tail is None:
         return None
     after_boundary: list[dict[str, object]] = []
-    for line in reversed(tail.splitlines()):
+    for line in reversed(without_subagent_snapshots(tail).splitlines()):
         if not line.strip():
             continue
         try:

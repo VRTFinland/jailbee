@@ -83,6 +83,48 @@ def test_newer_work_supersedes_the_turn_for_good(
     assert read(paths).state == "superseded"
 
 
+def _snapshot(message: object, *, untracked: bool | None = None) -> Record:
+    marks = {} if untracked is None else {"hasUntrackedChanges": untracked}
+    return {
+        "type": "file-history-snapshot",
+        "messageId": message,
+        "snapshot": {"messageId": message, "trackedFileBackups": {}, **marks},
+        "isSnapshotUpdate": False,
+    }
+
+
+@pytest.mark.parametrize("subagents", [0, 1])
+@pytest.mark.parametrize("ended", [False, True])
+def test_a_repeated_snapshot_is_no_new_work_where_something_explains_it(
+    paths: ActivityPaths, ended: bool, subagents: int
+) -> None:
+    prompt = turn.user(AT, "Build it.")
+    append(paths.transcript, [_snapshot(prompt["uuid"]), prompt])
+    append(paths.transcript, turn.offering(AT, REQUEST, CALL))
+    repeat = _snapshot(prompt["uuid"], untracked=True)
+    end = turn.end(LATER)
+    if subagents:
+        next(r for r in end if r.get("subtype") == "turn_duration")[
+            "pendingBackgroundAgentCount"
+        ] = subagents
+    records = [*turn.answered(LATER, CALL), *end]
+    # In the turn its own first command writes one; at rest only a subagent's can.
+    append(paths.transcript, [*records, repeat] if ended else [repeat, *records])
+    assert read(paths).state == ("unproven" if ended and not subagents else "ended")
+
+
+@pytest.mark.parametrize("ended", [False, True])
+def test_a_snapshot_that_opens_a_message_proves_nothing(paths: ActivityPaths, ended: bool) -> None:
+    prompt = turn.user(AT, "Build it.")
+    append(paths.transcript, [_snapshot(prompt["uuid"]), prompt])
+    append(paths.transcript, turn.offering(AT, REQUEST, CALL))
+    end = turn.end(LATER)
+    next(r for r in end if r.get("subtype") == "turn_duration")["pendingBackgroundAgentCount"] = 1
+    opening = _snapshot("not-written-yet", untracked=True)
+    append(paths.transcript, [*end, opening] if ended else [opening, *end])
+    assert read(paths).state == "unproven"
+
+
 def test_reply_after_the_turn_end_is_a_new_turn(paths: ActivityPaths) -> None:
     offer(paths)
     append(paths.transcript, turn.end(LATER))

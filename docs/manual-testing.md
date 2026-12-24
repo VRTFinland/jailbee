@@ -6117,8 +6117,8 @@ single run without a fixture is therefore unverified, whatever its outcome.
 
 "Safe" means that `/compact` submitted **at a safe main prompt** does not stop
 the work or lose its notification, under the conditions tested here; see the
-limitations and the uncovered conditions. The guard allows less: a background Bash,
-but no subagent yet.
+limitations and the uncovered conditions. The guard allows a background Bash and a
+background subagent, and nothing else that runs.
 
 **A subagent that keeps working.** Four runs were made for this case, all four
 are retained, and they agree. The fifth, an earlier one, has no fixture. In the
@@ -6238,17 +6238,13 @@ first sample with status `shell` already held 18.
 - **The pane is not proof either.** An empty-looking prompt can hold a suggested
   prompt, and typed text hides `esc to interrupt`.
 - **A subagent's own tool call can append a `file-history-snapshot`** after the
-  main turn end. The same record opens a prompt or a compaction, so today's
-  parsers read it as unknown. A working subagent therefore hides evidence from
-  them, although the main prompt is at rest:
-  - *The turn end.* When `/compact` was submitted, `turn_end_background` answered
-    unknown in `subagent-steps` and `subagent-stream`. In the two runs with a
-    Bash the snapshot had been repeated before the turn end, and the turn end
-    stayed readable.
-  - *The finished compaction.* In both `steps` runs the first call after the
-    boundary added a snapshot, and `latest_compaction` found nothing from then on,
-    before any new turn. In the `stream` runs the snapshot came during the
-    compaction, and the result stayed readable until the continuation.
+  main turn end. The same record opens a prompt or a compaction, so alone it is
+  read as unknown. It came at two points while the main prompt was at rest:
+  - *After the turn end*, before `/compact`, in `subagent-steps` and
+    `subagent-stream`. In the two runs with a Bash the snapshot had been repeated
+    before the turn end.
+  - *After the finished compaction* in both `steps` runs, from the first call after
+    the boundary. In the `stream` runs it came during the compaction.
 - **Such a snapshot repeats an earlier one.** In the four retained runs with a
   working subagent, each prompt that ran while tools were called (the task, the
   `/compact` and the continuation) got exactly one repeat. In the two runs
@@ -6256,9 +6252,15 @@ first sample with status `shell` already held 18.
   call may have caused it. The repeat has the `messageId` of that
   prompt's first snapshot and `hasUntrackedChanges: true`. After a turn end or a
   finished compaction, that `messageId` names a record already in the transcript.
-  A snapshot that opened a prompt or a compaction named one not yet there. This
-  could tell them apart, but the repeat *during* a compaction also names a record
-  not yet there, and a working tree without untracked changes was not tested.
+  A snapshot that opened a prompt or a compaction named one not yet there. The
+  repeat *during* a compaction also names a record not yet there.
+- **The compact guard passes over a proven repeat only** (`SnapshotRepeats`): the
+  message and an earlier snapshot of it are in the transcript, `hasUntrackedChanges` is
+  true, and the last turn end counts a running subagent. In 1,477 real transcripts all
+  745 repeats had these marks and no opening snapshot did. A repeat without the
+  field refuses; a working tree without untracked changes was not tested. The restart
+  check passes over none. In the turn that sends a checkpoint the first tool call, often the
+  checkpoint itself, writes the same repeat; there it needs no running subagent.
   The only other record type added at rest while a subagent worked was `tools-used`, which
   `TRAILING_METADATA_TYPES` lists.
 - **An idle status is not enough, before or after the boundary.** With work that finished
@@ -6268,10 +6270,10 @@ first sample with status `shell` already held 18.
 - **A finishing subagent can look idle before it notifies.** In both `stream`
   runs one sample had status `shell` while the subagent's last record and its
   notification were not on disk yet; the samples before and after it, 80 to
-  140 ms away, were `busy`. Only `pendingBackgroundAgentCount: 1` on the last
-  turn end refused it. A guard that lets running subagents pass must require
-  `busy` with a positive count, and treat `shell` with one as a turn about to
-  start.
+  140 ms away, were `busy`. The guard therefore requires
+  `busy` with a positive `pendingBackgroundAgentCount`, and treats `shell` with one as a
+  turn about to start. While the status is still `busy`, nothing shows that the
+  subagent has finished.
 - **Completion evidence is short-lived.** `latest_compaction` reads nothing once
   the next turn has begun, so a woken turn can hide a compaction that did finish.
 - **Conditions not covered, which a guard must not assume safe:**
