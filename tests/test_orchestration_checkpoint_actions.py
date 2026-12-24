@@ -776,25 +776,34 @@ def test_failed_respawn_that_is_returned_is_final(
     assert "not known whether" in str(watch.alerts()[-1]["body"])
 
 
-def test_grant_lost_at_the_last_check_stops_a_self_restart(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (None, "restart is not in the current grant"),
+        ({"checkpoint_self_action": "compact"}, "the checkpoint action changed"),
+    ],
+)
+def test_permission_lost_at_the_last_check_stops_a_self_restart(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, change: dict[str, str] | None, reason: str
 ) -> None:
     watch, done = _self_fresh(rig, monkeypatch)
     restart = agent_input.restart_session
 
-    def revoked(*args: Any, **kwargs: Any) -> object:
+    def changed(*args: Any, **kwargs: Any) -> object:
         real = rig.incus.config_get_checked.side_effect
+        grant = json.loads(real("proj-orch", labels.GRANT))
+        live = None if change is None else json.dumps(grant | change)
         rig.incus.config_get_checked.side_effect = lambda name, key: (
-            None if key == labels.GRANT else real(name, key)
+            live if key == labels.GRANT else real(name, key)
         )
         return restart(*args, **kwargs)
 
-    monkeypatch.setattr(agent_input, "restart_session", revoked)
+    monkeypatch.setattr(agent_input, "restart_session", changed)
     for _ in range(3):
         _advance(watch, 5)
     assert done == []
     (note,) = _notes(watch)
-    assert "restart is not in the current grant" in note
+    assert reason in note
 
 
 def test_command_is_not_typed_exactly_at_the_limit(
