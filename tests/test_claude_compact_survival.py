@@ -147,6 +147,10 @@ def test_a_queued_compaction_about_to_start_is_not_idle(tmp_path: Path, mocker) 
     # trailing file-history-snapshot refuses it; see the known gap below.
     records, state = _seen("compact-in-turn", "queued compaction starting")
     assert state == "shell"
+    assert [r.get("subtype", r["type"]) for r in records[-2:]] == [
+        "turn_duration",
+        "file-history-snapshot",
+    ]
 
     evidence = _guard(tmp_path, mocker, records, state, waiters_only=True)
 
@@ -163,10 +167,8 @@ def test_a_dequeued_compaction_is_not_idle_at_the_bare_turn_end(tmp_path: Path, 
     # One record earlier than above. Whether the disk ever held exactly this
     # while the status said `shell` was not observed.
     records, state = _seen("compact-in-turn", "queued compaction starting")
-    assert records.pop()["type"] == "file-history-snapshot"
-    assert records[-1]["subtype"] == "turn_duration"
 
-    evidence = _guard(tmp_path, mocker, records, state, waiters_only=True)
+    evidence = _guard(tmp_path, mocker, records[:-1], state, waiters_only=True)
 
     assert not isinstance(evidence, RestartIdleEvidence)
 

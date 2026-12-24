@@ -6106,9 +6106,9 @@ Two more sessions, without background work, covered queued input
 **What the repository can prove.** Eleven of the twenty sessions are retained,
 one per fixture named above. The other nine are gone. The totals in this section
 (20 sessions, 22 of 22 tasks, 11 of 19 compactions, 1 of 3 races) and every
-"yes" without a fixture are what was noted during the experiment; they cannot be
-checked from the repository. A single run without a fixture is therefore
-unverified, whatever its outcome.
+"yes" or "race" without a fixture (only the Bash race is retained) are what was
+noted during the experiment; they cannot be checked from the repository. A
+single run without a fixture is therefore unverified, whatever its outcome.
 
 "Safe" means that `/compact` submitted **at a safe main prompt** does not stop
 the work or lose its notification, under the conditions tested here. It does not
@@ -6125,11 +6125,15 @@ answered the continuation rather than the notification. `race.jsonl` is one of
 those two: the continuation is enqueued, removed as `absorbed_mid_turn` and
 attached to the woken turn, whose only answer is `CONTINUED-1`.
 
-**Yield to the woken turn.** After the boundary, do not send a continuation while
-a notification is queued or its turn runs. Wait for that turn's own
-`turn_duration` with nothing left in the queue, then send. A continuation sent
-earlier is not lost, but it can replace the answer to the finished work, and it
-may never get a turn of its own to wait for.
+**Yield to the woken turn.** If a notification was enqueued after the last turn
+end, even if it has been dequeued since, a woken turn is coming. Do not send a
+continuation until that turn has written its own `turn_duration` and nothing is
+queued. An empty queue at the boundary is not enough: in every *during* fixture
+the `dequeue` comes before the boundary and the notification's `user` record
+some time after it. In between, no turn is visible, `latest_compaction` can
+already confirm the compaction, and `subagent-during` had status `shell`. A
+continuation sent earlier is not lost, but it can replace the answer to the
+finished work, and it may never get a turn of its own to wait for.
 
 In one *both, during* run without a race, both notifications arrived but the
 model answered only the Bash one. Delivery is safe; acting on every notification
@@ -6137,7 +6141,7 @@ is up to the model.
 
 The automatic case is unverified because it is a single run with an artificially
 low limit, which also made Claude Code stop the turn for repeated compaction.
-`automatic.jsonl` ends just after the second of its four boundaries, where
+`automatic.jsonl` ends just after the second boundary, where
 `task_status` still lists both tasks as `running`. It shows that they outlived
 two compactions, not that they completed or notified the session.
 
@@ -6146,7 +6150,7 @@ two compactions, not that they completed or notified the session.
 Sanitizing cut the records down to what today's parsers read:
 
 - Prompts, answers, tool output and summaries are `[redacted]`, except fixed
-  markers such as `CONTINUED-1`. Tool inputs are empty.
+  markers such as `CONTINUED-1`. Tool inputs keep at most `run_in_background`.
 - `api-request*` and `tools-used` records keep little more than their type:
   `sessionId`, and in some a time and version.
 - Attachments keep only their type, except `task_status` and `queued_command`.
@@ -6166,7 +6170,7 @@ other fields.
 | Queued user input | `queue-operation` `enqueue`. Then `remove` and a `queued_command` attachment if folded into the running turn, or `dequeue` and a `user` record with `promptSource: queued` if it gets its own | `busy` | `Queued` under the message |
 | Delivered notification | `enqueue`, `dequeue`, then a `user` record with `origin.kind: task-notification`; `remove` and `queued_command` if folded | `busy` | `Background command ... completed`, `Agent ... finished` |
 | Compaction started | Only a `file-history-snapshot`; no record names the compaction | `busy` | `Compacting conversation…` |
-| Compaction completed | `system/compact_boundary`, summary, command echo, attachments. `task_status` attachments list running tasks, and a subagent that just finished as `completed` | Its value before the compaction if nothing was queued. With a queued notification it differs: `shell` before and `busy` after in `bash-during` and `race`, `busy` before and `shell` after in `subagent-during` | `Compacted` |
+| Compaction completed | `system/compact_boundary`, summary, command echo, attachments. `task_status` attachments list running tasks, and a subagent that just finished as `completed` | Its value before the compaction if nothing was queued. With something queued it can differ: `shell` before and `busy` after in `bash-during`, `race` and `queued-input`, `busy` before and `shell` after in `subagent-during`. In `race` and `queued-input` the next turn had already begun | `Compacted` |
 | Manual | `compactMetadata.trigger: manual`, with the `/compact` echo | as above | `❯ /compact` |
 | Automatic | `trigger: auto`, no echo; the turn goes on | stays `busy` | No `/compact` line |
 
@@ -6182,7 +6186,7 @@ whether the disk and the status were ever in the 17-record state together: the
 first sample with status `shell` already held 18. A strict expected failure in
 the replay tests pins the gap.
 
-Either of these closes it:
+Evidence that would close it:
 
 - **The queue before the turn end.** Refuse if an `enqueue` in the last turn is
   unsettled, or if a `dequeue` has no `user` record between it and the turn end.
@@ -6190,8 +6194,9 @@ Either of these closes it:
   turns also begin with one, but their `user` record follows it. Use file order:
   the `dequeue` carries a later timestamp than the `turn_duration` after it.
 - **A stable re-read.** Read the transcript and the status again after a delay
-  and require both unchanged. How long is enough was not measured; the status
-  alone stayed `shell` for about half a second here.
+  and require both unchanged. This works only if the delay outlasts the gap,
+  whose length was not measured; the status alone stayed `shell` for about half
+  a second here.
 
 ### Limitations and findings for the guards
 
