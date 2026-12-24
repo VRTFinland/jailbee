@@ -71,20 +71,11 @@ Write accepted findings to a beads ticket (`bd create "Review rework" -t task [-
 
 ## 7. Gate the merged tree
 
-Run the gate yourself, sequentially: background each long suite with a `/tmp`
-log and yield to completion notifications. Read only summary, `-rfE` and
-failure IDs. Send failures to a gate child for fixes, review and merge its
-import, then rerun the gate. Do not edit code directly except merge conflicts.
-For frontend changes also run the web and gallery gates in `feature-to-child`.
+Use the shared [merged-tree gate](../feature-to-child/SKILL.md#8-gate-the-merged-tree):
+run `make check` yourself and apply the same browser-input, gallery and rerun
+rules. Batch independent issues together for any gate runs they can share.
 
-```bash
-uv run pytest -q
-uv run mypy src/
-uv run ruff check src/ tests/
-uv run ruff format --check src/ tests/
-```
-
-**Done when** all required checks are clean. A failure in a test the change does not touch: rerun it alone, and if it passes, report it as a flake with its node id. That flake is a candidate for its own diagnosing-bugs child.
+**Done when** the shared gate's completion criterion holds for the merged issues.
 
 The default is to merge onto the orchestrator branch, not to open a PR per child. Use the independent-PR flow or stage a PR manifest only if the user asks.
 

@@ -32,19 +32,12 @@ have, the corrections below win. Everything else in it holds unchanged.
 
 ## Definition of done
 
-A change is not finished until all four pass, from the repo root:
+Run `make check` from the repo root and the [browser checks in
+CLAUDE.md](CLAUDE.md#testing) when applicable. Commit mechanical Ruff fixes
+separately from behavioral changes.
 
-```bash
-uv run pytest                        # full suite, ~1 min, fully mocked
-uv run mypy src/                     # strict
-uv run ruff check src/ tests/        # last
-uv run ruff format --check src/ tests/
-```
-
-Ruff runs **last** and its fixes are committed **separately**, as a `style:`
-(or `chore:`) commit distinct from the behavioural change — see CLAUDE.md.
-
-Report failures as failures, with the output. A skipped step is a skipped step.
-Host-level verification (a real Incus daemon, a real container) cannot be done
-from in here; when a change needs it, say so explicitly and leave it to the
-maintainer rather than claiming the work is verified.
+Report failures and skipped checks with their evidence. Rerun only affected
+checks; a failed check must pass with its original selection under comparable
+settings, not just in isolation. Host-level verification (a real Incus daemon,
+a real container) cannot be done from in here; when a change needs it, say so
+explicitly and leave it to the maintainer.

@@ -26,17 +26,11 @@ develop or test `jailbee` — see "Test isolation" below.
 
 ## Quality gates
 
-Before opening a PR, make sure all of these pass:
-
-```bash
-uv run pytest                  # test suite
-uv run mypy src/                # strict type checking
-uv run ruff check src/ tests/           # lint
-uv run ruff format --check src/ tests/  # formatting
-```
-
-CI (`.github/workflows/ci.yml`) runs the same four commands on Python 3.12
-and 3.13 for every push to `main` and every pull request.
+Before opening a PR, run `make check`. It covers the same Python checks as
+[CI](.github/workflows/ci.yml): Ruff lint and format for `src/`, `tests/` and
+`tests_e2e/`, strict mypy and the full ordinary pytest suite. CI checks Python
+3.12 and 3.13. For changes to web build or test inputs, see the
+[browser checks](CLAUDE.md#testing).
 
 `make check` sizes the pytest worker pool for the machine. To inspect or
 pin the run settings, use `python -m tests.load_env`,
@@ -44,19 +38,50 @@ pin the run settings, use `python -m tests.load_env`,
 serial. See [browser test load controls](tests_e2e/README.md#load) for
 reproducing CPU contention and running gallery comparisons.
 
-> **Run ruff last, and commit its fixes separately.** If `ruff check --fix`
+> **Commit mechanical Ruff fixes separately.** If `ruff check --fix`
 > or `ruff format` changes anything, commit that as its own `style:` (or
 > `chore:`) commit, distinct from the behavioural change. This keeps diffs
 > reviewable and bisect-friendly — a reviewer (or `git bisect`) shouldn't
 > have to wade through mechanical reformatting to find the logic change.
 
+### Optional Ruff pre-commit hook
+
+After `uv sync`, the repo's [hook](.githooks/pre-commit) checks lint and format
+of staged regular Python files (`.py`, `.pyi` and `.ipynb`) in `src/`, `tests/`
+and `tests_e2e/`. It reads source from the index and uses the checkout's Ruff
+configuration and local environment without syncing. It skips symlinks and
+deletions and never rewrites files or stages fixes. It does not replace
+`make check`.
+
+To check once without installing anything, run `.githooks/pre-commit` from
+the repo root before committing.
+
+To enable it for ordinary commits, first run
+`git config --show-origin --get-all core.hooksPath` and check for existing
+hooks (other than Git's `.sample` files) in the directory reported by
+`git rev-parse --git-path hooks`. If a path is configured or hooks are already
+installed, keep that setup: use the one-off command or chain it from your
+existing pre-commit hook. Only if no path is configured (exit status 1) and
+there are no installed hooks, run:
+
+```bash
+git config --local core.hooksPath .githooks
+```
+
+This setting replaces the default hooks directory for the whole clone,
+including linked worktrees. Git resolves `.githooks` from the root of the
+worktree being committed, so removing one worktree does not break another.
+On a branch without the hook Git silently skips it; use this setup only in
+clones where you trust the checked-out branches to supply executable hooks.
+To undo this setup, run `git config --local --unset core.hooksPath '^\.githooks$'`.
+If a check fails, fix the indicated file and stage the intended changes again.
+
 ## Test isolation
 
-**All tests are fully mocked — no real Incus daemon, no real containers, no
-network.** `subprocess.run` is mocked via `pytest-mock`; filesystem
-operations use `tmp_path`. If you find yourself wanting to run a real
-`incus` command from a test, that test belongs in a future integration
-suite, not the unit suite under `tests/`.
+Ordinary tests use no real Incus daemon, containers or network. Mock calls
+that would reach external services and isolate filesystem operations with
+`tmp_path`. Local process-boundary tests, such as the Git hook tests, run
+real tools in temporary repositories.
 
 Every module in `src/jailbee/` has a matching `tests/test_*.py`. If
 you change behavior, update the corresponding test file in the same PR.

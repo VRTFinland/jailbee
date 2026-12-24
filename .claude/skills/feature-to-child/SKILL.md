@@ -122,21 +122,39 @@ before merging, as in step 6.
 
 ## 8. Gate the merged tree
 
-Run the gate yourself, sequentially: background each long suite with a `/tmp`
-log and yield to completion notifications. Read only summary, `-rfE` and
-failure IDs. Send failures to a gate child for fixes, review and merge its
-import, then rerun the gate. Do not edit code directly except merge conflicts.
+Run `make check` yourself on the final merged tree. Start the browser gate
+as soon as its inputs are merged, without waiting for unrelated work:
 
-```bash
-uv run pytest -q
-uv run mypy src/
-uv run ruff check src/ tests/
-uv run ruff format --check src/ tests/
-make web-test && make web-e2e E2E_ARGS='-n 4'  # once for the merged batch, if it touched frontend/ or src/jailbee/web/
-make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py E2E_ARGS='-n 4'  # also, if it changed the look (styles, tokens, primitives, gallery)
-```
+1. Compare the batch's starting SHA with the merged changes. Use the
+   [browser inputs in CLAUDE.md](../../../CLAUDE.md#testing): web CI path
+   filters are the minimum, not a complete list of dependencies. If any inputs
+   changed, run `make web-test` and `make web-e2e`; record the tested SHA for
+   each command. For visual changes or changes to gallery capture or comparison,
+   also run the affected snapshots:
+   `make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py E2E_ARGS='-k ...'`.
+2. Overlap independent work (such as reviewing unrelated imports) when
+   resources allow. Keep browser targets sequential per checkout: they share
+   npm and build output. Test a stable checkout at the recorded SHA; defer
+   merges into that checkout until its runs finish. Use the Make targets'
+   automatic worker sizing.
+3. Compare each tested SHA with final HEAD using the same input rule as
+   step 1. Reuse a passing result if its inputs are unchanged; rerun only
+   checks whose inputs changed in later merges. An up-to-date, unfiltered
+   `make web-e2e-full` run covers both tiers; a filtered run covers only
+   the cases it selected.
 
-**Done when** all of them are clean.
+Background long commands with separate `/tmp` logs and yield to completion
+notifications. Read the summary and failing test IDs first. Keep the failed
+run's log and record its selection, worker count and timing scale. For an
+untouched test, run it alone to diagnose the failure; if it passes, report the
+intermittent failure with its node ID and log. Send failures that need a fix
+to a gate child, then review and merge its import. Rerun only the affected
+checks: a failed check must pass with its original test selection under
+comparable settings. An isolated pass does not clear the gate.
+Do not edit code directly except merge conflicts.
+
+**Done when** `make check` and every required browser check have passed and
+still cover the final inputs.
 
 ## 9. Close issues
 

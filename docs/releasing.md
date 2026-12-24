@@ -203,20 +203,24 @@ and nothing here protects it.
 make release VERSION=1.0.1
 ```
 
-Before starting, check whether the release changes the web dashboard:
+Before starting, list the changed paths since the last release:
 
 ```bash
-git diff "$(git describe --tags --abbrev=0 --match 'v*')" -- frontend src/jailbee/web
+git diff --name-only --no-renames "$(git describe --tags --abbrev=0 --match 'v*')" --
 ```
 
-If that prints anything, run the full browser suite first and release only
-when it passes (it needs Node.js, npm and Chrome):
+Use the [web CI path filters](https://github.com/VRTFinland/jailbee/blob/main/.github/workflows/web.yml)
+as a minimum and include other changed web dependencies, such as the agent
+status module used by the web view. If any of those inputs changed, run the
+full browser suite first and release only when it passes (it needs Node.js,
+npm and Chrome):
 
 ```bash
 make web-e2e-full E2E_ARGS='-n 4'
 ```
 
-With no such changes, skip it; CI already runs it for every web change.
+With no changed web inputs, skip it. The web CI workflow runs the full tier
+when its path filters match.
 
 `make release` is **interactive** and stops for review before anything irreversible
 happens. Step by step:

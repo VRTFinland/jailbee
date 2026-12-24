@@ -8,6 +8,11 @@ A container is untrusted. The host acts on its requests with the host user's cre
 
 - **Scope a host-credentialed read before it runs.** When a container request makes the host read something with host credentials (GitHub, Incus state, another container), check that the request may see that target first, for example against the repo's own config, a host-local list or the requester's grant. Only then read. Data read with the host token that ends up in a manifest, a status reply or `show` output goes back to the container.
 - **Refuse before reading, not after.** A refusal that comes after the read has still spent the token, and its error text can leak what the read found.
+- **Unreadable is unknown, not empty.** A failed or unparseable evidence read cannot establish that a prerequisite, conflict or denial is absent. If authorization depends on that read, keep the action blocked until valid evidence establishes it.
+
+## Review evidence
+
+- **Distinguish tested from inferred.** Say what ran and what it demonstrated. Label code-reading inferences, trusted reports and unverified claims as such; none is a test result. Report failures and skips explicitly.
 
 ## Locks and transactions
 
