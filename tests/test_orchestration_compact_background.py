@@ -731,3 +731,23 @@ def test_a_blocked_fresh_restart_names_the_command_and_never_compacts(
     watch.rest()
     assert "busy: opaque Claude command wrapper `bash` (pid 77)" in _expire(watch)
     assert (watch.turns, restarts) == ([], [])
+
+
+@both_roles
+@pytest.mark.parametrize("submitted", [False, True])
+def test_a_process_that_replaced_the_agent_with_the_pane_locked_is_told_nothing(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, submitted: bool
+) -> None:
+    """The same session in a new process, after `send` has identified the old one."""
+    watch = ReplayWatch(rig, monkeypatch, "bash-after", self_target=self_target)
+    watch.checkpoint()
+    watch.rest()
+    if submitted:
+        _advance(watch)
+        watch.compact()
+    typed = list(watch.turns)
+
+    probes = _at_second_probe(watch, lambda: watch.state("shell", start=456))
+    _advance(watch)
+    assert len(probes) == 2
+    assert watch.turns == typed == (["/compact"] if submitted else [])

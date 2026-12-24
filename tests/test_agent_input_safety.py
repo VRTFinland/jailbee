@@ -426,6 +426,7 @@ def test_named_buffer_submits_in_one_tmux_command_and_tells_that_it_did(
     assert state() == [{"jailbee-a": "typed"}, "/compact<Enter>"]
     (submit,) = [call for call in calls if "paste-buffer" in call or "send-keys" in call]
     steps = ("copy-mode -q -t", "paste-buffer", "send-keys", "set-buffer")
+    assert [step for step in steps if step not in submit] == []
     places = [submit.index(step) for step in steps]
     assert places == sorted(places)
     assert agent_input.was_typed(incus, "c", "jailbee-a")
