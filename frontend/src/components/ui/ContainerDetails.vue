@@ -29,7 +29,7 @@ const rates = computed(() => tokenRates(props.details.history))
                 <strong>{{ session.agent }}</strong> · {{ agentStatus(session.state)?.label ?? session.state }} · {{ age(session.activity_age_seconds) }}
                 <p v-if="session.cache_state" class="cache" :data-cache="session.cache_state"><span v-if="session.cache_state !== 'warm'" aria-hidden="true">{{ session.cache_state === 'cooling' ? '⧗' : '❆' }}</span> prompt cache {{ session.cache_state }}<template v-if="session.cache_age_seconds != null">, last model call {{ exactAge(session.cache_age_seconds) }} ago</template><template v-if="session.model"> · {{ session.model }}</template></p>
                 <p v-if="shows('agent')">{{ session.latest_task ?? 'Latest task unavailable' }}</p>
-                <template v-if="shows('context')"><ContextMeter v-if="session.context" :context="session.context" /><p v-else class="context-unknown">Context usage unknown</p></template>
+                <template v-if="shows('context')"><ContextMeter v-if="session.context" :context="session.context" /><p v-else>Context usage unknown</p></template>
             </li></ul>
         </section>
         <section v-if="shows('cpu') || shows('memory') || shows('agent_timeline') || (shows('tokens') && details.card.fresh_tokens != null)" :id="sectionId('activity')" data-section="activity" class="resources">

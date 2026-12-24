@@ -924,8 +924,12 @@ def test_each_live_session_carries_its_context_judged_by_the_configured_rules(mo
         SessionMark("busy"),
     )
     info = _ci("x")
-    info.agent_status = (AgentSummary("claude", "busy", None, None, 3, sessions=marks),)
-    mocker.patch("jailbee.state_service.gatherer.sample_activity")
+
+    def sample(groups, *_args):
+        # Sampling replaces the statuses, so the judgment has to follow it.
+        info.agent_status = (AgentSummary("claude", "busy", None, None, 3, sessions=marks),)
+
+    mocker.patch("jailbee.state_service.gatherer.sample_activity", side_effect=sample)
     g = Gatherer(
         mocker.Mock(),
         CAD,

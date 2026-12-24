@@ -1,7 +1,7 @@
 import {mount} from '@vue/test-utils'
 import {describe, expect, it} from 'vitest'
 import ContextMeter from './ContextMeter.vue'
-import {compactNumber} from './context'
+import {compactNumber, contextSize} from './context'
 import {CONTEXT_SAMPLES} from './context-samples'
 
 describe('Context meter', () => {
@@ -18,7 +18,7 @@ describe('Context meter', () => {
     })
     it('shows an unknown window without a fabricated bar', () => {
         const meter = mount(ContextMeter, {props: {context: CONTEXT_SAMPLES.optimizeNoWindow}})
-        expect(meter.text()).toBe('320kOptimize')
+        expect(meter.text()).toBe('320kOptimizereached 300k tokens; a smaller context would be faster and cheaper')
         expect(meter.find('.track').exists()).toBe(false)
         expect(meter.attributes('aria-label')).toBe('Context 320k, Optimize: reached 300k tokens; a smaller context would be faster and cheaper')
     })
@@ -28,5 +28,8 @@ describe('Context meter', () => {
     })
     it('formats compact values for usage totals', () => {
         expect([compactNumber(999), compactNumber(143000), compactNumber(1200000)]).toEqual(['999', '143k', '1.2M'])
+    })
+    it('never rounds a context size up to a limit', () => {
+        expect([999, 1000, 9990, 299999, 300000, 899999, 1000000, 1990000].map(contextSize)).toEqual(['999', '1k', '9.9k', '299k', '300k', '899k', '1M', '1.9M'])
     })
 })

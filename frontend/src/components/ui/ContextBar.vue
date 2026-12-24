@@ -10,7 +10,7 @@ import MenuRow from './MenuRow.vue'
 import {useOverlayScope} from './overlayScope'
 import {viewportBounds, viewportListeners} from './viewportPlacement'
 import type {CacheState, CardContext} from '../../protocol'
-import {compactNumber, contextUrgencyText} from './context'
+import {contextSize, contextUrgencyText} from './context'
 import {agentStatus, compactAge, exactAge} from './status'
 import {quotaLevel, quotaWindow} from '../../quota'
 import {useMediaQuery} from '../../composables/usePhoneWidth'
@@ -141,8 +141,8 @@ function inspectDetails(event: MouseEvent) {
 const id = useId()
 const percent = computed(() => props.context?.context_percent ?? null)
 const known = computed(() => props.context !== null)
-const used = computed(() => props.context ? compactNumber(props.context.context_tokens) : '')
-const capacity = computed(() => props.context?.context_window ? compactNumber(props.context.context_window) : '')
+const used = computed(() => props.context ? contextSize(props.context.context_tokens) : '')
+const capacity = computed(() => props.context?.context_window ? contextSize(props.context.context_window) : '')
 const urgent = computed(() => !!props.context && props.context.context_urgency !== 'normal')
 const contextText = computed(() => props.context
     ? `Context ${used.value} / ${percent.value === null ? 'unknown window' : `${capacity.value} · ${percent.value} %`} · ${contextUrgencyText(props.context)}`

@@ -108,6 +108,15 @@ it.each(['context', 'tokens'])('describes the %s session action with its tooltip
     card.unmount()
 })
 
+it.each([['repo', 'Open session · Optimize: reached 300k tokens; a smaller context would be faster and cheaper'], [undefined, 'Optimize: reached 300k tokens; a smaller context would be faster and cheaper']])('gives the reason for a context reading in its tooltip (prefix %s)', async (prefix, text) => {
+    const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'chosen', context: CONTEXT_SAMPLES.optimize}
+    const value = {...row, card: {...row.card!, sessions: [session], context: CONTEXT_SAMPLES.optimize}}
+    const card = mount(ContainerCard, {attachTo: document.body, props: {row: value, prefix}, global: {plugins: [stubRouter()]}})
+    await card.get('.metric.context').trigger('mouseenter')
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(text)
+    card.unmount()
+})
+
 it('does not offer disabled mount and egress actions', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.actionMenus = {alpha: [

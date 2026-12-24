@@ -268,7 +268,8 @@ per-surface defaults and the sync target. Newly introduced
 fields take their defaults even when a selection was saved previously; once a
 field has been seen, its saved on/off choice is preserved.
 
-Claude sessions also expose agent usage (other agents leave these values absent):
+Claude sessions also expose agent usage (for other agents they are absent, and details
+rows read `Context usage unknown`):
 
 - **Context window** is on by default on cards and in details. The card shows the
   fullest live session, for example `ctx 71% Warn` (the size when the window is unknown); each details session row
@@ -284,8 +285,8 @@ Claude sessions also expose agent usage (other agents leave these values absent)
   | **Pressure** | red | 90% | The window is nearly full. It outranks Optimize. |
 
   The word is always visible, so the readings differ without colour and on
-  e-ink; the tooltip and accessible name add the reason. Percentages are rounded
-  down. Usage that has not been measured is shown as unknown, never as zero.
+  e-ink; details show the reason, and elsewhere the tooltip and accessible name do.
+  Sizes and percentages are rounded down. Usage that has not been measured is shown as unknown, never as zero.
   Adjust the limits with [`context_levels`](config.md#context_levels---context-severity-per-model).
   The window is the one Claude Code itself reports to its statusline, recorded
   by JailBee's managed statusline wrapper (so an alias such as `--model opus`

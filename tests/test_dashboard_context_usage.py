@@ -53,6 +53,7 @@ def _web_row(snapshot):
         (300_000, 1_000_000, (), "30% Optimize", "dark_orange", "optimize", "300k tokens"),
         (899_999, 1_000_000, (), "89% Optimize", "dark_orange", "optimize", "300k tokens"),
         (900_000, 1_000_000, (), "90% Pressure", "red", "pressure", "90%"),
+        (299_999, None, (), "299k Warn", "yellow", "warning", "150k tokens"),
         (300_000, None, (), "300k Optimize", "dark_orange", "optimize", "300k tokens"),
         (300_000, 1_000_000, CUSTOM, "30%", None, "normal", None),
         (500_000, 1_000_000, CUSTOM, "50% Warn", "yellow", "warning", "50%"),
@@ -100,32 +101,37 @@ def test_missing_usage_is_unknown_in_both_dashboards():
 
 
 @pytest.mark.parametrize(
-    ("tokens", "expected"),
+    ("tokens", "colour", "expected"),
     [
         (
             300_000,
+            "dark_orange",
             "context 300,000 of 1,000,000 tokens (30%) · Optimize: reached 300k tokens; "
             "a smaller context would be faster and cheaper",
         ),
         (
             900_000,
+            "red",
             "context 900,000 of 1,000,000 tokens (90%) · Pressure: reached the 90% limit; "
             "the window is nearly full",
         ),
         (
             150_000,
+            "yellow",
             "context 150,000 of 1,000,000 tokens (15%) · Warn: reached the 150k tokens "
             "warning limit",
         ),
-        (10_000, "context 10,000 of 1,000,000 tokens (1%)"),
+        (10_000, "dim", "context 10,000 of 1,000,000 tokens (1%)"),
     ],
 )
-def test_terminal_details_show_the_usage_and_the_reason(tokens, expected):
+def test_terminal_details_show_the_usage_and_the_reason(tokens, colour, expected):
     snapshot = _received(SessionMark("busy", context_tokens=tokens, context_window=1_000_000))
 
     panel = container_panel(snapshot.groups[0].containers[0], NOW)
 
-    assert expected in [Text.from_markup(part).plain for part in panel.summary]
+    (line,) = [t for part in panel.summary if "context" in (t := Text.from_markup(part)).plain]
+    assert line.plain == expected
+    assert [str(span.style) for span in line.spans] == [colour]
 
 
 def test_the_terminal_adds_nothing_when_no_agent_runs():

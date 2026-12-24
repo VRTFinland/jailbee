@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type {CardContext} from '../../protocol'
-import {compactNumber, contextLabel} from './context'
+import {contextLabel, contextSize} from './context'
 defineProps<{context: CardContext}>()
 </script>
 <template>
     <div class="context-meter" :data-level="context.context_urgency" role="img" :aria-label="contextLabel(context)">
-        <span class="context-label" :data-has-track="!!context.context_window">{{ compactNumber(context.context_tokens) }}<template v-if="context.context_window"> / {{ compactNumber(context.context_window) }}</template></span>
+        <span class="context-label" :data-has-track="!!context.context_window">{{ contextSize(context.context_tokens) }}<template v-if="context.context_window"> / {{ contextSize(context.context_window) }}</template></span>
         <span v-if="context.context_urgency !== 'normal'" class="severity">{{ context.context_label }}</span>
-        <div v-if="context.context_window" class="track" aria-hidden="true" :style="{'--progress': `${Math.min(100, context.context_percent ?? 0)}%`}"><div class="fill" :style="{width: `${Math.min(100, context.context_percent ?? 0)}%`}" /><span class="track-label">{{ compactNumber(context.context_tokens) }} / {{ compactNumber(context.context_window) }}</span><span class="track-label inverted">{{ compactNumber(context.context_tokens) }} / {{ compactNumber(context.context_window) }}</span></div>
+        <div v-if="context.context_window" class="track" aria-hidden="true" :style="{'--progress': `${Math.min(100, context.context_percent ?? 0)}%`}"><div class="fill" :style="{width: `${Math.min(100, context.context_percent ?? 0)}%`}" /><span class="track-label">{{ contextSize(context.context_tokens) }} / {{ contextSize(context.context_window) }}</span><span class="track-label inverted">{{ contextSize(context.context_tokens) }} / {{ contextSize(context.context_window) }}</span></div>
+        <p v-if="context.context_reason" class="reason">{{ context.context_reason }}</p>
     </div>
 </template>
 <style scoped>
@@ -16,6 +17,7 @@ defineProps<{context: CardContext}>()
 .context-meter[data-level="warning"] .severity { color: var(--md-indicator-caution); }
 .context-meter[data-level="optimize"] .severity { color: var(--md-indicator-load-mid); }
 .context-meter[data-level="pressure"] .severity { color: var(--md-indicator-load-hi); }
+.reason { margin: var(--md-space-4) 0 0; font-family: var(--md-font-body); }
 .track { height: var(--md-space-4); background: var(--md-surface-container-highest); border-radius: var(--md-shape-extra-small); overflow: hidden; }
 .fill { height: 100%; background: var(--md-on-surface-variant); border-radius: var(--md-shape-extra-small); }
 .context-meter[data-level="warning"] .fill { background: var(--md-indicator-caution); }

@@ -4,7 +4,7 @@ import type {ContainerCardData, ContainerRow} from "../../protocol"
 import {containerProgress, useDashboard} from "../../dashboard"
 import {useRouter} from "vue-router"
 import AgentTimeline from "./AgentTimeline.vue"
-import {compactNumber, contextLabel} from "./context"
+import {compactNumber, contextLabel, contextSize, contextUrgencyText} from "./context"
 import ContainerActions from "../ContainerActions.vue"
 import {useContainerRowGestures, type RowSelectionGesture} from "../../composables/useContainerRowGestures"
 import ListRow from "./ListRow.vue"
@@ -135,6 +135,13 @@ const tip = ref('')
 const tipTrigger = ref<HTMLElement | null>(null)
 const tipId = useId()
 function showPartTip(event: Event, label: string) { tipTrigger.value = event.currentTarget as HTMLElement; tip.value = label }
+function showContextTip(event: Event) {
+    const context = props.row.card?.context
+    if (!context) return
+    const action = sessionRoute(contextSession.value) ? 'Open session' : null
+    const reading = context.context_urgency === 'normal' ? null : contextUrgencyText(context)
+    if (action || reading) showPartTip(event, [action, reading].filter(Boolean).join(' · '))
+}
 function hidePartTip() { tip.value = ''; tipTrigger.value = null }
 function showResourceTip(event: MouseEvent | FocusEvent) {
     if (!(event instanceof MouseEvent && event.shiftKey)) showPartTip(event, 'Open resource history')
@@ -246,7 +253,7 @@ function bytes(value: number | null): string {
                     <span v-if="!filled(slot.name, row.card)" class="slot-empty" aria-hidden="true">—</span>
                     <template v-else-if="!row.card" />
                     <template v-else-if="slot.name === 'context'">
-                        <component :is="sessionRoute(contextSession) ? 'button' : 'span'" v-if="row.card.context" :type="sessionRoute(contextSession) ? 'button' : undefined" :data-session-action="sessionRoute(contextSession) ? 'context' : undefined" :class="sessionRoute(contextSession) ? 'part ui-state-layer ui-focus-ring' : ''" @click.stop="sessionRoute(contextSession) && navigatePart(sessionRoute(contextSession)!)" @mouseenter="sessionRoute(contextSession) && showPartTip($event, 'Open session')" @mouseleave="hidePartTip" @focus="sessionRoute(contextSession) && showPartTip($event, 'Open session')" @blur="hidePartTip" class="metric context" :data-level="row.card.context.context_urgency" :aria-describedby="tipTrigger?.dataset.sessionAction === 'context' ? tipId : undefined" :aria-label="contextLabel(row.card.context)">ctx {{ row.card.context.context_percent !== null ? `${row.card.context.context_percent}%` : compactNumber(row.card.context.context_tokens) }}<span v-if="row.card.context.context_urgency !== 'normal'" class="urgency-word">{{ row.card.context.context_label }}</span></component>
+                        <component :is="sessionRoute(contextSession) ? 'button' : 'span'" v-if="row.card.context" :type="sessionRoute(contextSession) ? 'button' : undefined" :data-session-action="sessionRoute(contextSession) ? 'context' : undefined" :class="sessionRoute(contextSession) ? 'part ui-state-layer ui-focus-ring' : ''" @click.stop="sessionRoute(contextSession) && navigatePart(sessionRoute(contextSession)!)" @mouseenter="showContextTip($event)" @mouseleave="hidePartTip" @focus="showContextTip($event)" @blur="hidePartTip" class="metric context" :data-level="row.card.context.context_urgency" :aria-describedby="tipTrigger?.dataset.sessionAction === 'context' ? tipId : undefined" :aria-label="contextLabel(row.card.context)">ctx {{ row.card.context.context_percent !== null ? `${row.card.context.context_percent}%` : contextSize(row.card.context.context_tokens) }}<span v-if="row.card.context.context_urgency !== 'normal'" class="urgency-word">{{ row.card.context.context_label }}</span></component>
                     </template>
                     <component :is="sessionRoute(tokenSession) ? 'button' : 'span'" :type="sessionRoute(tokenSession) ? 'button' : undefined" :data-session-action="sessionRoute(tokenSession) ? 'tokens' : undefined" :class="sessionRoute(tokenSession) ? 'part ui-state-layer ui-focus-ring' : ''" @click.stop="sessionRoute(tokenSession) && navigatePart(sessionRoute(tokenSession)!)" @mouseenter="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @mouseleave="hidePartTip" @focus="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @blur="hidePartTip" v-else-if="slot.name === 'tokens'" class="metric" :aria-describedby="tipTrigger?.dataset.sessionAction === 'tokens' ? tipId : undefined" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`">{{ compactNumber(row.card.fresh_tokens!) }} tok</component>
                     <template v-else-if="slot.name === 'resources'">
