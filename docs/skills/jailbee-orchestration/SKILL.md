@@ -427,7 +427,7 @@ action changed, you get only the broker's report, which quotes the text.
 
 `orchestration.checkpoint.action: fresh` (the default) restarts the child's
 agent without resuming, using its checkpoint text. `compact` waits for the main agent's prompt, submits the agent's compact
-command, and types the continuation with the checkpoint note as soon as that very compaction
+command, and types the continuation with the checkpoint text as soon as that very compaction
 is confirmed. Newer work in the child (a user or inbox message, a task notification) takes the
 place of the continuation, and there is nothing to do; a local command such as `/context` does not. A compaction by the user or the harness ends the request silently.
 `orchestration.checkpoint.completion_timeout` (default `30m`) counts from the
@@ -443,9 +443,9 @@ A failure is reported once, in a message from `broker`. Read which step failed:
 - `did not start`: nothing was compacted or closed, and the child was told to continue. After
   the last attempt the message lists the reason of each one. Usually there is nothing to do; if the
   same blocker returns, resolve it or restart the child yourself at a good moment.
-- `compacted, but the continuation was not sent`: the child has its checkpoint note in its inbox
+- `compacted, but the continuation was not sent`: the child has its checkpoint text in its inbox
   if it still runs the same agent. Check that it goes on.
-- `compaction failed`: the child kept its context and got its checkpoint note with the reason.
+- `compaction failed`: the child kept its context and got its checkpoint text with the reason.
   Check that it goes on.
 - `start uncertain`, `compaction not confirmed` or `the continuation is uncertain`: check whether
   the child is working, and send it a message to resume if it is not. The broker does not try again.

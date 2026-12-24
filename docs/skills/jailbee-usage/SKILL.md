@@ -1527,7 +1527,7 @@ import, stop and destroy children, within the grant and the repo's caps.
 - After a high-context alert from `broker`, a child sends `jailbee inbox send
   message --kind checkpoint --request ck-... --wait --text 'Resume from ...'`,
   with the request id from the alert, or declines (`--kind decline`)
-  or postpones it (`--kind defer`) with a reason. Text is required;
+  or defers it (`--kind defer`) with a reason. Text is required;
   it is not `done`, and the orchestrator finds it in its inbox: already read if the broker
   takes the action, unread otherwise. Configure child
   alerts, their waits and the number of attempts with the repo's `orchestration.checkpoint` block.

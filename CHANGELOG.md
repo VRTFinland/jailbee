@@ -26,41 +26,41 @@ before editing `## Unreleased`.
 - Conversation reader refinements ([#258](https://github.com/VRTFinland/jailbee/issues/258)): pending questions follow transcript order, with pending follow-ups beside a parent in the same or an earlier message; user messages and agent-turn starts show local times aligned on the right, with an initial date divider, day changes and tool-call header times on hover; code blocks and tool output can be copied; turns without a model name are labelled Agent. Loading earlier transcript entries preserves the reader's position even when turn headers are present. Breadcrumb submenus open on click rather than hover, and the title-bar container button matches its neighbouring icon buttons.
 - The web session activity indicator shows a static ring when subagents are running, with their count in its tooltip and accessible name, and opens a live list of running and recently finished subagents, with links to their transcripts. Interrupted rows with no known completion are dropped; foreground work ends at the next human message or turn end, and background work ends when no pending agents remain, consecutive complete group snapshots spanning at least five seconds have no live session mark, or the latest subagent transcript record (falling back to the session transcript), including an explicit resume, is over 24 hours old.
 - The web session activity indicator also marks running Claude shells ([#269](https://github.com/VRTFinland/jailbee/issues/269)): a dashed ring outside the subagent ring while a background or timeout-backgrounded Bash command, a Monitor, or a foreground Bash command awaiting its result runs, and for the `shell` agent state, which no longer looks idle. Its tooltip counts subagents and shells. The compact menu puts running work first and folds finished work under Completed. Selecting a shell reveals its tool call, or shows the command, status, duration and known exit code if the call is unavailable. A Monitor ends on its expiry notice or timeout, and shells and subagents that a resumed session reports as orphaned end.
-- Child context visibility ([#255](https://github.com/VRTFinland/jailbee/issues/255)):
+- Child context visibility and checkpoints ([#255](https://github.com/VRTFinland/jailbee/issues/255),
+  [#256](https://github.com/VRTFinland/jailbee/issues/256)):
   `jailbee inbox children --json` reports context usage, and the orchestrator's
-  inbox monitor alerts when a child reaches high context. Checkpoint requests
-  tell a cost and speed threshold (a token count) from a nearly full window (a
-  percentage), and state the usage, the threshold and the reply deadline. Each has
-  an id that the reply must name with `--request`, so a late or repeated reply
-  cannot authorize another request or a different action. An agent can decline
-  with a reason (`--kind decline`); it is asked again only after its context has
-  grown by a step. It can also defer (`--kind defer`) and send the checkpoint
-  later; a reminder follows after growth, or once before its prompt cache is
-  expected to expire. A window that becomes nearly full asks once more, and a
-  compaction that leaves context high is followed by a request only after new
-  growth. Reasons stay in the orchestrator's history. An accepted checkpoint
-  allows one action, started within 60 seconds and only at the end of the turn
-  that sent it: newer work cancels it and the agent is told to continue, and a
-  compaction by someone else ends the request silently. The web
-  **Orchestration…** dialog shows and edits each orchestrator's checkpoint
-  actions for children and for its own session. Alerts name the effective
-  action; late replies do not trigger automatic action, and action changes
-  cancel pending work with an event. Busy fallback retries are bounded, ambiguous
-  sessions are left untouched, and unsupported self-restarts and oversized
-  continuations fail explicitly. A replacement session can alert after its
-  context drops and rises again. A checkpoint action that times out waiting for
-  an idle agent reports why and tells the child to continue in its session; a
-  timed-out fresh restart or compact idle wait accepts one more checkpoint before
-  a stated deadline without a new request while context stays high; a second
-  timeout does not reopen the window. Unusable checkpoints are refused with a
-  reason and emit an event; acceptance means accepted for the requested follow-up,
-  not already applied. A new cycle waits for the context level to drop
-  ([#257](https://github.com/VRTFinland/jailbee/issues/257),
-  [#261](https://github.com/VRTFinland/jailbee/issues/261)). Orchestration
-  skills describe checkpointing and how to keep child sessions lean. Compact
-  continues the same idle session even when Claude does not refresh its idle
-  timestamp, with one final guarded check at the deadline. Failed self-checkpoints
-  also notify the host dashboard ([#279](https://github.com/VRTFinland/jailbee/issues/279)).
+  inbox monitor alerts when a child reaches high context. The broker then asks
+  the agent, a child or the orchestrator itself, for a checkpoint. The request
+  tells a cost and speed threshold (a token count) from a nearly full window (a
+  percentage), and states the usage, the effective action, the reply deadline and
+  an id that the reply must name with `--request`. The agent sends a checkpoint,
+  declines with a reason (`--kind decline`) and is asked again only after its
+  context has grown by a step, or defers (`--kind defer`) and sends the
+  checkpoint when it is ready. A window that becomes nearly full asks once more.
+  - An accepted checkpoint allows one action, `fresh` (restart the agent) or
+    `compact`, started within 60 seconds and only at the end of the turn that
+    sent it. Newer work cancels it, and a compaction by someone else ends the
+    request silently. `compact` keeps the session, may run beside background Bash
+    commands and subagents on verified Claude Code versions
+    ([#282](https://github.com/VRTFinland/jailbee/issues/282)), and is followed by
+    a separate continuation with the checkpoint text once the compaction is
+    confirmed, unless newer work has started. `fresh` still needs an idle agent.
+  - `orchestration.checkpoint` sets the actions (`action`, `self_action`) and
+    their limits: `response_timeout` (10 minutes), `completion_timeout` (30
+    minutes) and `max_attempts` (3). A missed reply, a cancelled checkpoint or an
+    action that cannot start uses one attempt, and the next request follows with
+    the reason. `inbox send spawn` and `restart` accept `--checkpoint` for one
+    child, and the web **Orchestration…** dialog edits an orchestrator's actions
+    for children and for its own session.
+  - Routine steps wake nobody. The orchestrator gets one final report when a
+    child's attempts are used up or its action failed, whatever its wake filter
+    is; the user gets a dashboard notification for the orchestrator's own failure
+    and for a child that may be left waiting.
+  - Negotiations survive a broker restart with their decisions, attempts and
+    deadlines. A checkpoint that was not acted on is void and asked for again; a
+    submitted compaction goes on, and an input or restart cut off by a crash is
+    repeated at most once, only if nothing shows that it happened.
+  - Orchestration skills describe checkpointing and how to keep child sessions lean.
 - Web command feedback ([#251](https://github.com/VRTFinland/jailbee/issues/251),
   [#281](https://github.com/VRTFinland/jailbee/issues/281)): mutations run in the
   background, with a running toast in the initiating tab after one second.

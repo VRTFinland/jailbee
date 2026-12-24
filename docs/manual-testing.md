@@ -6225,15 +6225,15 @@ first sample with status `shell` already held 18.
   be typed then and run after that input. Of 13,112 real turn ends, none was such a case.
 - **The compact guard reads the whole last turn**, up to 16 MiB, and refuses a longer
   one. Of 13,116 real turns 579 exceeded 1 MiB and 7 exceeded 16 MiB. The restart check
-  reads 1 MiB at most and accepts a longer turn as before.
+  reads 1 MiB at most and accepts a longer turn.
 
 ### Limitations and findings for the guards
 
 - **2.1.357 writes an `api-request-route` record at rest.** It followed 15 of
   the 23 manual compactions, including every one with nothing queued, and
-  can follow a turn end. `TRAILING_METADATA_TYPES` lists it; before it did,
-  `latest_compaction` missed those compactions. A new record type after a turn
-  end or a compaction has the same effect until it is classified.
+  can follow a turn end. `TRAILING_METADATA_TYPES` lists it, so that
+  `latest_compaction` finds those compactions. An unlisted record type after a turn
+  end or a compaction hides it until the type is classified.
 - **`status` cannot prove a safe prompt.** It is `busy` both in an active turn
   and at a prompt with a running subagent. The transcript's turn end tells them
   apart.
