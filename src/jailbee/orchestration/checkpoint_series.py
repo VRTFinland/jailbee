@@ -5,7 +5,8 @@ A reply that never came, a permission that became stale and an action that could
 start each cost one attempt; the next request goes out as soon as the attempt is over,
 in one message with the reason. After the last one there is a single report, and the next
 series waits for growth. An action that began, or may have begun, is never
-repeated and costs nothing.
+repeated and costs nothing. A request whose action is `none` is no attempt: it is not
+repeated, and its end is not reported.
 """
 
 from __future__ import annotations
@@ -207,6 +208,10 @@ def missed_reply(party: Party, cycle: Cycle, sample: Sample) -> None:
             party.notify("checkpoint-overdue", quiet=True, action=cycle.action)
         cycle.expire()
 
+    if cycle.action == "none":
+        # Nothing depends on the reply: one request and one event are all there is.
+        report()
+        return
     ending = unanswered(cycle.known_as())
     attempt_over(party, cycle, sample, ending, "no reply in time", report, waits=False)
 
@@ -221,18 +226,16 @@ def attempt_over(
     *,
     waits: bool = True,
     same_session: bool = True,
-    counts: bool = True,
 ) -> None:
     """Nothing was started: ask again while attempts are left and the context is still high.
 
     `ending` tells the agent how the attempt ended, `reason` the final report, and `report`
     publishes the attempt itself. With `waits` the
-    agent has ended its turn for the action, so it must hear something in any case. Without
-    `counts` the attempt is not charged to the series. Whatever
+    agent has ended its turn for the action, so it must hear something in any case. Whatever
     is delivered goes first: if that fails, the cycle stays as it was for the next try.
     """
-    failures = (*cycle.failures, reason) if counts else cycle.failures
-    exhausted = counts and len(failures) >= party.policy.max_attempts
+    failures = (*cycle.failures, reason)
+    exhausted = len(failures) >= party.policy.max_attempts
     # A drop ends the series: the next crossing is an ordinary one.
     cycle.rearm_on_drop(sample)
     over = cycle.armed
@@ -241,10 +244,7 @@ def attempt_over(
 
     def publish() -> None:
         report()
-        if counts:
-            checkpoint_report.attempt_failed(party, cycle.known_as(), failures)
-        else:
-            checkpoint_report.attempt_cancelled(party, cycle.known_as(), reason)
+        checkpoint_report.attempt_failed(party, cycle.known_as(), failures)
 
     if known and not exhausted and not over and party.reload is not None:
         action = action_now(

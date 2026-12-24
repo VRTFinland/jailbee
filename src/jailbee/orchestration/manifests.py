@@ -132,7 +132,9 @@ def handle_manifest(
                 if parent_ctx is not None:
                     if manifest.kind == "done":
                         memory.checkpoints.cancel(
-                            parent.key, memory.child_contexts.identity(ctx.sender)
+                            parent.key,
+                            memory.child_contexts.identity(ctx.sender),
+                            wall=memory.wall(),
                         )
                     query.publish_context(memory, parent_ctx)
         reply(ref, outcome)

@@ -839,8 +839,9 @@ are over. A task that merely keeps running is not new work, but can still block 
 ([what may keep running](#background-work-during-a-checkpoint)). The broker repeats these checks right before the input or restart, with the agent's
 pane locked against other input. A passing change in the idle state, or a container that
 could not be read, is checked again within the limit as long as nothing was typed or closed. A child's `done`, or a compaction by
-the user or the harness, ends the request without a note; after any other cancellation the
-agent is told to continue, also when its orchestrator loses its grant, even after a
+the user or the harness, ends the request without a note (a child resumed in the same session
+after `done` is asked again after a growth step); after any other cancellation the
+agent is told to continue, also when its orchestrator loses its grant or is destroyed, even after a
 compact was submitted. The permission is void
 at once, but the note, the `checkpoint-failed` event and the new request wait for about 5 seconds after
 newer work, because a `done` or a compaction may be on its way. If the turn has ended and the
@@ -853,15 +854,15 @@ A fallback to `fresh` for an unsupported agent retries while busy only
 until the start limit.
 
 Requests form a series with one budget, `max_attempts` (3 by default, the first
-request included). A reply that does not come in time, a permission that newer work
-cancelled and an action that could not start each cost one attempt, for either action
+request included). A reply that does not come in time, a permission that newer work or a broker
+restart cancelled and an action that could not start each cost one attempt, for either action
 and for the orchestrator's own checkpoint. So does a restart that is refused before
 anything was closed. As soon as the attempt is over, one message gives the reason and a new
 request with its own id and deadline. This stays quiet: see [who hears about a
 checkpoint](#who-hears-about-a-checkpoint). After the last attempt the agent
 is told to continue, and one final report gives the reason of every attempt. A new series, with a
-full budget, starts when the context has grown by the same step since then, after a drop below
-`high` and a new crossing, or once if the window becomes nearly full. A deferral, its reminders and a
+full budget, starts when the context has grown by the same step since then, or after a drop below
+`high` and a new crossing. Until then a window that becomes nearly full does not start one either. A deferral, its reminders and a
 repeated request neither use attempts nor give any back. A decline ends the series; the
 request after new growth has a full budget. If the context is no longer high when an
 attempt ends, there is no new request, and the next crossing starts a new series. If it
@@ -869,6 +870,9 @@ is unknown (also when a missing window size hides whether it is still high), or 
 could not be identified, the series goes on after the next
 usable reading. A missing grant or a changed action ends the series, and the next request waits for the
 same growth step.
+With the effective action `none`, also after a lost grant or for an agent that supports no other,
+an unanswered request is neither repeated nor reported as a failure. The next one comes after a drop
+below `high` and a new crossing, or once if the window becomes nearly full.
 An action that began, or may have begun, is not repeated (a [broker
 crash](#checkpoints-across-a-broker-restart) is the one exception) and costs no attempt:
 when the broker cannot tell whether it started, it says so to the agent and quotes the
@@ -992,7 +996,7 @@ nothing had happened. Permissions do not:
 |---|---|
 | A request is open or deferred | It stays open with the same deadline, but gets a new id, and nobody is woken for that. While it is open, a reply with the old id is refused with the new one: send the same reply again. A child's text sent that way is kept as already read. Once the request is closed or too late, the old id gets the same answer as the new one. |
 | The deadline passed meanwhile | The attempt counts as missed, and the next request follows as usual. |
-| A checkpoint was accepted, its action had not begun | The permission is void. After about 5 seconds the agent gets the reason, with a new request in the same message if its context is known to be still high. Without a current reading it is told to continue, and a request can follow in a second message. This costs no attempt. |
+| A checkpoint was accepted, its action had not begun | The permission is void. After about 5 seconds the agent gets the reason, with a new request in the same message if its context is known to be still high. Without a current reading it is told to continue, and a request can follow in a second message. This uses one attempt. |
 | The compact command is known to be submitted | The broker waits on, or types the continuation, under the original `completion_timeout`. It never repeats the command, also not after an ordinary timeout. |
 | The broker crashed right at an input or an agent restart | It looks for proof and traces first, and may [repeat it once](#an-input-or-a-restart-cut-off-by-a-crash). |
 
@@ -1055,7 +1059,7 @@ What the broker cannot settle is [reported once](#who-hears-about-a-checkpoint) 
 uncertain, with the reason `the broker restarted while the action was under way`. While the broker
 is finding out which agent runs, the usual supervision of the child stays silent. After a compact
 command that may have been typed, the agent gets its checkpoint text. If its old agent was never
-closed, a `fresh` simply counts as not begun.
+closed, a `fresh` counts as not begun, which uses one attempt.
 
 If the old agent of a child was closed and no new one runs, the broker starts none: it could not
 check an agent first, and might make two. The report then says that `no new one runs` and quotes
@@ -1204,7 +1208,7 @@ It prints the oldest matching unread message's id; use `jailbee inbox read <id>`
 to inspect it. The obsolete `--path` option also prints the ID. **Nothing is marked
 read**, even when a message does not match. Omit the filter for any unread
 message. Two kinds of message wake regardless of the filter: the broker's own `checkpoint`
-[report](#who-hears-about-a-checkpoint), and the first message from a child after each spawn/restart; read history prevents later notes from counting as first again.
+[report](#who-hears-about-a-checkpoint), and the first message from a child after each spawn/restart; read history prevents later notes from counting as first again, except what the broker stored as already read (a decline, a deferral, a checkpoint that it handles itself).
 After waking, list and handle all unread child messages, including filtered
 notes, and failed/refused statuses. Inspect useful success details (such as
 publish results with issue numbers and URLs), then run

@@ -37,11 +37,6 @@ def attempt_failed(party: Party, request: str, failures: Sequence[str]) -> None:
     _record(party.ctx, party.node, f"{text}, request {request}: {failures[-1]}")
 
 
-def attempt_cancelled(party: Party, request: str, reason: str) -> None:
-    """An attempt ended for a reason that is not charged to the series."""
-    _record(party.ctx, party.node, f"request {request} was cancelled: {reason}")
-
-
 def exhausted(party: Party, action: str, failures: Sequence[str]) -> None:
     """The one report of a series that used up its attempts."""
     count = len(failures)

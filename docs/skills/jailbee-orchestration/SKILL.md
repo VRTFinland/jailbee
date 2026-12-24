@@ -468,7 +468,7 @@ permission and an action that could not start each use one of
 some are left the child gets the reason and a new request in one message, and you hear
 nothing. After the last one the child is told to continue and you get the report. A new series
 starts after its context has grown by 50,000 tokens or 5% of the window, whichever is
-smaller, after a drop and a new crossing, or once if the window becomes nearly full. Deferring neither uses nor returns attempts; after a decline the next
+smaller, or after a drop and a new crossing; a window that becomes nearly full does not start one sooner. Deferring neither uses nor returns attempts; after a decline the next
 request has a full budget. An action that began, or may have begun, is not repeated,
 except once if a broker crash left no trace of it; the next request waits for the
 same growth, as it does after a lost grant or a changed action. `checkpoint-fallback` reports the effective
@@ -482,8 +482,8 @@ attempt. Open and deferred requests, and a compact that was already submitted, s
 series goes on once the context is known again. If context is still high after compact, the
 next request comes after a growth step from the
 new context. A window that becomes nearly full escalates once with a new request, even
-after a decline or defer; it can be declined too. An oversized continuation fails explicitly. `none` leaves
-the follow-up to you. `off` emits `high-context` to your follower instead of
+after a decline or defer, but not after the last attempt; it can be declined too. An oversized continuation fails explicitly. `none` leaves
+the follow-up to you: an unanswered request is not repeated, and no failure is reported. `off` emits `high-context` to your follower instead of
 alerting the child.
 
 To intervene once the child is idle, omit `--resume` and include the checkpoint

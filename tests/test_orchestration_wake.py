@@ -148,6 +148,20 @@ def test_quiet_excludes_done_and_stopped():
     assert sel([], children=cs, quiet=10, wake=frozenset())[0] is None
 
 
+def test_row_stored_as_already_read_is_not_the_first_message():
+    decision = Row("a", from_name="c1", created_at=100.0, acked_at=100.0)
+    note = Row("b", from_name="c1", created_at=200.0)
+    kids = [child()]
+    assert sel([note], history=[decision, note], children=kids, wake=frozenset({"done"}))[0] == (
+        MessageWake("b")
+    )
+    quickly_read = Row("a", from_name="c1", created_at=100.0, acked_at=100.001)
+    assert (
+        sel([note], history=[quickly_read, note], children=kids, wake=frozenset({"done"}))[0]
+        is None
+    )
+
+
 def test_quiet_oldest_first_ties_by_name():
     cs = [child("b", started_at=100), child("a", started_at=100), child("c", started_at=200)]
     assert sel([], children=cs, quiet=10, wake=frozenset())[0] == QuietChildWake("a")

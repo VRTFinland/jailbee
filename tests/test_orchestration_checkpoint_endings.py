@@ -7,6 +7,7 @@ them leaves an agent waiting or never asked again.
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable
 
 import pytest
@@ -15,7 +16,7 @@ from jailbee import agent_input
 from jailbee.incus import IncusError, IncusTimeoutError
 from jailbee.notification_spool import SpoolReader, instance_directory, spool_root
 from jailbee.notify import queue_notify
-from jailbee.orchestration import agent_session, checkpoint_report, labels
+from jailbee.orchestration import agent_session, checkpoint_report, labels, socket_ops
 from jailbee.orchestration.actions import Outcome
 from jailbee.orchestration.checkpoint_state import Reason
 from tests.test_orchestration_broker import Rig
@@ -30,6 +31,7 @@ from tests.test_orchestration_socket_send import (
     ContextWatch,
     _advance,
     _checkpoint_policy,
+    _message,
     _new_work,
 )
 
@@ -635,3 +637,79 @@ def test_history_that_cannot_be_written_does_not_stop_the_checkpoint(
     lines, notices = audience.heard()
     (report,) = [text for _, text in notices] if self_target else lines
     assert "no action after 2 attempts" in report
+
+
+# -- the action `none` ----------------------------------------------------------------------
+
+
+@both_roles
+@pytest.mark.parametrize("why", ["configured", "grant", "capability"])
+def test_unanswered_request_without_an_action_is_not_repeated(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, why: str
+) -> None:
+    if why == "capability" and not self_target:
+        pytest.skip("a child falls back to a restart")
+    if why == "capability":
+        name = "jailbee.orchestration.checkpoint_series.compact_command"
+        monkeypatch.setattr(name, lambda *args: None)
+    series = Series(
+        rig, monkeypatch, self_target, action="none" if why == "configured" else "compact"
+    )
+    if why == "grant":
+        _limit_grant(rig)
+        series.miss()  # The first request still offered the action.
+    asked = 2 if why == "grant" else 1
+    assert series.counts == (asked, asked, 0)
+    assert "Effective follow-up action: none." in series.last
+    audience = Audience(series.watch)
+    series.events()
+    series.miss()
+    assert series.events() == ["checkpoint-overdue"]
+    for tokens in (500_000, 560_000, 700_000, 899_999):
+        series.round(2 * MINUTE, tokens=tokens)
+    assert series.counts == (asked, asked, 0) and series.events() == []
+    assert audience.heard() == ([], [])
+    assert "deadline expired" in str(series.reply()["detail"])
+    # A drop and a new crossing ask again, as after any request.
+    series.round(5, tokens=10_000)
+    series.round(5, tokens=500_000)
+    assert series.counts == (asked + 1, asked + 1, 0)
+
+
+# -- the orchestrator's wake for a child's first message --------------------------------------
+
+
+@pytest.mark.parametrize("before", ["decline", "defer", "checkpoint", "read note"])
+def test_only_a_message_that_was_shown_is_the_childs_first(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, before: str
+) -> None:
+    series = Series(rig, monkeypatch)
+    watch = series.watch
+    watch.child["last_used_at"] = "2026-01-02T12:00:00Z"  # Only its present run counts.
+    series.round(5)
+
+    def note(mid: str) -> None:
+        sent = socket_ops.handle_send(
+            rig.memory.contexts["kid-uuid"],
+            rig.memory,
+            rig.store,
+            manifest={**_message(mid), "body": mid},
+            body=None,
+            wait=True,
+            is_connected=lambda: True,
+        )
+        assert sent["state"] == "done"
+
+    if before == "read note":
+        note("quick")
+        (row,) = [r for r in rig.store.history("orch-uuid") if r.from_name == "kid"]
+        rig.store.ack("orch-uuid", row.id, now=time.time())
+    else:
+        series.answer(before)
+    note("hello")
+    waiters = rig.memory.waiters
+    waiters.add(socket_ops.Waiter("orch-uuid", 2, frozenset({"done", "blocked"}), 0, 0, None))
+    found = waiters.evaluate(rig.memory, rig.store, now=time.time(), mono=watch.mono)
+    woken = [event for waiter, event in found if waiter.conn_id == 2]
+    (shown,) = [r.id for r in rig.store.unacked("orch-uuid") if r.item.get("body") == "hello"]
+    assert woken == ([] if before == "read note" else [{"kind": "message", "id": shown}])

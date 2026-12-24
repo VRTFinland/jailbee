@@ -6,6 +6,7 @@ import fcntl
 import logging
 import signal
 import time
+from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
 from importlib.metadata import PackageNotFoundError
@@ -51,7 +52,7 @@ from jailbee.orchestration.state import (
 from jailbee.orchestration.store import BrokerStore, store_path
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from jailbee.config import Config
     from jailbee.incus import Incus
@@ -254,6 +255,7 @@ def tick(
                 memory.checkpoints.disown(owner_ctx, clock=memory.clock, wall=memory.wall)
         except Exception:
             log.exception("broker: releasing the checkpoints of %s failed", node.full)
+    _release_orphans(memory, nodes, context)
 
     orchestrators: list[ActionContext] = []
     # A name can be reused by a different instance; never carry its child view over.
@@ -411,6 +413,31 @@ def tick(
     broker_replies.settle_all_watches(root, orchestrators, present, memory)
     query.publish_queries(memory)
     return active
+
+
+def _release_orphans(
+    memory: broker_state.BrokerMemory,
+    nodes: Mapping[str, Node],
+    context: Callable[[Node], ActionContext | None],
+) -> None:
+    """Tell the children that wait for a checkpoint of a destroyed orchestrator.
+
+    What fails is kept and tried again in the next round.
+    """
+    for key in memory.checkpoints.owners() - {node.key for node in nodes.values()}:
+        children = memory.checkpoints.children_of(key)
+        for child in [node for node in nodes.values() if node.key in children]:
+            try:
+                if (ctx := context(child)) is None:
+                    continue
+                name = child.config.get(labels.SPAWNED_BY) or key
+                gone = Node(full=name, short=name, running=False, config={"volatile.uuid": key})
+                memory.checkpoints.disown(
+                    replace(ctx, sender=gone), clock=memory.clock, wall=memory.wall
+                )
+            except Exception:
+                log.exception("broker: releasing the children of a destroyed orchestrator failed")
+            break
 
 
 def _clear_stale_stop_labels(incus: Incus, node: Node, memory: broker_state.BrokerMemory) -> bool:

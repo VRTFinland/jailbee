@@ -148,6 +148,9 @@ def select_wakeup(
     first: dict[str, str] = {}
     for row in sorted(history, key=lambda r: (r.created_at, r.id)):
         name = row.from_name
+        # Stored as already read, like a declined checkpoint: nobody was shown it.
+        if row.acked_at == row.created_at:
+            continue
         if row.type == "message" and isinstance(name, str) and name in started:
             if row.created_at >= started[name]:
                 first.setdefault(name, row.id)

@@ -165,12 +165,14 @@ class ChildCheckpoints:
         self._deliver(ctx.incus, ctx.root, ctx.now, ctx.seq)
 
     def prune(self, owners: Collection[str], children: Collection[str]) -> None:
-        for cache in (self._owners, self._self):
-            for key in cache.keys() - owners:
-                del cache[key]
-        for owner in self._owners.values():
+        """Forget vanished containers; the children of a vanished orchestrator go by `disown`."""
+        for key in self._self.keys() - owners:
+            del self._self[key]
+        for key, owner in list(self._owners.items()):
             runs = {*owner.cycles, *(key[0] for key in owner.events)}
             owner.prune({run for run in runs if run[0] in children})
+            if key not in owners and not owner.cycles:
+                del self._owners[key]
         self._save()
 
     def owners(self) -> set[str]:
@@ -178,10 +180,15 @@ class ChildCheckpoints:
         caches = (self._owners, self._self)
         return {key for cache in caches for key, owner in cache.items() if owner.cycles}
 
+    def children_of(self, owner_key: str) -> set[str]:
+        """The children that this orchestrator has a negotiation with."""
+        owner = self._owners.get(owner_key)
+        return {run[0] for run in owner.cycles} if owner is not None else set()
+
     def disown(
         self, ctx: ActionContext, *, clock: Callable[[], float], wall: Callable[[], float]
     ) -> None:
-        """The sender is no orchestrator any more: tell each waiting agent once, then forget."""
+        """The sender is gone or no orchestrator now: tell each waiting agent once, then forget."""
         with self._step(ctx, Moment(clock(), wall())) as ctx:
             self._disown(ctx)
 
@@ -257,7 +264,10 @@ class ChildCheckpoints:
                 continue
             if name in finished:
                 if (cycle := owner.cycles.get(run)) is not None:
-                    cycle.close()
+                    # Whatever it still does while it is done calls for no request later.
+                    cycle.measure(samples[name])
+                    cycle.pressure_seen |= samples[name].usage["urgency"] == "pressure"
+                    cycle.finish(wall())
                 continue
             if _observe_run(party, samples[name], action):
                 restarted.append(child.key)
@@ -402,7 +412,7 @@ class ChildCheckpoints:
             cycle.unreported = (
                 Reason.DEGRADED if action == cycle.configured else Reason.ACTION_CHANGED
             )
-            cycle.exhaust(cycle.tokens, wall)
+            cycle.void(cycle.tokens, wall)
             return unused(cycle.unreported.text)
         if cycle.action in ("compact", "fresh"):
             policy = ctx.cfg.orchestration_view().repo.checkpoint
@@ -509,11 +519,11 @@ class ChildCheckpoints:
         cache = self._self if self_target else self._owners
         return cache.setdefault(key, Owner(own=self_target))
 
-    def cancel(self, owner_key: str, run: ChildRun) -> None:
+    def cancel(self, owner_key: str, run: ChildRun, *, wall: float) -> None:
         """The child is done: drop its negotiation without a word."""
         owner = self._owners.get(owner_key)
         if owner is not None and (cycle := owner.cycles.get(run)) is not None:
-            cycle.close()
+            cycle.finish(wall)
             cycle.armed = False
             self._save()
 

@@ -441,6 +441,16 @@ class BrokerStore:
             ).fetchall()
         return [str(row[0]) for row in rows]
 
+    def kv_raw(self, prefix: str) -> list[tuple[bytes, bytes]]:
+        """Keys and values as stored: a row that is no text does not hide the others."""
+        with self._tx(write=False) as con:
+            rows = con.execute(
+                "SELECT CAST(key AS BLOB), CAST(value AS BLOB) FROM state "
+                "WHERE substr(key, 1, ?) = ? ORDER BY key",
+                (len(prefix), prefix),
+            ).fetchall()
+        return [(bytes(key), bytes(value)) for key, value in rows]
+
     def import_once(self, name: str, loader: Callable[[sqlite3.Connection], None]) -> bool:
         """Run loader and record its marker in the same write transaction.
 

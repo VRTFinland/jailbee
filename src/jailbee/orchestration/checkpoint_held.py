@@ -39,8 +39,6 @@ class Held:
     settles_by: float | None = None
     # Whether a new request must wait for a later reading of the same session.
     in_doubt: bool = False
-    # False if only a broker restart ended the permission: that uses no attempt.
-    counts: bool = True
 
 
 def shortly(offer: Offer, reason: str, *, mono: float, in_doubt: bool = False) -> Held:
@@ -51,8 +49,8 @@ NOT_BEGUN = "the broker restarted before the action began"
 
 
 def not_begun(offer: Offer, *, mono: float) -> Held:
-    """The broker restarted before it acted: nothing happened, and no attempt is used."""
-    return Held(offer, NOT_BEGUN, NOT_BEGUN, due=mono + NOTE_HOLD, counts=False)
+    """The broker restarted before it acted: nothing happened, but the permission is used up."""
+    return Held(offer, NOT_BEGUN, NOT_BEGUN, due=mono + NOTE_HOLD)
 
 
 def while_busy(

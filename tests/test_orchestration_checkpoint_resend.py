@@ -1273,7 +1273,7 @@ def test_agent_that_was_never_closed_is_not_reported_as_restarted(
 
 
 @both_roles
-def test_refused_repetition_of_a_restart_costs_no_attempt(
+def test_refused_repetition_of_a_restart_costs_one_attempt(
     agents: Callable[[bool], Agents], rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
 ) -> None:
     fresh = agents(self_target)
@@ -1287,7 +1287,10 @@ def test_refused_repetition_of_a_restart_costs_no_attempt(
     monkeypatch.setattr(checkpoint_advance, name, lambda *a, **k: refused)
     _advance(fresh.watch, 5)
     fresh.watch.sample()
-    assert fresh.done == [] and fresh.audience.heard() == ([], [])
+    lines, notices = fresh.audience.heard()
+    heard = [*lines, *(text for _, text in notices)]
+    assert fresh.done == [] and len(heard) == 1
+    assert "no action after 1 attempt: (1) not this time" in heard[0]
     assert "not applied (not this time)" in str(fresh.watch.alerts()[-1]["body"])
 
 

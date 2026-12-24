@@ -84,7 +84,6 @@ def advance_action(party: Party, cycle: Cycle, sample: Sample) -> bool:
                 held.detail,
                 held.reason,
                 in_doubt=held.in_doubt,
-                counts=held.counts,
             )
         return False
     pending = cycle.pending
@@ -122,7 +121,6 @@ def _not_started(
     *,
     in_doubt: bool,
     refused: str | None = None,
-    counts: bool = True,
 ) -> None:
     """The permission is void and nothing was typed or closed: that costs one attempt.
 
@@ -145,7 +143,6 @@ def _not_started(
         detail,
         report,
         same_session=not in_doubt,
-        counts=counts,
     )
 
 
@@ -227,7 +224,7 @@ def _advance_compact(party: Party, cycle: Cycle, sample: Sample, pending: Pendin
 def _wait_for_growth(party: Party, cycle: Cycle, sample: Sample) -> None:
     """The series ended before its action began, for a reason that asking again does not change."""
     known = sample.session_id == cycle.session_id
-    cycle.exhaust(sample.usage["tokens"] if known else None, party.wall())
+    cycle.void(sample.usage["tokens"] if known else None, party.wall())
 
 
 def _report_failure(
@@ -397,7 +394,6 @@ def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
             detail,
             in_doubt=bool(reason and reason.session_in_doubt),
             refused=outcome,
-            counts=not again,
         )
         return False
     cycle.pending = None
