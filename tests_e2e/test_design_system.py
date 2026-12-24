@@ -247,6 +247,10 @@ def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
         expect(
             panel.locator('.context[data-level="warning"]').first.get_by_text("Warn")
         ).to_be_visible()
+        # Black ink needs its own light backing on a dark card.
+        reading = panel.locator('.metric.context[data-level="warning"]').first
+        expect(reading).to_have_css("color", "rgb(0, 0, 0)")
+        expect(reading).to_have_css("background-color", "rgb(255, 255, 255)")
         timeline = panel.locator('figure:has(rect[data-state="shell"])').last
         patterns = timeline.locator("line").evaluate_all("""lines => lines.map(line => {
             const style = getComputedStyle(line)
