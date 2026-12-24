@@ -129,7 +129,9 @@ A child's checkpoint reply is an ordinary `message` event unless the broker take
 reports that the grant was lost or the action changed: then the text is stored already read, and no
 `message` event follows. That report names its id. A
 solicited reply received after expiry, also when a new request has replaced the expired
-one, emits a quiet `checkpoint-late` and triggers no automatic action.
+one, emits a quiet `checkpoint-late` and triggers no automatic action. A broker restart gives an
+open or deferred request a new `request` id without an event: a reply with the old id is refused,
+and the refusal names the new one ([details](orchestration.md#checkpoints-across-a-broker-restart)).
 
 The broker serves `list`, `read` and `ack` outside the executor, including
 while a long-running handler is executing. Each container may have at most two

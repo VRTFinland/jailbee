@@ -673,6 +673,14 @@ relay hop would wait up to a minute and systemd would kill the
 container-creation workers left in its cgroup. And one long-lived process
 serialises all orchestration actions without cross-process locking.
 
+Checkpoint negotiations are JSON documents in the `state` table of `broker.db`, under
+`checkpoint:`. A step stores its new state and the messages that follow from it in one
+transaction, and delivers them afterwards under fixed ids; a reply is journalled in the same
+transaction as its effect. `checkpoint_store.py` holds the documents and the clocks,
+`checkpoint_recovery.py` decides what a restart voids or reports. Unknown fields are ignored and
+missing ones get defaults, so new fields need no schema migration, and an older broker never
+reads the documents.
+
 The in-container `inbox/container_cmd.py` Typer adapter handles command parsing,
 help and usage errors. Inbox command logic, waiting, rendering and manifest
 validation remain standard-library modules and run no subprocess. The container

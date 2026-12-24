@@ -450,7 +450,8 @@ A failure is reported once, in a message from `broker`. Read which step failed:
 - `start uncertain`, `compaction not confirmed` or `the continuation is uncertain`: check whether
   the child is working, and send it a message to resume if it is not. The broker repeats nothing.
   After a failed restart the child may have no agent. The same report comes with the reason if
-  the child was stopped, restarted or released after the compact command.
+  the child was stopped, restarted or released after the compact command, or if the broker
+  restarted during the action.
 - `cancelled before it started`: the action or the session changed while the child waited.
 
 The user gets a dashboard notification only for an action that had begun and may have left a
@@ -505,7 +506,8 @@ jailbee inbox send message --kind checkpoint --request ck-... --wait --text 'Rea
 
 Copy the request id from the broker's latest message. It authorizes only the action that request
 offered; a missing, replaced or already used id is refused with the reason and
-leaves an open request open.
+leaves an open request open. If the reason says that the broker restarted, send the same answer
+again with the current id that it names.
 
 Run the checkpoint as its own command with the request id written out, and end your turn
 right after it. It allows one action, only at the end of that very turn and within 60

@@ -891,7 +891,8 @@ cancelled, at the cost of one attempt, rather than choosing a session. An open o
 request and an already submitted compact are kept. Unsupported self-session restart degrades to `none` with an explicit
 reason. Oversized continuation text fails explicitly. With an effective child
 action of `off`, only the orchestrator receives a `high-context` event. The
-broker remembers the crossing across follower reconnects until it restarts.
+broker remembers the crossing for the `high-context` event across follower reconnects until it
+restarts; [a checkpoint negotiation](#checkpoints-across-a-broker-restart) survives that too.
 Child followers stay unfiltered.
 
 ### Continuation after a compact
@@ -976,6 +977,32 @@ alerted if a compact command had been submitted. The report says which step fail
 `start uncertain`, `compaction failed`, `compaction not confirmed`, or `compacted, but the
 continuation was not sent` or `is uncertain`. Dashboards show one shared notification, however many
 are open. An agent's own `jailbee notify` messages and their rate limit never hide it.
+
+### Checkpoints across a broker restart
+
+The broker keeps each negotiation in `broker.db`, which only the host user can read. That
+includes an accepted checkpoint text, until its action is over. Decisions, growth
+thresholds, used attempts, the used cooling reminder and deadlines go on after a restart as if
+nothing had happened. Permissions do not:
+
+| At the restart | Afterwards |
+|---|---|
+| A request is open or deferred | It stays open with the same deadline, but gets a new id, and nobody is woken for that. A reply with the old id is refused with the new one: send the same reply again. A child's text sent that way is kept as already read. |
+| The deadline passed meanwhile | The attempt counts as missed, and the next request follows as usual. |
+| A checkpoint was accepted, its action had not begun | The permission is void. After about 5 seconds the agent gets one message: the reason, with a new request if its context is still high, otherwise to continue. This costs no attempt. |
+| The action had begun | It is neither repeated nor asked for again. It is [reported once](#who-hears-about-a-checkpoint), as uncertain unless the compaction was already confirmed, and the agent gets its checkpoint text where it would without a restart. Nothing is said if its transcript shows that it worked on. |
+
+A child that became `done`, a compaction by someone else, a replaced agent or session, a new
+owner, a lost grant or a changed action is noticed at the start and handled as always.
+Each message is stored with the state behind it before it is sent, so a crash or a
+second restart neither loses nor repeats it. The broker records an input or an agent restart
+right before it happens; if that cannot be stored, it does not act.
+
+Deadlines count on the host's monotonic clock, so a change of the wall clock does not matter. Only
+after a reboot of the host does the wall clock say how much time has passed. If it then shows an
+earlier time than before, the deadline has passed. A deadline never gets more time than
+it had left when the negotiation last changed. The stored state goes when the agent's run, its
+container or the orchestrator does.
 
 ### Background work during a checkpoint
 
