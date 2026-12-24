@@ -596,7 +596,7 @@ def test_continuation_that_may_have_arrived_is_uncertain_and_never_repeated(
     watch.compact()
 
     def lose_answer(container: str, cmd: list[str], **kwargs: object) -> str:
-        if "tmux paste-buffer" in cmd[-1]:
+        if "paste-buffer" in cmd[-1]:
             raise error
         return watch.execute(container, cmd, **kwargs)
 
@@ -647,7 +647,7 @@ def test_uncertain_start_hands_over_the_note_in_words_that_fit_both_cases(
     watch.events()
 
     def lose_answer(container: str, cmd: list[str], **kwargs: object) -> str:
-        if "tmux paste-buffer" in cmd[-1]:
+        if "paste-buffer" in cmd[-1]:
             raise IncusError("no answer")
         return watch.execute(container, cmd, **kwargs)
 

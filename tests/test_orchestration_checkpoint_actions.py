@@ -293,7 +293,7 @@ def test_compact_command_that_may_have_been_typed_is_never_repeated(
     watch.state("idle")
 
     def lose_answer(container: str, cmd: list[str], **kwargs: object) -> str:
-        if "tmux paste-buffer" in cmd[-1]:
+        if "paste-buffer" in cmd[-1]:
             raise error
         return watch.execute(container, cmd, **kwargs)
 

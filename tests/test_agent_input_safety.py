@@ -325,7 +325,7 @@ def test_only_tmuxs_own_refusal_proves_that_nothing_was_pasted(
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     scripts = {
-        bin_dir / "tmux": f'case "$1" in paste-buffer) {tmux_exit};; esac',
+        bin_dir / "tmux": f'case "$*" in *paste-buffer*) {tmux_exit};; esac',
         tmp_path / "incus": (
             'while [ "$1" != bash ]; do shift; done\n'
             '"$@"; status=$?\n'
@@ -348,7 +348,7 @@ def test_only_tmuxs_own_refusal_proves_that_nothing_was_pasted(
 FAKE_TMUX = """#!/usr/bin/env python3
 import json, os, pathlib, sys
 state = pathlib.Path(os.environ["HOME"], "tmux.json")
-buffers, pane = json.loads(state.read_text()) if state.exists() else ({}, "")
+buffers, pane, *mode = json.loads(state.read_text()) if state.exists() else ({}, "")
 commands, rest = [], sys.argv[1:]
 while ";" in rest:
     commands.append(rest[: rest.index(";")])
@@ -361,7 +361,11 @@ for command in [*commands, rest]:
         if named not in buffers or "%1" not in command:
             sys.exit(1)
         pane += buffers[named]
-    elif command[0] == "send-keys":
+    elif command[0] == "copy-mode":
+        if "%1" not in command:
+            sys.exit(1)
+        mode = [] if "-q" in command else ["copy-mode"]
+    elif command[0] == "send-keys" and not mode:  # A mode takes the key.
         pane += "<" + command[-1] + ">"
     elif command[0] == "set-buffer":
         buffers[named] = command[-1]
@@ -371,13 +375,14 @@ for command in [*commands, rest]:
     elif command[0] == "list-buffers":
         for name, text in buffers.items():
             print(command[-1].replace("#{buffer_name}", name).replace("#{buffer_sample}", text))
-    state.write_text(json.dumps([buffers, pane]))
+    state.write_text(json.dumps([buffers, pane, *mode]))
 """
 
 
+@pytest.mark.parametrize("mode", [[], ["copy-mode"]])
 @pytest.mark.parametrize("pane", ["%1", "%9"])
 def test_named_buffer_submits_in_one_tmux_command_and_tells_that_it_did(
-    tmp_path, monkeypatch, pane
+    tmp_path, monkeypatch, pane, mode
 ):
     """The real command lines against a tmux that runs a command list like the real one."""
     from jailbee.agent_input import Outcome
@@ -403,15 +408,19 @@ def test_named_buffer_submits_in_one_tmux_command_and_tells_that_it_did(
     def state():
         return json.loads((tmp_path / "tmux.json").read_text())
 
+    (tmp_path / "tmux.json").write_text(json.dumps([{}, "", *mode]))
     assert not agent_input.was_typed(incus, "c", "jailbee-a")
     outcome = agent_input.send(Mock(), incus, "c", "s", "/compact", buffer="jailbee-a")
     if pane == "%9":  # tmux refused the paste, and with it everything behind it.
         assert (outcome.code, outcome.typed) == ("delivery_error", False)
-        assert state() == [{}, ""]
+        assert state() == [{}, "", *mode]
         return
     assert outcome.code == "delivered"
     assert state() == [{"jailbee-a": "typed"}, "/compact<Enter>"]
-    assert len([call for call in calls if "paste-buffer" in call or "send-keys" in call]) == 1
+    (submit,) = [call for call in calls if "paste-buffer" in call or "send-keys" in call]
+    steps = ("copy-mode -q -t", "paste-buffer", "send-keys", "set-buffer")
+    places = [submit.index(step) for step in steps]
+    assert places == sorted(places)
     assert agent_input.was_typed(incus, "c", "jailbee-a")
     assert not agent_input.was_typed(incus, "c", "jailbee-b")
     agent_input.drop_buffer(incus, "c", "jailbee-a")

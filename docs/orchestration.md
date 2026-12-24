@@ -1026,6 +1026,7 @@ that mark after the restart, and stores what it says before it removes the buffe
   the command again.
 - **Marked continuation:** it is delivered, and the checkpoint is complete.
 
+The command first leaves copy mode, or any other mode of the pane: that would take the Enter.
 If tmux gives no answer about the mark, the broker asks again until the time limit and never
 repeats the input meanwhile. Without the mark, or without an answer, the broker looks for
 traces for at least 5 seconds:

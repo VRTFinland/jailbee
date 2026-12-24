@@ -347,7 +347,7 @@ def test_unknown_context_at_the_exhaustion_is_measured_afterwards(
 
 def _lose_paste(watch: CompactWatch) -> Callable[..., str]:
     def lose_answer(container: str, cmd: list[str], **kwargs: object) -> str:
-        if "tmux paste-buffer" in cmd[-1]:
+        if "paste-buffer" in cmd[-1]:
             raise IncusError("no answer")
         return watch.execute(container, cmd, **kwargs)
 

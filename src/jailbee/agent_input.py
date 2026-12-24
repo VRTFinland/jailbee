@@ -360,11 +360,14 @@ def _submit_at_once(
     A caller that dies has submitted the text or left the prompt as it was. The mark replaces
     the text in `buffer`, which the caller removes once it has recorded the outcome; only
     a text that was certainly not pasted is removed here.
+
+    Copy mode, or any other mode of the pane, is left first: it lets the paste through but
+    takes the Enter, and tmux would mark the text as submitted all the same.
     """
     bound: dict[str, Any] = {} if timeout is None else {"timeout": timeout}
     command = (
-        f"tmux paste-buffer -pr -b {buffer} -t {pane} \\; send-keys -t {pane} Enter "
-        f"\\; set-buffer -b {buffer} {_TYPED} {_ELSE_REFUSED}"
+        f"tmux copy-mode -q -t {pane} \\; paste-buffer -pr -b {buffer} -t {pane} "
+        f"\\; send-keys -t {pane} Enter \\; set-buffer -b {buffer} {_TYPED} {_ELSE_REFUSED}"
     )
     submitting = False
     try:
@@ -372,7 +375,7 @@ def _submit_at_once(
             container, runuser(f"tmux load-buffer -b {buffer} -"), text, timeout=timeout
         )
         submitting = True
-        # tmux skips the rest of its command if the paste is refused.
+        # tmux skips the rest of its command if the pane or the paste is refused.
         incus.exec(container, runuser(command), **bound)
     except IncusError as exc:
         typed = submitting and exc.returncode != _TMUX_REFUSED
