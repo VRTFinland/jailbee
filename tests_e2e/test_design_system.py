@@ -195,10 +195,10 @@ def _open_gallery(page: Page) -> None:
 
 def test_context_strip_prioritizes_quota_when_the_runner_no_longer_fits(logged_in: Page) -> None:
     page = logged_in
-    page.set_viewport_size({"width": 390, "height": 844})
+    page.set_viewport_size({"width": 430, "height": 844})
     page.goto(f"{page.url.split('#')[0]}#/ui")
     panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile")
-    strip = panel.locator(".context-strip").filter(has_text="75k / 1M")
+    strip = panel.locator(".context-strip").filter(has_text="300k / 1M")
     weekly = strip.locator('[data-window="seven_day"]')
     short = strip.locator('[data-window="five_hour"]')
     runner = strip.get_by_role("button", name="Runner default · opus-5.5")

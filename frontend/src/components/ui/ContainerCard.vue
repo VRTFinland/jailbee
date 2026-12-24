@@ -416,7 +416,7 @@ a.pr:hover { text-decoration: underline; }
 .load-word { display: none; margin-left: var(--md-space-4); }
 /* Two context limits can share a similar figure, so the word shows in every theme.
    Without room beside the figure it moves below as a whole; the figure never breaks. */
-.metric.context { flex-wrap: wrap; row-gap: 0; white-space: nowrap; }
+.metric.context { flex-wrap: wrap; gap: 0 var(--md-space-6); white-space: nowrap; }
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .load-word { display: inline-block; }
 }
