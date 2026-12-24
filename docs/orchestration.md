@@ -839,7 +839,8 @@ are over. A task that merely keeps running is not new work, but can still block 
 ([what may keep running](#background-work-during-a-checkpoint)). The broker repeats these checks right before the input or restart, with the agent's
 pane locked against other input. A passing change in the idle state, or a container that
 could not be read, is checked again within the limit as long as nothing was typed or closed. A child's `done`, or a compaction by
-the user or the harness, ends the request without a note; after any other cancellation the
+the user or the harness, ends the request without a note (a child resumed in the same session
+after `done` is asked again after a growth step); after any other cancellation the
 agent is told to continue, also when its orchestrator loses its grant or is destroyed, even after a
 compact was submitted. The permission is void
 at once, but the note, the `checkpoint-failed` event and the new request wait for about 5 seconds after

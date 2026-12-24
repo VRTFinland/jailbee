@@ -9,7 +9,13 @@ import pytest
 
 from jailbee import agent_input
 from jailbee.incus import IncusError
-from jailbee.orchestration import checkpoint_messages, checkpoint_series, labels, outbox
+from jailbee.orchestration import (
+    checkpoint_messages,
+    checkpoint_series,
+    checkpoint_store,
+    labels,
+    outbox,
+)
 from tests.test_orchestration_broker import Rig
 from tests.test_orchestration_checkpoint_held import _boundary, _send_done
 from tests.test_orchestration_socket_send import (
@@ -970,3 +976,39 @@ def test_agent_is_released_when_the_orchestration_ends_after_the_submission(
         _advance(series.watch, 60)
     assert series.counts == (1, 2, 1)
     assert "orchestration has ended" in series.last and "«Because.»" in series.last
+
+
+@pytest.mark.parametrize("seen", ["sent", "label"])
+@pytest.mark.parametrize("before", ["open", "decline", "checkpoint"])
+def test_child_resumed_after_done_is_asked_again_after_growth(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, before: str, seen: str
+) -> None:
+    series = Series(rig, monkeypatch)
+    if before != "open":
+        series.answer(before)
+    series.round(5, tokens=540_000)
+    if seen == "sent":
+        _send_done(series.watch)
+    series.watch.child["config"][labels.STATE] = labels.STATE_DONE
+    # Its last turn, and whatever else it does while it is done, calls for nothing.
+    series.round(5, tokens=560_000)
+    series.round(5, tokens=920_000)
+    assert series.counts == (1, 1, 0)
+    del series.watch.child["config"][labels.STATE]
+    series.round(5)
+    series.round(5, tokens=969_999)
+    assert series.counts == (1, 1, 0)
+    series.round(5, tokens=970_000)
+    assert series.counts == (2, 2, 0)
+
+
+def test_child_that_stays_done_is_stored_once(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    series = Series(rig, monkeypatch)
+    series.watch.child["config"][labels.STATE] = labels.STATE_DONE
+    series.round(5)
+    written: list[str] = []
+    monkeypatch.setattr(
+        checkpoint_store, "write_state", lambda con, key, value: written.append(key)
+    )
+    series.round(5)
+    assert written == []

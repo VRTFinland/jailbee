@@ -264,7 +264,10 @@ class ChildCheckpoints:
                 continue
             if name in finished:
                 if (cycle := owner.cycles.get(run)) is not None:
-                    cycle.close()
+                    # Whatever it still does while it is done calls for no request later.
+                    cycle.measure(samples[name])
+                    cycle.pressure_seen |= samples[name].usage["urgency"] == "pressure"
+                    cycle.finish(wall())
                 continue
             if _observe_run(party, samples[name], action):
                 restarted.append(child.key)
@@ -516,11 +519,11 @@ class ChildCheckpoints:
         cache = self._self if self_target else self._owners
         return cache.setdefault(key, Owner(own=self_target))
 
-    def cancel(self, owner_key: str, run: ChildRun) -> None:
+    def cancel(self, owner_key: str, run: ChildRun, *, wall: float) -> None:
         """The child is done: drop its negotiation without a word."""
         owner = self._owners.get(owner_key)
         if owner is not None and (cycle := owner.cycles.get(run)) is not None:
-            cycle.close()
+            cycle.finish(wall)
             cycle.armed = False
             self._save()
 
