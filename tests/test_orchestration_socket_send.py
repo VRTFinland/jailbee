@@ -395,7 +395,8 @@ class ContextWatch:
         return [
             row.item
             for row in self.rig.store.history(self.target_uuid)
-            if row.from_name == "broker"
+            # An item stored as already read is history: nobody is told.
+            if row.from_name == "broker" and row.acked_at != row.created_at
         ]
 
 
@@ -576,7 +577,9 @@ def test_checkpoint_overdue_only_after_timeout_and_never_acts(rig: Rig) -> None:
     assert watch.events() == []
     watch.mono += 1
     watch.observe(140_000)  # A measured drop rearms, but is not a checkpoint reply.
-    assert watch.events() == [{"kind": "checkpoint-overdue", "child": "kid", "action": "none"}]
+    assert watch.events() == [
+        {"kind": "checkpoint-overdue", "child": "kid", "action": "none", "quiet": True}
+    ]
     watch.mono += 45
     watch.observe(140_000)
     assert watch.events() == []
@@ -1753,6 +1756,7 @@ def test_failed_self_checkpoint_also_notifies_the_host(
 
     monkeypatch.setenv("XDG_STATE_HOME", str(rig.root / "state"))
     watch = CompactWatch(rig, monkeypatch, self_target=True)
+    _checkpoint_policy(rig, action="off", self_action="compact", timeout="45s", max_attempts=1)
     directory = instance_directory(spool_root(), watch.target_uuid)
     directory.mkdir(parents=True)
     watch.checkpoint("Private continuation text.")
@@ -2144,7 +2148,7 @@ def _decline(watch: ContextWatch, mid: str, reason: str, **fields: object) -> di
 def test_decline_closes_the_request_quietly(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, action: str
 ) -> None:
-    from jailbee.orchestration import checkpoint_advance
+    from jailbee.orchestration import checkpoint_report
 
     watch = CompactWatch(rig, monkeypatch, self_target=self_target)
     _checkpoint_policy(
@@ -2152,7 +2156,7 @@ def test_decline_closes_the_request_quietly(
     )
     alarms: list[object] = []
     monkeypatch.setattr(
-        checkpoint_advance, "notify_self_failure", lambda *args: alarms.append(args)
+        checkpoint_report, "queue_notify", lambda *args, **kwargs: alarms.append(args)
     )
     watch.sample()
     (request,) = _requests(rig, watch.target_uuid)
@@ -2382,7 +2386,7 @@ def test_growth_reminder_replaces_the_deferred_request(rig: Rig, self_target: bo
         watch.observe(tokens, window=1_000_000)
         assert len(_requests(rig, watch.target_uuid)) == step + 1
     reminder = str(watch.alerts()[-1]["body"])
-    assert "has grown since your last answer" in reminder
+    assert "has grown since the last request" in reminder
     timeout = (
         rig.configs.return_value["proj"]
         .orchestration_view()
@@ -3430,7 +3434,8 @@ def test_fresh_checkpoint_timeout_makes_a_new_request_with_the_reason(
     watch.events()
     watch.mono += 60
     watch.observe(180_000)
-    assert [e["kind"] for e in watch.events()] == ["checkpoint-failed"]
+    events = [(e["kind"], e.get("quiet", False)) for e in watch.events()]
+    assert events == [("checkpoint-failed", True), ("checkpoint-failed", False)]
     assert len(watch.alerts()) == 3
     final = str(watch.alerts()[-1]["body"])
     assert "not applied" in final and "Answer request" not in final

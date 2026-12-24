@@ -535,8 +535,8 @@ def test_refused_restart_is_asked_for_again_with_its_reason(
         series.watch.state("idle")
         _advance(series.watch, 5)
         assert "not applied (the launcher is unknown)" in series.last
-        asked = ["checkpoint-requested"] if number < 3 else []
-        assert series.events() == ["checkpoint-applied", *asked]
+        after = "checkpoint-requested" if number < 3 else "checkpoint-failed"
+        assert series.events() == ["checkpoint-applied", after]
     assert series.counts == (3, 4, 0) and len(restarts) == 3
 
 

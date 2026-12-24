@@ -21,7 +21,23 @@ def _context(event: dict[str, Any], now: float) -> str:
     return f" ({'; '.join(parts)})" if parts else ""
 
 
+def checkpoint_step(stage: object, uncertain: object) -> str:
+    """Which step of a checkpoint's action failed, or may have; empty if that is not known."""
+    if stage == "start":
+        return "start uncertain, the action may have run" if uncertain else "did not start"
+    if stage == "completion":
+        return "compaction not confirmed"
+    if stage == "continuation":
+        if uncertain:
+            return "compacted, but the continuation is uncertain"
+        return "compacted, but the continuation was not sent"
+    return ""
+
+
 def render_event(event: dict[str, Any], *, now: float | None = None) -> str | None:
+    """One line to announce; None for an event that needs nobody's attention."""
+    if event.get("quiet") is True:
+        return None
     kind = event.get("kind")
     if kind == "quiet-child":
         child = clean_c0c1(str(event.get("child", "")))
@@ -77,9 +93,9 @@ def render_event(event: dict[str, Any], *, now: float | None = None) -> str | No
             "checkpoint-failed": "failed",
             "checkpoint-fallback": "fallback",
         }[kind]
-        detail = "; ".join(
-            clean_c0c1(str(event[key])) for key in ("outcome", "detail") if event.get(key)
-        )
+        step = checkpoint_step(event.get("stage"), event.get("uncertain"))
+        parts = (event.get("outcome"), step, event.get("detail"))
+        detail = "; ".join(clean_c0c1(str(part)) for part in parts if part)
         suffix = f": {detail}" if detail else ""
         return f"JailBee inbox: checkpoint {result} for child {child} ({action}){suffix}"
     if kind == "checkpoint-ineffective":

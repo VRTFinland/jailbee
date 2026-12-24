@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from jailbee.orchestration import labels
+from jailbee.orchestration import checkpoint_report, labels
 from jailbee.orchestration.checkpoint_actions import (
     START_LIMIT,
     Offer,
@@ -61,7 +61,7 @@ class ChildCheckpoints:
             for key in cache.keys() - owners:
                 del cache[key]
         for owner in self._owners.values():
-            runs = {*owner.cycles, *(run for run, _ in owner.events)}
+            runs = {*owner.cycles, *(key[0] for key in owner.events)}
             owner.prune({run for run in runs if run[0] in children})
 
     def owners(self) -> set[str]:
@@ -71,7 +71,7 @@ class ChildCheckpoints:
 
     def disown(self, ctx: ActionContext) -> None:
         """The sender is no orchestrator any more: tell each waiting agent once, then forget."""
-        for cache in (self._owners, self._self):
+        for cache, own in ((self._owners, False), (self._self, True)):
             if (owner := cache.get(ctx.sender.key)) is None:
                 continue
             for run, cycle in list(owner.cycles.items()):
@@ -82,7 +82,7 @@ class ChildCheckpoints:
                         send_final_note(ctx, node, not_applied(NO_ORCHESTRATOR), self_target=True)
                     elif cycle.pending is not None:
                         # The continuation after its compaction is not coming any more.
-                        _tell_cancelled(ctx, node, cycle, NO_ORCHESTRATOR)
+                        _tell_cancelled(ctx, node, cycle, NO_ORCHESTRATOR, self_target=own)
                 del owner.cycles[run]
             del cache[ctx.sender.key]
 
@@ -167,7 +167,7 @@ class ChildCheckpoints:
             if (owner := self._self.get(node.key)) is not None:
                 owner.cycles.clear()
             return False
-        owner = self._self.setdefault(node.key, Owner())
+        owner = self._self.setdefault(node.key, Owner(own=True))
         owner.prune({run})
         return _observe_run(Party(ctx, node, owner, run, clock, wall, True), sample, action)
 
@@ -186,10 +186,10 @@ class ChildCheckpoints:
     ) -> str | None:
         action = self_action(ctx) if self_target else child_action(ctx, child.config)
         allowed = True
-        owner = (self._self if self_target else self._owners).setdefault(ctx.sender.key, Owner())
+        owner = self._owner(ctx.sender.key, self_target)
 
-        def unused(reason: str) -> str:
-            owner.notify(run, "checkpoint-not-used", child.short, detail=reason)
+        def unused(reason: str, *, quiet: bool = False) -> str:
+            owner.notify(run, "checkpoint-not-used", child.short, quiet=quiet, detail=reason)
             return reason
 
         cycle = owner.cycles.get(run)
@@ -197,7 +197,8 @@ class ChildCheckpoints:
             return unused("no checkpoint window is open")
 
         def late() -> None:
-            owner.notify(run, "checkpoint-late", child.short, action=cycle.action, detail=LATE)
+            fields = {"action": cycle.action, "detail": LATE}
+            owner.notify(run, "checkpoint-late", child.short, quiet=True, **fields)
 
         # Before anything else: a reply to another request must not touch this one.
         if (reason := cycle.unusable(request)) is not None:
@@ -219,13 +220,13 @@ class ChildCheckpoints:
             """Refuse, but let the series go on; the held note never carries a permission."""
             cycle.deadline = None
             cycle.hold(shortly(offer(""), AMBIGUOUS, mono=mono, in_doubt=True))
-            return unused(AMBIGUOUS)
+            return unused(AMBIGUOUS, quiet=True)
 
         agent = ""
         if cycle.deadline is not None and cycle.action in ("compact", "fresh"):
             if compacted_since(ctx, cycle, cycle.asked_at, wall):
                 cycle.compacted(wall)
-                return unused(cycle.closed_reason)
+                return unused(cycle.closed_reason, quiet=True)
             if mono < cycle.deadline and not labels.valid_session_id(cycle.session_id):
                 return ambiguous()
             from jailbee.agent_input import ContainerNotRunningError, live_sessions
@@ -238,7 +239,8 @@ class ChildCheckpoints:
                 allowed = read_restart_context(ctx, self_target=self_target) is not None
             except (IncusError, ContainerNotRunningError):
                 # Nothing was learned about the agent or the grant: keep the request open.
-                return unused("the session and grant could not be checked; send it again")
+                again = "the session and grant could not be checked; send it again"
+                return unused(again, quiet=True)
             if len(sessions) == 1 and sessions[0].session_id == cycle.session_id:
                 agent = sessions[0].agent
             elif mono < cycle.deadline:
@@ -253,7 +255,9 @@ class ChildCheckpoints:
             # The next round counts the attempt and asks again, or ends the series.
             if not cycle.overdue:
                 cycle.overdue = True
-                owner.notify(run, "checkpoint-overdue", child.short, action=cycle.action)
+                owner.notify(
+                    run, "checkpoint-overdue", child.short, quiet=True, action=cycle.action
+                )
             late()
             return f"late: {LATE}"
         cycle.deadline = None
@@ -316,8 +320,12 @@ class ChildCheckpoints:
     def unavailable(
         self, owner_key: str, run: ChildRun, child: str, reason: str, *, self_target: bool = False
     ) -> None:
-        owner = (self._self if self_target else self._owners).setdefault(owner_key, Owner())
+        owner = self._owner(owner_key, self_target)
         owner.notify(run, "checkpoint-not-used", child, detail=reason)
+
+    def _owner(self, key: str, self_target: bool) -> Owner:
+        cache = self._self if self_target else self._owners
+        return cache.setdefault(key, Owner(own=self_target))
 
     def cancel(self, owner_key: str, run: ChildRun) -> None:
         """The child is done: drop its negotiation without a word."""
@@ -419,7 +427,9 @@ def _tell_cancelled(
     if cycle.owes_note():
         release(ctx, node, reason, self_target=self_target)
     elif cycle.pending is not None:
-        let_go(ctx, node, cycle.pending, cycle.session_id, reason, wall=ctx.now.timestamp())
+        # An agent with newer work goes on by itself, so nobody has to look after it.
+        if let_go(ctx, node, cycle.pending, cycle.session_id, reason, wall=ctx.now.timestamp()):
+            checkpoint_report.cut_short(ctx, node, reason, self_target=self_target)
 
 
 def _urgency(cycle: Cycle) -> tuple[bool, float]:
@@ -444,6 +454,10 @@ def _observe_run(party: Party, sample: Sample, action: str) -> bool:
                     outcome="cancelled",
                     detail="session changed",
                 )
+                if cycle.pending is not None and cycle.pending.submitted is not None:
+                    checkpoint_report.cut_short(
+                        ctx, party.node, "session changed", self_target=party.self_target
+                    )
             owner.cycles.pop(run)
             return False
         if action != cycle.configured:
@@ -464,7 +478,7 @@ def _observe_run(party: Party, sample: Sample, action: str) -> bool:
         if cycle.unsettled() and compacted_since(ctx, cycle, cycle.asked_at, wall()):
             # Silently: the agent has less context now and nothing to wait for.
             cycle.compacted(wall())
-            owner.events.pop((run, "checkpoint-requested"), None)
+            owner.withdraw(run, "checkpoint-requested")
             return False
         cycle.rearm_on_drop(sample)
         if cycle.deadline is not None and party.clock() >= cycle.deadline:

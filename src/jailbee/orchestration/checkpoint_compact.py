@@ -105,20 +105,22 @@ def let_go(
     reason: str,
     *,
     wall: float,
-) -> None:
+) -> bool:
     """No continuation will be typed after a submitted `/compact`: hand over the note instead.
 
-    Nothing is said to an agent that has newer work, or whose user compacted the session.
+    Nothing is said to an agent that has newer work, or whose user compacted the session;
+    then the result is False.
     """
     compacted = pending.confirmed
     try:
         found = progress(ctx, node, pending, session_id or "", wall)
         if found.newer_work is not None or found.state == "foreign":
-            return
+            return False
         compacted = compacted or found.state == "completed"
     except Exception:
         log.warning("Could not read what became of %s", node.full, exc_info=True)
     release(ctx, node, reason, uncertain=True, note=pending.note, compacted=compacted)
+    return True
 
 
 @dataclass(frozen=True)

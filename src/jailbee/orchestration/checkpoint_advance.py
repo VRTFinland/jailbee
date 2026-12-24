@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from jailbee import agent_input
-from jailbee.orchestration import checkpoint_held
+from jailbee.orchestration import checkpoint_held, checkpoint_report
 from jailbee.orchestration.checkpoint_actions import (
     FINISHED,
     IDLE_TIMEOUT,
@@ -29,7 +29,7 @@ from jailbee.orchestration.checkpoint_compact import (
     compact_step,
     let_go,
 )
-from jailbee.orchestration.checkpoint_messages import not_applied, notify_self_failure
+from jailbee.orchestration.checkpoint_messages import not_applied
 from jailbee.orchestration.checkpoint_series import Party, attempt_over
 
 if TYPE_CHECKING:
@@ -113,17 +113,17 @@ def _not_started(
 
     def report() -> None:
         if refused is not None:
-            party.notify("checkpoint-applied", action=cycle.action, outcome=refused, detail=detail)
+            kind, how = "checkpoint-applied", {"outcome": refused}
         else:
-            party.notify("checkpoint-failed", action=cycle.action, stage="start", detail=detail)
-        if party.self_target:
-            notify_self_failure(party.node, cycle.action, detail)
+            kind, how = "checkpoint-failed", {"stage": "start"}
+        party.notify(kind, quiet=True, action=cycle.action, **how, detail=detail)
 
     attempt_over(
         party,
         cycle,
         sample,
         not_applied(reason),
+        detail,
         report,
         same_session=not in_doubt,
     )
@@ -165,10 +165,11 @@ def _advance_compact(party: Party, cycle: Cycle, sample: Sample, pending: Pendin
     if isinstance(outcome, Completed):
         cycle.pending = None
         fields = {"detail": outcome.message} if outcome.code == "superseded" else {}
-        party.notify("checkpoint-applied", action="compact", outcome="done", **fields)
+        party.notify("checkpoint-applied", quiet=True, action="compact", outcome="done", **fields)
+        checkpoint_report.succeeded(party, "compact", fields.get("detail", ""))
         cycle.finish_action(party.wall())
         if outcome.still_high:
-            party.notify("checkpoint-ineffective", action="compact")
+            party.notify("checkpoint-ineffective", quiet=True, action="compact")
         return
     if outcome.code == FOREIGN:
         # Silently: whoever compacted the session decides how it goes on.
@@ -188,6 +189,8 @@ def _advance_compact(party: Party, cycle: Cycle, sample: Sample, pending: Pendin
         return
     cycle.pending = None
     _report_failure(party, outcome, stage="start", uncertain=begun)
+    if begun:
+        cycle.action_uncertain(party.wall())
     if outcome.message != FINISHED:
         party.release(outcome.message, uncertain=begun, note=pending.note)
 
@@ -196,24 +199,15 @@ def _report_failure(
     party: Party, outcome: agent_input.Outcome, *, stage: str, uncertain: bool
 ) -> None:
     """Name the step that failed, and whether its input may have reached the agent."""
-    if outcome.code == "degraded":
-        party.notify(
-            "checkpoint-applied",
-            action="none",
-            outcome="degraded",
-            stage=stage,
-            detail=outcome.message,
-        )
-        return
-    party.notify(
-        "checkpoint-failed",
-        action="compact",
+    degraded = outcome.code == "degraded"
+    checkpoint_report.action_failed(
+        party,
+        "none" if degraded else "compact",
+        outcome.message,
         stage=stage,
         uncertain=uncertain,
-        detail=outcome.message,
+        outcome="degraded" if degraded else None,
     )
-    if party.self_target:
-        notify_self_failure(party.node, "compact", outcome.message)
 
 
 def _not_continued(
@@ -230,6 +224,8 @@ def _not_continued(
     )
     if pending.confirmed:
         cycle.finish_action(party.wall())
+    else:
+        cycle.action_uncertain(party.wall())
     # Text that may have arrived is not sent a second time by another way.
     if unconfirmed or outcome.typed or outcome.message in (FINISHED, OWNER_CHANGED, AGENT_REPLACED):
         return
@@ -282,11 +278,18 @@ def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
     if failed and pending.begun:
         # The old agent may be closed, with or without a new one: not a mere refusal.
         outcome = "uncertain"
-    party.notify("checkpoint-applied", action=action, outcome=outcome, detail=detail)
     if outcome == "started":
+        party.notify(
+            "checkpoint-applied", quiet=True, action=action, outcome=outcome, detail=detail
+        )
+        checkpoint_report.succeeded(party, action, detail)
         return True
-    if party.self_target and failed:
-        notify_self_failure(child, action, detail)
+    uncertain = outcome == "uncertain"
+    checkpoint_report.action_failed(
+        party, action, detail, stage="start", uncertain=uncertain, outcome=outcome
+    )
+    if uncertain:
+        cycle.action_uncertain(party.wall())
     if detail != FINISHED:
         party.release(detail, uncertain=pending.begun, note=pending.note)
     return False

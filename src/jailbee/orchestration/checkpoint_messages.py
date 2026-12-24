@@ -51,7 +51,7 @@ def request_body(
             "cheaper to work with. This threshold does not mean that the window is full."
         )
     if reminder == "growth":
-        why = f"Your context has grown since your last answer. {why}"
+        why = f"Your context has grown since the last request. {why}"
     elif reminder == "cooling":
         why = (
             "You deferred a checkpoint and your prompt cache is about to expire; "
@@ -158,8 +158,14 @@ def release(
 def record_decision(
     ctx: ActionContext, owner: Node, sender: Node, kind: str, request: str, reason: str
 ) -> None:
-    """Keep an agent's decision in its orchestrator's history, already read: no alert."""
+    """Keep an agent's decision in its orchestrator's history: no alert."""
     verb = {"decline": "Declined", "defer": "Deferred"}[kind]
+    text = f"{verb} context checkpoint request {request}: {reason}"
+    keep_in_history(ctx, owner, sender.short, text)
+
+
+def keep_in_history(ctx: ActionContext, owner: Node, sender: str, text: str) -> None:
+    """Store a note for the orchestrator as already read: it wakes and interrupts nobody."""
     outbox.deliver(
         ctx.incus,
         ctx.root,
@@ -169,9 +175,9 @@ def record_decision(
                 "version": 1,
                 "id": new_host_id(),
                 "type": "message",
-                "from": sender.short,
+                "from": sender,
                 "kind": "note",
-                "body": f"{verb} context checkpoint request {request}: {reason}",
+                "body": text,
             }
         ),
         running=owner.running,
@@ -212,18 +218,3 @@ def continuation(child: Node, note: str) -> str:
         f"Continuing on branch {branch} after a context checkpoint. "
         f"Your checkpoint note: «{note}». Resume from there."
     )
-
-
-def notify_self_failure(child: Node, action: str, detail: str) -> None:
-    from jailbee.notification_spool import instance_directory, spool_root
-    from jailbee.notify import BODY_LIMIT, queue_notify
-
-    body = "".join(char if char.isprintable() else " " for char in f"{action}: {detail}")
-    try:
-        queue_notify(
-            "Self-checkpoint failed",
-            body[:BODY_LIMIT],
-            spool=instance_directory(spool_root(), child.key),
-        )
-    except (OSError, ValueError):
-        log.warning("Could not queue self-checkpoint notification for %s", child.full)

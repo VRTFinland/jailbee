@@ -46,14 +46,15 @@ class Cycle:
     # Wall time of the request; a compaction after it makes the request pointless.
     asked_at: float = 0.0
     overdue: bool = False
-    # Attempts of this series that are over without an action or an answer.
-    failed: int = 0
+    # How each attempt of this series ended that is over without an action or an answer.
+    failures: tuple[str, ...] = ()
     # The series goes on once a reading allows it: how its last attempt ended, for the agent.
     ask_later: str | None = None
     closed_reason: str = "no checkpoint window is open"
-    # What the next request waits after: the agent's decision or a completed action.
+    # What the next request waits after: the agent's decision, an action that is over or
+    # may have run, or a series without attempts left.
     # `baseline` is the measured context at that point, which growth is counted from.
-    waiting: Decision | Literal["action"] | None = None
+    waiting: Decision | Literal["action", "exhausted"] | None = None
     tokens: int | None = None
     # A reading without a window cannot show a drop below a percentage.
     window_known: bool = False
@@ -96,10 +97,10 @@ class Cycle:
         self.deadline = None
         self.overdue = True
 
-    def end_attempt(self, failed: int, *, ask_later: str | None, at: float) -> None:
+    def end_attempt(self, failures: tuple[str, ...], *, ask_later: str | None, at: float) -> None:
         """Nothing was started and no new request is out; `ask_later` keeps the series open."""
         self.close()
-        self.failed = failed
+        self.failures = failures
         self.ask_later = ask_later
         if ask_later is not None:
             # Only a reading from after the attempt shows what there is to ask about.
@@ -154,6 +155,21 @@ class Cycle:
         self.baseline = None
         # Samples from before the end of the action say nothing about its result.
         self.rearm_after = at
+
+    def exhaust(self, tokens: int | None, at: float) -> None:
+        """No attempt is left: wait for growth from the context at this point, if it is known."""
+        self.waiting = "exhausted"
+        self.armed = False
+        self.baseline = tokens
+        self.rearm_after = at
+
+    def action_uncertain(self, at: float) -> None:
+        """The action may have run: wait for growth from the last reading before its end.
+
+        A later reading that shows less context lowers that, as after a completed action.
+        """
+        self.finish_action(at)
+        self.baseline = self.tokens
 
     def resumes_with(self, sample: Sample) -> str | None:
         """How the last attempt ended, once this reading allows the next request of the series."""

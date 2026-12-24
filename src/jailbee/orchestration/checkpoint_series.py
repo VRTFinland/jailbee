@@ -3,7 +3,8 @@
 A series begins when the context crosses a threshold or has grown since the last answer.
 A reply that never came, a permission that became stale and an action that could not
 start each cost one attempt; the next request goes out as soon as the attempt is over,
-in one message with the reason. An action that began, or may have begun, is never
+in one message with the reason. After the last one there is a single report, and the next
+series waits for growth. An action that began, or may have begun, is never
 repeated and costs nothing.
 """
 
@@ -12,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from jailbee.orchestration import agent_watch
+from jailbee.orchestration import agent_watch, checkpoint_report
 from jailbee.orchestration.checkpoint_actions import (
     action_now,
     compact_command,
@@ -40,8 +41,11 @@ if TYPE_CHECKING:
 @dataclass
 class Owner:
     cycles: dict[ChildRun, Cycle] = field(default_factory=dict)
-    # Keep one pending event of each kind per run across follower reconnects.
-    events: dict[tuple[ChildRun, str], dict[str, object]] = field(default_factory=dict)
+    # The orchestrator's own checkpoints: its agent and the user hear of them in other ways.
+    own: bool = False
+    # Keep one pending event of each kind per run across follower reconnects. A quiet one
+    # is kept apart, so that it never replaces one that must be announced.
+    events: dict[tuple[ChildRun, str, bool], dict[str, object]] = field(default_factory=dict)
 
     def prune(self, runs: Collection[ChildRun]) -> None:
         for run in self.cycles.keys() - runs:
@@ -51,11 +55,21 @@ class Owner:
             if key[0][0] not in active_instances:
                 del self.events[key]
 
-    def notify(self, run: ChildRun, kind: str, child: str, **fields: object) -> None:
+    def notify(
+        self, run: ChildRun, kind: str, child: str, *, quiet: bool = False, **fields: object
+    ) -> None:
+        """Publish an event; the follower does not announce a `quiet` one, so nobody wakes up."""
+        quiet = quiet or self.own
         # A newer event replaces an unread one of its kind and moves to the end, so it is read
         # after any event notified in between (e.g. a new request after the failure before it).
-        self.events.pop((run, kind), None)
-        self.events[run, kind] = {"kind": kind, "child": child, **fields}
+        self.events.pop((run, kind, quiet), None)
+        event: dict[str, object] = {"kind": kind, "child": child, **fields}
+        self.events[run, kind, quiet] = {**event, "quiet": True} if quiet else event
+
+    def withdraw(self, run: ChildRun, kind: str) -> None:
+        """Drop an unread event that no longer holds."""
+        for quiet in (False, True):
+            self.events.pop((run, kind, quiet), None)
 
 
 @dataclass(frozen=True)
@@ -76,8 +90,8 @@ class Party:
     def policy(self) -> CheckpointConfig:
         return self.ctx.cfg.orchestration_view().repo.checkpoint
 
-    def notify(self, kind: str, **fields: object) -> None:
-        self.owner.notify(self.run, kind, self.node.short, **fields)
+    def notify(self, kind: str, *, quiet: bool = False, **fields: object) -> None:
+        self.owner.notify(self.run, kind, self.node.short, quiet=quiet, **fields)
 
     def release(self, reason: str, *, uncertain: bool = False, note: str = "") -> None:
         release(
@@ -98,13 +112,13 @@ def open_request(
     *,
     reminder: Reminder | None = None,
     after: str | None = None,
-    failed: int | None = None,
+    failures: tuple[str, ...] | None = None,
     report: Callable[[], None] | None = None,
 ) -> None:
     """Send a request under a new id, in place of `cycle`.
 
-    `after` says how the previous attempt of the series ended, and `failed` how many have
-    by now; `report` publishes that end once the message is on its way.
+    `after` says how the previous attempt of the series ended, and `failures` how each one
+    did by now; `report` publishes that end once the message is on its way.
     """
     ctx, node, reading = party.ctx, party.node, sample.usage
     effective, limit = _effective_action(party, action, sample.session_id)
@@ -124,11 +138,11 @@ def open_request(
         renewed.cooling_used = cycle.cooling_used or reminder == "cooling"
         renewed.pressure_seen = cycle.pressure_seen
         renewed.window_known |= cycle.window_known
-        if failed is not None:
-            renewed.failed = failed
+        if failures is not None:
+            renewed.failures = failures
         elif cycle.unsettled():
             # Replacing an open or deferred request neither uses an attempt nor returns one.
-            renewed.failed = cycle.failed
+            renewed.failures = cycle.failures
     if reading["urgency"] == "pressure":
         renewed.pressure_seen = True
     body = request_body(
@@ -149,7 +163,13 @@ def open_request(
     # A retry of the same offer needs no second word about its fallback.
     if limit is not None and (after is None or cycle is None or cycle.action != effective):
         party.notify("checkpoint-fallback", action=effective, detail=f"{limit}; using {effective}")
-    party.notify("checkpoint-requested", action=effective, request=renewed.request, context=reading)
+    party.notify(
+        "checkpoint-requested",
+        quiet=True,
+        action=effective,
+        request=renewed.request,
+        context=reading,
+    )
 
 
 def _effective_action(party: Party, action: str, session_id: str | None) -> tuple[str, str | None]:
@@ -182,10 +202,11 @@ def missed_reply(party: Party, cycle: Cycle, sample: Sample) -> None:
 
     def report() -> None:
         if not cycle.overdue:
-            party.notify("checkpoint-overdue", action=cycle.action)
+            party.notify("checkpoint-overdue", quiet=True, action=cycle.action)
         cycle.expire()
 
-    attempt_over(party, cycle, sample, unanswered(cycle.request), report, waits=False)
+    ending = unanswered(cycle.request)
+    attempt_over(party, cycle, sample, ending, "no reply in time", report, waits=False)
 
 
 def attempt_over(
@@ -193,6 +214,7 @@ def attempt_over(
     cycle: Cycle,
     sample: Sample,
     ending: str,
+    reason: str,
     report: Callable[[], None],
     *,
     waits: bool = True,
@@ -200,18 +222,23 @@ def attempt_over(
 ) -> None:
     """Nothing was started: ask again while attempts are left and the context is still high.
 
-    `ending` tells the agent how the attempt ended, `report` publishes it. With `waits` the
+    `ending` tells the agent how the attempt ended, `reason` the final report, and `report`
+    publishes the attempt itself. With `waits` the
     agent has ended its turn for the action, so it must hear something in any case. Whatever
     is delivered goes first: if that fails, the cycle stays as it was for the next try.
     """
-    failed = cycle.failed + 1
-    exhausted = failed >= party.policy.max_attempts
+    failures = (*cycle.failures, reason)
+    exhausted = len(failures) >= party.policy.max_attempts
     # A drop ends the series: the next crossing is an ordinary one.
     cycle.rearm_on_drop(sample)
     over = cycle.armed
-    known = (
-        sample.usage["level"] == "high" and same_session and sample.session_id == cycle.session_id
-    )
+    same_session = same_session and sample.session_id == cycle.session_id
+    known = sample.usage["level"] == "high" and same_session
+
+    def publish() -> None:
+        report()
+        checkpoint_report.attempt_failed(party, cycle.request, failures)
+
     if known and not exhausted and not over and party.reload is not None:
         action = action_now(
             party.ctx, party.node, party.reload(party.ctx), self_target=party.self_target
@@ -221,14 +248,13 @@ def attempt_over(
         known = action is not None
     if known and not exhausted and not over:
         open_request(
-            party, cycle, sample, cycle.configured, after=ending, failed=failed, report=report
+            party, cycle, sample, cycle.configured, after=ending, failures=failures, report=publish
         )
         return
     # Without a usable reading of this very session there is nothing to ask about yet.
     later = None if exhausted or over else ending
-    if exhausted and not over:
-        _exhausted(party, ending)
-    elif waits:
+    gives_up = exhausted and not over
+    if gives_up or waits:
         send_final_note(
             party.ctx,
             party.node,
@@ -236,10 +262,8 @@ def attempt_over(
             self_target=party.self_target,
             may_follow=later is not None,
         )
-    report()
-    cycle.end_attempt(failed, ask_later=later, at=party.wall())
-
-
-def _exhausted(party: Party, ending: str) -> None:
-    """The last attempt of a series failed: the agent goes on without an action."""
-    send_final_note(party.ctx, party.node, ending, self_target=party.self_target)
+    publish()
+    cycle.end_attempt(failures, ask_later=later, at=party.wall())
+    if gives_up:
+        checkpoint_report.exhausted(party, cycle.action, failures)
+        cycle.exhaust(sample.usage["tokens"] if same_session else None, party.wall())
