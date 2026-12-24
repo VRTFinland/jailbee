@@ -350,7 +350,10 @@ def test_orchestration_source_example_stages_new_pr(tmp_path: Path, monkeypatch)
     from jailbee.container_cli import container_app
     from tests import container_broker_support
 
-    text = (Path(agent_skills._skills_root()) / "jailbee-orchestration" / "SKILL.md").read_text()
+    reference = "references/publishing.md"
+    assert f"]({reference}#one-pr-per-child)" in _skill_text(ORCH)
+    assert (agent_skills._skills_root() / ORCH / reference).is_file()
+    text = _skill_text(ORCH, reference)
     match = re.search(r"```bash\n(jailbee pr source [^\n]+)\n```", text)
     assert match, "missing runnable source example"
 
@@ -365,6 +368,30 @@ def test_orchestration_source_example_stages_new_pr(tmp_path: Path, monkeypatch)
 
 
 ORCH = "jailbee-orchestration"
+# Every conditional entry link must land in the installed skill, not just the repo.
+ORCH_BRANCHES = (
+    ("publishing", "publishing-your-own-staged-manifests"),
+    ("publishing", "one-pr-per-child"),
+    ("publishing", "pending-child-proposals"),
+    ("checkpoints", "child-context-checkpoints"),
+    ("checkpoints", "your-own-context-checkpoint"),
+    ("services", "refreshing-a-childs-services"),
+    ("services", "selecting-startup-services"),
+    ("rework", "review-rework"),
+    ("rework", "updating-a-kept-child"),
+    ("rework", "agent-only-restart"),
+    ("rework", "shell-wrappers-and-process-checks"),
+    ("rework", "stopping-before-ordinary-restart"),
+    ("rework", "switching-runners"),
+    ("rework", "resuming-a-conversation"),
+    ("spawning", "fork-warm-paths"),
+    ("spawning", "cancelling-a-queued-spawn"),
+    ("spawning", "choosing-the-childs-agent-runner"),
+    ("inbox", "the-inbox-loop"),
+    ("inbox", "checking-on-children"),
+    ("inbox", "status-messages"),
+)
+ORCH_FILES = {"SKILL.md", *(f"references/{reference}.md" for reference, _ in ORCH_BRANCHES)}
 
 
 def _skill_text(name: str, rel: str = "SKILL.md") -> str:
@@ -375,6 +402,104 @@ def test_bundled_skills_include_orchestration() -> None:
     assert ORCH in agent_skills.bundled_skill_names()
 
 
+@pytest.mark.parametrize(("reference", "heading"), ORCH_BRANCHES)
+def test_orchestration_entry_links_directly_to_each_branch(reference: str, heading: str) -> None:
+    from tests.docs_links import anchors
+
+    path = f"references/{reference}.md"
+    entry = re.sub(r"```.*?```", "", _skill_text(ORCH), flags=re.S)
+    assert f"]({path}#{heading})" in entry, (path, heading)
+    target = agent_skills._skills_root() / ORCH / path
+    assert target.is_file(), path
+    assert heading in anchors(target), (path, heading)
+
+
+def test_orchestration_entry_exposes_model_policy_before_delegation() -> None:
+    text = _skill_text(ORCH)
+    _, heading, rest = text.partition("## Containers are not subagents\n")
+    assert heading
+    section = rest.split("\n## ", 1)[0]
+    before_delegation, delegation, _ = section.partition("For each new user task")
+    assert delegation
+    assert re.search(r"^Run `jailbee agent models`", before_delegation, re.M)
+    assert re.search(r"^Follow [^.]*`model_policy`", before_delegation, re.M)
+
+
+@pytest.mark.parametrize(
+    "trigger",
+    ["`high-context`", "`off`", "checkpoint request", "changed action", "cancellation", "failure"],
+)
+def test_orchestration_entry_routes_child_checkpoint_notices(trigger: str) -> None:
+    text = _skill_text(ORCH)
+    _, heading, rest = text.partition("## Recovery and change requests\n")
+    assert heading
+    section = rest.split("\n## ", 1)[0]
+    link = "](references/checkpoints.md#child-context-checkpoints)"
+    assert any(
+        re.match(r"\*\*[^*]+:\*\* read \[", item)
+        and link in item
+        and trigger in " ".join(item.split())
+        for item in section.split("\n- ")
+    )
+
+
+@pytest.mark.parametrize(
+    ("reference", "heading", "guidance"),
+    [
+        (
+            "publishing",
+            "Publishing your own staged manifests",
+            (
+                "the grant's `publish` rights cover every pending action",
+                "An uncertain result means stop and tell the human",
+                "do not retry automatically",
+            ),
+        ),
+        (
+            "checkpoints",
+            "Child context checkpoints",
+            (
+                "checkpoint not used: <reason>",
+                "An action that began, or may have begun, is not repeated",
+            ),
+        ),
+        (
+            "checkpoints",
+            "Your own context checkpoint",
+            (
+                "send message --kind checkpoint --request ck-... --wait",
+                "end your turn right after it",
+            ),
+        ),
+        (
+            "services",
+            "Refreshing a child's services",
+            (
+                "send refresh --child C --services db,web --wait",
+                "If restoration is unconfirmed, resume is withheld",
+            ),
+        ),
+        (
+            "rework",
+            "Shell wrappers and process checks",
+            (
+                "Exactly one top-level plain waiter or quoted waiter `eval` is required",
+                "any change or unreadable evidence refuses relaunch",
+            ),
+        ),
+    ],
+)
+def test_orchestration_references_keep_branch_guards(
+    reference: str, heading: str, guidance: tuple[str, ...]
+) -> None:
+    text = _skill_text(ORCH, f"references/{reference}.md")
+    match = re.search(rf"^#{{2,3}} {re.escape(heading)}\n(.*?)(?=^#{{1,3}} |\Z)", text, re.M | re.S)
+    assert match, heading
+    section = " ".join(match[1].split())
+    for rule in guidance:
+        assert rule in section, (heading, rule)
+
+
 def test_orchestration_skill_uses_the_inbox_cli_only() -> None:
     text = _skill_text(ORCH)
     assert "jailbee inbox grant" in text
@@ -382,18 +507,20 @@ def test_orchestration_skill_uses_the_inbox_cli_only() -> None:
     assert "jailbee inbox wait" in text
     assert "jailbee-pr-review" in text
     assert "5 min" in text
-    for forbidden in (
-        ".json.tmp",
-        "references/protocol.md",
-        "cat ~/.jailbee",
-        "the file there yourself",
-        "children.json",
-        "digest-at",
-        "inbox/read/",
-        "write the JSON",
-        "mv`",
-    ):
-        assert forbidden not in text, forbidden
+    for rel in sorted(ORCH_FILES):
+        page = _skill_text(ORCH, rel)
+        for forbidden in (
+            ".json.tmp",
+            "references/protocol.md",
+            "cat ~/.jailbee",
+            "the file there yourself",
+            "children.json",
+            "digest-at",
+            "inbox/read/",
+            "write the JSON",
+            "mv`",
+        ):
+            assert forbidden not in page, (rel, forbidden)
     assert "never read, write or move files under `~/.jailbee/orchestration/`" in text
     assert "prints the message id" in text
 
@@ -476,10 +603,16 @@ def test_orchestration_skill_covers_review_focus() -> None:
     assert "destroy" in text and "stop" in text and "slot" in text
     assert "is refused while it runs" not in text
     assert "restart` alike" in text
+    assert "`started` is not readiness" in " ".join(text.split())
+    assert "`send spawn --wait --until done`" in text
+    assert "`send restart --wait --until done`" in text
 
 
 def test_orchestration_skill_describes_resuming_child_sessions() -> None:
-    text = _skill_text(ORCH)
+    reference = "references/rework.md"
+    assert (agent_skills._skills_root() / ORCH / reference).is_file()
+    text = _skill_text(ORCH, reference).split("## Resuming a conversation\n", 1)[1]
+    text = text.split("\n## ", 1)[0]
     for needle in (
         "jailbee inbox children",
         "--resume last",
@@ -706,6 +839,32 @@ def test_sync_copies_to_every_enabled_agents_skills_dir(tmp_path: Path, monkeypa
     ):
         assert (skills / "jailbee-usage" / "SKILL.md").read_text() == "usage skill\n"
         assert (skills / "jailbee-repo-setup" / "SKILL.md").is_file()
+
+
+def test_sync_ships_orchestration_entry_and_link_targets(tmp_path: Path) -> None:
+    from tests.docs_links import anchors
+
+    shared = tmp_path / "shared"
+    cfg = make_config(
+        tmp_path / "repo",
+        shared_dir=shared,
+        agents={name: {"enabled": True} for name in ("claude", "codex", "gemini", "opencode")},
+    )
+    agent_skills.sync_agent_skills(cfg)
+    for directory in ("claude/skills", "codex/skills", "gemini/skills", "opencode-skills"):
+        skills = shared / directory
+        for rel in sorted(ORCH_FILES):
+            copied = skills / ORCH / rel
+            assert copied.is_file(), copied
+            text = copied.read_text()
+            assert text == _skill_text(ORCH, rel), copied
+            prose = re.sub(r"```.*?```", "", text, flags=re.S)
+            for link in re.findall(r"\]\(([^)]+)\)", prose):
+                path, _, heading = link.partition("#")
+                target = copied.parent / path if path else copied
+                assert target.is_file(), (rel, link)
+                if heading:
+                    assert heading in anchors(target), (rel, link)
 
 
 def test_sync_ships_artifact_authoring_to_supported_agents(tmp_path: Path) -> None:
