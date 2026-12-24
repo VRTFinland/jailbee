@@ -293,7 +293,8 @@ def test_completion_is_due_from_the_submission_and_never_repeated(
     assert series.events() == ["checkpoint-failed"]
     for _ in range(5):
         series.round(10 * MINUTE)
-    assert series.counts == (2, 2, 1)  # No second compact, request or note.
+    assert series.counts == (2, 3, 1)  # One note, but no second compact, request or note.
+    assert "If your context was compacted" in str(series.watch.alerts()[-1]["body"])
 
 
 @both_roles
