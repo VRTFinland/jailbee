@@ -194,6 +194,7 @@ def tick(
         and not parked
         and not publishes
         and not (former_publishers & present)
+        and not memory.checkpoints.owners()
     ):
         memory.contexts.clear()
         memory.children.clear()
@@ -241,6 +242,17 @@ def tick(
             if not _clear_stale_stop_labels(incus, node, memory):
                 stale_failed.add(f"stale-stop:{node.full}")
     memory.settle_failures("stale-stop:", stale_failed)
+
+    # An agent that waits for a checkpoint of a former orchestrator would wait forever.
+    for node in nodes.values():
+        if node.key not in memory.checkpoints.owners():
+            continue
+        try:
+            owner_ctx = context(node)
+            if owner_ctx is not None and owner_ctx.role() != "orchestrator":
+                memory.checkpoints.disown(owner_ctx)
+        except Exception:
+            log.exception("broker: releasing the checkpoints of %s failed", node.full)
 
     orchestrators: list[ActionContext] = []
     # A name can be reused by a different instance; never carry its child view over.

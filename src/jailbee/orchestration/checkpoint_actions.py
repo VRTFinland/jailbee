@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -12,6 +13,7 @@ from jailbee.agents import primary_agent
 from jailbee.context_levels import context_level
 from jailbee.orchestration import agent_watch, labels
 from jailbee.orchestration.checkpoint_messages import continuation
+from jailbee.orchestration.outbox import has_unread_pending
 from jailbee.orchestration.protocol import new_host_id
 from jailbee.orchestration.store import BrokerStore, store_path
 
@@ -22,6 +24,9 @@ if TYPE_CHECKING:
     from jailbee.orchestration.actions import ActionContext, CheckpointWaiting, Node
 
 
+log = logging.getLogger(__name__)
+
+
 @dataclass(frozen=True)
 class Submitted:
     process: tuple[int, int]
@@ -29,16 +34,24 @@ class Submitted:
     at: datetime
 
 
+@dataclass(frozen=True)
+class Offer:
+    """What identifies the turn that sent a checkpoint; by itself it permits nothing."""
+
+    request: str
+    agent: str
+    accepted_at: datetime
+    # The message that carried the checkpoint, and the newest inbox item before it.
+    message: str
+    inbox_seq: int
+
+
 @dataclass
 class PendingAction:
     """An accepted checkpoint: permission for one action at the end of its turn."""
 
     note: str
-    request: str
-    # The agent and time that name the turn, and the newest inbox item it knew of.
-    agent: str
-    accepted_at: datetime
-    inbox_seq: int
+    offer: Offer
     # When the action must have started; once submitted, when it must be complete.
     deadline: float
     completion_seconds: float
@@ -47,6 +60,9 @@ class PendingAction:
     # orchestrator's detail and the bare reason told to the agent itself.
     waiting: str | None = None
     waiting_reason: str | None = None
+
+    def wait_for(self, reason: str, detail: str | None = None) -> None:
+        self.waiting, self.waiting_reason = detail or reason, reason
 
 
 def child_action(ctx: ActionContext, config: Mapping[str, str]) -> str:
@@ -72,21 +88,27 @@ START_LIMIT = 60.0
 DEGRADED = "restart is not in the current grant"
 FINISHED = "child is already finished or pending destroy"
 IDLE_TIMEOUT = "timed out waiting for the agent to become idle"
+UNREADABLE = "the container could not be checked"
+TOO_SLOW = "the checks before it took longer than the start limit"
 
 
 def offered_turn(
-    ctx: ActionContext, node: Node, pending: PendingAction, session_id: str | None, wall: float
+    ctx: ActionContext, node: Node, offer: Offer, session_id: str | None, wall: float
 ) -> OfferedTurn:
     """What became of the turn that sent the checkpoint, from host-side evidence only."""
     from jailbee.accounts.adapters.base import get_adapter
 
     try:
-        turn = get_adapter(pending.agent).offered_turn(
-            ctx.cfg, session_id or "", pending.request, accepted_at=pending.accepted_at, now=wall
+        turn = get_adapter(offer.agent).offered_turn(
+            ctx.cfg, session_id or "", offer.request, accepted_at=offer.accepted_at, now=wall
         )
-        if turn.state not in ("superseded", "compacted") and BrokerStore(
-            store_path(ctx.root)
-        ).unacked(node.config["volatile.uuid"], after=pending.inbox_seq, limit=1):
+        uuid = node.config["volatile.uuid"]
+        if turn.state not in ("superseded", "compacted") and (
+            BrokerStore(store_path(ctx.root)).newer_than(
+                uuid, offer.inbox_seq, except_ref=offer.message
+            )
+            or has_unread_pending(ctx.root, node.full, recipient_uuid=uuid)
+        ):
             return OfferedTurn("superseded", "a new inbox message arrived")
         return turn
     except Exception:
@@ -94,12 +116,18 @@ def offered_turn(
 
 
 def not_offered(
-    ctx: ActionContext, node: Node, pending: PendingAction, session_id: str | None, wall: float
+    ctx: ActionContext,
+    node: Node,
+    pending: PendingAction,
+    session_id: str | None,
+    clock: Callable[[], float],
+    wall: Callable[[], float],
 ) -> str | None:
-    """Why the action must not run at this very moment, if so."""
-    turn = offered_turn(ctx, node, pending, session_id, wall)
+    """Why the action must not start at this very moment, if so. Always the last check."""
+    turn = offered_turn(ctx, node, pending.offer, session_id, wall())
     if turn.state == "ended":
-        return None
+        # Read last: every check before it may have taken long on a loaded host.
+        return TOO_SLOW if clock() >= pending.deadline else None
     return turn.detail or "the turn that sent the checkpoint has not ended"
 
 
@@ -139,10 +167,32 @@ def apply_fresh(
     still_offered: Callable[[], str | None],
     session_id: str | None = None,
 ) -> tuple[str, str, str] | CheckpointWaiting:
+    """Restart a child's agent; waiting means that nothing was closed and it may be tried again."""
+    from jailbee.orchestration import actions
+
+    try:
+        return _restart_child(
+            ctx, child, text, configured=configured, still_offered=still_offered, session=session_id
+        )
+    except Exception as exc:
+        # A failure after the old agent was closed is an outcome, never an exception.
+        log.warning("Checkpoint restart of %s will be tried again", child.full, exc_info=True)
+        return actions.CheckpointWaiting(f"child `{child.short}`: {UNREADABLE}: {exc}", UNREADABLE)
+
+
+def _restart_child(
+    ctx: ActionContext,
+    child: Node,
+    text: str,
+    *,
+    configured: str,
+    still_offered: Callable[[], str | None],
+    session: str | None,
+) -> tuple[str, str, str] | CheckpointWaiting:
     from jailbee.orchestration import actions
     from jailbee.orchestration.protocol import RestartManifest
 
-    live = live_restart_context(ctx)
+    live = read_restart_context(ctx)
     if live is None:
         return "none", "degraded", DEGRADED
     from jailbee.orchestration.protocol import MAX_PROMPT_BYTES
@@ -157,30 +207,22 @@ def apply_fresh(
         prompt=continuation(child, text),
         agent_only=True,
     )
-    from jailbee.agent_input import ContainerNotRunningError, live_sessions
-    from jailbee.incus import IncusError
-
-    try:
-        sessions = live_sessions(ctx.cfg, ctx.incus, child.full)
-        if session_id is None or len(sessions) != 1 or sessions[0].session_id != session_id:
-            return "fresh", "refused", "child session could not be identified unambiguously"
-    except (IncusError, ContainerNotRunningError):
-        reason = "its session could not be checked"
-        return actions.CheckpointWaiting(f"child `{child.short}`: {reason}", reason)
+    sessions = agent_input.live_sessions(ctx.cfg, ctx.incus, child.full)
+    if session is None or len(sessions) != 1 or sessions[0].session_id != session:
+        return "fresh", "refused", "child session could not be identified unambiguously"
 
     def recheck() -> str | None:
-        current = live_restart_context(ctx)
+        if (reason := child_refusal(ctx, child)) is not None:
+            return reason
+        current = read_restart_context(ctx)
         if current is None:
             return DEGRADED
-        try:
-            override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
-        except IncusError:
-            return "the checkpoint action could not be checked"
+        override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
         if child_action(current, {labels.CHECKPOINT: override}) != configured:
             return "checkpoint action changed"
         return still_offered()
 
-    outcome = actions.checkpoint_restart(live, manifest, session_id, still_offered=recheck)
+    outcome = actions.checkpoint_restart(live, manifest, session, still_offered=recheck)
     if isinstance(outcome, actions.CheckpointWaiting):
         return outcome
     return "fresh", outcome.state, outcome.detail
@@ -195,21 +237,26 @@ def apply_fresh_self(
     configured: str,
     still_offered: Callable[[], str | None],
 ) -> tuple[str, str, str] | CheckpointWaiting:
+    """Restart the orchestrator's own agent; waiting as for `apply_fresh`."""
     from jailbee.orchestration.actions import CheckpointWaiting
 
     if node != ctx.sender or ctx.role() != "orchestrator":
         return "fresh", "refused", "not the orchestrator's own session"
-    if live_restart_context(ctx, self_target=True) is None:
-        return "none", "degraded", DEGRADED
     if not labels.valid_session_id(session_id):
         return "fresh", "refused", "orchestrator session could not be identified"
     assert session_id is not None
+    closing = False
 
     def idle() -> agent_watch.RestartIdleEvidence | str:
         status = agent_watch.probe_live_session(ctx.cfg, ctx.incus, node.full, session_id)
         return agent_watch.restart_idle_evidence(ctx.cfg, node.full, status, now=ctx.now)
 
-    evidence = idle()
+    try:
+        if read_restart_context(ctx, self_target=True) is None:
+            return "none", "degraded", DEGRADED
+        evidence = idle()
+    except Exception as exc:
+        return CheckpointWaiting(f"{UNREADABLE}: {exc}", UNREADABLE)
     if isinstance(evidence, str):
         return CheckpointWaiting(
             f"waiting for the orchestrator to become idle ({evidence})", evidence
@@ -220,42 +267,72 @@ def apply_fresh_self(
         return "none", "degraded", f"{evidence.session.agent} cannot restart; using none"
 
     def before_restart() -> agent_input.Outcome | None:
+        nonlocal closing
         if idle() != evidence:
             return agent_input.Outcome("waiting", "agent idle evidence changed before relaunch")
-        live = live_restart_context(ctx, self_target=True)
+        live = read_restart_context(ctx, self_target=True)
         if live is None:
             return agent_input.Outcome("degraded", DEGRADED)
         if self_action(live) != configured:
             return agent_input.Outcome("failed", "checkpoint action changed")
         if (reason := still_offered()) is not None:
             return agent_input.Outcome("waiting", reason)
+        closing = True
         return None
 
-    outcome = agent_input.restart_session(
-        ctx.cfg,
-        ctx.incus.with_exec_timeout(15),
-        node.full,
-        session_id,
-        prompt=continuation(node, text),
-        before_restart=before_restart,
-        expected_process=(evidence.session.pid, evidence.session.proc_start),
-    )
+    try:
+        outcome = agent_input.restart_session(
+            ctx.cfg,
+            ctx.incus.with_exec_timeout(15),
+            node.full,
+            session_id,
+            prompt=continuation(node, text),
+            before_restart=before_restart,
+            expected_process=(evidence.session.pid, evidence.session.proc_start),
+        )
+    except Exception as exc:
+        if closing:
+            raise
+        return CheckpointWaiting(f"{UNREADABLE}: {exc}", UNREADABLE)
+    if not closing and outcome.code in _MAY_PASS:
+        return CheckpointWaiting(outcome.message, outcome.message)
     if outcome.code == "degraded":
         return "none", "degraded", outcome.message
     return (
         "fresh",
-        {"restarted": "started", "waiting": "waiting", "pane_busy": "waiting"}.get(
-            outcome.code, "refused"
-        ),
+        "started" if outcome.code == "restarted" else "refused",
         outcome.message,
     )
 
 
-def is_live_child(ctx: ActionContext, child: Node) -> bool:
-    return (
-        ctx.incus.config_get_checked(child.full, "volatile.uuid") == child.key
-        and ctx.incus.config_get_checked(child.full, labels.SPAWNED_BY) == ctx.sender.full
-    )
+_MAY_PASS = frozenset(
+    {
+        "waiting",
+        "pane_busy",
+        "waiting_at_dialog",
+        "container_not_running",
+        "no_live_session",
+        "no_pane",
+        "delivery_error",
+        "restart_error",
+    }
+)
+"""Outcomes that a failed read or a passing state can cause. While nothing has been
+typed or closed, they are checked again within the start limit."""
+
+
+def child_refusal(ctx: ActionContext, child: Node) -> str | None:
+    """Why this child must not be acted on: another owner, finished, or about to go."""
+
+    def read(key: str) -> str:
+        return ctx.incus.config_get_checked(child.full, key) or ""
+
+    if read("volatile.uuid") != child.key or read(labels.SPAWNED_BY) != ctx.sender.full:
+        return "child identity or ownership changed"
+    state = {key: read(key) for key in (labels.STATE, labels.DONE_SHA, labels.LAST_IMPORT)}
+    if labels.is_finished(state) or read(labels.PENDING_DESTROY):
+        return FINISHED
+    return None
 
 
 def compact_step(
@@ -268,6 +345,7 @@ def compact_step(
     self_target: bool = False,
     session_id: str | None = None,
 ) -> agent_input.Outcome:
+    """Type `/compact`, or the continuation once it is complete; waiting means typed nothing new."""
     from jailbee.accounts.adapters.base import get_adapter
 
     expired = agent_input.Outcome(
@@ -277,13 +355,16 @@ def compact_step(
         else "timed out waiting for compaction to finish and the agent to become idle",
     )
     submitted = pending.submitted
-    if submitted is None and clock() >= pending.deadline:
-        return expired
 
     def wait_or_expire() -> agent_input.Outcome:
         if clock() >= pending.deadline:
             return expired
         return agent_input.Outcome("waiting", "waiting for idle agent or compaction")
+
+    def unreadable(exc: Exception) -> agent_input.Outcome:
+        log.warning("Checkpoint of %s will be tried again", child.full, exc_info=True)
+        pending.wait_for(UNREADABLE, f"{UNREADABLE}: {exc}")
+        return wait_or_expire()
 
     def now() -> datetime:
         return datetime.fromtimestamp(wall(), UTC)
@@ -298,19 +379,17 @@ def compact_step(
         )
         if status is None:
             return None
-        from jailbee.agent_input import ContainerNotRunningError, live_sessions
-        from jailbee.incus import IncusError
-
-        try:
-            sessions = live_sessions(ctx.cfg, ctx.incus, child.full)
-        except (IncusError, ContainerNotRunningError):
-            return None
+        sessions = agent_input.live_sessions(ctx.cfg, ctx.incus, child.full)
         return status if len(sessions) == 1 and sessions[0].session_id == session_id else None
 
     if not labels.valid_session_id(session_id):
         return agent_input.Outcome("failed", "checkpoint session could not be identified")
-    status = probe()
+    try:
+        status = probe()
+    except Exception as exc:
+        return unreadable(exc)
     if status is None:
+        pending.wait_for("the agent or its session could not be identified")
         return wait_or_expire()
     agent = status.agent
     if agent == "agent":
@@ -324,8 +403,7 @@ def compact_step(
         reason = (
             evidence if isinstance(evidence, str) else f"waiting for {evidence.session.waiting_for}"
         )
-        pending.waiting_reason = reason
-        pending.waiting = f"child `{child.short}` is working ({reason})"
+        pending.wait_for(reason, f"child `{child.short}` is working ({reason})")
         return wait_or_expire()
     session = evidence.session
     if session.session_id != session_id:
@@ -352,23 +430,21 @@ def compact_step(
         return wait_or_expire()
 
     sent_at = now()
+    typing = False
 
     def before_submit() -> agent_input.Outcome | None:
+        nonlocal typing
+        try:
+            refusal = last_check()
+        except Exception as exc:
+            return unreadable(exc)
+        typing = refusal is None
+        return refusal
+
+    def last_check() -> agent_input.Outcome | None:
         nonlocal sent_at
-        if not self_target:
-            if not is_live_child(ctx, child):
-                return agent_input.Outcome("failed", "child identity or ownership changed")
-            live_state = {
-                key: ctx.incus.config_get_checked(child.full, key) or ""
-                for key in (
-                    labels.STATE,
-                    labels.DONE_SHA,
-                    labels.LAST_IMPORT,
-                    labels.PENDING_DESTROY,
-                )
-            }
-            if labels.is_finished(live_state) or live_state[labels.PENDING_DESTROY]:
-                return agent_input.Outcome("failed", FINISHED)
+        if not self_target and (reason := child_refusal(ctx, child)) is not None:
+            return agent_input.Outcome("failed", reason)
         current = agent_watch.restart_idle_evidence(ctx.cfg, child.full, probe(), now=now())
         if (
             isinstance(current, str)
@@ -385,7 +461,7 @@ def compact_step(
             != completion
         ):
             return wait_or_expire()
-        live = live_restart_context(ctx, self_target=self_target)
+        live = read_restart_context(ctx, self_target=self_target)
         if live is None:
             return agent_input.Outcome("degraded", DEGRADED)
         if self_target:
@@ -397,28 +473,34 @@ def compact_step(
             return agent_input.Outcome("failed", "checkpoint action changed")
         # A submitted /compact gets one final guarded continuation attempt.
         if submitted is None:
-            if clock() >= pending.deadline:
-                return expired
             # The very last check: the transcript shows work that a process probe cannot.
-            if (reason := not_offered(ctx, child, pending, session_id, wall())) is not None:
-                pending.waiting = pending.waiting_reason = reason
+            reason = not_offered(ctx, child, pending, session_id, clock, wall)
+            if reason is not None:
+                pending.wait_for(reason)
                 return wait_or_expire()
         sent_at = now()
         return None
 
     text = continuation(child, pending.note) if submitted is not None else command
     assert text is not None
-    outcome = agent_input.send(
-        ctx.cfg,
-        ctx.incus.with_exec_timeout(15),
-        child.full,
-        session_id,
-        text,
-        before_submit=before_submit,
-        expected_process=process,
-    )
-    if outcome.code in ("pane_busy", "waiting_at_dialog"):
-        pending.waiting = pending.waiting_reason = outcome.message
+    try:
+        outcome = agent_input.send(
+            ctx.cfg,
+            ctx.incus.with_exec_timeout(15),
+            child.full,
+            session_id,
+            text,
+            before_submit=before_submit,
+            expected_process=process,
+        )
+    except Exception as exc:
+        if typing:
+            raise
+        return unreadable(exc)
+    if outcome.code in ("pane_busy", "waiting_at_dialog") or (
+        submitted is None and outcome.code in _MAY_PASS - {"waiting"} and not outcome.typed
+    ):
+        pending.wait_for(outcome.message)
         return wait_or_expire()
     if outcome.code != "delivered":
         return outcome

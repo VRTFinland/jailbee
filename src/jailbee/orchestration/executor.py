@@ -60,13 +60,15 @@ def serve_requests(
 
 
 def advance_checkpoints(memory: BrokerMemory) -> None:
-    """Start or continue accepted checkpoints, about once a second.
+    """Take one accepted checkpoint a step further, about once a second.
 
-    A slow container gets proportionally longer pauses, so requests are still served.
+    Only one per call: requests are served in between. A slow container gets
+    proportionally longer pauses for the same reason.
     """
     begun = memory.clock()
     if begun < memory.checkpoint_due:
         return
+    memory.pulse()  # its container may be slow to answer (#123)
     try:
         memory.checkpoints.advance(
             memory.contexts,

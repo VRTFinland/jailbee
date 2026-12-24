@@ -11,6 +11,7 @@ from jailbee.context_levels import grown_by_step
 
 if TYPE_CHECKING:
     from jailbee.orchestration.checkpoint_actions import PendingAction
+    from jailbee.orchestration.checkpoint_held import Held
     from jailbee.orchestration.child_context import Sample
 
 type Decision = Literal["decline", "defer"]
@@ -35,6 +36,8 @@ class Cycle:
     retired: dict[str, str] = field(default_factory=dict)
     armed: bool = False
     pending: PendingAction | None = None
+    # Set instead of `pending` once its permission is void, until the agent is told.
+    held: Held | None = None
     rearm_after: float = 0.0
     session_id: str | None = None
     # Wall time of the request; a compaction after it makes the request pointless.
@@ -86,14 +89,27 @@ class Cycle:
             self.deadline = None
             self.closed_reason = "it was declined"
 
-    def waits_unstarted(self) -> bool:
-        """Whether the agent ended its turn for an action that has not begun."""
-        return self.pending is not None and self.pending.submitted is None
+    def owes_note(self) -> bool:
+        """Whether the agent waits for an action that has not begun and may never."""
+        return self.held is not None or (
+            self.pending is not None and self.pending.submitted is None
+        )
+
+    def active(self) -> bool:
+        """Whether a request, an action or a note to the agent is outstanding."""
+        return self.deadline is not None or self.pending is not None or self.held is not None
+
+    def hold(self, held: Held) -> None:
+        """Void the permission now; only the note about it waits."""
+        self.pending = None
+        self.held = held
+        self.closed_reason = f"it was cancelled: {held.reason}"
 
     def close(self) -> None:
         """End the negotiation without an answer: nothing is awaited or carried out."""
         self.deadline = None
         self.pending = None
+        self.held = None
         self.waiting = None
 
     def measure(self, sample: Sample) -> None:

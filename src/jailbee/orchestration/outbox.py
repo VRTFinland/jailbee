@@ -358,6 +358,25 @@ def has_pending(root: Path, recipient_full: str) -> bool:
     return any(_deliverable(p) for p in directory.iterdir())
 
 
+def has_unread_pending(root: Path, recipient_full: str, *, recipient_uuid: str) -> bool:
+    """Whether a parked item will reach this instance as unread."""
+    directory = pending_dir(root, recipient_full)
+    if not directory.is_dir():
+        return False
+    for path in directory.iterdir():
+        if not _deliverable(path):
+            continue
+        try:
+            pending = load_pending(path)
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            return True
+        if pending.recipient_uuid == recipient_uuid and not pending.acked:
+            return True
+    return False
+
+
 def _note_quarantined(
     incus: Incus, root: Path, recipient_full: str, bad_name: str, *, recipient_uuid: str | None
 ) -> None:

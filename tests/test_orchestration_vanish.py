@@ -69,6 +69,7 @@ MEMORY_LIFETIMES = {
         "socket_lifecycle.check_socket_devices retries vanished listeners until close succeeds",
     ),
     "waiters": (PERSISTENT, "executor consumes DisconnectEvent or evaluate answers the waiter"),
+    "checkpoint_due": (GLOBAL, "pacing of executor.advance_checkpoints; no instance state"),
     "clock": (GLOBAL, "injected monotonic clock behind the keepalive pulse; no state"),
     "wall": (GLOBAL, "injected wall clock for checkpoint timestamps; no instance state"),
     "last_purge": (GLOBAL, "hourly retention clock"),

@@ -1324,8 +1324,15 @@ def _restart_agent(
             for key in (labels.STATE, labels.DONE_SHA, labels.LAST_IMPORT)
         }
     except Exception as exc:
-        return refused(f"child `{child.short}` state could not be checked: {exc}")
+        detail = f"child `{child.short}` state could not be checked: {exc}"
+        if checkpoint:
+            return CheckpointWaiting(detail, "its state could not be checked")
+        return refused(detail)
     finished = labels.is_finished(live_config)
+    if checkpoint and finished:
+        from jailbee.orchestration.checkpoint_actions import FINISHED
+
+        return refused(FINISHED)
     ended = (
         status is not None
         and not status.alive
@@ -1369,10 +1376,9 @@ def _restart_agent(
         return refused(f"child `{child.short}`: previous agent could not be identified")
     if checkpoint:
         from jailbee.orchestration.checkpoint_actions import (
-            FINISHED,
             child_action,
-            is_live_child,
-            live_restart_context,
+            child_refusal,
+            read_restart_context,
         )
 
         try:
@@ -1382,28 +1388,18 @@ def _restart_agent(
                 sessions = live_sessions(ctx.cfg, ctx.incus, child.full)
                 if len(sessions) != 1 or sessions[0].session_id != checkpoint_session:
                     return refused("child session changed")
-            live = live_restart_context(ctx)
+            live = read_restart_context(ctx)
             if live is None:
                 return refused("restart is not in the current grant")
             override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
             if child_action(live, {labels.CHECKPOINT: override}) not in ("fresh", "compact"):
                 return refused("checkpoint action is disabled")
-            if not is_live_child(ctx, child):
-                return refused("child identity or ownership changed")
-            live_config = {
-                key: ctx.incus.config_get_checked(child.full, key) or ""
-                for key in (
-                    labels.STATE,
-                    labels.DONE_SHA,
-                    labels.LAST_IMPORT,
-                    labels.PENDING_DESTROY,
-                )
-            }
-            if labels.is_finished(live_config) or live_config[labels.PENDING_DESTROY]:
-                return refused(FINISHED)
+            if (refusal := child_refusal(ctx, child)) is not None:
+                return refused(refusal)
         except Exception:
             reason = "its state could not be checked"
             return CheckpointWaiting(f"child `{child.short}`: {reason}", reason)
+    launching = False
     try:
         register(
             ctx.root,
@@ -1425,6 +1421,8 @@ def _restart_agent(
             labels.STOPPED_DIRTY,
             labels.STOPPED_OUTBOX,
         ):
+            if checkpoint and key == labels.PENDING_DESTROY:
+                continue  # It was unset a moment ago: set now, it must stop the last check.
             ctx.incus.config_unset_checked(child.full, key)
         if set_runner:
             if runner is None:
@@ -1436,6 +1434,7 @@ def _restart_agent(
             ctx.incus.config_set(child.full, labels.ON_DONE, m.on_done)
         if m.checkpoint is not None:
             ctx.incus.config_set(child.full, labels.CHECKPOINT, m.checkpoint)
+        launching = True
         agent_session.relaunch(
             ctx.cfg,
             ctx.incus,
@@ -1448,7 +1447,10 @@ def _restart_agent(
             checkpoint_session=checkpoint_session if checkpoint else None,
             still_offered=still_offered,
         )
-    except agent_session.NotReadyError as exc:
+    except Exception as exc:
+        if launching and not isinstance(exc, agent_session.NotReadyError):
+            _drop_watch(ctx, child.full)
+            return refused(f"child `{child.short}` agent could not be restarted: {exc}")
         # The old agent still runs, so its own watch must go on.
         if previous is not None:
             register(ctx.root, ctx.sender.full, previous)
@@ -1456,9 +1458,6 @@ def _restart_agent(
             _drop_watch(ctx, child.full)
         if checkpoint:
             return CheckpointWaiting(f"child `{child.short}` is not ready ({exc})", str(exc))
-        return refused(f"child `{child.short}` agent could not be restarted: {exc}")
-    except Exception as exc:
-        _drop_watch(ctx, child.full)
         return refused(f"child `{child.short}` agent could not be restarted: {exc}")
     return Outcome("started", f"child `{child.short}` agent restarting (container kept running)")
 

@@ -199,6 +199,7 @@ def _checkpoint_reply(
             run,
             manifest.body,
             request=manifest.request,
+            message=manifest.id,
             mono=memory.clock(),
             wall=memory.wall(),
             self_target=self_target,

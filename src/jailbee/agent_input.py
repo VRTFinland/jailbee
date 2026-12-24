@@ -10,7 +10,7 @@ import shlex
 import time
 import uuid
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from jailbee.accounts.adapters.base import wired_adapters
@@ -29,6 +29,8 @@ if TYPE_CHECKING:
 class Outcome:
     code: str
     message: str
+    # The text may have reached the agent although delivery was not confirmed.
+    typed: bool = field(default=False, kw_only=True)
 
 
 _PROCESS_SCRIPT = """import os
@@ -330,6 +332,7 @@ def _paste(incus: Incus, container: str, pane: str, text: str, *, timeout: int |
                 "delivery_error",
                 "Delivery was not confirmed. Check the agent's terminal before sending "
                 f"the message again: {exc}",
+                typed=True,
             )
         return Outcome("delivery_error", f"Delivery failed: {exc}")
     return Outcome("delivered", "Delivered")
@@ -350,6 +353,24 @@ def _same_pane(
         == (session.agent, session.pid, session.proc_start)
         and _pane_of(incus, container, tree, same[0]) == pane
     )
+
+
+@contextmanager
+def hold_session(cfg: Config, incus: Incus, container: str, session_id: str) -> Iterator[None]:
+    """Keep other turns out of a live session's pane, for a caller that will close it.
+
+    LookupError if the session has no pane of its own; BlockingIOError if a turn is
+    being submitted right now.
+    """
+    tree = _processes(incus, container)
+    matches = [s for s in _sessions(cfg, container, tree) if s.session_id == session_id]
+    pane = _pane_of(incus, container, tree, matches[0]) if len(matches) == 1 else None
+    if pane is None:
+        raise LookupError("the agent's tmux pane could not be identified")
+    with _pane_lock(container, pane, wait=0.0):
+        if not _same_pane(cfg, incus, container, _processes(incus, container), matches[0], pane):
+            raise LookupError("the agent's tmux pane changed")
+        yield
 
 
 def close_session(cfg: Config, incus: Incus, container: str, session_id: str) -> Outcome:

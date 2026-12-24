@@ -574,6 +574,21 @@ class BrokerStore:
             (uuid, after, limit),
         )
 
+    def newer_than(self, uuid: str, seq: int, *, except_ref: str) -> bool:
+        """Whether an item for the recipient's attention was stored after ``seq``.
+
+        One it has read since counts too. History that was stored as already read,
+        and the receipt of the request ``except_ref``, call for nothing.
+        """
+        return bool(
+            self._items(
+                f"SELECT {_ITEM_COLS} FROM items WHERE recipient_uuid=? AND seq>? "
+                "AND (acked_at IS NULL OR acked_at > created_at) "
+                "AND NOT (type='status' AND ref IS ?) LIMIT 1",
+                (uuid, seq, except_ref),
+            )
+        )
+
     def last_seq(self, uuid: str) -> int:
         """The ``seq`` of the recipient's newest item, read or not, or 0."""
         with self._tx() as con:

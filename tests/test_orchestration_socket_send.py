@@ -317,6 +317,7 @@ class ContextWatch:
         self.child = _child()
         self.child["config"]["volatile.uuid"] = "kid-uuid"
         rig.incus.list_containers.return_value = [self.orch, self.child]
+        rig.incus.with_exec_timeout.return_value = rig.incus
         self.row = ContainerInfo(self.target, "Running", None, None, None, uuid=self.target_uuid)
         self.groups = [RepoGroup("proj", str(rig.root), None, [self.row])]
         self.mono = 100.0
@@ -907,7 +908,6 @@ class CompactWatch(ContextWatch):
         target = self.orch if self_target else self.child
         target["config"]["user.jailbee.branch"] = "feature/test"
         self.rig.incus.exec.side_effect = self.execute
-        self.rig.incus.with_exec_timeout.return_value = self.rig.incus
         self.rig.incus.exec_with_input.side_effect = self.load_buffer
         monkeypatch.setenv("XDG_RUNTIME_DIR", str(rig.root))
         adapter = get_adapter("claude")
@@ -1108,11 +1108,11 @@ def test_reply_to_another_request_leaves_the_current_one_open(
     accepted = watch.send_checkpoint("current", "Fresh note.")
     assert accepted["state"] == "done"
     assert f"accepted for request {current}; not applied yet" in str(accepted["detail"])
-    duplicate = watch.send_checkpoint("duplicate", "Second note.")
-    assert "already used" in str(duplicate["detail"])
     watch.sample()
     watch.sample()
     assert watch.turns == ["/compact"]
+    duplicate = watch.send_checkpoint("duplicate", "Second note.")
+    assert "already used" in str(duplicate["detail"])
     watch.complete()
     watch.state("idle")
     watch.sample()
@@ -1629,6 +1629,7 @@ def test_self_checkpoint_fresh_timeout_reports_reason_without_child_advice(
     watch.sample()
     watch.events()
     watch.mono += 60
+    watch.state("idle", start=456)  # Another process: nothing to wait for, nor to restart.
     watch.sample()
     (failed,) = [e for e in watch.events() if e["kind"] == "checkpoint-failed"]
     assert "timed out" in str(failed["detail"])
@@ -1785,6 +1786,9 @@ def test_failed_self_checkpoint_also_notifies_the_host(
             raise IncusError("\x1b[31mtest delivery error\x1b[0m")
 
         rig.incus.exec_with_input.side_effect = fail
+        watch.sample()
+        assert watch.events() == []  # Nothing was typed: it is tried again within the limit.
+        watch.mono += 60
         watch.sample()
         assert watch.turns == []
     else:
@@ -2242,7 +2246,8 @@ def test_decline_cannot_answer_a_closed_request(
     assert expected[closed] in str(refused["detail"])
     watch.state("idle")
     watch.sample()
-    assert watch.turns == (["/compact"] if closed == "used" else [])
+    # After an accepted checkpoint, a second command is newer work.
+    assert watch.turns == []
 
 
 @pytest.mark.parametrize("self_target", [False, True])
@@ -3573,6 +3578,12 @@ def test_newer_work_ends_the_permission(
     _new_work(watch, kind)
     watch.state("idle")
     _advance(watch)
+    watch.sample()
+    assert _notes(watch) == []  # Held: a `done` or a compaction may still explain it.
+    assert [e for e in watch.events() if e["kind"] == "checkpoint-failed"] == []
+    _advance(watch, 4)
+    assert _notes(watch) == []
+    _advance(watch, 1)
     (note,) = _notes(watch)
     assert "newer work took over" in note
     assert "Continue the work in this session" in note
@@ -3608,6 +3619,7 @@ def test_newer_work_is_noticed_under_the_pane_lock(
     assert probes == 2
     assert watch.turns == []
     _advance(watch)
+    _advance(watch, 5)
     assert watch.turns == []
     assert len(_notes(watch)) == 1
 
@@ -3632,6 +3644,7 @@ def test_self_restart_notices_newer_work_under_the_pane_lock(
     _advance(watch)
     assert refusals == [agent_input.Outcome("waiting", "a new inbox message arrived")]
     _advance(watch)
+    _advance(watch, 5)
     assert len(refusals) == 1
     assert len(_notes(watch)) == 1
 
@@ -3722,6 +3735,7 @@ def test_child_restart_notices_newer_work_at_the_last_check(
     _advance(watch)
     assert late == [] and done == []
     _advance(watch)
+    _advance(watch, 5)
     assert done == []
     (note,) = _notes(watch)
     assert "a new inbox message arrived" in note
