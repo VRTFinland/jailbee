@@ -6,6 +6,7 @@ import copy
 import json
 import logging
 import time
+from functools import partial
 from typing import TYPE_CHECKING
 
 from jailbee.orchestration import (
@@ -32,6 +33,7 @@ from jailbee.orchestration.actions import (
     settle_cancellations,
 )
 from jailbee.orchestration.checkpoint_messages import record_decision
+from jailbee.orchestration.messages import relay_checkpoint
 from jailbee.orchestration.outbox import flush_pending
 from jailbee.orchestration.protocol import (
     DestroyManifest,
@@ -104,15 +106,20 @@ def handle_manifest(
     delivered = outcome is not None and outcome.state in ("done", "queued")
     # Staged in-memory checkpoint changes, applied once the outcome has been journalled.
     checkpoint_update = None
+    report_checkpoint: Callable[[], None] | None = None
     if delivered and isinstance(manifest, MessageManifest) and outcome is not None:
         if manifest.kind == "checkpoint":
-            outcome, checkpoint_update = _checkpoint_reply(ctx, memory, manifest, outcome)
+            outcome, checkpoint_update, report_checkpoint = _checkpoint_reply(
+                ctx, memory, manifest, outcome
+            )
         elif manifest.kind in ("decline", "defer"):
             outcome, checkpoint_update = _decision_reply(ctx, memory, manifest, manifest.kind)
     # Journal before anything else: a crash after acting must never act again.
     record(ref, outcome)
     if checkpoint_update is not None:
         memory.checkpoints = checkpoint_update
+    if report_checkpoint is not None:
+        report_checkpoint()
     if (
         isinstance(manifest, MessageManifest)
         and manifest.kind in ("decline", "defer")
@@ -174,11 +181,14 @@ def _checkpoint_owner(ctx: ActionContext) -> Node | None:
 
 def _checkpoint_reply(
     ctx: ActionContext, memory: broker_state.BrokerMemory, manifest: MessageManifest, sent: Outcome
-) -> tuple[Outcome, ChildCheckpoints | None]:
-    """Classify a checkpoint against the open request; the text itself was already relayed."""
+) -> tuple[Outcome, ChildCheckpoints | None, Callable[[], None] | None]:
+    """Classify a checkpoint against the open request, then relay a child's text.
+
+    The third value reports a reply that ended its series, once the outcome is journalled.
+    """
     self_target = ctx.role() == "orchestrator"
     if self_target and manifest.to is not None:
-        return sent, None
+        return sent, None, None
     update = copy.deepcopy(memory.checkpoints)
     owner = _checkpoint_owner(ctx)
     run = memory.child_contexts.identity(ctx.sender)
@@ -186,6 +196,7 @@ def _checkpoint_reply(
         owner_ctx = None if ctx.sender.key in memory.shared_uuids else ctx
     else:
         owner_ctx = memory.contexts.get(owner.key) if owner is not None else None
+    report: Callable[[], None] | None = None
     if owner_ctx is None:
         reason: str | None = "no checkpoint window is open"
         if owner is not None:
@@ -204,18 +215,40 @@ def _checkpoint_reply(
             wall=memory.wall(),
             self_target=self_target,
         )
+        report = partial(
+            update.report_refused,
+            owner_ctx,
+            ctx.sender,
+            run,
+            clock=memory.clock,
+            wall=memory.wall,
+            self_target=self_target,
+        )
+    acting = (
+        reason is None
+        and owner is not None
+        and update.acting(owner.key, run, self_target=self_target)
+    )
+    if not self_target:
+        # Unread only if the broker does not act on it: then the orchestrator may have to.
+        try:
+            sent = relay_checkpoint(ctx, manifest, read=acting)
+        except Exception:
+            log.exception("broker: %s: relaying a checkpoint failed", ctx.sender.full)
+            sent = refused("broker error")
+        if sent.state == "refused":
+            return sent, None, None
     if reason is not None:
         delivery = "" if self_target else f"; message {sent.detail}"
-        return refused(f"checkpoint not used: {reason}{delivery}"), update
+        return refused(f"checkpoint not used: {reason}{delivery}"), update, report
     # Receipt only: the follow-up comes after the turn ends, or not at all.
-    acting = owner is not None and update.acting(owner.key, run, self_target=self_target)
     follow_up = (
         "not applied yet; end your turn now" if acting else "no action follows, continue working"
     )
     receipt = f"checkpoint accepted for request {manifest.request}; {follow_up}"
     if self_target:
-        return Outcome("done", receipt), update
-    return Outcome(sent.state, f"{sent.detail}; {receipt}"), update
+        return Outcome("done", receipt), update, None
+    return Outcome(sent.state, f"{sent.detail}; {receipt}"), update, None
 
 
 def _decision_reply(

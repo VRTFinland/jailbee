@@ -82,17 +82,24 @@ def compact_step(
     return _submit(step) if pending.submitted is None else _resume(step, pending.submitted)
 
 
-def progress(
-    ctx: ActionContext, node: Node, pending: PendingAction, session_id: str, wall: float
+def _on_record(
+    ctx: ActionContext, pending: PendingAction, session_id: str | None, wall: float
 ) -> SubmittedCompaction:
-    """What became of the submitted command, and whether newer work has come since."""
+    """What the agent's own records say about the submitted command; host-side evidence only."""
     from jailbee.accounts.adapters.base import get_adapter
 
     submitted = pending.submitted
     assert submitted is not None
-    found = get_adapter(pending.offer.agent).submitted_compaction(
-        ctx.cfg, session_id, submitted.command, at=submitted.at, now=wall
+    return get_adapter(pending.offer.agent).submitted_compaction(
+        ctx.cfg, session_id or "", submitted.command, at=submitted.at, now=wall
     )
+
+
+def progress(
+    ctx: ActionContext, node: Node, pending: PendingAction, session_id: str, wall: float
+) -> SubmittedCompaction:
+    """What became of the submitted command, and whether newer work has come since."""
+    found = _on_record(ctx, pending, session_id, wall)
     if found.newer_work is None and new_inbox_item(ctx, node, pending.offer):
         return replace(found, newer_work="a new inbox message arrived")
     return found
@@ -101,18 +108,22 @@ def progress(
 def answered(
     ctx: ActionContext, pending: PendingAction, session_id: str | None, wall: float
 ) -> bool:
-    """Whether the agent's records say what became of the command; host-side evidence only."""
-    from jailbee.accounts.adapters.base import get_adapter
-
-    submitted = pending.submitted
-    assert submitted is not None
+    """Whether the agent's records say what became of the command."""
     try:
-        found = get_adapter(pending.offer.agent).submitted_compaction(
-            ctx.cfg, session_id or "", submitted.command, at=submitted.at, now=wall
-        )
+        return _on_record(ctx, pending, session_id, wall).state != "pending"
     except Exception:
         return False
-    return found.state != "pending"
+
+
+def went_on(
+    ctx: ActionContext, pending: PendingAction, session_id: str | None, wall: float
+) -> bool:
+    """Whether the agent's own records show that it needed no continuation; unreadable is no."""
+    try:
+        found = _on_record(ctx, pending, session_id, wall)
+    except Exception:
+        return False
+    return found.newer_work is not None or found.state == "foreign"
 
 
 def let_go(

@@ -732,15 +732,15 @@ def test_checkpoint_uses_live_grant_and_reports_refusal(
         wait=True,
         is_connected=lambda: True,
     )
-    assert reply["state"] == "refused" and "action changed" in str(reply["detail"])
+    reason = "restart is not in the current grant"
+    assert reply["state"] == "refused" and reason in str(reply["detail"])
     watch.observe(180_000)
     assert calls == []
-    assert any(
-        e.get("kind") == "checkpoint-applied" and e.get("outcome") == "cancelled"
-        for e in watch.events()
-    )
+    (event,) = [e for e in watch.events() if e.get("kind") == "checkpoint-applied"]
+    assert (event["outcome"], event["detail"]) == ("degraded", reason)
 
     rig.incus.config_get_checked.side_effect = original
+    watch.mono += 5  # Only a reading from after the refusal shows a drop.
     watch.observe(140_000)
     watch.observe(180_000)
     watch.events()
@@ -1180,7 +1180,7 @@ def test_reply_authorizes_only_the_action_it_was_offered(
     reply = watch.send_checkpoint("regrant", "Continue.")
     if change == "revoked":
         assert reply["state"] == "refused"
-        assert "action changed" in str(reply["detail"])
+        assert "restart is not in the current grant" in str(reply["detail"])
     else:
         assert reply["state"] == "done"  # Accepted for `none`: nothing may follow it.
         assert "no action follows" in str(reply["detail"])
@@ -1752,13 +1752,12 @@ def test_failed_self_checkpoint_also_notifies_the_host(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
     from jailbee.incus import IncusError
-    from jailbee.notification_spool import instance_directory, spool_root
+    from jailbee.notification_spool import host_spool_root, instance_directory, spool_root
 
     monkeypatch.setenv("XDG_STATE_HOME", str(rig.root / "state"))
     watch = CompactWatch(rig, monkeypatch, self_target=True)
     _checkpoint_policy(rig, action="off", self_action="compact", timeout="45s", max_attempts=1)
-    directory = instance_directory(spool_root(), watch.target_uuid)
-    directory.mkdir(parents=True)
+    directory = instance_directory(host_spool_root(spool_root()), watch.target_uuid)
     watch.checkpoint("Private continuation text.")
     watch.state("idle")
     if failure == "delivery":
@@ -1963,7 +1962,10 @@ def test_checkpoint_compact_checks_live_grant_for_each_pane_input(
     )
     watch.sample()
     assert watch.turns == (["/compact"] if submitted else [])
-    (event,) = watch.events()
+    report, event = watch.events()
+    item = report["item"]
+    assert isinstance(item, dict) and item["from"] == "broker"
+    assert event["quiet"] is True and str(event["detail"]) in str(item["body"])
     assert (event["kind"], event["action"], event["outcome"]) == (
         "checkpoint-applied",
         "none",
@@ -2148,15 +2150,13 @@ def _decline(watch: ContextWatch, mid: str, reason: str, **fields: object) -> di
 def test_decline_closes_the_request_quietly(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, action: str
 ) -> None:
-    from jailbee.orchestration import checkpoint_report
-
     watch = CompactWatch(rig, monkeypatch, self_target=self_target)
     _checkpoint_policy(
         rig, action="off" if self_target else action, self_action=action, timeout="45s"
     )
     alarms: list[object] = []
     monkeypatch.setattr(
-        checkpoint_report, "queue_notify", lambda *args, **kwargs: alarms.append(args)
+        "jailbee.notification_spool.queue_host_notice", lambda *args: alarms.append(args)
     )
     watch.sample()
     (request,) = _requests(rig, watch.target_uuid)
@@ -3435,7 +3435,7 @@ def test_fresh_checkpoint_timeout_makes_a_new_request_with_the_reason(
     watch.mono += 60
     watch.observe(180_000)
     events = [(e["kind"], e.get("quiet", False)) for e in watch.events()]
-    assert events == [("checkpoint-failed", True), ("checkpoint-failed", False)]
+    assert events == [("message", False), ("checkpoint-failed", True)]
     assert len(watch.alerts()) == 3
     final = str(watch.alerts()[-1]["body"])
     assert "not applied" in final and "Answer request" not in final

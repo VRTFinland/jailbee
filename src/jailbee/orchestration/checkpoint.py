@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from jailbee.orchestration import checkpoint_report, labels
 from jailbee.orchestration.checkpoint_actions import (
+    DEGRADED,
     START_LIMIT,
     Offer,
     PendingAction,
@@ -21,7 +22,7 @@ from jailbee.orchestration.checkpoint_advance import (
     advance_action,
     compacted_since,
 )
-from jailbee.orchestration.checkpoint_compact import answered, let_go
+from jailbee.orchestration.checkpoint_compact import answered, let_go, went_on
 from jailbee.orchestration.checkpoint_cycle import LATE
 from jailbee.orchestration.checkpoint_held import shortly
 from jailbee.orchestration.checkpoint_messages import not_applied, release, send_final_note
@@ -42,6 +43,9 @@ log = logging.getLogger(__name__)
 ACTION_CHANGED = "the checkpoint action changed"
 NO_ORCHESTRATOR = "this orchestration has ended"
 AMBIGUOUS = "the session is ambiguous"
+STOPPED = "the container was stopped"
+RELEASED = "the child was released from its orchestrator"
+SHARED = "another container has the same instance id"
 
 # Whose agent (the orchestrator's own or a child's), which orchestrator, and which run.
 type Turn = tuple[bool, str, ChildRun]
@@ -80,9 +84,8 @@ class ChildCheckpoints:
                     # Like the orchestrator itself, a child has nobody to restart it now.
                     if cycle.owes_note():
                         send_final_note(ctx, node, not_applied(NO_ORCHESTRATOR), self_target=True)
-                    elif cycle.pending is not None:
-                        # The continuation after its compaction is not coming any more.
-                        _tell_cancelled(ctx, node, cycle, NO_ORCHESTRATOR, self_target=own)
+                    elif _tell_agent(ctx, node, cycle, NO_ORCHESTRATOR, own):
+                        checkpoint_report.cut_short(ctx, node, NO_ORCHESTRATOR, self_target=own)
                 del owner.cycles[run]
             del cache[ctx.sender.key]
 
@@ -100,31 +103,35 @@ class ChildCheckpoints:
     ) -> list[str]:
         restarted: list[str] = []
         owner = self._owners.setdefault(ctx.sender.key, Owner())
-        owner.prune(set(identities.values()))
+        current = set(identities.values())
+        gone = [(run, cycle) for run, cycle in owner.cycles.items() if run not in current]
+        owner.prune(current)
+        for run, lost in gone:
+            node = next((n for n in ctx.nodes.values() if n.key == run[0]), None)
+            # A container that no longer exists is reported as such.
+            if node is not None and node.short not in finished:
+                _lose_run(Party(ctx, node, owner, run, clock, wall), lost, identities)
         for name, run in identities.items():
             child = nodes[name]
-            action = child_action(ctx, child.config)
-            if action == "off":
-                if (cycle := owner.cycles.pop(run, None)) is not None and cycle.active():
-                    _tell_cancelled(ctx, child, cycle, ACTION_CHANGED)
-                    owner.notify(
-                        run,
-                        "checkpoint-applied",
-                        child.short,
-                        action="off",
-                        outcome="cancelled",
-                        detail="action changed",
-                    )
-                continue
+            party = Party(ctx, child, owner, run, clock, wall)
             uuid = child.config.get("volatile.uuid")
             if not child.running or not uuid or uuid in shared_uuids:
-                owner.cycles.pop(run, None)
+                cycle = owner.cycles.pop(run, None)
+                if cycle is not None and uuid and name not in finished:
+                    if child.running:
+                        _lose_identity(party, cycle)
+                    else:
+                        _report_lost(party, cycle, STOPPED, stranded=False)
+                continue
+            action = child_action(ctx, child.config)
+            if action == "off":
+                if (cycle := owner.cycles.pop(run, None)) is not None and name not in finished:
+                    _cancel(party, cycle, ACTION_CHANGED, configured=action)
                 continue
             if name in finished:
                 if (cycle := owner.cycles.get(run)) is not None:
                     cycle.close()
                 continue
-            party = Party(ctx, child, owner, run, clock, wall)
             if _observe_run(party, samples[name], action):
                 restarted.append(child.key)
         return restarted
@@ -141,22 +148,17 @@ class ChildCheckpoints:
     ) -> bool:
         action = self_action(ctx)
         node = ctx.sender
+        owner = self._self.get(node.key)
+        if owner is None:
+            owner = Owner(own=True)
+        party = Party(ctx, node, owner, run, clock, wall, True)
+        gone = [(old, cycle) for old, cycle in owner.cycles.items() if old != run]
+        owner.prune({run})
+        for old, lost in gone:
+            _lose_run(replace(party, run=old), lost, {node.short: run})
         if action == "off":
-            owner = self._self.get(node.key)
-            if (
-                owner is not None
-                and (cycle := owner.cycles.pop(run, None)) is not None
-                and (cycle.active())
-            ):
-                _tell_cancelled(ctx, node, cycle, ACTION_CHANGED, self_target=True)
-                owner.notify(
-                    run,
-                    "checkpoint-applied",
-                    node.short,
-                    action="off",
-                    outcome="cancelled",
-                    detail="action changed",
-                )
+            if (cycle := owner.cycles.pop(run, None)) is not None:
+                _cancel(party, cycle, ACTION_CHANGED, configured=action)
             return False
         if (
             ctx.role() != "orchestrator"
@@ -164,12 +166,12 @@ class ChildCheckpoints:
             or not node.config.get("volatile.uuid")
             or node.key in shared_uuids
         ):
-            if (owner := self._self.get(node.key)) is not None:
-                owner.cycles.clear()
+            cycle = owner.cycles.pop(run, None)
+            if cycle is not None and node.key in shared_uuids:
+                _lose_identity(party, cycle)
             return False
-        owner = self._self.setdefault(node.key, Owner(own=True))
-        owner.prune({run})
-        return _observe_run(Party(ctx, node, owner, run, clock, wall, True), sample, action)
+        self._self[node.key] = owner
+        return _observe_run(party, sample, action)
 
     def received(
         self,
@@ -188,8 +190,9 @@ class ChildCheckpoints:
         allowed = True
         owner = self._owner(ctx.sender.key, self_target)
 
-        def unused(reason: str, *, quiet: bool = False) -> str:
-            owner.notify(run, "checkpoint-not-used", child.short, quiet=quiet, detail=reason)
+        def unused(reason: str) -> str:
+            # A child's text reaches its orchestrator as an unread message anyway.
+            owner.notify(run, "checkpoint-not-used", child.short, quiet=True, detail=reason)
             return reason
 
         cycle = owner.cycles.get(run)
@@ -220,13 +223,13 @@ class ChildCheckpoints:
             """Refuse, but let the series go on; the held note never carries a permission."""
             cycle.deadline = None
             cycle.hold(shortly(offer(""), AMBIGUOUS, mono=mono, in_doubt=True))
-            return unused(AMBIGUOUS, quiet=True)
+            return unused(AMBIGUOUS)
 
         agent = ""
         if cycle.deadline is not None and cycle.action in ("compact", "fresh"):
             if compacted_since(ctx, cycle, cycle.asked_at, wall):
                 cycle.compacted(wall)
-                return unused(cycle.closed_reason, quiet=True)
+                return unused(cycle.closed_reason)
             if mono < cycle.deadline and not labels.valid_session_id(cycle.session_id):
                 return ambiguous()
             from jailbee.agent_input import ContainerNotRunningError, live_sessions
@@ -240,7 +243,7 @@ class ChildCheckpoints:
             except (IncusError, ContainerNotRunningError):
                 # Nothing was learned about the agent or the grant: keep the request open.
                 again = "the session and grant could not be checked; send it again"
-                return unused(again, quiet=True)
+                return unused(again)
             if len(sessions) == 1 and sessions[0].session_id == cycle.session_id:
                 agent = sessions[0].agent
             elif mono < cycle.deadline:
@@ -264,15 +267,10 @@ class ChildCheckpoints:
         cycle.waiting = None
         cycle.closed_reason = "already used"
         if action != cycle.configured or not allowed:
-            owner.notify(
-                run,
-                "checkpoint-applied",
-                child.short,
-                action=action,
-                outcome="cancelled",
-                detail="action changed",
-            )
-            return unused("action changed")
+            # The true reason, and one report of it: see `report_refused`.
+            cycle.unreported = DEGRADED if action == cycle.configured else ACTION_CHANGED
+            cycle.exhaust(cycle.tokens, wall)
+            return unused(cycle.unreported)
         if cycle.action in ("compact", "fresh"):
             policy = ctx.cfg.orchestration_view().repo.checkpoint
             cycle.armed = False
@@ -283,6 +281,32 @@ class ChildCheckpoints:
                 completion_seconds=policy.completion_timeout_seconds,
             )
         return None
+
+    def report_refused(
+        self,
+        ctx: ActionContext,
+        node: Node,
+        run: ChildRun,
+        *,
+        clock: Callable[[], float],
+        wall: Callable[[], float],
+        self_target: bool = False,
+    ) -> None:
+        """Report a reply that came too late for the grant or the action it was offered."""
+        owner = self._owner(ctx.sender.key, self_target)
+        cycle = owner.cycles.get(run)
+        if cycle is None or (reason := cycle.unreported) is None:
+            return
+        cycle.unreported = None
+        degraded = reason == DEGRADED
+        checkpoint_report.action_failed(
+            Party(ctx, node, owner, run, clock, wall, self_target),
+            "none" if degraded else cycle.action,
+            reason,
+            stage="start",
+            uncertain=False,
+            outcome="degraded" if degraded else "cancelled",
+        )
 
     def decided(
         self,
@@ -321,7 +345,7 @@ class ChildCheckpoints:
         self, owner_key: str, run: ChildRun, child: str, reason: str, *, self_target: bool = False
     ) -> None:
         owner = self._owner(owner_key, self_target)
-        owner.notify(run, "checkpoint-not-used", child, detail=reason)
+        owner.notify(run, "checkpoint-not-used", child, quiet=True, detail=reason)
 
     def _owner(self, key: str, self_target: bool) -> Owner:
         cache = self._self if self_target else self._owners
@@ -420,16 +444,85 @@ class ChildCheckpoints:
         return events
 
 
-def _tell_cancelled(
-    ctx: ActionContext, node: Node, cycle: Cycle, reason: str, *, self_target: bool = False
-) -> None:
-    """Tell an agent that waits for its action, or for what follows it, that nothing is coming."""
+def _tell_agent(ctx: ActionContext, node: Node, cycle: Cycle, reason: str, own: bool) -> bool:
+    """Tell an agent that waits for its action, or for what follows it, that nothing is coming.
+
+    True if a submitted compact leaves it to itself. An agent with newer work goes on
+    anyway, so nobody has to look after it.
+    """
     if cycle.owes_note():
-        release(ctx, node, reason, self_target=self_target)
-    elif cycle.pending is not None:
-        # An agent with newer work goes on by itself, so nobody has to look after it.
-        if let_go(ctx, node, cycle.pending, cycle.session_id, reason, wall=ctx.now.timestamp()):
-            checkpoint_report.cut_short(ctx, node, reason, self_target=self_target)
+        release(ctx, node, reason, self_target=own)
+        return False
+    pending = cycle.pending
+    return pending is not None and let_go(
+        ctx, node, pending, cycle.session_id, reason, wall=ctx.now.timestamp()
+    )
+
+
+def _cancel(
+    party: Party, cycle: Cycle, reason: str, *, configured: str, same_agent: bool = True
+) -> None:
+    """End the negotiation for a change outside it: first the agent, then who else must know."""
+    if not cycle.active():
+        return
+    waited = cycle.owes_note()
+    begun = cycle.pending is not None and not waited
+    stranded = not same_agent or _tell_agent(
+        party.ctx, party.node, cycle, reason, party.self_target
+    )
+    checkpoint_report.cancelled(
+        party,
+        cycle.action,
+        reason,
+        configured=configured,
+        waited=waited,
+        begun=begun,
+        stranded=stranded,
+    )
+
+
+def _lose_run(party: Party, cycle: Cycle, identities: Mapping[str, ChildRun]) -> None:
+    """The agent that negotiated is not there any more, or not this orchestrator's."""
+    ctx, node, run = party.ctx, party.node, party.run
+    if labels.is_finished(node.config):
+        return
+    now = identities.get(node.short)
+    if not party.self_target and node.config.get(labels.SPAWNED_BY) != ctx.sender.full:
+        if node.running and cycle.owes_note():
+            release(ctx, node, RELEASED)
+        # After the command its new owner speaks to it, or nobody: it gets no note.
+        _report_lost(party, cycle, RELEASED, stranded=node.running)
+    elif not node.running:
+        _report_lost(party, cycle, STOPPED, stranded=False)
+    elif now is not None and now[2] != run[2]:
+        # The orchestrator's own restart: the new agent has its instructions.
+        _report_lost(party, cycle, "the agent was restarted", stranded=False)
+    else:
+        _report_lost(party, cycle, "the container was restarted", stranded=True)
+
+
+def _lose_identity(party: Party, cycle: Cycle) -> None:
+    """Another container has the same instance id: the agent cannot be acted on safely."""
+    ctx, node = party.ctx, party.node
+    if _tell_agent(ctx, node, cycle, SHARED, party.self_target):
+        _report_lost(party, cycle, SHARED, stranded=True)
+
+
+def _report_lost(party: Party, cycle: Cycle, reason: str, *, stranded: bool) -> None:
+    """Report once that nobody will learn what became of a submitted compact."""
+    pending = cycle.pending
+    if pending is None or pending.submitted is None:
+        return
+    if went_on(party.ctx, pending, cycle.session_id, party.wall()):
+        return
+    checkpoint_report.action_failed(
+        party,
+        cycle.action,
+        reason,
+        stage="continuation" if pending.confirmed else "completion",
+        uncertain=not pending.confirmed,
+        stranded=stranded,
+    )
 
 
 def _urgency(cycle: Cycle) -> tuple[bool, float]:
@@ -447,30 +540,12 @@ def _observe_run(party: Party, sample: Sample, action: str) -> bool:
     reminder = after = None
     if cycle is not None:
         if session_id is not None and session_id != cycle.session_id:
-            if cycle.active():
-                party.notify(
-                    "checkpoint-applied",
-                    action=cycle.action,
-                    outcome="cancelled",
-                    detail="session changed",
-                )
-                if cycle.pending is not None and cycle.pending.submitted is not None:
-                    checkpoint_report.cut_short(
-                        ctx, party.node, "session changed", self_target=party.self_target
-                    )
+            _cancel(party, cycle, "session changed", configured=cycle.action, same_agent=False)
             owner.cycles.pop(run)
             return False
         if action != cycle.configured:
-            _tell_cancelled(ctx, party.node, cycle, ACTION_CHANGED, self_target=party.self_target)
-            if cycle.active():
-                party.notify(
-                    "checkpoint-applied",
-                    action=action,
-                    outcome="cancelled",
-                    detail="action changed",
-                )
-            cycle.close()
-            cycle.overdue = False
+            _cancel(party, cycle, ACTION_CHANGED, configured=action)
+            cycle.reconfigure(action, ACTION_CHANGED, wall())
         cycle.measure(sample)
         if cycle.pending is not None or cycle.held is not None:
             # Ignore crossings during an in-flight action, including stale samples.

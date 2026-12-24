@@ -173,6 +173,17 @@ def record_decision(
 
 def keep_in_history(ctx: ActionContext, owner: Node, sender: str, text: str) -> None:
     """Store a note for the orchestrator as already read: it wakes and interrupts nobody."""
+    _to_orchestrator(ctx, owner, sender, "note", text, read=True)
+
+
+def report(ctx: ActionContext, owner: Node, text: str) -> None:
+    """Send the orchestrator an unread message: it wakes whoever waits for its inbox."""
+    _to_orchestrator(ctx, owner, "broker", "checkpoint", text, read=False)
+
+
+def _to_orchestrator(
+    ctx: ActionContext, owner: Node, sender: str, kind: str, text: str, *, read: bool
+) -> None:
     outbox.deliver(
         ctx.incus,
         ctx.root,
@@ -183,7 +194,7 @@ def keep_in_history(ctx: ActionContext, owner: Node, sender: str, text: str) -> 
                 "id": new_host_id(),
                 "type": "message",
                 "from": sender,
-                "kind": "note",
+                "kind": kind,
                 "body": text,
             }
         ),
@@ -192,7 +203,7 @@ def keep_in_history(ctx: ActionContext, owner: Node, sender: str, text: str) -> 
         now=ctx.now,
         seq=next(ctx.seq),
         recipient_uuid=owner.config["volatile.uuid"],
-        acked=True,
+        acked=read,
     )
 
 

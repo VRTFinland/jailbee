@@ -51,6 +51,10 @@ class Cycle:
     # The series goes on once a reading allows it: how its last attempt ended, for the agent.
     ask_later: str | None = None
     closed_reason: str = "no checkpoint window is open"
+    # Set by a reply that was refused for good: what ended the series, until it is reported.
+    unreported: str | None = None
+    # The fallback action this series has announced.
+    fallback: str | None = None
     # What the next request waits after: the agent's decision, an action that is over or
     # may have run, or a series without attempts left.
     # `baseline` is the measured context at that point, which growth is counted from.
@@ -157,11 +161,25 @@ class Cycle:
         self.rearm_after = at
 
     def exhaust(self, tokens: int | None, at: float) -> None:
-        """No attempt is left: wait for growth from the context at this point, if it is known."""
+        """The series is over: wait for growth from the context at this point, if it is known."""
         self.waiting = "exhausted"
-        self.armed = False
         self.baseline = tokens
         self.rearm_after = at
+
+    def reconfigure(self, configured: str, reason: str, at: float) -> None:
+        """Another action is configured: void the request, but not the wait for growth."""
+        waiting = self.waiting
+        if self.active():
+            self.closed_reason = reason
+        self.close()
+        self.overdue = False
+        self.configured = configured
+        if waiting is None:
+            if not self.armed:
+                self.exhaust(self.tokens, at)
+        else:
+            # Only the request was deferred, and it is gone: nothing is left to remind of.
+            self.waiting = "exhausted" if waiting == "defer" else waiting
 
     def action_uncertain(self, at: float) -> None:
         """The action may have run: wait for growth from the last reading before its end.

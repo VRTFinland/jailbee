@@ -58,7 +58,17 @@ def original_reply_ref(ctx: ActionContext, recipient: Node, ref: str | None) -> 
     return origin if isinstance(origin, str) and origin else ref
 
 
-def _relay(ctx: ActionContext, target: Node, manifest: MessageManifest) -> Outcome:
+def relay_checkpoint(ctx: ActionContext, manifest: MessageManifest, *, read: bool) -> Outcome:
+    """Pass a child's checkpoint text on, as `read` history if the orchestrator need not act."""
+    target = ctx.nodes.get(ctx.sender.config[labels.SPAWNED_BY])
+    if target is None:
+        return refused("your orchestrator no longer exists; message was not queued")
+    return _relay(ctx, target, manifest, read=read)
+
+
+def _relay(
+    ctx: ActionContext, target: Node, manifest: MessageManifest, *, read: bool = False
+) -> Outcome:
     """Deliver to the target instance, parking only when store delivery is unavailable."""
     if not _recipient_uuid(target):
         return refused(f"cannot identify {target.short}; message was not queued")
@@ -85,6 +95,7 @@ def _relay(ctx: ActionContext, target: Node, manifest: MessageManifest) -> Outco
         now=ctx.now,
         seq=next(ctx.seq),
         recipient_uuid=_recipient_uuid(target),
+        acked=read,
     )
     if result == "delivered":
         return done(f"delivered to {target.short}")
@@ -233,6 +244,9 @@ def _from_child(ctx: ActionContext, manifest: MessageManifest) -> Outcome:
     target = ctx.nodes.get(full)
     if target is None:
         return refused(f"your orchestrator {short} no longer exists; message was not queued")
+    if manifest.kind == "checkpoint" and _recipient_uuid(target):
+        # Relayed once the broker knows whether it acts on it itself (`relay_checkpoint`).
+        return done("checkpoint received")
     return _relay(ctx, target, manifest)
 
 

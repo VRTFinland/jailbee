@@ -20,7 +20,8 @@ from jailbee.inbox.follow_render import render_event
 from jailbee.incus import IncusError, IncusTimeoutError
 from jailbee.lifecycle import ContainerInfo
 from jailbee.notification_spool import SpoolReader, instance_directory, spool_root
-from jailbee.orchestration import agent_session, labels, socket_ops
+from jailbee.orchestration import agent_session, checkpoint_report, labels, socket_ops
+from jailbee.orchestration.checkpoint import ChildCheckpoints
 from jailbee.orchestration.checkpoint_actions import DEGRADED
 from jailbee.state_service.notifications import NotificationProducer
 from jailbee.state_service.protocol import Snapshot
@@ -61,16 +62,36 @@ class Audience:
     def __init__(self, watch: ContextWatch) -> None:
         self.watch = watch
         self.raw: list[dict[str, object]] = []
+        self.announced: set[str] = set()
         self.passes = itertools.count(1)
         # Far apart, so that the rate limit of the notification spool folds nothing.
         self.reader = SpoolReader(clock=lambda: next(self.passes) * 3600.0)
         self.producer = NotificationProducer()
 
     def lines(self) -> list[str]:
-        """What the follower announces now; each line wakes the orchestrator."""
-        events = [e for e in self.watch.events() if str(e["kind"]).startswith("checkpoint")]
-        self.raw += events
-        return [line for e in events if (line := render_event(e)) is not None]
+        """Everything that wakes the orchestrator now, messages with their full text.
+
+        Left out: what the tests themselves cause (a changed grant), and the broker's notes
+        to the orchestrator as the agent that is asked, which `Series.counts` counts.
+        """
+        lines = []
+        for event in self.watch.events():
+            kind, item = str(event["kind"]), event.get("item")
+            if kind.startswith("checkpoint"):
+                self.raw.append(event)
+            line = render_event(event)
+            if line is None or kind == "grant-changed":
+                continue
+            if isinstance(item, dict):
+                if item["id"] in self.announced:
+                    continue  # One follower process announces a message once.
+                self.announced.add(str(item["id"]))
+                if (item["from"], item["kind"]) == ("broker", "note"):
+                    assert self.watch.target == "proj-orch"
+                    continue
+                line = f"{item['from']} ({item['kind']}): {item['body']}"
+            lines.append(line)
+        return lines
 
     def reconnect(self) -> None:
         self.watch.rig.memory.waiters.drop("orch-uuid", 1)
@@ -95,8 +116,7 @@ class Audience:
     def history(self) -> list[str]:
         """The broker's notes the orchestrator can look up, but was never shown."""
         rows = self.watch.rig.store.history("orch-uuid")
-        assert all(r.acked_at is not None for r in rows if "Context checkpoint of" in str(r.item))
-        bodies = [str(row.item.get("body")) for row in rows]
+        bodies = [str(row.item.get("body")) for row in rows if row.acked_at == row.created_at]
         return [body for body in bodies if body.startswith("Context checkpoint of")]
 
 
@@ -136,7 +156,7 @@ def test_only_the_last_attempt_is_reported_once_with_every_reason(
     if self_target:
         assert notices[0][0] == "proj-orch"
     else:
-        assert "for child kid (compact): did not start; " in report
+        assert report.startswith("broker (checkpoint): Context checkpoint of kid: compact: ")
     (final,) = [e for e in audience.raw if e.get("exhausted")]
     assert (final["kind"], final["stage"], final["uncertain"]) == (
         "checkpoint-failed",
@@ -154,25 +174,46 @@ def test_only_the_last_attempt_is_reported_once_with_every_reason(
     assert series.counts == (3, 4, 0) and len(audience.history()) == 3
 
 
-def test_report_waits_for_a_follower_and_reaches_each_connection_once(
+def test_report_waits_in_the_inbox_for_every_way_to_wait_and_outlives_the_broker(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Quiet events of the next series must not push it out before anybody has read it."""
     series = Series(rig, monkeypatch, attempts=2)
-    waiters = rig.memory.waiters
-    waiters.drop("orch-uuid", 1)
+    rig.memory.waiters.drop("orch-uuid", 1)
     series.miss()
     series.stay_busy()
-    series.round(5, tokens=550_000)
-    series.stay_busy()
-    series.watch.follow()
-    waiters.add(socket_ops.Waiter("orch-uuid", 2, None, 0, 0, None, follow=True))
-    events = [event for _, event in waiters.evaluate(rig.memory, rig.store, now=0, mono=0)]
-    lines = [line for e in events if isinstance(e, dict) and (line := render_event(e))]
-    (report,) = {line for line in lines if "checkpoint" in line and "attempts" in line}
-    assert lines.count(report) == 2  # One for each of the two connections.
-    assert "(1) no reply in time" in report
-    assert Audience(series.watch).lines() == []
+    # A restarted broker remembers neither the negotiation nor its events.
+    rig.memory.checkpoints = ChildCheckpoints()
+    waiters = rig.memory.waiters = socket_ops.Waiters()
+    (report,) = [r for r in rig.store.unacked("orch-uuid") if r.from_name == "broker"]
+    waiters.add(socket_ops.Waiter("orch-uuid", 2, frozenset({"msg:checkpoint"}), 0, 0, None))
+    ((_, woken),) = waiters.evaluate(rig.memory, rig.store, now=0, mono=0)
+    assert woken == {"kind": "message", "id": report.id}
+    for _ in range(2):  # Two follower processes, one after the other.
+        audience = Audience(series.watch)
+        audience.reconnect()
+        (line,) = audience.lines()
+        assert "no action after 2 attempts: (1) no reply in time" in line
+        assert audience.lines() == []
+
+
+def test_report_that_cannot_be_stored_is_announced_by_its_event(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    series = Series(rig, monkeypatch, attempts=1)
+    audience = Audience(series.watch)
+
+    def fail(*args: object) -> None:
+        raise OSError("disk full")
+
+    for name in ("report", "keep_in_history"):
+        monkeypatch.setattr(checkpoint_report, name, fail)
+    series.miss()
+    (line,) = audience.lines()
+    assert "did not start; no action after 1 attempt: (1) no reply in time" in line
+    assert "disk full" in caplog.text
+    assert series.counts == (1, 2, 0) and "continue working" in series.last
+    series.round(5, tokens=600_000)  # The negotiation itself goes on.
+    assert series.counts == (2, 3, 0)
 
 
 @pytest.mark.parametrize("attempts", [1, 12])
@@ -246,7 +287,7 @@ def test_growth_from_the_exhaustion_starts_a_new_series(
     lines, notices = audience.heard()
     assert len(notices) == (2 if self_target else 0)
     assert len(audience.history()) == 6
-    assert lines == [] if self_target else len(lines) == 1
+    assert len(lines) == (0 if self_target else 2)
 
 
 @both_roles
@@ -346,7 +387,10 @@ def test_unfinished_action_alerts_the_user_and_a_childs_orchestrator(
         for part in ENDINGS[how]:
             assert part in report
         assert NOTE not in report
-    assert len(audience.history()) == 1 and ENDINGS[how][0] in audience.history()[0]
+    # The orchestrator's record of it is the message itself, or a note about its own checkpoint.
+    assert len(audience.history()) == self_target
+    (record,) = audience.history() if self_target else lines
+    assert ENDINGS[how][0] in record
     for _ in range(4):
         _advance(watch, 20)
         watch.sample()
@@ -435,6 +479,8 @@ def test_action_turned_off_after_the_command_alerts_unless_the_agent_works_on(
     for _ in range(3):
         watch.sample()
     lines, notices = audience.heard()
+    # With `off`, the follower also names children with a high context from now on.
+    lines = [line for line in lines if "has high context" not in line]
     assert len(lines) == (0 if self_target else 1)
     assert [container for container, _ in notices] == ([] if newer else [watch.target])
 
@@ -518,9 +564,10 @@ def test_decision_alerts_nobody(
 
 
 @both_roles
-def test_late_and_ambiguous_replies_alert_nobody(
+def test_late_and_ambiguous_replies_are_ordinary_messages_of_the_child(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
 ) -> None:
+    """The broker acts on neither, so the orchestrator may have to; there is no second alert."""
     series = Series(rig, monkeypatch, self_target)
     audience = Audience(series.watch)
     series.watch.mono += 2 * MINUTE
@@ -529,7 +576,8 @@ def test_late_and_ambiguous_replies_alert_nobody(
     with monkeypatch.context() as patch:
         patch.setattr(agent_input, "live_sessions", lambda *args: [])
         assert "ambiguous" in str(series.reply()["detail"])
-    assert audience.heard() == ([], [])
+    replies = [] if self_target else ["kid (checkpoint): Because."] * 2
+    assert audience.heard() == (replies, [])
     assert {"checkpoint-late", "checkpoint-not-used"} <= {e["kind"] for e in audience.raw}
 
 
@@ -540,8 +588,12 @@ def test_checkpoint_nobody_asked_for_is_announced(
     audience = Audience(watch)
     watch.sample(10_000)
     assert watch.send_checkpoint("early", "Restart me.")["state"] == "refused"
-    (line,) = audience.lines()
-    assert "no checkpoint window is open" in line
+    assert audience.lines() == ["kid (checkpoint): Restart me."]
+    (event,) = audience.raw
+    assert (event["kind"], event["detail"]) == (
+        "checkpoint-not-used",
+        "no checkpoint window is open",
+    )
 
 
 def test_child_that_finished_after_the_command_alerts_nobody(

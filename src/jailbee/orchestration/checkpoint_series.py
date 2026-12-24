@@ -67,9 +67,8 @@ class Owner:
         self.events[run, kind, quiet] = {**event, "quiet": True} if quiet else event
 
     def withdraw(self, run: ChildRun, kind: str) -> None:
-        """Drop an unread event that no longer holds."""
-        for quiet in (False, True):
-            self.events.pop((run, kind, quiet), None)
+        """Drop an unread quiet event that no longer holds."""
+        self.events.pop((run, kind, True), None)
 
 
 @dataclass(frozen=True)
@@ -143,6 +142,8 @@ def open_request(
         elif cycle.unsettled():
             # Replacing an open or deferred request neither uses an attempt nor returns one.
             renewed.failures = cycle.failures
+        if failures is not None or cycle.unsettled():
+            renewed.fallback = cycle.fallback
     if reading["urgency"] == "pressure":
         renewed.pressure_seen = True
     body = request_body(
@@ -160,8 +161,9 @@ def open_request(
     party.owner.cycles[party.run] = renewed
     if report is not None:
         report()
-    # A retry of the same offer needs no second word about its fallback.
-    if limit is not None and (after is None or cycle is None or cycle.action != effective):
+    # Said once in a series, however often it asks.
+    if limit is not None and renewed.fallback != effective:
+        renewed.fallback = effective
         party.notify("checkpoint-fallback", action=effective, detail=f"{limit}; using {effective}")
     party.notify(
         "checkpoint-requested",

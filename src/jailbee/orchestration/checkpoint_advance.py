@@ -193,8 +193,16 @@ def _advance_compact(party: Party, cycle: Cycle, sample: Sample, pending: Pendin
     _report_failure(party, outcome, stage="start", uncertain=begun)
     if begun:
         cycle.action_uncertain(party.wall())
+    else:
+        _wait_for_growth(party, cycle, sample)
     if outcome.message != FINISHED:
         party.release(outcome.message, uncertain=begun, note=pending.note)
+
+
+def _wait_for_growth(party: Party, cycle: Cycle, sample: Sample) -> None:
+    """The series ended before its action began, for a reason that asking again does not change."""
+    known = sample.session_id == cycle.session_id
+    cycle.exhaust(sample.usage["tokens"] if known else None, party.wall())
 
 
 def _report_failure(
@@ -303,6 +311,8 @@ def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
     )
     if uncertain:
         cycle.action_uncertain(party.wall())
+    else:
+        _wait_for_growth(party, cycle, sample)
     if detail != FINISHED:
         party.release(detail, uncertain=pending.begun, note=pending.note)
     return False
