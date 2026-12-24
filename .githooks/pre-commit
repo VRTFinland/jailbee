@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+paths=$(mktemp)
+trap 'rm -f -- "$paths"' EXIT
+# Write the list first so a failed Git read cannot look like an empty diff.
+git diff --cached --name-only -z --no-renames --diff-filter=ACMT -- \
+    src/ tests/ tests_e2e/ > "$paths"
+
+while IFS= read -r -d '' path; do
+    case "$path" in
+        *.py|*.pyi|*.ipynb) ;;
+        *) continue ;;
+    esac
+    # Ruff gets the index blob, not the worktree file. The filename is for
+    # diagnostics, file type and config discovery only.
+    git cat-file blob ":$path" | uv run --no-sync ruff check \
+        --quiet --no-fix --force-exclude --stdin-filename="$path" -
+    git cat-file blob ":$path" | uv run --no-sync ruff format \
+        --check --force-exclude --stdin-filename="$path" - || {
+        printf 'Ruff format check failed for staged file: %s\n' "$path" >&2
+        exit 1
+    }
+done < "$paths"
