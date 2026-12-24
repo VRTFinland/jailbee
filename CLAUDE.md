@@ -147,8 +147,7 @@ All commands run from the repo root.
 On a loaded host, suites self-scale (`python -m tests.load_env` shows the time scale and worker count); see [browser test load controls](tests_e2e/README.md#load).
 
 ```bash
-uv run pytest                # run all tests (fast, all mocked)
-uv run pytest -n auto        # same, across every core (~2x, messier output)
+make check                   # local Python CI gate: lint, format, mypy and full pytest
 uv run pytest -xvs           # stop on first failure, verbose
 uv run pytest tests/test_X.py # single file
 make web-test                # browser app unit tests (Vitest; needs Node)
@@ -157,40 +156,28 @@ make web-e2e                 # web dashboard e2e suite in Chrome, everyday tier
 make web-e2e-full            # every e2e test, incl. the gallery pixel snapshots (CI runs this)
 ```
 
-A change to the browser app (`frontend/`) or the web server package
-(`src/jailbee/web/`) runs `make web-test` and `make web-e2e-related` (set
-`BASE=` to your starting commit in a child); review its best-effort selection
-and add tests as needed. The ordinary
-pytest suite does not cover the browser. A visual change (styles, design
-tokens, primitives, `GalleryView.vue`) or a change to the gallery capture or
-comparison code also runs the snapshot cases for the touched area:
+For changes to [web CI inputs](.github/workflows/web.yml), run `make web-test`
+and `make web-e2e-related` (`BASE=` is your starting commit in a child). Review
+its best-effort selection; run targeted browser tests directly if it misses the
+changed behaviour. Visual changes (styles, tokens, primitives or gallery) and
+changes to gallery capture or comparison also need the affected snapshots:
 `make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py
-E2E_ARGS='-k ...'` (the `snapshots` marker keeps that module out of
-`make web-e2e`). The whole everyday tier (`make web-e2e`) runs once per batch
-of merged work, at the orchestrator's gate, not per change. The full tier
-(`make web-e2e-full`) runs in CI, and before a release only if
-`git diff <last tag> -- frontend src/jailbee/web` is non-empty (see
-[`docs/releasing.md`](docs/releasing.md#cutting-a-release)). Outside CI,
-`make check` and `make web-e2e` size their worker pools automatically.
-Override the pool with `JAILBEE_TEST_WORKERS` or, for e2e, `E2E_ARGS='-n N'`.
+E2E_ARGS='-k ...'`. Ordinary pytest does not cover the browser.
+
+For merged batches, follow the [merged-tree gate](.claude/skills/feature-to-child/SKILL.md#8-gate-the-merged-tree).
+CI runs the full browser tier; see [release checks](docs/releasing.md#cutting-a-release)
+for when to run it before a release. Local Make targets size worker pools
+automatically; use `JAILBEE_TEST_WORKERS` if you need to cap them.
 
 Browser app UI work follows [`frontend/DESIGN.md`](frontend/DESIGN.md). List its
 headings first and read the sections for the components being changed.
 
 ### Lint and type-check
-```bash
-uv run ruff check src/ tests/        # lint
-uv run ruff check --fix src/ tests/  # auto-fix
-uv run ruff format src/ tests/       # format
-uv run mypy src/                     # type check (strict)
-```
 
-> **Run ruff last, commit fixes separately.** Before wrapping up any
-> change, run both `uv run ruff check src/ tests/` and
-> `uv run ruff format --check src/ tests/`. If either reports issues,
-> apply the fixes (`ruff check --fix`, `ruff format`) and commit them as
-> a **separate** `style:` (or `chore:`) commit, distinct from the
-> behavioural change — keeps diffs reviewable and bisect-friendly.
+Use `make check` for the final gate. For targeted fixes use `ruff check --fix`
+or `ruff format` on the affected paths. Commit mechanical fixes separately as
+`style:` (or `chore:`) so the behavioural change stays reviewable. For fast
+feedback on staged Python changes, see the [opt-in hook](CONTRIBUTING.md#optional-ruff-pre-commit-hook).
 
 ### Run the CLI in dev
 ```bash
