@@ -48,7 +48,7 @@ def test_turn_is_open_until_its_end_is_recorded(paths: ActivityPaths) -> None:
     append(paths.transcript, turn.answered(LATER, CALL))
     assert read(paths).state == "open"
     append(paths.transcript, turn.end(LATER))
-    assert read(paths) == OfferedTurn("ended")
+    assert read(paths) == OfferedTurn("ended", may_compact=True)
 
 
 NEWER: dict[str, Callable[[], list[Record]]] = {
@@ -120,6 +120,8 @@ def test_queue_records_of_earlier_turns_do_not_count(paths: ActivityPaths) -> No
         turn.attachment(LATER, "brand_new_attachment"),
         turn.system(LATER, "brand_new_subtype"),
         turn.assistant(LATER, {"type": "brand_new_block"}),
+        {**turn.user(LATER, ""), "message": {"role": "user", "content": 7}},
+        {**turn.assistant(LATER), "message": {"role": "assistant", "content": None}},
     ],
 )
 @pytest.mark.parametrize("ended", [False, True])
@@ -167,15 +169,86 @@ def test_compaction_by_anyone_ends_the_permission(paths: ActivityPaths, trigger:
     assert read(paths).state == "compacted"
 
 
-def test_queued_compact_command_waits_for_its_boundary(paths: ActivityPaths) -> None:
+@pytest.mark.parametrize("content", ["/compact ", "/compact keep the plan", None])
+@pytest.mark.parametrize("taken", ["not yet", "before the end", "after the end"])
+@pytest.mark.parametrize("operation", ["dequeue", "remove"])
+def test_queued_compact_command_waits_for_its_boundary(
+    paths: ActivityPaths, content: str | None, taken: str, operation: str
+) -> None:
     offer(paths, ended=False)
-    append(paths.transcript, [turn.queue(LATER, "enqueue", "/compact"), *turn.end(LATER)])
+    append(paths.transcript, [turn.queue(LATER, "enqueue", content)])
+    if taken == "before the end":
+        append(paths.transcript, [turn.queue(LATER, operation)])
+    append(paths.transcript, turn.end(LATER))
+    if taken == "after the end":
+        append(paths.transcript, [turn.queue(LATER, operation)])
     assert read(paths).state == "unproven"
+    assert read(paths).may_compact
     append(paths.transcript, [turn.system(LATER, "compact_boundary")])
     assert read(paths).state == "compacted"
 
 
-@pytest.mark.parametrize("reason", ["never", "other request", "too late", "sidechain", "defer"])
+def test_compact_command_recorded_before_its_boundary_waits_too(paths: ActivityPaths) -> None:
+    offer(paths)
+    append(paths.transcript, [turn.queue(LATER, "enqueue", "/compact ")])
+    append(paths.transcript, [turn.queue(LATER, "dequeue"), turn.user(LATER, "/compact")])
+    assert (read(paths).state, read(paths).may_compact) == ("unproven", True)
+
+
+@pytest.mark.parametrize("content", ["/compact", None])
+@pytest.mark.parametrize(
+    "newer",
+    [
+        [turn.queue(LATER, "dequeue"), turn.user(LATER, "Do this instead.")],
+        [turn.queue(LATER, "dequeue"), turn.queue(LATER, "dequeue")],
+        [turn.queue(LATER, "enqueue", "Do this instead.")],
+        [turn.queue(LATER, "remove"), turn.attachment(LATER, "queued_command", prompt="x")],
+        [turn.queue(LATER, "popAll")],
+    ],
+    ids=["message", "second removal", "more input", "absorbed", "taken back"],
+)
+def test_input_beside_a_queued_compaction_is_new_work(
+    paths: ActivityPaths, content: str | None, newer: list[Record]
+) -> None:
+    offer(paths, ended=False)
+    append(paths.transcript, [turn.queue(LATER, "enqueue", content), *newer])
+    assert read(paths).state == "superseded"
+    assert not read(paths).may_compact
+
+
+def test_real_compaction_queued_into_the_turn_is_never_new_work(paths: ActivityPaths) -> None:
+    """The recorded order: enqueue, dequeue, turn end, metadata, and only then the boundary."""
+    fixtures = Path(__file__).parent / "fixtures" / "transcripts" / "claude-compact-survival"
+    records = [
+        json.loads(line) for line in (fixtures / "compact-in-turn.jsonl").read_text().splitlines()
+    ]
+    queued = next(i for i, r in enumerate(records) if r.get("operation") == "enqueue")
+    boundary = next(i for i, r in enumerate(records) if r.get("subtype") == "compact_boundary")
+    call = records[queued + 1]["message"]["content"][0]["tool_use_id"]
+    append(paths.transcript, turn.offering(AT, REQUEST, call))
+    seen = []
+    for record in records[queued : boundary + 1]:
+        append(paths.transcript, [record])
+        seen.append((read(paths).state, read(paths).may_compact))
+    assert set(seen[:-1]) == {("unproven", True)}
+    assert seen[-1] == ("compacted", False)
+
+
+@pytest.mark.parametrize("agents", [0, 1])
+def test_a_running_subagent_explains_a_busy_session(paths: ActivityPaths, agents: int) -> None:
+    offer(paths, ended=False)
+    assert not read(paths).may_compact  # The turn itself explains it.
+    records = turn.end(LATER)
+    end = next(record for record in records if record.get("subtype") == "turn_duration")
+    end["pendingBackgroundAgentCount"] = agents
+    append(paths.transcript, records)
+    assert read(paths) == OfferedTurn("ended", may_compact=not agents)
+
+
+@pytest.mark.parametrize(
+    "reason",
+    ["never", "other request", "too late", "no time", "sidechain", "defer", "other tool"],
+)
 def test_missing_command_proves_nothing(paths: ActivityPaths, reason: str) -> None:
     request = "ck-ffffffffffff" if reason == "other request" else REQUEST
     at = ACCEPTED + timedelta(seconds=1) if reason == "too late" else AT
@@ -183,10 +256,22 @@ def test_missing_command_proves_nothing(paths: ActivityPaths, reason: str) -> No
     if reason == "sidechain":
         records = [{**record, "isSidechain": True} for record in records]
     if reason == "defer":
-        records = json.loads(json.dumps(records).replace("--kind checkpoint", "--kind defer"))
+        reply = json.dumps(records).replace("--kind checkpoint", "--kind defer")
+        records = json.loads(reply.replace("Resume here.", "A checkpoint follows after the tests."))
+    if reason == "other tool":
+        records = json.loads(json.dumps(records).replace('"name": "Bash"', '"name": "Write"'))
+    if reason == "no time":
+        records = [{k: v for k, v in record.items() if k != "timestamp"} for record in records]
     append(paths.transcript, [] if reason == "never" else records)
     append(paths.transcript, [*turn.answered(LATER, CALL), *turn.end(LATER)])
     assert read(paths).state == "unproven"
+
+
+@pytest.mark.parametrize("kind", ["--kind=checkpoint", '--kind "checkpoint"', "--kind  checkpoint"])
+def test_command_may_be_written_in_other_ways(paths: ActivityPaths, kind: str) -> None:
+    command = f"jailbee inbox send message {kind} --request {REQUEST} --text x"
+    append(paths.transcript, [turn.bash(AT, command, CALL), *turn.answered(LATER, CALL)])
+    assert read(paths).state == "open"
 
 
 def test_last_command_for_the_request_is_the_offer(paths: ActivityPaths) -> None:
@@ -216,6 +301,9 @@ def test_unreadable_transcript_proves_nothing(tmp_path: Path) -> None:
 
 def test_compacted_since_reports_only_later_boundaries(paths: ActivityPaths) -> None:
     now = (AT + timedelta(minutes=5)).timestamp()
+    assert compacted_since(paths, AT, now=now) is None
+    sidechain = turn.system(LATER, "compact_boundary", compactMetadata={"trigger": "auto"})
+    append(paths.transcript, [{**sidechain, "isSidechain": True}])
     assert compacted_since(paths, AT, now=now) is None
     boundary = turn.system(LATER, "compact_boundary", compactMetadata={"trigger": "auto"})
     append(paths.transcript, [boundary, *turn.end(LATER)])

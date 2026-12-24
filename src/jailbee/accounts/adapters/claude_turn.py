@@ -9,6 +9,8 @@ record nobody has classified proves nothing.
 from __future__ import annotations
 
 import json
+import re
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -61,10 +63,17 @@ NEW_WORK_ATTACHMENTS = frozenset({"queued_command", "task_status"})
 """Input or a background result that was handed to the agent in the middle of its turn."""
 
 COMPACT_COMMAND = "/compact"
+COMPACT_PENDING = "a compaction is queued"
+
+_CHECKPOINT_KIND = re.compile(r"""--kind[=\s\\]+["']?checkpoint\b""")
 
 
 def _new_work(detail: str) -> OfferedTurn:
     return OfferedTurn("superseded", detail)
+
+
+def _asks_compaction(text: object) -> bool:
+    return isinstance(text, str) and text.split(maxsplit=1)[:1] == [COMPACT_COMMAND]
 
 
 def _blocks(record: dict[str, Any]) -> list[dict[str, Any]] | None:
@@ -90,7 +99,7 @@ def _offering(record: dict[str, Any], request: str) -> str | None:
             and block.get("name") == "Bash"
             and isinstance(command, str)
             and request in command
-            and "checkpoint" in command
+            and _CHECKPOINT_KIND.search(command) is not None
             and isinstance(block.get("id"), str)
         ):
             return str(block["id"])
@@ -98,13 +107,19 @@ def _offering(record: dict[str, Any], request: str) -> str | None:
 
 
 class _Queue:
-    """Input waiting for the agent, since the last turn end."""
+    """Input waiting for the agent, since the last turn end.
+
+    The count is deliberately not carried over a turn end, although a second
+    waiting input is then forgotten until its own record shows it. Claude Code
+    loses removal records: of 13,063 turn ends in 1,477 real transcripts
+    (2026-12), 423 had a nonzero count, and in 389 of those it never returned to
+    zero. One such session would have refused every checkpoint for 252 turns.
+    """
 
     def __init__(self) -> None:
         self.size = 0
 
     def follow(self, record: dict[str, Any], kind: str) -> None:
-        # Whatever a turn end leaves queued starts the next turn, so older counts are void.
         if kind in ("system/turn_duration", "system/compact_boundary"):
             self.size = 0
         elif kind == "queue-operation":
@@ -117,20 +132,37 @@ class _Queue:
                 self.size = max(0, self.size - 1)
 
 
+class _QueuedCompaction:
+    """A `/compact` that waits for the turn to end, or input that may be one.
+
+    Its removal from the queue proves no new work: the boundary, or the message
+    that it turns out to be, settles it. Until then nothing may be done.
+    """
+
+    def __init__(self) -> None:
+        self.waiting = 0
+        self.seen = False
+
+    def follow(self, record: dict[str, Any]) -> OfferedTurn | None:
+        """Read one queue record after the checkpoint; None when it changes nothing."""
+        operation, content = record.get("operation"), record.get("content")
+        if operation == "enqueue" and (content is None or _asks_compaction(content)):
+            self.waiting += 1
+            self.seen = True
+            # Claude Code 2.1.357 leaves the text out, also for some other input.
+            return OfferedTurn(
+                "unproven", "unidentified input is queued" if content is None else COMPACT_PENDING
+            )
+        if operation in ("dequeue", "remove") and self.waiting:
+            self.waiting -= 1
+            return None
+        return _new_work("new input arrived")
+
+
 def _after_offering(
     record: dict[str, Any], kind: str, call: str, *, ended: bool
 ) -> OfferedTurn | None:
     """What one later record says about the turn; None when it changes nothing."""
-    if kind == "queue-operation":
-        content = record.get("content")
-        if (
-            record.get("operation") == "enqueue"
-            and isinstance(content, str)
-            and content.strip().split(maxsplit=1)[:1] == [COMPACT_COMMAND]
-        ):
-            # The boundary that follows settles it; until then nothing may be done.
-            return OfferedTurn("unproven", "a compaction is queued")
-        return _new_work("new input arrived")
     if kind == "system/scheduled_task_fire":
         return _new_work("a scheduled task started")
     if kind == "attachment":
@@ -145,6 +177,8 @@ def _after_offering(
         blocks = _blocks(record)
         if blocks is None:
             return OfferedTurn("unproven", "unreadable message after the checkpoint")
+        if [_asks_compaction(block.get("text")) for block in blocks] == [True]:
+            return OfferedTurn("unproven", COMPACT_PENDING)
         if ended or not blocks:
             return _new_work("a new turn started")
         for block in blocks:
@@ -179,8 +213,9 @@ def offered_turn(
     if raw is None:
         return OfferedTurn("unproven", "the session has no readable transcript")
     queue = _Queue()
+    compaction = _QueuedCompaction()
     call: str | None = None
-    ended = False
+    ended = explained = False
     doubt: OfferedTurn | None = None
     newer: OfferedTurn | None = None
     for line in raw.splitlines():
@@ -202,7 +237,8 @@ def offered_turn(
             at is not None and at <= accepted_at
         ):
             # A later command for the same request replaces this one, e.g. after a defer.
-            call, ended, doubt, newer = offered, False, None, None
+            call, ended, explained, doubt, newer = offered, False, False, None, None
+            compaction = _QueuedCompaction()
             message = _blocks(record) or []
             position = next(i for i, block in enumerate(message) if block.get("id") == offered)
             if any(block.get("type") == "tool_use" for block in message[position + 1 :]):
@@ -217,8 +253,13 @@ def offered_turn(
             return OfferedTurn("compacted", "the context was compacted")
         if kind == "system/turn_duration" and not ended:
             ended = True
+            # A session stays busy while its subagents run.
+            explained = bool(record.get("pendingBackgroundAgentCount"))
             continue
-        found = _after_offering(record, kind, call, ended=ended)
+        if kind == "queue-operation":
+            found = compaction.follow(record)
+        else:
+            found = _after_offering(record, kind, call, ended=ended)
         if found is None:
             continue
         if found.state == "superseded":
@@ -227,9 +268,10 @@ def offered_turn(
             doubt = doubt or found
     if call is None:
         return OfferedTurn("unproven", "the command that sent the checkpoint was not found")
-    if (verdict := newer or doubt) is not None:
-        return verdict
-    return OfferedTurn("ended" if ended else "open")
+    if newer is not None:
+        return newer
+    verdict = doubt or OfferedTurn("ended" if ended else "open")
+    return replace(verdict, may_compact=compaction.seen or (ended and not explained))
 
 
 def compacted_since(paths: ActivityPaths, since: datetime, *, now: float) -> datetime | None:

@@ -330,6 +330,9 @@ class OfferedTurn:
 
     state: TurnState
     detail: str = ""
+    # No record explains a session that is still busy now. It may be compacting:
+    # that leaves no record until it ends.
+    may_compact: bool = False
 
 
 @dataclass(frozen=True)
