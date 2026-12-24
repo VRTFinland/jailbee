@@ -373,7 +373,7 @@ class ChildCheckpoints:
 
         agent = ""
         if cycle.deadline is not None and cycle.action in ("compact", "fresh"):
-            if compacted_since(ctx, cycle, cycle.asked_at, wall):
+            if compacted_since(ctx, cycle, cycle.watched_from, wall):
                 cycle.compacted(wall)
                 return unused(cycle.closed_reason)
             if mono < cycle.deadline and not labels.valid_session_id(cycle.session_id):
@@ -731,7 +731,12 @@ def _observe_run(party: Party, sample: Sample, action: str) -> bool:
         if cycle.pending is not None or cycle.held is not None:
             # Ignore crossings during an in-flight action, including stale samples.
             return advance_action(party, cycle, sample)
-        if cycle.unsettled() and compacted_since(ctx, cycle, cycle.asked_at, wall()):
+        # A used-up escalation belongs to the context before the compaction. If the new one is
+        # not high, the drop itself says so.
+        used_up = cycle.pressure_seen and sample.usage["level"] == "high"
+        if (cycle.unsettled() or used_up) and compacted_since(
+            ctx, cycle, cycle.watched_from, wall()
+        ):
             # Silently: the agent has less context now and nothing to wait for.
             cycle.compacted(wall())
             owner.withdraw(run, "checkpoint-requested")

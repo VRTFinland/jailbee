@@ -2618,6 +2618,52 @@ def test_drop_below_high_lets_pressure_escalate_again(rig: Rig) -> None:
 
 
 @pytest.mark.parametrize("self_target", [False, True])
+@pytest.mark.parametrize("ended", ["declined", "exhausted"])
+@pytest.mark.parametrize("stale", [False, True])
+def test_compaction_from_outside_lets_pressure_escalate_again(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, ended: str, stale: bool
+) -> None:
+    """The context stays above the token threshold all the time, so nothing shows a drop."""
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    _checkpoint_policy(
+        rig, action="none", self_action="none", response_timeout="45s", max_attempts=1
+    )
+
+    def sample(tokens: int) -> int:
+        watch.mono += 10
+        watch.observe(tokens, session_id=watch.session_id, window=1_000_000)
+        return len(_requests(rig, watch.target_uuid))
+
+    def end(mid: str) -> None:
+        if ended == "declined":
+            assert _decline(watch, mid, "Nearly done.")["state"] == "done"
+        else:
+            watch.mono += 45
+
+    assert sample(950_000) == 1
+    end("no-1")
+    assert [sample(950_000), sample(960_000)] == [1, 1]
+    for round_ in (1, 2):
+        before = 1 + 2 * (round_ - 1)
+        watch.mono += 10
+        record = watch.turn.system(
+            watch.now, "compact_boundary", compactMetadata={"trigger": "manual"}
+        )
+        append(watch.transcript, [record])
+        if stale:  # The last reply before the compaction can still be the newest one.
+            assert [sample(960_000), sample(960_000)] == [before, before]
+        assert [sample(320_000), sample(320_000), sample(369_999)] == [before] * 3
+        assert sample(880_000) == before + 1
+        assert "nearly full" not in str(watch.alerts()[-1]["body"])
+        end(f"no-{round_}-2")
+        assert sample(899_999) == before + 1
+        assert sample(900_000) == before + 2
+        assert "context window is nearly full" in str(watch.alerts()[-1]["body"])
+        end(f"no-{round_}-3")
+        assert [sample(910_000), sample(899_000), sample(901_000)] == [before + 2] * 3
+
+
+@pytest.mark.parametrize("self_target", [False, True])
 @pytest.mark.parametrize(
     ("before", "after", "step"),
     [

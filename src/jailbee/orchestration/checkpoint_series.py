@@ -129,7 +129,7 @@ def open_request(
     if deadline is None:
         deadline = now + party.policy.response_timeout_seconds
     renewed = Cycle(
-        deadline, effective, action, session_id=sample.session_id, asked_at=party.wall()
+        deadline, effective, action, session_id=sample.session_id, watched_from=party.wall()
     )
     renewed.measure(sample)
     if cycle is not None:

@@ -52,8 +52,9 @@ class Cycle:
     session_id: str | None = None
     # When the agent was restarted, which ends this negotiation; see `ChildContexts.restarted`.
     replaced_at: float | None = None
-    # Wall time of the request; a compaction after it makes the request pointless.
-    asked_at: float = 0.0
+    # Wall time of the request, or of the end of an action. A compaction after it makes the
+    # request pointless and lets a nearly full window escalate again.
+    watched_from: float = 0.0
     overdue: bool = False
     # How each attempt of this series ended that is over without an action or an answer.
     failures: tuple[str, ...] = ()
@@ -193,6 +194,7 @@ class Cycle:
     def finish_action(self, at: float) -> None:
         """Wait for growth from the context that a completed action left behind."""
         self.waiting = "action"
+        self.watched_from = at
         self.baseline = None
         # Samples from before the end of the action say nothing about its result.
         self.rearm_after = at
