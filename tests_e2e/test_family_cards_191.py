@@ -197,7 +197,7 @@ def test_child_submenu_navigates_to_child(
         logged_in.keyboard.press("Enter")
         expect(trigger).to_be_focused()
         logged_in.keyboard.press("Enter")
-        link = popup.locator('.ui-menu-card-header').get_by_role("link", name="child", exact=True)
+        link = popup.locator(".ui-menu-card-header").get_by_role("link", name="child", exact=True)
         expect(link).to_be_visible()
         logged_in.keyboard.press("ArrowUp")
         expect(link).to_be_focused()
@@ -209,7 +209,11 @@ def test_child_submenu_navigates_to_child(
     menu = logged_in.get_by_role("menu", name="Actions for parent", exact=True)
     origin = menu.get_by_role("menuitem", name="Child containers (1)", exact=True)
     origin.click()
-    submenu = logged_in.get_by_role("menu", name="Child containers (1)", exact=True) if width >= 768 else menu
+    submenu = (
+        logged_in.get_by_role("menu", name="Child containers (1)", exact=True)
+        if width >= 768
+        else menu
+    )
     card = submenu.locator('[data-container="work-child"]')
     trigger = card.get_by_role("button", name="child", exact=True)
     expect(trigger).to_be_focused()
@@ -218,7 +222,7 @@ def test_child_submenu_navigates_to_child(
     logged_in.keyboard.press("Enter")
     expect(trigger).to_be_focused()
     logged_in.keyboard.press("Enter")
-    link = logged_in.locator('.ui-menu-card-header').get_by_role("link", name="child", exact=True)
+    link = logged_in.locator(".ui-menu-card-header").get_by_role("link", name="child", exact=True)
     expect(link).to_be_visible()
     logged_in.keyboard.press("ArrowUp")
     expect(link).to_be_focused()

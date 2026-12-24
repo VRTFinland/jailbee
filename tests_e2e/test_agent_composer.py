@@ -404,12 +404,16 @@ def test_model_picker_distinguishes_live_choices_from_history(
         expect(
             dialog.get_by_text("Last dashboard-confirmed model: jb.limited.standard")
         ).to_be_visible()
-        expect(dialog.get_by_role("button", name="Sonnet: public-model", exact=True)).to_be_enabled()
+        expect(
+            dialog.get_by_role("button", name="Sonnet: public-model", exact=True)
+        ).to_be_enabled()
         expect(dialog.get_by_role("button", name="Haiku: test-model")).to_be_enabled()
     elif profile == "historical":
         expect(dialog.get_by_role("button", name="Haiku", exact=True)).to_be_enabled()
     else:
-        expect(dialog.get_by_text("Model choices are unavailable for this session.")).to_be_visible()
+        expect(
+            dialog.get_by_text("Model choices are unavailable for this session.")
+        ).to_be_visible()
     expect(dialog.get_by_role("textbox", name="Model identifier")).to_be_enabled()
     expect(dialog.get_by_role("button", name=re.compile("current"))).to_have_count(0)
 

@@ -34,7 +34,8 @@ _MAX_TRANSITION_MS = """
                 style.animationName.startsWith('reader-working')
             const activityPulse =
                 (el.matches('span.activity-led[data-pulse="true"][data-activity="busy"]') ||
-                 el.matches('.activity-led[data-pulse="true"][data-activity="busy"] .activity-dot')) &&
+                 el.matches('.activity-led[data-pulse="true"][data-activity="busy"]'
+                            + ' .activity-dot')) &&
                 style.animationName.startsWith('activity-pulse') &&
                 !matchMedia('(prefers-reduced-motion: reduce)').matches &&
                 !el.closest('[data-theme="eink"], [data-profile="eink"]')
@@ -492,8 +493,9 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                 .filter(el => getComputedStyle(el.querySelector('path')).fill === 'rgb(0, 0, 0)')
                 .map(el => {
                     const allowed = !!el.closest(
-                        '.metric[data-load], .exception.loose, .exceptions-trigger, .metric.pr, button:disabled, '
-                        + '[data-merge-warning], [data-group="list-cells"] .pr, '
+                        '.metric[data-load], .exception.loose, .exceptions-trigger, '
+                        + '.metric.pr, button:disabled, [data-merge-warning], '
+                        + '[data-group="list-cells"] .pr, '
                         + '[data-group="table-headers"] .name-warning');
                     let white = false;
                     for (let node = el.parentElement; node; node = node.parentElement) {
