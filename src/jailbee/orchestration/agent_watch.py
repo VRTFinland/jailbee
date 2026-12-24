@@ -120,6 +120,15 @@ def _session_activity(
     return session, activity
 
 
+def current_model(cfg: Config, name: str, status: AgentStatus, *, now: datetime) -> str | None:
+    """The model this process last used, best effort."""
+    try:
+        read = _session_activity(cfg, name, status, now=now)
+    except Exception:
+        return None
+    return read[1].model if read is not None and read[1] is not None else None
+
+
 class Unknown(Enum):
     """Evidence that could not be read, as distinct from evidence of nothing."""
 

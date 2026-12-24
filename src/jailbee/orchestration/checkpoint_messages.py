@@ -123,18 +123,31 @@ def release(
     *,
     self_target: bool = False,
     uncertain: bool = False,
+    note: str = "",
+    compacted: bool = False,
 ) -> None:
     """Best effort: tell an agent that waits for its checkpoint that nothing will come.
 
-    `uncertain` is for an action that may have begun: its result is not known.
+    `uncertain` is for an action that may have begun, or, with `compacted`, is known to have
+    ended in a compacted context. The agent may then remember nothing, so its own `note` is
+    quoted, in words that also hold if its context is intact.
     """
     try:
         if uncertain:
-            body = (
-                "It is not known whether the action for your checkpoint was carried out "
-                f"({reason}). "
-                "It is not tried again. Continue the work in this session."
-            )
+            branch = child.config.get("user.jailbee.branch", child.short)
+            quoted = f"your checkpoint note on branch {branch}: «{note}»"
+            if compacted:
+                body = (
+                    "Your context was compacted after your checkpoint, but the continuation was "
+                    f"not sent ({reason}). Resume from {quoted}."
+                )
+            else:
+                body = (
+                    "It is not known whether the action for your checkpoint was carried out "
+                    f"({reason}). It is not tried again. If your context was compacted or you "
+                    f"were restarted, resume from {quoted}. "
+                    "Otherwise continue the work in this session."
+                )
             deliver_note(ctx, child, child.config["volatile.uuid"], body)
         else:
             send_final_note(ctx, child, not_applied(reason), self_target=self_target)

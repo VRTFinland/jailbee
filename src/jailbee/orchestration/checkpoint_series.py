@@ -79,8 +79,15 @@ class Party:
     def notify(self, kind: str, **fields: object) -> None:
         self.owner.notify(self.run, kind, self.node.short, **fields)
 
-    def release(self, reason: str, *, uncertain: bool = False) -> None:
-        release(self.ctx, self.node, reason, self_target=self.self_target, uncertain=uncertain)
+    def release(self, reason: str, *, uncertain: bool = False, note: str = "") -> None:
+        release(
+            self.ctx,
+            self.node,
+            reason,
+            self_target=self.self_target,
+            uncertain=uncertain,
+            note=note,
+        )
 
 
 def open_request(

@@ -127,8 +127,11 @@ class ReplayWatch(CompactWatch):
         self.write([*records, *self.at_rest])
 
     def compact(self) -> None:
-        """Claude Code carries out `/compact`, exactly as recorded."""
-        self.mono += 2
+        """Claude Code carries out `/compact`, exactly as recorded, in the recorded time."""
+        times = [r["timestamp"] for r in self.compaction if "timestamp" in r]
+        echo = next(r for r in self.compaction if "<command-name>" in str(r.get("message")))
+        took = datetime.fromisoformat(max(times)) - datetime.fromisoformat(echo["timestamp"])
+        self.mono += took.total_seconds() + 1
         for record in self.compaction:
             if record.get("subtype") == "compact_boundary":
                 record["logicalParentUuid"] = self.end["uuid"]

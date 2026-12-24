@@ -937,6 +937,7 @@ class CompactWatch(ContextWatch):
         window.write_text('{"context_window_size":200000}')
         self.calls: list[str] = []
         self.turns: list[str] = []
+        self.compacting_since: datetime | None = None
         self.turn = Turn(self.session_id)
         self.in_turn = False
         self.agent = agent
@@ -1003,6 +1004,13 @@ class CompactWatch(ContextWatch):
                 record["timestamp"] = (stamp + offset).isoformat()
             if "sessionId" in record:
                 record["sessionId"] = self.session_id
+        # The caveat and the command keep the time at which the command began to run.
+        began = min(self.compacting_since or stamp, stamp)
+        echo = records.index(boundary) + 2
+        for record in records[echo : echo + 2]:
+            record["timestamp"] = began.isoformat()
+        ended = datetime.fromisoformat(records[0]["timestamp"])  # The turn before the command.
+        records[0]["timestamp"] = min(ended, began).isoformat()
         if boundary_only:
             records = records[: records.index(boundary) + 1]
         self.transcript.write_text("".join(json.dumps(record) + "\n" for record in records))
@@ -1029,6 +1037,8 @@ class CompactWatch(ContextWatch):
             return "%1 10\n"
         if cmd[-1] == "tmux send-keys -t %1 Enter":
             self.calls.append("submit")
+            if self.turns[-1:] == ["/compact"]:
+                self.compacting_since = self.now
         return ""
 
     def load_buffer(self, container: str, cmd: list[str], text: str, **kwargs: object) -> str:
@@ -1117,14 +1127,16 @@ def test_reply_to_another_request_leaves_the_current_one_open(
     watch.sample()
     watch.sample()
     assert watch.turns == ["/compact"]
-    duplicate = watch.send_checkpoint("duplicate", "Second note.")
-    assert "already used" in str(duplicate["detail"])
     watch.complete()
     watch.state("idle")
     watch.sample()
     watch.sample()
     assert len(watch.turns) == 2
     assert "«Fresh note.»" in watch.turns[1]
+    duplicate = watch.send_checkpoint("duplicate", "Second note.")
+    assert "already used" in str(duplicate["detail"])
+    watch.sample()
+    assert len(watch.turns) == 2
 
 
 @pytest.mark.parametrize("self_target", [False, True])

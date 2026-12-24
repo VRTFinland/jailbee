@@ -324,7 +324,8 @@ def test_continuation_refused_under_the_pane_lock_is_no_failure_to_start(
     assert series.events() == ["checkpoint-failed"]
     for _ in range(3):
         series.round(10 * MINUTE)
-    assert series.counts == (1, 1, 1)
+    assert series.counts == (1, 2, 1)
+    assert "Your context was compacted" in series.last and "«Because.»" in series.last
 
 
 # -- answers that are no failure -------------------------------------------------
@@ -915,7 +916,8 @@ def test_busy_pane_at_the_completion_deadline_is_no_failure_to_start(
 
     monkeypatch.setattr(agent_input, "send", busy)
     _advance(series.watch, 5)
-    assert series.counts == (1, 1, 1), series.last
+    assert series.counts == (1, 2, 1), series.last
+    assert "Another turn is being submitted" in series.last and "«Because.»" in series.last
 
 
 @both_roles
@@ -933,4 +935,4 @@ def test_agent_is_released_when_the_orchestration_ends_after_the_submission(
         series.round(60)
         _advance(series.watch, 60)
     assert series.counts == (1, 2, 1)
-    assert "not known whether" in series.last and "orchestration has ended" in series.last
+    assert "orchestration has ended" in series.last and "«Because.»" in series.last

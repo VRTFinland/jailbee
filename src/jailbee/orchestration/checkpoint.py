@@ -21,6 +21,7 @@ from jailbee.orchestration.checkpoint_advance import (
     advance_action,
     compacted_since,
 )
+from jailbee.orchestration.checkpoint_compact import let_go
 from jailbee.orchestration.checkpoint_cycle import LATE
 from jailbee.orchestration.checkpoint_held import shortly
 from jailbee.orchestration.checkpoint_messages import not_applied, release, send_final_note
@@ -81,7 +82,7 @@ class ChildCheckpoints:
                         send_final_note(ctx, node, not_applied(NO_ORCHESTRATOR), self_target=True)
                     elif cycle.pending is not None:
                         # The continuation after its compaction is not coming any more.
-                        release(ctx, node, NO_ORCHESTRATOR, uncertain=True)
+                        _tell_cancelled(ctx, node, cycle, NO_ORCHESTRATOR)
                 del owner.cycles[run]
             del cache[ctx.sender.key]
 
@@ -105,8 +106,7 @@ class ChildCheckpoints:
             action = child_action(ctx, child.config)
             if action == "off":
                 if (cycle := owner.cycles.pop(run, None)) is not None and cycle.active():
-                    if cycle.owes_note():
-                        release(ctx, child, ACTION_CHANGED)
+                    _tell_cancelled(ctx, child, cycle, ACTION_CHANGED)
                     owner.notify(
                         run,
                         "checkpoint-applied",
@@ -148,8 +148,7 @@ class ChildCheckpoints:
                 and (cycle := owner.cycles.pop(run, None)) is not None
                 and (cycle.active())
             ):
-                if cycle.owes_note():
-                    release(ctx, node, ACTION_CHANGED, self_target=True)
+                _tell_cancelled(ctx, node, cycle, ACTION_CHANGED, self_target=True)
                 owner.notify(
                     run,
                     "checkpoint-applied",
@@ -373,7 +372,8 @@ class ChildCheckpoints:
             cycle = owner.cycles[run]
             if (base := contexts.get(owner_key)) is None:
                 continue
-            submitted = cycle.pending.submitted if cycle.pending is not None else None
+            pending = cycle.pending
+            submitted = pending.submitted if pending is not None else None
             nodes = [base.sender] if self_target else base.children()
             node = next((n for n in nodes if n.key == run[0]), None)
             # Every other change is for the next round, which knows how to report it.
@@ -384,6 +384,7 @@ class ChildCheckpoints:
                 or child_contexts.identity(node) != run
                 or (
                     submitted is not None
+                    and clock() < limits[turn][1]
                     and not compacted_since(base, cycle, submitted.at.timestamp(), wall())
                 )
             ):
@@ -411,6 +412,16 @@ class ChildCheckpoints:
         return events
 
 
+def _tell_cancelled(
+    ctx: ActionContext, node: Node, cycle: Cycle, reason: str, *, self_target: bool = False
+) -> None:
+    """Tell an agent that waits for its action, or for what follows it, that nothing is coming."""
+    if cycle.owes_note():
+        release(ctx, node, reason, self_target=self_target)
+    elif cycle.pending is not None:
+        let_go(ctx, node, cycle.pending, cycle.session_id, reason, wall=ctx.now.timestamp())
+
+
 def _urgency(cycle: Cycle) -> tuple[bool, float]:
     """Sorts an action that must still start before one that only has to be completed."""
     if cycle.pending is not None:
@@ -436,8 +447,7 @@ def _observe_run(party: Party, sample: Sample, action: str) -> bool:
             owner.cycles.pop(run)
             return False
         if action != cycle.configured:
-            if cycle.owes_note():
-                party.release(ACTION_CHANGED)
+            _tell_cancelled(ctx, party.node, cycle, ACTION_CHANGED, self_target=party.self_target)
             if cycle.active():
                 party.notify(
                     "checkpoint-applied",

@@ -4,13 +4,10 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from jailbee import agent_input
 from jailbee.accounts.models import OfferedTurn
-from jailbee.agents import primary_agent
-from jailbee.context_levels import context_level
 from jailbee.orchestration import agent_watch, labels
 from jailbee.orchestration.checkpoint_messages import continuation
 from jailbee.orchestration.outbox import has_unread_pending
@@ -19,6 +16,7 @@ from jailbee.orchestration.store import BrokerStore, store_path
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+    from datetime import datetime
 
     from jailbee.config import Config
     from jailbee.orchestration.actions import ActionContext, CheckpointWaiting, Node
@@ -31,7 +29,9 @@ log = logging.getLogger(__name__)
 class Submitted:
     process: tuple[int, int]
     session_id: str
+    # The last check before the command was typed; a turn that ended before it is an old one.
     at: datetime
+    command: str
 
 
 @dataclass(frozen=True)
@@ -59,6 +59,8 @@ class PendingAction:
     # The last check has passed and input or a restart followed: from here on the action
     # may have begun, so a failure is never one to start it.
     begun: bool = False
+    # The agent's records confirmed the submitted compaction: only the continuation is left.
+    confirmed: bool = False
     # Why the last attempt had to wait, reported if the action times out: the
     # orchestrator's detail and the bare reason told to the agent itself.
     waiting: str | None = None
@@ -144,6 +146,15 @@ SESSION_IN_DOUBT = frozenset(
 """Refusals that leave open who would receive a new request."""
 
 
+def new_inbox_item(ctx: ActionContext, node: Node, offer: Offer) -> bool:
+    """Whether anything reached the agent's inbox after it sent the checkpoint."""
+    uuid = node.config["volatile.uuid"]
+    store = BrokerStore(store_path(ctx.root))
+    return store.newer_than(uuid, offer.inbox_seq, except_ref=offer.message) or has_unread_pending(
+        ctx.root, node.full, recipient_uuid=uuid
+    )
+
+
 def offered_turn(
     ctx: ActionContext, node: Node, offer: Offer, session_id: str | None, wall: float
 ) -> OfferedTurn:
@@ -154,13 +165,7 @@ def offered_turn(
         turn = get_adapter(offer.agent).offered_turn(
             ctx.cfg, session_id or "", offer.request, accepted_at=offer.accepted_at, now=wall
         )
-        uuid = node.config["volatile.uuid"]
-        if turn.state not in ("superseded", "compacted") and (
-            BrokerStore(store_path(ctx.root)).newer_than(
-                uuid, offer.inbox_seq, except_ref=offer.message
-            )
-            or has_unread_pending(ctx.root, node.full, recipient_uuid=uuid)
-        ):
+        if turn.state not in ("superseded", "compacted") and new_inbox_item(ctx, node, offer):
             return OfferedTurn("superseded", "a new inbox message arrived")
         return turn
     except Exception:
@@ -349,7 +354,7 @@ def apply_fresh_self(
         if closing:
             raise
         return CheckpointWaiting(f"{UNREADABLE}: {exc}", UNREADABLE)
-    if not closing and outcome.code in _MAY_PASS:
+    if not closing and outcome.code in MAY_PASS:
         in_doubt = unseen or outcome.code == "no_live_session"
         return CheckpointWaiting(outcome.message, outcome.message, in_doubt)
     if outcome.code == "degraded":
@@ -361,7 +366,7 @@ def apply_fresh_self(
     )
 
 
-_MAY_PASS = frozenset(
+MAY_PASS = frozenset(
     {
         "waiting",
         "pane_busy",
@@ -389,187 +394,3 @@ def child_refusal(ctx: ActionContext, child: Node) -> str | None:
     if labels.is_finished(state) or read(labels.PENDING_DESTROY):
         return FINISHED
     return None
-
-
-def compact_step(
-    ctx: ActionContext,
-    child: Node,
-    pending: PendingAction,
-    clock: Callable[[], float],
-    wall: Callable[[], float],
-    *,
-    self_target: bool = False,
-    session_id: str | None = None,
-) -> agent_input.Outcome:
-    """Type `/compact`, or the continuation once it is complete; waiting means typed nothing new."""
-    from jailbee.accounts.adapters.base import get_adapter
-
-    expired = agent_input.Outcome(
-        "failed",
-        IDLE_TIMEOUT
-        if pending.submitted is None
-        else "timed out waiting for compaction to finish and the agent to become idle",
-    )
-    submitted = pending.submitted
-
-    def wait_or_expire() -> agent_input.Outcome:
-        if clock() >= pending.deadline:
-            return expired
-        return agent_input.Outcome("waiting", "waiting for idle agent or compaction")
-
-    def blocked_by(reason: str) -> None:
-        pending.wait_for(reason, f"child `{child.short}` is working ({reason})")
-
-    def unreadable(exc: Exception) -> agent_input.Outcome:
-        log.warning("Checkpoint of %s will be tried again", child.full, exc_info=True)
-        pending.wait_for(UNREADABLE, f"{UNREADABLE}: {exc}")
-        return wait_or_expire()
-
-    def now() -> datetime:
-        return datetime.fromtimestamp(wall(), UTC)
-
-    def probe() -> agent_watch.AgentStatus | None:
-        if self_target:
-            if child != ctx.sender or ctx.role() != "orchestrator":
-                return None
-            return agent_watch.probe_live_session(ctx.cfg, ctx.incus, child.full, session_id)
-        status = agent_watch.probe(
-            ctx.incus, child.full, uid=ctx.cfg.container_user.uid, background=True
-        )
-        if status is None:
-            return None
-        sessions = agent_input.live_sessions(ctx.cfg, ctx.incus, child.full)
-        return status if len(sessions) == 1 and sessions[0].session_id == session_id else None
-
-    if not labels.valid_session_id(session_id):
-        return agent_input.Outcome("failed", UNKNOWN_SESSION)
-    try:
-        status = probe()
-    except Exception as exc:
-        return unreadable(exc)
-    if status is None:
-        pending.wait_for("the agent or its session could not be identified", in_doubt=True)
-        return wait_or_expire()
-    agent = status.agent
-    if agent == "agent":
-        agent = "claude" if child.config.get(labels.RUNNER) else primary_agent(ctx.cfg).name or ""
-    command = compact_command(ctx.cfg, agent)
-    if command is None and agent and pending.submitted is None:
-        # The agent agreed to a compaction: never carry out another action on that reply.
-        return agent_input.Outcome("failed", f"{agent} does not support compaction")
-    evidence = agent_watch.compact_idle_evidence(ctx.cfg, child.full, status, now=now())
-    if isinstance(evidence, str) or evidence.session.waiting_for:
-        blocked_by(
-            evidence if isinstance(evidence, str) else f"waiting for {evidence.session.waiting_for}"
-        )
-        return wait_or_expire()
-    session = evidence.session
-    if session.session_id != session_id:
-        return agent_input.Outcome("failed", SESSION_REPLACED)
-    assert session_id is not None
-    process = (session.pid, session.proc_start)
-    level = None
-    if submitted is not None:
-        if (process, session_id) != (submitted.process, submitted.session_id):
-            return agent_input.Outcome("failed", "agent session changed during compaction")
-        completion = get_adapter(session.agent).latest_compaction(
-            ctx.cfg, session, now=now().timestamp()
-        )
-        # A local /compact can finish without a change to the session's idle timestamp.
-        if completion is None or completion.at <= submitted.at:
-            return wait_or_expire()
-        level = context_level(
-            completion.post_tokens,
-            completion.window,
-            evidence.activity.model,
-            ctx.gcfg.context_levels,
-        )
-    elif command is None:
-        return wait_or_expire()
-
-    sent_at = now()
-    typing = False
-
-    def before_submit() -> agent_input.Outcome | None:
-        nonlocal typing
-        try:
-            refusal = last_check()
-        except Exception as exc:
-            return unreadable(exc)
-        typing = refusal is None
-        pending.begun = typing or submitted is not None
-        return refusal
-
-    def last_check() -> agent_input.Outcome | None:
-        nonlocal sent_at
-        if not self_target and (reason := child_refusal(ctx, child)) is not None:
-            return agent_input.Outcome("failed", reason)
-        current = agent_watch.compact_idle_evidence(ctx.cfg, child.full, probe(), now=now())
-        if isinstance(current, str):
-            blocked_by(current)
-            return wait_or_expire()
-        if current.session.waiting_for or (
-            current.session.pid,
-            current.session.proc_start,
-            current.session.session_id,
-        ) != (*process, session_id):
-            return wait_or_expire()
-        if (
-            submitted is not None
-            and get_adapter(current.session.agent).latest_compaction(
-                ctx.cfg, current.session, now=now().timestamp()
-            )
-            != completion
-        ):
-            return wait_or_expire()
-        live = read_restart_context(ctx, self_target=self_target)
-        if live is None:
-            return agent_input.Outcome("degraded", DEGRADED)
-        if self_target:
-            current_action = self_action(live)
-        else:
-            override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
-            current_action = child_action(live, {labels.CHECKPOINT: override})
-        if current_action != "compact":
-            return agent_input.Outcome("failed", ACTION_CHANGED)
-        # A submitted /compact gets one final guarded continuation attempt.
-        if submitted is None:
-            # The very last check: the transcript shows work that a process probe cannot.
-            reason = not_offered(ctx, child, pending, session_id, clock, wall)
-            if reason is not None:
-                pending.wait_for(reason)
-                return wait_or_expire()
-        sent_at = now()
-        return None
-
-    text = continuation(child, pending.note) if submitted is not None else command
-    assert text is not None
-    try:
-        outcome = agent_input.send(
-            ctx.cfg,
-            ctx.incus.with_exec_timeout(15),
-            child.full,
-            session_id,
-            text,
-            before_submit=before_submit,
-            expected_process=process,
-        )
-    except Exception as exc:
-        if typing:
-            raise
-        return unreadable(exc)
-    if outcome.code in ("pane_busy", "waiting_at_dialog") or (
-        submitted is None and outcome.code in _MAY_PASS - {"waiting"} and not outcome.typed
-    ):
-        pending.begun = submitted is not None
-        pending.wait_for(outcome.message, in_doubt=outcome.code == "no_live_session")
-        return wait_or_expire()
-    if outcome.code != "delivered":
-        return outcome
-    if submitted is None:
-        pending.submitted = Submitted(process, session_id, sent_at)
-        pending.deadline = clock() + pending.completion_seconds
-        return agent_input.Outcome("waiting", "waiting for idle agent or compaction")
-    return (
-        agent_input.Outcome("ineffective", "context is still high") if level == "high" else outcome
-    )

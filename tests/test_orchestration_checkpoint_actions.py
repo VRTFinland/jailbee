@@ -800,19 +800,19 @@ def test_grant_lost_at_the_last_check_stops_a_self_restart(
 def test_command_is_not_typed_exactly_at_the_limit(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from jailbee.orchestration import checkpoint_actions
+    from jailbee.orchestration import checkpoint_compact
 
     watch = CompactWatch(rig, monkeypatch)
     watch.checkpoint()
     limit = watch.mono + 60
     watch.state("idle")
-    last = checkpoint_actions.not_offered
+    last = checkpoint_compact.not_offered
 
     def slow(*args: Any) -> object:
         watch.mono = limit
         return last(*args)
 
-    monkeypatch.setattr(checkpoint_actions, "not_offered", slow)
+    monkeypatch.setattr(checkpoint_compact, "not_offered", slow)
     _advance(watch)
     assert watch.mono == limit and watch.turns == []
 
@@ -968,7 +968,7 @@ def test_urgency_puts_start_limits_first() -> None:
         return Cycle(None, "compact", "compact", pending=pending)
 
     late, early = acting(90), acting(70)
-    running = acting(20, Submitted((1, 2), "s", at))
+    running = acting(20, Submitted((1, 2), "s", at, "/compact"))
     held = Cycle(None, "compact", "compact", held=shortly(offer, "newer work", mono=5))
     assert sorted([running, held, late, early], key=_urgency) == [early, late, held, running]
 

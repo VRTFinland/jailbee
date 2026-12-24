@@ -12,14 +12,22 @@ from jailbee.orchestration import checkpoint_held
 from jailbee.orchestration.checkpoint_actions import (
     FINISHED,
     IDLE_TIMEOUT,
+    OWNER_CHANGED,
     SERIES_ENDS,
     SESSION_IN_DOUBT,
     PendingAction,
     apply_fresh,
     apply_fresh_self,
-    compact_step,
     not_offered,
     offered_turn,
+)
+from jailbee.orchestration.checkpoint_compact import (
+    AGENT_REPLACED,
+    FOREIGN,
+    UNCONFIRMED,
+    Completed,
+    compact_step,
+    let_go,
 )
 from jailbee.orchestration.checkpoint_messages import not_applied, notify_self_failure
 from jailbee.orchestration.checkpoint_series import Party, attempt_over
@@ -107,7 +115,7 @@ def _not_started(
         if refused is not None:
             party.notify("checkpoint-applied", action=cycle.action, outcome=refused, detail=detail)
         else:
-            party.notify("checkpoint-failed", action=cycle.action, detail=detail)
+            party.notify("checkpoint-failed", action=cycle.action, stage="start", detail=detail)
         if party.self_target:
             notify_self_failure(party.node, cycle.action, detail)
 
@@ -154,33 +162,78 @@ def _advance_compact(party: Party, cycle: Cycle, sample: Sample, pending: Pendin
         outcome = agent_input.Outcome("failed", "checkpoint input could not be submitted")
     if outcome.code == "waiting":
         return
-    begun = pending.begun
+    if isinstance(outcome, Completed):
+        cycle.pending = None
+        fields = {"detail": outcome.message} if outcome.code == "superseded" else {}
+        party.notify("checkpoint-applied", action="compact", outcome="done", **fields)
+        cycle.finish_action(party.wall())
+        if outcome.still_high:
+            party.notify("checkpoint-ineffective", action="compact")
+        return
+    if outcome.code == FOREIGN:
+        # Silently: whoever compacted the session decides how it goes on.
+        cycle.compacted(party.wall())
+        return
+    if pending.submitted is not None:
+        _not_continued(party, cycle, pending, outcome)
+        return
     if outcome == agent_input.Outcome("failed", IDLE_TIMEOUT):
         _start_expired(party, cycle, sample, pending)
         return
-    if outcome.code in ("delivered", "ineffective"):
-        cycle.pending = None
-        party.notify("checkpoint-applied", action="compact", outcome="done")
-        cycle.finish_action(party.wall())
-        if outcome.code == "ineffective":
-            party.notify("checkpoint-ineffective", action="compact")
-        return
+    begun = pending.begun
     ends = outcome.code == "degraded" or outcome.message in SERIES_ENDS
     if not begun and not ends:
         why = outcome.message
         _not_started(party, cycle, sample, why, why, in_doubt=why in SESSION_IN_DOUBT)
         return
     cycle.pending = None
+    _report_failure(party, outcome, stage="start", uncertain=begun)
+    if outcome.message != FINISHED:
+        party.release(outcome.message, uncertain=begun, note=pending.note)
+
+
+def _report_failure(
+    party: Party, outcome: agent_input.Outcome, *, stage: str, uncertain: bool
+) -> None:
+    """Name the step that failed, and whether its input may have reached the agent."""
     if outcome.code == "degraded":
         party.notify(
-            "checkpoint-applied", action="none", outcome="degraded", detail=outcome.message
+            "checkpoint-applied",
+            action="none",
+            outcome="degraded",
+            stage=stage,
+            detail=outcome.message,
         )
-    else:
-        party.notify("checkpoint-failed", action="compact", detail=outcome.message)
-        if party.self_target:
-            notify_self_failure(child, "compact", outcome.message)
-    if pending.submitted is None and outcome.message != FINISHED:
-        party.release(outcome.message, uncertain=begun)
+        return
+    party.notify(
+        "checkpoint-failed",
+        action="compact",
+        stage=stage,
+        uncertain=uncertain,
+        detail=outcome.message,
+    )
+    if party.self_target:
+        notify_self_failure(party.node, "compact", outcome.message)
+
+
+def _not_continued(
+    party: Party, cycle: Cycle, pending: PendingAction, outcome: agent_input.Outcome
+) -> None:
+    """The command was submitted, but no continuation is known to have arrived."""
+    cycle.pending = None
+    unconfirmed = outcome.code == UNCONFIRMED
+    _report_failure(
+        party,
+        outcome,
+        stage="completion" if unconfirmed else "continuation",
+        uncertain=unconfirmed or outcome.typed,
+    )
+    if pending.confirmed:
+        cycle.finish_action(party.wall())
+    # Text that may have arrived is not sent a second time by another way.
+    if unconfirmed or outcome.typed or outcome.message in (FINISHED, OWNER_CHANGED, AGENT_REPLACED):
+        return
+    let_go(party.ctx, party.node, pending, cycle.session_id, outcome.message, wall=party.wall())
 
 
 def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingAction) -> bool:
@@ -235,5 +288,5 @@ def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
     if party.self_target and failed:
         notify_self_failure(child, action, detail)
     if detail != FINISHED:
-        party.release(detail, uncertain=pending.begun)
+        party.release(detail, uncertain=pending.begun, note=pending.note)
     return False
