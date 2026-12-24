@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from jailbee.inbox.follow_render import checkpoint_step
 from jailbee.notify import BODY_LIMIT
 from jailbee.orchestration.checkpoint_messages import keep_in_history, notify_user, report
-from jailbee.orchestration.checkpoint_state import FINISHED
+from jailbee.orchestration.checkpoint_state import Reason
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -72,17 +72,19 @@ def action_failed(
     stage: str,
     uncertain: bool,
     outcome: str | None = None,
+    reason: Reason | None = None,
     stranded: bool = True,
     addition: str = "",
 ) -> None:
     """An accepted checkpoint ended for good without its action, or without its continuation.
 
     `outcome` is the result of a restart, or `degraded`, which have an event of their own.
+    `reason` is the typed one behind `detail`, if there is one.
     `stranded` is False if no agent can be waiting for what follows an action that had begun.
     `addition` is for the orchestrator's message alone.
     """
     # A child that is done needs neither the action nor anybody's attention.
-    finished = detail == FINISHED
+    finished = reason is Reason.FINISHED
     fields: dict[str, object] = {"action": action}
     if outcome is not None:
         fields["outcome"] = outcome

@@ -5,13 +5,14 @@ from __future__ import annotations
 import math
 import secrets
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import TYPE_CHECKING, Literal
 
 from jailbee.context_levels import grown_by_step
 from jailbee.orchestration.checkpoint_held import Held
 
 # `checkpoint_store` checks a stored `Cycle` against its annotations.
-from jailbee.orchestration.checkpoint_state import PendingAction
+from jailbee.orchestration.checkpoint_state import PendingAction, Reason
 
 if TYPE_CHECKING:
     from jailbee.orchestration.child_context import Sample
@@ -21,6 +22,19 @@ type Reminder = Literal["growth", "cooling", "pressure"]
 
 
 LATE = "checkpoint deadline expired"
+
+
+class Retired(Enum):
+    """Why an earlier request can no longer be answered."""
+
+    LATE = "late"
+    REPLACED = "replaced"
+
+    @property
+    def text(self) -> str:
+        return LATE if self is Retired.LATE else "it was replaced by a newer request"
+
+
 REMEMBERED = 200
 """How many ids of earlier requests, and of the current one, still get the true reason."""
 RESTARTED = "the broker restarted since; send your answer again with the current id"
@@ -43,7 +57,7 @@ class Cycle:
     # The ids it had before each broker restart; the agent was asked under the first one.
     aliases: tuple[str, ...] = ()
     # Earlier requests of this session and why each can no longer be answered.
-    retired: dict[str, str] = field(default_factory=dict)
+    retired: dict[str, Retired] = field(default_factory=dict)
     armed: bool = False
     pending: PendingAction | None = None
     # Set instead of `pending` once its permission is void, until the agent is told.
@@ -62,7 +76,7 @@ class Cycle:
     ask_later: str | None = None
     closed_reason: str = "no checkpoint window is open"
     # Set by a reply that was refused for good: what ended the series, until it is reported.
-    unreported: str | None = None
+    unreported: Reason | None = None
     # The fallback action this series has announced.
     fallback: str | None = None
     # What the next request waits after: the agent's decision, an action that is over or
@@ -100,10 +114,10 @@ class Cycle:
         """Whether this reply is refused only because the open request has a new id."""
         return request in self.aliases and self.is_open(now)
 
-    def retire(self, now: float) -> dict[str, str]:
+    def retire(self, now: float) -> dict[str, Retired]:
         """The retired requests once a newer one replaces the current request."""
         late = self.overdue or (self.deadline is not None and now >= self.deadline)
-        why = LATE if late else "it was replaced by a newer request"
+        why = Retired.LATE if late else Retired.REPLACED
         retired = {**self.retired, **dict.fromkeys((*self.aliases, self.request), why)}
         # What the agent was told goes last, so that it is forgotten last.
         retired[self.known_as()] = retired.pop(self.known_as())
@@ -120,8 +134,12 @@ class Cycle:
         if request is None:
             reason = "the reply names no request; add `--request ID` from the broker's message"
         else:
-            unknown = "it is not a request of this session"
-            why = RESTARTED if request in self.aliases else self.retired.get(request, unknown)
+            if request in self.aliases:
+                why = RESTARTED
+            elif (retired := self.retired.get(request)) is not None:
+                why = retired.text
+            else:
+                why = "it is not a request of this session"
             reason = f"request {request} cannot be used: {why}"
         if self.is_open(now):
             reason += f"; the current request is {self.request}"
@@ -129,7 +147,7 @@ class Cycle:
 
     def is_late(self, request: str | None) -> bool:
         """Whether this reply names an earlier request that got no answer in time."""
-        return request is not None and self.retired.get(request) == LATE
+        return request is not None and self.retired.get(request) is Retired.LATE
 
     def expire(self) -> None:
         """The reply did not come in time."""

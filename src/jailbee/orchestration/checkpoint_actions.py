@@ -16,16 +16,15 @@ from jailbee.orchestration.checkpoint_policy import (
     self_action,
 )
 from jailbee.orchestration.checkpoint_state import (
-    ACTION_CHANGED,
-    AMBIGUOUS_CHILD,
-    DEGRADED,
     EXEC_TIMEOUT,
     MAY_PASS,
-    NOT_OWN_SESSION,
     TOO_SLOW,
-    UNKNOWN_SELF,
     UNREADABLE,
     CheckpointWaiting,
+    FreshResult,
+    Reason,
+    fresh_refusal,
+    refusal,
 )
 from jailbee.orchestration.outbox import has_unread_pending
 from jailbee.orchestration.protocol import MAX_PROMPT_BYTES, RestartManifest, new_host_id
@@ -97,7 +96,7 @@ def apply_fresh(
     configured: str,
     still_offered: Callable[[tuple[int, int]], str | None],
     session_id: str | None = None,
-) -> tuple[str, str, str] | CheckpointWaiting:
+) -> FreshResult | CheckpointWaiting:
     """Restart a child's agent; waiting means that nothing was closed and it may be tried again.
 
     `still_offered` is the last check before the agent, given by its process, is closed.
@@ -120,12 +119,14 @@ def _restart_child(
     configured: str,
     still_offered: Callable[[tuple[int, int]], str | None],
     session: str | None,
-) -> tuple[str, str, str] | CheckpointWaiting:
+) -> FreshResult | CheckpointWaiting:
     live = read_restart_context(ctx)
     if live is None:
-        return "none", "degraded", DEGRADED
+        return fresh_refusal(Reason.DEGRADED)
     if len(continuation(child, text).encode("utf-8")) > MAX_PROMPT_BYTES:
-        return "fresh", "refused", "checkpoint continuation exceeds the prompt size limit"
+        return FreshResult(
+            "fresh", "refused", "checkpoint continuation exceeds the prompt size limit"
+        )
     manifest = RestartManifest(
         version=1,
         id=new_host_id(),
@@ -136,23 +137,24 @@ def _restart_child(
     )
     sessions = agent_input.live_sessions(ctx.cfg, ctx.incus, child.full)
     if session is None or len(sessions) != 1 or sessions[0].session_id != session:
-        return "fresh", "refused", AMBIGUOUS_CHILD
+        return fresh_refusal(Reason.AMBIGUOUS_CHILD)
 
     def recheck() -> str | None:
         if (reason := child_refusal(ctx, child)) is not None:
-            return reason
+            return reason.text
         current = read_restart_context(ctx)
         if current is None:
-            return DEGRADED
+            return Reason.DEGRADED.text
         override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
         if child_action(current, {labels.CHECKPOINT: override}) != configured:
-            return ACTION_CHANGED
+            return Reason.ACTION_CHANGED.text
         return still_offered((sessions[0].pid, sessions[0].proc_start))
 
     outcome = actions.checkpoint_restart(live, manifest, session, still_offered=recheck)
     if isinstance(outcome, CheckpointWaiting):
         return outcome
-    return "fresh", outcome.state, outcome.detail
+    reason = outcome.reason if isinstance(outcome, actions.CheckpointRefused) else None
+    return FreshResult("fresh", outcome.state, outcome.detail, reason)
 
 
 def apply_fresh_self(
@@ -164,14 +166,15 @@ def apply_fresh_self(
     configured: str,
     still_offered: Callable[[tuple[int, int]], str | None],
     new_session: str | None = None,
-) -> tuple[str, str, str] | CheckpointWaiting:
+) -> FreshResult | CheckpointWaiting:
     """Restart the orchestrator's own agent; waiting and the last check as for `apply_fresh`."""
     if node != ctx.sender or ctx.role() != "orchestrator":
-        return "fresh", "refused", NOT_OWN_SESSION
+        return fresh_refusal(Reason.NOT_OWN_SESSION)
     if not labels.valid_session_id(session_id):
-        return "fresh", "refused", UNKNOWN_SELF
+        return fresh_refusal(Reason.UNKNOWN_SELF)
     assert session_id is not None
     closing = unseen = False
+    refused: Reason | None = None
 
     def idle() -> agent_watch.RestartIdleEvidence | str:
         nonlocal unseen
@@ -181,7 +184,7 @@ def apply_fresh_self(
 
     try:
         if read_restart_context(ctx, self_target=True) is None:
-            return "none", "degraded", DEGRADED
+            return fresh_refusal(Reason.DEGRADED)
         evidence = idle()
     except Exception as exc:
         return CheckpointWaiting(f"{UNREADABLE}: {exc}", UNREADABLE)
@@ -193,17 +196,21 @@ def apply_fresh_self(
         reason = "waiting for the orchestrator to become idle"
         return CheckpointWaiting(reason, "a dialog is open")
     if evidence.session.agent != "claude":
-        return "none", "degraded", f"{evidence.session.agent} cannot restart; using none"
+        return FreshResult(
+            "none", "degraded", f"{evidence.session.agent} cannot restart; using none"
+        )
 
     def before_restart() -> agent_input.Outcome | None:
-        nonlocal closing
+        nonlocal closing, refused
         if idle() != evidence:
             return agent_input.Outcome("waiting", "agent idle evidence changed before relaunch")
         live = read_restart_context(ctx, self_target=True)
         if live is None:
-            return agent_input.Outcome("degraded", DEGRADED)
-        if self_action(live) != configured:
-            return agent_input.Outcome("failed", ACTION_CHANGED)
+            refused = Reason.DEGRADED
+        elif self_action(live) != configured:
+            refused = Reason.ACTION_CHANGED
+        if refused is not None:
+            return refusal(refused)
         process = evidence.session.pid, evidence.session.proc_start
         if (reason := still_offered(process)) is not None:
             return agent_input.Outcome("waiting", reason)
@@ -228,10 +235,8 @@ def apply_fresh_self(
     if not closing and outcome.code in MAY_PASS:
         in_doubt = unseen or outcome.code == "no_live_session"
         return CheckpointWaiting(outcome.message, outcome.message, in_doubt)
-    if outcome.code == "degraded":
-        return "none", "degraded", outcome.message
-    return (
-        "fresh",
-        "started" if outcome.code == "restarted" else "refused",
-        outcome.message,
+    if refused is not None:
+        return fresh_refusal(refused)
+    return FreshResult(
+        "fresh", "started" if outcome.code == "restarted" else "refused", outcome.message
     )

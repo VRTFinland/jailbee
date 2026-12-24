@@ -20,14 +20,7 @@ from jailbee.orchestration.checkpoint_policy import (
     compact_command,
     read_restart_context,
 )
-from jailbee.orchestration.checkpoint_state import (
-    ACTION_DISABLED,
-    CHILD_NOT_IDLE,
-    CHILD_REPLACED,
-    DEGRADED,
-    FINISHED,
-    CheckpointWaiting,
-)
+from jailbee.orchestration.checkpoint_state import CheckpointWaiting, Reason
 from jailbee.orchestration.grant import (
     ChildRights,
     Grant,
@@ -121,6 +114,17 @@ class Outcome:
     state: Literal["queued", "started", "done", "refused", "failed"]
     detail: str
     results: list[dict[str, object]] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class CheckpointRefused(Outcome):
+    """A checkpoint's restart that was refused for a reason that decides what follows."""
+
+    reason: Reason = field(kw_only=True)
+
+    @classmethod
+    def because(cls, reason: Reason) -> CheckpointRefused:
+        return cls("refused", reason.text, reason=reason)
 
 
 def refused(detail: str) -> Outcome:
@@ -1338,7 +1342,7 @@ def _restart_agent(
         return refused(detail)
     finished = labels.is_finished(live_config)
     if checkpoint and finished:
-        return refused(FINISHED)
+        return CheckpointRefused.because(Reason.FINISHED)
     ended = (
         status is not None
         and not status.alive
@@ -1362,7 +1366,7 @@ def _restart_agent(
         and checkpoint_session is not None
         and (idle_evidence is None or idle_evidence.session.session_id != checkpoint_session)
     ):
-        return refused(CHILD_NOT_IDLE)
+        return CheckpointRefused.because(Reason.CHILD_NOT_IDLE)
     problem = initial_prompt.prompt_problem(ctx.cfg, runner)
     if problem is not None:
         return refused(problem)
@@ -1387,15 +1391,15 @@ def _restart_agent(
 
                 sessions = live_sessions(ctx.cfg, ctx.incus, child.full)
                 if len(sessions) != 1 or sessions[0].session_id != checkpoint_session:
-                    return refused(CHILD_REPLACED)
+                    return CheckpointRefused.because(Reason.CHILD_REPLACED)
             live = read_restart_context(ctx)
             if live is None:
-                return refused(DEGRADED)
+                return CheckpointRefused.because(Reason.DEGRADED)
             override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
             if child_action(live, {labels.CHECKPOINT: override}) not in ("fresh", "compact"):
-                return refused(ACTION_DISABLED)
-            if (refusal := child_refusal(ctx, child)) is not None:
-                return refused(refusal)
+                return CheckpointRefused.because(Reason.ACTION_DISABLED)
+            if (denied := child_refusal(ctx, child)) is not None:
+                return CheckpointRefused.because(denied)
         except Exception:
             reason = "its state could not be checked"
             return CheckpointWaiting(f"child `{child.short}`: {reason}", reason)

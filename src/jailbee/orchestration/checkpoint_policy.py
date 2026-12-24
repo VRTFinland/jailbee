@@ -9,7 +9,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from jailbee.orchestration import labels
-from jailbee.orchestration.checkpoint_state import FINISHED, OWNER_CHANGED
+from jailbee.orchestration.checkpoint_state import Reason
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -80,15 +80,15 @@ def read_restart_context(ctx: ActionContext, *, self_target: bool = False) -> Ac
     return live if grant is not None and "restart" in grant.operations else None
 
 
-def child_refusal(ctx: ActionContext, child: Node) -> str | None:
+def child_refusal(ctx: ActionContext, child: Node) -> Reason | None:
     """Why this child must not be acted on: another owner, finished, or about to go."""
 
     def read(key: str) -> str:
         return ctx.incus.config_get_checked(child.full, key) or ""
 
     if read("volatile.uuid") != child.key or read(labels.SPAWNED_BY) != ctx.sender.full:
-        return OWNER_CHANGED
+        return Reason.OWNER_CHANGED
     state = {key: read(key) for key in (labels.STATE, labels.DONE_SHA, labels.LAST_IMPORT)}
     if labels.is_finished(state) or read(labels.PENDING_DESTROY):
-        return FINISHED
+        return Reason.FINISHED
     return None

@@ -18,11 +18,11 @@ from jailbee.orchestration.checkpoint_messages import not_applied, release, send
 from jailbee.orchestration.checkpoint_policy import child_action, read_restart_context, self_action
 from jailbee.orchestration.checkpoint_series import Owner, Party, missed_reply, open_request
 from jailbee.orchestration.checkpoint_state import (
-    DEGRADED,
     EXEC_TIMEOUT,
     START_LIMIT,
     Offer,
     PendingAction,
+    Reason,
 )
 from jailbee.orchestration.checkpoint_store import Ledger, Moment, log_unreadable
 from jailbee.orchestration.store import BrokerStore, store_path
@@ -41,7 +41,6 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-ACTION_CHANGED = "the checkpoint action changed"
 NO_ORCHESTRATOR = "this orchestration has ended"
 AMBIGUOUS = "the session is ambiguous"
 STOPPED = "the container was stopped"
@@ -254,7 +253,7 @@ class ChildCheckpoints:
             action = child_action(ctx, child.config)
             if action == "off":
                 if (cycle := owner.cycles.pop(run, None)) is not None and name not in finished:
-                    _cancel(party, cycle, ACTION_CHANGED, configured=action)
+                    _cancel(party, cycle, Reason.ACTION_CHANGED.text, configured=action)
                 continue
             if name in finished:
                 if (cycle := owner.cycles.get(run)) is not None:
@@ -298,7 +297,7 @@ class ChildCheckpoints:
             _lose_run(replace(party, run=old), lost, {node.short: run})
         if action == "off":
             if (cycle := owner.cycles.pop(run, None)) is not None:
-                _cancel(party, cycle, ACTION_CHANGED, configured=action)
+                _cancel(party, cycle, Reason.ACTION_CHANGED.text, configured=action)
             return False
         if (
             ctx.role() != "orchestrator"
@@ -409,9 +408,11 @@ class ChildCheckpoints:
         cycle.closed_reason = "already used"
         if action != cycle.configured or not allowed:
             # The true reason, and one report of it: see `report_refused`.
-            cycle.unreported = DEGRADED if action == cycle.configured else ACTION_CHANGED
+            cycle.unreported = (
+                Reason.DEGRADED if action == cycle.configured else Reason.ACTION_CHANGED
+            )
             cycle.exhaust(cycle.tokens, wall)
-            return unused(cycle.unreported)
+            return unused(cycle.unreported.text)
         if cycle.action in ("compact", "fresh"):
             policy = ctx.cfg.orchestration_view().repo.checkpoint
             cycle.armed = False
@@ -444,14 +445,15 @@ class ChildCheckpoints:
         if cycle is None or (reason := cycle.unreported) is None:
             return
         cycle.unreported = None
-        degraded = reason == DEGRADED
+        degraded = reason is Reason.DEGRADED
         checkpoint_report.action_failed(
             Party(self.staged(ctx), node, owner, run, clock, wall, self_target),
             "none" if degraded else cycle.action,
-            reason,
+            reason.text,
             stage="start",
             uncertain=False,
             outcome="degraded" if degraded else "cancelled",
+            reason=reason,
             addition=f"; its text: «{text}»",
         )
 
@@ -720,8 +722,8 @@ def _observe_run(party: Party, sample: Sample, action: str) -> bool:
             owner.cycles.pop(run)
             return False
         if action != cycle.configured:
-            _cancel(party, cycle, ACTION_CHANGED, configured=action)
-            cycle.reconfigure(action, ACTION_CHANGED, wall())
+            _cancel(party, cycle, Reason.ACTION_CHANGED.text, configured=action)
+            cycle.reconfigure(action, Reason.ACTION_CHANGED.text, wall())
         cycle.measure(sample)
         if cycle.pending is not None or cycle.held is not None:
             # Ignore crossings during an in-flight action, including stale samples.

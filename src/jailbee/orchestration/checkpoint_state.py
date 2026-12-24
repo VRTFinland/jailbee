@@ -7,47 +7,94 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import Enum
 from typing import Literal
+
+from jailbee import agent_input
 
 START_LIMIT = 60.0
 """Seconds from acceptance within which the action must start."""
 
-DEGRADED = "restart is not in the current grant"
-FINISHED = "child is already finished or pending destroy"
 INTERRUPTED = "the broker restarted while the action was under way"
 NO_AGENT = (
     "the broker restarted while the action was under way; the old agent was closed and "
     "no new one runs, and none is started automatically"
 )
-IDLE_TIMEOUT = "timed out waiting for the agent to become idle"
 UNREADABLE = "the container could not be checked"
 TOO_SLOW = "the checks before it took longer than the start limit"
-ACTION_CHANGED = "checkpoint action changed"
-ACTION_DISABLED = "checkpoint action is disabled"
-OWNER_CHANGED = "child identity or ownership changed"
-NOT_OWN_SESSION = "not the orchestrator's own session"
 
-SERIES_ENDS = frozenset(
-    {FINISHED, DEGRADED, ACTION_CHANGED, ACTION_DISABLED, OWNER_CHANGED, NOT_OWN_SESSION}
-)
-"""Refusals after which the same action must not be asked for again."""
 
-AMBIGUOUS_CHILD = "child session could not be identified unambiguously"
-UNKNOWN_SELF = "orchestrator session could not be identified"
-UNKNOWN_SESSION = "checkpoint session could not be identified"
-CHILD_REPLACED = "child session changed"
-CHILD_NOT_IDLE = "child session changed or is not idle"
+class Reason(Enum):
+    """Why an action did not take place, where that decides how the negotiation goes on.
 
-SESSION_IN_DOUBT = frozenset(
+    Decisions compare the member; `text` is for people.
+    """
+
+    DEGRADED = "degraded"
+    FINISHED = "finished"
+    ACTION_CHANGED = "action_changed"
+    ACTION_DISABLED = "action_disabled"
+    OWNER_CHANGED = "owner_changed"
+    NOT_OWN_SESSION = "not_own_session"
+    AMBIGUOUS_CHILD = "ambiguous_child"
+    UNKNOWN_SELF = "unknown_self"
+    UNKNOWN_SESSION = "unknown_session"
+    CHILD_REPLACED = "child_replaced"
+    CHILD_NOT_IDLE = "child_not_idle"
+    AGENT_REPLACED = "agent_replaced"
+    IDLE_TIMEOUT = "idle_timeout"
+
+    @property
+    def text(self) -> str:
+        return _TEXTS[self]
+
+    @property
+    def ends_series(self) -> bool:
+        """Whether the same action must not be asked for again."""
+        return self in _SERIES_ENDS
+
+    @property
+    def session_in_doubt(self) -> bool:
+        """Whether it is open who would receive a new request."""
+        return self in _SESSION_IN_DOUBT
+
+
+_TEXTS = {
+    Reason.DEGRADED: "restart is not in the current grant",
+    Reason.FINISHED: "child is already finished or pending destroy",
+    Reason.ACTION_CHANGED: "the checkpoint action changed",
+    Reason.ACTION_DISABLED: "checkpoint action is disabled",
+    Reason.OWNER_CHANGED: "child identity or ownership changed",
+    Reason.NOT_OWN_SESSION: "not the orchestrator's own session",
+    Reason.AMBIGUOUS_CHILD: "child session could not be identified unambiguously",
+    Reason.UNKNOWN_SELF: "orchestrator session could not be identified",
+    Reason.UNKNOWN_SESSION: "checkpoint session could not be identified",
+    Reason.CHILD_REPLACED: "child session changed",
+    Reason.CHILD_NOT_IDLE: "child session changed or is not idle",
+    Reason.AGENT_REPLACED: "agent session changed during compaction",
+    Reason.IDLE_TIMEOUT: "timed out waiting for the agent to become idle",
+}
+
+_SERIES_ENDS = frozenset(
     {
-        AMBIGUOUS_CHILD,
-        UNKNOWN_SELF,
-        UNKNOWN_SESSION,
-        CHILD_REPLACED,
-        CHILD_NOT_IDLE,
+        Reason.DEGRADED,
+        Reason.FINISHED,
+        Reason.ACTION_CHANGED,
+        Reason.ACTION_DISABLED,
+        Reason.OWNER_CHANGED,
+        Reason.NOT_OWN_SESSION,
     }
 )
-"""Refusals that leave open who would receive a new request."""
+
+_SESSION_IN_DOUBT = frozenset(
+    {
+        Reason.AMBIGUOUS_CHILD,
+        Reason.UNKNOWN_SELF,
+        Reason.UNKNOWN_SESSION,
+        Reason.CHILD_REPLACED,
+        Reason.CHILD_NOT_IDLE,
+    }
+)
 
 MAY_PASS = frozenset(
     {
@@ -154,3 +201,35 @@ class CheckpointWaiting:
     # Whether it could not even be told whose session this is.
     in_doubt: bool = False
     state: Literal["waiting"] = field(default="waiting", init=False)
+
+
+@dataclass(frozen=True)
+class Refused(agent_input.Outcome):
+    """An input that was not typed, for a reason that decides what follows."""
+
+    reason: Reason = field(kw_only=True)
+
+
+def refusal(reason: Reason) -> Refused:
+    code = "degraded" if reason is Reason.DEGRADED else "failed"
+    return Refused(code, reason.text, reason=reason)
+
+
+def reason_of(outcome: agent_input.Outcome) -> Reason | None:
+    return outcome.reason if isinstance(outcome, Refused) else None
+
+
+@dataclass(frozen=True)
+class FreshResult:
+    """How a `fresh` ended: the action that remains, its outcome and the detail to report."""
+
+    action: str
+    outcome: str
+    detail: str
+    reason: Reason | None = None
+
+
+def fresh_refusal(reason: Reason) -> FreshResult:
+    if reason is Reason.DEGRADED:
+        return FreshResult("none", "degraded", reason.text, reason)
+    return FreshResult("fresh", "refused", reason.text, reason)

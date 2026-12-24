@@ -22,7 +22,7 @@ from jailbee.lifecycle import ContainerInfo
 from jailbee.notification_spool import SpoolReader, instance_directory, spool_root
 from jailbee.orchestration import agent_session, checkpoint_report, labels, socket_ops
 from jailbee.orchestration.checkpoint import ChildCheckpoints
-from jailbee.orchestration.checkpoint_state import DEGRADED
+from jailbee.orchestration.checkpoint_state import Reason
 from jailbee.state_service.notifications import NotificationProducer
 from jailbee.state_service.protocol import Snapshot
 from tests.test_orchestration_broker import Rig
@@ -388,7 +388,7 @@ ENDINGS = {
     "completion": ("compaction not confirmed", "timed out waiting for compaction"),
     "not sent": ("compacted, but the continuation was not sent", "load-buffer failed"),
     "lost": ("compacted, but the continuation is uncertain", ""),
-    "grant": ("compacted, but the continuation was not sent", DEGRADED),
+    "grant": ("compacted, but the continuation was not sent", Reason.DEGRADED.text),
     "replaced": ("compacted, but the continuation was not sent", "agent session changed"),
 }
 
@@ -537,7 +537,7 @@ def test_grant_lost_before_the_action_is_an_ordinary_failure(
         _advance(series.watch, 5)
     lines, notices = audience.heard()
     assert (len(lines), len(notices)) == ((0, 1) if self_target else (1, 0))
-    assert DEGRADED in (notices[0][1] if self_target else lines[0])
+    assert Reason.DEGRADED.text in (notices[0][1] if self_target else lines[0])
 
 
 # -- nothing to act on -------------------------------------------------------------

@@ -19,7 +19,6 @@ from jailbee.orchestration.checkpoint_actions import (
     offered_turn,
 )
 from jailbee.orchestration.checkpoint_compact import (
-    AGENT_REPLACED,
     FAILED,
     FOREIGN,
     UNCONFIRMED,
@@ -34,16 +33,14 @@ from jailbee.orchestration.checkpoint_replacement import agent_now
 from jailbee.orchestration.checkpoint_series import Party, attempt_over
 from jailbee.orchestration.checkpoint_state import (
     EXEC_TIMEOUT,
-    FINISHED,
-    IDLE_TIMEOUT,
     INTERRUPTED,
     NO_AGENT,
-    OWNER_CHANGED,
-    SERIES_ENDS,
-    SESSION_IN_DOUBT,
     CheckpointWaiting,
+    FreshResult,
     PendingAction,
+    Reason,
     Submitted,
+    reason_of,
 )
 
 if TYPE_CHECKING:
@@ -154,9 +151,9 @@ def _not_started(
 
 def _start_expired(party: Party, cycle: Cycle, sample: Sample, pending: PendingAction) -> None:
     """The start limit has passed."""
-    detail = f"{IDLE_TIMEOUT}: {pending.waiting}" if pending.waiting else IDLE_TIMEOUT
-    why = pending.waiting_reason
-    reason = f"{IDLE_TIMEOUT} ({why})" if why else IDLE_TIMEOUT
+    late, why = Reason.IDLE_TIMEOUT.text, pending.waiting_reason
+    detail = f"{late}: {pending.waiting}" if pending.waiting else late
+    reason = f"{late} ({why})" if why else late
     if checkpoint_held.may_be_compacting(
         party.ctx, party.node, pending.offer, cycle.session_id, party.wall()
     ):
@@ -206,14 +203,14 @@ def _advance_compact(party: Party, cycle: Cycle, sample: Sample, pending: Pendin
     if pending.submitted is not None:
         _not_continued(party, cycle, pending, outcome)
         return
-    if outcome == agent_input.Outcome("failed", IDLE_TIMEOUT) and not pending.begun:
+    reason = reason_of(outcome)
+    if reason is Reason.IDLE_TIMEOUT and not pending.begun:
         _start_expired(party, cycle, sample, pending)
         return
     begun = pending.begun
-    ends = outcome.code == "degraded" or outcome.message in SERIES_ENDS
-    if not begun and not ends:
-        why = outcome.message
-        _not_started(party, cycle, sample, why, why, in_doubt=why in SESSION_IN_DOUBT)
+    if not begun and not (reason and reason.ends_series):
+        why, in_doubt = outcome.message, bool(reason and reason.session_in_doubt)
+        _not_started(party, cycle, sample, why, why, in_doubt=in_doubt)
         return
     cycle.pending = None
     _report_failure(party, outcome, stage="start", uncertain=begun)
@@ -221,9 +218,9 @@ def _advance_compact(party: Party, cycle: Cycle, sample: Sample, pending: Pendin
         cycle.action_uncertain(party.wall())
     else:
         _wait_for_growth(party, cycle, sample)
-    if begun and (outcome.message in (OWNER_CHANGED, AGENT_REPLACED) or not_ours(party)):
+    if begun and (reason in (Reason.OWNER_CHANGED, Reason.AGENT_REPLACED) or not_ours(party)):
         return
-    if outcome.message != FINISHED:
+    if reason is not Reason.FINISHED:
         party.release(outcome.message, uncertain=begun, note=pending.note)
 
 
@@ -245,6 +242,7 @@ def _report_failure(
         stage=stage,
         uncertain=uncertain,
         outcome="degraded" if degraded else None,
+        reason=reason_of(outcome),
     )
 
 
@@ -265,7 +263,8 @@ def _not_continued(
     else:
         cycle.action_uncertain(party.wall())
     # Text that may have arrived is not sent a second time by another way.
-    if outcome.typed or outcome.message in (FINISHED, OWNER_CHANGED, AGENT_REPLACED):
+    gone = (Reason.FINISHED, Reason.OWNER_CHANGED, Reason.AGENT_REPLACED)
+    if outcome.typed or reason_of(outcome) in gone:
         return
     # The look that ended it like this did not ask whose child it is now.
     if (unconfirmed or outcome.code == FAILED) and not_ours(party):
@@ -377,7 +376,7 @@ def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
             )
     except Exception:
         log.exception("Checkpoint restart of %s failed", child.full)
-        result = ("fresh", "failed", "checkpoint restart could not be applied")
+        result = FreshResult("fresh", "failed", "checkpoint restart could not be applied")
     if not closing:
         pending.begun = False
     if isinstance(result, CheckpointWaiting):
@@ -387,17 +386,16 @@ def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
             return False
         pending.wait_for(result.reason or result.detail, result.detail, in_doubt=result.in_doubt)
         return False
-    action, outcome, detail = result
+    action, outcome, detail, reason = result.action, result.outcome, result.detail, result.reason
     failed = outcome in ("failed", "refused")
-    if failed and not pending.begun and detail not in SERIES_ENDS:
-        in_doubt = detail in SESSION_IN_DOUBT
+    if failed and not pending.begun and not (reason and reason.ends_series):
         _not_started(
             party,
             cycle,
             sample,
             detail,
             detail,
-            in_doubt=in_doubt,
+            in_doubt=bool(reason and reason.session_in_doubt),
             refused=outcome,
             counts=not again,
         )
@@ -414,12 +412,18 @@ def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
         return True
     uncertain = outcome == "uncertain"
     checkpoint_report.action_failed(
-        party, action, detail, stage="start", uncertain=uncertain, outcome=outcome
+        party,
+        action,
+        detail,
+        stage="start",
+        uncertain=uncertain,
+        outcome=outcome,
+        reason=reason,
     )
     if uncertain:
         cycle.action_uncertain(party.wall())
     else:
         _wait_for_growth(party, cycle, sample)
-    if detail != FINISHED:
+    if reason is not Reason.FINISHED:
         party.release(detail, uncertain=pending.begun, note=pending.note)
     return False

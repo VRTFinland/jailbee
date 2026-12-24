@@ -25,16 +25,15 @@ from jailbee.orchestration.checkpoint_policy import (
     self_action,
 )
 from jailbee.orchestration.checkpoint_state import (
-    ACTION_CHANGED,
-    DEGRADED,
     EXEC_TIMEOUT,
-    IDLE_TIMEOUT,
     INTERRUPTED,
     MAY_PASS,
-    UNKNOWN_SESSION,
     UNREADABLE,
     PendingAction,
+    Reason,
     Submitted,
+    reason_of,
+    refusal,
 )
 
 if TYPE_CHECKING:
@@ -47,7 +46,6 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 COMPLETION_TIMEOUT = "timed out waiting for compaction to finish"
-AGENT_REPLACED = "agent session changed during compaction"
 
 
 @dataclass(frozen=True)
@@ -83,7 +81,7 @@ def compact_step(
 ) -> agent_input.Outcome:
     """Type `/compact`, or the continuation once it is complete; waiting means typed nothing new."""
     if not labels.valid_session_id(session_id):
-        return agent_input.Outcome("failed", UNKNOWN_SESSION)
+        return refusal(Reason.UNKNOWN_SESSION)
     assert session_id is not None
     step = _Step(ctx, child, pending, clock, wall, self_target, session_id)
     step.clean_up()
@@ -245,7 +243,7 @@ class _Step:
         if self.clock() < pending.deadline:
             return agent_input.Outcome("waiting", "waiting for idle agent or compaction")
         if pending.submitted is None:
-            return agent_input.Outcome("failed", IDLE_TIMEOUT)
+            return refusal(Reason.IDLE_TIMEOUT)
         why = f": {pending.waiting}" if pending.waiting else ""
         if pending.confirmed:
             return agent_input.Outcome(
@@ -305,18 +303,18 @@ class _Step:
         """Why the live grant or labels no longer call for a compaction, if so."""
         live = read_restart_context(self.ctx, self_target=self.self_target)
         if live is None:
-            return agent_input.Outcome("degraded", DEGRADED)
+            return refusal(Reason.DEGRADED)
         if self.self_target:
             action = self_action(live)
         else:
             override = self.ctx.incus.config_get_checked(self.node.full, labels.CHECKPOINT) or ""
             action = child_action(live, {labels.CHECKPOINT: override})
-        return None if action == "compact" else agent_input.Outcome("failed", ACTION_CHANGED)
+        return None if action == "compact" else refusal(Reason.ACTION_CHANGED)
 
     def refused(self) -> agent_input.Outcome | None:
         if self.self_target or (reason := child_refusal(self.ctx, self.node)) is None:
             return None
-        return agent_input.Outcome("failed", reason)
+        return refusal(reason)
 
     def type(
         self,
@@ -332,11 +330,11 @@ class _Step:
         def before_submit() -> agent_input.Outcome | None:
             nonlocal typing
             try:
-                refusal = last_check()
+                refused = last_check()
             except Exception as exc:
                 return self.unreadable(exc)
-            typing = refusal is None
-            return refusal
+            typing = refused is None
+            return refused
 
         try:
             outcome = agent_input.send(
@@ -406,13 +404,13 @@ def _recover_command(step: _Step) -> agent_input.Outcome:
     if status is None:
         return step.await_evidence()
     if (status.pid, status.proc_start) != intent.process:
-        return agent_input.Outcome("failed", AGENT_REPLACED)
+        return refusal(Reason.AGENT_REPLACED)
     if step.at_prompt(status) is None:
         return step.await_evidence()
     if pending.resent or step.clock() >= pending.deadline:
         return agent_input.Outcome("failed", INTERRUPTED)
     outcome = _submit(step)
-    if outcome == agent_input.Outcome("failed", IDLE_TIMEOUT):
+    if reason_of(outcome) is Reason.IDLE_TIMEOUT:
         return step.await_evidence()
     return outcome
 
@@ -459,15 +457,15 @@ def _submit(step: _Step) -> agent_input.Outcome:
         return step.wait_or_expire()
 
     def last_check() -> agent_input.Outcome | None:
-        if (refusal := step.refused()) is not None:
-            return refusal
+        if (refused := step.refused()) is not None:
+            return refused
         current = step.at_prompt(step.probe())
         if current is None or not _same(current, process, step.session_id):
             return step.wait_or_expire()
-        if (refusal := step.not_allowed()) is not None:
-            return refusal
-        if (refusal := unfit()) is not None:
-            return refusal
+        if (refused := step.not_allowed()) is not None:
+            return refused
+        if (refused := unfit()) is not None:
+            return refused
         # Recorded first, so that a crash never makes a typed command look like none.
         if former is not None:
             pending.resent = True
@@ -580,7 +578,7 @@ def _continue(step: _Step, submitted: Submitted) -> agent_input.Outcome:
             return superseded(found)
         return waited
     if (status.pid, status.proc_start) != submitted.process:
-        return agent_input.Outcome("failed", AGENT_REPLACED)
+        return refusal(Reason.AGENT_REPLACED)
     if found.newer_work is not None:
         return superseded(found)
 
@@ -598,10 +596,10 @@ def _continue(step: _Step, submitted: Submitted) -> agent_input.Outcome:
         return True
 
     def last_check() -> agent_input.Outcome | None:
-        if (refusal := step.refused()) is not None:
-            return refusal
-        if (refusal := step.not_allowed()) is not None:
-            return refusal
+        if (refused := step.refused()) is not None:
+            return refused
+        if (refused := step.not_allowed()) is not None:
+            return refused
         at_rest = ready(step.probe())
         if at_rest:
             if former:

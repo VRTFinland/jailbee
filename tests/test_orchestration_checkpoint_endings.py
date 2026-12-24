@@ -17,7 +17,7 @@ from jailbee.notification_spool import SpoolReader, instance_directory, spool_ro
 from jailbee.notify import queue_notify
 from jailbee.orchestration import agent_session, checkpoint_report, labels
 from jailbee.orchestration.actions import Outcome
-from jailbee.orchestration.checkpoint_state import DEGRADED
+from jailbee.orchestration.checkpoint_state import Reason
 from tests.test_orchestration_broker import Rig
 from tests.test_orchestration_checkpoint_actions import _fresh_child
 from tests.test_orchestration_checkpoint_attempts import MINUTE, Series
@@ -287,7 +287,7 @@ def test_refused_reply_has_one_report_with_the_true_reason(
     audience = Audience(series.watch)
     if change == "grant":
         _limit_grant(rig)
-        reason = DEGRADED
+        reason = Reason.DEGRADED.text
     else:
         key = "self_action" if self_target else "action"
         policy = {"action": "off", key: "fresh", **series.policy}

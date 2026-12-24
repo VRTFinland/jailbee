@@ -19,6 +19,7 @@ from jailbee import agent_input, tmux
 from jailbee.incus import IncusError
 from jailbee.orchestration import agent_watch, checkpoint_advance, checkpoint_compact, labels
 from jailbee.orchestration.checkpoint_replacement import agent_now
+from jailbee.orchestration.checkpoint_state import FreshResult
 from jailbee.orchestration.store import BrokerStore, StoreError
 from jailbee.orchestration.watch import load_watch
 from tests.test_orchestration_broker import Rig
@@ -1265,7 +1266,7 @@ def test_refused_repetition_of_a_restart_costs_no_attempt(
     _checkpoint_policy(rig, **policy, **limits)
     _restart(fresh.watch)
     name = "apply_fresh_self" if self_target else "apply_fresh"
-    refused = ("fresh", "refused", "not this time")
+    refused = FreshResult("fresh", "refused", "not this time")
     monkeypatch.setattr(checkpoint_advance, name, lambda *a, **k: refused)
     _advance(fresh.watch, 5)
     fresh.watch.sample()
