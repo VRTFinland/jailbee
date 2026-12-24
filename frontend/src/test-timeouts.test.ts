@@ -102,10 +102,24 @@ function fixedTimeouts(path: string, source: string): number[] {
             && numeric(expr.operand))
     }
 
+    function unparenthesize(expr: ts.Expression): ts.Expression {
+        while (ts.isParenthesizedExpression(expr)) expr = expr.expression
+        return expr
+    }
+
+    function isTimeoutKey(name: ts.PropertyName): boolean {
+        if (ts.isComputedPropertyName(name)) {
+            const key = unparenthesize(name.expression)
+            return ts.isStringLiteralLike(key) && key.text === "timeout"
+        }
+        return (ts.isIdentifier(name) || ts.isStringLiteral(name)) && name.text === "timeout"
+    }
+
     function hasFixedTimeout(options: ts.Expression | undefined): boolean {
-        return !!options && ts.isObjectLiteralExpression(options) && options.properties.some(prop =>
-            ts.isPropertyAssignment(prop) && (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name))
-            && prop.name.text === "timeout" && numeric(prop.initializer))
+        if (!options) return false
+        const literal = unparenthesize(options)
+        return ts.isObjectLiteralExpression(literal) && literal.properties.some(prop =>
+            ts.isPropertyAssignment(prop) && isTimeoutKey(prop.name) && numeric(prop.initializer))
     }
 
     const lines: number[] = []
@@ -126,6 +140,11 @@ function fixedTimeouts(path: string, source: string): number[] {
 
 it.each([
     ['it', 'it("sample", {timeout: 60_000}, async () => {})'],
+    ['it', 'it("sample", ({timeout: 60_000}), () => {})'],
+    ['it', 'it("sample", (({timeout: 60_000})), () => {})'],
+    ['it', 'it("sample", {[\'timeout\']: 60_000}, () => {})'],
+    ['it', 'it("sample", ({[(("timeout"))]: 60_000}), () => {})'],
+    ['it', 'it("sample", {[`timeout`]: 60_000}, () => {})'],
     ['test', 'test("sample", () => {}, 1e4)'],
     ['it', 'it("sample", () => {}, 60 * 1000)'],
     ['it', 'it("sample", {timeout: (30_000 + 30_000)}, () => {})'],
@@ -138,6 +157,9 @@ it.each([
 
 it.each([
     'it("sample", {timeout: 2 * inject("galleryTimeout")}, () => {})',
+    'it("sample", ({[("timeout")]: 2 * inject("galleryTimeout")}), () => {})',
+    'it("sample", {[timeout]: 60_000}, () => {})',
+    'it("sample", {["interval"]: 60_000}, () => {})',
     'it.each([5, 10])("sample %i", () => {})',
     'it("sample", () => vi.waitFor(ready, {timeout: 300, interval: 10}))',
     'custom("sample", {timeout: 300}, () => {})',
