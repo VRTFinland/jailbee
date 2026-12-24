@@ -355,6 +355,16 @@ class CompactPrompt:
     busy: bool = False
 
 
+@dataclass(frozen=True)
+class Screen:
+    """What an agent's pane shows: tmux's capture with its colours, and the cursor in it."""
+
+    text: str
+    cursor_x: int
+    cursor_y: int
+    cursor_visible: bool
+
+
 type TurnState = Literal["open", "ended", "superseded", "compacted", "unproven"]
 
 

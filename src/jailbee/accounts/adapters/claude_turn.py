@@ -22,7 +22,9 @@ from jailbee.accounts.adapters.claude_activity import (
     read_tail,
     record_kind,
     record_time,
+    starts_work,
     subagents_running,
+    user_content,
 )
 from jailbee.accounts.models import ActivityPaths, OfferedTurn
 
@@ -67,6 +69,9 @@ NEW_WORK_ATTACHMENTS = frozenset({"queued_command", "task_status"})
 
 COMPACT_COMMAND = "/compact"
 COMPACT_PENDING = "a compaction is queued"
+TAKEN_BACK = "queued input was taken back for editing"
+
+_NOT_TYPED = ("<command-name>", "<local-command-", "<task-notification>")
 
 _CHECKPOINT_KIND = re.compile(r"""--kind[=\s\\]+["']?checkpoint\b""")
 
@@ -109,6 +114,24 @@ def _offering(record: dict[str, Any], request: str) -> str | None:
     return None
 
 
+def _by_user(record: dict[str, Any], kind: str) -> bool:
+    """Whether the user submitted this: not a notification, nor what a command leaves behind."""
+    if kind == "attachment":
+        attachment = record.get("attachment")
+        source = attachment if isinstance(attachment, dict) else {}
+        if source.get("type") != "queued_command":
+            return False
+    elif kind == "user" and record.get("isMeta") is not True and starts_work(record):
+        source = record
+        text = user_content(record) or ""
+        if record.get("isCompactSummary") is True or text.startswith(_NOT_TYPED):
+            return False
+    else:
+        return False
+    origin = source.get("origin")
+    return not isinstance(origin, dict) or origin.get("kind") == "human"
+
+
 class _Queue:
     """Input waiting for the agent, since the last turn end.
 
@@ -121,8 +144,13 @@ class _Queue:
 
     def __init__(self) -> None:
         self.size = 0
+        # The user took queued input back into the input box, where it may still be: true
+        # until their next message. Unlike a removal, this is known not to get lost.
+        self.taken_back = False
 
     def follow(self, record: dict[str, Any], kind: str) -> None:
+        if _by_user(record, kind):
+            self.taken_back = False
         if kind in ("system/turn_duration", "system/compact_boundary"):
             self.size = 0
         elif kind == "queue-operation":
@@ -131,6 +159,7 @@ class _Queue:
                 self.size += 1
             elif operation == "popAll":
                 self.size = 0
+                self.taken_back = True
             else:
                 self.size = max(0, self.size - 1)
 
@@ -251,6 +280,8 @@ def offered_turn(
                 newer = _new_work("the agent used another tool after the checkpoint")
             if queue.size:
                 newer = _new_work("other input was already waiting")
+            if queue.taken_back:
+                doubt = OfferedTurn("unproven", TAKEN_BACK)
             continue
         queue.follow(record, kind)
         if call is None or kind in TRAILING_METADATA_TYPES:

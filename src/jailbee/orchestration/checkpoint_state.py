@@ -101,6 +101,7 @@ MAY_PASS = frozenset(
         "waiting",
         "pane_busy",
         "waiting_at_dialog",
+        agent_input.INPUT_BLOCKED,
         "container_not_running",
         "no_live_session",
         "no_pane",

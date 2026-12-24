@@ -61,8 +61,11 @@ def relaunch(
             agent_input.hold_session(cfg, incus, child, checkpoint_session)
             if checkpoint_session is not None
             else nullcontext()
-        ):
+        ) as pane:
             _check_unchanged(cfg, incus, child, idle_evidence, checkpoint_session)
+            if pane is not None:
+                if (blocked := agent_input.input_blocked(incus, child, pane)) is not None:
+                    raise NotReadyError(blocked.message)
             if still_offered is not None and (reason := still_offered()) is not None:
                 raise NotReadyError(reason)
             # Stop the old wrapper before resetting its runtime/exit files: it must not

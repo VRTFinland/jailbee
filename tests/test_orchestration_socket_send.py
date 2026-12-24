@@ -22,6 +22,7 @@ from jailbee.orchestration import (
 )
 from jailbee.orchestration.actions import Outcome
 from jailbee.orchestration.store import BrokerStore
+from tests.claude_screens import EMPTY, captured
 from tests.test_orchestration_broker import NOW, Rig, _child, _orch
 from tests.transcript_turns import Turn, append
 
@@ -916,6 +917,8 @@ class CompactWatch(ContextWatch):
         ).to_label()
         target = self.orch if self_target else self.child
         target["config"]["user.jailbee.branch"] = "feature/test"
+        # What the agent's input box shows, by the name of a captured screen.
+        self.box = EMPTY
         self.rig.incus.exec.side_effect = self.execute
         self.rig.incus.exec_with_input.side_effect = self.load_buffer
         monkeypatch.setenv("XDG_RUNTIME_DIR", str(rig.root))
@@ -1038,6 +1041,8 @@ class CompactWatch(ContextWatch):
             return f"42 10 {self.start} S 42 42 34816\n10 1 22 S 10 42 34816\n"
         if "tmux list-panes" in cmd[-1]:
             return "%1 10\n"
+        if "capture-pane" in cmd[-1]:
+            return captured(self.box)
         if "send-keys -t %1 Enter" in cmd[-1]:
             self.calls.append("submit")
             if self.turns[-1:] == ["/compact"]:

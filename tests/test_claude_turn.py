@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from jailbee.accounts.adapters.claude_turn import compacted_since, offered_turn
+from jailbee.accounts.adapters.claude_turn import TAKEN_BACK, compacted_since, offered_turn
 from jailbee.accounts.models import ActivityPaths, OfferedTurn
 from tests.transcript_turns import Record, Turn, append
 
@@ -247,6 +247,53 @@ def test_compact_command_recorded_before_its_boundary_waits_too(paths: ActivityP
     append(paths.transcript, [turn.queue(LATER, "enqueue", "/compact ")])
     append(paths.transcript, [turn.queue(LATER, "dequeue"), turn.user(LATER, "/compact")])
     assert (read(paths).state, read(paths).may_compact) == ("unproven", True)
+
+
+BEFORE = AT - timedelta(seconds=5)
+NOT_THE_USER: dict[str, list[Record]] = {
+    "nothing": [],
+    "notification": [turn.queue(BEFORE, "enqueue", "<task-notification>")],
+    "woken turn": [{**turn.user(BEFORE, "x"), "origin": {"kind": "task-notification"}}],
+    "meta": [{**turn.user(BEFORE, "x"), "isMeta": True}],
+    "summary": [{**turn.user(BEFORE, "x"), "isCompactSummary": True}],
+    "tool result": [turn.result(BEFORE, "toolu_other")],
+    "folded notification": [
+        turn.attachment(BEFORE, "queued_command", origin={"kind": "task-notification"})
+    ],
+    "turn end": turn.end(BEFORE),
+    "compaction": turn.local_command(BEFORE, "/compact"),
+}
+
+
+@pytest.mark.parametrize("after", NOT_THE_USER)
+def test_input_taken_back_before_the_checkpoint_may_still_be_in_the_box(
+    paths: ActivityPaths, after: str
+) -> None:
+    append(paths.transcript, [turn.queue(BEFORE, "enqueue", "And this.")])
+    append(paths.transcript, [turn.queue(BEFORE, "popAll"), *NOT_THE_USER[after]])
+    if after == "notification":
+        append(paths.transcript, [turn.queue(BEFORE, "remove")])
+    append(paths.transcript, turn.offering(AT, REQUEST, CALL))
+    append(paths.transcript, [*turn.answered(LATER, CALL), *turn.end(LATER)])
+    assert read(paths) == OfferedTurn("unproven", TAKEN_BACK, may_compact=True)
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        turn.user(BEFORE, "And this, edited."),
+        {**turn.user(BEFORE, "And this."), "origin": {"kind": "human"}},
+        turn.attachment(BEFORE, "queued_command", prompt="And this.", origin={"kind": "human"}),
+    ],
+    ids=["message", "marked message", "folded message"],
+)
+def test_the_users_next_message_settles_what_they_took_back(
+    paths: ActivityPaths, sent: Record
+) -> None:
+    append(paths.transcript, [turn.queue(BEFORE, "popAll"), sent])
+    append(paths.transcript, turn.offering(AT, REQUEST, CALL))
+    append(paths.transcript, [*turn.answered(LATER, CALL), *turn.end(LATER)])
+    assert read(paths).state == "ended"
 
 
 @pytest.mark.parametrize("content", ["/compact", None])

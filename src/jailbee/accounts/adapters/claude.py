@@ -26,6 +26,7 @@ from jailbee.accounts.adapters import (
     base,
     claude_activity,
     claude_compact,
+    claude_prompt,
     claude_submitted,
     claude_turn,
 )
@@ -38,6 +39,7 @@ from jailbee.accounts.models import (
     Identity,
     LiveAccount,
     OfferedTurn,
+    Screen,
     SubmittedCompaction,
     slug_for,
 )
@@ -1082,6 +1084,9 @@ class ClaudeAdapter:
     ) -> CompactPrompt | None:
         paths = self.locate_activity(self.config_home(cfg), session)
         return None if paths is None else claude_compact.compact_prompt(paths, shells=shells)
+
+    def input_blocker(self, screen: Screen) -> str | None:
+        return claude_prompt.input_blocker(screen)
 
     def offered_turn(
         self, cfg: Config, session_id: str, request: str, *, accepted_at: datetime, now: float
