@@ -14,13 +14,15 @@ import time
 from typing import TYPE_CHECKING
 
 from jailbee.inbox.cli import parse_duration
-from jailbee.orchestration import socket_ops, wire
+from jailbee.orchestration import broker_state, socket_ops, wire
 from jailbee.orchestration.listener import DisconnectEvent, RequestEvent
 from jailbee.orchestration.store import StoreError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from jailbee.config import Config
+    from jailbee.orchestration.actions import ActionContext
     from jailbee.orchestration.broker_state import BrokerMemory, StopFlag
     from jailbee.orchestration.listener import Event
     from jailbee.orchestration.store import BrokerStore
@@ -69,6 +71,11 @@ def advance_checkpoints(memory: BrokerMemory) -> None:
     if begun < memory.checkpoint_due:
         return
     memory.pulse()  # its container may be slow to answer (#123)
+
+    def reload(ctx: ActionContext) -> Config | None:
+        configs = broker_state.repo_configs(memory)
+        return broker_state.owner_config(ctx.sender.full, ctx.sender.config, configs)
+
     try:
         memory.checkpoints.advance(
             memory.contexts,
@@ -76,6 +83,7 @@ def advance_checkpoints(memory: BrokerMemory) -> None:
             clock=memory.clock,
             wall=memory.wall,
             shared_uuids=memory.shared_uuids,
+            reload=reload,
         )
     except Exception:
         log.exception("broker: advancing checkpoints failed")

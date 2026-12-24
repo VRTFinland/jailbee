@@ -63,9 +63,12 @@ class PendingAction:
     # orchestrator's detail and the bare reason told to the agent itself.
     waiting: str | None = None
     waiting_reason: str | None = None
+    # At the last look it could not be told who would receive a new request.
+    in_doubt: bool = False
 
-    def wait_for(self, reason: str, detail: str | None = None) -> None:
+    def wait_for(self, reason: str, detail: str | None = None, *, in_doubt: bool = False) -> None:
         self.waiting, self.waiting_reason = detail or reason, reason
+        self.in_doubt = in_doubt
 
 
 def child_action(ctx: ActionContext, config: Mapping[str, str]) -> str:
@@ -83,6 +86,24 @@ def self_action(ctx: ActionContext) -> str:
     if grant is not None and grant.checkpoint_self_action is not None:
         return grant.checkpoint_self_action
     return ctx.cfg.orchestration_view().repo.checkpoint.self_action
+
+
+def action_now(
+    ctx: ActionContext, node: Node, cfg: Config | None, *, self_target: bool = False
+) -> str | None:
+    """The action configured at this moment, from the live labels; None if that is unknown."""
+    if cfg is None:
+        return None
+    try:
+        raw = ctx.incus.config_get_checked(ctx.sender.full, labels.GRANT) or ""
+        sender = replace(ctx.sender, config={**ctx.sender.config, labels.GRANT: raw})
+        live = replace(ctx, cfg=cfg, sender=sender)
+        if self_target:
+            return self_action(live)
+        override = ctx.incus.config_get_checked(node.full, labels.CHECKPOINT) or ""
+        return child_action(live, {labels.CHECKPOINT: override})
+    except Exception:
+        return None
 
 
 START_LIMIT = 60.0
@@ -276,10 +297,12 @@ def apply_fresh_self(
     if not labels.valid_session_id(session_id):
         return "fresh", "refused", UNKNOWN_SELF
     assert session_id is not None
-    closing = False
+    closing = unseen = False
 
     def idle() -> agent_watch.RestartIdleEvidence | str:
+        nonlocal unseen
         status = agent_watch.probe_live_session(ctx.cfg, ctx.incus, node.full, session_id)
+        unseen = status is None
         return agent_watch.restart_idle_evidence(ctx.cfg, node.full, status, now=ctx.now)
 
     try:
@@ -290,7 +313,7 @@ def apply_fresh_self(
         return CheckpointWaiting(f"{UNREADABLE}: {exc}", UNREADABLE)
     if isinstance(evidence, str):
         return CheckpointWaiting(
-            f"waiting for the orchestrator to become idle ({evidence})", evidence
+            f"waiting for the orchestrator to become idle ({evidence})", evidence, unseen
         )
     if evidence.session.waiting_for:
         reason = "waiting for the orchestrator to become idle"
@@ -327,7 +350,8 @@ def apply_fresh_self(
             raise
         return CheckpointWaiting(f"{UNREADABLE}: {exc}", UNREADABLE)
     if not closing and outcome.code in _MAY_PASS:
-        return CheckpointWaiting(outcome.message, outcome.message)
+        in_doubt = unseen or outcome.code == "no_live_session"
+        return CheckpointWaiting(outcome.message, outcome.message, in_doubt)
     if outcome.code == "degraded":
         return "none", "degraded", outcome.message
     return (
@@ -424,7 +448,7 @@ def compact_step(
     except Exception as exc:
         return unreadable(exc)
     if status is None:
-        pending.wait_for("the agent or its session could not be identified")
+        pending.wait_for("the agent or its session could not be identified", in_doubt=True)
         return wait_or_expire()
     agent = status.agent
     if agent == "agent":
@@ -538,7 +562,7 @@ def compact_step(
         submitted is None and outcome.code in _MAY_PASS - {"waiting"} and not outcome.typed
     ):
         pending.begun = submitted is not None
-        pending.wait_for(outcome.message)
+        pending.wait_for(outcome.message, in_doubt=outcome.code == "no_live_session")
         return wait_or_expire()
     if outcome.code != "delivered":
         return outcome

@@ -149,7 +149,7 @@ a new request with its own id and deadline: answer it like any other. If backgro
 blocked the action, send the checkpoint once that work is done, or defer or decline. The
 old checkpoint text authorizes nothing. A note without a request ends the series: keep
 working; you may be asked again later if your context changes. If the note says that it is
-not known whether the action began, continue as well; it is not repeated. To be
+not known whether the action was carried out, continue as well; it is not repeated. To be
 restarted right away instead, commit and exit with `/exit`; your orchestrator
 can restart you.
 

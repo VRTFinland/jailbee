@@ -9,7 +9,7 @@ import pytest
 
 from jailbee import agent_input
 from jailbee.incus import IncusError
-from jailbee.orchestration import checkpoint_messages, labels, outbox
+from jailbee.orchestration import checkpoint_messages, checkpoint_series, labels, outbox
 from tests.test_orchestration_broker import Rig
 from tests.test_orchestration_checkpoint_held import _boundary, _send_done
 from tests.test_orchestration_socket_send import (
@@ -602,3 +602,335 @@ def test_failed_delivery_does_not_cost_another_attempt(
     for _ in range(5):
         series.miss()
     assert series.counts == (attempts, attempts + 1, 0)
+
+
+# -- an unknown reading is no reading --------------------------------------------
+
+
+@both_roles
+@pytest.mark.parametrize("failure", ["miss", "overtake"])
+def test_reading_without_a_window_does_not_end_the_series(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, failure: str
+) -> None:
+    """180k is high only by its percentage, so without the window it says nothing."""
+    series = Series(rig, monkeypatch, self_target)
+    watch = series.watch
+    series.round(1, tokens=10_000)
+    watch.mono += 1
+    watch.sample()  # 180k of 200k: the open request again.
+    asked, told, _ = series.counts
+    if failure == "overtake":
+        series.answer()
+        _new_work(watch, "message")
+        _advance(watch)
+    watch.mono += 2 * MINUTE if failure == "miss" else 5
+    watch.observe(180_000, session_id=watch.session_id, window=None)
+    waited = failure == "overtake"  # Only then the agent waits for an action.
+    assert series.counts == (asked, told + waited, 0)
+    if waited:
+        assert "A new request may follow" in series.last
+        assert "no further request" not in series.last
+    watch.mono += 10
+    watch.sample()
+    assert series.counts == (asked + 1, told + waited + 1, 0)
+    for _ in range(4):  # Two of three attempts were left, not a new budget.
+        watch.mono += 2 * MINUTE
+        watch.sample()
+    assert series.counts == (asked + 2, told + waited + 3, 0)
+
+
+@both_roles
+def test_reply_from_an_ambiguous_session_costs_one_attempt(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    real = agent_input.live_sessions
+    monkeypatch.setattr(agent_input, "live_sessions", lambda *args: [])
+    reply = series.reply()
+    assert reply["state"] == "refused" and "ambiguous" in str(reply["detail"])
+    monkeypatch.setattr(agent_input, "live_sessions", real)
+    series.watch.state("idle")
+    assert series.reply()["state"] == "refused"  # The request is spent, whatever comes later.
+    _advance(series.watch, 5)
+    assert series.watch.turns == []
+    series.round(5)
+    assert series.requests[1:] and "ambiguous" in series.last
+    for _ in range(4):
+        series.miss()
+    assert len(series.requests) == 3 and series.watch.turns == []
+    assert "Answer request" not in series.last
+
+
+@both_roles
+@pytest.mark.parametrize("phase", ["asked", "deferred", "accepted", "held", "declined"])
+def test_ambiguous_round_does_not_end_the_series(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, phase: str
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    series.miss()
+    contexts, watch = rig.memory.child_contexts, series.watch
+    if phase in ("deferred", "declined"):
+        series.answer({"deferred": "defer", "declined": "decline"}[phase])
+    elif phase != "asked":
+        series.answer()
+    if phase == "held":
+        _new_work(watch, "message")
+        _advance(watch)
+    watch.mono += 1
+    with monkeypatch.context() as patch:
+        patch.setattr(contexts, "ambiguous", lambda node: True)
+        patch.setattr(contexts, "snapshot", lambda: None)
+        rig.tick(now=watch.now)
+        assert series.counts == (2, 2, 0)
+        watch.state("idle")
+        for _ in range(3):
+            _advance(watch, 5)
+            rig.tick(now=watch.now)
+        assert watch.turns == []
+        # Whoever waits for an action is released even if the session stays ambiguous.
+        assert series.counts == (2, 3 if phase in ("accepted", "held") else 2, 0)
+    if phase in ("asked", "deferred"):
+        series.answer()  # The request is still good.
+        _advance(watch)
+        assert watch.turns == ["/compact"]
+        return
+    if phase == "declined":
+        series.round(5)
+        assert series.counts == (2, 2, 0)
+        series.round(5, tokens=550_000)
+        assert series.counts == (3, 3, 0)
+        return
+    series.round(5)
+    assert series.counts == (3, 4, 0)
+    series.miss()
+    assert series.counts == (3, 5, 0)  # That was the last of three attempts.
+
+
+@both_roles
+def test_ambiguous_round_does_not_drop_a_submitted_compact(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    series.answer()
+    series.watch.state("idle")
+    _advance(series.watch)
+    with monkeypatch.context() as patch:
+        patch.setattr(rig.memory.child_contexts, "ambiguous", lambda node: True)
+        series.round(5)
+    series.watch.complete()
+    _advance(series.watch, 5)
+    assert series.counts == (1, 1, 2)
+
+
+@both_roles
+@pytest.mark.parametrize("action", ["compact", "fresh"])
+def test_limit_reached_without_seeing_the_session_asks_nobody(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, action: str
+) -> None:
+    series = Series(rig, monkeypatch, self_target, action=action)
+    series.answer()
+    series.watch.state("idle")
+    real = agent_input.live_sessions
+    monkeypatch.setattr(agent_input, "live_sessions", lambda *args: [])
+    _advance(series.watch, 1)
+    _advance(series.watch, 59)
+    assert series.counts == (1, 2, 0), series.last
+    monkeypatch.setattr(agent_input, "live_sessions", real)
+    series.round(5)
+    assert series.counts == (2, 3, 0)
+
+
+def test_session_unseen_at_the_limit_is_still_in_doubt_after_a_busy_spell(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    series = Series(rig, monkeypatch)
+    series.answer()
+    series.watch.state("idle")
+    series.watch.state("busy")  # Perhaps compacting: the note waits until it settles.
+    monkeypatch.setattr(agent_input, "live_sessions", lambda *args: [])
+    _advance(series.watch, 1)
+    _advance(series.watch, 59)
+    assert series.counts == (1, 1, 0)
+    series.watch.state("idle")
+    _advance(series.watch, 1)
+    _advance(series.watch, 5)
+    assert series.counts == (1, 2, 0), series.last
+
+
+@both_roles
+def test_session_replaced_between_rounds_gets_no_request_of_the_old_one(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    watch = series.watch
+    series.answer()
+    _new_work(watch, "message")
+    _advance(watch)
+    other = "00000002-0000-4000-8000-000000000002"
+    with monkeypatch.context() as patch:
+        patch.setattr(rig, "tick", lambda **kwargs: None)
+        watch.observe(500_000, session_id=other, window=1_000_000)
+    _advance(watch, 5)
+    assert series.counts == (1, 2, 0)
+
+
+@both_roles
+def test_reading_without_a_session_does_not_continue_the_series(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    with monkeypatch.context() as patch:
+        patch.setattr(rig.memory.child_contexts, "snapshot", lambda: None)
+        series.watch.mono += 2 * MINUTE
+        rig.tick(now=series.watch.now)
+    series.watch.mono += 5
+    series.watch.observe(500_000, session_id=None, window=1_000_000)
+    assert series.counts == (1, 1, 0)
+    series.round(5)
+    assert series.counts == (2, 2, 0)
+
+
+@both_roles
+def test_compaction_ends_a_series_that_waits_for_a_reading(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    with monkeypatch.context() as patch:
+        patch.setattr(rig.memory.child_contexts, "snapshot", lambda: None)
+        series.watch.mono += 2 * MINUTE
+        rig.tick(now=series.watch.now)
+    series.watch.mono += 1
+    _boundary(series.watch)
+    for _ in range(3):
+        series.round(5)
+    assert series.counts == (1, 1, 0)
+
+
+def test_missed_last_reply_after_a_drop_needs_no_note(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    series = Series(rig, monkeypatch, attempts=1)
+    series.round(2 * MINUTE, tokens=10_000)
+    assert series.counts == (1, 1, 0)
+
+
+@both_roles
+@pytest.mark.parametrize("kind", ["decline", "defer"])
+def test_decision_exactly_at_the_deadline_is_late(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, kind: str
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    series.watch.mono += 2 * MINUTE
+    reply = series.reply(kind)
+    assert reply["state"] == "refused" and "deadline expired" in str(reply["detail"])
+
+
+# -- the action when an attempt ends ---------------------------------------------
+
+
+@both_roles
+@pytest.mark.parametrize("readable", [True, False])
+def test_action_changed_while_a_note_is_held_is_not_offered_again(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, readable: bool
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    series.answer()
+    _new_work(series.watch, "message")
+    _advance(series.watch)
+    configs = rig.configs.return_value
+    key = "self_action" if self_target else "action"
+    _checkpoint_policy(rig, **{"action": "off", key: "none"}, **series.policy)
+    if not readable:
+        rig.configs.return_value = {"proj": None}
+    _advance(series.watch, 5)
+    assert series.counts == (1, 2, 0)
+    assert "not applied" in series.last and "Answer request" not in series.last
+    if readable:
+        series.round(5)
+        assert series.counts == (1, 2, 0)
+    else:  # Nothing was learned about the action, so the series goes on.
+        rig.configs.return_value = configs
+        series.round(5)
+        assert series.counts == (2, 3, 0)
+
+
+def test_child_action_changed_by_its_label_is_not_offered_again(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    series = Series(rig, monkeypatch)
+    series.answer()
+    _new_work(series.watch, "message")
+    _advance(series.watch)
+    series.watch.child["config"][labels.CHECKPOINT] = "fresh"
+    _advance(series.watch, 5)
+    assert series.counts == (1, 2, 0)
+
+
+def test_changed_action_ends_a_series_that_waits_for_a_reading(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    series = Series(rig, monkeypatch)
+    with monkeypatch.context() as patch:
+        patch.setattr(rig.memory.child_contexts, "snapshot", lambda: None)
+        series.watch.mono += 2 * MINUTE
+        rig.tick(now=series.watch.now)
+    series.watch.child["config"][labels.CHECKPOINT] = "none"
+    series.round(5)
+    assert series.counts == (1, 1, 0)
+
+
+@pytest.mark.parametrize("first", ["compact", "fallback"])
+def test_fallback_is_reported_once_per_change(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, first: str
+) -> None:
+    def fall_back() -> None:
+        monkeypatch.setattr(checkpoint_series, "compact_command", lambda *args: None)
+
+    if first == "fallback":
+        fall_back()
+    series = Series(rig, monkeypatch)
+    assert ("checkpoint-fallback" in series.events()) == (first == "fallback")
+    fall_back()
+    series.miss()
+    assert "action: fresh" in series.last
+    assert ("checkpoint-fallback" in series.events()) == (first == "compact")
+
+
+# -- actions that began ----------------------------------------------------------
+
+
+@both_roles
+def test_busy_pane_at_the_completion_deadline_is_no_failure_to_start(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    series.answer()
+    series.watch.state("idle")
+    _advance(series.watch)
+    series.watch.complete()
+
+    def busy(*args: object, **kwargs: object) -> agent_input.Outcome:
+        series.watch.mono += 7 * MINUTE
+        return agent_input.Outcome("pane_busy", "Another turn is being submitted")
+
+    monkeypatch.setattr(agent_input, "send", busy)
+    _advance(series.watch, 5)
+    assert series.counts == (1, 1, 1), series.last
+
+
+@both_roles
+def test_agent_is_released_when_the_orchestration_ends_after_the_submission(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    series.answer()
+    series.watch.state("idle")
+    _advance(series.watch)
+    assert series.watch.turns == ["/compact"]
+    del series.watch.orch["config"][labels.GRANT]
+    series.watch.complete()
+    for _ in range(3):
+        series.round(60)
+        _advance(series.watch, 60)
+    assert series.counts == (1, 2, 1)
+    assert "not known whether" in series.last and "orchestration has ended" in series.last

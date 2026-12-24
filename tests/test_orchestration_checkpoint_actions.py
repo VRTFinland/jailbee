@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from jailbee import agent_input
-from jailbee.incus import IncusError
+from jailbee.incus import IncusError, IncusTimeoutError
 from jailbee.orchestration import agent_session, executor, labels, outbox
 from jailbee.orchestration.broker_state import StopFlag
 from jailbee.orchestration.listener import RequestEvent
@@ -638,8 +638,14 @@ def test_agent_is_released_when_its_session_becomes_ambiguous(
     watch = CompactWatch(rig, monkeypatch, self_target=self_target)
     watch.checkpoint()
     monkeypatch.setattr(rig.memory.child_contexts, "ambiguous", lambda node: True)
-    watch.sample()
-    watch.sample()
+    monkeypatch.setattr(rig.memory.child_contexts, "snapshot", lambda: None)
+    rig.tick(now=watch.now)
+    watch.state("idle")
+    _advance(watch)
+    assert watch.turns == []  # The permission is void before the note goes out.
+    for _ in range(3):
+        watch.mono += 5
+        rig.tick(now=watch.now)
     (note,) = _notes(watch)
     assert "the session is ambiguous" in note
 
@@ -682,9 +688,16 @@ def test_every_look_into_a_container_is_bounded(
         """Only a restart lifts the bound, once its last check has passed."""
         if seconds is None:
             assert done == []
-            return after
+            return lifted
         return bounded
 
+    def limit(deadline: float) -> MagicMock:
+        totals.append(deadline - time.monotonic())
+        return after
+
+    totals: list[float] = []
+    lifted = MagicMock()
+    lifted.with_deadline.side_effect = limit
     bounded.with_exec_timeout.side_effect = lift
 
     def unbounded(*args: object, **kwargs: object) -> str:
@@ -698,8 +711,110 @@ def test_every_look_into_a_container_is_bounded(
     _advance(watch)
     assert watch.turns == ["/compact"] or done == ["kill", "launch"]
     assert limits == [15]
-    # Cut short after the kill, the child would be left without an agent.
+    # Cut short after the kill, the child could be left without an agent: a longer limit.
     assert unlimited == (["kill", "start"] if action == "fresh" else [])
+    assert [round(total) for total in totals] == ([120] if action == "fresh" else [])
+
+
+@pytest.mark.parametrize("stuck", ["kill_window", "launch_step"])
+def test_restart_stuck_after_the_kill_is_uncertain_and_reported(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, stuck: str
+) -> None:
+    watch, _, _ = _fresh_child(rig, monkeypatch)
+    calls: list[int] = []
+
+    def hang(*args: object, **kwargs: object) -> None:
+        calls.append(1)
+        raise IncusTimeoutError("timed out after 120s")
+
+    monkeypatch.setattr(agent_session.tmux, stuck, hang)
+    for _ in range(3):
+        _advance(watch, 5)
+    assert calls == [1]
+    (event,) = [e for e in watch.events() if str(e["kind"]).startswith("checkpoint")]
+    assert (event["kind"], event["outcome"]) == ("checkpoint-applied", "uncertain")
+    assert "timed out after 120s" in str(event["detail"])
+    assert "not known whether" in str(watch.alerts()[-1]["body"])
+    assert len(_requests(rig, watch.target_uuid)) == 1
+
+
+@both_roles
+def test_look_at_the_session_for_a_reply_is_bounded(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    watch.sample()
+    bounded = MagicMock(wraps=rig.incus)
+    rig.incus.with_exec_timeout.side_effect = lambda seconds: bounded if seconds == 15 else None
+    looks: list[object] = []
+    live = agent_input.live_sessions
+
+    def look(cfg: Any, incus: Any, name: str) -> object:
+        looks.append(incus)
+        return live(cfg, rig.incus, name)
+
+    monkeypatch.setattr(agent_input, "live_sessions", look)
+    assert watch.send_checkpoint("a", "Note.")["state"] == "done"
+    assert looks == [bounded]
+
+
+def test_failed_respawn_that_is_returned_is_final(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`restart_session` turns a respawn error into `restart_error`; it does not raise."""
+    watch, _ = _self_fresh(rig, monkeypatch)
+    calls: list[object] = []
+
+    def restart(*args: object, before_restart: Callable[[], Any], **kwargs: object) -> object:
+        calls.append(before_restart())
+        return agent_input.RestartOutcome("restart_error", "respawn-pane failed")
+
+    monkeypatch.setattr(agent_input, "restart_session", restart)
+    for _ in range(3):
+        _advance(watch, 5)
+    assert calls == [None]
+    assert "not known whether" in str(watch.alerts()[-1]["body"])
+
+
+def test_grant_lost_at_the_last_check_stops_a_self_restart(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch, done = _self_fresh(rig, monkeypatch)
+    restart = agent_input.restart_session
+
+    def revoked(*args: Any, **kwargs: Any) -> object:
+        real = rig.incus.config_get_checked.side_effect
+        rig.incus.config_get_checked.side_effect = lambda name, key: (
+            None if key == labels.GRANT else real(name, key)
+        )
+        return restart(*args, **kwargs)
+
+    monkeypatch.setattr(agent_input, "restart_session", revoked)
+    for _ in range(3):
+        _advance(watch, 5)
+    assert done == []
+    (note,) = _notes(watch)
+    assert "restart is not in the current grant" in note
+
+
+def test_command_is_not_typed_exactly_at_the_limit(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.orchestration import checkpoint_actions
+
+    watch = CompactWatch(rig, monkeypatch)
+    watch.checkpoint()
+    limit = watch.mono + 60
+    watch.state("idle")
+    last = checkpoint_actions.not_offered
+
+    def slow(*args: Any) -> object:
+        watch.mono = limit
+        return last(*args)
+
+    monkeypatch.setattr(checkpoint_actions, "not_offered", slow)
+    _advance(watch)
+    assert watch.mono == limit and watch.turns == []
 
 
 # -- the request loop ------------------------------------------------------------
@@ -821,6 +936,41 @@ def test_checkpoints_take_turns_one_at_a_time(rig: Rig, monkeypatch: pytest.Monk
         assert len(looked) == count
     assert looked[:2] in (["proj-kid", "proj-kid2"], ["proj-kid2", "proj-kid"])
     assert looked[2:4] == looked[:2] and looked[4] == looked[0]
+
+
+def test_action_that_must_start_comes_before_one_that_only_has_to_complete(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch, looked, _ = _two_children(rig, monkeypatch)
+    (owner,) = rig.memory.checkpoints._owners.values()
+    first, second = owner.cycles.values()
+    assert first.pending is not None and second.pending is not None
+    first.pending.deadline += 30  # It was accepted later.
+    for _ in range(5):
+        _advance(watch)  # type: ignore[arg-type]  # needs only its clock and rig
+    # The nearest limit first, but nobody is looked at twice in a row.
+    assert looked == ["proj-kid2", "proj-kid"] * 2 + ["proj-kid2"]
+
+
+def test_urgency_puts_start_limits_first() -> None:
+    from datetime import UTC, datetime
+
+    from jailbee.orchestration.checkpoint import _urgency
+    from jailbee.orchestration.checkpoint_actions import Offer, PendingAction, Submitted
+    from jailbee.orchestration.checkpoint_cycle import Cycle
+    from jailbee.orchestration.checkpoint_held import shortly
+
+    at = datetime(2026, 12, 24, tzinfo=UTC)
+    offer = Offer("ck-1", "claude", at, "m1", 0)
+
+    def acting(deadline: float, submitted: Submitted | None = None) -> Cycle:
+        pending = PendingAction("Note.", offer, deadline, 60, submitted)
+        return Cycle(None, "compact", "compact", pending=pending)
+
+    late, early = acting(90), acting(70)
+    running = acting(20, Submitted((1, 2), "s", at))
+    held = Cycle(None, "compact", "compact", held=shortly(offer, "newer work", mono=5))
+    assert sorted([running, held, late, early], key=_urgency) == [early, late, held, running]
 
 
 def test_checks_are_paced_and_a_slow_one_is_followed_by_a_longer_pause(

@@ -13,7 +13,11 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from jailbee.orchestration import agent_watch
-from jailbee.orchestration.checkpoint_actions import compact_command, live_restart_context
+from jailbee.orchestration.checkpoint_actions import (
+    action_now,
+    compact_command,
+    live_restart_context,
+)
 from jailbee.orchestration.checkpoint_cycle import Cycle
 from jailbee.orchestration.checkpoint_messages import (
     deliver_note,
@@ -26,6 +30,7 @@ from jailbee.orchestration.checkpoint_messages import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
 
+    from jailbee.config import Config
     from jailbee.config.models_orchestration import CheckpointConfig
     from jailbee.orchestration.actions import ActionContext, Node
     from jailbee.orchestration.checkpoint_cycle import Reminder
@@ -64,6 +69,8 @@ class Party:
     clock: Callable[[], float]
     wall: Callable[[], float]
     self_target: bool = False
+    # Between rounds: loads the configuration again, since `ctx` is as old as the last round.
+    reload: Callable[[ActionContext], Config | None] | None = None
 
     @property
     def policy(self) -> CheckpointConfig:
@@ -132,7 +139,8 @@ def open_request(
     party.owner.cycles[party.run] = renewed
     if report is not None:
         report()
-    if limit is not None and after is None:
+    # A retry of the same offer needs no second word about its fallback.
+    if limit is not None and (after is None or cycle is None or cycle.action != effective):
         party.notify("checkpoint-fallback", action=effective, detail=f"{limit}; using {effective}")
     party.notify("checkpoint-requested", action=effective, request=renewed.request, context=reading)
 
@@ -191,24 +199,38 @@ def attempt_over(
     """
     failed = cycle.failed + 1
     exhausted = failed >= party.policy.max_attempts
-    level = sample.usage["level"]
     # A drop ends the series: the next crossing is an ordinary one.
-    dropped = cycle.armed or level in ("ok", "warn")
-    known = level == "high" and same_session and sample.session_id == cycle.session_id
-    if not exhausted and not dropped and known:
+    cycle.rearm_on_drop(sample)
+    over = cycle.armed
+    known = (
+        sample.usage["level"] == "high" and same_session and sample.session_id == cycle.session_id
+    )
+    if known and not exhausted and not over and party.reload is not None:
+        action = action_now(
+            party.ctx, party.node, party.reload(party.ctx), self_target=party.self_target
+        )
+        # The next round reports a change; the old action must not be offered until then.
+        over = action is not None and action != cycle.configured
+        known = action is not None
+    if known and not exhausted and not over:
         open_request(
             party, cycle, sample, cycle.configured, after=ending, failed=failed, report=report
         )
         return
-    if exhausted and not dropped:
+    # Without a usable reading of this very session there is nothing to ask about yet.
+    later = None if exhausted or over else ending
+    if exhausted and not over:
         _exhausted(party, ending)
     elif waits:
-        send_final_note(party.ctx, party.node, ending, self_target=party.self_target)
+        send_final_note(
+            party.ctx,
+            party.node,
+            ending,
+            self_target=party.self_target,
+            may_follow=later is not None,
+        )
     report()
-    # Without a reading of this very session there is nothing to ask about yet.
-    later = None if exhausted or dropped else ending
     cycle.end_attempt(failed, ask_later=later, at=party.wall())
-    cycle.rearm_on_drop(sample)
 
 
 def _exhausted(party: Party, ending: str) -> None:

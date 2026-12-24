@@ -450,7 +450,11 @@ unsupported self-session restart degrades to `none` with an explicit reason.
 A policy change cancels pending work and emits a cancellation event. Ambiguous
 sessions are left untouched. With multiple live agent sessions in a container,
 `inbox children` reports unknown context, no high-context or checkpoint alert is
-emitted, and pending checkpoint work is cancelled. If context is still high after compact,
+emitted, and an accepted checkpoint that has not started is cancelled at the cost of one
+attempt. Open and deferred requests, and a compact that was already submitted, stay; the
+series goes on once the context is known again. `checkpoint-applied` with the outcome
+`uncertain` means that a restart failed after the old agent was closed, or may have been:
+check the child, since it may have no agent. If context is still high after compact,
 `checkpoint-ineffective` reports it; the next request comes after a growth step from the
 new context. A window that becomes nearly full escalates once with a new request, even
 after a decline or defer; it can be declined too. An oversized continuation fails explicitly. `none` leaves
@@ -531,9 +535,10 @@ with an explicit reason. Ambiguous sessions are left untouched. `none` alerts
 without acting; `off` disables your own alert. The live `restart` grant, idle
 checks, and checkpoint timeout still apply. Failures also queue a notification
 for the host dashboard. If your own checkpoint action times
-out waiting for idle or newer work cancels it, the same one-time retry-window rules apply to both actions:
-continue in this session and, if the note names a deadline, send one new
-checkpoint before it once your background work is done. Acceptance means
+out waiting for idle or newer work cancels it, continue in this session. The attempt counts
+against the same `max_attempts` budget as for a child: while some are left, the broker sends
+a new request, with the reason and its own id and deadline. Answer that one with a new
+checkpoint, a defer or a decline; the old id is spent. Acceptance means
 accepted for the requested follow-up, not already applied; an unusable
 checkpoint is refused with `checkpoint not used: <reason>`.
 

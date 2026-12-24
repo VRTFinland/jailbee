@@ -839,7 +839,8 @@ are over. A task that merely keeps running is not new work, but can still block 
 pane locked against other input. A passing change in the idle state, or a container that
 could not be read, is checked again within the limit as long as nothing was typed or closed. A child's `done`, or a compaction by
 the user or the harness, ends the request without a note; after any other cancellation the
-agent is told to continue, also when its orchestrator loses its grant. The permission is void
+agent is told to continue, also when its orchestrator loses its grant, even after a
+compact was submitted. The permission is void
 at once, but the note, `checkpoint-failed` and the new request wait for about 5 seconds after
 newer work, because a `done` or a compaction may be on its way. If the turn has ended and the
 session is still busy at the 60-second limit without a record that says why, it may be
@@ -865,10 +866,13 @@ window becomes nearly full, which starts a new series. A deferral, its reminders
 repeated request neither use attempts nor give any back. A decline ends the series; the
 request after new growth has a full budget. If the context is no longer high when an
 attempt ends, there is no new request, and the next crossing starts a new series. If it
-is unknown, or the session could not be identified, the series goes on after the next
+is unknown (also when a missing window size hides whether it is still high), or the session
+could not be identified, the series goes on after the next
 usable reading. A missing grant or a changed action ends the series without a new request.
 An action that began, or may have begun, is not repeated and costs no attempt:
-when the broker cannot tell, it says so to the agent. `accepted` means accepted for the
+when the broker cannot tell, it says so to the agent. Once a restart has begun to close the
+old agent, it has 120 seconds; if it fails or runs out of time, `checkpoint-applied` reports
+the outcome `uncertain`, and the child may have no agent. `accepted` means accepted for the
 requested follow-up, not already applied. If a checkpoint cannot be used (for
 example, no request is open, or the named one expired, was replaced or was used), the
 sender sees `refused` with `checkpoint not used: <reason>`, even
@@ -881,8 +885,9 @@ from the first fresh reading of the compacted context (at a 1M window, a reducti
 700k to 320k allows the next request at 370k).
 Action changes cancel pending work with an event. When a container has multiple
 live agent sessions, its context is unknown in `inbox children`; no high-context
-or checkpoint alert is emitted, and pending checkpoint work is cancelled rather
-than choosing a session. Unsupported self-session restart degrades to `none` with an explicit
+or checkpoint alert is emitted, and an accepted checkpoint that has not started is
+cancelled, at the cost of one attempt, rather than choosing a session. An open or deferred
+request and an already submitted compact are kept. Unsupported self-session restart degrades to `none` with an explicit
 reason. Oversized continuation text fails explicitly. With an effective child
 action of `off`, only the orchestrator receives a `high-context` event. The
 broker remembers the crossing across follower reconnects until it restarts.

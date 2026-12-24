@@ -93,6 +93,17 @@ def _sessions(cfg: Config, container: str, tree: dict[int, _Process]) -> list[Ag
     return sessions
 
 
+REPLACE_LIMIT = 120.0
+"""Seconds that closing an agent and starting its replacement may take for a caller that
+bounds its checks. Generous, because a cut there can leave no agent; finite, because that
+caller serves others from the same thread."""
+
+
+def for_replacement(incus: Incus) -> Incus:
+    """The wrapper for everything from the kill on: `REPLACE_LIMIT` from now, in total."""
+    return incus.with_exec_timeout(None).with_deadline(time.monotonic() + REPLACE_LIMIT)
+
+
 class ContainerNotRunningError(Exception):
     """The selected container is not running."""
 
@@ -681,8 +692,8 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
             if before_restart is not None and (refusal := before_restart()) is not None:
                 return RestartOutcome(refusal.code, refusal.message)
             if before_restart is not None:
-                # That caller bounds its checks; the replacement itself is never cut short.
-                incus = incus.with_exec_timeout(None)
+                # The limit of that caller's checks is too short for the replacement itself.
+                incus = for_replacement(incus)
             tmux.respawn_pane(incus, container, pane, run, {**env, "REPO_DIR": repo_dir}, repo_dir)
         return RestartOutcome("restarted", f"Restarted session {session_id}", new_id)
     except BlockingIOError:

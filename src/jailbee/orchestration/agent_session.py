@@ -70,8 +70,8 @@ def relaunch(
             closing = True
             if checkpoint_session is not None:
                 # The caller bounds each look into the container. From here on a call cut
-                # short would leave the child without an agent.
-                incus = incus.with_exec_timeout(None)
+                # short could leave the child without an agent, so the limit is generous.
+                incus = agent_input.for_replacement(incus)
             tmux.kill_window(incus, child, tmux.window_for(old_agent), checked=True)
     except NotReadyError:
         raise
