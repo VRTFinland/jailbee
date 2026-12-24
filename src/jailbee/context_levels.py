@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from functools import cached_property
 from typing import Literal, Self
@@ -11,8 +12,64 @@ from typing import Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 type ContextLevel = Literal["ok", "warn", "high"]
+type ContextUrgency = Literal["normal", "warning", "optimize", "pressure"]
+"""What a measured context calls for: `optimize` is a cost and speed threshold,
+`pressure` a window that is nearly full. Both are the `high` level."""
 Threshold = str | StrictInt | list[str | StrictInt]
 type _Unit = Literal["tokens", "percent"]
+
+
+@dataclass(frozen=True)
+class ContextThreshold:
+    """One configured limit that a measured context reached."""
+
+    unit: _Unit
+    limit: int
+
+    @property
+    def label(self) -> str:
+        """`90%` or `300k tokens`, as the user would configure it."""
+        if self.unit == "percent":
+            return f"{self.limit}%"
+        for suffix, size in (("M", 1_000_000), ("k", 1_000)):
+            if self.limit % size == 0:
+                return f"{self.limit // size}{suffix} tokens"
+        return f"{self.limit:,} tokens"
+
+
+@dataclass(frozen=True)
+class ContextJudgment:
+    """The one decision the broker and every dashboard make about a measured context."""
+
+    tokens: int
+    window: int | None
+    """The window's capacity; None when it is unknown."""
+    level: ContextLevel
+    urgency: ContextUrgency
+    threshold: ContextThreshold | None
+    """The limit that decided the urgency; None when no limit was reached."""
+
+    @property
+    def percent(self) -> int | None:
+        """The used share of the window, rounded down so it never claims a limit early."""
+        return _percent(self.tokens, self.window) if self.window is not None else None
+
+    @property
+    def usage(self) -> str:
+        return usage_text(self.tokens, self.window)
+
+
+def _percent(tokens: int, window: int) -> int:
+    return tokens * 100 // window
+
+
+def usage_text(tokens: int | None, window: int | None) -> str:
+    """The measured usage in words, e.g. `300,000 of 1,000,000 tokens (30%)`."""
+    if tokens is None:
+        return "token usage unknown"
+    if window is None:
+        return f"{tokens:,} tokens (window size unknown)"
+    return f"{tokens:,} of {window:,} tokens ({_percent(tokens, window)}%)"
 
 
 def _parse(threshold: Threshold) -> dict[_Unit, int]:
@@ -56,24 +113,46 @@ class ContextLevelRule(BaseModel):
             )
         return self
 
-    def level(self, tokens: int, window: int | None) -> ContextLevel:
-        def reached(limits: dict[_Unit, int]) -> bool:
-            return ("tokens" in limits and tokens >= limits["tokens"]) or (
-                window is not None
-                and window > 0
-                and "percent" in limits
-                and tokens * 100 >= window * limits["percent"]
-            )
+    def judge(self, tokens: int, window: int | None) -> ContextJudgment:
+        capacity = window if window is not None and window > 0 else None
+
+        def percent(limits: dict[_Unit, int]) -> ContextThreshold | None:
+            limit = limits.get("percent")
+            if limit is None or capacity is None or tokens * 100 < capacity * limit:
+                return None
+            return ContextThreshold("percent", limit)
+
+        def absolute(limits: dict[_Unit, int]) -> ContextThreshold | None:
+            limit = limits.get("tokens")
+            return None if limit is None or tokens < limit else ContextThreshold("tokens", limit)
 
         warn, high = self._limits
-        if reached(high):
-            return "high"
-        if reached(warn):
-            return "warn"
-        return "ok"
+        # Precedence, most urgent first: a nearly full window outranks a token count.
+        if (fired := percent(high)) is not None:
+            return ContextJudgment(tokens, capacity, "high", "pressure", fired)
+        if (fired := absolute(high)) is not None:
+            return ContextJudgment(tokens, capacity, "high", "optimize", fired)
+        if (fired := percent(warn) or absolute(warn)) is not None:
+            return ContextJudgment(tokens, capacity, "warn", "warning", fired)
+        return ContextJudgment(tokens, capacity, "ok", "normal", None)
 
 
 _DEFAULT = ContextLevelRule(model="*", warn=["150k", "70%"], high=["300k", "90%"])
+
+
+def judge_context(
+    tokens: int | None,
+    window: int | None,
+    model: str | None = None,
+    rules: Sequence[ContextLevelRule] = (),
+) -> ContextJudgment | None:
+    """Judge one measured context by the first matching rule; None without a measurement."""
+    if tokens is None:
+        return None
+    for rule in rules:
+        if rule.model == "*" or (model and fnmatchcase(model, rule.model)):
+            return rule.judge(tokens, window)
+    return _DEFAULT.judge(tokens, window)
 
 
 def context_level(
@@ -82,9 +161,6 @@ def context_level(
     model: str | None = None,
     rules: Sequence[ContextLevelRule] = (),
 ) -> ContextLevel | None:
-    if tokens is None:
-        return None
-    for rule in rules:
-        if rule.model == "*" or (model and fnmatchcase(model, rule.model)):
-            return rule.level(tokens, window)
-    return _DEFAULT.level(tokens, window)
+    """Only the level of `judge_context`, for clients that do not show the reason."""
+    judgment = judge_context(tokens, window, model, rules)
+    return judgment.level if judgment is not None else None

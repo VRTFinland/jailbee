@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, Literal
 from rich.markup import escape
 
 from jailbee import background
+from jailbee.agent_status import fullest_context
+from jailbee.dashboard.context_usage import context_cell
 from jailbee.github_repo import is_github_slug
 from jailbee.hyperlinks import hyperlinks_enabled
 from jailbee.lifecycle import (
@@ -352,6 +354,9 @@ def dashboard_cell(field: FieldSpec[ContainerInfo], container: ContainerInfo, no
             activity_age=True,
             max_cells=AGENT_COMPACT_MAX_CELLS,
         )
+    if field.name == "context":
+        mark = fullest_context(container.agent_status)
+        return context_cell(mark.context, value) if mark and mark.context else value
     if field.name == "created":
         return _age(container.created_at, now)
     if field.name == "base":

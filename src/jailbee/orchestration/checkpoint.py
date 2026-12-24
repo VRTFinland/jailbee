@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from jailbee import agent_input
 from jailbee.agents import primary_agent
-from jailbee.context_levels import context_level
+from jailbee.context_levels import context_level, usage_text
 from jailbee.orchestration import agent_watch, labels, outbox
 from jailbee.orchestration.protocol import InboxMessage, new_host_id
 
@@ -424,13 +424,15 @@ def _observe_run(
                     effective = "none" if self_target else "fresh"
                 elif action == "fresh" and self_target and status.agent != "claude":
                     effective = "none"
-    _alert(ctx, node, uuid, reading, effective)
     # A second crossing can repeat the reminder, but it does not extend an open request.
     if cycle is not None and cycle.deadline is not None:
         cycle.armed = False
+        deadline = cycle.deadline
     else:
-        timeout = ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
-        owner.cycles[run] = _Cycle(mono + timeout, action, session_id=session_id)
+        deadline = mono + ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
+        owner.cycles[run] = _Cycle(deadline, action, session_id=session_id)
+    body = request_body(reading, effective, until=wall() + deadline - mono, self_target=self_target)
+    _deliver_note(ctx, node, uuid, body)
     owner.notify(run, "checkpoint-requested", node.short, action=action, context=reading)
     return False
 
@@ -910,18 +912,34 @@ def _compact_step(
     )
 
 
-def _alert(ctx: ActionContext, child: Node, uuid: str, reading: ContextUsage, action: str) -> None:
-    tokens, window = reading["tokens"], reading["window"]
-    usage = f"{tokens:,} tokens" if tokens is not None else "token usage unknown"
-    if window is not None:
-        usage += f" of {window:,}"
-    body = (
-        f"Your context level is high ({usage}). Effective follow-up action: {action}.\n\n"
+def _stamp(at: float) -> str:
+    return datetime.fromtimestamp(at, UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def request_body(
+    reading: ContextUsage, action: str, *, until: float, self_target: bool = False
+) -> str:
+    """The short message that asks for a checkpoint, and says why."""
+    usage = usage_text(reading["tokens"], reading["window"])
+    if reading["urgency"] == "pressure":
+        why = (
+            f"Your context window is nearly full: {usage}, at or above the "
+            f"{reading['threshold']} threshold. Purpose: make room before the window runs out."
+        )
+    else:
+        why = (
+            f"Context optimization opportunity: {usage}, at or above the "
+            f"{reading['threshold']} threshold. Purpose: a smaller context is faster and "
+            "cheaper to work with. This threshold does not mean that the window is full."
+        )
+    skill = "jailbee-orchestration" if self_target else "jailbee-orchestration-child"
+    return (
+        f"{why} Effective follow-up action: {action}.\n\n"
         "At your next clean boundary, commit your work and send a checkpoint with enough "
         'text to resume: `jailbee inbox send message --kind checkpoint --wait --text "..."`. '
-        "End your turn after sending it. A checkpoint is not a done report."
+        "End your turn after sending it. A checkpoint is not a done report. "
+        f"Reply by {_stamp(until)}. Details: the `{skill}` skill."
     )
-    _deliver_note(ctx, child, uuid, body)
 
 
 def _not_applied(
@@ -939,10 +957,9 @@ def _not_applied(
     """
     body = f"Your checkpoint was not applied ({reason}). Continue the work in this session."
     if until is not None:
-        stamp = datetime.fromtimestamp(until, UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
         body += (
             " Once your background commands have finished, send a new checkpoint "
-            f"(accepted until {stamp}); no new checkpoint request will come for it."
+            f"(accepted until {_stamp(until)}); no new checkpoint request will come for it."
         )
     else:
         body += (

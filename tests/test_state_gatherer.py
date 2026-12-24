@@ -914,6 +914,42 @@ def test_each_live_session_carries_its_model_cache_ttl_from_the_configured_rows(
     assert [m.cache_ttl_seconds for m in summary.sessions] == [3600, 1800, 300]
 
 
+def test_each_live_session_carries_its_context_judged_by_the_configured_rules(mocker):
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.context_levels import ContextLevelRule
+
+    marks = (
+        SessionMark("idle", context_tokens=60_000, model="claude-opus-5-6"),
+        SessionMark("idle", context_tokens=900_000, context_window=1_000_000),
+        SessionMark("busy"),
+    )
+    info = _ci("x")
+
+    def sample(groups, *_args):
+        # Sampling replaces the statuses, so the judgment has to follow it.
+        info.agent_status = (AgentSummary("claude", "busy", None, None, 3, sessions=marks),)
+
+    mocker.patch("jailbee.state_service.gatherer.sample_activity", side_effect=sample)
+    g = Gatherer(
+        mocker.Mock(),
+        CAD,
+        gather=lambda *a, **k: [RepoGroup("alpha", "/a", None, [info])],
+        clock=_Clock(),
+        sleep=lambda _s: None,
+        context_levels=[ContextLevelRule(model="claude-opus-*", warn="10k", high="50k")],
+    )
+
+    snap = g.tick(active=True, refresh=False, roots=[])
+
+    assert isinstance(snap, Snapshot)
+    (summary,) = snap.groups[0].containers[0].agent_status
+    assert [m.context and m.context.urgency for m in summary.sessions] == [
+        "optimize",
+        "pressure",
+        None,
+    ]
+
+
 def test_gather_resolves_host_and_scoped_litellm_aliases(mocker, tmp_path, make_cfg):
     from jailbee.agent_status import AgentSummary, SessionMark
     from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView

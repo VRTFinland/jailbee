@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Annotated
 from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
 
-from jailbee.context_levels import context_level as context_level
+from jailbee.context_levels import ContextJudgment
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -92,6 +92,8 @@ class SessionMark:
     cache_write_ttl_seconds: float | None = None
     """The TTL the transcript says the latest cache write used; wins over the model rules."""
     title: str = ""
+    context: ContextJudgment | None = None
+    """What the measured context calls for, set by the state service (`context_usage`)."""
     # Account evidence stays inside the gatherer; only its resolved row key crosses the wire.
     quota_grant: SkipJsonSchema[Annotated[tuple[str, str, str] | None, Field(exclude=True)]] = (
         field(default=None, repr=False, compare=False)

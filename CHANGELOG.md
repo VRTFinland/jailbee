@@ -28,7 +28,12 @@ before editing `## Unreleased`.
 - The web session activity indicator also marks running Claude shells ([#269](https://github.com/VRTFinland/jailbee/issues/269)): a dashed ring outside the subagent ring while a background or timeout-backgrounded Bash command, a Monitor, or a foreground Bash command awaiting its result runs, and for the `shell` agent state, which no longer looks idle. Its tooltip counts subagents and shells. The compact menu puts running work first and folds finished work under Completed. Selecting a shell reveals its tool call, or shows the command, status, duration and known exit code if the call is unavailable. A Monitor ends on its expiry notice or timeout, and shells and subagents that a resumed session reports as orphaned end.
 - Child context visibility ([#255](https://github.com/VRTFinland/jailbee/issues/255)):
   `jailbee inbox children --json` reports context usage, and the orchestrator's
-  inbox monitor alerts when a child reaches high context. The web
+  inbox monitor alerts when a child reaches high context. Checkpoint requests
+  tell a cost and speed threshold (a token count) from a nearly full window (a
+  percentage), and state the usage, the threshold and the reply deadline. Both
+  dashboards show the same decision as Warn (yellow), Optimize (orange) or
+  Pressure (red), with the usage and the reason
+  ([#283](https://github.com/VRTFinland/jailbee/issues/283)). The web
   **Orchestration…** dialog shows and edits each orchestrator's checkpoint
   actions for children and for its own session. Alerts name the effective
   action; late replies do not trigger automatic action, and action changes

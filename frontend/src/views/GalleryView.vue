@@ -4,6 +4,7 @@
 // whole system is judged on one screen. Behind login; linked from no menu.
 // Portalled overlays preserve the sample panel's theme and display profile.
 import {provide, reactive, ref} from "vue"
+import {CONTEXT_SAMPLES} from "../components/ui/context-samples"
 import {SESSION_MENU_IO} from "../composables/useAgentSessionStart"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
@@ -228,8 +229,8 @@ const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error
     orchestrator: agent === "busy", child_count: 0, child: agent === "idle" ? {orchestrator: null, orchestrator_short_name: "orch", state: "working", runner: null} : null,
     card: {history: agent ? [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], cpu_percent: [10, 30, null, 50, 42][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})) : [],
         fresh_tokens: agent ? 1200000 : null, cache_read_tokens: agent ? 350000 : null,
-        context: agent ? {context_tokens: 143000, context_window: 200000, context_level: 'warn'} : null,
-        sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120, context_tokens: 143000, context_window: 200000, context_level: 'warn'}] : [],
+        context: agent ? CONTEXT_SAMPLES.warning : null,
+        sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120, context: CONTEXT_SAMPLES.warning}] : [],
         cpu: {percent: agent === "busy" ? 90 : 42, limit_cores: null, load_level: agent === "busy" ? "hi" : "ok"},
         memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null, target: agent === "waiting" ? "orchestrator" : "host", fallback: agent === "waiting", diff: "+12 -3", ref_label: agent === "waiting" ? "vs host branch main (orchestrator orch not running or not seen yet)" : "vs host branch main"}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict",
         // The waiting sample deviates from its baseline in every way: the exception row with each mount level.
@@ -249,7 +250,7 @@ CARD_SAMPLES.push({...CARD_SAMPLES[0], name: "sample-sessions", agent: "waiting"
 const LIST_CELL_SAMPLE: ContainerRow = {
     ...CARD_SAMPLES[0], child_count: 2, active_child_count: 1, child_states: {working: 1, done: 1},
     card: {...CARD_SAMPLES[0].card!, memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: 'ok'},
-        context: {context_tokens: 90_000, context_window: 100_000, context_level: 'high'},
+        context: CONTEXT_SAMPLES.pressure,
         sessions: [{agent: 'claude', state: 'busy', activity_age_seconds: 31, model: 'opus', cache_state: 'warm'},
             {agent: 'codex', state: 'waiting', activity_age_seconds: 60, cache_state: 'cold'},
             {agent: 'claude', state: 'idle', activity_age_seconds: 120},
@@ -259,8 +260,10 @@ const LIST_CELL_SAMPLE: ContainerRow = {
 const LIST_CELLS = [
     ['cpu', '42%'], ['mem_pct', '50%'], ['agent_compact', 'waiting'], ['doing', 'pytest x2'],
     ['wt', '+12 -3'], ['sync', ''], ['conflict', 'conflict'], ['pr', '#42'], ['outbox', '✉3'],
-    ['children', '1/2'], ['inbox', '3'], ['network', ''], ['loose_until', ''], ['mounts', ''], ['state', 'Running'], ['age', '3d'], ['context', '90%'],
+    ['children', '1/2'], ['inbox', '3'], ['network', ''], ['loose_until', ''], ['mounts', ''], ['state', 'Running'], ['age', '3d'], ['context', '90% Pressure'],
 ]
+/** The other context readings as the server words them; LIST_CELLS holds Pressure. */
+const LIST_CONTEXTS = [['normal', '62%'], ['warning', '71% Warn'], ['optimize', '30% Optimize']] as const
 
 const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}, cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [
     {agent: "claude", state: "busy", activity_age_seconds: 180, session_id: "current", title: "UI grilling"},
@@ -307,8 +310,9 @@ const DETAILS_SAMPLE: ContainerDetailsView = {
     name: 'sample-waiting', mode: 'clone', base_image: 'Ubuntu 24.04', uptime_seconds: 7200,
     card: {...CARD_SAMPLES[0].card!, cpu: {percent: 380, limit_cores: 4, load_level: 'hi'},
         memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: 'mid'},
-        sessions: [{agent: 'agent', state: 'waiting', activity_age_seconds: 120, latest_task: 'Review the migration', context_tokens: 143000, context_window: 200000, context_level: 'warn'},
-            {agent: 'agent', state: 'busy', activity_age_seconds: 10, latest_task: 'Run targeted tests', context_tokens: 310000, context_window: 1000000, context_level: 'high'}]},
+        sessions: [{agent: 'agent', state: 'waiting', activity_age_seconds: 120, latest_task: 'Review the migration', context: CONTEXT_SAMPLES.warning},
+            {agent: 'agent', state: 'busy', activity_age_seconds: 10, latest_task: 'Run targeted tests', context: CONTEXT_SAMPLES.optimize},
+            {agent: 'other', state: 'idle', activity_age_seconds: 300, latest_task: null}]},
     history: [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], fresh_tokens: [100000, 120000, null, 150000, 180000][i], fresh_token_delta: [null, 20000, null, null, 30000][i], cpu_percent: [80, 160, null, 320, 380][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})),
 }
 const HOST_SAMPLE: HostStatus = {segments: [
@@ -506,6 +510,8 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <ListCell v-for="[column, text] in LIST_CELLS" :key="column" :column="column" :text="text" :row="LIST_CELL_SAMPLE" />
                             <ListCell column="cpu" text="42%" display-mode="number" :row="LIST_CELL_SAMPLE" />
                             <ListCell column="mem_pct" text="50%" display-mode="bar" :row="LIST_CELL_SAMPLE" />
+                            <ListCell column="context" text="30% Optimize" display-mode="bar" :row="{...LIST_CELL_SAMPLE, card: {...LIST_CELL_SAMPLE.card!, context: CONTEXT_SAMPLES.optimize}}" />
+                            <ListCell v-for="[level, text] in LIST_CONTEXTS" :key="level" column="context" :text="text" :row="{...LIST_CELL_SAMPLE, card: {...LIST_CELL_SAMPLE.card!, context: CONTEXT_SAMPLES[level]}}" />
                             <Menu label="Sample column display" :items="[{kind: 'group', heading: 'Display', selected: 'both', items: [{value: 'number', label: 'Number'}, {value: 'bar', label: 'Bar'}, {value: 'both', label: 'Both'}]}]">
                                 <template #trigger><IconButton icon="menu" label="Sample column display" compact /></template>
                             </Menu>
@@ -783,16 +789,15 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <div class="gallery-strips">
                             <ContextBar :context="null" profile="codex" model="opus" change-model @change-model="showModelSample(`${palette.id}-${theme.id}-${profile.id}`, $event)" />
                             <div class="gallery-model-picker"><ModelPicker v-model:open="modelPickerSamples[`${palette.id}-${theme.id}-${profile.id}`]" :choices="sampleModels" current="jb.example.capable" @close-auto-focus="restoreModelSampleFocus" /></div>
-                            <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" agent-state="busy" :agent-age="120" profile="codex" model="opus" :subagents="[{agent_id: 'live', agent_type: 'Explore', description: 'Inspect the code', started_at: '2026-12-11T12:00:00Z', status: 'running'}, {agent_id: 'done', agent_type: 'Plan', description: 'Outline the work', started_at: '2026-12-11T12:00:00Z', ended_at: '2026-12-11T12:01:00Z', status: 'finished'}]" :subagent-route="{prefix: 'work', agent: 'claude', sessionId: 'sample'}" />
-                            <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" agent-state="busy" :agent-age="240" profile="codex" model="opus" :subagents="[{agent_id: 'live', agent_type: 'Explore', description: 'Inspect the code', started_at: '2026-12-11T12:00:00Z', status: 'running'}]" :shells="[{task_id: 'bsuite01', call_id: 'toolu_suite', kind: 'background', description: 'Run the full Python suite', command: 'uv run pytest -q', started_at: '2026-12-11T12:00:00Z', status: 'running'}, {task_id: 'bmon0001', call_id: 'toolu_monitor', kind: 'monitor', description: 'Wait for the suite result', command: 'until grep -q passed out.log; do sleep 20; done', started_at: '2026-12-11T12:00:05Z', status: 'running'}, {task_id: 'blint001', call_id: 'toolu_lint', kind: 'background', description: 'Run linters', command: 'make lint', started_at: '2026-12-11T12:00:00Z', ended_at: '2026-12-11T12:00:40Z', status: 'finished', outcome: 'failed', exit_code: 1}]" :subagent-route="{prefix: 'work', agent: 'claude', sessionId: 'sample'}" />
-                            <ContextBar :context="{context_tokens: 90000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" agent-state="shell" :agent-age="60" profile="codex" model="opus" />
-                            <ContextBar :context="{context_tokens: 152000, context_window: 200000, context_level: 'warn'}" cache="cooling" :cache-age="750" agent-state="waiting" :agent-age="180" profile="default" model="opus-5.5" :quota="STRIP_QUOTA" />
-                            <ContextBar :context="{context_tokens: 75000, context_window: 1000000, context_level: 'ok'}" cache="cold" :cache-age="750" agent-state="idle" profile="default" model="opus-5.5" :quota="STRIP_QUOTA" />
-                            <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" agent-state="error:rate limit" />
+                            <ContextBar :context="CONTEXT_SAMPLES.normal" cache="warm" :cache-age="30" agent-state="busy" :agent-age="120" profile="codex" model="opus" :subagents="[{agent_id: 'live', agent_type: 'Explore', description: 'Inspect the code', started_at: '2026-12-11T12:00:00Z', status: 'running'}, {agent_id: 'done', agent_type: 'Plan', description: 'Outline the work', started_at: '2026-12-11T12:00:00Z', ended_at: '2026-12-11T12:01:00Z', status: 'finished'}]" :subagent-route="{prefix: 'work', agent: 'claude', sessionId: 'sample'}" />
+                            <ContextBar :context="CONTEXT_SAMPLES.normal" cache="warm" :cache-age="30" agent-state="busy" :agent-age="240" profile="codex" model="opus" :subagents="[{agent_id: 'live', agent_type: 'Explore', description: 'Inspect the code', started_at: '2026-12-11T12:00:00Z', status: 'running'}]" :shells="[{task_id: 'bsuite01', call_id: 'toolu_suite', kind: 'background', description: 'Run the full Python suite', command: 'uv run pytest -q', started_at: '2026-12-11T12:00:00Z', status: 'running'}, {task_id: 'bmon0001', call_id: 'toolu_monitor', kind: 'monitor', description: 'Wait for the suite result', command: 'until grep -q passed out.log; do sleep 20; done', started_at: '2026-12-11T12:00:05Z', status: 'running'}, {task_id: 'blint001', call_id: 'toolu_lint', kind: 'background', description: 'Run linters', command: 'make lint', started_at: '2026-12-11T12:00:00Z', ended_at: '2026-12-11T12:00:40Z', status: 'finished', outcome: 'failed', exit_code: 1}]" :subagent-route="{prefix: 'work', agent: 'claude', sessionId: 'sample'}" />
+                            <ContextBar :context="CONTEXT_SAMPLES.normal" cache="warm" :cache-age="30" agent-state="shell" :agent-age="60" profile="codex" model="opus" />
+                            <ContextBar :context="CONTEXT_SAMPLES.warning" cache="cooling" :cache-age="750" agent-state="waiting" :agent-age="180" profile="default" model="opus-5.5" :quota="STRIP_QUOTA" />
+                            <ContextBar :context="CONTEXT_SAMPLES.optimize" cache="cold" :cache-age="750" agent-state="idle" profile="default" model="opus-5.5" :quota="STRIP_QUOTA" />
+                            <ContextBar :context="CONTEXT_SAMPLES.pressure" agent-state="error:rate limit" />
+                            <ContextBar :context="CONTEXT_SAMPLES.optimizeNoWindow" agent-state="idle" />
                         </div>
-                        <ContextMeter :context="{context_tokens: 100000, context_window: 200000, context_level: 'ok'}" />
-                        <ContextMeter :context="{context_tokens: 160000, context_window: null, context_level: 'warn'}" />
-                        <ContextMeter :context="{context_tokens: 320000, context_window: null, context_level: 'high'}" />
+                        <ContextMeter v-for="(sample, name) in CONTEXT_SAMPLES" :key="name" :context="sample" />
                         <AgentTimeline :samples="[{at: '2026-11-27T12:00:00Z', agent_state: 'busy'}, {at: '2026-11-27T12:00:10Z', agent_state: 'waiting'}, {at: '2026-11-27T12:00:20Z', agent_state: 'idle'}, {at: '2026-11-27T12:00:30Z', agent_state: 'shell'}, {at: '2026-11-27T12:00:40Z', agent_state: 'error'}, {at: '2026-11-27T12:00:50Z', agent_state: null}]" />
                     </div>
 
@@ -1124,7 +1129,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 <style src="../styles/transcript-timeline.css"></style>
 <style scoped>
 .pending-sample { display: flex; align-items: center; gap: var(--md-space-16); padding: var(--md-space-16); }
-.gallery-strips { position: relative; display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }
+.gallery-strips { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--md-space-8); background: var(--md-panel-bg); }
 .gallery-model-picker { position: absolute; }
 .diagram-sample { height: calc(var(--md-space-32) * 3); overflow: hidden; }
 .notification-rows-sample { margin: 0; padding: 0; list-style: none; }

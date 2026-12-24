@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
+from jailbee.context_levels import ContextLevelRule
 from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo
 from jailbee.state_service.drafts import DraftOutcome, DraftStore, DraftView
@@ -397,8 +398,18 @@ def repo_group(prefix: str, *containers: ContainerInfo) -> RepoGroup:
     return group
 
 
-def snapshot_of(*groups: RepoGroup, seq: int = 1, seconds: float = 0) -> Snapshot:
+def snapshot_of(
+    *groups: RepoGroup,
+    seq: int = 1,
+    seconds: float = 0,
+    context_levels: tuple[ContextLevelRule, ...] = (),
+) -> Snapshot:
+    """A snapshot as the state service sends it, with every context judged."""
     from datetime import timedelta
+
+    from jailbee.dashboard.context_usage import annotate_context
+
+    annotate_context(groups, context_levels)
 
     return Snapshot(
         seq=seq,
@@ -406,6 +417,7 @@ def snapshot_of(*groups: RepoGroup, seq: int = 1, seconds: float = 0) -> Snapsho
         git_enabled=False,
         groups=list(groups),
         repository_activity_order=repository_activity_order(list(groups)),
+        context_levels=context_levels,
     )
 
 

@@ -268,13 +268,26 @@ per-surface defaults and the sync target. Newly introduced
 fields take their defaults even when a selection was saved previously; once a
 field has been seen, its saved on/off choice is preserved.
 
-Claude sessions also expose agent usage (other agents leave these values absent):
+Claude sessions also expose agent usage (for other agents they are absent, and details
+rows read `Context usage unknown`):
 
 - **Context window** is on by default on cards and in details. The card shows the
-  fullest live session, for example `ctx 72%` (the size when the window is unknown); each details session row
+  fullest live session, for example `ctx 71% Warn` (the size when the window is unknown); each details session row
   shows its context and window with a thin meter. The absolute size is always
-  shown, even for a 1M window. Amber means at least 150k tokens or 70% full;
-  red means at least 300k tokens or 90% full, whichever threshold is stricter.
+  shown, even for a 1M window. Four readings share their words, colours and
+  limits with the terminal dashboard and the checkpoint broker:
+
+  | Reading | Colour | Default limit | Meaning |
+  |---|---|---|---|
+  | normal | neutral | below every limit | Nothing to do. |
+  | **Warn** | yellow | 150k tokens or 70% | A limit is approaching. |
+  | **Optimize** | orange | 300k tokens | A smaller context would be faster and cheaper; the window may be mostly empty (300k is 30% of 1M). |
+  | **Pressure** | red | 90% | The window is nearly full. It outranks Optimize. |
+
+  The word is always visible, so the readings differ without colour and on
+  e-ink; details show the reason, and elsewhere the tooltip and accessible name do.
+  Sizes and percentages are rounded down. Usage that has not been measured is shown as unknown, never as zero.
+  Adjust the limits with [`context_levels`](config.md#context_levels---context-severity-per-model).
   The window is the one Claude Code itself reports to its statusline, recorded
   by JailBee's managed statusline wrapper (so an alias such as `--model opus`
   that resolves to 1M shows 1M). Until
@@ -2022,10 +2035,11 @@ read. The title tooltip shows the agent, all models and session ID. Breadcrumb
 segments share shrinking space evenly and ellipsize; the current title stays bold.
 Breadcrumb links return to the repository or parent session.
 A thin context-usage bar sits under the title bar for the open session, not a
-container's latest session. It updates live, uses the same ok/warning/high levels
-as the card context metric, and shows exact tokens, window and percentage on hover,
-focus or tap. Unknown window sizes or absent context data hide the bar; E-ink uses
-black fill with the level in its tooltip.
+container's latest session. It updates live, uses the same Warn, Optimize and
+Pressure readings as the card context metric, and shows tokens, window, percentage
+and the reason on hover, focus or tap. An unknown window shows the size and the
+word without a fill (`320k / ? Optimize`); absent usage shows a dash. E-ink uses
+black fill and keeps the word.
 
 A down-arrow icon in the title bar shows the follow state without covering the
 transcript. It is quiet at the end while following, highlighted when the end is

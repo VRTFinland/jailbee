@@ -4,11 +4,12 @@ import {describe, expect, it} from 'vitest'
 import {createAppRouter} from '../../router'
 import type {ContainerDetailsView} from '../../protocol'
 import ContainerDetails from './ContainerDetails.vue'
+import {CONTEXT_SAMPLES} from './context-samples'
 
 const details: ContainerDetailsView = {
     name: 'one', mode: 'clone', uptime_seconds: null, base_image: null, history: [],
     card: {sessions: [
-        {agent: 'claude', state: 'busy', activity_age_seconds: 1, context_tokens: 143000, context_window: 200000, context_level: 'warn'},
+        {agent: 'claude', state: 'busy', activity_age_seconds: 1, context: CONTEXT_SAMPLES.warning},
         {agent: 'other', state: 'idle', activity_age_seconds: null},
     ], cpu: {percent: null, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}},
 }
@@ -35,11 +36,15 @@ describe('container token details', () => {
 })
 
 describe('container context details', () => {
-    it('shows only known session values even when agent activity is disabled', () => {
+    it('shows known usage and names unknown usage even when agent activity is disabled', () => {
         const view = mount(ContainerDetails, {props: {details, fields: ['context']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
         expect(view.findAll('[role="img"]')).toHaveLength(1)
-        expect(view.get('[role="img"]').attributes('aria-label')).toBe('Context 143k, 72 percent, warn')
+        expect(view.get('[role="img"]').attributes('aria-label')).toBe('Context 143k, 71 percent, Warn: reached the 70% warning limit')
         expect(view.text()).toContain('143k / 200k')
+        expect(view.text()).toContain('reached the 70% warning limit')
+        const [measured, unmeasured] = view.findAll('[data-section="sessions"] li')
+        expect(measured!.text()).not.toContain('Context usage unknown')
+        expect(unmeasured!.text()).toContain('Context usage unknown')
     })
     it('hides context independently of agent activity', () => {
         const view = mount(ContainerDetails, {props: {details, fields: ['agent']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})

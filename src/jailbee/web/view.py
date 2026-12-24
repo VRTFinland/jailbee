@@ -21,8 +21,9 @@ from typing import TYPE_CHECKING, Literal
 
 from rich.text import Text
 
-from jailbee.agent_status import context_level, fullest_context
+from jailbee.agent_status import fullest_context
 from jailbee.dashboard.columns import default_columns, visible_fields
+from jailbee.dashboard.context_usage import LABELS, context_reason
 from jailbee.dashboard.fork_tree import fork_layout
 from jailbee.dashboard.format import RECENT_IDLE, mount_states, row_phase
 from jailbee.dashboard.notifications import job_row
@@ -75,7 +76,7 @@ from jailbee.web.protocol import (
 )
 
 if TYPE_CHECKING:
-    from jailbee.context_levels import ContextLevelRule
+    from jailbee.context_levels import ContextJudgment
     from jailbee.dashboard.model import RepoGroup
     from jailbee.dashboard.system import SystemStatus
     from jailbee.git_status import GitStatus
@@ -275,9 +276,7 @@ def _load_level(value: float | None, capacity: float | None) -> LoadLevel:
     return "mid" if value >= capacity * 0.5 else "ok"
 
 
-def _sessions(
-    info: ContainerInfo, now: datetime, rules: tuple[ContextLevelRule, ...]
-) -> list[CardSession]:
+def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
     result = []
     for summary in info.agent_status:
         if summary.sessions:
@@ -300,11 +299,7 @@ def _sessions(
                         session_id=source.session_id,
                         latest_task=source.latest_task,
                         title=session_display_title(summary.agent, source.profile, source.title),
-                        context_tokens=source.context_tokens,
-                        context_window=source.context_window,
-                        context_level=context_level(
-                            source.context_tokens, source.context_window, source.model, rules
-                        ),
+                        context=card_context(source.context),
                         activity_age_seconds=max(0.0, (now - stamp).total_seconds())
                         if stamp
                         else None,
@@ -330,6 +325,20 @@ def _sessions(
     return result
 
 
+def card_context(judgment: ContextJudgment | None) -> CardContext | None:
+    """The state service's judgment as the browser shows it; None when unknown."""
+    if judgment is None:
+        return None
+    return CardContext(
+        context_tokens=judgment.tokens,
+        context_window=judgment.window,
+        context_percent=judgment.percent,
+        context_urgency=judgment.urgency,
+        context_label=LABELS[judgment.urgency],
+        context_reason=context_reason(judgment),
+    )
+
+
 def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCard:
     system = snapshot.system
     host_cpus = system.load.cpus if system and system.load else None
@@ -342,19 +351,9 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
         if 0 < percentage <= 100:
             memory = host_memory * percentage // 100
     capacity = cores or host_cpus
-    sessions = _sessions(info, now, snapshot.context_levels)
+    sessions = _sessions(info, now)
     fullest = fullest_context(info.agent_status)
-    context = None
-    if fullest and fullest.context_tokens is not None:
-        level = context_level(
-            fullest.context_tokens, fullest.context_window, fullest.model, snapshot.context_levels
-        )
-        assert level is not None
-        context = CardContext(
-            context_tokens=fullest.context_tokens,
-            context_window=fullest.context_window,
-            context_level=level,
-        )
+    context = card_context(fullest.context) if fullest else None
     marks = [
         mark
         for summary in info.agent_status

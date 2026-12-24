@@ -451,7 +451,9 @@ jailbee inbox send restart --child C --agent-only --text 'Continue on branch B f
 
 ## Your own context checkpoint
 
-When your session reaches high context, read the inbox alert from `broker`.
+When your session reaches high context, read the inbox alert from `broker`. It says
+whether an optimization threshold fired (a smaller context is faster and cheaper; the
+window need not be full) or the window is nearly full.
 At the next clean boundary, save the orchestration state and enough information
 for the next turn to pick up outstanding work. Send a checkpoint without `--to`
 and end your turn so the broker can verify that the agent is idle:

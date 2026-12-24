@@ -904,9 +904,10 @@ for saved selections too; a field the user has already seen keeps its saved choi
 These choices never change terminal columns.
 
 Claude-only usage fields share these settings. Context window defaults on for both
-surfaces: the card shows the fullest live session (`ctx 72%`), details show
-each session's size/window and meter. Amber starts at 150k or 70%, red at 300k or
-90%, whichever is stricter. The window is what Claude reports to its statusline,
+surfaces: the card shows the fullest live session (`ctx 71% Warn`), details show
+each session's size/window and meter. Both dashboards say Warn (yellow) from
+150k or 70%, Optimize (orange) from 300k tokens, a cost and speed limit that does
+not mean a full window, and Pressure (red) from 90% of the window. The window is what Claude reports to its statusline,
 recorded by JailBee's managed statusline wrapper. Before that (or headless), a
 process model suffix `[1m]` or context above 200k implies 1M; otherwise a
 readable process means 200k. An unreadable process leaves the window unknown

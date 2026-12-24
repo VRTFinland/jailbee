@@ -54,11 +54,17 @@ def render_event(event: dict[str, Any], *, now: float | None = None) -> str | No
         usage = (
             f"{tokens:,}/{window:,} tokens" if type(tokens) is int and type(window) is int else ""
         )
+        # Older brokers send no urgency: then say only what the level says.
+        reason = {
+            "optimize": "context optimization",
+            "pressure": "context window nearly full",
+        }.get(str(reading.get("urgency")))
         if kind == "checkpoint-requested":
             action = clean_c0c1(str(event.get("action", "")))
-            details = f"{usage}; action: {action}" if usage else f"action: {action}"
+            details = "; ".join(part for part in (reason, usage, f"action: {action}") if part)
             return f"JailBee inbox: checkpoint requested from child {child} ({details})"
-        count = f" ({usage})" if usage else ""
+        details = "; ".join(part for part in (reason, usage) if part)
+        count = f" ({details})" if details else ""
         return (
             f"JailBee inbox: child {child} has high context{count} "
             "— check it with jailbee inbox children"

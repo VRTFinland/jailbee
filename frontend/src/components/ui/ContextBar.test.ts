@@ -5,9 +5,10 @@ import {createMemoryHistory, createRouter} from 'vue-router'
 import type {FollowShell, QuotaRow} from '../../protocol'
 import ContextBar from './ContextBar.vue'
 import contextBarSource from './ContextBar.vue?raw'
+import {CONTEXT_SAMPLES} from './context-samples'
 
 const inline = {stubs: {Teleport: true}}
-const context = {context_tokens: 124000, context_window: 200000, context_level: 'ok'} as const
+const context = CONTEXT_SAMPLES.normal
 
 const quota: QuotaRow = {agent: 'claude', account: 'work', display_label: 'work', group: null, repos: [], containers: ['box'], observed_at: new Date().toISOString(), windows: [{name: 'five_hour', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}
 
@@ -250,8 +251,8 @@ describe('ContextBar (bottom-panel strip)', () => {
         const bar = wrapper.get('[role="progressbar"]')
         expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
         await bar.trigger('mouseenter')
-        expect(wrapper.get('[role="tooltip"]').text()).toBe('Context 124k / 200k · 62 % · ok Cache cooling · idle 4m 10s')
-        expect(bar.attributes('aria-valuetext')).toBe('Context 124k / 200k · 62 % · ok. Cache cooling, idle 4m 10s')
+        expect(wrapper.get('[role="tooltip"]').text()).toBe('Context 124k / 200k · 62 % · Normal Cache cooling · idle 4m 10s')
+        expect(bar.attributes('aria-valuetext')).toBe('Context 124k / 200k · 62 % · Normal. Cache cooling, idle 4m 10s')
         await bar.trigger('mouseleave')
         expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
     })
@@ -272,18 +273,28 @@ describe('ContextBar (bottom-panel strip)', () => {
         expect(wrapper.find('.cache-icon').exists()).toBe(false)
     })
     it('shows a 1M session against its 1M window, not 200k', () => {
-        const wrapper = mount(ContextBar, {global: inline, props: {context: {context_tokens: 197412, context_window: 1000000, context_level: 'warn'}}})
+        const wrapper = mount(ContextBar, {global: inline, props: {context: {...CONTEXT_SAMPLES.optimize, context_tokens: 397412, context_percent: 39}}})
         const bar = wrapper.get('[role="progressbar"]')
-        expect(bar.attributes('aria-valuenow')).toBe('20')
-        expect(bar.attributes('aria-valuetext')).toBe('Context 197k / 1M · 20 % · warn')
-        expect(bar.attributes('data-level')).toBe('warn')
+        expect(bar.attributes('aria-valuenow')).toBe('39')
+        expect(bar.attributes('aria-valuetext')).toBe('Context 397k / 1M · 39 % · Optimize: reached 300k tokens; a smaller context would be faster and cheaper')
+        expect(bar.attributes('data-level')).toBe('optimize')
+    })
+    it.each([['normal', '124k / 200k', '62%'], ['warning', '143k / 200k Warn', '71%'], ['optimize', '300k / 1M Optimize', '30%'], ['pressure', '900k / 1M Pressure', '90%']] as const)('tells %s apart by a visible word as well as the fill', (sample, text, width) => {
+        const wrapper = mount(ContextBar, {global: inline, props: {context: CONTEXT_SAMPLES[sample]}})
+        expect(wrapper.get('.context-bar').text()).toBe(text)
+        expect(wrapper.get('.context-strip').attributes('data-level')).toBe(sample)
+        expect(wrapper.get('.context-fill').attributes('style')).toContain(`width: ${width}`)
     })
     it('shows unknown usage without inventing a percentage', async () => {
         const wrapper = mount(ContextBar, {global: inline, props: {context: null}})
         expect(wrapper.text()).toContain('—')
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
         expect(wrapper.get('[role="img"]').attributes('aria-label')).toBe('Context usage unknown')
-        await wrapper.setProps({context: {context_tokens: 100, context_window: null, context_level: 'ok'}})
+        await wrapper.setProps({context: CONTEXT_SAMPLES.optimizeNoWindow})
+        // The window is unknown, not the usage: the size and its urgency still show, without a fill.
+        expect(wrapper.get('.context-bar').text()).toBe('320k / ? Optimize')
+        expect(wrapper.find('.context-fill').exists()).toBe(false)
+        expect(wrapper.get('[role="img"]').attributes('aria-label')).toContain('unknown window · Optimize')
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
         await wrapper.setProps({context})
         expect(wrapper.find('button.runner-label').exists()).toBe(false)

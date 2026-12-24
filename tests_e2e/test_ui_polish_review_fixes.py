@@ -17,6 +17,15 @@ from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions, wait_for_chat_ready
 from tests_e2e.test_session_reading import SESSION
 
+NORMAL_CONTEXT = {
+    "context_tokens": 124000,
+    "context_window": 200000,
+    "context_percent": 62,
+    "context_urgency": "normal",
+    "context_label": "Normal",
+    "context_reason": None,
+}
+
 
 def intercept_socket(
     page: Page, context: dict[str, object] | None = None
@@ -167,11 +176,7 @@ def test_context_unknown_then_known_keeps_runner_position(
                 "key": subscription["key"],
                 "offset": 0,
                 "entries": [],
-                "context": {
-                    "context_tokens": 124000,
-                    "context_window": 200000,
-                    "context_level": "ok",
-                },
+                "context": NORMAL_CONTEXT,
             }
         )
     )
@@ -190,7 +195,7 @@ def test_context_strip_sits_on_the_flush_full_width_bottom_panel(
     page.set_viewport_size({"width": width, "height": 844})
     page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
     open_questions(page, make_server, tmp_path, monkeypatch)
-    usage = {"context_tokens": 124000, "context_window": 200000, "context_level": "ok"}
+    usage = NORMAL_CONTEXT
     connections = intercept_socket(page, usage)
     wait_for_browser_event(
         page, lambda: bool(connections) and "key" in connections[-1][1], "subscription"
@@ -219,7 +224,7 @@ def test_context_strip_sits_on_the_flush_full_width_bottom_panel(
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] - 4)
     expect(page.get_by_role("tooltip")).not_to_be_attached()
     bar.hover()
-    expect(page.get_by_role("tooltip")).to_contain_text("Context 124k / 200k · 62 % · ok")
+    expect(page.get_by_role("tooltip")).to_contain_text("Context 124k / 200k · 62 % · Normal")
     page.mouse.move(0, 0)
     expect(page.get_by_role("tooltip")).not_to_be_attached()
     # One bottom panel: full width, flush with the bottom edge, one panel colour.

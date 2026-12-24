@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from jailbee.agent_status import context_level
 from jailbee.config import ConfigError
+from jailbee.context_levels import context_level
 from jailbee.global_config import (
     GlobalConfig,
     default_global_config_path,

@@ -39,6 +39,20 @@ def test_checkpoint_not_used_does_not_assume_target_is_child() -> None:
     assert line == "JailBee inbox: checkpoint not used for orch: unavailable"
 
 
+@pytest.mark.parametrize(
+    ("urgency", "reason"),
+    [("optimize", "context optimization"), ("pressure", "context window nearly full")],
+)
+def test_context_events_name_the_reason(urgency: str, reason: str) -> None:
+    context = {"tokens": 90_000, "window": 100_000, "level": "high", "urgency": urgency}
+    high = render_event({"kind": "high-context", "child": "kid", "context": context})
+    asked = render_event(
+        {"kind": "checkpoint-requested", "child": "kid", "action": "none", "context": context}
+    )
+    assert f"({reason}; 90,000/100,000 tokens)" in str(high)
+    assert f"({reason}; 90,000/100,000 tokens; action: none)" in str(asked)
+
+
 def test_grant_changed_renders_the_diff_and_where_to_look() -> None:
     line = render_event(
         {
