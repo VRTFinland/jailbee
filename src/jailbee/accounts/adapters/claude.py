@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
     from pathlib import Path
 
-    from jailbee.accounts.models import Member, Slot
+    from jailbee.accounts.models import CommandShell, Member, Slot
     from jailbee.config import Config
     from jailbee.incus import Incus
 
@@ -1052,10 +1052,10 @@ class ClaudeAdapter:
         )
 
     def compact_prompt(
-        self, cfg: Config, session: AgentSession, *, commands: int
+        self, cfg: Config, session: AgentSession, *, shells: Sequence[CommandShell] | None
     ) -> CompactPrompt | None:
         paths = self.locate_activity(self.config_home(cfg), session)
-        return None if paths is None else claude_compact.compact_prompt(paths, commands=commands)
+        return None if paths is None else claude_compact.compact_prompt(paths, shells=shells)
 
     def offered_turn(
         self, cfg: Config, session_id: str, request: str, *, accepted_at: datetime, now: float

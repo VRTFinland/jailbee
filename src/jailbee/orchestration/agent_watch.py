@@ -17,7 +17,7 @@ from jailbee.initial_prompt import AGENT_EXIT_PATH, AGENT_PID_PATH
 
 if TYPE_CHECKING:
     from jailbee.accounts.adapters.base import AccountAdapter
-    from jailbee.accounts.models import AgentActivity, AgentApiError, AgentSession
+    from jailbee.accounts.models import AgentActivity, AgentApiError, AgentSession, CommandShell
     from jailbee.config import Config
     from jailbee.incus import Incus
     from jailbee.orchestration.actions import Node, Outcome
@@ -84,7 +84,7 @@ class AgentStatus:
     process_blocker: str | None = None
     # The agent's command shells besides the inbox waiters; None when it has
     # another child process too (named here), or the processes are unknown.
-    commands: int | None = None
+    commands: tuple[CommandShell, ...] | None = None
     foreign_process: str | None = None
 
 
@@ -239,7 +239,7 @@ def compact_idle_evidence(
         if matched is None:
             return "unreadable session state"
         adapter, session = matched
-        prompt = adapter.compact_prompt(cfg, session, commands=status.commands or 0)
+        prompt = adapter.compact_prompt(cfg, session, shells=status.commands)
         if prompt is None:
             return restart_idle_evidence(cfg, name, status, now=now)
         if session.state == "waiting":
@@ -484,25 +484,35 @@ def argv_of(child):
     raw = pathlib.Path('/proc', str(child), 'cmdline').read_bytes()
     return raw.rstrip(b'\0').decode('utf-8').split('\0')
 
+def task_of(child):
+    # Claude writes a Bash command's output to a file named by the task id that the
+    # transcript records. A Monitor's output goes to a socket.
+    path = pathlib.Path(os.readlink(f'/proc/{child}/fd/1'))
+    task = path.name.removesuffix('.output')
+    named = path.parent.name == 'tasks' and path.suffix == '.output'
+    return task if named and task.isascii() and task.isalnum() and len(task) <= 64 else None
+
 # (command shells besides the inbox waiters, a child that is neither).
 def command_shells(pid, start):
     procs, children = process_tree()
     if pid not in procs or procs[pid][1] != start:
         return None, None
-    count = 0
+    shells = []
     for child in sorted(children.get(pid, set())):
         argv = argv_of(child)
+        if statusline(argv):
+            continue
         below = children.get(child, set())
         shell = procs[child][2] in SHELLS
-        if shell and waiter_shell(argv, home()) and all(
-                waiter(argv_of(leaf)) and not children.get(leaf) for leaf in below):
+        waits = all(waiter(argv_of(leaf)) and not children.get(leaf) for leaf in below)
+        if shell and waiter_shell(argv, home()) and waits:
             continue
         if waiter(argv) and not below:
             continue
         if not shell or not (task_wrapper(argv, home()) or opaque_claude_wrapper(argv)):
             return None, busy(procs, child, 'unrecognised process')[1]
-        count += 1
-    return count, None
+        shells.append([task_of(child), bool(below) and waits])
+    return shells, None
 
 def add_command_shells(result, pid, start):
     try:
@@ -630,8 +640,10 @@ def _probe(incus: Incus, name: str, args: list[str], *, uid: int) -> AgentStatus
             if foreign is None:
                 return None
         commands = data.get("commands")
-        if commands is not None and (type(commands) is not int or commands < 0):
-            return None
+        if commands is not None:
+            commands = _command_shells(commands)
+            if commands is None:
+                return None
         return AgentStatus(
             data["alive"],
             agent,
@@ -648,6 +660,21 @@ def _probe(incus: Incus, name: str, args: list[str], *, uid: int) -> AgentStatus
         )
     except (IncusError, ValueError, TypeError):
         return None
+
+
+def _command_shells(raw: object) -> tuple[CommandShell, ...] | None:
+    """The probe's ``[task id, waiter]`` entries; None if any is malformed."""
+    from jailbee.accounts.models import CommandShell
+
+    shells = []
+    for entry in raw if isinstance(raw, list) else (None,):
+        if not isinstance(entry, list) or len(entry) != 2:
+            return None
+        task, waits = entry
+        if not (task is None or isinstance(task, str)) or not isinstance(waits, bool):
+            return None
+        shells.append(CommandShell(task, waits))
+    return tuple(shells)
 
 
 _BLOCKERS = (

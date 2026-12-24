@@ -6220,6 +6220,13 @@ first sample with status `shell` already held 18.
   transcripts (2026-12) the check refuses 385. In 342 the next turn began within
   5 seconds. The other 43 (0.3%) were false refusals, which lasted until the next turn
   end: 2.5 minutes in the median, 38 minutes at most.
+- **Input queued two turns back is not seen.** If two inputs were queued in one turn and the
+  first has just had its own turn, the second is unknown until its `dequeue` is on
+  disk. Beside a subagent the `busy` status does not reveal it either, so `/compact` can
+  be typed then and run after that input. Of 13,112 real turn ends, none was such a case.
+- **The compact guard reads the whole last turn**, up to 16 MiB, and refuses a longer
+  one. Of 13,116 real turns 579 exceeded 1 MiB and 7 exceeded 16 MiB. The restart check
+  reads 1 MiB at most and accepts a longer turn as before.
 
 ### Limitations and findings for the guards
 
@@ -6272,8 +6279,20 @@ first sample with status `shell` already held 18.
   notification were not on disk yet; the samples before and after it, 80 to
   140 ms away, were `busy`. The guard therefore requires
   `busy` with a positive `pendingBackgroundAgentCount`, and treats `shell` with one as a
-  turn about to start. While the status is still `busy`, nothing shows that the
-  subagent has finished.
+  turn about to start.
+- **The subagent's own transcript shows that it has finished** before the status
+  does: its last record is an answer, not a tool call or a result. Across 5,951 real
+  notifications the `enqueue` came 52 ms after it in the median, 222 ms at the 90th
+  percentile and over 60 s at the 99th. The guard refuses then. The moment between its
+  last read and the Enter key stays open.
+- **The records name every running subagent.** At 5,944 real turn ends with a
+  count, the launches without a notification were as many in 98%, fewer in the rest and
+  never more. The guard refuses when they differ.
+- **A command shell's output file is named by its task id**: `/proc/<pid>/fd/1` of a
+  Bash command is `.../tasks/<id>.output`, and a background command's record has that id. A
+  command that a subagent waits for has such a file too, but no record names it. A
+  Monitor's output goes to a socket. Seen on 2.1.357; the guard matches shells to
+  records this way.
 - **Completion evidence is short-lived.** `latest_compaction` reads nothing once
   the next turn has begun, so a woken turn can hide a compaction that did finish.
 - **Conditions not covered, which a guard must not assume safe:**
@@ -6284,7 +6303,7 @@ first sample with status `shell` already held 18.
   - `/compact` queued into an active turn while background work runs:
     `compact-in-turn` had none.
 - Also not covered: other models and versions, a compaction that fails or is
-  interrupted, Workflows, remote tasks, a subagent that compacts itself, and
+  interrupted, Workflows, remote tasks, teammates, background MCP calls, a subagent that compacts itself, and
   automatic compaction at a real context limit (the limit was lowered with
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`).
 - The monitor event has no fixture. Its records were noted to match the other

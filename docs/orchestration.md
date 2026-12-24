@@ -901,8 +901,18 @@ subagent still runs, and can look idle just before that subagent reports back.
 |---|---|---|
 | JailBee inbox monitor or waiter | allowed | allowed |
 | Background Bash command, background subagent and the command it waits for | allowed on Claude Code 2.1.357 and later 2.1 releases | refused |
-| Workflow, remote task, a Monitor of the agent's own, a background command of a subagent | refused | refused |
-| Any other child process (a stdio MCP server, for example) or unknown work | refused | refused |
+| Workflow | refused | refused |
+| Any other process: a Monitor command of the agent's own, a background command of a subagent, a stdio MCP server | refused | refused |
+| Work without a process: a WebSocket Monitor, a remote agent or teammate, an MCP call moved to the background | refused if recognised in the transcript | not detected |
+
+For `compact`, each running command must be the one that a transcript records: a background Bash by
+its task id, a command of a subagent by an unanswered Bash call and an id that no transcript
+mentions. If the records do not tell which is which, the action waits. The running subagents
+must be as many as the last turn end counted, and none may have given its final answer.
+Work without a process shows only in the record of its launch. Remote agents, teammates and
+MCP calls are recognised by the names and messages in Claude Code 2.1.358 itself; none was tried
+live. A kind of work that JailBee does not know, or such work started by a subagent, can go
+unnoticed.
 
 Survival across `/compact` was [tested on Claude Code 2.1.357](manual-testing.md#background-work-across-compact-live-claude-code).
 Later 2.1 releases are trusted to behave the same; a record or count they add refuses until

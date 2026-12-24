@@ -103,7 +103,7 @@ class FakeAdapter:
         return None
 
     def compact_prompt(
-        self, cfg: Any, session: models.AgentSession, *, commands: int
+        self, cfg: Any, session: models.AgentSession, *, shells: Any
     ) -> models.CompactPrompt | None:
         return None
 

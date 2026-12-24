@@ -874,6 +874,37 @@ def _lines_of_last_turn(raw: bytes) -> tuple[list[dict[str, Any]], bool]:
     return found[::-1], False
 
 
+TURN_TAIL_BYTES = 16 * 1024 * 1024
+"""How far back the start of the last turn is looked for. 4 % of 13,112 real turns
+(2026-12) were longer than `COMPACTION_TAIL_BYTES`."""
+
+
+@dataclass(frozen=True)
+class TurnTail:
+    raw: bytes
+    # The last finished turn is in `raw` from its start.
+    whole_turn: bool
+
+
+def read_last_turn(path: Path) -> TurnTail | None:
+    """The transcript's end, as far back as the last finished turn needs."""
+    raw = b""
+    for limit in (COMPACTION_TAIL_BYTES, TURN_TAIL_BYTES):
+        tail = read_tail(path, limit)
+        if tail is None:
+            return None
+        raw = tail
+        try:
+            everything = path.lstat().st_size <= limit
+        except OSError:
+            return None
+        if everything or _lines_of_last_turn(raw)[1]:
+            return TurnTail(raw, True)
+        if b"turn_duration" not in raw:
+            break  # No turn end to look at.
+    return TurnTail(raw, False)
+
+
 def _starts_work(record: dict[str, Any]) -> bool:
     """Whether a `user` record is input to the agent, not the result of its tool call."""
     message = record.get("message")

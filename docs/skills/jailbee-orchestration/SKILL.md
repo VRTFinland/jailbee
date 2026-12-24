@@ -494,8 +494,10 @@ Work that merely keeps running does not cancel the checkpoint, but it can block 
 The inbox monitor or waiter is always fine. With `compact` on Claude Code 2.1.357 or a later
 2.1 release, ordinary background Bash commands and background subagents may also keep
 running: they survive, and their result reaches the same session. `fresh`, and `compact` on
-any other version, need them stopped. A running workflow, remote task, Monitor of your own or
-unrecognised process blocks both actions. If you have such work, let it finish first, or defer until it is
+any other version, need them stopped. A running workflow, a Monitor command of your own,
+a background command of a subagent or an unrecognised process blocks both actions. Do not
+checkpoint while a WebSocket Monitor, a remote agent, a teammate or a background MCP call runs:
+the broker may not notice such work, and with `fresh` it does not. If you have such work, let it finish first, or defer until it is
 done, or decline. The broker's note names the blocker; the broker does not switch actions.
 
 To keep your context instead, for example to finish a nearly complete task or

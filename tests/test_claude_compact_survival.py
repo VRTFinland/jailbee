@@ -22,7 +22,7 @@ import pytest
 from jailbee.accounts.adapters import claude_activity as ca
 from jailbee.accounts.adapters.claude import ClaudeAdapter
 from jailbee.accounts.adapters.claude_compact import NO_TURN_END
-from jailbee.accounts.models import ActivityPaths, Compaction
+from jailbee.accounts.models import ActivityPaths, CommandShell, Compaction
 from jailbee.orchestration.agent_watch import (
     AgentStatus,
     RestartIdleEvidence,
@@ -31,6 +31,7 @@ from jailbee.orchestration.agent_watch import (
 )
 from jailbee.transcripts.claude import ClaudeSource
 from tests.conftest import make_config
+from tests.transcript_turns import Turn
 
 FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude-compact-survival"
 OBSERVATIONS: dict[str, list[dict[str, Any]]] = json.loads(
@@ -83,8 +84,9 @@ def _guard(
     state: str,
     *,
     waiters_only: bool,
-    commands: int | None = None,
+    commands: tuple[CommandShell, ...] | None = None,
     check=restart_idle_evidence,
+    logs: dict[str, list[dict[str, Any]]] | None = None,
 ) -> RestartIdleEvidence | str:
     """The idle guard's answer for these records and this session status."""
     cfg = make_config(tmp_path)
@@ -98,6 +100,8 @@ def _guard(
     subagents.mkdir(parents=True, exist_ok=True)
     # Any earlier subagent leaves its transcript behind, as in a long-lived session.
     (subagents / "agent-a0000000000000000.jsonl").write_text("{}\n")
+    for agent_id, log in (logs or {}).items():
+        (subagents / f"agent-{agent_id}.jsonl").write_bytes(_raw(log))
     (subagents.parent.parent / f"{SID}.jsonl").write_bytes(_raw(records))
     mocker.patch("jailbee.accounts.adapters.base.get_adapter", return_value=adapter)
     status = AgentStatus(
@@ -173,13 +177,32 @@ def test_a_dequeued_compaction_is_not_idle_at_the_bare_turn_end(
     records, state = _seen("compact-in-turn", "queued compaction starting")
 
     evidence = _guard(
-        tmp_path, mocker, records[:-1], state, waiters_only=True, commands=0, check=check
+        tmp_path, mocker, records[:-1], state, waiters_only=True, commands=(), check=check
     )
 
     assert not isinstance(evidence, RestartIdleEvidence)
 
 
-COMPACT: dict[str, Any] = {"commands": 0, "check": compact_idle_evidence}
+COMPACT: dict[str, Any] = {"commands": (), "check": compact_idle_evidence}
+
+
+def _agent_log(case: str, label: str, records: list[dict[str, Any]]) -> Any:
+    """The subagent's own transcript at one moment, and the shells of its commands."""
+    launches = [r.get("toolUseResult") for r in records]
+    agent = next((x["agentId"] for x in launches if x and "agentId" in x), None)
+    if agent is None:
+        return {}, ()
+    source = FIXTURES / f"{case}.agent.jsonl"
+    if source.exists():
+        seen = next(o for o in OBSERVATIONS[case] if o["label"] == label)
+        lines = source.read_text(encoding="utf-8").splitlines()[: seen["agent_records"]]
+        log = [json.loads(line) for line in lines]
+    else:  # Not retained: the recipe has it wait in a single command.
+        log = [Turn(SID).bash(NOW, "bash hold.sh S", "toolu_S")]
+    blocks = [b for r in log for b in (r.get("message") or {}).get("content") or () if "type" in b]
+    calls = {b["id"] for b in blocks if b["type"] == "tool_use" and b["name"] == "Bash"}
+    calls -= {b["tool_use_id"] for b in blocks if b["type"] == "tool_result"}
+    return {agent: log}, tuple(CommandShell(f"bforeground{n}") for n in range(len(calls)))
 
 
 def _background(
@@ -308,7 +331,7 @@ READY = {
             BOUNDARY,
             "before continuation, work still running",
             "after continuation, work still running",
-            # Refused as seen, with status `shell`; nothing else gives it away.
+            # Refused as seen, with status `shell`: its last answer was not on disk yet.
             "subagent finishing, not yet notified",
             "before continuation after wake-up",
             "after continuation after wake-up",
@@ -317,7 +340,8 @@ READY = {
     },
     "queued-input": {SAFE},
     "compact-in-turn": {BOUNDARY},
-    "automatic": {SAFE},
+    # Cut at the turn end: the launch of the subagent that it counts is not there.
+    "automatic": set(),
 }
 """Every observed moment at which the main agent was at rest."""
 
@@ -336,6 +360,7 @@ def test_compaction_is_allowed_only_at_the_verified_prompts(
     running = [
         kind for kind, done in _background(tmp_path / "work", monkeypatch, records) if not done
     ]
+    logs, shells = _agent_log(case, label, records)
 
     evidence = _guard(
         tmp_path,
@@ -343,8 +368,12 @@ def test_compaction_is_allowed_only_at_the_verified_prompts(
         records,
         observed if state == "observed" else state,
         waiters_only=False,
-        commands=running.count("bash"),
+        commands=(
+            *(CommandShell("b00000000") for kind in running if kind == "bash"),
+            *(shells if "subagent" in running else ()),
+        ),
         check=compact_idle_evidence,
+        logs=logs,
     )
 
     status = observed if state == "observed" else state
@@ -635,17 +664,23 @@ def _no_subagent(records: list[dict[str, Any]]) -> None:
     ],
 )
 def test_only_a_proven_repeat_of_a_snapshot_is_passed_over(
-    tmp_path: Path, mocker, change: Callable[[list[dict[str, Any]]], None]
+    tmp_path: Path,
+    mocker,
+    monkeypatch: pytest.MonkeyPatch,
+    change: Callable[[list[dict[str, Any]]], None],
 ) -> None:
+    monkeypatch.setattr("jailbee.transcripts.claude.BACKGROUND_STALE_AFTER", timedelta.max)
     records, _ = _seen("subagent-steps", SAFE)
+    logs, shells = _agent_log("subagent-steps", SAFE, records)
+    compact: dict[str, Any] = {**COMPACT, "commands": shells, "logs": logs}
     assert records[-1]["type"] == "file-history-snapshot"
-    accepted = _guard(tmp_path, mocker, records, "busy", waiters_only=True, **COMPACT)
+    accepted = _guard(tmp_path, mocker, records, "busy", waiters_only=True, **compact)
     assert isinstance(accepted, RestartIdleEvidence), accepted
 
     change(records)
 
     for state in ("busy", "shell"):
-        evidence = _guard(tmp_path, mocker, records, state, waiters_only=True, **COMPACT)
+        evidence = _guard(tmp_path, mocker, records, state, waiters_only=True, **compact)
         assert evidence == NO_TURN_END
 
 

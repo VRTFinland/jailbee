@@ -70,24 +70,27 @@ class ReplayWatch(CompactWatch):
         self.transcript.write_text("")
         self.write(records[: end + 1])
         self.subagents = self.transcript.with_suffix("") / "subagents"
+        launches = [r.get("toolUseResult") for r in records[:safe]]
+        self.agent_id = next((x["agentId"] for x in launches if x and "agentId" in x), None)
         for log in self.subagents.iterdir():
             log.unlink()
         # The process tree besides the inbox monitor: command shells, and anything else.
-        self.commands: int | None = (not case.startswith("subagent")) + self.agent_calls(case, SAFE)
+        self.bash = [] if case.startswith("subagent") else [["b00000000", False]]
+        self.shells: list[list[object]] | None = self.bash + self.agent_calls(case, SAFE)
         self.foreign: list[object] | None = None
         self.mono += 1
 
-    def agent_calls(self, case: str, label: str) -> int:
-        """Write the subagent's own transcript; how many commands it is waiting for."""
-        if not self.pending:
-            return 0
+    def agent_calls(self, case: str, label: str) -> list[list[object]]:
+        """Write the subagent's own transcript; the shells of the commands it waits for."""
+        if self.agent_id is None:
+            return []
         source = FIXTURES / f"{case}.agent.jsonl"
         if source.exists():
             lines = source.read_text(encoding="utf-8").splitlines()
             records = [json.loads(line) for line in lines[: self.seen[label]["agent_records"]]]
         else:  # Not retained: the recipe has it wait in a single command.
             records = [self.turn.bash(self.now, "bash hold.sh S", "toolu_S")]
-        log = self.subagents / "agent-a0000000000000001.jsonl"
+        self.log = log = self.subagents / f"agent-{self.agent_id}.jsonl"
         log.write_text("")
         append(log, records)
         blocks = [
@@ -97,7 +100,8 @@ class ReplayWatch(CompactWatch):
             for block in r["message"]["content"]
         ]
         calls = {b["id"] for b in blocks if b["type"] == "tool_use" and b["name"] == "Bash"}
-        return len(calls - {b["tool_use_id"] for b in blocks if b["type"] == "tool_result"})
+        calls -= {b["tool_use_id"] for b in blocks if b["type"] == "tool_result"}
+        return [[f"bforeground{n}", False] for n in range(len(calls))]
 
     def write(self, records: list[Record]) -> None:
         """Append recorded records as if the last of them were written now."""
@@ -134,7 +138,7 @@ class ReplayWatch(CompactWatch):
         reply = super().execute(container, cmd, **kwargs)
         if container != self.target or not reply.startswith("{"):
             return reply
-        alone = self.commands == 0
+        alone = self.shells == []
         blocker = None if alone else ["opaque Claude command wrapper", "bash", 77]
         return json.dumps(
             {
@@ -143,7 +147,7 @@ class ReplayWatch(CompactWatch):
                 "processes_clear": False,
                 "process_snapshot": "[]" if alone else None,
                 "process_blocker": self.foreign or blocker,
-                "commands": self.commands,
+                "commands": self.shells,
                 "foreign_process": self.foreign,
             }
         )
@@ -198,8 +202,7 @@ def test_compaction_and_continuation_go_on_beside_running_work(
     _advance(watch)
     assert watch.turns == ["/compact"]
     watch.compact()
-    bash = not case.startswith("subagent")
-    watch.commands = bash + watch.agent_calls(case, RESUMED)
+    watch.shells = watch.bash + watch.agent_calls(case, RESUMED)
     watch.state(watch.seen[RESUMED]["status"])
     _advance(watch)
     assert len(watch.turns) == 2 and "«Wait for the build.»" in watch.turns[1]
@@ -243,14 +246,44 @@ def test_a_subagent_about_to_report_back_holds_the_input(
     assert restarts == []
 
 
-def _monitor(watch: ReplayWatch) -> None:
+def _shell(watch: ReplayWatch, task: str | None) -> None:
+    assert watch.shells is not None
+    watch.shells = [*watch.shells, [task, False]]
+
+
+def _monitor(watch: ReplayWatch, command: str = "tail -F app.log") -> None:
     """The agent starts a Monitor of its own before it sends the checkpoint."""
     tool = {"type": "tool_use", "id": "toolu_mon", "name": "Monitor"}
-    start = watch.turn.assistant(watch.now, {**tool, "input": {"command": "tail -F app.log"}})
+    start = watch.turn.assistant(watch.now, {**tool, "input": {"command": command}})
     result = watch.turn.result(watch.now, "toolu_mon", "started")
     result["toolUseResult"] = {"taskId": "bmonitor1", "timeoutMs": 0, "persistent": True}
     append(watch.transcript, [start, result])
-    watch.commands = (watch.commands or 0) + 1
+    _shell(watch, None)
+
+
+def _launch(watch: ReplayWatch, tool: str, result: Record, text: str = "started") -> None:
+    """A tool call that leaves something running, answered with `result`."""
+    call = {"type": "tool_use", "id": "toolu_other", "name": tool, "input": {}}
+    answer = watch.turn.result(watch.now, "toolu_other", text)
+    answer["toolUseResult"] = result
+    append(watch.transcript, [watch.turn.assistant(watch.now, call), answer])
+
+
+def _ended(watch: ReplayWatch, task: str) -> None:
+    text = f"<task-notification>\n<task-id>{task}</task-id>\n<status>completed</status>"
+    append(
+        watch.transcript,
+        [{**watch.turn.user(watch.now, text), "origin": {"kind": "task-notification"}}],
+    )
+
+
+def _socket_monitor(watch: ReplayWatch) -> None:
+    """A Monitor without any process: Claude Code itself holds the WebSocket."""
+    tool = {"type": "tool_use", "id": "toolu_ws", "name": "Monitor"}
+    start = watch.turn.assistant(watch.now, {**tool, "input": {"ws": {"url": "wss://x"}}})
+    result = watch.turn.result(watch.now, "toolu_ws", "started")
+    result["toolUseResult"] = {"taskId": "bsocket01", "timeoutMs": 0, "persistent": True}
+    append(watch.transcript, [start, result])
 
 
 BLOCKERS: dict[str, tuple[Callable[[ReplayWatch], object], str]] = {
@@ -259,20 +292,39 @@ BLOCKERS: dict[str, tuple[Callable[[ReplayWatch], object], str]] = {
         lambda w: w.pending.update(pendingRemoteTaskCount=1),
         "unrecognised background work (pendingRemoteTaskCount) still running (1)",
     ),
+    "remote agent": (
+        lambda w: _launch(w, "Agent", {"status": "remote_launched", "taskId": "r1"}),
+        "remote task still running",
+    ),
+    "teammate": (
+        lambda w: _launch(w, "Agent", {"status": "teammate_spawned", "agent_id": "t@x"}),
+        "unrecognised task (teammate_spawned) still running",
+    ),
+    "async skill": (
+        lambda w: _launch(w, "Skill", {"status": "async_launched", "agentId": "s1"}),
+        "unrecognised task (async_launched) still running",
+    ),
+    "mcp": (
+        lambda w: _launch(
+            w, "mcp__db__dump", {}, 'MCP tool "dump" was moved to the background as task m1. Go on.'
+        ),
+        "MCP task still running",
+    ),
+    "socket": (_socket_monitor, "a Monitor that is not the inbox monitor is running"),
     "count": (lambda w: w.pending.update(pendingWorkflowCount="?"), "unreadable"),
     "monitor": (_monitor, "a Monitor that is not the inbox monitor is running"),
     "shell": (
-        lambda w: setattr(w, "commands", w.commands + 1),
+        lambda w: _shell(w, None),
         "not a known background Bash command",
     ),
     "process": (
         lambda w: (
-            setattr(w, "commands", None),
+            setattr(w, "shells", None),
             setattr(w, "foreign", ["unrecognised process", "node", 78]),
         ),
         "busy: unrecognised process `node` (pid 78)",
     ),
-    "unknown": (lambda w: setattr(w, "commands", None), "process state unknown"),
+    "unknown": (lambda w: setattr(w, "shells", None), "process state unknown"),
 }
 
 
@@ -294,6 +346,200 @@ def test_work_that_is_neither_bash_nor_subagent_stops_the_compaction(
     watch.rest(watch.seen[SAFE]["status"])
     assert reason in _expire(watch)
     assert (watch.turns, restarts) == ([], [])
+
+
+def test_a_command_without_a_record_stops_the_compaction(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = ReplayWatch(rig, monkeypatch, "bash-after", self_target=False)
+    watch.shells = [["bunknown0", False]]  # As many as are on record, but another one.
+    watch.checkpoint()
+    watch.rest()
+    assert "not a known background Bash command" in _expire(watch)
+    assert watch.turns == []
+
+
+def test_no_shell_is_needed_to_refuse_a_monitor_or_a_remote_task(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = ReplayWatch(rig, monkeypatch, "subagent-steps", self_target=False)
+    _socket_monitor(watch)
+    watch.shells = []
+    watch.checkpoint()
+    watch.rest("busy")
+    assert "a Monitor that is not the inbox monitor is running" in _expire(watch)
+    assert watch.turns == []
+
+
+@pytest.mark.parametrize("tool", ["Agent", "mcp__db__dump"])
+def test_a_finished_remote_or_mcp_task_blocks_nothing(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, tool: str
+) -> None:
+    watch = ReplayWatch(rig, monkeypatch, "bash-after", self_target=False)
+    text = 'MCP tool "dump" started server-side task r1. It was moved to the background as task r1.'
+    _launch(watch, tool, {"status": "remote_launched", "taskId": "r1"}, text)
+    _ended(watch, "r1")
+    watch.checkpoint()
+    watch.rest()
+    _advance(watch)
+    assert watch.turns == ["/compact"]
+
+
+def _bash(watch: ReplayWatch, call: str, **fields: object) -> Record:
+    tool = {"type": "tool_use", "id": call, "name": "Bash"}
+    return watch.turn.assistant(watch.now, {**tool, "input": {"command": "serve", **fields}})
+
+
+def _in_background(watch: ReplayWatch, task: str) -> list[Record]:
+    call = f"toolu_{task}"
+    started = watch.turn.result(watch.now, call, "started")
+    started["toolUseResult"] = {"backgroundTaskId": task}
+    return [_bash(watch, call, run_in_background=True), started]
+
+
+def _stale_main_bash(watch: ReplayWatch) -> None:
+    """The end of an earlier command was never recorded; an unknown shell runs."""
+    append(watch.transcript, _in_background(watch, "bstale000"))
+    _shell(watch, "bunknown0")
+
+
+def _command_of_a_working_subagent(watch: ReplayWatch) -> None:
+    append(watch.log, _in_background(watch, "bserver00"))
+    _shell(watch, "bserver00")
+
+
+def _the_same_beside_a_stopped_one(watch: ReplayWatch) -> None:
+    """A subagent stopped in the middle of a command leaves its call open for good."""
+    append(watch.subagents / "agent-adead.jsonl", [_bash(watch, "toolu_dead")])
+    _command_of_a_working_subagent(watch)
+
+
+def _command_of_a_finished_subagent(watch: ReplayWatch) -> None:
+    """It takes the place of the command that the working subagent waits for."""
+    append(watch.subagents / "agent-adone.jsonl", _in_background(watch, "bserver00"))
+    watch.shells = [*watch.bash, ["bserver00", False]]
+
+
+def _command_just_put_in_the_background(watch: ReplayWatch) -> None:
+    append(watch.log, [_bash(watch, "toolu_new", run_in_background=True)])
+    _shell(watch, "bserver00")
+
+
+def _monitor_of_a_subagent(watch: ReplayWatch) -> None:
+    _shell(watch, None)
+
+
+def _finished_main_bash(watch: ReplayWatch) -> None:
+    """On record as finished, yet its shell runs where the subagent's command should."""
+    append(watch.transcript, _in_background(watch, "bended000"))
+    _ended(watch, "bended000")
+    watch.shells = [*watch.bash, ["bended000", False]]
+
+
+UNMATCHED: dict[str, tuple[Callable[[ReplayWatch], object], str]] = {
+    "stale main bash": (_stale_main_bash, "the transcripts do not tell which commands"),
+    "finished main bash": (_finished_main_bash, "not a known background Bash command"),
+    "subagent's own": (_command_of_a_working_subagent, "a subagent's own background command"),
+    "stopped subagent": (_the_same_beside_a_stopped_one, "a subagent's own background command"),
+    "finished subagent": (_command_of_a_finished_subagent, "a subagent's own background command"),
+    "just started": (_command_just_put_in_the_background, "do not tell which commands"),
+    "subagent's monitor": (_monitor_of_a_subagent, "not a known background Bash command"),
+}
+
+
+@pytest.mark.parametrize("case", ["subagent-after", "both-after"])
+@pytest.mark.parametrize("unmatched", UNMATCHED)
+def test_a_shell_is_matched_to_its_own_record_and_not_counted(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, case: str, unmatched: str
+) -> None:
+    watch = ReplayWatch(rig, monkeypatch, case, self_target=False)
+    arrange, reason = UNMATCHED[unmatched]
+    arrange(watch)
+    watch.checkpoint()
+    watch.rest("busy")
+    assert reason in _expire(watch)
+    assert watch.turns == []
+
+
+@pytest.mark.parametrize("recorded", [True, False])
+def test_an_inbox_monitor_in_an_opaque_shell_is_known_by_its_record(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, recorded: bool
+) -> None:
+    watch = ReplayWatch(rig, monkeypatch, "bash-after", self_target=False)
+    if recorded:
+        _monitor(watch, "jailbee inbox follow")
+    watch.shells = [*watch.bash, [None, True]]  # A waiter is all that runs in it.
+    watch.checkpoint()
+    watch.rest()
+    _advance(watch)
+    assert watch.turns == (["/compact"] if recorded else [])
+
+
+def _second_subagent(watch: ReplayWatch, final: Record) -> None:
+    """Launched like the recorded one; `final` is the last record it wrote itself."""
+    call = {"type": "tool_use", "id": "toolu_two", "name": "Agent", "input": {"prompt": "x"}}
+    result = watch.turn.result(watch.now, "toolu_two", "Async agent launched.\nagentId: atwo")
+    result["toolUseResult"] = {"status": "async_launched", "agentId": "atwo", "isAsync": True}
+    append(watch.transcript, [watch.turn.assistant(watch.now, call), result])
+    append(watch.subagents / "agent-atwo.jsonl", [final])
+    watch.pending["pendingBackgroundAgentCount"] = 2
+
+
+def _stopping(record: Record, reason: str | None) -> Record:
+    record["message"]["stop_reason"] = reason
+    return record
+
+
+@both_roles
+@pytest.mark.parametrize("finished", [False, True])
+def test_a_finished_subagent_is_noticed_beside_a_working_one(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, finished: bool
+) -> None:
+    watch = ReplayWatch(rig, monkeypatch, "subagent-steps", self_target=self_target)
+    text = watch.turn.text(watch.now, "Done.")
+    _second_subagent(watch, _stopping(text, "end_turn" if finished else "tool_use"))
+    watch.checkpoint()
+    watch.rest("busy")
+    if finished:
+        assert "about to report back" in _expire(watch)
+        assert watch.turns == []
+    else:
+        _advance(watch)
+        assert watch.turns == ["/compact"]
+
+
+@pytest.mark.parametrize("submitted", [False, True])
+@pytest.mark.parametrize("case", ["subagent-stream", "both-stream"])
+def test_the_only_subagent_is_known_to_have_finished_while_the_status_lags(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, case: str, submitted: bool
+) -> None:
+    watch = ReplayWatch(rig, monkeypatch, case, self_target=False)
+    watch.checkpoint()
+    watch.rest("busy")
+    if submitted:
+        _advance(watch)
+        watch.compact()
+    typed = list(watch.turns)
+    watch.agent_calls(case, "before continuation after wake-up")  # Through its last answer.
+    watch.shells = watch.bash
+    for _ in range(3):
+        _advance(watch)
+    assert watch.turns == typed == (["/compact"] if submitted else [])
+
+
+@pytest.mark.parametrize("change", ["count", "log"])
+def test_a_running_subagent_that_cannot_be_identified_refuses(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    watch = ReplayWatch(rig, monkeypatch, "subagent-after", self_target=False)
+    if change == "count":
+        watch.pending["pendingBackgroundAgentCount"] = 2
+    else:
+        watch.log.write_text("{}\n")
+    watch.checkpoint()
+    watch.rest("busy")
+    assert "the running subagents cannot be identified" in _expire(watch)
+    assert watch.turns == []
 
 
 @both_roles
@@ -361,7 +607,7 @@ def test_a_finished_command_is_new_work_unlike_a_running_one(
     watch.checkpoint()
     watch.rest()
     watch.write([r for r in watch.compaction if r.get("operation") == "enqueue"])
-    watch.commands = 0
+    watch.shells = []
     assert "newer work took over" in _expire(watch)
     assert (watch.turns, restarts) == ([], [])
 
@@ -399,13 +645,13 @@ def test_the_prompt_is_checked_again_with_the_pane_locked(
         if change == "dialog":
             watch.state("waiting")
         else:
-            watch.commands, watch.foreign = None, ["unrecognised process", "node", 78]
+            watch.shells, watch.foreign = None, ["unrecognised process", "node", 78]
 
     probes = _at_second_probe(watch, spoil)
     _advance(watch)
     assert len(probes) == 2
     assert watch.turns == typed == (["/compact"] if submitted else [])
-    watch.commands, watch.foreign = 1, None
+    watch.shells, watch.foreign = watch.bash, None
     watch.state("shell")
     _advance(watch, 5)
     assert len(watch.turns) == len(typed) + 1  # Nothing else was in the way.
@@ -429,7 +675,7 @@ def test_no_continuation_while_a_notification_is_about_to_start_a_turn(
     assert (operations[0], operations[-1]) == ("enqueue", "dequeue")
     watch.compaction = records[:woken]
     watch.compact()
-    watch.commands = 0
+    watch.shells = []
     for state in ("shell", "busy"):  # Both were seen here.
         watch.state(state)
         for _ in range(3):
@@ -447,7 +693,7 @@ def test_a_fresh_restart_still_waits_for_a_running_bash(
     for _ in range(3):
         _advance(watch)
     assert (watch.turns, restarts) == ([], [])
-    watch.commands = 0
+    watch.shells = []
     _advance(watch, 5)
     assert (watch.turns, restarts) == ([], ["self" if self_target else "child"])
 
@@ -464,7 +710,7 @@ def test_a_fresh_restart_still_refuses_a_running_subagent(
     state: str,
 ) -> None:
     watch = ReplayWatch(rig, monkeypatch, case, self_target=self_target, action="fresh")
-    watch.commands = 0  # Between two commands of its own.
+    watch.shells = []  # Between two commands of its own.
     watch.checkpoint()
     watch.rest(state)
     note = _expire(watch)

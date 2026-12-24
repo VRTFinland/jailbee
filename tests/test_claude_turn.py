@@ -113,6 +113,18 @@ def test_a_repeated_snapshot_is_no_new_work_where_something_explains_it(
     assert read(paths).state == ("unproven" if ended and not subagents else "ended")
 
 
+def test_a_later_checkpoint_forgets_the_subagent_of_an_earlier_turn(paths: ActivityPaths) -> None:
+    prompt = turn.user(AT, "Build it.")
+    append(paths.transcript, [_snapshot(prompt["uuid"]), prompt])
+    append(paths.transcript, turn.offering(AT, REQUEST, "toolu_first"))
+    end = turn.end(AT)
+    next(r for r in end if r.get("subtype") == "turn_duration")["pendingBackgroundAgentCount"] = 1
+    append(paths.transcript, [*turn.answered(AT, "toolu_first"), *end])
+    append(paths.transcript, [*turn.offering(AT, REQUEST, CALL), *turn.answered(LATER, CALL)])
+    append(paths.transcript, [*turn.end(LATER), _snapshot(prompt["uuid"], untracked=True)])
+    assert read(paths).state == "unproven"
+
+
 @pytest.mark.parametrize("ended", [False, True])
 def test_a_snapshot_that_opens_a_message_proves_nothing(paths: ActivityPaths, ended: bool) -> None:
     prompt = turn.user(AT, "Build it.")

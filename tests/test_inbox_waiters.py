@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from jailbee.inbox_waiters import settle_state, waiter_shell
+from jailbee.inbox_waiters import settle_state, statusline, waiter_shell
 
 HOME = Path("/home/dev")
 FOLLOWER = ["/opt/jailbee/venv/bin/python", "-P", "-m", "jailbee.container_main", "inbox", "follow"]
@@ -108,3 +108,20 @@ def test_rm_guard_wrapper_requires_the_exact_block_and_no_extra_work(
     assert before in BASH_WRAPPER[2]
     altered = BASH_WRAPPER[2].replace(before, after)
     assert not waiter_shell([*BASH_WRAPPER[:2], altered], HOME)
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["/bin/sh", "-c", "jailbee hook statusline"], True),
+        (["python3", "-P", "-m", "jailbee.container_main", "hook", "statusline"], True),
+        (["/usr/local/bin/jailbee", "hook", "statusline"], True),
+        (["/bin/sh", "-c", "jailbee hook statusline; make"], False),
+        (["/bin/sh", "-c", "jailbee hook statusline", "x"], False),
+        (["python3", "-m", "jailbee", "hook", "statusline"], False),
+        (["jailbee", "hook", "statusline", "x"], False),
+        ([], False),
+    ],
+)
+def test_only_the_exact_statusline_command_is_recognised(argv, expected) -> None:
+    assert statusline(argv) is expected

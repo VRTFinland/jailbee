@@ -1529,6 +1529,67 @@ def _shell_rows(turn: _ShellTurn) -> tuple[ShellActivity, ...]:
     return tuple(sorted(rows, key=lambda row: (row.ended_at is not None, row.started_at)))
 
 
+_MCP_TASK = re.compile(
+    r"moved to the background as task ([\x21-\x7e]{1,128}?)\.?(?=\s|$)"
+    r"|started server-side task ([\x21-\x7e]{1,128}?)(?=[.,]?(?:\s|$))"
+)
+"""How Claude Code 2.1.358 words an MCP call that goes on without its turn."""
+
+
+@dataclass
+class _OtherTasks:
+    """Work a main transcript says was launched that is no shell and no local subagent.
+
+    Read from the strings of Claude Code 2.1.358 (`remote_launched`,
+    `teammate_spawned`, the MCP texts), never from a live session: an unknown
+    launch status counts too, and only a final notification ends an entry.
+    """
+
+    calls: dict[str, str] = field(default_factory=dict)
+    running: dict[str, tuple[str, frozenset[str]]] = field(default_factory=dict)
+
+    def ingest(self, record: dict[str, object], offset: int) -> None:
+        if record.get("isSidechain") is True:
+            return
+        kind = record.get("type")
+        if kind in ("user", "attachment", "queue-operation") and (
+            notice := _task_notification(record)
+        ):
+            if notice.status is not None:
+                for call, (_, names) in list(self.running.items()):
+                    if call == notice.tool_use_id or names.intersection(notice.task_ids):
+                        del self.running[call]
+            return
+        message = record.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        for block in content if isinstance(content, list) else ():
+            if not isinstance(block, dict):
+                continue
+            if kind == "assistant" and block.get("type") == "tool_use":
+                self.calls[_string(block.get("id"))] = _string(block.get("name"))
+            elif kind == "user" and block.get("type") == "tool_result":
+                call = _string(block.get("tool_use_id"))
+                self._answer(call, self.calls.pop(call, ""), block, record.get("toolUseResult"))
+
+    def _answer(self, call: str, tool: str, block: dict[str, object], outcome: object) -> None:
+        if block.get("is_error") is True:
+            return
+        if tool.startswith("mcp__"):
+            if match := _MCP_TASK.search(_result_text(block.get("content"))):
+                self.running[call] = ("MCP task", frozenset({match[1] or match[2]}))
+            return
+        details = outcome if isinstance(outcome, dict) else {}
+        status = _string(details.get("status"))
+        if not status.endswith(("_launched", "_spawned")) or (
+            # A local subagent or workflow: the turn end counts those.
+            status == "async_launched" and tool in ("Agent", "Task", "Workflow")
+        ):
+            return
+        what = "remote task" if status == "remote_launched" else f"unrecognised task ({status})"
+        names = frozenset(v for k, v in details.items() if k.endswith(("Id", "_id")) and v)
+        self.running[call] = (what, frozenset(n for n in names if isinstance(n, str)))
+
+
 class _Scanned(Protocol):
     def ingest(self, record: dict[str, object], offset: int) -> None: ...
 
@@ -1586,6 +1647,10 @@ class ClaudeSource:
         self._subagent_lock = threading.Lock()
         self._shell_scans: OrderedDict[Path, tuple[os.stat_result, int, _ShellTurn]] = OrderedDict()
         self._shell_lock = threading.Lock()
+        self._other_scans: OrderedDict[Path, tuple[os.stat_result, int, _OtherTasks]] = (
+            OrderedDict()
+        )
+        self._other_lock = threading.Lock()
         self._metadata_cache: OrderedDict[
             Path, tuple[tuple[int, int, int, int], dict[str, object]]
         ] = OrderedDict()
@@ -1608,6 +1673,18 @@ class ClaudeSource:
         with self._shell_lock:
             turn = _scan(path, self._shell_scans, _ShellTurn)
             return () if turn is None else _shell_rows(turn)
+
+    def shell_task_ids(self, path: Path) -> frozenset[str]:
+        """Every background command and Monitor on record there, running or not."""
+        with self._shell_lock:
+            turn = _scan(path, self._shell_scans, _ShellTurn)
+            return frozenset() if turn is None else frozenset(turn.by_task)
+
+    def other_tasks(self, path: Path) -> tuple[str, ...]:
+        """What else still runs that this main transcript launched, e.g. ``remote task``."""
+        with self._other_lock:
+            turn = _scan(path, self._other_scans, _OtherTasks)
+            return () if turn is None else tuple(what for what, _ in turn.running.values())
 
     def locate(self, config_home: Path, session_id: str) -> SessionFiles | None:
         paths = locate(config_home, session_id)

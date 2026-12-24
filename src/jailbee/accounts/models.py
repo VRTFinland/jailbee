@@ -318,6 +318,16 @@ class Compaction:
 
 
 @dataclass(frozen=True)
+class CommandShell:
+    """A shell in which the agent runs a command or a Monitor."""
+
+    task: str | None
+    """The task that its output goes to; None where that names none, as for a Monitor."""
+    waiter: bool = False
+    """All that runs in it is an inbox waiter; what follows it is not known."""
+
+
+@dataclass(frozen=True)
 class CompactPrompt:
     """Whether an agent's main prompt can take a compaction, by the agent's own records."""
 

@@ -44,6 +44,7 @@ if TYPE_CHECKING:
         ActivityPaths,
         AgentActivity,
         AgentSession,
+        CommandShell,
         Compaction,
         CompactPrompt,
         LiveAccount,
@@ -336,13 +337,14 @@ class AccountAdapter(Protocol):
         ...
 
     def compact_prompt(
-        self, cfg: Config, session: AgentSession, *, commands: int
+        self, cfg: Config, session: AgentSession, *, shells: Sequence[CommandShell] | None
     ) -> CompactPrompt | None:
         """Whether the main agent is at a prompt where a compaction loses no work.
 
-        `commands` is how many of the agent's command shells run besides the
-        inbox waiters. None when it is not verified for this agent or its version
-        that background work survives: the stricter restart check applies then.
+        `shells` are the agent's command shells besides the inbox waiters, or None
+        when unknown: the caller must then refuse. The result is None when it is not
+        verified for this agent or its version that background work survives: the
+        stricter restart check applies then.
         """
         ...
 

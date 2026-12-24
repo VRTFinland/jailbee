@@ -130,7 +130,9 @@ acts only at your idle prompt and gives up after 60 seconds. The request names t
 - `compact` keeps your session. On Claude Code 2.1.357 or a later 2.1 release, ordinary
   background Bash commands and background subagents may keep running: they survive, and
   their result reaches the same session. On any other version the rules for `fresh` apply.
-  A running workflow, remote task, Monitor of your own or unrecognised process blocks it.
+  A running workflow, a Monitor of your own, a background command of a subagent or an
+  unrecognised process blocks it. Do not checkpoint while a remote agent, a teammate or a
+  background MCP call runs: the broker may not notice such work, and with `fresh` it does not.
 
 The JailBee inbox monitor or waiter never blocks. If something else does, let it finish
 first, or defer until it is done, or decline. The broker's note names the blocker; the broker

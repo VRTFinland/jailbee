@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from jailbee.accounts.models import CommandShell
 from jailbee.incus import IncusError
 from jailbee.orchestration import labels, watch
 from jailbee.orchestration.actions import Node
@@ -575,6 +576,8 @@ CLAUDE_CASES = {
         ("sleep 600", None, False),
         ("pytest", None, False),
         ("jailbee inbox wait", "sibling", False),
+        ("/bin/sh -c mine", "statusline", False),
+        ("sleep 600", "bare-waiter-parent", False),
         ("jailbee inbox wait", "descendant", False),
         ("jailbee inbox wait", "unreadable", None),
         ("jailbee inbox wait", "missing", None),
@@ -619,20 +622,26 @@ def test_probe_checks_real_waiter_command_and_descendants(
     scripts = {
         "claude-wrapper": CLAUDE_SCRIPT,
         **{label: script for label, (script, _) in CLAUDE_CASES.items()},
+        "statusline": "jailbee hook statusline",
         "queued-semicolon": "jailbee inbox wait --timeout none; make deploy",
         "queued-and": "jailbee inbox wait && git push",
         "queued-loop": "while :; do jailbee inbox wait; ./handle.sh; done",
         "eval-wrapper": "source snapshot.sh || true && eval 'jailbee inbox wait' && pwd -P > cwd",
     }
     if extra in scripts:
-        shell = {"claude-dash": "dash", "claude-sh": "/bin/sh", "claude-zsh": "zsh"}.get(
-            extra, "/bin/bash"
-        )
+        shell = {
+            "claude-dash": "dash",
+            "claude-sh": "/bin/sh",
+            "statusline": "/bin/sh",
+            "claude-zsh": "zsh",
+        }.get(extra, "/bin/bash")
         option = "-x" if extra == "claude-wrong-option" else "-c"
         argv = [shell, option, scripts[extra]]
         if extra == "claude-extra-argv":
             argv.append("ignored")
         files["/proc/124/cmdline"] = ("\0".join(argv) + "\0").encode()
+    if extra == "bare-waiter-parent":
+        files["/proc/124/cmdline"] = b"jailbee\0inbox\0wait\0"
     shell_reads = 0
     pids = [123] if extra == "no-children" else [123, 124, 125]
     if extra == "claude-opaque-wrapper-leaf":
@@ -678,6 +687,7 @@ def test_probe_checks_real_waiter_command_and_descendants(
     monkeypatch.setattr(Path, "read_text", read)
     monkeypatch.setattr(Path, "read_bytes", read)
     monkeypatch.setattr(Path, "iterdir", lambda path: iter(Path(f"/proc/{pid}") for pid in pids))
+    monkeypatch.setattr("os.readlink", lambda path: "socket:[1]")
     incus = MagicMock()
 
     def execute(name, command, **kwargs):
@@ -691,14 +701,17 @@ def test_probe_checks_real_waiter_command_and_descendants(
     assert status.waiters_only is expected
     if extra in ("claude-opaque-wrapper", "claude-opaque-wrapper-leaf"):
         assert status.process_blocker == "opaque Claude command wrapper `bash` (pid 124)"
+        # Whether all that runs in it is the waiter.
+        alone = extra == "claude-opaque-wrapper"
+        assert status.commands == (CommandShell(None, waiter=alone),)
     if expected is not None:
         assert status.processes_clear is (extra == "no-children")
     if expected is True or extra == "no-children":
         assert isinstance(status.process_snapshot, str) and status.process_snapshot
-        assert (status.commands, status.foreign_process) == (0, None)
+        assert (status.commands, status.foreign_process) == ((), None)
     elif expected is False:
         # Whatever the restart check refuses is at least counted or named here.
-        assert status.commands != 0
+        assert (status.commands == ()) is (extra == "statusline")
         assert (status.commands is None) is (status.foreign_process is not None)
 
 
@@ -995,7 +1008,7 @@ def _monitor_only_status(**kwargs):
 def test_restart_accepts_idle_agent_with_only_the_inbox_monitor(tmp_path, mocker):
     from jailbee.orchestration.agent_watch import RestartIdleEvidence, restart_idle_evidence
 
-    cfg = _claude_child(tmp_path, mocker, "idle-after-paused-subagent.jsonl")
+    cfg = _claude_child(tmp_path, mocker, "idle-after-paused-subagent-queue-settled.jsonl")
 
     evidence = restart_idle_evidence(cfg, "kid", _monitor_only_status(), now=NOW)
 
@@ -1015,7 +1028,7 @@ def test_restart_refuses_while_a_background_subagent_runs(tmp_path, mocker):
 def test_restart_refuses_while_a_background_command_runs(tmp_path, mocker):
     from jailbee.orchestration.agent_watch import restart_idle_evidence
 
-    cfg = _claude_child(tmp_path, mocker, "idle-after-paused-subagent.jsonl")
+    cfg = _claude_child(tmp_path, mocker, "idle-after-paused-subagent-queue-settled.jsonl")
     # A background Bash besides the monitor: not every process is a waiter.
     status = _monitor_only_status(waiters_only=False)
 
@@ -1054,13 +1067,19 @@ def test_idle_signal_can_require_no_background_work_while_waiting(
     assert (result is not None) is expected
 
 
-def _real_agent(tmp_path: Path, child_code: str, child_argv: list[str] | None = None):
+def _real_agent(
+    tmp_path: Path,
+    child_code: str,
+    child_argv: list[str] | None = None,
+    child_output: Path | None = None,
+):
     """A real process standing in for the agent; `child_argv` or `child_code` is its child."""
     import subprocess
     import sys
 
+    output = f"open({str(child_output)!r}, 'w')" if child_output else None
     launch = (
-        f"child = subprocess.Popen({child_argv!r})\n"
+        f"child = subprocess.Popen({child_argv!r}, stdout={output})\n"
         if child_argv
         else f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
     )
@@ -1181,8 +1200,8 @@ OPAQUE_WRAPPER = r'\eval "\builtin unset -v __CLAUDE_CC_COMMAND_TEXT; ${__CLAUDE
 @pytest.mark.parametrize(
     ("argv", "commands", "foreign"),
     [
-        (["bash", "-c", BACKGROUND_WRAPPER], 1, None),
-        (["bash", "-c", OPAQUE_WRAPPER], 1, None),
+        (["bash", "-c", BACKGROUND_WRAPPER], (CommandShell(None),), None),
+        (["bash", "-c", OPAQUE_WRAPPER], (CommandShell(None),), None),
         (["bash", "-c", "sleep 600; true"], None, "unrecognised process `bash` (pid {})"),
         (["sleep", "600"], None, "unrecognised process `sleep` (pid {})"),
     ],
@@ -1213,9 +1232,12 @@ def test_probe_counts_command_shells_and_names_any_other_process(
 @pytest.mark.parametrize(
     "fields",
     [
-        {"commands": -1},
-        {"commands": "1"},
-        {"commands": True},
+        {"commands": 1},
+        {"commands": "b1"},
+        {"commands": [None]},
+        {"commands": [["b1"]]},
+        {"commands": [[7, False]]},
+        {"commands": [["b1", None]]},
         {"foreign_process": "unrecognised process `x` (pid 3)"},
         {"foreign_process": ["anything", "x", 3]},
     ],
@@ -1229,6 +1251,75 @@ def test_probe_rejects_malformed_command_evidence(fields):
     assert _probe(incus, "kid", ["--background"], uid=1000) is not None
     incus.exec.return_value = json.dumps({**reply, **fields})
     assert _probe(incus, "kid", ["--background"], uid=1000) is None
+
+
+@pytest.mark.parametrize(
+    ("output", "task"),
+    [
+        ("tasks/b1a2c3d4e.output", "b1a2c3d4e"),
+        ("tasks/b1a2c3d4e.log", None),
+        ("tasks/b1-a2.output", None),
+        ("other/b1a2c3d4e.output", None),
+    ],
+)
+def test_probe_names_the_task_that_a_command_shell_writes_to(tmp_path, output, task):
+    path = tmp_path / output
+    path.parent.mkdir()
+    argv = ["bash", "-c", "sleep 600 && pwd -P >| /tmp/claude-0000-cwd"]
+    agent, child, runtime = _real_agent(tmp_path, "", child_argv=argv, child_output=path)
+    try:
+        deadline = time.monotonic() + 10
+        while not Path(f"/proc/{child}/cmdline").read_bytes().startswith(b"bash\0"):
+            assert time.monotonic() < deadline  # Not yet past its own exec.
+            time.sleep(0.05)
+        status = _run_real_probe(runtime, tmp_path)
+    finally:
+        os.killpg(agent.pid, signal.SIGKILL)
+        agent.wait()
+    assert status.commands == (CommandShell(task),)
+
+
+def test_probe_counts_no_shells_of_a_process_that_took_over_the_pid(tmp_path, monkeypatch):
+    from jailbee.orchestration.agent_watch import _PROBE
+
+    argv = ["bash", "-c", "sleep 600 && pwd -P >| /tmp/claude-0000-cwd"]
+    agent, _, _ = _real_agent(tmp_path, "", child_argv=argv)
+    try:
+        start = Path(f"/proc/{agent.pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+        monkeypatch.setattr("sys.argv", ["probe", "runtime", "exit"])
+        functions: dict = {}
+        exec(_PROBE.split("\nresult = dict(")[0], functions)
+        assert functions["command_shells"](agent.pid, start) != (None, None)
+        assert functions["command_shells"](agent.pid, f"{start}1") == (None, None)
+    finally:
+        os.killpg(agent.pid, signal.SIGKILL)
+        agent.wait()
+
+
+def test_a_prompt_with_unreadable_activity_takes_no_compaction(tmp_path, mocker):
+    from jailbee.accounts.models import AgentSession, CompactPrompt
+    from jailbee.orchestration.agent_watch import (
+        AgentStatus,
+        RestartIdleEvidence,
+        compact_idle_evidence,
+    )
+    from tests.conftest import make_config
+
+    adapter = MagicMock()
+    sid = "00000000-0000-0000-0000-000000000001"
+    adapter.read_sessions.return_value = [
+        AgentSession("claude", 123, 42, "idle", None, NOW, 1, sid)
+    ]
+    adapter.compact_prompt.return_value = CompactPrompt(None)
+    mocker.patch("jailbee.accounts.adapters.base.get_adapter", return_value=adapter)
+    status = AgentStatus(True, "claude", pid=123, proc_start=42, commands=())
+
+    def evidence():
+        return compact_idle_evidence(make_config(tmp_path), "kid", status, now=NOW)
+
+    assert isinstance(evidence(), RestartIdleEvidence)
+    adapter.read_activity.return_value = None
+    assert evidence() == "unreadable session or activity state"
 
 
 def test_restart_reports_unknown_only_without_a_blocker():
