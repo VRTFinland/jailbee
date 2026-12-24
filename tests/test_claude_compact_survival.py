@@ -38,7 +38,12 @@ NOW = datetime(2027, 1, 1, tzinfo=UTC)
 
 SAFE, COMPACTING, BOUNDARY = "safe prompt", "compacting", "boundary observed"
 MANUAL = [case for case in OBSERVATIONS if case != "automatic"]
-QUIET = ["idle", "bash-after", "subagent-after", "both-after", "compact-in-turn"]
+STEPS = ["subagent-steps", "both-steps", "subagent-stream", "both-stream"]
+"""The subagent made separate tool calls before and after the boundary.
+
+Its own transcript is `<case>.agent.jsonl`. In the `stream` cases it never paused:
+calls went on through the compaction and the continuation."""
+QUIET = ["idle", "bash-after", "subagent-after", "both-after", "compact-in-turn", *STEPS]
 """Nothing was queued during these compactions, so the session came to rest."""
 DURING = ["bash-during", "subagent-during", "both-during", "race"]
 """Work finished during these compactions; its notification waited in the queue."""
@@ -191,6 +196,10 @@ def _background(
         ("bash-after", ["bash"]),
         ("subagent-after", ["subagent"]),
         ("both-after", ["bash", "subagent"]),
+        ("subagent-steps", ["subagent"]),
+        ("both-steps", ["bash", "subagent"]),
+        ("subagent-stream", ["subagent"]),
+        ("both-stream", ["bash", "subagent"]),
         ("bash-during", ["bash"]),
         ("race", ["bash"]),
         ("subagent-during", ["subagent"]),
@@ -288,7 +297,7 @@ def test_an_attachment_without_a_time_is_not_part_of_the_compaction(tmp_path: Pa
     assert evidence == "subagents running or background activity unknown"
 
 
-@pytest.mark.parametrize("case", ["subagent-after", "both-after"])
+@pytest.mark.parametrize("case", ["subagent-after", "both-after", "both-steps", "both-stream"])
 def test_a_subagent_still_counts_as_running_after_the_compaction(case: str) -> None:
     records, _ = _seen(case, BOUNDARY)
 
@@ -326,6 +335,7 @@ def test_the_status_can_look_idle_just_before_a_queued_notification_runs(tmp_pat
         ("bash-after", "after continuation, work still running"),
         ("subagent-after", "after continuation, work still running"),
         ("both-after", "after continuation, work still running"),
+        *((case, "after continuation, work still running") for case in STEPS),
         ("bash-during", "before continuation after wake-up"),
         ("subagent-during", "before continuation after wake-up"),
         ("both-during", "before continuation after wake-up"),
@@ -367,4 +377,149 @@ def test_an_automatic_compaction_is_neither_idle_nor_a_manual_completion(
     assert ca.turn_end_background(_raw(records)) is None
     # Refused on the transcript alone, even if the status file lagged behind.
     evidence = _guard(tmp_path, mocker, records, "shell", waiters_only=True)
+    assert evidence == "subagents running or background activity unknown"
+
+
+def _agent(case: str) -> list[dict[str, Any]]:
+    """The subagent's own transcript."""
+    lines = (FIXTURES / f"{case}.agent.jsonl").read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines]
+
+
+def _blocks(records: list[dict[str, Any]], kind: str) -> list[tuple[str, dict[str, Any]]]:
+    """Each content block of one kind, with the time of its record."""
+    return [
+        (r["timestamp"], block)
+        for r in records
+        if isinstance((r.get("message") or {}).get("content"), list)
+        for block in r["message"]["content"]
+        if block["type"] == kind
+    ]
+
+
+def _continued(records: list[dict[str, Any]]) -> tuple[str, str]:
+    """When the first continuation was sent, and when the turn answering it ended."""
+    answer = next(at for at, b in _blocks(records, "text") if b["text"] == "CONTINUED-1")
+    sent = [r["timestamp"] for r in records if r.get("promptSource") == "typed"]
+    ends = [r["timestamp"] for r in records if r.get("subtype") == "turn_duration"]
+    return max(at for at in sent if at < answer), min(at for at in ends if at > answer)
+
+
+@pytest.mark.parametrize("case", STEPS)
+def test_a_subagent_goes_on_making_tool_calls_after_the_boundary(case: str) -> None:
+    records, _ = _seen(case, "after continuation after wake-up")
+    boundary = _boundary(records)["timestamp"]
+    agent = _agent(case)
+    calls = _blocks(agent, "tool_use")
+    results = {b["tool_use_id"]: at for at, b in _blocks(agent, "tool_result")}
+
+    assert any(at < boundary for at, _ in calls)
+    assert sum(at > boundary for at, _ in calls) >= 2
+    # Every call was answered, and only then did the subagent finish.
+    assert set(results) == {call["id"] for _, call in calls}
+    assert agent[-1]["message"]["stop_reason"] == "end_turn"
+    assert agent[-1]["timestamp"] > max(results.values())
+    sent, ended = _continued(records)
+    assert boundary < sent
+    assert any(sent < at < ended for at, _ in calls) is case.endswith("stream")
+
+
+@pytest.mark.parametrize("case", STEPS)
+def test_each_task_notifies_the_session_exactly_once(case: str) -> None:
+    records, _ = _seen(case, "after continuation after wake-up")
+    launched = [
+        r["message"]["content"][0]["tool_use_id"]
+        for r in records
+        if {"agentId", "backgroundTaskId"} & set(r.get("toolUseResult") or {})
+    ]
+    # Delivered as a turn of its own, or folded into a running one.
+    delivered = [
+        r["message"]["content"] if r["type"] == "user" else r["attachment"]["prompt"]
+        for r in records
+        if (r.get("origin") or (r.get("attachment") or {}).get("origin") or {}).get("kind")
+        == "task-notification"
+    ]
+
+    assert len(launched) == (2 if case.startswith("both") else 1)
+    assert sorted(text.split("<tool-use-id>")[1].split("<")[0] for text in delivered) == launched
+    assert {r["sessionId"] for r in [*records, *_agent(case)] if "sessionId" in r} == {SID}
+
+
+def _repeats_a_known_snapshot(records: list[dict[str, Any]]) -> bool:
+    """Whether the last snapshot names a message that is already in the transcript."""
+    at, last = next(
+        (i, r)
+        for i, r in reversed(list(enumerate(records)))
+        if r["type"] == "file-history-snapshot"
+    )
+    return last["messageId"] in {r.get("uuid") for r in records[:at]}
+
+
+@pytest.mark.parametrize("case", STEPS)
+def test_a_working_subagent_keeps_the_status_busy_at_a_safe_prompt(
+    tmp_path: Path, mocker, case: str
+) -> None:
+    records, state = _seen(case, SAFE)
+
+    evidence = _guard(tmp_path, mocker, records, state, waiters_only=True)
+
+    assert evidence == "session state is busy"
+
+
+@pytest.mark.parametrize("case", ["subagent-steps", "subagent-stream"])
+def test_a_subagents_tool_call_can_hide_the_turn_end(case: str) -> None:
+    # Really observed: the main prompt is at rest, but the subagent's call repeated
+    # the snapshot of the prompt that started it.
+    records, _ = _seen(case, SAFE)
+    snapshot = next(r for r in reversed(records) if r["type"] == "file-history-snapshot")
+
+    assert ca.turn_end_background(_raw(records)) is None
+    # It is the only unknown record after the turn end, and still hides it after /compact.
+    compacted, _ = _seen(case, BOUNDARY)
+    assert ca.turn_end_background(_raw(compacted)) is None
+    for seen in (records, compacted):
+        seen.remove(snapshot)
+        assert ca.turn_end_background(_raw(seen)) is False
+
+
+@pytest.mark.parametrize("case", ["both-steps", "both-stream"])
+def test_a_turn_end_stays_readable_once_the_snapshot_was_repeated_in_the_turn(case: str) -> None:
+    records, _ = _seen(case, SAFE)
+    assert _repeats_a_known_snapshot(records)
+
+    assert ca.turn_end_background(_raw(records)) is False
+
+
+@pytest.mark.parametrize("case", ["subagent-steps", "both-steps"])
+def test_a_subagents_tool_call_can_hide_a_finished_compaction(tmp_path: Path, case: str) -> None:
+    # No turn has begun, yet the completion evidence is gone.
+    records, _ = _seen(case, "before continuation, work still running")
+    assert records[-1]["type"] == "file-history-snapshot"
+
+    assert _compaction(tmp_path, records) is None
+    assert ca.turn_end_background(_raw(records)) is None
+    assert _compaction(tmp_path, records[:-1]) is not None
+
+
+def test_a_repeated_snapshot_names_a_message_already_on_disk() -> None:
+    # What could tell a subagent's snapshot from the one that opens a compaction.
+    for case in ("subagent-steps", "subagent-stream"):
+        assert _repeats_a_known_snapshot(_seen(case, SAFE)[0])
+    for case in ("subagent-steps", "both-steps"):
+        assert _repeats_a_known_snapshot(_seen(case, "before continuation, work still running")[0])
+    for case in MANUAL:
+        assert not _repeats_a_known_snapshot(_seen(case, COMPACTING)[0]), case
+
+
+@pytest.mark.parametrize("case", ["subagent-stream", "both-stream"])
+def test_the_status_can_look_idle_before_a_finishing_subagent_notifies(
+    tmp_path: Path, mocker, case: str
+) -> None:
+    # Really observed: `shell`, with no trace yet of the notification about to wake it.
+    records, state = _seen(case, "subagent finishing, not yet notified")
+    assert state == "shell"
+    assert records[-1]["pendingBackgroundAgentCount"] == 1
+
+    evidence = _guard(tmp_path, mocker, records, state, waiters_only=True)
+
     assert evidence == "subagents running or background activity unknown"
