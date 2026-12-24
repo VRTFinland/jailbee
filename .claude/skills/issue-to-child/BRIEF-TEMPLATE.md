@@ -41,7 +41,7 @@ Child workflow:
 
 Acceptance:
 - <the behavioural tests that must pass>
-- As controller, run `make check` and the applicable browser checks in `CLAUDE.md` (see **Testing**, including `BASE=<your starting commit>`). Run long commands yourself, one at a time with the Make targets' worker auto-sizing, Bash `run_in_background` and logs under `/tmp`. End your turn; on completion read the summary and failing test IDs first. Give the log and IDs to one fix subagent for targeted foreground reruns, then rerun the affected checks yourself.
+- As controller, run `make check` and the applicable browser checks in `CLAUDE.md` (see **Testing** for input scope and `BASE=<your starting commit>`). Run long commands yourself, one at a time with the Make targets' worker auto-sizing, Bash `run_in_background` and logs under `/tmp`. End your turn; on completion read the summary and failing test IDs first. Give the log and IDs to one fix subagent for targeted foreground reruns. Report failures and rerun only the affected checks yourself; a failed check must pass with its original selection under comparable settings.
 - Commit mechanical Ruff fixes separately, as a `style:` commit.
 - Leave the merged-batch browser gate to the orchestrator. Report the browser test files and counts you ran in `done`.
 - CHANGELOG: add a `### Fixed` entry under `## Unreleased` only for a regression against a released version. If the change completes unreleased work, fold it into that work's existing entry.

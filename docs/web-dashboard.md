@@ -1497,11 +1497,11 @@ but no Incus or live agent. Browser tests stay outside the ordinary pytest
 suite. Failed browser tests retain Playwright traces and screenshots under
 `_build/e2e-results/`. `make web-e2e-full` also compares the `/ui` gallery
 against committed screenshots; `make web-e2e` is the everyday tier without
-those comparisons. A single change runs only its related files
-(`make web-e2e E2E_FILES="tests_e2e/test_x.py"`), the everyday tier runs once
-per batch of merged work, and the full tier runs in CI and before a release
-that changes the browser app or web server; the "Tiers" section of
-`tests_e2e/README.md` in your checkout has the details.
+those comparisons. For a single change, run the related cases when you can
+identify them, otherwise run the everyday tier. The everyday tier also gates
+merged batches with changed web inputs. The full tier runs in CI and before
+a [release with changed web inputs](releasing.md#cutting-a-release); the
+"Tiers" section of `tests_e2e/README.md` in your checkout has the details.
 For intended design changes, run `make web-e2e-snapshots`, review
 the PNG diff and commit the references; see "Gallery screenshot references"
 in `tests_e2e/README.md` of your checkout.
@@ -1512,9 +1512,8 @@ rules, and how to add a primitive.
 
 The **Web dashboard** GitHub Actions workflow runs `make web-test` and
 `make web-e2e-full` for pull requests and pushes to `main` or `dev` that
-change the frontend, web server, transcript reader, browser tests or their
-shared fixtures, dependency
-manifests, Makefile or workflow. It can also be started with
+match the [workflow's path filters](https://github.com/VRTFinland/jailbee/blob/main/.github/workflows/web.yml).
+It can also be started with
 `workflow_dispatch`. It uses the runner's Chrome and uploads browser failure
 evidence as the `web-e2e-failure` artifact. Unrelated changes do not trigger
 this workflow; the ordinary CI gate stays separate.

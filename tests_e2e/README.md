@@ -25,8 +25,12 @@ capture the full gallery and matter only when that capture code changes.
 
 When to run what:
 
-- A single change to `frontend/` or `src/jailbee/web/`: `make web-test` and
-  `make web-e2e-related` (review its best-effort selection). It prints the base
+Use the [browser inputs in CLAUDE.md](../CLAUDE.md#testing) to decide when
+browser checks are needed; the web CI paths are a minimum, not a complete
+list of dependencies.
+
+- A single change to browser inputs: `make web-test` and
+  `make web-e2e-related`. It prints the base
   it compares against: the merge-base with the upstream, or with the first
   available ref among local `dev`, local `main` and `origin/HEAD`. Set `BASE=ref`
   to compare directly with a ref, or if no default can be resolved. Tracked
@@ -34,16 +38,17 @@ When to run what:
   entire everyday tier regardless of `E2E_FILES` or `E2E_MARK`, except TypeScript
   unit tests (`*.test.ts`, `*.spec.ts`) do not trigger the full tier. Otherwise
   matching is best effort by test name or component text; no matches runs
-  nothing. Gallery snapshots are excluded.
-  Select files manually with `make web-e2e E2E_FILES="..."`
-  and narrow with `E2E_ARGS='-k ...'`. Snapshot checks remain separate.
+  nothing. Add missed cases with `make web-e2e E2E_FILES="..."`
+  and `E2E_ARGS='-k ...'`, or run `make web-e2e` if you cannot narrow the
+  scope confidently. Snapshot checks remain separate.
 - A visual change (styles, design tokens, primitives, `GalleryView.vue`) or a
   change to the capture or comparison code (`test_gallery_snapshots.py`,
   `image_snapshots.py`): also the snapshot cases for the touched area,
   `make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py E2E_ARGS='-k ...'`.
-- A batch of merged work: the whole everyday tier, `make web-e2e`, once.
-- A release with changes under `frontend/` or `src/jailbee/web/` since the
-  last tag: `make web-e2e-full`. CI runs it for every web change.
+- A batch of merged work with changed browser inputs: `make web-test` and the
+  whole everyday tier (`make web-e2e`), plus the affected snapshots if applicable.
+- A [release with changed browser inputs](../docs/releasing.md#cutting-a-release):
+  `make web-e2e-full`.
 
 The snapshot tier is about two thirds of the suite's cost: one gallery case
 takes about 90 s even on an idle worker, most of it in Chrome's

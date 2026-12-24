@@ -38,8 +38,10 @@ def repo(tmp_path: Path, git_env: dict[str, str]) -> tuple[Path, Git]:
     git("config", "user.name", "Hook Test")
     git("config", "user.email", "hook@example.invalid")
     shutil.copy(ROOT / "pyproject.toml", root)
-    hook = root / git("rev-parse", "--git-path", "hooks/pre-commit").stdout.strip()
-    hook.symlink_to(ROOT / ".githooks/pre-commit")
+    hooks = root / ".githooks"
+    hooks.mkdir()
+    shutil.copy2(ROOT / ".githooks/pre-commit", hooks)
+    git("config", "--local", "core.hooksPath", ".githooks")
     return root, git
 
 
@@ -64,9 +66,10 @@ def test_unstaged_fix_does_not_hide_staged_lint(repo: tuple[Path, Git]) -> None:
     assert file.read_text() == "value = 1\n"
 
 
-def test_first_commit_rejects_staged_bad_format(repo: tuple[Path, Git]) -> None:
+@pytest.mark.parametrize("suffix", ["py", "pyi"])
+def test_first_commit_rejects_staged_bad_format(repo: tuple[Path, Git], suffix: str) -> None:
     root, git = repo
-    path = "tests_e2e/with spaces.py"
+    path = f"tests_e2e/with spaces.{suffix}"
     file = root / path
     file.parent.mkdir()
     file.write_text("value=1\n")
@@ -111,28 +114,81 @@ def test_clean_index_commits_without_touching_unrelated_work(repo: tuple[Path, G
     assert removed.read_text() == "import sys\n"
 
 
+@pytest.mark.parametrize("replace_regular", [False, True])
+def test_staged_symlink_is_skipped(repo: tuple[Path, Git], replace_regular: bool) -> None:
+    root, git = repo
+    name = "src/link.py"
+    path = root / name
+    path.parent.mkdir()
+    if replace_regular:
+        path.write_text("value = 1\n")
+        git("add", "--", name)
+        git("commit", "-qm", "regular Python file")
+        path.unlink()
+    path.symlink_to("not valid Python.py")
+    git("add", "--", name)
+    path.unlink()
+    path.write_text("import sys\n")
+
+    result = git("commit", "-qm", "stage Python symlink", check=False)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert git("ls-tree", "HEAD", name).stdout.startswith("120000 blob ")
+    assert git("show", f"HEAD:{name}").stdout == "not valid Python.py"
+    assert path.read_text() == "import sys\n"
+
+
+def test_staged_executable_replacing_symlink_is_checked(repo: tuple[Path, Git]) -> None:
+    root, git = repo
+    name = "src/link.py"
+    path = root / name
+    path.parent.mkdir()
+    path.symlink_to("other.py")
+    git("add", "--", name)
+    git("commit", "-qm", "symlink")
+    path.unlink()
+    path.write_text("import sys\n")
+    git("add", "--chmod=+x", "--", name)
+    path.unlink()
+    path.symlink_to("other.py")
+
+    result = git("commit", "-qm", "stage executable Python", check=False)
+
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "F401" in result.stdout + result.stderr
+    assert name in result.stdout + result.stderr
+    assert git("ls-tree", "HEAD", name).stdout.startswith("120000 blob ")
+    assert git("ls-files", "--stage", "--", name).stdout.startswith("100755 ")
+    assert git("show", f":{name}").stdout == "import sys\n"
+    assert path.readlink() == Path("other.py")
+
+
 def test_hook_reports_index_read_failure(tmp_path: Path, git_env: dict[str, str]) -> None:
     # Running outside a Git repo makes the initial index query fail.
     result = subprocess.run(
         [str(ROOT / ".githooks/pre-commit")],
         cwd=tmp_path,
-        env=git_env,
+        env={**git_env, "GIT_CEILING_DIRECTORIES": str(tmp_path.parent.resolve())},
         text=True,
         capture_output=True,
     )
 
     assert result.returncode != 0, result.stdout + result.stderr
-    assert "error:" in result.stderr or "fatal:" in result.stderr
+    assert "Could not list staged Python changes" in result.stderr
 
 
-def test_hook_reports_unreadable_staged_blob(repo: tuple[Path, Git]) -> None:
-    _, git = repo
+def test_hook_reports_unreadable_staged_blob(
+    repo: tuple[Path, Git], git_env: dict[str, str]
+) -> None:
+    root, git = repo
     path = "tests/missing.py"
     # A missing loose object leaves the path in the diff but no data to lint.
     git("update-index", "--add", "--cacheinfo", f"100644,{'1' * 40},{path}")
     assert git("diff", "--cached", "--name-only").stdout == f"{path}\n"
 
-    result = git("hook", "run", "pre-commit", check=False)
+    result = subprocess.run(
+        [str(root / ".githooks/pre-commit")], cwd=root, env=git_env, text=True, capture_output=True
+    )
 
     assert result.returncode != 0, result.stdout + result.stderr
-    assert "fatal:" in result.stderr and path in result.stderr
+    assert f"Could not read staged file: {path}" in result.stderr

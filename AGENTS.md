@@ -36,7 +36,8 @@ Run `make check` from the repo root and the [browser checks in
 CLAUDE.md](CLAUDE.md#testing) when applicable. Commit mechanical Ruff fixes
 separately from behavioral changes.
 
-Report failures as failures, with the output. A skipped step is a skipped step.
-Host-level verification (a real Incus daemon, a real container) cannot be done
-from in here; when a change needs it, say so explicitly and leave it to the
-maintainer rather than claiming the work is verified.
+Report failures and skipped checks with their evidence. Rerun only affected
+checks; a failed check must pass with its original selection under comparable
+settings, not just in isolation. Host-level verification (a real Incus daemon,
+a real container) cannot be done from in here; when a change needs it, say so
+explicitly and leave it to the maintainer.

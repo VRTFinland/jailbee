@@ -1,24 +1,38 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-paths=$(mktemp)
-trap 'rm -f -- "$paths"' EXIT
-# Write the list first so a failed Git read cannot look like an empty diff.
-git diff --cached --name-only -z --no-renames --diff-filter=ACMT -- \
-    src/ tests/ tests_e2e/ > "$paths"
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+# Read the staged mode and object ID with the path. Write the list first so a
+# failed Git query cannot look like an empty diff.
+git diff --cached --raw -z --no-abbrev --no-renames --no-relative --no-ext-diff \
+    --ita-invisible-in-index --ignore-submodules=none --diff-filter=ACMT -- \
+    src/ tests/ tests_e2e/ > "$scratch/changes" || {
+    printf 'Could not list staged Python changes.\n' >&2
+    exit 1
+}
 
-while IFS= read -r -d '' path; do
+while IFS= read -r -d '' change && IFS= read -r -d '' path; do
+    IFS=' ' read -r _ mode _ oid _ <<< "$change"
+    case "$mode" in
+        100644|100755) ;;
+        *) continue ;;
+    esac
     case "$path" in
         *.py|*.pyi|*.ipynb) ;;
         *) continue ;;
     esac
-    # Ruff gets the index blob, not the worktree file. The filename is for
-    # diagnostics, file type and config discovery only.
-    git cat-file blob ":$path" | uv run --no-sync ruff check \
-        --quiet --no-fix --force-exclude --stdin-filename="$path" -
-    git cat-file blob ":$path" | uv run --no-sync ruff format \
-        --check --force-exclude --stdin-filename="$path" - || {
+    # Read the complete blob before Ruff runs so a Git failure is fatal even if
+    # Ruff excludes the file. The path is only for diagnostics, type and config.
+    git cat-file blob "$oid" > "$scratch/blob" || {
+        printf 'Could not read staged file: %s\n' "$path" >&2
+        exit 1
+    }
+    uv run --no-sync --frozen ruff check --no-cache \
+        --quiet --no-fix --force-exclude --stdin-filename="$path" - < "$scratch/blob"
+    uv run --no-sync --frozen ruff format --no-cache \
+        --check --force-exclude --stdin-filename="$path" - < "$scratch/blob" || {
         printf 'Ruff format check failed for staged file: %s\n' "$path" >&2
         exit 1
     }
-done < "$paths"
+done < "$scratch/changes"

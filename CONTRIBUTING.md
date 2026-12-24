@@ -29,7 +29,8 @@ develop or test `jailbee` — see "Test isolation" below.
 Before opening a PR, run `make check`. It covers the same Python checks as
 [CI](.github/workflows/ci.yml): Ruff lint and format for `src/`, `tests/` and
 `tests_e2e/`, strict mypy and the full ordinary pytest suite. CI checks Python
-3.12 and 3.13. For browser changes, see the [browser checks](CLAUDE.md#testing).
+3.12 and 3.13. For changes to web build or test inputs, see the
+[browser checks](CLAUDE.md#testing).
 
 `make check` sizes the pytest worker pool for the machine. To inspect or
 pin the run settings, use `python -m tests.load_env`,
@@ -46,30 +47,34 @@ reproducing CPU contention and running gallery comparisons.
 ### Optional Ruff pre-commit hook
 
 After `uv sync`, the repo's [hook](.githooks/pre-commit) checks lint and format
-of staged Python files in `src/`, `tests/` and `tests_e2e/`. It uses the
-local Ruff environment without syncing, skips deletions, and never rewrites
-files or stages fixes. It does not replace `make check`.
+of staged regular Python files (`.py`, `.pyi` and `.ipynb`) in `src/`, `tests/`
+and `tests_e2e/`. It reads source from the index and uses the checkout's Ruff
+configuration and local environment without syncing. It skips symlinks and
+deletions and never rewrites files or stages fixes. It does not replace
+`make check`.
 
 To check once without installing anything, run `.githooks/pre-commit` from
 the repo root before committing.
 
-To enable it for ordinary commits, first run `git config --show-origin
---get-all core.hooksPath`. If a path is configured, keep it and invoke
-`.githooks/pre-commit` from your existing pre-commit hook instead. With no
-configured path (exit status 1), run this from the repo root:
+To enable it for ordinary commits, first run
+`git config --show-origin --get-all core.hooksPath` and check for existing
+hooks (other than Git's `.sample` files) in the directory reported by
+`git rev-parse --git-path hooks`. If a path is configured or hooks are already
+installed, keep that setup: use the one-off command or chain it from your
+existing pre-commit hook. Only if no path is configured (exit status 1) and
+there are no installed hooks, run:
 
 ```bash
-hook=$(git rev-parse --git-path hooks/pre-commit) &&
-    test ! -e "$hook" && test ! -L "$hook" &&
-    ln -s "$(pwd -P)/.githooks/pre-commit" "$hook"
+git config --local core.hooksPath .githooks
 ```
 
-This leaves Git configuration and existing hooks intact. If a pre-commit
-hook already exists, chain the Ruff hook from it instead of replacing it.
-Git shares its default hooks between linked worktrees; use the one-off
-invocation if you don't want that. To uninstall, remove only the symlink you
-created. If a check fails, fix the indicated file and stage the intended
-changes again.
+This setting replaces the default hooks directory for the whole clone,
+including linked worktrees. Git resolves `.githooks` from the root of the
+worktree being committed, so removing one worktree does not break another.
+On a branch without the hook Git silently skips it; use this setup only in
+clones where you trust the checked-out branches to supply executable hooks.
+To undo this setup, run `git config --local --unset core.hooksPath '^\.githooks$'`.
+If a check fails, fix the indicated file and stage the intended changes again.
 
 ## Test isolation
 

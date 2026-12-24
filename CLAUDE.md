@@ -156,15 +156,21 @@ make web-e2e                 # web dashboard e2e suite in Chrome, everyday tier
 make web-e2e-full            # every e2e test, incl. the gallery pixel snapshots (CI runs this)
 ```
 
-For changes to [web CI inputs](.github/workflows/web.yml), run `make web-test`
-and `make web-e2e-related` (`BASE=` is your starting commit in a child). Review
-its best-effort selection; run targeted browser tests directly if it misses the
-changed behaviour. Visual changes (styles, tokens, primitives or gallery) and
-changes to gallery capture or comparison also need the affected snapshots:
-`make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py
-E2E_ARGS='-k ...'`. Ordinary pytest does not cover the browser.
+Use the [web CI path filters](.github/workflows/web.yml) as the minimum for
+scheduling browser checks. Include other changed web dependencies too, such
+as `src/jailbee/agent_status.py` (used by the web view and state service).
+For a single change, run `make web-test` and `make web-e2e-related` (`BASE=`
+is your starting commit in a child). Review the best-effort selection: add
+any affected cases it missed, or run the whole everyday tier (`make web-e2e`)
+if you cannot narrow the scope confidently. Visual changes (styles, tokens,
+primitives or gallery) and changes to gallery capture or comparison also
+need the affected snapshots: `make web-e2e-full
+E2E_FILES=tests_e2e/test_gallery_snapshots.py E2E_ARGS='-k ...'`. Ordinary
+pytest does not cover the browser.
 
 For merged batches, follow the [merged-tree gate](.claude/skills/feature-to-child/SKILL.md#8-gate-the-merged-tree).
+An isolated rerun diagnoses a failure; the failing check must pass with its
+original test selection under comparable settings to clear the gate.
 CI runs the full browser tier; see [release checks](docs/releasing.md#cutting-a-release)
 for when to run it before a release. Local Make targets size worker pools
 automatically; use `JAILBEE_TEST_WORKERS` if you need to cap them.
