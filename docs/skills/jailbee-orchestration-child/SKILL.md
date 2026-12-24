@@ -148,8 +148,13 @@ of a limited number of attempts (3 by default). While some are left, the note al
 a new request with its own id and deadline: answer it like any other. If background work
 blocked the action, send the checkpoint once that work is done, or defer or decline. The
 old checkpoint text authorizes nothing. A note without a request ends the series: keep
-working; you may be asked again later if your context changes. If the note says that it is
-not known whether the action was carried out, continue as well; it is not repeated. To be
+working; you may be asked again later if your context changes.
+
+After a `compact`, the broker types a continuation that quotes your checkpoint text. If newer
+work reached you first, that work goes on instead and no continuation comes. A broker note
+that quotes your checkpoint text means that the continuation was not typed, or that it is not
+known whether the action was carried out: resume from the text if you no longer remember the
+work, otherwise carry on. The action is not repeated. To be
 restarted right away instead, commit and exit with `/exit`; your orchestrator
 can restart you.
 

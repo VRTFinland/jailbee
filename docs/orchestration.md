@@ -845,12 +845,9 @@ at once, but the note, `checkpoint-failed` and the new request wait for about 5 
 newer work, because a `done` or a compaction may be on its way. If the turn has ended and the
 session is still busy at the 60-second limit without a record that says why, it may be
 compacting, which leaves no record until it ends: the note then waits until the session
-settles, at most 5 minutes. With `compact`, the broker submits the agent's compact
-command only when idle, then continues the same session after it verifies
-completion and idle again. The completion deadline, `completion_timeout`,
-starts at the submission; when it passes, the broker gives the
-compact one final chance to continue, with the same completion, idleness and
-identity checks, and never submits it again. It checks the effective `restart` grant before each turn.
+settles, at most 5 minutes. With `compact`, the broker types the agent's compact
+command alone, and [the continuation](#continuation-after-a-compact) separately once the
+compaction is confirmed. It checks the effective `restart` grant before each input.
 A fallback to `fresh` for an unsupported agent retries while busy only
 until the start limit.
 
@@ -870,7 +867,8 @@ is unknown (also when a missing window size hides whether it is still high), or 
 could not be identified, the series goes on after the next
 usable reading. A missing grant or a changed action ends the series without a new request.
 An action that began, or may have begun, is not repeated and costs no attempt:
-when the broker cannot tell, it says so to the agent. Once a restart has begun to close the
+when the broker cannot tell, it says so to the agent and quotes the checkpoint note, in case
+the context was compacted after all. Once a restart has begun to close the
 old agent, it has 120 seconds; if it fails or runs out of time, `checkpoint-applied` reports
 the outcome `uncertain`, and the child may have no agent. `accepted` means accepted for the
 requested follow-up, not already applied. If a checkpoint cannot be used (for
@@ -879,8 +877,7 @@ sender sees `refused` with `checkpoint not used: <reason>`, even
 without `--wait`. The orchestrator receives `checkpoint-not-used`; an expired
 solicited reply instead emits `checkpoint-late`. Child checkpoint text is still
 relayed normally even when no automatic action follows. The follower reports
-timeouts, fallback and compaction that leaves context high; in the latter case
-the agent continues once, and the broker asks again after a growth step measured
+timeouts, fallback and compaction that leaves context high; in the latter case the broker asks again after a growth step measured
 from the first fresh reading of the compacted context (at a 1M window, a reduction from
 700k to 320k allows the next request at 370k).
 Action changes cancel pending work with an event. When a container has multiple
@@ -892,6 +889,41 @@ reason. Oversized continuation text fails explicitly. With an effective child
 action of `off`, only the orchestrator receives a `high-context` event. The
 broker remembers the crossing across follower reconnects until it restarts.
 Child followers stay unfiltered.
+
+### Continuation after a compact
+
+The broker looks for the result of its compact command about once a second. Only the agent's
+own transcript confirms it: a manual compaction of the same session, after the submission,
+with the echo of that very command. A lower token count or an idle session does not count.
+If the user or the harness compacted the session instead, the request ends without a word
+and without a continuation.
+
+Then the broker types one continuation with the branch and the quoted checkpoint note, as soon
+as the main agent is at its prompt. Background work that [may keep running](#background-work-during-a-checkpoint)
+does not delay it, and no notification is needed for it. Newer work takes precedence: a user
+message, an inbox message or a task notification that was queued or began after the command
+suppresses the continuation for good, also if its turn is over by then. That is
+a success (`checkpoint-applied` with the outcome `done` and a `detail`), and
+the agent gets no note, because it is already working. The broker repeats all checks with the
+pane locked. Input that arrives between the last check and the paste cannot be seen; the
+continuation is then queued behind it.
+
+`completion_timeout` counts from the submission. When it passes, the same checks run a last
+time. The compact command is never typed again. `checkpoint-failed` names in `stage` what went
+wrong, and `uncertain` says whether the input may have arrived all the same:
+
+| `stage` | `uncertain` | Meaning | What the agent is told |
+|---|---|---|---|
+| `start` | absent or `false` | The action did not start | The reason, often with a new request |
+| `start` | `true` | The command may have been typed | The checkpoint note, in case the context was compacted |
+| `completion` | `true` | Nothing confirmed the compaction in time | Nothing: look at the agent |
+| `continuation` | `false` | The context was compacted, but the continuation was not typed | The checkpoint note, in its inbox, unless the child is finished, has a new owner, or its agent was replaced |
+| `continuation` | `true` | The continuation may have arrived; it is not sent twice | Nothing: look at the agent |
+
+If the action is turned off or changed, or the grant is lost, after the command was typed, no
+continuation is typed. The agent gets its checkpoint note in its inbox instead, unless it has newer
+work or someone else compacted the session. Once the continuation is delivered, the
+broker does not watch what the agent does with it.
 
 ### Background work during a checkpoint
 
@@ -924,7 +956,7 @@ Later 2.1 releases are trusted to behave the same; a record or count they add re
 JailBee learns it. Any other version gets the `fresh` rules for `compact` as well.
 
 A task that finishes is new work: before the command it cancels the checkpoint, and
-after the command it holds the continuation back. A blocked action is checked again until
+after the command it [takes the place of the continuation](#continuation-after-a-compact). A blocked action is checked again until
 the 60-second limit. The agent and the orchestrator then get the blocker by name, for example
 `workflow still running (1)`. The broker never switches to the other
 action. The agent can stop or finish the work and checkpoint again, defer until it is

@@ -425,16 +425,22 @@ for an expired solicited reply). Child checkpoint text is still relayed normally
 `orchestration.checkpoint.action: fresh` (the default) restarts the child's
 agent without resuming, using its checkpoint text. `checkpoint-applied` reports
 the outcome. `compact` waits for the main agent's prompt, submits the agent's compact
-command, then waits for completion and idle before continuing the same session.
+command, and types the continuation with the checkpoint note as soon as that very compaction
+is confirmed. Newer work in the child (a user or inbox message, a task notification) takes the
+place of the continuation: `checkpoint-applied` then says `done` with a detail, and there is
+nothing to do. A compaction by the user or the harness ends the request silently.
 `orchestration.checkpoint.completion_timeout` (default `30m`) counts from the
-submission. At that deadline the compact gets one final check and is never submitted again: the broker
-continues only if compaction completed and the same session is verifiably idle.
+submission. At that deadline the compact gets one final check and is never submitted again.
 Both actions degrade to `none` without the current `restart` grant; a busy
 agent is never interrupted. Background work can block either action (see "Your own context
 checkpoint" for what may keep running); `checkpoint-failed` names the blocker, and the
 broker never takes the other action instead. Unsupported compact falls back to fresh, retrying
 while busy only within the 60-second start limit. `checkpoint-failed` reports a
-failure. A checkpoint allows one action at the end of the turn that sent it, started
+failure, and its `stage` says which: `start` (nothing was compacted, unless `uncertain` is true),
+`completion` (the compaction was not confirmed) or `continuation` (the context was compacted;
+the child has its checkpoint note in its inbox if `uncertain` is false and it still runs the same
+agent). After `completion`, or when `uncertain` is true, check whether the child is working, and
+send it a message to resume if it is not. A checkpoint allows one action at the end of the turn that sent it, started
 within 60 seconds of acceptance; newer work in the child cancels it. In both cases
 the broker also tells the child to continue in its session. The permission ends at once,
 but the note and `checkpoint-failed` follow about 5 seconds after newer work, and up to
@@ -493,6 +499,12 @@ The broker then tells you to continue in this session. Its note can take from a 
 seconds to 5 minutes longer, in case your context is being compacted; no action comes in
 the meantime. If you or Claude Code compact the
 context meanwhile, the request ends without a note.
+
+After a `compact`, the broker types a continuation that quotes your checkpoint text. If newer
+work reached you first, that work goes on instead and no continuation comes. A broker note
+that quotes your checkpoint text means that the continuation was not typed, or that it is not
+known whether your context was compacted: resume from the text if you no longer remember the
+work, otherwise carry on.
 
 Work that merely keeps running does not cancel the checkpoint, but it can block the action.
 The inbox monitor or waiter is always fine. With `compact` on Claude Code 2.1.357 or a later

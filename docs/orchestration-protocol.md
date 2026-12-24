@@ -100,7 +100,12 @@ and `context`, then `checkpoint-overdue` with `child` and `action` if the deadli
 passes without an answer. While attempts are left, a new `checkpoint-requested` with a new
 `request` id follows it, or the `checkpoint-failed` or refused `checkpoint-applied` of an
 accepted checkpoint that could not start. A `checkpoint-applied` with the `outcome`
-`uncertain` is a restart that failed at or after closing the old agent; it is not repeated. `action` is the effective action after grant and
+`uncertain` is a restart that failed at or after closing the old agent; it is not repeated.
+A `checkpoint-failed` carries `stage`: `start`, `completion` or `continuation`, and for a
+compact that began or ended without a new attempt also `uncertain` (bool). See
+[Continuation after a compact](orchestration.md#continuation-after-a-compact). A compact whose
+continuation gave way to newer work is a `checkpoint-applied` with `outcome` `done` and a
+`detail`. `action` is the effective action after grant and
 capability limits. With `orchestration.checkpoint.action: off` it emits
 `high-context` instead. `checkpoint-requested` also carries the `request` id. A
 checkpoint `message` manifest names it in `request`; without the current id the
