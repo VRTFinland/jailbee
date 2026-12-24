@@ -33,9 +33,12 @@ def _fixture_issues(root: Path) -> list[str]:
     issues: list[str] = []
 
     def scan(path: Path) -> None:
-        relative = "/".join(
-            "<uuid>" if _UUID.search(part) else part for part in path.relative_to(root).parts
-        ) or "."
+        relative = (
+            "/".join(
+                "<uuid>" if _UUID.search(part) else part for part in path.relative_to(root).parts
+            )
+            or "."
+        )
         if path != root and _has_unredacted_uuid(path.name):
             issues.append(f"{relative} (name)")
         try:
@@ -45,7 +48,9 @@ def _fixture_issues(root: Path) -> list[str]:
                     scan(child)
             elif stat.S_ISREG(mode):
                 is_json = path.suffix.lower() in {".json", ".jsonl"}
-                with path.open(encoding="utf-8", errors="strict" if is_json else "replace") as fixture:
+                with path.open(
+                    encoding="utf-8", errors="strict" if is_json else "replace"
+                ) as fixture:
                     for number, line in enumerate(fixture, start=1):
                         # BOM-less UTF-16 can decode as UTF-8 but leaves NULs.
                         if is_json and "\0" in line:
@@ -67,7 +72,8 @@ def test_fixtures_use_placeholder_uuids() -> None:
     issues = _fixture_issues(FIXTURES)
     assert not issues, (
         "Fixture privacy check failed. Replace captured UUIDs with deterministic placeholders "
-        "(e.g. 00000001-0000-4000-8000-000000000001) and check any read errors:\n" + "\n".join(issues)
+        "(e.g. 00000001-0000-4000-8000-000000000001) and check any read errors:\n"
+        + "\n".join(issues)
     )
 
 
