@@ -2664,6 +2664,30 @@ def test_compaction_from_outside_lets_pressure_escalate_again(
 
 
 @pytest.mark.parametrize("self_target", [False, True])
+def test_compaction_from_outside_to_just_below_high_lets_the_next_crossing_ask(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    """The drop itself arms the next request: it needs no growth step behind the compaction."""
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    _checkpoint_policy(rig, action="none", self_action="none")
+
+    def sample(tokens: int) -> int:
+        watch.mono += 10
+        watch.observe(tokens, session_id=watch.session_id, window=1_000_000)
+        return len(_requests(rig, watch.target_uuid))
+
+    assert sample(950_000) == 1
+    assert _decline(watch, "no-1", "Nearly done.")["state"] == "done"
+    assert sample(960_000) == 1
+    watch.mono += 10
+    boundary = watch.turn.system(
+        watch.now, "compact_boundary", compactMetadata={"trigger": "manual"}
+    )
+    append(watch.transcript, [boundary])
+    assert [sample(299_000), sample(301_000)] == [1, 2]
+
+
+@pytest.mark.parametrize("self_target", [False, True])
 @pytest.mark.parametrize(
     ("before", "after", "step"),
     [
