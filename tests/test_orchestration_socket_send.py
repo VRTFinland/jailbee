@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -28,6 +29,19 @@ if TYPE_CHECKING:
 
 def _message(mid: str = "m1", kind: str = "note") -> dict[str, object]:
     return {"version": 1, "id": mid, "type": "message", "kind": kind, "body": "hello"}
+
+
+def _requests(rig: Rig, uuid: str) -> list[str]:
+    """Every checkpoint request id the broker's messages told this agent, oldest first."""
+    bodies = [str(row.item.get("body")) for row in rig.store.history(uuid)]
+    return [found for body in bodies for found in re.findall(r"--request (ck-[0-9a-f]+)", body)]
+
+
+def _checkpoint_message(rig: Rig, uuid: str, mid: str, body: str = "hello") -> dict[str, object]:
+    """The reply an agent would send: it names the last request it was told."""
+    named = _requests(rig, uuid)
+    request = {"request": named[-1]} if named else {}
+    return {**_message(mid, kind="checkpoint"), "body": body, **request}
 
 
 @pytest.fixture
@@ -335,12 +349,12 @@ class ContextWatch:
     def now(self) -> datetime:
         return NOW + timedelta(seconds=self.mono - 100)
 
-    def send_checkpoint(self, mid: str, body: str) -> dict[str, object]:
+    def send_checkpoint(self, mid: str, body: str, **fields: object) -> dict[str, object]:
         return socket_ops.handle_send(
             self.rig.memory.contexts[self.target_uuid],
             self.rig.memory,
             self.rig.store,
-            manifest={**_message(mid, kind="checkpoint"), "body": body},
+            manifest={**_checkpoint_message(self.rig, self.target_uuid, mid, body), **fields},
             body=None,
             wait=True,
             is_connected=lambda: True,
@@ -480,6 +494,7 @@ def test_checkpoint_action_uses_live_grant_precedence(
     grant = json.loads(watch.orch["config"][labels.GRANT])
     grant["checkpoint_self_action" if self_target else "checkpoint_action"] = override
     grant["checkpoint_action" if self_target else "checkpoint_self_action"] = "off"
+    grant["operations"] = [*grant["operations"], "restart"]
     watch.orch["config"][labels.GRANT] = json.dumps(grant)
     if child_label is not None:
         watch.child["config"][labels.CHECKPOINT] = child_label
@@ -494,8 +509,7 @@ def test_checkpoint_action_uses_live_grant_precedence(
             for event in watch.events()
             if event.get("kind") == "checkpoint-requested"
         ] == [expected]
-        effective = "none" if expected in ("fresh", "compact") else expected
-        assert f"Effective follow-up action: {effective}." in str(watch.alerts()[0]["body"])
+        assert f"Effective follow-up action: {expected}." in str(watch.alerts()[0]["body"])
 
 
 @pytest.mark.parametrize("action", ["none", "compact", "fresh", "off"])
@@ -541,7 +555,7 @@ def test_checkpoint_overdue_only_after_timeout_and_never_acts(rig: Rig) -> None:
     assert watch.events() == []
     watch.mono += 1
     watch.observe(140_000)  # A measured drop rearms, but is not a checkpoint reply.
-    assert watch.events() == [{"kind": "checkpoint-overdue", "child": "kid", "action": "compact"}]
+    assert watch.events() == [{"kind": "checkpoint-overdue", "child": "kid", "action": "none"}]
     watch.mono += 45
     watch.observe(140_000)
     assert watch.events() == []
@@ -569,7 +583,7 @@ def test_child_checkpoint_reaches_history_and_cancels_timeout_without_done(rig: 
             rig.memory.contexts["kid-uuid"],
             rig.memory,
             rig.store,
-            manifest={**_message(mid, kind="checkpoint"), "body": body},
+            manifest=_checkpoint_message(rig, "kid-uuid", mid, body),
             body=None,
             wait=True,
             is_connected=lambda: True,
@@ -630,7 +644,7 @@ def test_checkpoint_fresh_restarts_agent_with_verbatim_note(
         rig.memory.contexts["kid-uuid"],
         rig.memory,
         rig.store,
-        manifest={**_message("checkpoint-1", kind="checkpoint"), "body": body},
+        manifest=_checkpoint_message(rig, "kid-uuid", "checkpoint-1", body),
         body=None,
         wait=True,
         is_connected=lambda: True,
@@ -681,21 +695,20 @@ def test_checkpoint_uses_live_grant_and_reports_refusal(
         if full == "proj-orch" and key == labels.GRANT
         else original(full, key)
     )
-    socket_ops.handle_send(
+    reply = socket_ops.handle_send(
         rig.memory.contexts["kid-uuid"],
         rig.memory,
         rig.store,
-        manifest=_message("cp1", kind="checkpoint"),
+        manifest=_checkpoint_message(rig, "kid-uuid", "cp1"),
         body=None,
         wait=True,
         is_connected=lambda: True,
     )
-    assert calls == []
+    assert reply["state"] == "refused" and "action changed" in str(reply["detail"])
     watch.observe(180_000)
+    assert calls == []
     assert any(
-        e.get("kind") == "checkpoint-applied"
-        and e.get("action") == "none"
-        and e.get("outcome") == "degraded"
+        e.get("kind") == "checkpoint-applied" and e.get("outcome") == "cancelled"
         for e in watch.events()
     )
 
@@ -707,7 +720,7 @@ def test_checkpoint_uses_live_grant_and_reports_refusal(
         rig.memory.contexts["kid-uuid"],
         rig.memory,
         rig.store,
-        manifest=_message("cp2", kind="checkpoint"),
+        manifest=_checkpoint_message(rig, "kid-uuid", "cp2"),
         body=None,
         wait=True,
         is_connected=lambda: True,
@@ -746,7 +759,7 @@ def test_checkpoint_runs_guarded_restart_path(rig: Rig, monkeypatch: pytest.Monk
         rig.memory.contexts["kid-uuid"],
         rig.memory,
         rig.store,
-        manifest={**_message("cp", kind="checkpoint"), "body": "progress"},
+        manifest=_checkpoint_message(rig, "kid-uuid", "cp", "progress"),
         body=None,
         wait=True,
         is_connected=lambda: True,
@@ -802,13 +815,13 @@ def test_self_and_child_checkpoint_actions_are_independent(
         rig.memory.contexts["orch-uuid"],
         rig.memory,
         rig.store,
-        manifest=_message("self-note", kind="checkpoint"),
+        manifest=_checkpoint_message(rig, "orch-uuid", "self-note"),
         body=None,
         wait=True,
         is_connected=lambda: True,
     )
     if self_action == "none":
-        assert status["state"] == "done" and "self-checkpoint" in str(status["detail"])
+        assert status["state"] == "done" and "checkpoint accepted" in str(status["detail"])
     else:
         assert status["state"] == "refused" and "checkpoint not used" in str(status["detail"])
         watch.events()
@@ -1006,6 +1019,122 @@ def test_checkpoint_unused_reports_status_and_event(
         assert any(
             row.item.get("body") == "checkpoint text" for row in rig.store.history("orch-uuid")
         )
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        ({"request": None}, "names no request"),
+        ({"request": "ck-000000000000"}, "not a request of this session"),
+        ({}, "it was replaced by a newer request"),
+    ],
+)
+def test_reply_to_another_request_leaves_the_current_one_open(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    self_target: bool,
+    reply: dict[str, object],
+    reason: str,
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    watch.sample()
+    (first,) = _requests(rig, watch.target_uuid)
+    watch.sample(10_000)
+    watch.sample()  # A second crossing replaces the open request.
+    current = _requests(rig, watch.target_uuid)[-1]
+    assert current != first
+    watch.events()
+
+    refused = watch.send_checkpoint("stale", "Old note.", **(reply or {"request": first}))
+    assert refused["state"] == "refused"
+    assert reason in str(refused["detail"])
+    assert f"the current request is {current}" in str(refused["detail"])
+    assert [e["kind"] for e in watch.events() if e["kind"] != "message"] == ["checkpoint-not-used"]
+    watch.state("idle")
+    watch.sample()
+    assert watch.turns == []
+
+    accepted = watch.send_checkpoint("current", "Fresh note.")
+    assert accepted["state"] == "done"
+    assert f"accepted for request {current}; not applied yet" in str(accepted["detail"])
+    duplicate = watch.send_checkpoint("duplicate", "Second note.")
+    assert "already used" in str(duplicate["detail"])
+    watch.sample()
+    watch.sample()
+    assert watch.turns == ["/compact"]
+    watch.complete()
+    watch.state("idle")
+    watch.sample()
+    watch.sample()
+    assert len(watch.turns) == 2
+    assert "«Fresh note.»" in watch.turns[1]
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+def test_late_reply_does_not_consume_the_replacement_request(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    watch.checkpoint("First note.")
+    first = _requests(rig, watch.target_uuid)[-1]
+    watch.mono += 46
+    watch.sample()  # Never idle: the attempt expires and a new request opens.
+    assert _requests(rig, watch.target_uuid)[-1] != first
+    late = watch.send_checkpoint("late", "First note.", request=first)
+    assert late["state"] == "refused"
+    watch.state("idle")
+    watch.sample()
+    assert watch.turns == []
+    assert watch.send_checkpoint("second", "Second note.")["state"] == "done"
+    watch.sample()
+    assert watch.turns == ["/compact"]
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+@pytest.mark.parametrize("change", ["revoked", "added"])
+def test_reply_authorizes_only_the_action_it_was_offered(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, change: str
+) -> None:
+    from jailbee.orchestration import labels
+
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    with_restart = watch.orch["config"][labels.GRANT]
+    without = _orch()["config"][labels.GRANT]
+    before, after = (with_restart, without) if change == "revoked" else (without, with_restart)
+    watch.orch["config"][labels.GRANT] = before
+    watch.sample()
+    watch.events()
+    watch.orch["config"][labels.GRANT] = after
+    reply = watch.send_checkpoint("regrant", "Continue.")
+    if change == "revoked":
+        assert reply["state"] == "refused"
+        assert "action changed" in str(reply["detail"])
+    else:
+        assert reply["state"] == "done"  # Accepted for `none`: nothing may follow it.
+    watch.orch["config"][labels.GRANT] = with_restart
+    watch.state("idle")
+    watch.sample()
+    watch.sample()
+    assert watch.turns == []
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+def test_replayed_checkpoint_returns_its_receipt_without_a_second_effect(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    watch.sample()
+    request = _requests(rig, watch.target_uuid)[-1]
+    first = watch.send_checkpoint("once", "Continue.", request=request)
+    watch.state("idle")
+    watch.sample()
+    assert watch.turns == ["/compact"]
+    notes = len(rig.store.history("orch-uuid"))
+    assert watch.send_checkpoint("once", "Continue.", request=request) == first
+    watch.sample()
+    assert watch.turns == ["/compact"]
+    assert len(rig.store.history("orch-uuid")) == notes
 
 
 @pytest.mark.parametrize("self_target", [False, True])
@@ -1390,7 +1519,7 @@ def test_self_compact_timeout_accepts_second_checkpoint_while_context_stays_high
         rig.memory.contexts[watch.target_uuid],
         rig.memory,
         rig.store,
-        manifest={**_message("compact-2", kind="checkpoint"), "body": "Continue again."},
+        manifest=_checkpoint_message(rig, "orch-uuid", "compact-2", "Continue again."),
         body=None,
         wait=False,
         is_connected=lambda: True,
@@ -1828,15 +1957,47 @@ def test_checkpoint_compact_falls_back_to_guarded_fresh_for_unsupported_agent(
     monkeypatch.setattr(actions, "live_job_kind", lambda name: None)
     launches: list[tuple[tuple[object, ...], dict[str, object]]] = []
     monkeypatch.setattr(agent_session, "relaunch", lambda *a, **k: launches.append((a, k)))
-    watch.checkpoint("Continue with the remaining tests.")
+    watch.sample()
+    requested = watch.events()
+    assert any(
+        e["kind"] == "checkpoint-fallback"
+        and e["action"] == "fresh"
+        and "codex does not support compaction" in str(e["detail"])
+        for e in requested
+    )
+    assert "Effective follow-up action: fresh." in str(watch.alerts()[0]["body"])
+    reply = watch.send_checkpoint("fallback", "Continue with the remaining tests.")
+    assert reply["state"] == "done"
     watch.sample()
     assert watch.turns == []
     events = watch.events()
-    assert any(e["kind"] == "checkpoint-fallback" and e["action"] == "fresh" for e in events)
     assert any(e["kind"] == "checkpoint-applied" and e["outcome"] == "started" for e in events)
     ((args, kwargs),) = launches
     assert "Your checkpoint note: «Continue with the remaining tests.»" in args[3]
     assert kwargs["resume"] is None
+
+
+def test_compact_offer_never_becomes_a_restart_for_an_unsupported_agent(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The agent was not identified when it was asked, so it agreed to a compaction only."""
+    from jailbee.orchestration import agent_session, agent_watch
+
+    watch = CompactWatch(rig, monkeypatch, agent="codex")
+    launches: list[object] = []
+    monkeypatch.setattr(agent_session, "relaunch", lambda *a, **k: launches.append(a))
+    monkeypatch.setattr(agent_watch, "restart_idle_evidence", lambda *a, **k: idle_evidence())
+    with monkeypatch.context() as unidentified:
+        unidentified.setattr(agent_watch, "probe", lambda *a, **k: None)
+        watch.sample()
+    assert "Effective follow-up action: compact." in str(watch.alerts()[0]["body"])
+    assert watch.send_checkpoint("offered-compact", "Continue.")["state"] == "done"
+    watch.events()
+    watch.sample()
+    watch.sample()
+    assert (watch.turns, launches) == ([], [])
+    failed = next(e for e in watch.events() if e["kind"] == "checkpoint-failed")
+    assert failed["detail"] == "codex does not support compaction"
 
 
 @pytest.mark.parametrize(
@@ -1892,6 +2053,45 @@ def test_request_tells_optimization_from_window_pressure(rig: Rig, self_target: 
         assert f"`{skill}` skill" in body
     requested = [e for e in watch.events() if e["kind"] == "checkpoint-requested"]
     assert [e["context"]["urgency"] for e in requested] == ["pressure"]
+
+
+def test_repeated_request_keeps_the_open_deadline(rig: Rig) -> None:
+    _checkpoint_policy(rig, action="none", timeout="10m")
+    watch = ContextWatch(rig)
+    watch.observe(180_000)
+    deadline = f"Reply by {watch.now + timedelta(minutes=10):%Y-%m-%d %H:%M:%S} UTC"
+    watch.observe(10_000)
+    watch.mono += 60
+    watch.observe(180_000)
+    assert [deadline in str(item["body"]) for item in watch.alerts()] == [True, True]
+
+
+@pytest.mark.parametrize("repeated", [False, True])
+def test_failed_request_delivery_is_retried(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, repeated: bool
+) -> None:
+    _checkpoint_policy(rig, action="none")
+    watch = ContextWatch(rig)
+    rig.dispatch.return_value = Outcome("done", "delivered")
+    if repeated:
+        watch.observe(180_000)
+    watch.observe(10_000)
+    before = len(watch.alerts())
+    watch.follow()
+    watch.events()
+
+    def fail(*args: object, **kwargs: object) -> str:
+        raise OSError("disk full")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(outbox, "deliver", fail)
+        watch.observe(180_000)
+    assert len(watch.alerts()) == before
+    assert not any(e["kind"] == "checkpoint-requested" for e in watch.events())
+    watch.observe(180_000)
+    assert len(watch.alerts()) == before + 1
+    assert any(e["kind"] == "checkpoint-requested" for e in watch.events())
+    assert watch.send_checkpoint("after-retry", "Continue.")["state"] == "done"
 
 
 def test_request_with_unknown_window_ignores_percentage_thresholds(rig: Rig) -> None:
@@ -2030,7 +2230,7 @@ def test_review_fallback_retries_busy_child(rig: Rig, monkeypatch: pytest.Monkey
 def test_fallback_fresh_timeout_accepts_a_checkpoint_in_the_reopened_window(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """compact fell back to fresh: the reopened window is still the configured compact action."""
+    """An offered fallback stays the offered action in the reopened window."""
     from jailbee import initial_prompt
     from jailbee.orchestration import actions, agent_session, agent_watch
 
@@ -2046,7 +2246,7 @@ def test_fallback_fresh_timeout_accepts_a_checkpoint_in_the_reopened_window(
     watch.mono += 45
     watch.sample()
     events = {e["kind"]: e for e in watch.events()}
-    assert events["checkpoint-requested"]["action"] == "compact"
+    assert events["checkpoint-requested"]["action"] == "fresh"
     assert "accepted until" in str(watch.alerts()[-1]["body"])
     assert watch.send_checkpoint("compact-2", "Resume.")["state"] == "done"
     assert not any(e["kind"] == "checkpoint-applied" for e in watch.events())
@@ -2059,16 +2259,13 @@ def test_review_non_claude_self_fallback_is_explicit(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     watch = CompactWatch(rig, monkeypatch, agent="codex", self_target=True)
-    watch.checkpoint()
     watch.sample()
     events = watch.events()
     assert any(
-        e["kind"] == "checkpoint-fallback"
-        and e["action"] == "none"
-        and "restart" in str(e["detail"])
-        and "codex" in str(e["detail"])
+        e["kind"] == "checkpoint-fallback" and e["action"] == "none" and "codex" in str(e["detail"])
         for e in events
     ), events
+    assert "Effective follow-up action: none." in str(watch.alerts()[0]["body"])
 
 
 def test_review_late_checkpoint_reports_outcome(rig: Rig) -> None:

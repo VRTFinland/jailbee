@@ -232,7 +232,15 @@ def validate(r: SendRequest) -> SendRequest:
         require(bool(r.child), f"{t} needs --child")
     elif t not in {"rights", "cancel"}:
         require(not r.child, f"--child does not apply to {t}")
-    require(not r.request or t == "cancel", "--request only applies to cancel")
+    require(
+        not r.request or t == "cancel" or (t == "message" and r.kind == "checkpoint"),
+        "--request only applies to cancel and to checkpoint messages",
+    )
+    if t == "message" and r.request:
+        require(
+            bool(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", r.request)),
+            "--request must be the request id from the broker's message",
+        )
     if t == "cancel":
         require(
             bool(r.request) != bool(r.child), "cancel needs exactly one of --request or --child"
@@ -319,7 +327,12 @@ def build_manifest(r: SendRequest, id_: str, body_name: str | None) -> dict[str,
             runner[key] = value
     if r.type == "message":
         m["body_file"] = body_name
-        for key, value in (("to", r.to), ("kind", r.kind), ("in_reply_to", r.reply_to)):
+        for key, value in (
+            ("to", r.to),
+            ("kind", r.kind),
+            ("in_reply_to", r.reply_to),
+            ("request", r.request),
+        ):
             if value:
                 m[key] = value
     elif r.type == "rights":

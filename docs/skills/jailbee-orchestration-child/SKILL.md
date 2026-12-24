@@ -74,8 +74,13 @@ can access it. A late reply to an expired request is acknowledged with
 `checkpoint-late`; it does not trigger an automatic action.
 
 ```bash
-jailbee inbox send message --kind checkpoint --wait --text 'Resume from ...'
+jailbee inbox send message --kind checkpoint --request ck-... --wait --text 'Resume from ...'
 ```
+
+Copy the request id from the alert: a reply authorizes only the request it names,
+for the action that request offered. A newer request replaces an older one. A
+checkpoint without the current id is refused with the reason; its text still
+reaches your orchestrator, and an open request stays open.
 
 End your turn after an accepted checkpoint. `accepted` means accepted for the
 requested follow-up, not already applied. If it cannot be used (no open window,

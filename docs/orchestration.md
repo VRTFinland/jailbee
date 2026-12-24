@@ -804,7 +804,10 @@ is described as a chance to make the session faster and cheaper; only a `high`
 percentage is described as a nearly full window. The orchestrator's follower receives
 `checkpoint-requested`, then `checkpoint-overdue` if the child has not sent a
 checkpoint within the configured timeout. The child sends `jailbee inbox send
-message --kind checkpoint --wait --text 'Resume from ...'`; the message enters
+message --kind checkpoint --request ck-... --wait --text 'Resume from ...'`. The
+id from the alert binds the reply to that request, its session and the action it
+offered; a missing, expired, replaced or used id is refused and never consumes the
+current request. The message enters
 its orchestrator's inbox history and does not finish the child. The
 `checkpoint-requested` alert names the effective action after grant and
 capability limits. With `compact`, the broker submits the agent's compact
@@ -895,7 +898,7 @@ sender instructions, not new authority. Headless Claude
 sessions and other agents use `jailbee inbox wait` instead. `jailbee inbox grant`
 shows the effective grant; `jailbee inbox children [--json]` shows each child's
 running and done state and latest agent session. The JSON includes
-`context: {tokens, window, level}` per child, using the same measurements as
+`context: {tokens, window, level, urgency, threshold}` per child, using the same measurements as
 the dashboard. Any unknown field is `null`. After `wait`, run `ls` and
 handle every unread message with `read <id>`. `wait` uses a broker socket
 long-poll and returns immediately when a matching unread message is already

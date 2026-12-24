@@ -365,6 +365,14 @@ def message(
     reply_to: Annotated[
         str, typer.Option("--reply-to", callback=_nonempty, help="Message id being answered.")
     ] = "",
+    request: Annotated[
+        str,
+        typer.Option(
+            "--request",
+            callback=_nonempty,
+            help="Checkpoint request being answered (ck-..., from the broker's message).",
+        ),
+    ] = "",
     wait: Wait = False,
     timeout: Timeout = "",
 ) -> None:
@@ -377,6 +385,7 @@ def message(
             to=to,
             kind=kind,
             reply_to=reply_to,
+            request=request,
             wait=wait,
             timeout=timeout,
         ),

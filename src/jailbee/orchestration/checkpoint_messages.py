@@ -22,8 +22,12 @@ def stamp(at: float) -> str:
     return datetime.fromtimestamp(at, UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
+def reply_command(request: str) -> str:
+    return f'`jailbee inbox send message --kind checkpoint --request {request} --wait --text "..."`'
+
+
 def request_body(
-    reading: ContextUsage, action: str, *, until: float, self_target: bool = False
+    reading: ContextUsage, action: str, *, request: str, until: float, self_target: bool = False
 ) -> str:
     """The short message that asks for a checkpoint, and says why."""
     usage = usage_text(reading["tokens"], reading["window"])
@@ -42,8 +46,8 @@ def request_body(
     return (
         f"{why} Effective follow-up action: {action}.\n\n"
         "At your next clean boundary, commit your work and send a checkpoint with enough "
-        'text to resume: `jailbee inbox send message --kind checkpoint --wait --text "..."`. '
-        "End your turn after sending it. A checkpoint is not a done report. "
+        f"text to resume: {reply_command(request)}. End your turn after sending it. "
+        "A checkpoint is not a done report. "
         f"Reply by {stamp(until)}. Details: the `{skill}` skill."
     )
 
@@ -53,19 +57,21 @@ def send_not_applied(
     child: Node,
     reason: str,
     *,
+    request: str | None = None,
     until: float | None,
     self_target: bool = False,
 ) -> None:
     """Tell an agent that already sent its checkpoint that no action is coming.
 
-    With ``until`` a new checkpoint is accepted until that wall time; without it
+    With ``request`` a new checkpoint is accepted ``until`` that wall time; without it
     none is, and no new request comes until the context level drops and rises again.
     """
     body = f"Your checkpoint was not applied ({reason}). Continue the work in this session."
-    if until is not None:
+    if request is not None and until is not None:
         body += (
             " Once your background commands have finished, send a new checkpoint "
-            f"(accepted until {stamp(until)}); no new checkpoint request will come for it."
+            f"(accepted until {stamp(until)}): {reply_command(request)}. "
+            "No new checkpoint request will come for it."
         )
     else:
         body += (

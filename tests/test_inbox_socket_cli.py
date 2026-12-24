@@ -598,7 +598,28 @@ def test_checkpoint_requires_text_and_sends_a_message(
     (request,) = broker.requests
     assert request.op == "send"
     assert request.args["manifest"]["kind"] == "checkpoint"
+    assert "request" not in request.args["manifest"]
     assert request.args["body"] == "Resume with the parser tests."
+
+
+def test_checkpoint_reply_names_its_request(
+    broker: FakeBroker, sockdir: Path, tmp_path: Path
+) -> None:
+    broker.on("send", send_status("done"))
+    text = ("--text", "Resume here.")
+    for args, error in (
+        (("--kind", "note", "--request", "ck-1"), "only applies to cancel and to checkpoint"),
+        (("--kind", "checkpoint", "--request", "CK 1"), "must be the request id"),
+    ):
+        bad = run(sockdir, "send", "message", *args, *text, tmp=tmp_path)
+        assert bad.returncode == 2
+        assert error in " ".join(bad.stderr.replace("│", " ").split())
+    assert broker.requests == []
+
+    args = ("--kind", "checkpoint", "--request", "ck-0123456789ab")
+    result = run(sockdir, "send", "message", *args, *text, tmp=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert broker.requests[0].args["manifest"]["request"] == "ck-0123456789ab"
 
 
 @pytest.mark.parametrize("kind", ["spawn", "restart"])

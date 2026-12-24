@@ -123,14 +123,18 @@ def handle_manifest(
                 ctx.sender,
                 memory.child_contexts.identity(ctx.sender),
                 manifest.body,
+                request=manifest.request,
                 mono=memory.clock(),
                 self_target=self_target,
             )
             if reason is not None:
                 delivery = "" if self_target else f"; message {outcome.detail}"
                 outcome = refused(f"checkpoint not used: {reason}{delivery}")
-            elif self_target:
-                outcome = Outcome("done", "self-checkpoint accepted by the broker")
+            else:
+                # Receipt only: the follow-up comes after the turn ends, or not at all.
+                receipt = f"checkpoint accepted for request {manifest.request}; not applied yet"
+                detail = receipt if self_target else f"{outcome.detail}; {receipt}"
+                outcome = Outcome("done" if self_target else outcome.state, detail)
         elif self_target or ctx.role() == "child":
             reason = "no checkpoint window is open"
             if self_target:

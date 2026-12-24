@@ -238,11 +238,8 @@ def compact_step(
         agent = "claude" if child.config.get(labels.RUNNER) else primary_agent(ctx.cfg).name or ""
     command = compact_command(ctx.cfg, agent)
     if command is None and agent and pending.submitted is None:
-        if self_target:
-            return agent_input.Outcome(
-                "fallback", f"{agent} does not support compaction and cannot restart; using none"
-            )
-        return agent_input.Outcome("fallback", f"{agent} does not support compaction; using fresh")
+        # The agent agreed to a compaction: never carry out another action on that reply.
+        return agent_input.Outcome("failed", f"{agent} does not support compaction")
     evidence = agent_watch.restart_idle_evidence(ctx.cfg, child.full, status, now=now())
     if isinstance(evidence, str) or evidence.session.waiting_for:
         reason = (

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -32,20 +33,48 @@ if TYPE_CHECKING:
     from jailbee.orchestration.child_context import ChildRun, ContextUsage
 
 
+def new_request_id() -> str:
+    """Name one checkpoint request; a reply authorizes only the request it names."""
+    return "ck-" + secrets.token_hex(6)
+
+
 @dataclass
 class _Cycle:
     # None once the checkpoint reply is no longer awaited.
     deadline: float | None
+    # What the current request offered, after grant and capability limits.
     action: str
+    # The configured action behind it; a change cancels the request.
+    configured: str
+    request: str = field(default_factory=new_request_id)
+    # Earlier requests of this session and why each can no longer be answered.
+    retired: dict[str, str] = field(default_factory=dict)
     armed: bool = False
     pending: PendingAction | None = None
     rearm_after: float = 0.0
     session_id: str | None = None
-    fallback_from: str | None = None
     overdue: bool = False
     # A timed-out idle wait reopens the reply window once per request.
     reopened: bool = False
     closed_reason: str = "no checkpoint window is open"
+
+    def retire(self) -> dict[str, str]:
+        """The retired requests once a newer one replaces the current request."""
+        retired = {**self.retired, self.request: "it was replaced by a newer request"}
+        return dict(list(retired.items())[-20:])
+
+    def unusable(self, request: str | None) -> str | None:
+        """Why this reply does not answer the current request, if it does not."""
+        if request == self.request:
+            return None
+        if request is None:
+            reason = "the reply names no request; add `--request ID` from the broker's message"
+        else:
+            why = self.retired.get(request, "it is not a request of this session")
+            reason = f"request {request} cannot be used: {why}"
+        if self.deadline is not None:
+            reason += f"; the current request is {self.request}"
+        return reason
 
 
 @dataclass
@@ -206,6 +235,7 @@ class ChildCheckpoints:
         run: ChildRun,
         text: str,
         *,
+        request: str | None,
         mono: float,
         self_target: bool = False,
     ) -> str | None:
@@ -219,6 +249,9 @@ class ChildCheckpoints:
         cycle = owner.cycles.get(run)
         if cycle is None:
             return unused("no checkpoint window is open")
+        # Before anything else: a reply to another request must not touch this one.
+        if (reason := cycle.unusable(request)) is not None:
+            return unused(reason)
         if cycle.deadline is not None and cycle.action in ("compact", "fresh"):
             if not labels.valid_session_id(cycle.session_id):
                 self.cancel(ctx.sender.key, run, self_target=self_target, child=child.short)
@@ -258,7 +291,10 @@ class ChildCheckpoints:
             return "late: checkpoint deadline expired"
         cycle.deadline = None
         cycle.closed_reason = "already used"
-        if action != (cycle.fallback_from or cycle.action):
+        if action != cycle.configured or (
+            cycle.action in ("compact", "fresh")
+            and live_restart_context(ctx, self_target=self_target) is None
+        ):
             owner.notify(
                 run,
                 "checkpoint-applied",
@@ -341,7 +377,7 @@ def _observe_run(
                 )
             owner.cycles.pop(run)
             return False
-        if action != (cycle.fallback_from or cycle.action):
+        if action != cycle.configured:
             if cycle.deadline is not None or cycle.pending is not None:
                 owner.notify(
                     run,
@@ -380,7 +416,7 @@ def _observe_run(
     if reading["level"] != "high" or (cycle is not None and not cycle.armed):
         return False
     uuid = node.config["volatile.uuid"]
-    effective = action
+    effective, limit = action, None
     if action in ("fresh", "compact"):
         if live_restart_context(ctx, self_target=self_target) is None:
             effective = "none"
@@ -395,18 +431,41 @@ def _observe_run(
             if status is not None and status.agent not in ("", "agent"):
                 if action == "compact" and compact_command(ctx.cfg, status.agent) is None:
                     effective = "none" if self_target else "fresh"
+                    limit = f"{status.agent} does not support compaction"
                 elif action == "fresh" and self_target and status.agent != "claude":
-                    effective = "none"
-    # A second crossing can repeat the reminder, but it does not extend an open request.
-    if cycle is not None and cycle.deadline is not None:
-        cycle.armed = False
-        deadline = cycle.deadline
-    else:
-        deadline = mono + ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
-        owner.cycles[run] = _Cycle(deadline, action, session_id=session_id)
-    body = request_body(reading, effective, until=wall() + deadline - mono, self_target=self_target)
+                    effective, limit = "none", f"{status.agent} cannot restart"
+    # A second crossing repeats the request under a new id, but does not extend its deadline.
+    timeout = ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
+    deadline = mono + timeout if cycle is None or cycle.deadline is None else cycle.deadline
+    renewed = _Cycle(deadline, effective, action, session_id=session_id)
+    if cycle is not None:
+        renewed.retired = cycle.retire()
+    body = request_body(
+        reading,
+        effective,
+        request=renewed.request,
+        until=wall() + deadline - mono,
+        self_target=self_target,
+    )
+    # Deliver first: a failed delivery leaves the cycle as it was, so the next round retries.
     deliver_note(ctx, node, uuid, body)
-    owner.notify(run, "checkpoint-requested", node.short, action=action, context=reading)
+    owner.cycles[run] = renewed
+    if limit is not None:
+        owner.notify(
+            run,
+            "checkpoint-fallback",
+            node.short,
+            action=effective,
+            detail=f"{limit}; using {effective}",
+        )
+    owner.notify(
+        run,
+        "checkpoint-requested",
+        node.short,
+        action=effective,
+        request=renewed.request,
+        context=reading,
+    )
     return False
 
 
@@ -494,12 +553,21 @@ def _advance_action(
             cycle.armed = False
             cycle.overdue = False
             cycle.deadline = clock() + timeout
-            send_not_applied(ctx, child, reason, until=wall() + timeout, self_target=self_target)
+            cycle.retired, cycle.request = cycle.retire(), new_request_id()
+            send_not_applied(
+                ctx,
+                child,
+                reason,
+                request=cycle.request,
+                until=wall() + timeout,
+                self_target=self_target,
+            )
             owner.notify(
                 run,
                 "checkpoint-requested",
                 child.short,
-                action=cycle.fallback_from or cycle.action,
+                action=cycle.action,
+                request=cycle.request,
                 context=reading,
             )
             return False
@@ -536,17 +604,6 @@ def _advance_action(
         )
     cycle.pending = None
     name = child.short
-    if outcome.code == "fallback":
-        if self_target:
-            owner.notify(run, "checkpoint-fallback", name, action="none", detail=outcome.message)
-            return False
-        owner.notify(run, "checkpoint-fallback", name, action="fresh", detail=outcome.message)
-        cycle.fallback_from = cycle.action
-        cycle.action = "fresh"
-        cycle.pending = pending
-        return _advance_action(
-            ctx, child, owner, run, cycle, clock, wall, reading, sampled_at, self_target=self_target
-        )
     if outcome.code == "degraded":
         owner.notify(
             run,

@@ -459,8 +459,12 @@ for the next turn to pick up outstanding work. Send a checkpoint without `--to`
 and end your turn so the broker can verify that the agent is idle:
 
 ```bash
-jailbee inbox send message --kind checkpoint --wait --text 'Read the saved orchestration state and resume there.'
+jailbee inbox send message --kind checkpoint --request ck-... --wait --text 'Read the saved orchestration state and resume there.'
 ```
+
+Copy the request id from the alert. It authorizes only the action that request
+offered; a missing, replaced or already used id is refused with the reason and
+leaves an open request open.
 
 `orchestration.checkpoint.self_action` is independent of the child action.
 The default, `compact`, continues in the same session after compaction. `fresh`

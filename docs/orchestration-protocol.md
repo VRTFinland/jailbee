@@ -99,7 +99,9 @@ For child context, `follow` emits `checkpoint-requested` with `child`, `action`
 and `context`, then `checkpoint-overdue` with `child` and `action` if the deadline
 passes without a checkpoint. `action` is the effective action after grant and
 capability limits. With `orchestration.checkpoint.action: off` it emits
-`high-context` instead. The checkpoint reply is an ordinary `message` event; a
+`high-context` instead. `checkpoint-requested` also carries the `request` id. A
+checkpoint `message` manifest names it in `request`; without the current id the
+text is relayed but authorizes nothing. The checkpoint reply is an ordinary `message` event; a
 solicited reply received after expiry also emits `checkpoint-late` and triggers
 no automatic action.
 

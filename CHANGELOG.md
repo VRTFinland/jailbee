@@ -30,7 +30,9 @@ before editing `## Unreleased`.
   `jailbee inbox children --json` reports context usage, and the orchestrator's
   inbox monitor alerts when a child reaches high context. Checkpoint requests
   tell a cost and speed threshold (a token count) from a nearly full window (a
-  percentage), and state the usage, the threshold and the reply deadline. The web
+  percentage), and state the usage, the threshold and the reply deadline. Each has
+  an id that the reply must name with `--request`, so a late or repeated reply
+  cannot authorize another request or a different action. The web
   **Orchestration…** dialog shows and edits each orchestrator's checkpoint
   actions for children and for its own session. Alerts name the effective
   action; late replies do not trigger automatic action, and action changes
