@@ -6069,9 +6069,13 @@ It needs a logged-in Claude Code and costs model calls: use Haiku.
 
    Ask for `bash hold.sh B` through Bash with `run_in_background`, for a
    background subagent that runs `bash hold.sh S` in its foreground, or both.
-   Ask Claude to end its turn without waiting.
-5. **Record** `sessions/<pid>.json`, the transcript, the process tree and
-   `capture-pane` against one clock, at least every 100 ms.
+   Ask Claude to end its turn without waiting. For a subagent that makes several
+   tool calls, list `bash hold.sh S1`, `S2` and so on as separate steps, and
+   optionally a Write after each. Release one step at a time, or one every two
+   seconds, but hold the last until the continuation has been answered.
+5. **Record** `sessions/<pid>.json`, the transcripts (a subagent has its own
+   under `subagents/`), the process tree and `capture-pane` against one clock,
+   at least every 100 ms.
 6. **Run each case** after one long answer, so there is something to compact:
    - *After:* submit `/compact`, wait for `compact_boundary`, send a
      continuation while the work still runs, release the work, wait for its
@@ -6084,7 +6088,7 @@ It needs a logged-in Claude Code and costs model calls: use Haiku.
 
 ### Results: Claude Code 2.1.357, Haiku, 2026-12-24
 
-Twenty sessions held 22 background tasks. All 22 finished and notified the
+Twenty-four sessions held 28 background tasks. All 28 finished and notified the
 session that started them exactly once. The session ID and process never changed.
 
 | Case | Completes | Runs | Retained fixture | Work survived | Notified | Continuation without wake-up | Continuation after wake-up | Verdict |
@@ -6094,7 +6098,7 @@ session that started them exactly once. The session ID and process never changed
 | Background Bash | during | 2 | `bash-during`, `race` | yes | yes | race | yes | safe, but yield to the woken turn |
 | Background subagent | after | 2 | `subagent-after` | yes | yes | yes | yes | safe |
 | Background subagent | during | 3 | `subagent-during` | yes | yes | race | yes | safe, but yield to the woken turn |
-| Subagent, more tool calls after the boundary | after | 1 | none | yes | yes | yes | not run | unverified |
+| Subagent, more tool calls after the boundary; with a Bash in two runs | after | 5 | `subagent-steps`, `subagent-stream`, `both-steps`, `both-stream` | yes | yes | yes | yes, in the four retained runs | safe |
 | Both | after | 2 | `both-after` | yes | yes | yes | yes | safe |
 | Both | during | 3 | `both-during` | yes | yes | race | yes | safe, but yield to the woken turn |
 | Monitor event (inbox stub) | during | 1 | none | yes | yes | not run | yes | unverified |
@@ -6103,9 +6107,9 @@ session that started them exactly once. The session ID and process never changed
 Two more sessions, without background work, covered queued input
 (`queued-input`) and `/compact` typed into an active turn (`compact-in-turn`).
 
-**What the repository can prove.** Eleven of the twenty sessions are retained,
+**What the repository can prove.** Fifteen of the 24 sessions are retained,
 one per fixture named above. The other nine are gone. The totals in this section
-(20 sessions, 22 of 22 tasks, 11 of 19 compactions, 1 of 3 races) and every
+(24 sessions, 28 of 28 tasks, 15 of 23 compactions, 1 of 3 races) and every
 "yes" or "race" without a fixture (only the Bash race is retained) are what was
 noted during the experiment; they cannot be checked from the repository. A
 single run without a fixture is therefore unverified, whatever its outcome.
@@ -6114,6 +6118,19 @@ single run without a fixture is therefore unverified, whatever its outcome.
 the work or lose its notification, under the conditions tested here. It does not
 mean that today's guards can recognise that prompt; see the limitations and the
 uncovered conditions.
+
+**A subagent that keeps working.** Four runs were made for this case, all four
+are retained, and they agree. The fifth, an earlier one, has no fixture. In the
+`steps` runs the subagent made two Bash calls before `/compact` and two after
+the boundary. It was waiting inside a call during the compaction and while the
+continuation was answered. In the `stream` runs it alternated Bash and Write, 32
+calls in all, and did not pause: 23 and 21 of them came after the boundary, and
+one and two during the turn that answered `CONTINUED-1`. Every call got its
+result, and the subagent then finished and notified the session once. The Bash
+also notified once: in `both-steps` its notification was folded into the turn
+that the subagent's had started, and in `both-stream` it started a turn while
+the subagent was still working. What the calls do to the main transcript is
+described under the limitations.
 
 When work finishes during the compaction, its notification starts a turn right
 after the boundary, so a continuation without a wake-up cannot be tested there.
@@ -6154,6 +6171,11 @@ Sanitizing cut the records down to what today's parsers read:
 - `api-request*` and `tools-used` records keep little more than their type:
   `sessionId`, and in some a time and version.
 - Attachments keep only their type, except `task_status` and `queued_command`.
+- `<case>.agent.jsonl` is the subagent's own transcript, kept only for the
+  `steps` and `stream` cases. It also keeps `agentId` and `stop_reason`, and
+  `agent_records` in `observations.json` counts its records at each moment.
+- In the same cases a `file-history-snapshot` keeps `hasUntrackedChanges` if it
+  had it. The older fixtures lost that field.
 - Notifications keep four tags: `task-id`, `tool-use-id`, `status` and a redacted
   `summary`.
 
@@ -6165,7 +6187,7 @@ other fields.
 
 | State | Transcript | Session `status` | Pane |
 |---|---|---|---|
-| Safe main prompt | Last turn's `system/turn_duration`, then only metadata. Necessary, not sufficient: see the queued `/compact` below. `pendingBackgroundAgentCount` counts running subagents; a background Bash is not counted | `shell` with a Bash or monitor, `idle` with neither (seen only before the first prompt); **`busy` while a subagent runs** | Prompt without a spinner. `1 shell, 1 monitor still running` with a Bash, `Waiting for 1 background agent to finish` with a subagent. The box may show a suggested prompt that nobody typed |
+| Safe main prompt | Last turn's `system/turn_duration`, then only metadata. Necessary, not sufficient: see the queued `/compact` below. A working subagent can add a `file-history-snapshot`. `pendingBackgroundAgentCount` counts running subagents; a background Bash is not counted | `shell` with a Bash or monitor, `idle` with neither (seen only before the first prompt); **`busy` while a subagent runs** | Prompt without a spinner. `1 shell, 1 monitor still running` with a Bash, `Waiting for 1 background agent to finish` with a subagent. The box may show a suggested prompt that nobody typed |
 | Active turn | `user` or `assistant` records after the last `turn_duration` | `busy` | Spinner; `esc to interrupt` in the footer, but not while the input box holds text |
 | Queued user input | `queue-operation` `enqueue`. Then `remove` and a `queued_command` attachment if folded into the running turn, or `dequeue` and a `user` record with `promptSource: queued` if it gets its own | `busy` | `Queued` under the message |
 | Delivered notification | `enqueue`, `dequeue`, then a `user` record with `origin.kind: task-notification`; `remove` and `queued_command` if folded | `busy` | `Background command ... completed`, `Agent ... finished` |
@@ -6200,8 +6222,8 @@ Evidence that would close it:
 
 ### Limitations and findings for the guards
 
-- **2.1.357 writes an `api-request-route` record at rest.** It followed eleven of
-  the nineteen manual compactions, including every one with nothing queued, and
+- **2.1.357 writes an `api-request-route` record at rest.** It followed 15 of
+  the 23 manual compactions, including every one with nothing queued, and
   can follow a turn end. `TRAILING_METADATA_TYPES` lists it; before it did,
   `latest_compaction` missed those compactions. A new record type after a turn
   end or a compaction has the same effect until it is classified.
@@ -6214,12 +6236,40 @@ Evidence that would close it:
 - **The pane is not proof either.** An empty-looking prompt can hold a suggested
   prompt, and typed text hides `esc to interrupt`.
 - **A subagent's own tool call can append a `file-history-snapshot`** after the
-  main turn end. The same record opens a prompt or a compaction, so alone it is
-  ambiguous and must be read as unknown.
+  main turn end. The same record opens a prompt or a compaction, so today's
+  parsers read it as unknown. A working subagent therefore hides evidence from
+  them, although the main prompt is at rest:
+  - *The turn end.* When `/compact` was submitted, `turn_end_background` answered
+    unknown in `subagent-steps` and `subagent-stream`. In the two runs with a
+    Bash the snapshot had been repeated before the turn end, and the turn end
+    stayed readable.
+  - *The finished compaction.* In both `steps` runs the first call after the
+    boundary added a snapshot, and `latest_compaction` found nothing from then on,
+    before any new turn. In the `stream` runs the snapshot came during the
+    compaction, and the result stayed readable until the continuation.
+- **Such a snapshot repeats an earlier one.** In the four retained runs with a
+  working subagent, each prompt that ran while tools were called (the task, the
+  `/compact` and the continuation) got exactly one repeat. In the two runs
+  with a Bash, the task's repeat came before the turn end, so the session's own
+  call may have caused it. The repeat has the `messageId` of that
+  prompt's first snapshot and `hasUntrackedChanges: true`. After a turn end or a
+  finished compaction, that `messageId` names a record already in the transcript.
+  A snapshot that opened a prompt or a compaction named one not yet there. This
+  could tell them apart, but the repeat *during* a compaction also names a record
+  not yet there, and a working tree without untracked changes was not tested.
+  The only other record type added at rest while a subagent worked was `tools-used`, which
+  `TRAILING_METADATA_TYPES` lists.
 - **An idle status is not enough, before or after the boundary.** With work that finished
   during the compaction, `status` was once seen as `shell` for about 250 ms
   before the queued notification started its turn. An `enqueue` between the turn end and
   the boundary reveals it.
+- **A finishing subagent can look idle before it notifies.** In both `stream`
+  runs one sample had status `shell` while the subagent's last record and its
+  notification were not on disk yet; the samples before and after it, 80 to
+  140 ms away, were `busy`. Only `pendingBackgroundAgentCount: 1` on the last
+  turn end refused it. A guard that lets running subagents pass must require
+  `busy` with a positive count, and treat `shell` with one as a turn about to
+  start.
 - **Completion evidence is short-lived.** `latest_compaction` reads nothing once
   the next turn has begun, so a woken turn can hide a compaction that did finish.
 - **Conditions not covered, which a guard must not assume safe:**
