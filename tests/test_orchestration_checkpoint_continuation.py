@@ -476,8 +476,9 @@ def test_work_that_arrives_with_the_pane_locked_still_wins(
     monkeypatch.setattr(checkpoint_compact, "progress", late)
     _advance(watch)
     assert len(looks) == 2
+    assert watch.turns == ["/compact"]
     (applied,) = _events(watch)
-    assert "no continuation was sent" in str(applied["detail"])
+    assert "no continuation was sent" in str(applied.get("detail"))
     _settle(watch)
     assert watch.turns == ["/compact"] and _said(watch) == []
 
