@@ -1356,7 +1356,9 @@ def _restart_agent(
         and checkpoint_session is not None
         and (idle_evidence is None or idle_evidence.session.session_id != checkpoint_session)
     ):
-        return refused("child session changed or is not idle")
+        from jailbee.orchestration.checkpoint_actions import CHILD_NOT_IDLE
+
+        return refused(CHILD_NOT_IDLE)
     problem = initial_prompt.prompt_problem(ctx.cfg, runner)
     if problem is not None:
         return refused(problem)
@@ -1376,6 +1378,9 @@ def _restart_agent(
         return refused(f"child `{child.short}`: previous agent could not be identified")
     if checkpoint:
         from jailbee.orchestration.checkpoint_actions import (
+            ACTION_DISABLED,
+            CHILD_REPLACED,
+            DEGRADED,
             child_action,
             child_refusal,
             read_restart_context,
@@ -1387,13 +1392,13 @@ def _restart_agent(
 
                 sessions = live_sessions(ctx.cfg, ctx.incus, child.full)
                 if len(sessions) != 1 or sessions[0].session_id != checkpoint_session:
-                    return refused("child session changed")
+                    return refused(CHILD_REPLACED)
             live = read_restart_context(ctx)
             if live is None:
-                return refused("restart is not in the current grant")
+                return refused(DEGRADED)
             override = ctx.incus.config_get_checked(child.full, labels.CHECKPOINT) or ""
             if child_action(live, {labels.CHECKPOINT: override}) not in ("fresh", "compact"):
-                return refused("checkpoint action is disabled")
+                return refused(ACTION_DISABLED)
             if (refusal := child_refusal(ctx, child)) is not None:
                 return refused(refusal)
         except Exception:

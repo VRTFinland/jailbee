@@ -1,0 +1,230 @@
+"""Carry an accepted checkpoint on: wait for the end of its turn, act once, and report."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import replace
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+from jailbee import agent_input
+from jailbee.orchestration import checkpoint_held
+from jailbee.orchestration.checkpoint_actions import (
+    FINISHED,
+    IDLE_TIMEOUT,
+    SERIES_ENDS,
+    SESSION_IN_DOUBT,
+    PendingAction,
+    apply_fresh,
+    apply_fresh_self,
+    compact_step,
+    not_offered,
+    offered_turn,
+)
+from jailbee.orchestration.checkpoint_messages import not_applied, notify_self_failure
+from jailbee.orchestration.checkpoint_series import Party, attempt_over
+
+if TYPE_CHECKING:
+    from jailbee.orchestration.actions import ActionContext
+    from jailbee.orchestration.checkpoint_cycle import Cycle
+    from jailbee.orchestration.child_context import Sample
+
+
+log = logging.getLogger(__name__)
+
+EXEC_TIMEOUT = 15
+"""Seconds one look into a container may take on the thread that serves every request."""
+
+
+def compacted_since(ctx: ActionContext, cycle: Cycle, since: float, wall: float) -> bool:
+    """Whether anyone compacted the cycle's session after `since`; host-side evidence only."""
+    from jailbee.accounts.adapters.base import wired_adapters
+
+    if cycle.session_id is None:
+        return False
+    at = datetime.fromtimestamp(since, UTC)
+    try:
+        return any(
+            adapter.compacted_since(ctx.cfg, cycle.session_id, at, now=wall) is not None
+            for adapter in wired_adapters(ctx.cfg)
+        )
+    except Exception:
+        return False
+
+
+def advance_action(party: Party, cycle: Cycle, sample: Sample) -> bool:
+    """Take the accepted checkpoint one step further; True once the agent was restarted."""
+    ctx = replace(party.ctx, incus=party.ctx.incus.with_exec_timeout(EXEC_TIMEOUT))
+    party = replace(party, ctx=ctx)
+    child, clock, wall = party.node, party.clock, party.wall
+    if (held := cycle.held) is not None:
+        if compacted_since(ctx, cycle, held.offer.accepted_at.timestamp(), wall()):
+            cycle.compacted(wall())
+        elif checkpoint_held.is_due(ctx, child, held, cycle.session_id, mono=clock(), wall=wall()):
+            _not_started(party, cycle, sample, held.detail, held.reason)
+        return False
+    pending = cycle.pending
+    assert pending is not None
+    if pending.submitted is None:
+        turn = offered_turn(ctx, child, pending.offer, cycle.session_id, wall())
+        if turn.state == "compacted":
+            cycle.compacted(wall())
+            return False
+        if turn.state == "superseded":
+            reason = f"newer work took over: {turn.detail}"
+            cycle.hold(checkpoint_held.after_newer_work(pending.offer, reason, mono=clock()))
+            return False
+        if turn.state != "ended":
+            pending.wait_for(turn.detail or "the turn that sent the checkpoint has not ended")
+        if clock() >= pending.deadline:
+            _start_expired(party, cycle, sample, pending)
+            return False
+        if turn.state != "ended":
+            return False
+    if cycle.action == "fresh":
+        return _advance_fresh(party, cycle, sample, pending)
+    _advance_compact(party, cycle, sample, pending)
+    return False
+
+
+def _not_started(
+    party: Party,
+    cycle: Cycle,
+    sample: Sample,
+    detail: str,
+    reason: str,
+    *,
+    refused: str | None = None,
+) -> None:
+    """The permission is void and nothing was typed or closed: that costs one attempt.
+
+    `refused` is the outcome of a restart that was refused, which has an event of its own.
+    """
+
+    def report() -> None:
+        if refused is not None:
+            party.notify("checkpoint-applied", action=cycle.action, outcome=refused, detail=detail)
+        else:
+            party.notify("checkpoint-failed", action=cycle.action, detail=detail)
+        if party.self_target:
+            notify_self_failure(party.node, cycle.action, detail)
+
+    attempt_over(
+        party,
+        cycle,
+        sample,
+        not_applied(reason),
+        report,
+        same_session=detail not in SESSION_IN_DOUBT,
+    )
+
+
+def _start_expired(party: Party, cycle: Cycle, sample: Sample, pending: PendingAction) -> None:
+    """The start limit has passed."""
+    detail = f"{IDLE_TIMEOUT}: {pending.waiting}" if pending.waiting else IDLE_TIMEOUT
+    why = pending.waiting_reason
+    reason = f"{IDLE_TIMEOUT} ({why})" if why else IDLE_TIMEOUT
+    if checkpoint_held.may_be_compacting(
+        party.ctx, party.node, pending.offer, cycle.session_id, party.wall()
+    ):
+        held = checkpoint_held.while_busy(pending.offer, detail, reason, mono=party.clock())
+        cycle.hold(held)
+        return
+    _not_started(party, cycle, sample, detail, reason)
+
+
+def _advance_compact(party: Party, cycle: Cycle, sample: Sample, pending: PendingAction) -> None:
+    child = party.node
+    try:
+        outcome = compact_step(
+            party.ctx,
+            child,
+            pending,
+            party.clock,
+            party.wall,
+            self_target=party.self_target,
+            session_id=cycle.session_id,
+        )
+    except Exception:
+        log.exception("Checkpoint input for %s failed", child.full)
+        outcome = agent_input.Outcome("failed", "checkpoint input could not be submitted")
+    if outcome.code == "waiting":
+        return
+    begun = pending.begun
+    if not begun and outcome == agent_input.Outcome("failed", IDLE_TIMEOUT):
+        _start_expired(party, cycle, sample, pending)
+        return
+    if outcome.code in ("delivered", "ineffective"):
+        cycle.pending = None
+        party.notify("checkpoint-applied", action="compact", outcome="done")
+        cycle.finish_action(party.wall())
+        if outcome.code == "ineffective":
+            party.notify("checkpoint-ineffective", action="compact")
+        return
+    ends = outcome.code == "degraded" or outcome.message in SERIES_ENDS
+    if not begun and not ends:
+        _not_started(party, cycle, sample, outcome.message, outcome.message)
+        return
+    cycle.pending = None
+    if outcome.code == "degraded":
+        party.notify(
+            "checkpoint-applied", action="none", outcome="degraded", detail=outcome.message
+        )
+    else:
+        party.notify("checkpoint-failed", action="compact", detail=outcome.message)
+        if party.self_target:
+            notify_self_failure(child, "compact", outcome.message)
+    if pending.submitted is None and outcome.message != FINISHED:
+        party.release(outcome.message, uncertain=begun)
+
+
+def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingAction) -> bool:
+    from jailbee.orchestration.actions import CheckpointWaiting
+
+    ctx, child = party.ctx, party.node
+
+    def still_offered() -> str | None:
+        reason = not_offered(ctx, child, pending, cycle.session_id, party.clock, party.wall)
+        # The old agent is closed right after this check.
+        pending.begun = reason is None
+        return reason
+
+    try:
+        if party.self_target:
+            result = apply_fresh_self(
+                ctx,
+                child,
+                cycle.session_id,
+                pending.note,
+                configured=cycle.configured,
+                still_offered=still_offered,
+            )
+        else:
+            result = apply_fresh(
+                ctx,
+                child,
+                pending.note,
+                session_id=cycle.session_id,
+                configured=cycle.configured,
+                still_offered=still_offered,
+            )
+    except Exception:
+        log.exception("Checkpoint restart of %s failed", child.full)
+        result = ("fresh", "failed", "checkpoint restart could not be applied")
+    if isinstance(result, CheckpointWaiting):
+        pending.wait_for(result.reason or result.detail, result.detail)
+        return False
+    action, outcome, detail = result
+    failed = outcome in ("failed", "refused")
+    if failed and not pending.begun and detail not in SERIES_ENDS:
+        _not_started(party, cycle, sample, detail, detail, refused=outcome)
+        return False
+    cycle.pending = None
+    party.notify("checkpoint-applied", action=action, outcome=outcome, detail=detail)
+    if outcome == "started":
+        return True
+    if party.self_target and failed:
+        notify_self_failure(child, action, detail)
+    if detail != FINISHED:
+        party.release(detail, uncertain=pending.begun)
+    return False

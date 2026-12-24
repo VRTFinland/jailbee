@@ -63,7 +63,6 @@ def test_repo_checkpoint_defaults():
     assert (policy.action, policy.self_action) == ("fresh", "compact")
     assert _waits(policy) == (600, 1800)
     assert policy.max_attempts == 3
-    assert policy.timeout_seconds == 1800
 
 
 @pytest.mark.parametrize(

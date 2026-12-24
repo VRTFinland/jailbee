@@ -795,9 +795,9 @@ class Incus:
             args += ["--", *cmd]
         return args
 
-    def with_exec_timeout(self, seconds: int) -> Incus:
+    def with_exec_timeout(self, seconds: int | None) -> Incus:
         """A copy of this wrapper whose `exec` bounds every call to `seconds`
-        unless the call passes its own ``timeout``.
+        unless the call passes its own ``timeout``. None lifts an earlier bound.
 
         For callers that run shared helpers (`sync`, `lifecycle`) against a
         container they do not trust — the orchestration broker — without

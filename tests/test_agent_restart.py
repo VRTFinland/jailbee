@@ -662,3 +662,18 @@ def test_restart_cli_respawns_selected_runner(mocker):
     assert result.exit_code == 0, result.output
     assert "--model opus" in opened.call_args.args[3]
     assert f"--resume {SID}" in opened.call_args.args[3]
+
+
+def test_guarded_restart_is_not_cut_short_after_its_last_check(mocker):
+    """The checks of a checkpoint restart are bounded; closing the old agent is not."""
+    order = []
+
+    def last_check():
+        order.append("checked")
+
+    result, incus, opened = _restart_case(
+        mocker, ["claude"], "claude-opus-5-6", overrides={"before_restart": last_check}
+    )
+    assert result.code == "restarted" and order == ["checked"]
+    incus.with_exec_timeout.assert_called_once_with(None)
+    assert opened.call_args.args[0] is incus.with_exec_timeout.return_value

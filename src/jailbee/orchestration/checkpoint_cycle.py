@@ -18,6 +18,9 @@ type Decision = Literal["decline", "defer"]
 type Reminder = Literal["growth", "cooling", "pressure"]
 
 
+LATE = "checkpoint deadline expired"
+
+
 def new_request_id() -> str:
     """Name one checkpoint request; a reply authorizes only the request it names."""
     return "ck-" + secrets.token_hex(6)
@@ -43,8 +46,10 @@ class Cycle:
     # Wall time of the request; a compaction after it makes the request pointless.
     asked_at: float = 0.0
     overdue: bool = False
-    # A timed-out idle wait reopens the reply window once per request.
-    reopened: bool = False
+    # Attempts of this series that are over without an action or an answer.
+    failed: int = 0
+    # The series goes on once a reading allows it: how its last attempt ended, for the agent.
+    ask_later: str | None = None
     closed_reason: str = "no checkpoint window is open"
     # What the next request waits after: the agent's decision or a completed action.
     # `baseline` is the measured context at that point, which growth is counted from.
@@ -58,9 +63,15 @@ class Cycle:
     # A nearly full window escalates once, until the context is reduced.
     pressure_seen: bool = False
 
-    def retire(self) -> dict[str, str]:
+    def unsettled(self) -> bool:
+        """Whether the series of requests goes on: its next request belongs to the same budget."""
+        return self.deadline is not None or self.ask_later is not None
+
+    def retire(self, now: float) -> dict[str, str]:
         """The retired requests once a newer one replaces the current request."""
-        retired = {**self.retired, self.request: "it was replaced by a newer request"}
+        late = self.overdue or (self.deadline is not None and now >= self.deadline)
+        why = LATE if late else "it was replaced by a newer request"
+        retired = {**self.retired, self.request: why}
         return dict(list(retired.items())[-20:])
 
     def unusable(self, request: str | None) -> str | None:
@@ -75,6 +86,24 @@ class Cycle:
         if self.deadline is not None:
             reason += f"; the current request is {self.request}"
         return reason
+
+    def is_late(self, request: str | None) -> bool:
+        """Whether this reply names an earlier request that got no answer in time."""
+        return request is not None and self.retired.get(request) == LATE
+
+    def expire(self) -> None:
+        """The reply did not come in time."""
+        self.deadline = None
+        self.overdue = True
+
+    def end_attempt(self, failed: int, *, ask_later: str | None, at: float) -> None:
+        """Nothing was started and no new request is out; `ask_later` keeps the series open."""
+        self.close()
+        self.failed = failed
+        self.ask_later = ask_later
+        if ask_later is not None:
+            # Only a reading from after the attempt shows what there is to ask about.
+            self.rearm_after = at
 
     def decide(self, decision: Decision, at: float) -> None:
         """Answer without a checkpoint: a decline closes the request, a defer only its timer."""
@@ -111,6 +140,7 @@ class Cycle:
         self.pending = None
         self.held = None
         self.waiting = None
+        self.ask_later = None
 
     def measure(self, sample: Sample) -> None:
         if sample.usage["tokens"] is not None:
@@ -124,6 +154,11 @@ class Cycle:
         self.baseline = None
         # Samples from before the end of the action say nothing about its result.
         self.rearm_after = at
+
+    def resumes_with(self, sample: Sample) -> str | None:
+        """How the last attempt ended, once this reading allows the next request of the series."""
+        fresh = sample.at is not None and sample.at > self.rearm_after
+        return self.ask_later if fresh and sample.session_id == self.session_id else None
 
     def compacted(self, at: float) -> None:
         """Someone else compacted the session: drop the negotiation and wait for growth."""
@@ -179,4 +214,5 @@ class Cycle:
             and (sample.usage["window"] is not None or not self.window_known)
         ):
             self.armed = True
+            self.ask_later = None
             self.pressure_seen = False

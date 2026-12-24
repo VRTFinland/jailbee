@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable
 from datetime import timedelta
@@ -263,7 +264,8 @@ def test_error_while_the_old_agent_is_closed_is_final(
         _advance(watch, 5)
     assert kills == ["kill"] and done == []
     assert load_watch(rig.root).get("proj-orch", []) == []
-    assert len(_notes(watch)) == 1
+    assert _notes(watch) == [] and len(_requests(rig, "kid-uuid")) == 1
+    assert "not known whether" in str(watch.alerts()[-1]["body"])
 
 
 @both_roles
@@ -300,6 +302,8 @@ def test_compact_command_that_may_have_been_typed_is_never_repeated(
         _advance(watch, 5)
     assert watch.turns == ["/compact"]
     assert "checkpoint-failed" in [e["kind"] for e in watch.events()]
+    assert _notes(watch) == [] and len(_requests(rig, watch.target_uuid)) == 1
+    assert "not known whether" in str(watch.alerts()[-1]["body"])
 
 
 @both_roles
@@ -333,7 +337,21 @@ def test_self_restart_is_tried_again_only_if_nothing_was_closed(
     for _ in range(3):
         _advance(watch, 5)
     assert attempts == ([None] if closed else [None] * 3)
-    assert len(_notes(watch)) == (1 if closed else 0)
+    assert _notes(watch) == [] and len(_requests(rig, "orch-uuid")) == 1
+    assert ("not known whether" in str(watch.alerts()[-1]["body"])) is closed
+
+
+def test_self_restart_waits_for_an_open_dialog_to_close(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch, done = _self_fresh(rig, monkeypatch)
+    record = json.loads(watch.record.read_text())
+    watch.record.write_text(json.dumps({**record, "waitingFor": "permission"}))
+    _advance(watch)
+    assert done == [] and _notes(watch) == []
+    watch.record.write_text(json.dumps(record))
+    _advance(watch, 5)
+    assert done == ["restart"]
 
 
 # -- the last check of a child's restart -----------------------------------------
@@ -638,13 +656,36 @@ def test_every_look_into_a_container_is_bounded(
         watch.checkpoint()
         watch.state("idle")
     bounded = MagicMock(wraps=rig.incus)
-    bounded.with_exec_timeout.return_value = bounded
     bounded.config_get_checked.side_effect = rig.incus.config_get_checked.side_effect
-    limits: list[int] = []
+    limits: list[int | None] = []
+    unlimited: list[str] = []
+    after = MagicMock(wraps=rig.incus)
+    monkeypatch.setattr(
+        agent_session.tmux,
+        "ensure_session",
+        lambda incus, *a, **k: unlimited.append("start") if incus is after else None,
+    )
+    kill = agent_session.tmux.kill_window
+    monkeypatch.setattr(
+        agent_session.tmux,
+        "kill_window",
+        lambda incus, *a, **k: (
+            (unlimited.append("kill") if incus is after else None) or kill(incus, *a, **k)
+        ),
+    )
 
     def bound(seconds: int) -> MagicMock:
         limits.append(seconds)
         return bounded
+
+    def lift(seconds: int | None) -> MagicMock:
+        """Only a restart lifts the bound, once its last check has passed."""
+        if seconds is None:
+            assert done == []
+            return after
+        return bounded
+
+    bounded.with_exec_timeout.side_effect = lift
 
     def unbounded(*args: object, **kwargs: object) -> str:
         raise AssertionError("exec without a time limit")
@@ -657,6 +698,8 @@ def test_every_look_into_a_container_is_bounded(
     _advance(watch)
     assert watch.turns == ["/compact"] or done == ["kill", "launch"]
     assert limits == [15]
+    # Cut short after the kill, the child would be left without an agent.
+    assert unlimited == (["kill", "start"] if action == "fresh" else [])
 
 
 # -- the request loop ------------------------------------------------------------

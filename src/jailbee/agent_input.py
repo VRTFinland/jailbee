@@ -680,6 +680,9 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
                 )
             if before_restart is not None and (refusal := before_restart()) is not None:
                 return RestartOutcome(refusal.code, refusal.message)
+            if before_restart is not None:
+                # That caller bounds its checks; the replacement itself is never cut short.
+                incus = incus.with_exec_timeout(None)
             tmux.respawn_pane(incus, container, pane, run, {**env, "REPO_DIR": repo_dir}, repo_dir)
         return RestartOutcome("restarted", f"Restarted session {session_id}", new_id)
     except BlockingIOError:

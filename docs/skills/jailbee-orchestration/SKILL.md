@@ -413,12 +413,12 @@ again only after its context has grown; one that deferred may send its checkpoin
 at any later time and is reminded after growth, or once before its prompt cache is
 expected to expire. The broker keeps the reason in your inbox history as an
 already read note from the child. `checkpoint-overdue`
-means the child did not respond within `orchestration.checkpoint.timeout`
-(default `30m`); no action is forced. A solicited reply received after expiry
+means the child did not answer within `orchestration.checkpoint.response_timeout`
+(default `10m`); no action is forced. A solicited reply received after expiry
 emits `checkpoint-late` and does not trigger an automatic action. `accepted`
 means accepted for the requested follow-up, not already applied. If a checkpoint
-cannot be used (no open window, retry already used, context dropped, or no
-cycle), the sender sees `refused` with `checkpoint not used: <reason>`, even
+cannot be used (no open request, or the named one expired, was replaced or was
+used), the sender sees `refused` with `checkpoint not used: <reason>`, even
 without `--wait`, and you receive `checkpoint-not-used` (or `checkpoint-late`
 for an expired solicited reply). Child checkpoint text is still relayed normally.
 
@@ -426,7 +426,8 @@ for an expired solicited reply). Child checkpoint text is still relayed normally
 agent without resuming, using its checkpoint text. `checkpoint-applied` reports
 the outcome. `compact` waits for the main agent's prompt, submits the agent's compact
 command, then waits for completion and idle before continuing the same session.
-At the deadline, an already submitted compact gets one final check: the broker
+`orchestration.checkpoint.completion_timeout` (default `30m`) counts from the
+submission. At that deadline the compact gets one final check and is never submitted again: the broker
 continues only if compaction completed and the same session is verifiably idle.
 Both actions degrade to `none` without the current `restart` grant; a busy
 agent is never interrupted. Background work can block either action (see "Your own context
@@ -437,11 +438,14 @@ failure. A checkpoint allows one action at the end of the turn that sent it, sta
 within 60 seconds of acceptance; newer work in the child cancels it. In both cases
 the broker also tells the child to continue in its session. The permission ends at once,
 but the note and `checkpoint-failed` follow about 5 seconds after newer work, and up to
-5 minutes later if the child may be compacting its context. The first such failure reopens
-the reply window once while context stays high and names its deadline; you get a
-new `checkpoint-requested`, and the note to the sender carries the new request id. An expired window
-or a second timeout leaves the cycle disarmed until context drops; there is no
-second reopening. `checkpoint-fallback` reports the effective action. An
+5 minutes later if the child may be compacting its context. A missed reply, a cancelled
+permission and an action that could not start each use one of
+`orchestration.checkpoint.max_attempts` (default 3, the first request included). While
+some are left you get a new `checkpoint-requested`, and the child gets the reason and the
+new request in one message. After the last one the child is told to continue. No request
+follows until its context drops and rises again, except one new series if the window
+becomes nearly full. Deferring neither uses nor returns attempts; after a decline the next
+request has a full budget. An action that began, or may have begun, is not repeated. `checkpoint-fallback` reports the effective action. An
 unsupported self-session restart degrades to `none` with an explicit reason.
 A policy change cancels pending work and emits a cancellation event. Ambiguous
 sessions are left untouched. With multiple live agent sessions in a container,

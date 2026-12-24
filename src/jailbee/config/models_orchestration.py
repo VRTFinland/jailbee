@@ -329,7 +329,7 @@ class CheckpointConfig(BaseModel):
         default=3,
         ge=1,
         strict=True,
-        description="Checkpoint requests per negotiation, including the first.",
+        description="Attempts per series of checkpoint requests, including the first.",
     )
 
     @field_validator("action", "self_action", mode="before")
@@ -354,11 +354,6 @@ class CheckpointConfig(BaseModel):
         if seconds <= 0:
             raise ValueError("checkpoint timeout must be positive")
         return value
-
-    @property
-    def timeout_seconds(self) -> int:
-        """The legacy single wait; the broker still reads this one."""
-        return parse_duration(self.timeout or "30m")
 
     @property
     def response_timeout_seconds(self) -> int:

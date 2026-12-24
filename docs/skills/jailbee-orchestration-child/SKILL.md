@@ -115,8 +115,8 @@ user message, a new inbox message, a background task that reports back, or a new
 The broker's note about it can take from a few seconds to 5 minutes longer, in case your
 context is being compacted; no action comes in the meantime.
 `accepted` means accepted for the
-requested follow-up, not already applied. If it cannot be used (no open window,
-retry already used, context dropped, or no cycle), the status is `refused` with
+requested follow-up, not already applied. If it cannot be used (no open request, or
+the named one expired, was replaced or was used), the status is `refused` with
 `checkpoint not used: <reason>`, even without `--wait`. The orchestrator receives
 `checkpoint-not-used`, or `checkpoint-late` for an expired solicited reply, and
 still receives your checkpoint text normally; do not resend it because of that
@@ -139,11 +139,15 @@ If the same session wakes after an
 accepted checkpoint (a task notification, an inbox message), that event has cancelled
 the action. A broker note saying the checkpoint was not applied means none
 is coming: continue the work in this session. If you or Claude Code compact the context
-meanwhile, or you send `done`, the request ends without a note. If the note names a time a new checkpoint is
-accepted until, send one before then once your background work is done, with the
-request id from that note. An idle timeout or newer work can reopen the window
-once, for both fresh and compact, while context stays high; there is no second reopening. Otherwise no new
-request comes until your context level drops and becomes high again. To be
+meanwhile, or you send `done`, the request ends without a note.
+
+A missed reply, a cancelled permission and an action that could not start each use one
+of a limited number of attempts (3 by default). While some are left, the note also carries
+a new request with its own id and deadline: answer it like any other. If background work
+blocked the action, send the checkpoint once that work is done, or defer or decline. The
+old checkpoint text authorizes nothing. A note without a request ends the series: keep
+working; you may be asked again later if your context changes. If the note says that it is
+not known whether the action began, continue as well; it is not repeated. To be
 restarted right away instead, commit and exit with `/exit`; your orchestrator
 can restart you.
 
