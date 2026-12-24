@@ -622,14 +622,22 @@ BACKGROUND_FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "clau
 paused on request and finished, then the agent stopped while the JailBee inbox
 monitor kept running; and a later turn that resumed that subagent."""
 
-PAUSED = "idle-after-paused-subagent-queue-settled.jsonl"
-"""`idle-after-paused-subagent.jsonl` without its queue records: that session was about
-to wake for a notification, this one is at rest."""
+PAUSED = "paused-at-rest"
+"""Not a file: `idle-after-paused-subagent.jsonl` without its queue records. That
+session was about to wake for a notification, this one is at rest."""
+
+
+def background_fixture(name: str) -> bytes:
+    if name != PAUSED:
+        return (BACKGROUND_FIXTURES / name).read_bytes()
+    recorded = (BACKGROUND_FIXTURES / "idle-after-paused-subagent.jsonl").read_bytes()
+    lines = recorded.splitlines(keepends=True)
+    return b"".join(line for line in lines if json.loads(line)["type"] != "queue-operation")
 
 
 def _background_session(tmp_path: Path, fixture: str, *, finished: bool) -> ActivityPaths:
     transcript = _transcript(tmp_path)
-    transcript.write_bytes((BACKGROUND_FIXTURES / fixture).read_bytes())
+    transcript.write_bytes(background_fixture(fixture))
     subagents = transcript.parent / SID / "subagents"
     subagents.mkdir(parents=True)
     (subagents / "agent-a908c8b45f399c921.jsonl").write_text("{}\n", encoding="utf-8")

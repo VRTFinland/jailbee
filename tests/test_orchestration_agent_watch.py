@@ -14,6 +14,7 @@ from jailbee.accounts.models import CommandShell
 from jailbee.incus import IncusError
 from jailbee.orchestration import labels, watch
 from jailbee.orchestration.actions import Node
+from tests.test_claude_activity import PAUSED, background_fixture
 
 NOW = datetime(2026, 10, 30, tzinfo=UTC)
 
@@ -972,7 +973,6 @@ def test_api_error_read_failure_is_unknown_not_progress(tmp_path, mocker):
     assert api_error(make_config(tmp_path), "kid", status, now=NOW) is UNKNOWN
 
 
-BACKGROUND_FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude-background"
 SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
 
 
@@ -990,7 +990,7 @@ def _claude_child(tmp_path, mocker, fixture: str, *, state: str = "shell"):
     project = adapter.config_home(cfg) / "projects" / "-work-repo"
     subagents = project / SID / "subagents"
     subagents.mkdir(parents=True)
-    (project / f"{SID}.jsonl").write_bytes((BACKGROUND_FIXTURES / fixture).read_bytes())
+    (project / f"{SID}.jsonl").write_bytes(background_fixture(fixture))
     # The paused subagent's transcript stays behind after it finished.
     (subagents / "agent-a908c8b45f399c921.jsonl").write_text("{}\n", encoding="utf-8")
     mocker.patch("jailbee.accounts.adapters.base.get_adapter", return_value=adapter)
@@ -1008,7 +1008,7 @@ def _monitor_only_status(**kwargs):
 def test_restart_accepts_idle_agent_with_only_the_inbox_monitor(tmp_path, mocker):
     from jailbee.orchestration.agent_watch import RestartIdleEvidence, restart_idle_evidence
 
-    cfg = _claude_child(tmp_path, mocker, "idle-after-paused-subagent-queue-settled.jsonl")
+    cfg = _claude_child(tmp_path, mocker, PAUSED)
 
     evidence = restart_idle_evidence(cfg, "kid", _monitor_only_status(), now=NOW)
 
@@ -1028,7 +1028,7 @@ def test_restart_refuses_while_a_background_subagent_runs(tmp_path, mocker):
 def test_restart_refuses_while_a_background_command_runs(tmp_path, mocker):
     from jailbee.orchestration.agent_watch import restart_idle_evidence
 
-    cfg = _claude_child(tmp_path, mocker, "idle-after-paused-subagent-queue-settled.jsonl")
+    cfg = _claude_child(tmp_path, mocker, PAUSED)
     # A background Bash besides the monitor: not every process is a waiter.
     status = _monitor_only_status(waiters_only=False)
 
