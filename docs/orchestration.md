@@ -1196,7 +1196,7 @@ It prints the oldest matching unread message's id; use `jailbee inbox read <id>`
 to inspect it. The obsolete `--path` option also prints the ID. **Nothing is marked
 read**, even when a message does not match. Omit the filter for any unread
 message. Two kinds of message wake regardless of the filter: the broker's own `checkpoint`
-[report](#who-hears-about-a-checkpoint), and the first message from a child after each spawn/restart; read history prevents later notes from counting as first again.
+[report](#who-hears-about-a-checkpoint), and the first message from a child after each spawn/restart; read history prevents later notes from counting as first again, except what the broker stored as already read (a decline, a deferral, a checkpoint that it handles itself).
 After waking, list and handle all unread child messages, including filtered
 notes, and failed/refused statuses. Inspect useful success details (such as
 publish results with issue numbers and URLs), then run
