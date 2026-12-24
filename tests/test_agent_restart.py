@@ -664,8 +664,9 @@ def test_restart_cli_respawns_selected_runner(mocker):
     assert f"--resume {SID}" in opened.call_args.args[3]
 
 
-def test_guarded_restart_is_not_cut_short_after_its_last_check(mocker):
-    """The checks of a checkpoint restart are bounded; closing the old agent is not."""
+def test_guarded_restart_has_a_longer_limit_after_its_last_check(mocker):
+    """Cut short like the checks, closing the old agent could leave no new one."""
+    mocker.patch("jailbee.agent_input.time.monotonic", return_value=1000.0)
     order = []
 
     def last_check():
@@ -676,4 +677,6 @@ def test_guarded_restart_is_not_cut_short_after_its_last_check(mocker):
     )
     assert result.code == "restarted" and order == ["checked"]
     incus.with_exec_timeout.assert_called_once_with(None)
-    assert opened.call_args.args[0] is incus.with_exec_timeout.return_value
+    lifted = incus.with_exec_timeout.return_value
+    lifted.with_deadline.assert_called_once_with(1120.0)
+    assert opened.call_args.args[0] is lifted.with_deadline.return_value

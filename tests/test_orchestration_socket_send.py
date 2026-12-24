@@ -319,6 +319,7 @@ class ContextWatch:
         self.child["config"]["volatile.uuid"] = "kid-uuid"
         rig.incus.list_containers.return_value = [self.orch, self.child]
         rig.incus.with_exec_timeout.return_value = rig.incus
+        rig.incus.with_deadline.return_value = rig.incus
         self.row = ContainerInfo(self.target, "Running", None, None, None, uuid=self.target_uuid)
         self.groups = [RepoGroup("proj", str(rig.root), None, [self.row])]
         self.mono = 100.0

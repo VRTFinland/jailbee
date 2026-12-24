@@ -682,9 +682,16 @@ def test_every_look_into_a_container_is_bounded(
         """Only a restart lifts the bound, once its last check has passed."""
         if seconds is None:
             assert done == []
-            return after
+            return lifted
         return bounded
 
+    def limit(deadline: float) -> MagicMock:
+        totals.append(deadline - time.monotonic())
+        return after
+
+    totals: list[float] = []
+    lifted = MagicMock()
+    lifted.with_deadline.side_effect = limit
     bounded.with_exec_timeout.side_effect = lift
 
     def unbounded(*args: object, **kwargs: object) -> str:
@@ -698,8 +705,9 @@ def test_every_look_into_a_container_is_bounded(
     _advance(watch)
     assert watch.turns == ["/compact"] or done == ["kill", "launch"]
     assert limits == [15]
-    # Cut short after the kill, the child would be left without an agent.
+    # Cut short after the kill, the child could be left without an agent: a longer limit.
     assert unlimited == (["kill", "start"] if action == "fresh" else [])
+    assert [round(total) for total in totals] == ([120] if action == "fresh" else [])
 
 
 # -- the request loop ------------------------------------------------------------
