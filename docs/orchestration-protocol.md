@@ -102,8 +102,13 @@ passes without an answer. While attempts are left, a new `checkpoint-requested` 
 accepted checkpoint that could not start. A `checkpoint-applied` with the `outcome`
 `uncertain` is a restart that failed at or after closing the old agent; it is not repeated.
 An event with `quiet: true` is kept for the record: a follower does not announce it. That is
-every step of a negotiation that is going on or worked out, and every event about the
-orchestrator's own checkpoint. A `checkpoint-failed` carries `stage`: `start`, `completion` or
+every step of a negotiation that is going on or worked out, every event about the
+orchestrator's own checkpoint, and the event of a final report: the report itself is one unread
+`message` with `from` `broker` and `kind` `checkpoint`, which `next` returns as well. The event is
+announced only if that message could not be stored. A `checkpoint-applied` with the `outcome`
+`cancelled` is a changed action or a replaced session. A child that is lost after the compact command
+(stopped, restarted, released, or no longer unique) ends with a `checkpoint-failed` of the stage
+`completion` or `continuation`. A `checkpoint-failed` carries `stage`: `start`, `completion` or
 `continuation`; a failure that ends the checkpoint for good, also one reported as
 `checkpoint-applied` (a restart, or a compact with the `outcome` `degraded`), has `stage` and
 `uncertain` (bool) as well. `completion` with `uncertain: false` means that the compaction failed. When a series has used up its
@@ -112,17 +117,18 @@ attempts, one more `checkpoint-failed` has `exhausted: true`, the reason of each
 [Continuation after a compact](orchestration.md#continuation-after-a-compact). A compact whose
 continuation gave way to newer work is a `checkpoint-applied` with `outcome` `done` and a
 `detail`. `action` is the effective action after grant and
-capability limits. With `orchestration.checkpoint.action: off` it emits
+capability limits; `checkpoint-fallback` announces another one than configured, once in a series. With `orchestration.checkpoint.action: off` it emits
 `high-context` instead. `checkpoint-requested` also carries the `request` id. A
 checkpoint `message` manifest names it in `request`; without the current id the
-text is relayed but authorizes nothing. A `decline` manifest (nonblank `body`, the
+text is relayed but authorizes nothing, and a quiet `checkpoint-not-used` names the reason in `detail`. A `decline` manifest (nonblank `body`, the
 current `request`, no `to` from an orchestrator) closes the request: it is not
 relayed, emits no event and is kept as an already read `note` in the orchestrator's
 history. A `defer` manifest has the same form and is recorded the same way, but keeps
 the request open without a deadline until a checkpoint, a decline or a newer request.
-The checkpoint reply is an ordinary `message` event; a
+A child's checkpoint reply is an ordinary `message` event unless the broker takes the action: then
+the text is stored already read, and no `message` event follows. A
 solicited reply received after expiry, also when a new request has replaced the expired
-one, emits `checkpoint-late` and triggers no automatic action.
+one, emits a quiet `checkpoint-late` and triggers no automatic action.
 
 The broker serves `list`, `read` and `ack` outside the executor, including
 while a long-running handler is executing. Each container may have at most two

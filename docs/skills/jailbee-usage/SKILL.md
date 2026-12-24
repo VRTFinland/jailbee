@@ -1528,7 +1528,8 @@ import, stop and destroy children, within the grant and the repo's caps.
   message --kind checkpoint --request ck-... --wait --text 'Resume from ...'`,
   with the request id from the alert, or declines (`--kind decline`)
   or postpones it (`--kind defer`) with a reason. Text is required;
-  the orchestrator receives an ordinary message, not `done`. Configure child
+  it is not `done`, and the orchestrator finds it in its inbox: already read if the broker
+  takes the action, unread otherwise. Configure child
   alerts, their waits and the number of attempts with the repo's `orchestration.checkpoint` block.
   `inbox send spawn` and `restart` accept `--checkpoint fresh|compact|none|off`
   as a per-child override; restart without it keeps the existing override.
@@ -1537,16 +1538,16 @@ import, stop and destroy children, within the grant and the repo's caps.
   start limit. A missed reply, newer work or an action that cannot start uses one of
   `max_attempts` (default 3); while some are left and context stays high, one message gives
   the reason and a new request with its own id and deadline. An unusable checkpoint is `refused`
-  with `checkpoint not used: <reason>`, even without `--wait`. The orchestrator's follower
-  announces only how a series or an action failed for good, not single attempts; the user gets a
+  with `checkpoint not used: <reason>`, even without `--wait`. The orchestrator gets one unread
+  `checkpoint` message from `broker` when a series or an action failed for good, not for single attempts; the user gets a
   dashboard notification for the orchestrator's own failed checkpoint and for a child's action
   that had begun and failed or is uncertain.
-  Child text is still relayed. `accepted` means accepted for the requested
+  `accepted` means accepted for the requested
   follow-up, not already applied. An orchestrator uses the same command without
   `--to` for its own checkpoint; its
   separate `self_action` defaults to `compact`. Unsupported self-session restart
   degrades to `none` with an explicit reason; ambiguous sessions stay untouched.
-  Action changes cancel pending work with an event, and oversized continuations
+  Action changes cancel pending work, and oversized continuations
   fail explicitly.
 - What an agent does with a grant is covered by two separate skills: an
   orchestrator agent uses `jailbee-orchestration`, a child agent uses

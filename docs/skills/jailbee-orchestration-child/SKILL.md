@@ -118,7 +118,7 @@ context is being compacted; no action comes in the meantime.
 requested follow-up, not already applied. If it cannot be used (no open request, or
 the named one expired, was replaced or was used), the status is `refused` with
 `checkpoint not used: <reason>`, even without `--wait`. The orchestrator
-still receives your checkpoint text normally; do not resend it because of that
+still receives your checkpoint text as an unread message; do not resend it because of that
 refusal. Use `checkpoint`, not `done`, even with destroy-on-done policy.
 
 Before you send the checkpoint, check what of yours still runs in the background. The broker

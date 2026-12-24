@@ -405,10 +405,13 @@ bound.
 
 At high context, the broker alerts the child and negotiates with it; the request names
 the effective action after applying the live grant and agent capability. You are not
-woken for that: the follower announces only an ending that may need you. Every ended
+woken for that: only an ending that may need you reaches you, as one unread `checkpoint` message
+from `broker`, also through `inbox wait`. Every ended
 attempt stays in your inbox history as an already read note from `broker`. The child sends a `checkpoint` message
-with text to resume from and ends its turn. Read it like any other child
-message; it is not `done` and never triggers destroy-on-done. A child may instead decline (`--kind decline`) or defer (`--kind defer`) with a reason.
+with text to resume from and ends its turn. If the broker carries out the action, that text
+is already read history. An unread `checkpoint` message from a child means that the broker does nothing
+with it (action `none`, or an unsolicited, late or refused reply): read it and decide whether to act.
+It is not `done` and never triggers destroy-on-done. A child may instead decline (`--kind decline`) or defer (`--kind defer`) with a reason.
 Both are normal outcomes: no action and no alert follow. A child that declined is asked
 again only after its context has grown; one that deferred may send its checkpoint
 at any later time and is reminded after growth, or once before its prompt cache is
@@ -419,7 +422,7 @@ reply received after expiry does not trigger one. `accepted`
 means accepted for the requested follow-up, not already applied. If a checkpoint
 cannot be used (no open request, or the named one expired, was replaced or was
 used), the sender sees `refused` with `checkpoint not used: <reason>`, even
-without `--wait`; you receive `checkpoint-not-used` unless the series simply goes on. Child checkpoint text is still relayed normally.
+without `--wait`, and you get its text as an unread message.
 
 `orchestration.checkpoint.action: fresh` (the default) restarts the child's
 agent without resuming, using its checkpoint text. `compact` waits for the main agent's prompt, submits the agent's compact
@@ -434,10 +437,10 @@ checkpoint" for what may keep running); the report names the blocker, and the
 broker never takes the other action instead. Unsupported compact falls back to fresh, retrying
 while busy only within the 60-second start limit.
 
-A failure is announced once. Read which step failed:
+A failure is reported once, in a message from `broker`. Read which step failed:
 
 - `did not start`: nothing was compacted or closed, and the child was told to continue. After
-  the last attempt the line lists the reason of each one. Usually there is nothing to do; if the
+  the last attempt the message lists the reason of each one. Usually there is nothing to do; if the
   same blocker returns, resolve it or restart the child yourself at a good moment.
 - `compacted, but the continuation was not sent`: the child has its checkpoint note in its inbox
   if it still runs the same agent. Check that it goes on.
@@ -445,9 +448,12 @@ A failure is announced once. Read which step failed:
   Check that it goes on.
 - `start uncertain`, `compaction not confirmed` or `the continuation is uncertain`: check whether
   the child is working, and send it a message to resume if it is not. The broker repeats nothing.
-  After a failed restart the child may have no agent.
+  After a failed restart the child may have no agent. The same report comes with the reason if
+  the child was stopped, restarted or released after the compact command.
+- `cancelled before it started`: the action or the session changed while the child waited.
 
-The user gets a dashboard notification only for an action that had begun (the last three items).
+The user gets a dashboard notification only for an action that had begun and may have left a
+running agent waiting.
 
 A checkpoint allows one action at the end of the turn that sent it, started
 within 60 seconds of acceptance; newer work in the child cancels it. In both cases
@@ -461,9 +467,10 @@ nothing. After the last one the child is told to continue and you get the report
 starts after its context has grown by 50,000 tokens or 5% of the window, whichever is
 smaller, after a drop and a new crossing, or once if the window becomes nearly full. Deferring neither uses nor returns attempts; after a decline the next
 request has a full budget. An action that began, or may have begun, is not repeated; the next request waits for the
-same growth. `checkpoint-fallback` reports the effective action. An
+same growth, as it does after a lost grant or a changed action. `checkpoint-fallback` reports the effective
+action once in a series. An
 unsupported self-session restart degrades to `none` with an explicit reason.
-A policy change cancels pending work and emits a cancellation event. Ambiguous
+A policy change cancels pending work; you hear of it only if a child was waiting for its action. Ambiguous
 sessions are left untouched. With multiple live agent sessions in a container,
 `inbox children` reports unknown context, no high-context or checkpoint alert is
 emitted, and an accepted checkpoint that has not started is cancelled at the cost of one

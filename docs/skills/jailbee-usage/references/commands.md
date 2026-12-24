@@ -2951,12 +2951,14 @@ its context has grown. `--kind defer` with the same options postpones the checkp
 without a deadline. A missed answer, or a checkpoint whose action could not start, is
 followed by a new request with its own id, up to `orchestration.checkpoint.max_attempts`
 (default 3) in one series; an expired or replaced id is refused. A checkpoint requires text and
-appears in its orchestrator's inbox history without marking the child done.
+appears in its orchestrator's inbox history without marking the child done; it is unread only if
+the broker takes no action on it.
 Use `checkpoint` or `msg:checkpoint` in inbox wake filters. With repo action
 `compact`, the broker waits for verified idle, submits the agent's compact
 command, then continues the same session once compaction and idle are verified.
-Both turns require a current `restart` grant. The follower reports timeout,
-unsupported-agent fallback to `fresh`, or a compact that left context high.
+Both turns require a current `restart` grant. A final failure reaches the orchestrator as one
+unread `checkpoint` message from `broker`; the follower announces a fallback to `fresh` for an
+unsupported agent once in a series.
 When a container has multiple live agent sessions, `inbox children` reports
 unknown context, no high-context or checkpoint alert is emitted, and pending
 checkpoint work is cancelled rather than choosing a session.
