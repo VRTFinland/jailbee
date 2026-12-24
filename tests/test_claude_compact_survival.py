@@ -4,6 +4,9 @@ The fixtures are sanitized excerpts of live sessions (recipe and verdicts:
 docs/manual-testing.md, "Background work across /compact"). `observations.json`
 says how many records were on disk, and which session status Claude reported,
 at each moment. The tests pin what today's parsers and guards make of them.
+
+Sanitizing cut most records down to the fields the parsers read. The fixtures
+prove which records come in which order, not that full payloads are tolerated.
 """
 
 from __future__ import annotations
@@ -82,12 +85,12 @@ def _guard(
     cfg = make_config(tmp_path)
     adapter = ClaudeAdapter()
     sessions = adapter.session_home(cfg, "kid") / "sessions"
-    sessions.mkdir(parents=True)
+    sessions.mkdir(parents=True, exist_ok=True)
     (sessions / "123.json").write_text(
         json.dumps({"pid": 123, "procStart": "42", "status": state, "sessionId": SID})
     )
     subagents = adapter.config_home(cfg) / "projects" / "-work-repo" / SID / "subagents"
-    subagents.mkdir(parents=True)
+    subagents.mkdir(parents=True, exist_ok=True)
     # Any earlier subagent leaves its transcript behind, as in a long-lived session.
     (subagents / "agent-a0000000000000000.jsonl").write_text("{}\n")
     (subagents.parent.parent / f"{SID}.jsonl").write_bytes(_raw(records))
@@ -140,13 +143,32 @@ def test_an_active_turn_is_neither_idle_nor_complete(
 
 def test_a_queued_compaction_about_to_start_is_not_idle(tmp_path: Path, mocker) -> None:
     # Really observed: the turn has ended and the status says so, but the
-    # `/compact` typed during that turn is already taken from the queue.
+    # `/compact` typed during that turn is already taken from the queue. Only the
+    # trailing file-history-snapshot refuses it; see the known gap below.
     records, state = _seen("compact-in-turn", "queued compaction starting")
     assert state == "shell"
 
     evidence = _guard(tmp_path, mocker, records, state, waiters_only=True)
 
     assert evidence == "subagents running or background activity unknown"
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="known gap: a queued `/compact` taken before the turn end leaves nothing after it, "
+    "and the guard does not look before it (github.com/VRTFinland/jailbee/issues/283)",
+)
+def test_a_dequeued_compaction_is_not_idle_at_the_bare_turn_end(tmp_path: Path, mocker) -> None:
+    # One record earlier than above. Whether the disk ever held exactly this
+    # while the status said `shell` was not observed.
+    records, state = _seen("compact-in-turn", "queued compaction starting")
+    assert records.pop()["type"] == "file-history-snapshot"
+    assert records[-1]["subtype"] == "turn_duration"
+
+    evidence = _guard(tmp_path, mocker, records, state, waiters_only=True)
+
+    assert not isinstance(evidence, RestartIdleEvidence)
 
 
 def _background(
@@ -210,6 +232,24 @@ def test_a_running_subagent_keeps_the_status_busy_at_a_safe_prompt(
     assert evidence == "session state is busy"
 
 
+@pytest.mark.parametrize("case", WITH_SUBAGENT)
+def test_a_running_subagent_is_refused_even_if_the_status_looks_idle(
+    tmp_path: Path, mocker, case: str
+) -> None:
+    # Not observed together: the count must refuse alone if the status ever lags.
+    records, _ = _seen(case, SAFE)
+    end = next(r for r in reversed(records) if r.get("subtype") == "turn_duration")
+    assert end["pendingBackgroundAgentCount"] == 1
+
+    evidence = _guard(tmp_path, mocker, records, "shell", waiters_only=True)
+    assert evidence == "subagents running or background activity unknown"
+
+    # Nothing else in these records refuses.
+    del end["pendingBackgroundAgentCount"]
+    evidence = _guard(tmp_path, mocker, records, "shell", waiters_only=True)
+    assert isinstance(evidence, RestartIdleEvidence), evidence
+
+
 @pytest.mark.parametrize("case", ["bash-after", "bash-during"])
 def test_a_running_bash_is_refused_by_the_process_check(tmp_path: Path, mocker, case: str) -> None:
     records, state = _seen(case, SAFE)
@@ -257,6 +297,23 @@ def test_a_finished_compaction_is_confirmed_without_the_unlisted_record(
     assert found is not None
     assert found.at == datetime.fromisoformat(boundary["timestamp"])
     assert found.post_tokens == boundary["compactMetadata"]["postTokens"]
+
+
+def test_an_attachment_without_a_time_is_not_part_of_the_compaction(tmp_path: Path, mocker) -> None:
+    # A next turn's attachment can reach the disk before its user record does, so
+    # one that cannot be placed before the boundary proves nothing. A later time
+    # is covered by test_manual_compaction_does_not_hide_new_work.
+    records = _without_route(_seen("idle", BOUNDARY)[0])
+    last = next(r for r in reversed(records) if r["type"] == "attachment")
+    assert _compaction(tmp_path, records) is not None
+    evidence = _guard(tmp_path, mocker, records, "shell", waiters_only=True)
+    assert isinstance(evidence, RestartIdleEvidence), evidence
+
+    del last["timestamp"]
+
+    assert _compaction(tmp_path, records) is None
+    evidence = _guard(tmp_path, mocker, records, "shell", waiters_only=True)
+    assert evidence == "subagents running or background activity unknown"
 
 
 @pytest.mark.parametrize("case", ["subagent-after", "both-after"])

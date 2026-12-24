@@ -6087,22 +6087,33 @@ It needs a logged-in Claude Code and costs model calls: use Haiku.
 Twenty sessions held 22 background tasks. All 22 finished and notified the
 session that started them exactly once. The session ID and process never changed.
 
-| Case | Completes | Runs | Work survived | Notified | Continuation without wake-up | Continuation after wake-up | Verdict |
-|---|---|---|---|---|---|---|---|
-| Idle control (monitor only) | n/a | 1 | n/a | n/a | yes | n/a | safe |
-| Background Bash | after | 2 | yes | yes | yes | yes | safe |
-| Background Bash | during | 2 | yes | yes | race | yes | safe, but yield to the woken turn |
-| Background subagent | after | 2 | yes | yes | yes | yes | safe |
-| Background subagent | during | 3 | yes | yes | race | yes | safe, but yield to the woken turn |
-| Subagent, more tool calls after the boundary | after | 1 | yes | yes | yes | not run | safe |
-| Both | after | 2 | yes | yes | yes | yes | safe |
-| Both | during | 3 | yes | yes | race | yes | safe, but yield to the woken turn |
-| Monitor event (inbox stub) | during | 1 | yes | yes | not run | yes | safe, one run |
-| Both, automatic compaction in a turn | after three; the subagent during a fourth | 1 | yes | yes | not run | not run | unverified |
+| Case | Completes | Runs | Retained fixture | Work survived | Notified | Continuation without wake-up | Continuation after wake-up | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| Idle control (monitor only) | n/a | 1 | `idle` | n/a | n/a | yes | n/a | safe |
+| Background Bash | after | 2 | `bash-after` | yes | yes | yes | yes | safe |
+| Background Bash | during | 2 | `bash-during`, `race` | yes | yes | race | yes | safe, but yield to the woken turn |
+| Background subagent | after | 2 | `subagent-after` | yes | yes | yes | yes | safe |
+| Background subagent | during | 3 | `subagent-during` | yes | yes | race | yes | safe, but yield to the woken turn |
+| Subagent, more tool calls after the boundary | after | 1 | none | yes | yes | yes | not run | unverified |
+| Both | after | 2 | `both-after` | yes | yes | yes | yes | safe |
+| Both | during | 3 | `both-during` | yes | yes | race | yes | safe, but yield to the woken turn |
+| Monitor event (inbox stub) | during | 1 | none | yes | yes | not run | yes | unverified |
+| Both, automatic compaction in a turn | after three; the subagent during a fourth | 1 | `automatic`, cut short | yes | yes | not run | not run | unverified |
+
+Two more sessions, without background work, covered queued input
+(`queued-input`) and `/compact` typed into an active turn (`compact-in-turn`).
+
+**What the repository can prove.** Eleven of the twenty sessions are retained,
+one per fixture named above. The other nine are gone. The totals in this section
+(20 sessions, 22 of 22 tasks, 11 of 19 compactions, 1 of 3 races) and every
+"yes" without a fixture are what was noted during the experiment; they cannot be
+checked from the repository. A single run without a fixture is therefore
+unverified, whatever its outcome.
 
 "Safe" means that `/compact` submitted **at a safe main prompt** does not stop
-the work or lose its notification. It does not mean that today's guards can
-recognise that prompt; see the limitations.
+the work or lose its notification, under the conditions tested here. It does not
+mean that today's guards can recognise that prompt; see the limitations and the
+uncovered conditions.
 
 When work finishes during the compaction, its notification starts a turn right
 after the boundary, so a continuation without a wake-up cannot be tested there.
@@ -6110,7 +6121,15 @@ after the boundary, so a continuation without a wake-up cannot be tested there.
 sent at the boundary while the notification was starting a turn. Nothing was
 lost, but the continuation was queued. In one of three runs it got its own turn
 afterwards. In the other two it was folded into the woken turn, and the model
-answered the continuation rather than the notification.
+answered the continuation rather than the notification. `race.jsonl` is one of
+those two: the continuation is enqueued, removed as `absorbed_mid_turn` and
+attached to the woken turn, whose only answer is `CONTINUED-1`.
+
+**Yield to the woken turn.** After the boundary, do not send a continuation while
+a notification is queued or its turn runs. Wait for that turn's own
+`turn_duration` with nothing left in the queue, then send. A continuation sent
+earlier is not lost, but it can replace the answer to the finished work, and it
+may never get a turn of its own to wait for.
 
 In one *both, during* run without a race, both notifications arrived but the
 model answered only the Bash one. Delivery is safe; acting on every notification
@@ -6118,24 +6137,61 @@ is up to the model.
 
 The automatic case is unverified because it is a single run with an artificially
 low limit, which also made Claude Code stop the turn for repeated compaction.
-Both tasks still survived. Two more sessions, without background work, covered
-queued input and `/compact` typed into an active turn.
+`automatic.jsonl` ends just after the second of its four boundaries, where
+`task_status` still lists both tasks as `running`. It shows that they outlived
+two compactions, not that they completed or notified the session.
+
+### What the fixtures keep
+
+Sanitizing cut the records down to what today's parsers read:
+
+- Prompts, answers, tool output and summaries are `[redacted]`, except fixed
+  markers such as `CONTINUED-1`. Tool inputs are empty.
+- `api-request*` and `tools-used` records keep little more than their type:
+  `sessionId`, and in some a time and version.
+- Attachments keep only their type, except `task_status` and `queued_command`.
+- Notifications keep four tags: `task-id`, `tool-use-id`, `status` and a redacted
+  `summary`.
+
+The fixtures therefore prove which records come in which order and how they link.
+They do not prove that a parser tolerates the full payloads, their size or their
+other fields.
 
 ### What each state looks like
 
 | State | Transcript | Session `status` | Pane |
 |---|---|---|---|
-| Safe main prompt | Last turn's `system/turn_duration`, then only metadata. `pendingBackgroundAgentCount` counts running subagents; a background Bash is not counted | `shell` with a Bash or monitor, `idle` with neither (seen only before the first prompt); **`busy` while a subagent runs** | Prompt without a spinner. `1 shell, 1 monitor still running` with a Bash, `Waiting for 1 background agent to finish` with a subagent. The box may show a suggested prompt that nobody typed |
+| Safe main prompt | Last turn's `system/turn_duration`, then only metadata. Necessary, not sufficient: see the queued `/compact` below. `pendingBackgroundAgentCount` counts running subagents; a background Bash is not counted | `shell` with a Bash or monitor, `idle` with neither (seen only before the first prompt); **`busy` while a subagent runs** | Prompt without a spinner. `1 shell, 1 monitor still running` with a Bash, `Waiting for 1 background agent to finish` with a subagent. The box may show a suggested prompt that nobody typed |
 | Active turn | `user` or `assistant` records after the last `turn_duration` | `busy` | Spinner; `esc to interrupt` in the footer, but not while the input box holds text |
 | Queued user input | `queue-operation` `enqueue`. Then `remove` and a `queued_command` attachment if folded into the running turn, or `dequeue` and a `user` record with `promptSource: queued` if it gets its own | `busy` | `Queued` under the message |
 | Delivered notification | `enqueue`, `dequeue`, then a `user` record with `origin.kind: task-notification`; `remove` and `queued_command` if folded | `busy` | `Background command ... completed`, `Agent ... finished` |
 | Compaction started | Only a `file-history-snapshot`; no record names the compaction | `busy` | `Compacting conversation…` |
-| Compaction completed | `system/compact_boundary`, summary, command echo, attachments. `task_status` attachments list running tasks, and a subagent that just finished as `completed` | Back to its value at a safe prompt | `Compacted` |
+| Compaction completed | `system/compact_boundary`, summary, command echo, attachments. `task_status` attachments list running tasks, and a subagent that just finished as `completed` | Its value before the compaction if nothing was queued. With a queued notification it differs: `shell` before and `busy` after in `bash-during` and `race`, `busy` before and `shell` after in `subagent-during` | `Compacted` |
 | Manual | `compactMetadata.trigger: manual`, with the `/compact` echo | as above | `❯ /compact` |
 | Automatic | `trigger: auto`, no echo; the turn goes on | stays `busy` | No `/compact` line |
 
 `/compact` typed into an active turn is queued and runs when that turn ends.
 Between the two, `status` was `shell` for about half a second.
+
+**That queued `/compact` can pass for a safe prompt.** In `compact-in-turn.jsonl`
+it is enqueued (record 9) and dequeued (record 15) before the `turn_duration`
+(record 17), so no queue record follows the turn end. Given the first 17 records
+and status `shell`, `restart_idle_evidence` answers idle. At 18 records it
+refuses, but only because of the `file-history-snapshot`. It was not observed
+whether the disk and the status were ever in the 17-record state together: the
+first sample with status `shell` already held 18. A strict expected failure in
+the replay tests pins the gap.
+
+Either of these closes it:
+
+- **The queue before the turn end.** Refuse if an `enqueue` in the last turn is
+  unsettled, or if a `dequeue` has no `user` record between it and the turn end.
+  Among the retained turn ends only this one has such a `dequeue`; the woken
+  turns also begin with one, but their `user` record follows it. Use file order:
+  the `dequeue` carries a later timestamp than the `turn_duration` after it.
+- **A stable re-read.** Read the transcript and the status again after a delay
+  and require both unchanged. How long is enough was not measured; the status
+  alone stayed `shell` for about half a second here.
 
 ### Limitations and findings for the guards
 
@@ -6143,12 +6199,13 @@ Between the two, `status` was `shell` for about half a second.
   `api-request-route` record follows the restored attachments, and
   `TRAILING_METADATA_TYPES` does not list it. It was written after eleven of the
   nineteen manual compactions, including every one with nothing queued, and none
-  of those is recognised as written. All nineteen are recognised, until the next
+  of those is recognised once it is written. All nineteen are recognised, until the next
   turn starts, once the record is removed. The same record can follow a turn end
   and hides that too. The replay tests mark this as a strict expected failure.
 - **`status` cannot prove a safe prompt.** It is `busy` both in an active turn
   and at a prompt with a running subagent. The transcript's turn end tells them
   apart.
+- **A turn end can hide a `/compact` that is about to run**, as described above.
 - **The turn end does not count a background Bash.** The process tree and the
   pane show it, as does `task_status` after a compaction.
 - **The pane is not proof either.** An empty-looking prompt can hold a suggested
@@ -6162,11 +6219,19 @@ Between the two, `status` was `shell` for about half a second.
   the boundary reveals it.
 - **Completion evidence is short-lived.** `latest_compaction` reads nothing once
   the next turn has begun, so a woken turn can hide a compaction that did finish.
-- Not covered: other models and versions, a compaction that fails or is
+- **Conditions not covered, which a guard must not assume safe:**
+  - work that completes between the guard's check and the paste of `/compact`, or
+    right at the boundary;
+  - work that completes at any other point of the compaction than the one tested:
+    it was always released about 1.5 s in;
+  - `/compact` queued into an active turn while background work runs:
+    `compact-in-turn` had none.
+- Also not covered: other models and versions, a compaction that fails or is
   interrupted, Workflows, remote tasks, a subagent that compacts itself, and
   automatic compaction at a real context limit (the limit was lowered with
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`).
-- The monitor event has no fixture; its records match the other notifications.
+- The monitor event has no fixture. Its records were noted to match the other
+  notifications, which cannot be checked here.
 - The stub replaced the JailBee monitor and hooks, so the real plugin was not
   exercised across a compaction.
 
