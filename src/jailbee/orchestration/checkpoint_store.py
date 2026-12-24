@@ -45,7 +45,7 @@ OUTGOING = PREFIX + "outgoing"
 type Document = dict[str, Any]
 
 # What reading a document of an unexpected shape can raise.
-_DAMAGED = (KeyError, TypeError, ValueError, AttributeError, OverflowError)
+_DAMAGED = (KeyError, TypeError, ValueError, AttributeError, OverflowError, RecursionError)
 
 
 def log_unreadable(key: str, exc: Exception) -> None:
@@ -187,10 +187,15 @@ class Ledger:
         self._open(root, now)
         assert self._store is not None
         documents: dict[str, object] = {}
-        for key in self._store.kv_keys(PREFIX):
+        for raw_key, raw in self._store.kv_raw(PREFIX):
             try:
-                documents[key] = self._store.kv_get(key)
-            except ValueError:
+                key = raw_key.decode()
+            except UnicodeDecodeError as exc:
+                log_unreadable(ascii(raw_key), exc)  # It cannot be named, so it stays.
+                continue
+            try:
+                documents[key] = json.loads(raw.decode())
+            except (ValueError, RecursionError):
                 documents[key] = None  # Not even JSON.
         self._unread = False
         boot = boot_id()

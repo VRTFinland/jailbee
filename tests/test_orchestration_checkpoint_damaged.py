@@ -105,6 +105,52 @@ def test_document_of_an_unexpected_shape_costs_only_its_own_negotiation(
     assert series.counts == (2, 2, 0)
 
 
+def _restored(rig: Rig) -> bool:
+    try:
+        return checkpoint_recovery.restore(rig.memory, rig.incus, rig.root)
+    except RecursionError:
+        return False
+
+
+@both_roles
+@pytest.mark.parametrize("damage", ["value", "deep", "blob", "key", "outgoing"])
+def test_row_that_cannot_be_decoded_costs_only_its_own_negotiation(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    self_target: bool,
+    damage: str,
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    series.answer("decline")
+    (key,) = _documents(rig)
+    healthy: Any = copy.deepcopy(rig.store.kv_get(key))
+    healthy["run"][0] = "other-uuid"
+    rig.store.kv_put("checkpoint:healthy", healthy)
+    bad = b'{"swordfish": "\xff"}'
+    with rig.store.transaction() as con:
+        if damage == "key":
+            con.execute("DELETE FROM state WHERE key=?", (key,))
+            row = (b"checkpoint:\xff", b"{}")
+            con.execute("INSERT INTO state VALUES (CAST(? AS TEXT), CAST(? AS TEXT))", row)
+        elif damage == "outgoing":
+            row = (checkpoint_store.OUTGOING, bad)
+            con.execute("INSERT INTO state VALUES (?, CAST(? AS TEXT))", row)
+        else:
+            value = b"[" * 200_000 if damage == "deep" else bad
+            kind = "BLOB" if damage == "blob" else "TEXT"
+            con.execute(f"UPDATE state SET value=CAST(? AS {kind}) WHERE key=?", (value, key))
+    rig.memory = broker_state.BrokerMemory(clock=rig.memory.clock, wall=rig.memory.wall)
+    assert _restored(rig)
+    kept = [found for found, _ in rig.store.kv_raw("checkpoint:") if b"other-uuid" in found]
+    assert len(kept) == 1
+    assert "unreadable checkpoint negotiation" in caplog.text
+    assert "swordfish" not in caplog.text and "Traceback" not in caplog.text
+    series.round(1)  # The negotiations are on again: only what could not be read is asked anew.
+    asked = 1 if damage == "outgoing" else 2
+    assert series.counts == (asked, asked, 0)
+
+
 @pytest.mark.parametrize(
     "message",
     [

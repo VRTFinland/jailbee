@@ -774,7 +774,7 @@ def test_nothing_is_negotiated_before_the_former_state_is_read(
         def locked(*args: object) -> object:
             raise StoreError("locked")
 
-        patch.setattr(BrokerStore, "kv_keys", locked)
+        patch.setattr(BrokerStore, "kv_raw", locked)
         assert not checkpoint_recovery.restore(rig.memory, rig.incus, rig.root)
     series.round(5)
     assert series.counts == (1, 1, 0)
@@ -963,7 +963,7 @@ def test_reply_before_the_former_state_is_read_has_to_be_repeated(
         def locked(*args: object) -> object:
             raise StoreError("locked")
 
-        patch.setattr(BrokerStore, "kv_keys", locked)
+        patch.setattr(BrokerStore, "kv_raw", locked)
         assert not checkpoint_recovery.restore(rig.memory, rig.incus, rig.root)
     rig.tick(now=series.watch.now)
     refused = series.reply(kind, request=told)

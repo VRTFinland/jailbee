@@ -381,6 +381,7 @@ def test_every_memory_field_and_store_document_has_a_lifetime(tmp_path):
                 "kv_put",
                 "kv_delete",
                 "kv_keys",
+                "kv_raw",
                 "update_documents",
                 "import_json_document",
                 "read_state_snapshot",
