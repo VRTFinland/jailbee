@@ -903,6 +903,12 @@ def test_manual_compaction_does_not_hide_new_work(later: str) -> None:
 
 
 TRAILING_METADATA: list[dict[str, object]] = [
+    {
+        "type": "api-request-route",
+        "provider": "customEndpoint",
+        "credential": "token",
+        "sessionId": SID,
+    },
     {"type": "last-prompt", "lastPrompt": "ok", "sessionId": SID},
     {"type": "ai-title", "aiTitle": "Fix things", "sessionId": SID},
     {"type": "cost-state", "sessionId": SID},

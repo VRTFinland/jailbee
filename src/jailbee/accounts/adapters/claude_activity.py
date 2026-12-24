@@ -692,6 +692,7 @@ TRAILING_METADATA_TYPES = frozenset(
         "continued-in",
         "history-suppression",
         "frame-link",
+        "api-request-route",
         "system/away_summary",
         "system/bridge_status",
         "system/informational",
@@ -906,8 +907,6 @@ def _scan_turn_end(raw: bytes) -> bool | Literal["truncated_compaction"] | None:
                 compact_tail.append(record)
                 continue
             if kind == "file-history-snapshot" and record.get("messageId") == command_id:
-                continue
-            if kind == "api-request-route" and record.get("sessionId") == boundary["sessionId"]:
                 continue
             return None
         if boundary is None:
