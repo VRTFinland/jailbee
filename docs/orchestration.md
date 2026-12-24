@@ -869,6 +869,9 @@ is unknown (also when a missing window size hides whether it is still high), or 
 could not be identified, the series goes on after the next
 usable reading. A missing grant or a changed action ends the series, and the next request waits for the
 same growth step.
+With the effective action `none`, also after a lost grant or for an agent that supports no other,
+an unanswered request is neither repeated nor reported as a failure. The next one comes after a drop
+below `high` and a new crossing, or once if the window becomes nearly full.
 An action that began, or may have begun, is not repeated (a [broker
 crash](#checkpoints-across-a-broker-restart) is the one exception) and costs no attempt:
 when the broker cannot tell whether it started, it says so to the agent and quotes the

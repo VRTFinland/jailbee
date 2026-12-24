@@ -2529,11 +2529,11 @@ def test_window_pressure_escalates_once(rig: Rig, self_target: bool, answer: str
         .repo.checkpoint.response_timeout_seconds
     )
     watch.mono += timeout + 1 if answer == "overdue" else 10
-    before = 1 + (answer == "overdue")  # The missed reply is asked for again on its own.
+    # Without a grant the action is `none`, so a missed reply is not asked for again on its own.
     watch.observe(899_999, window=1_000_000)
-    assert len(_requests(rig, watch.target_uuid)) == before
+    assert len(_requests(rig, watch.target_uuid)) == 1
     watch.observe(900_000, window=1_000_000)
-    assert len(_requests(rig, watch.target_uuid)) == before + 1
+    assert len(_requests(rig, watch.target_uuid)) == 2
     urgent = str(watch.alerts()[-1]["body"])
     assert "context window is nearly full" in urgent and "replaces any earlier one" in urgent
     assert f" by {watch.now + timedelta(seconds=timeout):%Y-%m-%d %H:%M:%S} UTC:" in urgent
@@ -2547,9 +2547,9 @@ def test_window_pressure_escalates_once(rig: Rig, self_target: bool, answer: str
         watch.observe(tokens, window=1_000_000)
     watch.observe(910_000, window=None)
     watch.observe(910_000, window=1_000_000)
-    assert len(_requests(rig, watch.target_uuid)) == before + 1
+    assert len(_requests(rig, watch.target_uuid)) == 2
     watch.observe(949_000, window=1_000_000)
-    assert len(_requests(rig, watch.target_uuid)) == before + 2
+    assert len(_requests(rig, watch.target_uuid)) == 3
 
 
 def test_growth_and_pressure_together_make_one_request(rig: Rig) -> None:
@@ -2618,7 +2618,7 @@ def test_drop_below_high_lets_pressure_escalate_again(rig: Rig) -> None:
 
 
 @pytest.mark.parametrize("self_target", [False, True])
-@pytest.mark.parametrize("ended", ["declined", "exhausted"])
+@pytest.mark.parametrize("ended", ["declined", "unanswered"])
 @pytest.mark.parametrize("stale", [False, True])
 def test_compaction_from_outside_lets_pressure_escalate_again(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, ended: str, stale: bool

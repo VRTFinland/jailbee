@@ -639,6 +639,43 @@ def test_history_that_cannot_be_written_does_not_stop_the_checkpoint(
     assert "no action after 2 attempts" in report
 
 
+# -- the action `none` ----------------------------------------------------------------------
+
+
+@both_roles
+@pytest.mark.parametrize("why", ["configured", "grant", "capability"])
+def test_unanswered_request_without_an_action_is_not_repeated(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, why: str
+) -> None:
+    if why == "capability" and not self_target:
+        pytest.skip("a child falls back to a restart")
+    if why == "capability":
+        name = "jailbee.orchestration.checkpoint_series.compact_command"
+        monkeypatch.setattr(name, lambda *args: None)
+    series = Series(
+        rig, monkeypatch, self_target, action="none" if why == "configured" else "compact"
+    )
+    if why == "grant":
+        _limit_grant(rig)
+        series.miss()  # The first request still offered the action.
+    asked = 2 if why == "grant" else 1
+    assert series.counts == (asked, asked, 0)
+    assert "Effective follow-up action: none." in series.last
+    audience = Audience(series.watch)
+    series.events()
+    series.miss()
+    assert series.events() == ["checkpoint-overdue"]
+    for tokens in (500_000, 560_000, 700_000, 899_999):
+        series.round(2 * MINUTE, tokens=tokens)
+    assert series.counts == (asked, asked, 0) and series.events() == []
+    assert audience.heard() == ([], [])
+    assert "deadline expired" in str(series.reply()["detail"])
+    # A drop and a new crossing ask again, as after any request.
+    series.round(5, tokens=10_000)
+    series.round(5, tokens=500_000)
+    assert series.counts == (asked + 1, asked + 1, 0)
+
+
 # -- the orchestrator's wake for a child's first message --------------------------------------
 
 

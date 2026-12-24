@@ -483,7 +483,7 @@ series goes on once the context is known again. If context is still high after c
 next request comes after a growth step from the
 new context. A window that becomes nearly full escalates once with a new request, even
 after a decline or defer, but not after the last attempt; it can be declined too. An oversized continuation fails explicitly. `none` leaves
-the follow-up to you. `off` emits `high-context` to your follower instead of
+the follow-up to you: an unanswered request is not repeated, and no failure is reported. `off` emits `high-context` to your follower instead of
 alerting the child.
 
 To intervene once the child is idle, omit `--resume` and include the checkpoint

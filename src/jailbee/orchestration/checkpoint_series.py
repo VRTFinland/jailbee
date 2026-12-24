@@ -5,7 +5,8 @@ A reply that never came, a permission that became stale and an action that could
 start each cost one attempt; the next request goes out as soon as the attempt is over,
 in one message with the reason. After the last one there is a single report, and the next
 series waits for growth. An action that began, or may have begun, is never
-repeated and costs nothing.
+repeated and costs nothing. A request whose action is `none` is no attempt: it is not
+repeated, and its end is not reported.
 """
 
 from __future__ import annotations
@@ -207,6 +208,10 @@ def missed_reply(party: Party, cycle: Cycle, sample: Sample) -> None:
             party.notify("checkpoint-overdue", quiet=True, action=cycle.action)
         cycle.expire()
 
+    if cycle.action == "none":
+        # Nothing depends on the reply: one request and one event are all there is.
+        report()
+        return
     ending = unanswered(cycle.known_as())
     attempt_over(party, cycle, sample, ending, "no reply in time", report, waits=False)
 
