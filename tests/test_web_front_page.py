@@ -47,15 +47,15 @@ def agent(state: str) -> AgentSummary:
 
 
 @pytest.mark.parametrize(
-    ("tokens", "window", "label", "level"),
+    ("tokens", "window", "label", "urgency"),
     [
-        (62_500, 100_000, "63%", "ok"),
-        (70_000, 100_000, "70%", "warn"),
-        (90_000, 100_000, "90%", "high"),
-        (305_000, None, "305k", "high"),
+        (62_500, 100_000, "62%", "normal"),
+        (70_000, 100_000, "70% Warn", "warning"),
+        (90_000, 100_000, "90% Pressure", "pressure"),
+        (305_000, None, "305k Optimize", "optimize"),
     ],
 )
-def test_optional_context_column_matches_the_card(tokens, window, label, level):
+def test_optional_context_column_matches_the_card(tokens, window, label, urgency):
     from dataclasses import replace
 
     from jailbee.config.models_columns import ColumnConfig, validate_column_blocks
@@ -81,7 +81,7 @@ def test_optional_context_column_matches_the_card(tokens, window, label, level):
     assert [column.name for column in view.columns] == ["name", "context"]
     row = view.repos[0].containers[0]
     assert row.cells[1] == label
-    assert row.card.context.context_level == level
+    assert row.card.context.context_urgency == urgency
     assert Text.from_markup(visible_fields(START, [info], ["context"])[0].cell(info)).plain == label
 
 
@@ -108,13 +108,13 @@ def test_context_rules_apply_to_each_dashboard_session_and_the_compact_card(tmp_
         ),
     )
     info = container("alpha-one", agent_status=(summary,))
-    snap = replace(snapshot_of(repo_group("alpha", info)), context_levels=tuple(cfg.context_levels))
+    snap = snapshot_of(repo_group("alpha", info), context_levels=tuple(cfg.context_levels))
     received = decode(encode(snap))
     view = front_page_view(received, RemoteRepoScope(frozenset()), START)
 
     card = view.repos[0].containers[0].card
-    assert card.context.context_level == "high"
-    assert [session.context_level for session in card.sessions] == ["high", "ok"]
+    assert card.context.context_urgency == "optimize"
+    assert [s.context.context_urgency for s in card.sessions] == ["optimize", "normal"]
 
 
 def test_web_keeps_enabled_columns_even_when_every_value_is_empty():

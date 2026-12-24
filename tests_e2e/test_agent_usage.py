@@ -166,17 +166,21 @@ def test_shell_timeline_matches_card_mark(
 # Each level maps to its own token; light and dark differ only in token values,
 # while the e-ink theme and profile each override them.
 @pytest.mark.parametrize(
-    "tokens,level,theme,profile",
+    "tokens,urgency,theme,profile",
     [
-        (160000, "warn", "light", "normal"),
-        (320000, "high", "light", "normal"),
-        (320000, "high", "eink", "normal"),
-        (160000, "warn", "dark", "eink"),
+        (160000, "warning", "light", "normal"),
+        (320000, "optimize", "light", "normal"),
+        (320000, "optimize", "eink", "normal"),
+        (160000, "warning", "dark", "eink"),
     ],
 )
 def test_unknown_window_context_severity(
-    server: E2EServer, browser: Browser, tokens: int, level: str, theme: str, profile: str
+    server: E2EServer, browser: Browser, tokens: int, urgency: str, theme: str, profile: str
 ) -> None:
+    word, token = {
+        "warning": ("Warn", "--md-indicator-caution"),
+        "optimize": ("Optimize", "--md-indicator-load-mid"),
+    }[urgency]
     session = SessionMark("busy", session_id="one", context_tokens=tokens)
     summary = AgentSummary("claude", "busy", None, None, 1, sessions=(session,))
     server.push(
@@ -193,13 +197,12 @@ def test_unknown_window_context_severity(
         page.goto(f"{server.url}/#/containers/work-main")
         page.get_by_role("button", name=re.compile(r"^Details")).click()
         panel = page.locator(".page")
-        meter = panel.get_by_role("img", name=f"Context {tokens // 1000}k, {level}")
+        meter = panel.get_by_role("img", name=f"Context {tokens // 1000}k, {word}:")
         expect(meter).to_be_visible()
         assert meter.locator(".track").count() == 0
-        severity = meter.get_by_text(level.capitalize(), exact=True)
+        severity = meter.get_by_text(word, exact=True)
         expect(severity).to_be_visible()
         color = severity.evaluate("el => getComputedStyle(el).color")
-        token = "--md-indicator-load-mid" if level == "warn" else "--md-indicator-load-hi"
         assert color == meter.evaluate(
             "(el, token) => { const probe = document.createElement('span'); "
             "probe.style.color = `var(${token})`; el.append(probe); "
@@ -208,5 +211,56 @@ def test_unknown_window_context_severity(
         )
         if theme == "eink" or profile == "eink":
             assert color == "rgb(0, 0, 0)"
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize(
+    "tokens,percent,word,token",
+    [
+        (300_000, 30, "Optimize", "--md-indicator-load-mid"),
+        (900_000, 90, "Pressure", "--md-indicator-load-hi"),
+    ],
+)
+@pytest.mark.parametrize("theme", ["light", "dark", "eink"])
+def test_optimization_and_pressure_look_different_on_a_1m_window(
+    server: E2EServer,
+    browser: Browser,
+    tokens: int,
+    percent: int,
+    word: str,
+    token: str,
+    theme: str,
+) -> None:
+    session = SessionMark("busy", session_id="one", context_tokens=tokens, context_window=1_000_000)
+    summary = AgentSummary("claude", "busy", None, None, 1, sessions=(session,))
+    server.push(
+        snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,))))
+    )
+    context = browser.new_context()
+    try:
+        page = context.new_page()
+        page.add_init_script(f"localStorage.setItem('jailbee.theme', '{theme}')")
+        log_in_with_pin(page, server.url, server.pin.current)
+        show_container_cards(page)
+        metric = page.locator('[data-container="work-main"] .metric.context')
+        expect(metric).to_have_text(re.compile(rf"ctx {percent}%\s*{word}"))
+        expect(metric.get_by_text(word, exact=True)).to_be_visible()
+        # A narrow card moves the word below the figure as a whole; neither one breaks.
+        lines = metric.evaluate(
+            "el => [...el.childNodes].filter(n => n.textContent.trim()).map(n => {"
+            " const r = document.createRange(); r.selectNodeContents(n);"
+            " return new Set([...r.getClientRects()].map(b => Math.round(b.top))).size })"
+        )
+        assert lines == [1, 1]
+        color, expected = metric.evaluate(
+            "(el, token) => { const probe = document.createElement('span'); "
+            "probe.style.color = `var(${token})`; el.append(probe); "
+            "const colors = [el, probe].map(e => getComputedStyle(e).color); "
+            "probe.remove(); return colors }",
+            token,
+        )
+        assert color == expected
+        assert (color == "rgb(0, 0, 0)") == (theme == "eink")
     finally:
         context.close()

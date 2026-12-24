@@ -4793,13 +4793,13 @@ def ls_field_specs(
             return "[dim]—[/dim]"
         tokens, window = mark.context_tokens, mark.context_window
         if window:
-            return f"{(200 * tokens + window) // (2 * window)}%"
+            # Rounded down, like `ContextJudgment.percent`: never claims a limit early.
+            return f"{tokens * 100 // window}%"
         if tokens < 1_000:
             return str(tokens)
         scale, unit = (1_000, "k") if tokens < 1_000_000 else (1_000_000, "M")
         digits = 10 if tokens < 10 * scale else 1
-        rounded = (2 * tokens * digits + scale) // (2 * scale)
-        return f"{rounded / digits:g}{unit}"
+        return f"{tokens * digits // scale / digits:g}{unit}"
 
     def _agent_text(s: AgentSummary) -> str:
         text = f"{s.agent}: {s.state}"

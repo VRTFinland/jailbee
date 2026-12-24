@@ -136,7 +136,8 @@ from jailbee.update_check import UpdateNotice
 # 97 adds host memory history with capacity in bytes.
 # 98 adds a resolved quota account key to live session marks and carries
 #    the dashboard's advisory PR push match.
-PROTOCOL = 98
+# 99 (#283) adds SessionMark.context, the shared judgment of a measured context.
+PROTOCOL = 99
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024

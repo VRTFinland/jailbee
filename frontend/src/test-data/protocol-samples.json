@@ -1233,7 +1233,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 81
+  "v": 82
  },
  "action_state": {
   "entries": [
@@ -1263,7 +1263,7 @@
    }
   ],
   "type": "action_state",
-  "v": 81
+  "v": 82
  },
  "answers": {
   "content_blocks": {
@@ -1812,7 +1812,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 81,
+  "v": 82,
   "view": {
    "columns": [
     {
@@ -2193,9 +2193,7 @@
           "agent": "claude",
           "cache_age_seconds": null,
           "cache_state": null,
-          "context_level": null,
-          "context_tokens": null,
-          "context_window": null,
+          "context": null,
           "latest_task": null,
           "model": null,
           "quota_account": null,
@@ -2298,9 +2296,7 @@
           "agent": "claude",
           "cache_age_seconds": null,
           "cache_state": null,
-          "context_level": null,
-          "context_tokens": null,
-          "context_window": null,
+          "context": null,
           "latest_task": null,
           "model": null,
           "quota_account": null,
@@ -2315,9 +2311,7 @@
           "agent": "claude",
           "cache_age_seconds": null,
           "cache_state": null,
-          "context_level": null,
-          "context_tokens": null,
-          "context_window": null,
+          "context": null,
           "latest_task": null,
           "model": null,
           "quota_account": null,
@@ -2332,9 +2326,7 @@
           "agent": "claude",
           "cache_age_seconds": null,
           "cache_state": null,
-          "context_level": null,
-          "context_tokens": null,
-          "context_window": null,
+          "context": null,
           "latest_task": null,
           "model": null,
           "quota_account": null,
@@ -2349,9 +2341,7 @@
           "agent": "claude",
           "cache_age_seconds": null,
           "cache_state": null,
-          "context_level": null,
-          "context_tokens": null,
-          "context_window": null,
+          "context": null,
           "latest_task": null,
           "model": null,
           "quota_account": null,
@@ -2366,9 +2356,7 @@
           "agent": "claude",
           "cache_age_seconds": null,
           "cache_state": null,
-          "context_level": null,
-          "context_tokens": null,
-          "context_window": null,
+          "context": null,
           "latest_task": null,
           "model": null,
           "quota_account": null,
@@ -2383,9 +2371,7 @@
           "agent": "claude",
           "cache_age_seconds": null,
           "cache_state": null,
-          "context_level": null,
-          "context_tokens": null,
-          "context_window": null,
+          "context": null,
           "latest_task": null,
           "model": null,
           "quota_account": null,
@@ -2612,9 +2598,7 @@
           "agent": "claude",
           "cache_age_seconds": 252.0,
           "cache_state": "cooling",
-          "context_level": null,
-          "context_tokens": null,
-          "context_window": null,
+          "context": null,
           "latest_task": null,
           "model": "claude-opus-4-1-20250805",
           "quota_account": null,
@@ -2629,9 +2613,7 @@
           "agent": "claude",
           "cache_age_seconds": 2400.0,
           "cache_state": "cold",
-          "context_level": null,
-          "context_tokens": null,
-          "context_window": null,
+          "context": null,
           "latest_task": null,
           "model": "claude-sonnet-4-5-20250929",
           "quota_account": null,
@@ -2646,9 +2628,7 @@
           "agent": "claude",
           "cache_age_seconds": null,
           "cache_state": null,
-          "context_level": null,
-          "context_tokens": null,
-          "context_window": null,
+          "context": null,
           "latest_task": null,
           "model": "gpt-5",
           "quota_account": null,
@@ -4325,7 +4305,7 @@
    "max_files": 10,
    "max_request_mib": 1024
   },
-  "v": 81,
+  "v": 82,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -4557,7 +4537,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 81
+  "v": 82
  },
  "transcript": {
   "agent": "claude",

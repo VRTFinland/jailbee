@@ -60,6 +60,9 @@ before editing `## Unreleased`.
     deadlines. A checkpoint that was not acted on is void and asked for again; a
     submitted compaction goes on, and an input or restart cut off by a crash is
     repeated at most once, only if nothing shows that it happened.
+  - Both dashboards show the same decision as Warn (yellow), Optimize (orange) or
+    Pressure (red), with the usage and the reason
+    ([#283](https://github.com/VRTFinland/jailbee/issues/283)).
   - Orchestration skills describe checkpointing and how to keep child sessions lean.
 - Web command feedback ([#251](https://github.com/VRTFinland/jailbee/issues/251),
   [#281](https://github.com/VRTFinland/jailbee/issues/281)): mutations run in the

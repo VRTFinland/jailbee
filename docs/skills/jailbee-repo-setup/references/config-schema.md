@@ -954,8 +954,8 @@ dashboard:
 
 ## `context_levels` (host-global only)
 
-Set this ordered list in `~/.config/jailbee/global.yaml`. The broker and web
-dashboard use the same levels for a session's measured context.
+Set this ordered list in `~/.config/jailbee/global.yaml`. The broker and both
+dashboards use the same levels for a session's measured context.
 
 ```yaml
 context_levels:
@@ -976,7 +976,8 @@ rule, warn starts at 150k tokens or 70%, and high at 300k tokens or 90%.
 first reached applies; percentage thresholds need a known context window.
 A `high` percentage means the window is nearly full; a `high` token count is a
 cost and speed threshold, whatever share of the window is used. A reached `high`
-percentage outranks a `high` token count, and both outrank `warn`.
+percentage outranks a `high` token count, and both outrank `warn`. The dashboards
+show these as Pressure (red), Optimize (orange) and Warn (yellow).
 For each unit used in `high`, `warn` must provide that unit at or below it,
 so high cannot precede warn at any window size. The state service reads these
 rules at startup; restart it to apply changes.

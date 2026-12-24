@@ -2892,7 +2892,7 @@ The dashboards label state **ST** (▶ Running, ■ Stopped, Ⅱ Frozen), creati
 **AGE** (elapsed seconds/minutes/hours/days), network **LOOSE** (empty for strict; a red **●** and the remaining auto-revert time for loose, `● 45m`, or `● ∞` with no deadline), target diff **DIFF**, local diff **L DIFF**, combined status **GIT**, full name **FULL**, memory
 limit **LIMIT**, memory in use **USED**, its share of the limit **MEM%**, loose deadline **UNTIL**, optional mounts **MOUNT** (empty when none are attached; a red **●** — the same flag as LOOSE — and the time remaining until the last attached mount detaches, e.g. `● 12m`, or `● ∞` if one has no deadline), pending issues **ISS** (when selected), and staged PR plus issue manifests **OUTBOX** (`✉N`), orchestration role **ROLE** (`orch`, `child`, or a red `child!` when the orchestrator is not running), **CHILDREN** and **INBOX**. **AI** uses
 ✖ API error (the latest turn ended in an API error the agent gave up retrying, followed by its kind: `✖ quota`, `rate_limit`, `auth`, `overloaded` or `other`), ◆ waiting, ● busy, ◐ shell (idle with a background job still running; the inbox follower is not one), ○ idle — bright when the agent went idle less than 30 minutes ago, dim after that — and ? for an unknown agent state. One glyph per live session, all agents ordered by urgency; past 24 columns the ages drop, then the least urgent sessions fold into `+N`. Full
-**AGENT** remains unchanged. **BASE**'s ↗ marks a remote-tracking base;
+**AGENT** remains unchanged. **CONTEXT** adds what the fullest session's usage calls for: `71% Warn` (yellow), `30% Optimize` (orange: a cost and speed limit) or `90% Pressure` (red: the window is nearly full); the details panel gives the exact usage and the reason. **BASE**'s ↗ marks a remote-tracking base;
 **MODE** uses `cln`/`mnt`. **WT**, **DIFF** and **L DIFF** show ✓ for clean, not
 for an unknown result. **SYNC** and **MERGE** compare with the
 container's [sync target](git-bridge.md#sync-target). SYNC shows its target
@@ -3574,7 +3574,7 @@ Lifecycle commands: `jailbee registry up`, `jailbee registry down`,
 
 ### `context_levels` - context severity per model
 
-Optional, host-global only. The broker and web dashboard share one definition
+Optional, host-global only. The broker and both dashboards share one definition
 of `warn` and `high`. The first case-sensitive glob matching the session's
 actual model id wins. A `'*'` rule covers unmatched or unknown models; put it
 last. If no rule matches, JailBee warns at 150k tokens or 70% of the window
@@ -3586,6 +3586,9 @@ may be mostly empty, but a smaller context would be faster and cheaper (300k
 tokens is 30% of a 1M window). The broker asks for a checkpoint in both cases
 and names the reason. When several limits are reached, a `high` percentage
 decides the reason first, then a `high` token count, then either `warn` limit.
+Both dashboards show the same decision: **Pressure** (red) for a `high`
+percentage, **Optimize** (orange) for a `high` token count and **Warn** (yellow)
+for either `warn` limit.
 
 ```yaml
 context_levels:

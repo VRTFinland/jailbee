@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
+import pytest
 from playwright.sync_api import Locator, Page, Position, expect
 
 from tests.load_env import scaled
@@ -195,10 +196,10 @@ def _open_gallery(page: Page) -> None:
 
 def test_context_strip_prioritizes_quota_when_the_runner_no_longer_fits(logged_in: Page) -> None:
     page = logged_in
-    page.set_viewport_size({"width": 390, "height": 844})
+    page.set_viewport_size({"width": 430, "height": 844})
     page.goto(f"{page.url.split('#')[0]}#/ui")
     panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile")
-    strip = panel.locator(".context-strip").filter(has_text="75k / 1M")
+    strip = panel.locator(".context-strip").filter(has_text="300k / 1M")
     weekly = strip.locator('[data-window="seven_day"]')
     short = strip.locator('[data-window="five_hour"]')
     runner = strip.get_by_role("button", name="Runner default · opus-5.5")
@@ -236,6 +237,98 @@ def test_context_strip_prioritizes_quota_when_the_runner_no_longer_fits(logged_i
     )
 
 
+@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
+def test_context_strip_folds_the_runner_beside_optimize_and_quota_on_a_phone(
+    logged_in: Page,
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 844})
+    _open_gallery(page)
+    panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile")
+    strip = panel.locator(".context-strip").filter(has_text="300k / 1M")
+    expect(strip.locator(".runner-text")).to_be_hidden()
+    expect(strip.locator(".cache-short")).to_be_visible()
+    expect(strip.get_by_text("Optimize", exact=True)).to_be_visible()
+    expect(strip.locator('[data-window="seven_day"]')).to_have_text("7d 63 %")
+    expect(strip.locator('[data-window="five_hour"]')).to_have_text("5h 92 %")
+    assert strip.evaluate("""el => {
+        const [facts, quota] = ['.context-facts', '.quota-limits']
+            .map(part => el.querySelector(part).getBoundingClientRect())
+        return facts.right <= quota.left && quota.right <= el.getBoundingClientRect().right
+    }""")
+    # The folded name stays reachable from the quota.
+    strip.get_by_role("button", name="Account quota").focus()
+    expect(page.get_by_role("tooltip")).to_contain_text("Quota for default · opus-5.5")
+
+
+# A reading's text colour, its level's token resolved in place, and the
+# contrast against the nearest painted background behind it.
+_CONTEXT_LOOK = """(el, token) => {
+    const channels = color => color.match(/[\\d.]+/g).map(Number)
+    const luminance = color => channels(color).slice(0, 3)
+        .map(c => c / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+        .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0)
+    let behind = el
+    while (channels(getComputedStyle(behind).backgroundColor)[3] === 0)
+        behind = behind.parentElement
+    const color = getComputedStyle(el).color
+    const [light, dark] = [color, getComputedStyle(behind).backgroundColor]
+        .map(luminance).sort((a, b) => b - a)
+    const probe = document.createElement('span')
+    probe.style.color = `var(${token})`
+    el.parentElement.append(probe)
+    const expected = getComputedStyle(probe).color
+    probe.remove()
+    return {color, expected, contrast: (light + 0.05) / (dark + 0.05)}
+}"""
+
+
+def test_card_warning_uses_the_caution_colour(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    for theme in ("Light", "Dark"):
+        panel = page.get_by_role("region", name=f"JailBee palette, {theme} theme, normal profile")
+        reading = panel.locator('.metric.context[data-level="warning"]').first
+        look = reading.evaluate(_CONTEXT_LOOK, "--md-indicator-caution")
+        assert look["color"] == look["expected"], (theme, look)
+
+
+def test_list_context_readings_are_legible_and_coloured_by_level(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    readings = {
+        "62%": "--md-on-surface-variant",
+        "71% Warn": "--md-indicator-caution",
+        "30% Optimize": "--md-indicator-load-mid",
+        "90% Pressure": "--md-indicator-load-hi",
+    }
+    for name in PANELS:
+        cells = page.get_by_role("region", name=name, exact=True).locator(
+            '[data-group="list-cells"] .context'
+        )
+        looks = {}
+        for text, token in readings.items():
+            cell = cells.filter(has_text=text)
+            expect(cell).to_have_count(1)
+            # The e-ink profile's backing is light on every theme, so its ink is black.
+            ink = "--md-indicator-load-ok" if "e-ink profile" in name else token
+            looks[text] = cell.evaluate(_CONTEXT_LOOK, ink)
+            if "e-ink profile" in name:
+                # The solid fill shows only on the backing, not on a dark row.
+                expect(cell).to_have_css("background-color", "rgb(255, 255, 255)")
+                expect(cell.locator(".ui-load-fill")).to_have_css(
+                    "background-color", "rgb(0, 0, 0)"
+                )
+        for text, look in looks.items():
+            assert look["contrast"] >= 4.5, (name, text, look)
+            assert look["color"] == look["expected"], (name, text, look)
+        if name in (
+            "JailBee palette, Light theme, normal profile",
+            "JailBee palette, Dark theme, normal profile",
+        ):
+            assert len({look["color"] for look in looks.values()}) == 4, (name, looks)
+
+
 def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
@@ -245,8 +338,12 @@ def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
     ):
         panel = page.get_by_role("region", name=name)
         expect(
-            panel.locator('.context[data-level="warn"]').first.get_by_text("Warn")
+            panel.locator('.context[data-level="warning"]').first.get_by_text("Warn")
         ).to_be_visible()
+        # Black ink needs its own light backing on a dark card.
+        reading = panel.locator('.metric.context[data-level="warning"]').first
+        expect(reading).to_have_css("color", "rgb(0, 0, 0)")
+        expect(reading).to_have_css("background-color", "rgb(255, 255, 255)")
         timeline = panel.locator('figure:has(rect[data-state="shell"])').last
         patterns = timeline.locator("line").evaluate_all("""lines => lines.map(line => {
             const style = getComputedStyle(line)
@@ -845,9 +942,13 @@ def _linked_row(page: Page, title: str) -> tuple[Locator, Locator]:
 
 def _over_secondary(row: Locator) -> Position:
     """A point of `row` over its secondary line, clear of the title."""
-    box, line = row.bounding_box(), row.locator(".list-row-secondary").bounding_box()
-    assert box and line
-    return {"x": line["x"] - box["x"] + 4, "y": line["y"] - box["y"] + line["height"] / 2}
+    # Read both boxes at once: the page may still scroll between two calls.
+    x, y = row.evaluate("""el => {
+        const box = el.getBoundingClientRect()
+        const line = el.querySelector('.list-row-secondary').getBoundingClientRect()
+        return [line.x - box.x + 4, line.y - box.y + line.height / 2]
+    }""")
+    return {"x": x, "y": y}
 
 
 def test_linked_list_row_opens_from_anywhere_with_layer_and_focus_ring(logged_in: Page) -> None:

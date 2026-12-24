@@ -15,6 +15,8 @@ import ContainerActions from "./ContainerActions.vue"
 import {DASHBOARD, Dashboard, type SocketLike} from "../dashboard"
 import {PROTOCOL_VERSION} from "../protocol"
 import type {SocketHandlers} from "../socket"
+import ListCell from './ui/ListCell.vue'
+import {CONTEXT_SAMPLES} from './ui/context-samples'
 
 const view: FrontPageView = {
     seq: 1,
@@ -106,10 +108,10 @@ describe("RepoList", () => {
         const wire = {type: 'view_settings' as const, v: PROTOCOL_VERSION, columns, sort_desc: false, sort_field: null,
             fields: columns.map(name => ({name, label: name.toUpperCase(), sortable: true, sort_desc_first: false, resource_display: name !== 'name'}))}
         handlers.onMessage(wire)
-        const row = {...view.repos[0].containers[0], cells: ['1', '120%', '25%', '75%'], card: {
+        const row = {...view.repos[0].containers[0], cells: ['1', '120%', '25%', '71% Warn'], card: {
             sessions: [], cpu: {percent: 120, limit_cores: 2, load_level: 'ok' as const},
             memory: {used_bytes: 256, limit_bytes: 1024, load_level: 'ok' as const}, git: {ahead: null, behind: null},
-            context: {context_tokens: 75000, context_window: 100000, context_level: 'warn' as const},
+            context: CONTEXT_SAMPLES.warning,
         }}
         const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view: {...view,
             columns: wire.fields.map(({name, label}) => ({name, header: label})), repos: [{prefix: 'alpha', containers: [row]}],
@@ -142,11 +144,11 @@ describe("RepoList", () => {
         expect(memory.text()).toBe('')
         expect(memory.get('[data-resource-bar] > span').attributes('style')).toContain('width: 25%')
         expect(memory.get('[aria-label]').attributes('aria-label')).toBe('25%')
-        expect(context.text()).toBe('')
-        expect(context.get('[aria-label]').attributes('aria-label')).toContain('75 percent')
+        expect(context.text()).toBe('Warn')
+        expect(context.get('[aria-label]').attributes('aria-label')).toContain('71 percent')
         expect(context.find('[data-resource-bar]').exists()).toBe(true)
-        await wrapper.setProps({view: {...wrapper.props('view'), repos: [{prefix: 'alpha', containers: [{...row, cells: ['1', '120%', '25%', '75k'], card: {...row.card, context: {...row.card.context, context_window: null}}}]}]}})
-        expect(context.text()).toContain('75k')
+        await wrapper.setProps({view: {...wrapper.props('view'), repos: [{prefix: 'alpha', containers: [{...row, cells: ['1', '120%', '25%', '160k Warn'], card: {...row.card, context: CONTEXT_SAMPLES.warningNoWindow}}]}]}})
+        expect(context.text()).toBe('160k Warn')
         expect(context.find('[data-resource-bar]').exists()).toBe(false)
         dashboard.stop()
     })
@@ -168,25 +170,38 @@ describe("RepoList", () => {
         }
     })
 
-    it.each([[70_000, 100_000, '70%', 'warn', 'warn'], [90_000, 100_000, '90%', 'high', 'crit'], [305_000, null, '305k', 'high', null]] as const)(
-        'shows context usage and the server level (%s tokens)', (tokens, window, text, level, track) => {
+    it.each([['normal', '62%', '62%'], ['warning', '71% Warn', '71%'], ['optimize', '30% Optimize', '30%'], ['pressure', '90% Pressure', '90%'], ['optimizeNoWindow', '320k Optimize', null]] as const)(
+        'shows the server reading and urgency (%s)', (sample, text, width) => {
+            const context = CONTEXT_SAMPLES[sample]
             const row = {...view.repos[0].containers[0], cells: ['1', text], card: {
                 sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const},
                 memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const},
                 git: {ahead: null, behind: null},
-                context: {context_tokens: tokens, context_window: window, context_level: level},
+                context,
             }}
             const wrapper = mount(RepoList, {props: {layout: 'list', view: {...view,
                 columns: [view.columns[0], {name: 'context', header: 'CONTEXT'}],
                 repos: [{prefix: 'alpha', containers: [row]}],
             }}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
             const cell = wrapper.get('tr[data-container="alpha-1"]').findAll('td')[1]
-            expect(cell.text()).toContain(text)
-            expect(cell.get('[aria-label]').attributes('aria-label')).toContain(level)
-            if (track) expect(cell.get(`[data-level="${track}"]`).get('span').attributes('style')).toContain(`width: ${text}`)
+            // The server's text already names the urgency: it is not repeated.
+            expect(cell.text()).toBe(text)
+            expect(cell.get('[aria-label]').attributes('aria-label')).toContain(context.context_reason ?? 'Normal')
+            if (width) expect(cell.get(`.ui-load-track[data-level="${context.context_urgency}"]`).get('span').attributes('style')).toContain(`width: ${width}`)
             else expect(cell.find('.ui-load-track').exists()).toBe(false)
         },
     )
+
+    it('keeps the urgency word beside a bar without a number', () => {
+        const row = {...view.repos[0].containers[0], card: {
+            sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const},
+            memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null},
+            context: CONTEXT_SAMPLES.optimize,
+        }}
+        const cell = mount(ListCell, {props: {column: 'context', text: '30% Optimize', row, displayMode: 'bar'}})
+        expect(cell.find('.ui-load-track').exists()).toBe(true)
+        expect(cell.text()).toBe('Optimize')
+    })
 
     it('opens the server lifecycle actions from a state cell without moving the cursor', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))

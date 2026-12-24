@@ -17,6 +17,11 @@
 }
 .ui-load-track[data-level="warn"] .ui-load-fill { background: color-mix(in srgb, var(--md-indicator-load-mid) var(--md-load-warn-mix), transparent); }
 .ui-load-track[data-level="crit"] .ui-load-fill { background: color-mix(in srgb, var(--md-indicator-load-hi) var(--md-load-crit-mix), transparent); }
+/* A context fill is neutral until its warning limit: the amber of an ordinary load reads as yellow. */
+.ui-load-track[data-level="normal"] .ui-load-fill { background: color-mix(in srgb, var(--md-on-surface-variant) var(--md-load-ok-mix), transparent); }
+.ui-load-track[data-level="warning"] .ui-load-fill { background: color-mix(in srgb, var(--md-indicator-caution) var(--md-load-ok-mix), transparent); }
+.ui-load-track[data-level="optimize"] .ui-load-fill { background: color-mix(in srgb, var(--md-indicator-load-mid) var(--md-load-warn-mix), transparent); }
+.ui-load-track[data-level="pressure"] .ui-load-fill { background: color-mix(in srgb, var(--md-indicator-load-hi) var(--md-load-crit-mix), transparent); }
 .ui-load-figure { position: relative; }
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .ui-load-track { background: var(--md-indicator-surface); outline: 1px solid var(--md-indicator-load-ok); outline-offset: -1px; }

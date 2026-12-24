@@ -4,7 +4,10 @@
 // 80 adds used memory and capacity in bytes to host history.
 // 81 adds TranscriptAppend.shells[].call_id, a resolved quota account key
 // to live card sessions and output intent to command-backed action menu items.
-export const PROTOCOL_VERSION = 81
+// 82 carries the shared context judgment: CardContext has context_percent,
+// context_urgency, context_label and context_reason instead of context_level,
+// and a card session nests one as context.
+export const PROTOCOL_VERSION = 82
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -231,10 +234,21 @@ export interface ColumnHead {
 }
 
 export type LoadLevel = "ok" | "mid" | "hi"
-export type ContextLevel = "ok" | "warn" | "high"
+/** What a measured context calls for: `optimize` is a cost and speed threshold, `pressure` a nearly full window. */
+export type ContextUrgency = "normal" | "warning" | "optimize" | "pressure"
 /** A session's prompt cache (`dashboard.prompt_cache`): warm, cooling (answer soon) or cold (lost). */
 export type CacheState = "warm" | "cooling" | "cold"
-export interface CardContext {context_tokens: number; context_window: number | null; context_level: ContextLevel}
+/** The server's judgment of a measured context (see `CardContext` in protocol.py). The browser only shows it. */
+export interface CardContext {
+    context_tokens: number
+    context_window: number | null
+    context_percent: number | null
+    context_urgency: ContextUrgency
+    /** The word for the urgency, "Normal" included. */
+    context_label: string
+    /** Why it is not normal; null when normal. */
+    context_reason: string | null
+}
 
 export type SyncTargetKind = "host" | "orchestrator" | "pr"
 /** The terminal dashboard's SYNC column as facts (see `CardGit` in protocol.py). */
@@ -272,7 +286,7 @@ export interface CardExceptions {
 
 export interface ContainerCardData {
     history?: HistorySample[]
-    sessions: {agent: string; state: string; activity_age_seconds: number | null; state_age_seconds?: number | null; session_id?: string | null; latest_task?: string | null; title?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null; recent_idle?: boolean; cache_state?: CacheState | null; cache_age_seconds?: number | null; model?: string | null; quota_account?: QuotaAccountKey | null}[]
+    sessions: {agent: string; state: string; activity_age_seconds: number | null; state_age_seconds?: number | null; session_id?: string | null; latest_task?: string | null; title?: string | null; context?: CardContext | null; recent_idle?: boolean; cache_state?: CacheState | null; cache_age_seconds?: number | null; model?: string | null; quota_account?: QuotaAccountKey | null}[]
     context?: CardContext | null
     fresh_tokens?: number | null
     cache_read_tokens?: number | null

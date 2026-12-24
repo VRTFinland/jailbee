@@ -405,17 +405,18 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                 assert card["fresh_tokens"] == (None if seq == 1 else 100)
                 assert card["cache_read_tokens"] == (None if seq == 1 else 500)
                 assert card["context"]["context_tokens"] == 300000
-                assert card["context"]["context_level"] == "high"
-                assert card["sessions"][0]["context_level"] == "warn"
-                assert [s["context_level"] for s in card["sessions"][2 if seq == 1 else 1 :]] == [
-                    "ok",
-                    "warn",
-                    "warn",
-                    "high",
-                    "ok",
-                    "warn",
-                    "warn",
-                    "high",
+                assert card["context"]["context_urgency"] == "optimize"
+                assert card["sessions"][0]["context"]["context_urgency"] == "warning"
+                listed = card["sessions"][2 if seq == 1 else 1 :]
+                assert [s["context"]["context_urgency"] for s in listed] == [
+                    "normal",
+                    "warning",
+                    "warning",
+                    "optimize",
+                    "normal",
+                    "warning",
+                    "warning",
+                    "pressure",
                 ]
                 assert "secret-one" not in json.dumps(message)
             ws.send_json(
