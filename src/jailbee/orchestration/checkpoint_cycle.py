@@ -9,9 +9,11 @@ from typing import TYPE_CHECKING, Literal
 
 from jailbee.context_levels import grown_by_step
 
+# `checkpoint_store` checks a stored `Cycle` against its annotations.
+from jailbee.orchestration.checkpoint_actions import PendingAction
+from jailbee.orchestration.checkpoint_held import Held
+
 if TYPE_CHECKING:
-    from jailbee.orchestration.checkpoint_actions import PendingAction
-    from jailbee.orchestration.checkpoint_held import Held
     from jailbee.orchestration.child_context import Sample
 
 type Decision = Literal["decline", "defer"]
@@ -19,6 +21,8 @@ type Reminder = Literal["growth", "cooling", "pressure"]
 
 
 LATE = "checkpoint deadline expired"
+REMEMBERED = 200
+"""How many ids of earlier requests, and of the current one, still get the true reason."""
 RESTARTED = "the broker restarted since; send your answer again with the current id"
 
 
@@ -36,8 +40,8 @@ class Cycle:
     # The configured action behind it; a change cancels the request.
     configured: str
     request: str = field(default_factory=new_request_id)
-    # The id the agent was last asked under, if a restart has replaced it since.
-    announced: str | None = None
+    # The ids it had before each broker restart; the agent was asked under the first one.
+    aliases: tuple[str, ...] = ()
     # Earlier requests of this session and why each can no longer be answered.
     retired: dict[str, str] = field(default_factory=dict)
     armed: bool = False
@@ -46,6 +50,8 @@ class Cycle:
     held: Held | None = None
     rearm_after: float = 0.0
     session_id: str | None = None
+    # When the agent was restarted, which ends this negotiation; see `ChildContexts.restarted`.
+    replaced_at: float | None = None
     # Wall time of the request; a compaction after it makes the request pointless.
     asked_at: float = 0.0
     overdue: bool = False
@@ -77,37 +83,46 @@ class Cycle:
 
     def known_as(self) -> str:
         """The request id that the agent was told."""
-        return self.announced or self.request
+        return self.aliases[0] if self.aliases else self.request
 
     def reissue(self) -> None:
         """Give the open request a new id: everything else about it stays as it was."""
-        retired = {**self.retired, self.request: RESTARTED}
-        self.retired = dict(list(retired.items())[-20:])
-        self.announced = self.known_as()
+        told, *others = (*self.aliases, self.request)
+        self.aliases = (told, *others[1 - REMEMBERED :])
         self.request = new_request_id()
 
-    def awaits_repeat(self, request: str | None) -> bool:
+    def is_open(self, now: float) -> bool:
+        """Whether a reply to the current request is still in time."""
+        return self.deadline is not None and now < self.deadline
+
+    def awaits_repeat(self, request: str | None, now: float) -> bool:
         """Whether this reply is refused only because the open request has a new id."""
-        reissued = request is not None and self.retired.get(request) == RESTARTED
-        return reissued and self.deadline is not None
+        return request in self.aliases and self.is_open(now)
 
     def retire(self, now: float) -> dict[str, str]:
         """The retired requests once a newer one replaces the current request."""
         late = self.overdue or (self.deadline is not None and now >= self.deadline)
         why = LATE if late else "it was replaced by a newer request"
-        retired = {**self.retired, self.request: why}
-        return dict(list(retired.items())[-20:])
+        retired = {**self.retired, **dict.fromkeys((*self.aliases, self.request), why)}
+        # What the agent was told goes last, so that it is forgotten last.
+        retired[self.known_as()] = retired.pop(self.known_as())
+        return dict(list(retired.items())[-REMEMBERED:])
 
-    def unusable(self, request: str | None) -> str | None:
-        """Why this reply does not answer the current request, if it does not."""
-        if request == self.request:
+    def unusable(self, request: str | None, now: float) -> str | None:
+        """Why this reply does not answer the current request, if it does not.
+
+        A former id of a request that is closed or too late is taken for the current one:
+        it gets the same refusal.
+        """
+        if request == self.request or (request in self.aliases and not self.is_open(now)):
             return None
         if request is None:
             reason = "the reply names no request; add `--request ID` from the broker's message"
         else:
-            why = self.retired.get(request, "it is not a request of this session")
+            unknown = "it is not a request of this session"
+            why = RESTARTED if request in self.aliases else self.retired.get(request, unknown)
             reason = f"request {request} cannot be used: {why}"
-        if self.deadline is not None:
+        if self.is_open(now):
             reason += f"; the current request is {self.request}"
         return reason
 

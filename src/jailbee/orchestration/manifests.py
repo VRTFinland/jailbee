@@ -170,6 +170,9 @@ def _checkpoint_owner(ctx: ActionContext) -> Node | None:
     return ctx.nodes.get(ctx.sender.config[labels.SPAWNED_BY]) if ctx.role() == "child" else None
 
 
+STARTING = "the broker is still starting; send it again"
+
+
 def _checkpoint_reply(
     ctx: ActionContext, memory: broker_state.BrokerMemory, manifest: MessageManifest, sent: Outcome
 ) -> tuple[Outcome, ChildCheckpoints | None]:
@@ -177,6 +180,9 @@ def _checkpoint_reply(
     self_target = ctx.role() == "orchestrator"
     if self_target and manifest.to is not None:
         return sent, None
+    if not memory.checkpoints.ready():
+        return refused(f"checkpoint not used: {STARTING}"), None
+    mono = memory.clock()
     update = copy.deepcopy(memory.checkpoints)
     owner = _checkpoint_owner(ctx)
     run = memory.child_contexts.identity(ctx.sender)
@@ -199,7 +205,7 @@ def _checkpoint_reply(
             manifest.body,
             request=manifest.request,
             message=manifest.id,
-            mono=memory.clock(),
+            mono=mono,
             wall=memory.wall(),
             self_target=self_target,
         )
@@ -224,7 +230,7 @@ def _checkpoint_reply(
             owner is not None
             and (
                 update.refused_for_good(owner.key, run)
-                or update.awaits_repeat(owner.key, run, manifest.request)
+                or update.awaits_repeat(owner.key, run, manifest.request, mono=mono)
             )
         )
         try:
@@ -255,6 +261,8 @@ def _decision_reply(
     manifest: MessageManifest,
     decision: Decision,
 ) -> tuple[Outcome, ChildCheckpoints | None]:
+    if not memory.checkpoints.ready():
+        return refused(f"{decision} not used: {STARTING}"), None
     update = copy.deepcopy(memory.checkpoints)
     owner = _checkpoint_owner(ctx)
     reason: str | None = "no checkpoint window is open"

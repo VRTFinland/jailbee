@@ -13,18 +13,19 @@ left. Never is there more left than when the document was written.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import math
 from dataclasses import dataclass, fields, is_dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from jailbee.orchestration.checkpoint_actions import Offer, PendingAction, Submitted
+from jailbee.orchestration.checkpoint_actions import Offer, PendingAction
 from jailbee.orchestration.checkpoint_cycle import Cycle
-from jailbee.orchestration.checkpoint_held import Held
 from jailbee.orchestration.checkpoint_messages import Outgoing, hand_over
+from jailbee.orchestration.child_context import ChildRun
 from jailbee.orchestration.store import BrokerStore, StoreError, store_path, write_state
 
 if TYPE_CHECKING:
@@ -33,8 +34,6 @@ if TYPE_CHECKING:
 
     from jailbee.incus import Incus
     from jailbee.orchestration.checkpoint_series import Owner
-    from jailbee.orchestration.child_context import ChildRun
-
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +42,15 @@ OUTGOING = PREFIX + "outgoing"
 """Messages stored with the state behind them that are not known to be delivered yet."""
 
 type Document = dict[str, Any]
+
+# What reading a document of an unexpected shape can raise.
+_DAMAGED = (KeyError, TypeError, ValueError, AttributeError, OverflowError)
+
+
+def log_unreadable(key: str, exc: Exception) -> None:
+    """Without a traceback or the error's text: the document may quote an agent's note."""
+    kind = type(exc).__name__
+    log.warning("dropped an unreadable checkpoint negotiation: %s (%s)", key, kind)
 
 
 def boot_id() -> str:
@@ -64,6 +72,7 @@ class Moment(NamedTuple):
 class Stored:
     """One negotiation as it was found: whose it is, and its state on the present clock."""
 
+    key: str
     own: bool
     owner: str
     run: ChildRun
@@ -93,6 +102,9 @@ class Ledger:
             raise StoreError("the stored checkpoint negotiations are not read yet")
         self._open(root, now)
 
+    def ready(self) -> bool:
+        return not self._unread
+
     def _open(self, root: Path, now: Moment) -> None:
         if self._store is None:
             self._store = BrokerStore(store_path(root))
@@ -109,11 +121,11 @@ class Ledger:
         for owners, own in ((self._children, False), (self._own, True)):
             for key, owner in owners.items():
                 for run, cycle in owner.cycles.items():
-                    yield Stored(own, key, run, cycle)
+                    yield Stored(_key(own, key, run), own, key, run, cycle)
 
     def changes(self) -> dict[str, Document | None]:
         """What `write` must store, None for a document to delete."""
-        found = {_key(entry): _document(entry) for entry in self._entries()}
+        found = {entry.key: _document(entry) for entry in self._entries()}
         if self.outgoing:
             found[OUTGOING] = {"messages": [_plain(message) for message in self.outgoing]}
         changed: dict[str, Document | None] = {
@@ -149,16 +161,27 @@ class Ledger:
         self.acted = True
 
     def deliver(self, incus: Incus, root: Path, *, now: datetime, seq: Iterator[int]) -> None:
-        """Hand over what is stored. Raises for the first that fails, and keeps the rest."""
+        """Hand over what is stored. Raises for the first that fails, and keeps the rest.
+
+        One that nobody could ever deliver is dropped, or it would hold up all the others.
+        """
         while self.outgoing:
-            hand_over(incus, root, self.outgoing[0], now=now, seq=next(seq))
+            try:
+                hand_over(incus, root, self.outgoing[0], now=now, seq=next(seq))
+            except _DAMAGED as exc:
+                message, kind = self.outgoing[0].id, type(exc).__name__
+                log.warning("dropped an undeliverable checkpoint message: %s (%s)", message, kind)
             del self.outgoing[0]
             self._delivered = True
 
     # -- reading -------------------------------------------------------
 
     def load(self, root: Path, now: Moment) -> list[Stored]:
-        """Everything a former broker left. An unreadable document is dropped."""
+        """Everything a former broker left. An unreadable document is dropped.
+
+        If its agent waits for an action, and can still be identified, the rest of the
+        document stays until that agent is told: see `_waiting`.
+        """
         self._unread = True
         self._open(root, now)
         assert self._store is not None
@@ -175,25 +198,36 @@ class Ledger:
             try:
                 if not isinstance(document, dict):
                     raise ValueError("not an object")
-                clock = document.pop("clock")
+                clock = document.pop("clock", None)
                 self._saved[key] = document
                 if key == OUTGOING:
-                    self.outgoing = [
-                        Outgoing(**_known(Outgoing, message)) for message in document["messages"]
-                    ]
+                    self.outgoing = _messages(document["messages"])
                     continue
-                present = _translation(clock, boot, now)
-                found.append(_stored(document, present))
-            except (KeyError, TypeError, ValueError, AttributeError):
-                # The document may quote an agent's note: name nothing but its key.
-                log.warning("dropped an unreadable checkpoint negotiation: %s", key)
+                try:
+                    found.append(_stored(key, document, _translation(clock, boot, now)))
+                except _DAMAGED as exc:
+                    log_unreadable(key, exc)
+                    if (waiting := _waiting(key, document, now)) is not None:
+                        found.append(waiting)
+            except _DAMAGED as exc:
+                if key not in self._saved or key == OUTGOING:
+                    log_unreadable(key, exc)
                 self._saved.setdefault(key, {})
         return found
 
 
-def _key(entry: Stored) -> str:
-    role = "own" if entry.own else "child"
-    return f"{PREFIX}{role}:{entry.owner}:{json.dumps(entry.run)}"
+def _messages(stored: list[object]) -> list[Outgoing]:
+    readable = []
+    for message in stored:
+        try:
+            readable.append(_checked(Outgoing, message))
+        except _DAMAGED as exc:
+            log.warning("dropped an unreadable checkpoint message (%s)", type(exc).__name__)
+    return readable
+
+
+def _key(own: bool, owner: str, run: ChildRun) -> str:
+    return f"{PREFIX}{'own' if own else 'child'}:{owner}:{json.dumps(run)}"
 
 
 def _document(entry: Stored) -> Document:
@@ -221,11 +255,6 @@ def _plain(value: Any) -> Any:
     return _NEVER if value == math.inf else value
 
 
-def _known(cls: type, data: Document) -> Document:
-    """Only the fields this version knows; one that is missing takes its default."""
-    return {item.name: data[item.name] for item in fields(cls) if item.name in data}
-
-
 def _translation(clock: Document, boot: str, now: Moment) -> Callable[[Any], float | None]:
     """How to read a stored deadline on the present monotonic clock."""
     then = Moment(float(clock["mono"]), float(clock["wall"]))
@@ -237,50 +266,75 @@ def _translation(clock: Document, boot: str, now: Moment) -> Callable[[Any], flo
             return None
         if value == _NEVER:
             return math.inf
+        if math.isnan(at := float(value)):
+            raise ValueError("not a time")
         if same_boot:
-            return float(value)
+            return at
         # The wall clock was set back: how much time has passed is unknown, so none is left.
-        left = float(value) - then.mono - passed if passed >= 0 else 0.0
+        left = at - then.mono - passed if passed >= 0 else 0.0
         return now.mono + left
 
     return present
 
 
-def _stored(document: Document, present: Callable[[Any], float | None]) -> Stored:
-    data = _known(Cycle, document["cycle"])
-    data["deadline"] = present(data["deadline"])
-    data["failures"] = tuple(data.get("failures", ()))
-    if (pending := data.get("pending")) is not None:
-        data["pending"] = _pending(pending, present)
-    if (held := data.get("held")) is not None:
-        held = _known(Held, held)
-        held["offer"] = _offer(held["offer"])
-        held["due"] = present(held["due"])
-        held["settles_by"] = present(held.get("settles_by"))
-        data["held"] = Held(**held)
-    uuid, boot, restarted = document["run"]
-    return Stored(document["own"], document["owner"], (uuid, boot, restarted), Cycle(**data))
+_MONOTONIC = {
+    "cycle": ("deadline",),
+    "held": ("due", "settles_by"),
+    "pending": ("deadline", "interrupted", "complete_by"),
+}
+"""The times on the monotonic clock; every other one is wall time."""
 
 
-def _offer(data: Document) -> Offer:
-    data = _known(Offer, data)
-    return Offer(**{**data, "accepted_at": datetime.fromisoformat(data["accepted_at"])})
+def _checked[T](kind: type[T], data: object) -> T:
+    """Build `kind` from JSON types; raises `ValueError` unless every field has its type.
+
+    A field that this version does not know is ignored; one that is missing takes its
+    default, if it has one.
+    """
+    from pydantic import TypeAdapter
+
+    return TypeAdapter(kind).validate_json(json.dumps(data), strict=True)
 
 
-def _pending(data: Document, present: Callable[[Any], float | None]) -> PendingAction:
-    data = _known(PendingAction, data)
-    data["offer"] = _offer(data["offer"])
-    data["deadline"] = present(data["deadline"])
-    for name in ("interrupted", "complete_by"):
-        data[name] = present(data.get(name))
-    for name in ("submitted", "intent"):
-        if (entry := data.get(name)) is not None:
-            data[name] = _submitted(entry)
-    return PendingAction(**data)
+def _stored(key: str, document: Document, present: Callable[[Any], float | None]) -> Stored:
+    def timed(name: str, data: Document) -> Document:
+        return {**data, **{at: present(data[at]) for at in _MONOTONIC[name] if at in data}}
+
+    cycle = timed("cycle", document["cycle"])
+    for part in ("held", "pending"):
+        if cycle.get(part) is not None:
+            cycle[part] = timed(part, cycle[part])
+    return _checked(Stored, {**document, "cycle": cycle, "key": key})
 
 
-def _submitted(data: Document) -> Submitted:
-    data = _known(Submitted, data)
-    pid, start = data["process"]
-    at = datetime.fromisoformat(data["at"])
-    return Submitted(**{**data, "process": (pid, start), "at": at})
+def _waiting(key: str, document: Document, now: Moment) -> Stored | None:
+    """What is left of a damaged document whose agent waits for its action, if it does.
+
+    Its accepted checkpoint is kept if that can be read. Otherwise only so much that the agent
+    hears that nothing is coming, or, unless the action has certainly not begun, that this is
+    not known. Without the agent's session nobody is spoken to.
+    """
+    cycle = document["cycle"]
+    pending = cycle.get("pending")
+    if not cycle["session_id"] or (pending is None and cycle.get("held") is None):
+        return None
+    base = {name: cycle[name] for name in ("action", "configured", "session_id")}
+    base["deadline"] = None
+
+    def none_left(value: Any) -> float | None:
+        return None if value is None else now.mono
+
+    with contextlib.suppress(*_DAMAGED):
+        if pending is not None:
+            return _stored(key, {**document, "cycle": {**base, "pending": pending}}, none_left)
+    known = pending if isinstance(pending, dict) else {}
+    unused = pending is None or (known.get("begun") is False and known.get("submitted", 0) is None)
+    note = known.get("note")
+    reduced = PendingAction(
+        note=note if isinstance(note, str) else "(it could not be read)",
+        offer=Offer("", "", datetime.fromtimestamp(now.wall, UTC), "", 0),
+        deadline=now.mono,
+        completion_seconds=0.0,
+        begun=not unused,
+    )
+    return _stored(key, {**document, "cycle": {**base, "pending": _plain(reduced)}}, none_left)

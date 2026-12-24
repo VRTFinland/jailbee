@@ -119,8 +119,9 @@ requested follow-up, not already applied. If it cannot be used (no open request,
 the named one expired, was replaced or was used), the status is `refused` with
 `checkpoint not used: <reason>`, even without `--wait`. The orchestrator
 still receives your checkpoint text; do not resend it because of that
-refusal. The one exception: if the reason says that the broker restarted and names the current
-request id, send the same answer again with that id. Use `checkpoint`, not `done`, even with destroy-on-done policy.
+refusal. Two exceptions: if the reason says that the broker restarted and names the current
+request id, send the same answer again with that id; if it says that the broker is still
+starting, send the same answer again. Use `checkpoint`, not `done`, even with destroy-on-done policy.
 
 Before you send the checkpoint, check what of yours still runs in the background. The broker
 acts only at your idle prompt and gives up after 60 seconds. The request names the action:

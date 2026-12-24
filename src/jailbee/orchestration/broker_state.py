@@ -105,6 +105,10 @@ class BrokerMemory:
     # Per-container failure key -> signature of the failure last logged for it.
     failures: dict[str, str] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        # Looked up at each call: a reply replaces the negotiations by a changed copy.
+        self.child_contexts.on_restart = lambda key, at: self.checkpoints.replaced(key, at)
+
     def pulse(self) -> None:
         """Keep parked waiters alive from inside a long round (#123).
 

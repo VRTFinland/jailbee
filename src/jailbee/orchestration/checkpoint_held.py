@@ -12,11 +12,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from jailbee.orchestration.checkpoint_actions import offered_turn
+from jailbee.orchestration.checkpoint_actions import Offer, offered_turn
 
 if TYPE_CHECKING:
     from jailbee.orchestration.actions import ActionContext, Node
-    from jailbee.orchestration.checkpoint_actions import Offer
 
 NOTE_HOLD = 5.0
 """Seconds the note waits after the permission became void, or after a busy session has settled."""

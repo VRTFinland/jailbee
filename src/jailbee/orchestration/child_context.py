@@ -79,6 +79,8 @@ class ChildContexts:
         self._ambiguous: set[str] = set()
         self._restarted: dict[str, float] = {}
         self._resumed: dict[str, float] = {}
+        # Called with every restart that begins a new run.
+        self.on_restart: Callable[[str, float], None] = lambda key, at: None
 
     def identity(self, child: Node) -> ChildRun:
         return child.key, child.started_at, self._restarted.get(child.key)
@@ -91,6 +93,7 @@ class ChildContexts:
         else:
             self._restarted[key] = at
             self._resumed.pop(key, None)
+            self.on_restart(key, at)
 
     def prune(self, children: Collection[str]) -> None:
         self._ambiguous.intersection_update(children)

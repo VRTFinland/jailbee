@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from jailbee import agent_input
@@ -16,7 +17,6 @@ from jailbee.orchestration.store import BrokerStore, store_path
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-    from datetime import datetime
 
     from jailbee.config import Config
     from jailbee.orchestration.actions import ActionContext, CheckpointWaiting, Node

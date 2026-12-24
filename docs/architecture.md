@@ -681,9 +681,11 @@ transaction as its effect. `checkpoint_store.py` holds the documents and the clo
 restart is preceded by a stored intent (process, session, time limits, tmux buffer). The input's
 paste, its Enter and a mark in that buffer are one tmux command. After a crash the mark, the
 transcript and the process table tell what became of it, and one stored allowance permits a single
-repetition if no trace is found. Unknown fields are ignored and
-missing ones get defaults, so new fields need no schema migration, and an older broker never
-reads the documents.
+repetition if no trace is found. Every field
+is checked against its type on load. Unknown fields are ignored, and a missing one gets its
+default if it has one, so such fields need no schema migration; an older broker never reads the
+documents. One without a required field, or with a value of another type, is dropped, except for
+what is needed to tell an agent that waits for its action.
 
 The in-container `inbox/container_cmd.py` Typer adapter handles command parsing,
 help and usage errors. Inbox command logic, waiting, rendering and manifest

@@ -12,10 +12,12 @@ from typing import Any
 
 import pytest
 
+from jailbee import agent_input
 from jailbee.notification_spool import SpoolReader
 from jailbee.orchestration import (
     broker,
     broker_state,
+    checkpoint_cycle,
     checkpoint_recovery,
     checkpoint_store,
     labels,
@@ -730,6 +732,246 @@ def test_restarted_agent_keeps_its_own_negotiation(
     _restart(series.watch, times=2)
     series.round(5)
     assert series.counts == (2, 2, 0)
+
+
+# -- the ids of a request --------------------------------------------------------------
+
+
+def _current(detail: str) -> str:
+    named = detail.partition("the current request is ")[2][:15]
+    assert named.startswith("ck-"), detail
+    return named
+
+
+@both_roles
+@pytest.mark.parametrize("restarts", [1, 2])
+@pytest.mark.parametrize("end", ["missed", "missed for good", "grown", "declined", "used"])
+def test_former_id_shares_the_fate_of_its_request(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, restarts: int, end: str
+) -> None:
+    series = Series(rig, monkeypatch, self_target, attempts=1 if end == "missed for good" else 3)
+    if end == "grown":
+        series.answer("defer")
+    (old,) = series.requests
+    _restart(series.watch, down=10, times=restarts)
+    if end == "grown":
+        series.round(5, tokens=560_000)
+    elif end.startswith("missed"):
+        series.miss()
+    else:
+        current = _current(str(series.reply(request=old)["detail"]))
+        kind = "decline" if end == "declined" else "checkpoint"
+        assert series.reply(kind, request=current)["state"] == "done"
+    asked_again = end in ("missed", "grown")
+    assert len(series.requests) == 1 + asked_again
+    for kind in ("defer", "checkpoint", "checkpoint"):
+        detail = str(series.reply(kind, request=old)["detail"])
+        assert RESTARTED not in detail
+        assert ("the current request is" in detail) is asked_again
+        if asked_again:
+            assert _current(detail) == series.requests[-1]
+        why = {
+            "missed": "deadline expired",
+            "grown": "replaced by a newer request",
+            "declined": "it was declined",
+            "used": "already used",
+        }.get(end)
+        assert why is None or why in detail
+    assert len(series.requests) == 1 + asked_again  # Nor did any of that answer the new one.
+
+
+@both_roles
+@pytest.mark.parametrize("kind", ["checkpoint", "decline"])
+def test_refusal_names_the_current_request_only_while_it_is_open(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, kind: str
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    (current,) = series.requests
+    unknown = "ck-000000000000"
+    assert _current(str(series.reply(kind, request=unknown)["detail"])) == current
+    series.watch.mono += 2 * MINUTE  # The next round has not looked at it yet.
+    detail = str(series.reply(kind, request=unknown)["detail"])
+    assert "not a request of this session" in detail and current not in detail
+
+
+@pytest.mark.parametrize("ended", [False, True])
+def test_late_text_under_a_former_id_reaches_the_orchestrator(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, ended: bool
+) -> None:
+    series = Series(rig, monkeypatch, attempts=1 if ended else 3)
+    audience = Audience(series.watch)
+    (old,) = series.requests
+    _restart(series.watch, down=10)
+    series.miss()
+    audience.lines()
+    series.watch.send_checkpoint("late", "swordfish", request=old)
+    lines = audience.lines()
+    assert len([line for line in lines if "swordfish" in line]) == 1
+    assert any(event["kind"] == "checkpoint-late" for event in audience.raw)
+
+
+def test_id_that_the_agent_knows_outlives_any_number_of_restarts(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    series = Series(rig, monkeypatch)
+    series.answer("defer")
+    (told,) = series.requests
+    (key,) = _documents(rig)
+    for _ in range(checkpoint_cycle.REMEMBERED + 20):
+        rig.memory = broker_state.BrokerMemory(clock=rig.memory.clock, wall=rig.memory.wall)
+        assert checkpoint_recovery.restore(rig.memory, rig.incus, rig.root)
+    _restart(series.watch)
+    detail = str(series.reply(request=told)["detail"])
+    assert RESTARTED in detail and _current(detail) != told
+    document: Any = rig.store.kv_get(key)
+    assert len(document["cycle"]["aliases"]) == checkpoint_cycle.REMEMBERED
+    series.round(5, tokens=560_000)
+    assert "replaced by a newer request" in str(series.reply(request=told)["detail"])
+
+
+@pytest.mark.parametrize("ending", ["no reply", "cancelled"])
+def test_history_names_the_request_as_the_agent_knows_it(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, ending: str
+) -> None:
+    series = Series(rig, monkeypatch)
+    audience = Audience(series.watch)
+    (told,) = series.requests
+    _restart(series.watch, times=2)
+    if ending == "cancelled":
+        current = _current(str(series.reply(request=told)["detail"]))
+        assert series.reply(request=current)["state"] == "done"
+        _restart(series.watch)
+        _advance(series.watch, 5)
+    else:
+        series.miss()
+    assert any(f"request {told}" in entry for entry in audience.history())
+
+
+# -- a broker that has not read its state yet --------------------------------------------
+
+
+@both_roles
+@pytest.mark.parametrize("kind", ["checkpoint", "decline", "defer"])
+def test_reply_before_the_former_state_is_read_has_to_be_repeated(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, kind: str
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    series.answer("defer")
+    (told,) = series.requests
+    rig.memory = broker_state.BrokerMemory(clock=rig.memory.clock, wall=rig.memory.wall)
+    with monkeypatch.context() as patch:
+
+        def locked(*args: object) -> object:
+            raise StoreError("locked")
+
+        patch.setattr(BrokerStore, "kv_keys", locked)
+        assert not checkpoint_recovery.restore(rig.memory, rig.incus, rig.root)
+    rig.tick(now=series.watch.now)
+    refused = series.reply(kind, request=told)
+    assert refused["state"] == "refused"
+    assert str(refused["detail"]).endswith("the broker is still starting; send it again")
+    assert checkpoint_recovery.restore(rig.memory, rig.incus, rig.root)
+    rig.tick(now=series.watch.now)
+    assert RESTARTED in str(series.reply(kind, request=told)["detail"])
+
+
+# -- a restart of the agent right before the crash ---------------------------------------
+
+
+@both_roles
+@pytest.mark.parametrize("read", [False, True])
+@pytest.mark.parametrize("restarts", [1, 2])
+def test_new_agent_does_not_get_the_note_of_the_one_before_it(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, read: bool, restarts: int
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    series.answer()
+    before = _bodies(series)
+    series.watch.session_id = "00000002-0000-4000-8000-000000000002"
+    uuid = series.watch.target_uuid
+    rig.memory.child_contexts.restarted(uuid, series.watch.now.timestamp())
+    _restart(series.watch, times=restarts)
+    if read:
+        series.round(1, tokens=10_000)
+    for _ in range(3):
+        _advance(series.watch, 5)
+    assert _bodies(series) == before and _documents(rig) == []
+
+
+def test_resumed_agent_still_gets_its_note(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    series = Series(rig, monkeypatch)
+    series.answer()
+    at = series.watch.now.timestamp()
+    rig.memory.child_contexts.restarted("kid-uuid", at, resumed=True)
+    _restart(series.watch)
+    _advance(series.watch, 5)
+    assert "before the action began" in series.last
+
+
+# -- what cannot be stored or shown ------------------------------------------------------
+
+
+@both_roles
+def test_command_whose_result_cannot_be_stored_is_not_typed_again(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    series = Series(rig, monkeypatch, self_target)
+    series.answer()
+    series.watch.state("idle")
+    save, submit = checkpoint_store.Ledger.save, agent_input._submit_at_once
+    full: list[bool] = []
+
+    def saving(ledger: checkpoint_store.Ledger) -> None:
+        if full:
+            raise StoreError("disk full")
+        save(ledger)
+
+    def submitting(*args: Any, **kwargs: Any) -> agent_input.Outcome:
+        full.append(True)
+        return submit(*args, **kwargs)
+
+    monkeypatch.setattr(checkpoint_store.Ledger, "save", saving)
+    monkeypatch.setattr(agent_input, "_submit_at_once", submitting)
+    _advance(series.watch)
+    assert series.watch.turns == ["/compact"]
+    full.clear()
+    for seconds in (1, 5):
+        _advance(series.watch, seconds)
+        assert series.watch.turns == ["/compact"]
+        cache = rig.memory.checkpoints._self if self_target else rig.memory.checkpoints._owners
+        ((cycle,),) = [list(owner.cycles.values()) for owner in cache.values() if owner.cycles]
+        assert cycle.pending is not None and cycle.pending.underway()
+
+
+@pytest.mark.parametrize("error", [OSError("full"), ValueError("bad name")])
+def test_notice_that_cannot_be_queued_does_not_hold_up_the_negotiation(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    def fail(*args: object) -> None:
+        raise error
+
+    series = Series(rig, monkeypatch, True, attempts=1)
+    monkeypatch.setattr("jailbee.notification_spool.queue_host_notice", fail)
+    series.miss()
+    assert "continue working" in series.last and rig.memory.checkpoints._ledger.outgoing == []
+
+
+def test_command_that_has_begun_is_no_unused_permission_in_an_ambiguous_session(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power
+) -> None:
+    series = Series(rig, monkeypatch)
+    series.answer()
+    series.watch.state("idle")
+    power.crash_at(agent_input, "_submit_at_once", after=True)
+    with pytest.raises(Crash):
+        _advance(series.watch)
+    power.on()
+    _restart(series.watch)
+    contexts = rig.memory.child_contexts
+    run = contexts.identity(rig.memory.contexts["orch-uuid"].nodes["proj-kid"])
+    rig.memory.checkpoints.in_doubt("orch-uuid", run, mono=series.watch.mono)
+    cycle = rig.memory.checkpoints._owners["orch-uuid"].cycles[run]
+    assert cycle.held is None and cycle.pending is not None
 
 
 # -- the clocks ------------------------------------------------------------------------

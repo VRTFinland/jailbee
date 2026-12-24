@@ -42,7 +42,8 @@ def restore(memory: BrokerMemory, incus: Incus, root: Path) -> bool:
         log.exception("broker: the checkpoint negotiations could not be restored; will retry")
         return False
     # The latest restart of each agent: the run of a former one may still be stored too.
-    for restarted, key in sorted((run[2], run[0]) for run in runs if run[2] is not None):
+    latest = {key: at for at, key in sorted((run[2], run[0]) for run in runs if run[2] is not None)}
+    for key, restarted in latest.items():
         memory.child_contexts.restarted(key, restarted)
     return True
 

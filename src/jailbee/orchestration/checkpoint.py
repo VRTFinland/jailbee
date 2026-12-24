@@ -29,7 +29,7 @@ from jailbee.orchestration.checkpoint_cycle import LATE
 from jailbee.orchestration.checkpoint_held import shortly
 from jailbee.orchestration.checkpoint_messages import not_applied, release, send_final_note
 from jailbee.orchestration.checkpoint_series import Owner, Party, missed_reply, open_request
-from jailbee.orchestration.checkpoint_store import Ledger, Moment
+from jailbee.orchestration.checkpoint_store import Ledger, Moment, log_unreadable
 from jailbee.orchestration.store import BrokerStore, store_path
 
 if TYPE_CHECKING:
@@ -72,19 +72,43 @@ class ChildCheckpoints:
     ) -> list[ChildRun]:
         """Go on with a former broker's negotiations; raises `OSError` if they cannot be read.
 
-        The result is every run found. What the broker had stored but perhaps not delivered
-        goes out now.
+        The result is the present run of every agent found. What the broker had stored but
+        perhaps not delivered goes out now.
         """
-        ledger = self._ledger
-        found = ledger.load(root, now)
-        for entry in found:
-            owner = self._owner(entry.owner, entry.own)
-            if entry.run not in owner.cycles:
+        found = []
+        for entry in self._ledger.load(root, now):
+            try:
                 checkpoint_recovery.take_over(entry.cycle, now.mono)
-                owner.cycles[entry.run] = entry.cycle
+            except Exception as exc:
+                log_unreadable(entry.key, exc)
+                continue
+            self._owner(entry.owner, entry.own).cycles[entry.run] = entry.cycle
+            found.append(entry)
         self._save()
         self._deliver(incus, root, at, seq)
-        return [entry.run for entry in found]
+        return [
+            (uuid, boot, restarted if entry.cycle.replaced_at is None else entry.cycle.replaced_at)
+            for entry in found
+            for uuid, boot, restarted in [entry.run]
+        ]
+
+    def ready(self) -> bool:
+        """Whether a former broker's state is taken over, if there is any."""
+        return self._ledger.ready()
+
+    def replaced(self, key: str, at: float) -> None:
+        """This agent was restarted: a crash before the next round must not forget that."""
+        cycles = [
+            cycle
+            for cache in (self._owners, self._self)
+            for owner in cache.values()
+            for run, cycle in owner.cycles.items()
+            if run[0] == key
+        ]
+        for cycle in cycles:
+            cycle.replaced_at = at
+        if cycles:
+            self._save()
 
     @contextlib.contextmanager
     def _step(self, ctx: ActionContext, now: Moment) -> Iterator[ActionContext]:
@@ -326,7 +350,7 @@ class ChildCheckpoints:
             owner.notify(run, "checkpoint-late", child.short, quiet=True, **fields)
 
         # Before anything else: a reply to another request must not touch this one.
-        if (reason := cycle.unusable(request)) is not None:
+        if (reason := cycle.unusable(request, mono)) is not None:
             if not cycle.is_late(request):
                 return unused(reason)
             late()
@@ -452,7 +476,7 @@ class ChildCheckpoints:
         cycle = owner.cycles.get(run) if owner is not None else None
         if cycle is None:
             return "no checkpoint window is open"
-        if (reason := cycle.unusable(request)) is not None:
+        if (reason := cycle.unusable(request, mono)) is not None:
             return reason
         if cycle.overdue or (cycle.deadline is not None and mono >= cycle.deadline):
             return f"late: {LATE}"
@@ -469,11 +493,11 @@ class ChildCheckpoints:
         return cycle is not None and cycle.unreported is not None
 
     def awaits_repeat(
-        self, owner_key: str, run: ChildRun, request: str | None, *, self_target: bool = False
+        self, owner_key: str, run: ChildRun, request: str | None, *, mono: float
     ) -> bool:
-        """Whether the reply only has to be sent again under the request's new id."""
-        cycle = self._owner(owner_key, self_target).cycles.get(run)
-        return cycle is not None and cycle.awaits_repeat(request)
+        """Whether a child's reply only has to be sent again under the request's new id."""
+        cycle = self._owner(owner_key, False).cycles.get(run)
+        return cycle is not None and cycle.awaits_repeat(request, mono)
 
     def restarting(self, owner_key: str, child: str) -> bool:
         """Whether a crash left open which agent of this child runs: see `_recover_fresh`."""

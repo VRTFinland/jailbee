@@ -775,6 +775,18 @@ def test_repetition_is_not_typed_into_a_child_that_is_nobodys_business_any_more(
     assert config[key] == value and pane.pasted == [] and _said(watch) == []
 
 
+def test_child_stopped_after_a_crash_at_the_continuation_may_have_received_it(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, power: Power
+) -> None:
+    watch, pane, audience = _compacted(rig, monkeypatch, power, False)
+    pane.crash_at(UNRECORDED[-1])
+    _restart(watch)
+    watch.child["status"] = "Stopped"
+    rig.tick(now=watch.now)
+    lines, _ = audience.heard()
+    assert len(lines) == 1 and "the continuation is uncertain" in lines[0]
+
+
 @both_roles
 @pytest.mark.parametrize("late", [False, True])
 def test_continuation_is_not_repeated_after_its_original_limit(
@@ -1083,6 +1095,36 @@ def test_adopted_child_gets_no_note_of_its_former_orchestrator(
     fresh.watch.child["config"][labels.SPAWNED_BY] = "proj-other"
     _advance(fresh.watch, 5)
     assert not any("not known whether" in str(a["body"]) for a in fresh.watch.alerts())
+
+
+@both_roles
+def test_restart_refused_after_its_intent_was_stored_has_not_begun(
+    agents: Callable[[bool], Agents], monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    """New work arrives while the intent is written: nothing was closed, nothing is uncertain."""
+    from jailbee.orchestration.checkpoint_store import Ledger
+
+    fresh = agents(self_target)
+    intend = Ledger.intend
+
+    def interrupted(ledger: Ledger) -> None:
+        intend(ledger)
+        monkeypatch.setattr(Ledger, "intend", intend)
+        _message(fresh.watch)
+
+    monkeypatch.setattr(Ledger, "intend", interrupted)
+    _advance(fresh.watch)
+    assert Ledger.intend is intend
+    checkpoints = fresh.watch.rig.memory.checkpoints
+    owners = checkpoints._self if self_target else checkpoints._owners
+    (cycle,) = owners["orch-uuid"].cycles.values()
+    assert cycle.pending is None or not cycle.pending.underway()
+    for _ in range(3):
+        _advance(fresh.watch, 5)
+    assert fresh.done == []
+    said = [str(alert["body"]) for alert in fresh.watch.alerts()]
+    assert any("not applied" in body for body in said)
+    assert not any("not known whether" in body for body in said) and _silent(fresh.audience)
 
 
 @both_roles
