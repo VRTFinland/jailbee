@@ -97,6 +97,8 @@ def _from_orchestrator(ctx: ActionContext, manifest: MessageManifest) -> Outcome
             # The broker classifies the receipt before returning its final status.
             return done("self-checkpoint submitted")
         return refused("`to` is required for a message from an orchestrator")
+    if manifest.request is not None:
+        return refused("`request` answers the broker about your own session; leave out `to`")
     from jailbee.orchestration.watch import load_watch
 
     # A spawn is registered before its worker starts, even before Incus lists

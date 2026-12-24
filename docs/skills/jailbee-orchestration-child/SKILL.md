@@ -77,7 +77,7 @@ can access it. A late reply to an expired request is acknowledged with
 jailbee inbox send message --kind checkpoint --request ck-... --wait --text 'Resume from ...'
 ```
 
-Copy the request id from the alert: a reply authorizes only the request it names,
+Copy the request id from the broker's latest message: a reply authorizes only the request it names,
 for the action that request offered. A newer request replaces an older one. A
 checkpoint without the current id is refused with the reason; its text still
 reaches your orchestrator, and an open request stays open.
@@ -97,8 +97,8 @@ or compacts only a verifiably idle agent and gives up after
 accepted checkpoint (a task notification, an inbox message), the action has
 not happened yet. A broker note saying the checkpoint was not applied means none
 is coming: continue the work in this session. If the note names a time a new checkpoint is
-accepted until, send one before then once your background work is done; no new
-request comes for it. Both fresh and compact idle timeouts can reopen the window
+accepted until, send one before then once your background work is done, with the
+request id from that note. Both fresh and compact idle timeouts can reopen the window
 once while context stays high; there is no second reopening. Otherwise no new
 request comes until your context level drops and becomes high again. To be
 restarted right away instead, commit and exit with `/exit`; your orchestrator

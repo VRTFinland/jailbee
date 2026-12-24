@@ -66,15 +66,20 @@ def compact_command(cfg: Config, agent: str) -> str | None:
 
 
 def live_restart_context(ctx: ActionContext, *, self_target: bool = False) -> ActionContext | None:
-    """Use the current label, clamped to the repo's cap, not the inventory grant."""
+    """The live grant if it allows a restart; an unreadable grant allows nothing."""
     try:
-        if ctx.incus.config_get_checked(ctx.sender.full, "volatile.uuid") != ctx.sender.key:
-            return None
-        if self_target and ctx.incus.config_get_checked(ctx.sender.full, labels.SPAWNED_BY):
-            return None
-        raw = ctx.incus.config_get_checked(ctx.sender.full, labels.GRANT)
+        return read_restart_context(ctx, self_target=self_target)
     except Exception:
         return None
+
+
+def read_restart_context(ctx: ActionContext, *, self_target: bool = False) -> ActionContext | None:
+    """Use the current label, clamped to the repo's cap, not the inventory grant."""
+    if ctx.incus.config_get_checked(ctx.sender.full, "volatile.uuid") != ctx.sender.key:
+        return None
+    if self_target and ctx.incus.config_get_checked(ctx.sender.full, labels.SPAWNED_BY):
+        return None
+    raw = ctx.incus.config_get_checked(ctx.sender.full, labels.GRANT)
     sender = replace(ctx.sender, config={**ctx.sender.config, labels.GRANT: raw or ""})
     live = replace(ctx, sender=sender)
     grant = live.grant()

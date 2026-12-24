@@ -1363,10 +1363,11 @@ def test_completed_checkpoint_rearms_for_replacement_session(rig: Rig) -> None:
     assert len(watch.alerts()) == 2
 
 
-def test_child_replacement_before_checkpoint_receipt_is_cancelled(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("self_target", [False, True])
+def test_replaced_session_before_checkpoint_receipt_is_cancelled(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
 ) -> None:
-    watch = CompactWatch(rig, monkeypatch)
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
     watch.sample()
     assert any(e["kind"] == "checkpoint-requested" for e in watch.events())
     watch.session_id = "00000002-0000-4000-8000-000000000002"
@@ -2092,6 +2093,69 @@ def test_failed_request_delivery_is_retried(
     assert len(watch.alerts()) == before + 1
     assert any(e["kind"] == "checkpoint-requested" for e in watch.events())
     assert watch.send_checkpoint("after-retry", "Continue.")["state"] == "done"
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+def test_failed_delivery_of_a_reopened_request_is_retried(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    watch.checkpoint()
+    first = _requests(rig, watch.target_uuid)[-1]
+    watch.mono += 46
+
+    def fail(*args: object, **kwargs: object) -> str:
+        raise OSError("disk full")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(outbox, "deliver", fail)
+        watch.sample()
+    assert _requests(rig, watch.target_uuid)[-1] == first
+    assert watch.events() == []
+    watch.sample()
+    assert _requests(rig, watch.target_uuid)[-1] != first
+    kinds = [e["kind"] for e in watch.events() if e["kind"] != "message"]
+    assert kinds == ["checkpoint-failed", "checkpoint-requested"]
+    assert watch.send_checkpoint("after-retry", "Continue.")["state"] == "done"
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+@pytest.mark.parametrize("unreadable", ["user.jailbee.orchestration.grant", "volatile.uuid"])
+def test_unreadable_live_state_does_not_consume_the_request(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, unreadable: str
+) -> None:
+    from jailbee.incus import IncusError
+
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    watch.sample()
+    readable = rig.incus.config_get_checked.side_effect
+
+    def broken(full: str, key: str) -> object:
+        if key == unreadable:
+            raise IncusError("connection reset")
+        return readable(full, key)
+
+    rig.incus.config_get_checked.side_effect = broken
+    refused = watch.send_checkpoint("transient", "Continue.")
+    assert refused["state"] == "refused"
+    assert "could not be checked; send it again" in str(refused["detail"])
+    rig.incus.config_get_checked.side_effect = readable
+    assert watch.send_checkpoint("again", "Continue.")["state"] == "done"
+    watch.state("idle")
+    watch.sample()
+    assert watch.turns == ["/compact"]
+
+
+def test_orchestrator_cannot_send_a_request_reply_to_a_child(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=True)
+    watch.sample()
+    reply = watch.send_checkpoint("misdirected", "Continue.", to="kid")
+    assert reply["state"] == "refused"
+    assert "leave out `to`" in str(reply["detail"])
+    assert not any(row.from_name == "orch" for row in rig.store.history("kid-uuid"))
+    assert watch.send_checkpoint("own", "Continue.")["state"] == "done"
 
 
 def test_request_with_unknown_window_ignores_percentage_thresholds(rig: Rig) -> None:

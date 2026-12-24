@@ -17,6 +17,7 @@ from jailbee.orchestration.checkpoint_actions import (
     compact_command,
     compact_step,
     live_restart_context,
+    read_restart_context,
     self_action,
 )
 from jailbee.orchestration.checkpoint_messages import (
@@ -240,6 +241,7 @@ class ChildCheckpoints:
         self_target: bool = False,
     ) -> str | None:
         action = self_action(ctx) if self_target else child_action(ctx, child.config)
+        allowed = True
         owner = (self._self if self_target else self._owners).setdefault(ctx.sender.key, _Owner())
 
         def unused(reason: str) -> str:
@@ -261,8 +263,10 @@ class ChildCheckpoints:
 
             try:
                 sessions = live_sessions(ctx.cfg, ctx.incus, child.full)
+                allowed = read_restart_context(ctx, self_target=self_target) is not None
             except (IncusError, ContainerNotRunningError):
-                sessions = []
+                # Nothing was learned about the agent or the grant: keep the request open.
+                return unused("the session and grant could not be checked; send it again")
             if len(sessions) != 1 or sessions[0].session_id != cycle.session_id:
                 self.cancel(ctx.sender.key, run, self_target=self_target, child=child.short)
                 return unused("session is ambiguous")
@@ -291,10 +295,7 @@ class ChildCheckpoints:
             return "late: checkpoint deadline expired"
         cycle.deadline = None
         cycle.closed_reason = "already used"
-        if action != cycle.configured or (
-            cycle.action in ("compact", "fresh")
-            and live_restart_context(ctx, self_target=self_target) is None
-        ):
+        if action != cycle.configured or not allowed:
             owner.notify(
                 run,
                 "checkpoint-applied",
@@ -530,38 +531,48 @@ def _advance_action(
     timed_out = clock() >= pending.deadline
     if cycle.action == "fresh" or (pending.submitted is None and timed_out):
         if timed_out:
-            cycle.pending = None
             detail = IDLE_TIMEOUT
             if pending.waiting:
                 detail += f": {pending.waiting}"
             reason = IDLE_TIMEOUT
             if pending.waiting_reason or pending.waiting:
                 reason += f" ({pending.waiting_reason or pending.waiting})"
-            owner.notify(run, "checkpoint-failed", child.short, action=cycle.action, detail=detail)
-            if self_target:
-                notify_self_failure(child, cycle.action, detail)
+
+            def failed() -> None:
+                cycle.pending = None
+                owner.notify(
+                    run, "checkpoint-failed", child.short, action=cycle.action, detail=detail
+                )
+                if self_target:
+                    notify_self_failure(child, cycle.action, detail)
+
+            # Tell the agent first in both cases: a failed delivery leaves the cycle as it
+            # was, so the next round retries.
             if cycle.reopened or reading["level"] != "high":
                 # Bound: one reopened window per request, then the cycle stays disarmed.
                 # A drop since the request needs no new checkpoint: it re-arms as usual.
                 send_not_applied(ctx, child, reason, until=None, self_target=self_target)
+                failed()
                 _rearm_on_drop(cycle, reading, sampled_at)
                 return False
             # No new high-context request: the agent already checkpointed and is told when
             # to send another. Leave the cycle disarmed so it cannot loop on busy work.
             timeout = ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
-            cycle.reopened = True
-            cycle.armed = False
-            cycle.overdue = False
-            cycle.deadline = clock() + timeout
-            cycle.retired, cycle.request = cycle.retire(), new_request_id()
+            request = new_request_id()
             send_not_applied(
                 ctx,
                 child,
                 reason,
-                request=cycle.request,
+                request=request,
                 until=wall() + timeout,
                 self_target=self_target,
             )
+            failed()
+            cycle.reopened = True
+            cycle.armed = False
+            cycle.overdue = False
+            cycle.deadline = clock() + timeout
+            cycle.retired, cycle.request = cycle.retire(), request
             owner.notify(
                 run,
                 "checkpoint-requested",

@@ -429,7 +429,7 @@ while busy only until the configured bound. `checkpoint-failed` reports a
 failure. If the broker timed out before it could submit the compact or restart,
 it also tells the child to continue in its session. The first such timeout reopens
 the reply window once while context stays high and names its deadline; you get a
-new `checkpoint-requested`, but the sender gets no new request. An expired window
+new `checkpoint-requested`, and the note to the sender carries the new request id. An expired window
 or a second timeout leaves the cycle disarmed until context drops; there is no
 second reopening. `checkpoint-fallback` reports the effective action. An
 unsupported self-session restart degrades to `none` with an explicit reason.
@@ -462,7 +462,7 @@ and end your turn so the broker can verify that the agent is idle:
 jailbee inbox send message --kind checkpoint --request ck-... --wait --text 'Read the saved orchestration state and resume there.'
 ```
 
-Copy the request id from the alert. It authorizes only the action that request
+Copy the request id from the broker's latest message. It authorizes only the action that request
 offered; a missing, replaced or already used id is refused with the reason and
 leaves an open request open.
 

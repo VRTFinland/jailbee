@@ -823,7 +823,7 @@ tells the sender that its checkpoint was not applied so it continues in the same
 session. For either action, including the
 orchestrator's own checkpoint, the first idle timeout reopens the reply window
 once while context stays high. The note names the deadline for sending one new
-checkpoint after background work ends; no new high-context request is sent, and
+checkpoint after background work ends and carries the new request id for it, and
 the orchestrator gets a new `checkpoint-requested`. If that window expires, or
 the retry also times out, the cycle stays disarmed until context drops
 and rises again. There is no second reopening. If context already dropped (an
