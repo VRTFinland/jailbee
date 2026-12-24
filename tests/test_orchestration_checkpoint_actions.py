@@ -932,7 +932,7 @@ def _two_children(
 def test_checkpoints_take_turns_one_at_a_time(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
     watch, looked, _ = _two_children(rig, monkeypatch)
     for count in range(1, 6):
-        _advance(watch)  # type: ignore[arg-type]  # needs only its clock and rig
+        _advance(watch)
         assert len(looked) == count
     assert looked[:2] in (["proj-kid", "proj-kid2"], ["proj-kid2", "proj-kid"])
     assert looked[2:4] == looked[:2] and looked[4] == looked[0]
@@ -947,7 +947,7 @@ def test_action_that_must_start_comes_before_one_that_only_has_to_complete(
     assert first.pending is not None and second.pending is not None
     first.pending.deadline += 30  # It was accepted later.
     for _ in range(5):
-        _advance(watch)  # type: ignore[arg-type]  # needs only its clock and rig
+        _advance(watch)
     # The nearest limit first, but nobody is looked at twice in a row.
     assert looked == ["proj-kid2", "proj-kid"] * 2 + ["proj-kid2"]
 
@@ -977,15 +977,15 @@ def test_checks_are_paced_and_a_slow_one_is_followed_by_a_longer_pause(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     watch, looked, delay = _two_children(rig, monkeypatch)
-    _advance(watch)  # type: ignore[arg-type]  # needs only its clock and rig
-    _advance(watch, 0.5)  # type: ignore[arg-type]
+    _advance(watch)
+    _advance(watch, 0.5)
     assert len(looked) == 1
     delay(next(name for name in ("proj-kid", "proj-kid2") if name != looked[0]))
-    _advance(watch, 0.5)  # type: ignore[arg-type]
+    _advance(watch, 0.5)
     assert len(looked) == 2  # This one took ten seconds.
-    _advance(watch, 19)  # type: ignore[arg-type]
+    _advance(watch, 19)
     assert len(looked) == 2
-    _advance(watch, 1)  # type: ignore[arg-type]
+    _advance(watch, 1)
     assert len(looked) == 3
 
 
@@ -995,8 +995,8 @@ def test_waiting_clients_get_a_keepalive_before_each_check(
     watch, looked, _ = _two_children(rig, monkeypatch)
     pulses: list[int] = []
     monkeypatch.setattr(rig.memory, "pulse", lambda: pulses.append(len(looked)))
-    _advance(watch)  # type: ignore[arg-type]  # needs only its clock and rig
-    _advance(watch)  # type: ignore[arg-type]
+    _advance(watch)
+    _advance(watch)
     assert pulses == [0, 1]
 
 

@@ -3552,7 +3552,7 @@ def test_next_request_follows_the_failure_before_it(
     assert relevant == ["checkpoint-failed", "checkpoint-requested"]
 
 
-def _advance(watch: CompactWatch, seconds: float = 1) -> None:
+def _advance(watch: ContextWatch, seconds: float = 1) -> None:
     """What the broker's request loop does between two rounds."""
     from jailbee.orchestration import executor
 
