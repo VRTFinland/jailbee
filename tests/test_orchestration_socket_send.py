@@ -2443,6 +2443,108 @@ def test_cooling_reminder_stays_used_when_the_context_dips_and_returns(rig: Rig)
 
 
 @pytest.mark.parametrize("self_target", [False, True])
+@pytest.mark.parametrize("answer", ["none", "decline", "defer", "overdue"])
+def test_window_pressure_escalates_once(rig: Rig, self_target: bool, answer: str) -> None:
+    watch = _negotiation(rig, self_target=self_target)
+    watch.observe(880_000, window=1_000_000)
+    (first,) = _requests(rig, watch.target_uuid)
+    if answer in ("decline", "defer"):
+        assert watch.send_checkpoint("answer", "Busy.", kind=answer)["state"] == "done"
+    timeout = rig.configs.return_value["proj"].orchestration_view().repo.checkpoint.timeout_seconds
+    watch.mono += timeout + 1 if answer == "overdue" else 10
+    watch.observe(899_999, window=1_000_000)
+    assert _requests(rig, watch.target_uuid) == [first]
+    watch.observe(900_000, window=1_000_000)
+    assert len(_requests(rig, watch.target_uuid)) == 2
+    urgent = str(watch.alerts()[-1]["body"])
+    assert "context window is nearly full" in urgent and "replaces any earlier one" in urgent
+    assert f" by {watch.now + timedelta(seconds=timeout):%Y-%m-%d %H:%M:%S} UTC:" in urgent
+    stale = watch.send_checkpoint("stale", "Old note.", request=first)
+    assert "it was replaced by a newer request" in str(stale["detail"])
+
+    assert _decline(watch, "still-no", "Nearly done.")["state"] == "done"
+    watch.mono += 10
+    for tokens in (900_000, 920_000, 899_000, 901_000, 948_999):  # 899k: the new baseline.
+        watch.observe(tokens, window=1_000_000)
+    watch.observe(910_000, window=None)
+    watch.observe(910_000, window=1_000_000)
+    assert len(_requests(rig, watch.target_uuid)) == 2
+    watch.observe(949_000, window=1_000_000)
+    assert len(_requests(rig, watch.target_uuid)) == 3
+
+
+def test_growth_and_pressure_together_make_one_request(rig: Rig) -> None:
+    watch = _negotiation(rig)
+    watch.observe(850_000, window=1_000_000)
+    assert _decline(watch, "no", "Nearly done.")["state"] == "done"
+    watch.mono += 10
+    watch.observe(900_000, window=1_000_000)
+    watch.observe(900_000, window=1_000_000)
+    assert len(_requests(rig, "kid-uuid")) == 2
+
+
+def test_unknown_window_never_escalates(rig: Rig) -> None:
+    watch = _negotiation(rig)
+    watch.observe(300_000, window=None)
+    watch.mono += 10
+    watch.observe(5_000_000, window=None)
+    assert len(_requests(rig, "kid-uuid")) == 1
+    assert "nearly full" not in str(watch.alerts()[-1]["body"])
+
+
+def test_drop_below_high_lets_pressure_escalate_again(rig: Rig) -> None:
+    watch = _negotiation(rig)
+    watch.observe(900_000, window=1_000_000)
+    watch.observe(100_000, window=1_000_000)
+    watch.observe(880_000, window=1_000_000)
+    watch.mono += 10
+    assert _decline(watch, "no", "Nearly done.")["state"] == "done"
+    watch.mono += 10
+    watch.observe(899_999, window=1_000_000)
+    assert len(_requests(rig, "kid-uuid")) == 2
+    watch.observe(900_000, window=1_000_000)
+    assert len(_requests(rig, "kid-uuid")) == 3
+
+
+@pytest.mark.parametrize("self_target", [False, True])
+@pytest.mark.parametrize(
+    ("before", "after", "step"),
+    [
+        (700_000, 320_000, 50_000),
+        (980_000, 920_000, 50_000),
+        (980_000, 860_000, 40_000),  # Out of pressure, so entering it again escalates.
+    ],
+)
+def test_reduction_that_stays_high_rearms_after_growth(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    self_target: bool,
+    before: int,
+    after: int,
+    step: int,
+) -> None:
+    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+
+    def sample(tokens: int) -> int:
+        watch.observe(tokens, session_id=watch.session_id, window=1_000_000)
+        return len(_requests(rig, watch.target_uuid))
+
+    assert sample(before) == 1
+    assert watch.send_checkpoint("compact-1", "Continue.")["state"] == "done"
+    watch.state("idle")
+    sample(before)
+    watch.complete(post_tokens=after)
+    sample(before)
+    assert len(watch.turns) == 2
+    # Gathered before the action ended: neither a baseline nor growth.
+    assert sample(before + 60_000 if before < 900_000 else 990_000) == 1
+    watch.mono += 10
+    assert [sample(after), sample(after + step - 1)] == [1, 1]
+    assert sample(after + step) == 2
+    assert watch.send_checkpoint("compact-2", "Continue again.")["state"] == "done"
+
+
+@pytest.mark.parametrize("self_target", [False, True])
 def test_failed_delivery_of_a_reopened_request_is_retried(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
 ) -> None:

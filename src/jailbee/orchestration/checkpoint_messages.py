@@ -57,6 +57,8 @@ def request_body(
             "You deferred a checkpoint and your prompt cache is about to expire; "
             f"checkpointing now is cheaper than after that. {why}"
         )
+    elif reminder == "pressure":
+        why = f"This request replaces any earlier one because your context has grown. {why}"
     skill = "jailbee-orchestration" if self_target else "jailbee-orchestration-child"
     return (
         f"{why} Effective follow-up action: {action}.\n\n"

@@ -442,8 +442,9 @@ A policy change cancels pending work and emits a cancellation event. Ambiguous
 sessions are left untouched. With multiple live agent sessions in a container,
 `inbox children` reports unknown context, no high-context or checkpoint alert is
 emitted, and pending checkpoint work is cancelled. If context is still high after compact,
-`checkpoint-ineffective` reports that the broker will not start another cycle
-until context drops. An oversized continuation fails explicitly. `none` leaves
+`checkpoint-ineffective` reports it; the next request comes after a growth step from the
+new context. A window that becomes nearly full escalates once with a new request, even
+after a decline or defer; it can be declined too. An oversized continuation fails explicitly. `none` leaves
 the follow-up to you. `off` emits `high-context` to your follower instead of
 alerting the child.
 

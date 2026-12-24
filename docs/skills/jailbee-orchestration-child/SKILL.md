@@ -104,8 +104,9 @@ jailbee inbox send message --kind defer --request ck-... --wait --text 'Mid-migr
 
 A defer stops the reply deadline and authorizes nothing. You may be reminded after your
 context grows by the same step, or once before your prompt cache is expected to expire.
-A reminder has a new request id and deadline; the old id no longer works. You can defer
-again.
+If the window becomes nearly full you get one more urgent request, even after a decline.
+Every such message has a new request id and deadline; the old id no longer works. You
+can defer or decline again; the broker never forces an action.
 
 End your turn after an accepted checkpoint. `accepted` means accepted for the
 requested follow-up, not already applied. If it cannot be used (no open window,

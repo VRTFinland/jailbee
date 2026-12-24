@@ -36,7 +36,9 @@ before editing `## Unreleased`.
   with a reason (`--kind decline`); it is asked again only after its context has
   grown by a step. It can also defer (`--kind defer`) and send the checkpoint
   later; a reminder follows after growth, or once before its prompt cache is
-  expected to expire. Reasons stay in the orchestrator's history. The web
+  expected to expire. A window that becomes nearly full asks once more, and a
+  compaction that leaves context high is followed by a request only after new
+  growth. Reasons stay in the orchestrator's history. The web
   **Orchestration…** dialog shows and edits each orchestrator's checkpoint
   actions for children and for its own session. Alerts name the effective
   action; late replies do not trigger automatic action, and action changes

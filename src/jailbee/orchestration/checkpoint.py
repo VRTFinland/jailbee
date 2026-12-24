@@ -243,7 +243,7 @@ class ChildCheckpoints:
             )
             return "late: checkpoint deadline expired"
         cycle.deadline = None
-        cycle.decision = None
+        cycle.waiting = None
         cycle.closed_reason = "already used"
         if action != cycle.configured or not allowed:
             owner.notify(
@@ -283,7 +283,7 @@ class ChildCheckpoints:
             return "late: checkpoint deadline expired"
         if cycle.deadline is None:
             return cycle.closed_reason
-        if cycle.decision == decision:
+        if cycle.waiting == decision:
             return "it is already deferred; send a checkpoint for it when you are ready"
         cycle.decide(decision, wall)
         return None
@@ -421,16 +421,19 @@ def _observe_run(
                 elif action == "fresh" and self_target and status.agent != "claude":
                     effective, limit = "none", f"{status.agent} cannot restart"
     # A second crossing repeats the request under a new id, but does not extend its deadline.
-    deadline = cycle.deadline if cycle is not None and cycle.decision is None else None
+    # One that says something new gets the full time.
+    repeated = cycle is not None and cycle.waiting is None and reminder is None
+    deadline = cycle.deadline if cycle is not None and repeated else None
     if deadline is None:
         deadline = mono + ctx.cfg.orchestration_view().repo.checkpoint.timeout_seconds
     renewed = Cycle(deadline, effective, action, session_id=session_id)
     renewed.tokens = reading["tokens"]
     if cycle is not None:
         renewed.retired = cycle.retire()
-        renewed.cooling_used = reminder == "cooling" or (
-            cycle.cooling_used and reminder != "growth"
-        )
+        renewed.cooling_used = cycle.cooling_used or reminder == "cooling"
+        renewed.pressure_seen = cycle.pressure_seen
+    if reading["urgency"] == "pressure":
+        renewed.pressure_seen = True
     body = request_body(
         reading,
         effective,
@@ -607,9 +610,8 @@ def _advance_action(
         )
     elif outcome.code in ("delivered", "ineffective"):
         owner.notify(run, "checkpoint-applied", name, action="compact", outcome="done")
+        cycle.finish_action(wall())
         if outcome.code == "ineffective":
-            # A stale pre-compact drop cannot rearm a failed reduction.
-            cycle.rearm_after = wall()
             owner.notify(run, "checkpoint-ineffective", name, action="compact")
     else:
         owner.notify(run, "checkpoint-failed", name, action="compact", detail=outcome.message)

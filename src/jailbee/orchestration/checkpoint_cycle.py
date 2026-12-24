@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from jailbee.orchestration.child_context import Sample
 
 type Decision = Literal["decline", "defer"]
-type Reminder = Literal["growth", "cooling"]
+type Reminder = Literal["growth", "cooling", "pressure"]
 
 
 def new_request_id() -> str:
@@ -41,12 +41,15 @@ class Cycle:
     # A timed-out idle wait reopens the reply window once per request.
     reopened: bool = False
     closed_reason: str = "no checkpoint window is open"
-    # What the agent chose instead of a checkpoint, and the measured tokens then.
-    decision: Decision | None = None
+    # What the next request waits after: the agent's decision or a completed action.
+    # `baseline` is the measured context at that point, which growth is counted from.
+    waiting: Decision | Literal["action"] | None = None
     tokens: int | None = None
     baseline: int | None = None
     # One cooling reminder per growth step, however often the agent defers.
     cooling_used: bool = False
+    # A nearly full window escalates once, until the context is reduced.
+    pressure_seen: bool = False
 
     def retire(self) -> dict[str, str]:
         """The retired requests once a newer one replaces the current request."""
@@ -68,7 +71,7 @@ class Cycle:
 
     def decide(self, decision: Decision, at: float) -> None:
         """Answer without a checkpoint: a decline closes the request, a defer only its timer."""
-        self.decision = decision
+        self.waiting = decision
         self.armed = False
         self.baseline = self.tokens
         # A sample from before the decision neither rearms nor calls for a reminder.
@@ -79,21 +82,39 @@ class Cycle:
             self.deadline = None
             self.closed_reason = "it was declined"
 
+    def finish_action(self, at: float) -> None:
+        """Wait for growth from the context that a completed action left behind."""
+        self.waiting = "action"
+        self.baseline = None
+        # Samples from before the end of the action say nothing about its result.
+        self.rearm_after = at
+
     def reminder(self, sample: Sample) -> Reminder | None:
-        """Say why the agent that declined or deferred is asked again."""
-        tokens = sample.usage["tokens"]
-        if tokens is None or self.decision is None or sample.at is None:
+        """Say why an agent that was already asked is asked again, if it is."""
+        tokens, urgency = sample.usage["tokens"], sample.usage["urgency"]
+        if tokens is None or sample.at is None or sample.at <= self.rearm_after:
             return None
-        if sample.at <= self.rearm_after:
-            return None
-        if self.baseline is None or tokens < self.baseline:
+        if self.waiting == "action" and self.baseline is None:
+            # The first reading of the new context: growth and pressure count from here.
             self.baseline = tokens
-        if grown_by_step(self.baseline, tokens, sample.usage["window"]):
+            self.pressure_seen = urgency == "pressure"
+            return None
+        grown = False
+        if self.waiting is not None:
+            if self.baseline is None or tokens < self.baseline:
+                self.baseline = tokens
+            grown = grown_by_step(self.baseline, tokens, sample.usage["window"])
+            if grown:
+                self.cooling_used = False
+        # After a drop, the next crossing is an ordinary one, however high it goes.
+        if urgency == "pressure" and not self.pressure_seen and not self.armed:
+            return "pressure"
+        if grown:
             return "growth"
         # Only a deferred agent wants to be woken while its cache is still useful, and only
         # activity after the decision proves which cache that is.
         if (
-            self.decision == "defer"
+            self.waiting == "defer"
             and not self.cooling_used
             and sample.cache is not None
             and sample.cache.state == "cooling"
@@ -110,3 +131,4 @@ class Cycle:
             and sample.at > self.rearm_after
         ):
             self.armed = True
+            self.pressure_seen = False

@@ -819,7 +819,10 @@ broker reminds a deferred agent after the same growth step, or when its prompt c
 starts to cool, whichever comes first. Cooling uses the [prompt-cache
 lifetime](config.md#dashboardprompt_cache_ttl--prompt-cache-marker-per-model) the dashboards show (80% of it), only for an idle session with
 activity since the decision, and wakes the agent at most once per growth step. A reminder is
-a new request with its own id and deadline. The same choices apply to the orchestrator's own
+a new request with its own id and deadline. When the window first becomes nearly full (the
+`high` percentage) while a request is open, deferred or declined, one more urgent
+request replaces it. Staying above the percentage does not repeat that; later requests
+follow the growth step until the context is reduced. The same choices apply to the orchestrator's own
 session. A checkpoint message enters
 its orchestrator's inbox history and does not finish the child. The
 `checkpoint-requested` alert names the effective action after grant and
@@ -850,7 +853,9 @@ without `--wait`. The orchestrator receives `checkpoint-not-used`; an expired
 solicited reply instead emits `checkpoint-late`. Child checkpoint text is still
 relayed normally even when no automatic action follows. The follower reports
 timeouts, fallback and compaction that leaves context high; in the latter case
-the agent continues once but the broker does not retry until it measures a drop.
+the agent continues once, and the broker asks again after a growth step measured
+from the first fresh reading of the compacted context (at a 1M window, a reduction from
+700k to 320k allows the next request at 370k).
 Action changes cancel pending work with an event. When a container has multiple
 live agent sessions, its context is unknown in `inbox children`; no high-context
 or checkpoint alert is emitted, and pending checkpoint work is cancelled rather
