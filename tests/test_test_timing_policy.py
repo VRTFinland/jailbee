@@ -100,6 +100,15 @@ def violations(source: str, *, browser: bool = False) -> list[tuple[int, str]]:
                 problems.append(
                     (node.lineno, "wait for readiness or document this observation window")
                 )
+            elif (
+                called == "call"
+                and isinstance(node.func, ast.Attribute)
+                and name(node.func.value) == "portal"
+                and len(node.args) >= 2
+                and name(node.args[0]) == "sleep"
+                and small(node.args[1])
+            ):
+                problems.append((node.lineno, "wait for readiness instead of sleeping in a portal"))
             elif any(
                 k.arg == "timeout" and small(k.value, 5000 if ms else 5) for k in node.keywords
             ) or (0 <= index < len(node.args) and small(node.args[index])):
@@ -136,6 +145,7 @@ def test_real_waits_follow_timing_policy() -> None:
         "asyncio.wait_for(event.wait(), 1)",
         "for _ in range(10):\n    time.sleep(0.1)",
         "asyncio.timeout(1)",
+        "client.portal.call(asyncio.sleep, 0.1)",
         "sock.settimeout(1)",
         "wait_first_snapshot(1)",
         "page.wait_for_timeout(delay)",

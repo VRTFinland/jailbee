@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.context_levels import ContextLevelRule
@@ -26,6 +27,14 @@ from jailbee.state_service.protocol import (
     Snapshot,
 )
 from jailbee.state_service.recent_use import RecentUse
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+    from pytest_mock import MockerFixture
+
+    from jailbee.state_service.protocol import UserNotification
+    from jailbee.web.context import WebContext
+    from jailbee.web.state import Subscriber
 
 START = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
@@ -425,6 +434,83 @@ def snapshot(*names: str, seq: int = 1) -> Snapshot:
     group = RepoGroup("alpha", "/repos/alpha", Path("/repos/alpha/.jailbee/config.yaml"), [])
     group.containers.extend(container(n) for n in names)
     return Snapshot(seq=seq, gathered_at=START, git_enabled=False, groups=[group])
+
+
+class PushFeed:
+    """Publish a fake state update and wait for the real push loop to finish it.
+
+    Install before startup. Only the push task's subscriber can acknowledge
+    a batch; a WebSocket processing the same update is not sufficient.
+    """
+
+    def __init__(self, ctx: WebContext, factory: FakeSourceFactory, mocker: MockerFixture) -> None:
+        self._factory = factory
+        self._revision = 0
+        self._processed = -1
+        self._stopped = False
+        attach_source = ctx.hub.attach
+        run = ctx.push_delivery.run
+        push_task: asyncio.Task[Any] | None = None
+
+        async def tracked_run() -> None:
+            nonlocal push_task
+            push_task = asyncio.current_task()
+            try:
+                await run()
+            finally:
+                self._stopped = True
+
+        def attach() -> Subscriber:
+            subscriber = attach_source()
+            if asyncio.current_task() is push_task:
+                self._track(subscriber, mocker)
+            return subscriber
+
+        mocker.patch.object(ctx.push_delivery, "run", tracked_run)
+        mocker.patch.object(ctx.hub, "attach", attach)
+
+    def _track(self, subscriber: Subscriber, mocker: MockerFixture) -> None:
+        wait = subscriber.wait
+        received = -1
+
+        async def tracked_wait() -> None:
+            nonlocal received
+            # The next wait starts only after the previous batch's sends and
+            # filtering finish, including batches with nothing to deliver.
+            self._processed = received
+            await wait()
+            received = self._revision
+
+        mocker.patch.object(subscriber, "wait", tracked_wait)
+
+    def publish(
+        self,
+        client: TestClient,
+        *notices: UserNotification,
+        generation: int | None = None,
+    ) -> None:
+        self._wait_for_revision(0)
+
+        def update() -> int:
+            # Update the feed and stamp it on the loop: a prior in-flight
+            # batch cannot acknowledge the new contents just by finishing.
+            source = self._factory.only
+            source.user_notifications.update((notice.key, notice) for notice in notices)
+            if generation is not None:
+                source.notification_generation = generation
+            self._revision += 1
+            source.on_update()
+            return self._revision
+
+        assert client.portal is not None, "use PushFeed inside the TestClient context"
+        revision = client.portal.call(update)
+        self._wait_for_revision(revision)
+
+    def _wait_for_revision(self, revision: int) -> None:
+        wait_until(lambda: self._processed >= revision or self._stopped)
+        assert self._processed >= revision, (
+            f"push loop exited before processing feed revision {revision}"
+        )
 
 
 def wait_until(predicate: Callable[[], bool], timeout: float | None = None) -> None:

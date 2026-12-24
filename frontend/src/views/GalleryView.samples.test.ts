@@ -14,7 +14,7 @@ function mountGallery() {
 // These examples mount the same full gallery as the inventory tests. Run them
 // in a separate Vitest file so a fresh jsdom worker bounds per-file heap usage.
 describe("GalleryView samples", {timeout: inject("galleryTimeout")}, () => {
-    it("opens realistic outbox samples without querying the live dashboard", {timeout: 60_000}, async () => {
+    it("opens realistic outbox samples without querying the live dashboard", {timeout: 2 * inject("galleryTimeout")}, async () => {
         const send = vi.fn()
         const dashboard = new Dashboard(handlers => {
             handlers.onConnectionChange?.(true)

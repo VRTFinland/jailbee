@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pytest_mock import MockerFixture
 
 from jailbee.db import get_engine
 from jailbee.state_service.protocol import UserNotification
@@ -16,7 +17,7 @@ from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from tests.test_state_server import reap_servers  # noqa: F401
 from tests.test_web_push import subscription
-from tests.web_fakes import START, FakeClock, FakeSourceFactory, pin_sequence
+from tests.web_fakes import START, FakeClock, FakeSourceFactory, PushFeed, pin_sequence
 
 
 @pytest.fixture(autouse=True)
@@ -697,64 +698,46 @@ def test_command_question_push_lifecycle(runtime_dir, tmp_path, monkeypatch, end
         terminal.close()
 
 
-def test_a_notice_for_an_excluded_repo_is_never_pushed(tmp_path: Path) -> None:
-    import asyncio
-
+def test_a_notice_for_an_excluded_repo_is_never_pushed(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
     from jailbee.remote_ssh.repo_scope import RemoteRepoScope
-    from tests.web_fakes import wait_until
 
     sent: list[dict[str, Any]] = []
     app, factory = _replayed_app(tmp_path, sent, repo_scope=RemoteRepoScope(frozenset({"secret"})))
-    token = app.state.web.sessions.create("phone")
+    ctx = app.state.web
+    feed = PushFeed(ctx, factory, mocker)
+    token = ctx.sessions.create("phone")
     with TestClient(app) as client:
         _enroll(client, token, "https://fcm.googleapis.com/fcm/send/phone")
-        wait_until(lambda: len(factory.made) == 1)
-        source = factory.only
-        source.on_update()  # Baseline replay: nothing announced.
-        source.user_notifications["hidden"] = replace(NOTICE, key="hidden", prefix="secret")
-        source.on_update()
-        source.user_notifications["shown"] = replace(NOTICE, key="shown", prefix="alpha")
-        source.on_update()
-        wait_until(lambda: len(sent) == 1)
-        client.portal.call(asyncio.sleep, 0.1)
-    assert [payload["tag"] for payload in sent] == ["shown"]
+        feed.publish(
+            client,
+            replace(NOTICE, key="shown", prefix="alpha"),
+            replace(NOTICE, key="hidden", prefix="secret"),
+        )
+        assert [payload["tag"] for payload in sent] == ["shown"]
 
 
 def test_a_failed_delivery_does_not_end_web_push(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, mocker: MockerFixture
 ) -> None:
-    import asyncio
     import sqlite3
-
-    from tests.web_fakes import wait_until
 
     sent: list[dict[str, Any]] = []
     app, factory = _replayed_app(tmp_path, sent)
     ctx = app.state.web
+    feed = PushFeed(ctx, factory, mocker)
     token = ctx.sessions.create("phone")
     with TestClient(app) as client:
         _enroll(client, token, "https://fcm.googleapis.com/fcm/send/phone")
-        wait_until(lambda: len(factory.made) == 1)
-        source = factory.only
-        source.on_update()  # Baseline replay: nothing announced.
+        feed.publish(client)  # Wait for the empty baseline before injecting a delivery error.
         store = ctx.push_subscriptions
-        active = store.active
-        raised: list[Exception] = []
-
-        def flaky(now):  # type: ignore[no-untyped-def]
-            if not raised:
-                raised.append(sqlite3.OperationalError("database is locked"))
-                raise raised[0]
-            return active(now)
-
-        store.active = flaky
-        source.user_notifications["first"] = replace(NOTICE, key="first", prefix="alpha")
-        source.on_update()
-        wait_until(lambda: bool(raised))
-        client.portal.call(asyncio.sleep, 0.1)
-        source.user_notifications["second"] = replace(NOTICE, key="second", prefix="alpha")
-        source.on_update()
-        wait_until(lambda: len(sent) == 1)
+        fail = mocker.patch.object(store, "active", side_effect=sqlite3.OperationalError("locked"))
+        feed.publish(client, replace(NOTICE, key="first", prefix="alpha"))
+        fail.assert_called_once()
+        assert sent == []
+        mocker.stop(fail)
+        feed.publish(client, replace(NOTICE, key="second", prefix="alpha"))
     assert [payload["tag"] for payload in sent] == ["second"]
     assert "Could not deliver" in caplog.text
     assert "fcm.googleapis.com" not in caplog.text
