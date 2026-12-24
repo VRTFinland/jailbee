@@ -951,7 +951,7 @@ history, already read.
 
 An ending that somebody may have to act on is reported once. The orchestrator gets one unread
 message of the kind `checkpoint` from `broker`. `inbox wait`, the monitor and `follow` all deliver
-it, and it waits in the inbox if nobody listens or the broker restarts. The matching event stays in
+it, whatever their filter is, and it waits in the inbox if nobody listens or the broker restarts. The matching event stays in
 the stream, `quiet`. If the message cannot be stored, the event is announced instead.
 
 | Ending | Orchestrator | Dashboard notification |
@@ -988,9 +988,9 @@ nothing had happened. Permissions do not:
 
 | At the restart | Afterwards |
 |---|---|
-| A request is open or deferred | It stays open with the same deadline, but gets a new id, and nobody is woken for that. A reply with the old id is refused with the new one: send the same reply again. A child's text sent that way is kept as already read. |
+| A request is open or deferred | It stays open with the same deadline, but gets a new id, and nobody is woken for that. While it is open, a reply with the old id is refused with the new one: send the same reply again. A child's text sent that way is kept as already read. Once the request is closed or too late, the old id gets the same answer as the new one. |
 | The deadline passed meanwhile | The attempt counts as missed, and the next request follows as usual. |
-| A checkpoint was accepted, its action had not begun | The permission is void. After about 5 seconds the agent gets one message: the reason, with a new request if its context is still high, otherwise to continue. This costs no attempt. |
+| A checkpoint was accepted, its action had not begun | The permission is void. After about 5 seconds the agent gets the reason, with a new request in the same message if its context is known to be still high. Without a current reading it is told to continue, and a request can follow in a second message. This costs no attempt. |
 | The compact command is known to be submitted | The broker waits on, or types the continuation, under the original `completion_timeout`. It never repeats the command, also not after an ordinary timeout. |
 | The broker crashed right at an input or an agent restart | It looks for traces first, and may [repeat it once](#an-input-or-a-restart-cut-off-by-a-crash). |
 
@@ -1000,11 +1000,17 @@ Each message is stored with the state behind it before it is sent, so a crash or
 second restart neither loses nor repeats it. The broker records an input or an agent restart
 right before it happens; if that cannot be stored, it does not act.
 
-Deadlines count on the host's monotonic clock, so a change of the wall clock does not matter. Only
-after a reboot of the host does the wall clock say how much time has passed. If it then shows an
-earlier time than before, the deadline has passed. A deadline never gets more time than
-it had left when the negotiation last changed. The stored state goes when the agent's run, its
-container or the orchestrator does.
+Deadlines count on the host's monotonic clock, so a change of the wall clock does not matter. A
+reboot of the host also restarts the containers. That starts a new run of every agent, so its
+negotiation ends, with its decisions, thresholds and used attempts. The stored state goes when the
+agent's run, its container or the orchestrator does. An agent that the orchestrator restarted just
+before a crash gets no note about the one before it.
+
+Until the broker has read the stored state, it refuses checkpoints, declines and deferrals with
+`the broker is still starting; send it again`. A stored negotiation that it cannot read is dropped
+and logged by its key only, without the checkpoint text; the others go on. If the agent of a dropped
+one waits for its action and its session can still be read, it is told that nothing is coming or, if
+the action may have begun, that this is not known.
 
 #### An input or a restart cut off by a crash
 
@@ -1013,8 +1019,8 @@ until when it must be complete. If it crashes before it can record the result, i
 traces after the restart, for at least 5 seconds:
 
 - **Compact command:** the transcript shows the compaction or its failure, and the command was the
-  broker's: the checkpoint goes on from there. The session is busy: it may be compacting, so the broker waits, at most until
-  `completion_timeout`.
+  broker's: the checkpoint goes on from there. If the session is busy, it may be compacting, so
+  the broker waits, at most until `completion_timeout`.
 - **A `/compact` that the user typed meanwhile:** the input buffer that the broker left in tmux
   tells whether its own command was typed. If it was not, the compaction is the user's, and the
   checkpoint ends without a word. If tmux gives no answer, a command entered more than 60 seconds
@@ -1161,14 +1167,14 @@ For lower-noise orchestration, use the helper directly, not a wrapper that
 reads and discards progress notes:
 
 ```bash
-jailbee inbox wait --wake-on msg:done,question,blocked,idle,status:failed,status:refused --quiet-after 60m --timeout 30m
+jailbee inbox wait --wake-on msg:done,question,blocked,checkpoint,idle,status:failed,status:refused --quiet-after 60m --timeout 30m
 ```
 
 For a background orchestrator waiter, use `--timeout none` only together with
 `--quiet-after` so silent children still wake it.
 
 `--wake-on` accepts comma-separated message kinds (`note`, `question`, `done`,
-`blocked`, host-generated `idle`) and status states (`queued`, `started`, `done`, `failed`, `refused`).
+`blocked`, `checkpoint`, host-generated `idle`) and status states (`queued`, `started`, `done`, `failed`, `refused`).
 `done` is both a kind and a state, so a bare word matches either: a plain
 `done` also wakes on the `delivered to <child>` status ack that every
 `inbox send message` gets. Prefix a token to say which you mean: `msg:<kind>`
@@ -1180,8 +1186,8 @@ already returns.
 It prints the oldest matching unread message's id; use `jailbee inbox read <id>`
 to inspect it. The obsolete `--path` option also prints the ID. **Nothing is marked
 read**, even when a message does not match. Omit the filter for any unread
-message. The first message from a child after each spawn/restart always wakes, regardless of
-kind; read history prevents later notes from counting as first again.
+message. Two kinds of message wake regardless of the filter: the broker's own `checkpoint`
+[report](#who-hears-about-a-checkpoint), and the first message from a child after each spawn/restart; read history prevents later notes from counting as first again.
 After waking, list and handle all unread child messages, including filtered
 notes, and failed/refused statuses. Inspect useful success details (such as
 publish results with issue numbers and URLs), then run
@@ -1201,7 +1207,7 @@ success acks. `jailbee inbox ls --wake-on TOKENS` filters the list with the
 same bare-word, `msg:<kind>` and `status:<state>` syntax as `wait`; a
 `status:<state>` token (or bare `queued`/`started`) also lists those success
 acks without `--all`, while a bare `done` means the message kind. For example,
-`jailbee inbox ls --wake-on msg:done,question,blocked,idle,status:failed,status:refused`
+`jailbee inbox ls --wake-on msg:done,question,blocked,checkpoint,idle,status:failed,status:refused`
 shows the recommended wake categories. Listing never marks items read and has
 no first-child-message override.
 

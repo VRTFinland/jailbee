@@ -509,7 +509,8 @@ jailbee inbox send message --kind checkpoint --request ck-... --wait --text 'Rea
 Copy the request id from the broker's latest message. It authorizes only the action that request
 offered; a missing, replaced or already used id is refused with the reason and
 leaves an open request open. If the reason says that the broker restarted, send the same answer
-again with the current id that it names.
+again with the current id that it names. If it says that the broker is still starting, repeat it
+unchanged.
 
 Run the checkpoint as its own command with the request id written out, and end your turn
 right after it. It allows one action, only at the end of that very turn and within 60
@@ -720,7 +721,7 @@ matches a message kind or a status state (`done` is both, so a bare `done`
 wakes on `delivered to` acks); `msg:<kind>` matches only messages and
 `status:<state>` only status replies. A child's first message after
 spawn/restart overrides the filter even if it is a note; read history prevents
-later notes from overriding again. Explicitly read messages by id, not filename,
+later notes from overriding again. The broker's own `checkpoint` report also overrides it. Explicitly read messages by id, not filename,
 or a matching unread message keeps waking you. `inbox ls --wake-on TOKENS`
 uses the same bare/prefixed filter for listing only matching unread items
 (`status:done` lists `delivered to` acks; a bare `done` lists only done
