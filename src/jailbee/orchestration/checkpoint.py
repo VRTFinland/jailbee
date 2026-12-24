@@ -7,7 +7,7 @@ import copy
 import logging
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from jailbee.orchestration import checkpoint_recovery, checkpoint_report, labels
 from jailbee.orchestration.checkpoint_advance import advance_action, compacted_since
@@ -372,22 +372,13 @@ class ChildCheckpoints:
                 return unused(cycle.closed_reason)
             if mono < cycle.deadline and not labels.valid_session_id(cycle.session_id):
                 return ambiguous()
-            from jailbee.agent_input import ContainerNotRunningError, live_sessions
-            from jailbee.incus import IncusError
-
-            try:
-                sessions = live_sessions(
-                    ctx.cfg, ctx.incus.with_exec_timeout(EXEC_TIMEOUT), child.full
-                )
-                allowed = read_restart_context(ctx, self_target=self_target) is not None
-            except (IncusError, ContainerNotRunningError):
+            if (live := _sender_now(ctx, child, cycle, self_target)) is None:
                 # Nothing was learned about the agent or the grant: keep the request open.
                 again = "the session and grant could not be checked; send it again"
                 return unused(again)
-            if len(sessions) == 1 and sessions[0].session_id == cycle.session_id:
-                agent = sessions[0].agent
-            elif mono < cycle.deadline:
+            if live.agent is None and mono < cycle.deadline:
                 return ambiguous()
+            agent, allowed = live.agent or "", live.allowed
         if cycle.deadline is None:
             if cycle.overdue:
                 cycle.overdue = False
@@ -611,6 +602,28 @@ class ChildCheckpoints:
                 events.extend(owner.events.values())
                 owner.events.clear()
         return events
+
+
+class _Sender(NamedTuple):
+    """Who sent a reply: its agent, None unless it is the one session that was asked."""
+
+    agent: str | None
+    # Whether the live grant still allows the action.
+    allowed: bool
+
+
+def _sender_now(ctx: ActionContext, node: Node, cycle: Cycle, own: bool) -> _Sender | None:
+    """None if the container or the grant could not be read."""
+    from jailbee.agent_input import ContainerNotRunningError, live_sessions
+    from jailbee.incus import IncusError
+
+    try:
+        sessions = live_sessions(ctx.cfg, ctx.incus.with_exec_timeout(EXEC_TIMEOUT), node.full)
+        allowed = read_restart_context(ctx, self_target=own) is not None
+    except (IncusError, ContainerNotRunningError):
+        return None
+    asked = len(sessions) == 1 and sessions[0].session_id == cycle.session_id
+    return _Sender(sessions[0].agent if asked else None, allowed)
 
 
 def _tell_agent(ctx: ActionContext, node: Node, cycle: Cycle, reason: str, own: bool) -> bool:

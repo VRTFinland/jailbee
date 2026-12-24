@@ -528,26 +528,81 @@ def _still_high(ctx: ActionContext, compaction: Compaction, model: str | None) -
     return level == "high"
 
 
-def _continue(step: _Step, submitted: Submitted) -> agent_input.Outcome:
-    from jailbee.accounts.adapters.base import get_adapter
+def _look(step: _Step) -> SubmittedCompaction:
+    """What the records say now; that the compaction is complete is remembered."""
+    pending = step.pending
+    found = progress(step.ctx, step.node, pending, step.session_id, step.wall())
+    pending.confirmed = pending.confirmed or found.state == "completed"
+    return found
 
-    ctx, child, pending = step.ctx, step.node, step.pending
 
-    def look() -> SubmittedCompaction:
-        found = progress(ctx, child, pending, step.session_id, step.wall())
-        pending.confirmed = pending.confirmed or found.state == "completed"
-        return found
+@dataclass(frozen=True)
+class _Confirmed:
+    """A complete compaction, and what must hold for its continuation."""
 
-    def superseded(found: SubmittedCompaction) -> Completed:
-        if pending.interrupted is None:
-            detail = f"no continuation was sent: {found.newer_work}"
-        else:
+    step: _Step
+    submitted: Submitted
+    compaction: Compaction
+    model: str | None
+    # A former broker may have typed the continuation: this is the one repetition.
+    again: bool
+
+    def still_high(self) -> bool:
+        return _still_high(self.step.ctx, self.compaction, self.model)
+
+    def superseded(self, found: SubmittedCompaction) -> Completed:
+        if self.again:
             # Most likely the continuation itself: either way the agent works on.
             detail = f"the agent went on after the compaction: {found.newer_work}"
-        return Completed("superseded", detail, still_high=high())
+        else:
+            detail = f"no continuation was sent: {found.newer_work}"
+        return Completed("superseded", detail, still_high=self.still_high())
 
+    def at_rest(self, status: agent_watch.AgentStatus | None) -> bool:
+        """Whether the agent is at rest right behind this compaction."""
+        from jailbee.accounts.adapters.base import get_adapter
+
+        step = self.step
+        current = step.at_prompt(status)
+        if current is None or not _same(current, self.submitted.process, step.session_id):
+            return False
+        latest = get_adapter(current.session.agent).latest_compaction(
+            step.ctx.cfg, current.session, now=step.wall()
+        )
+        if latest is None or latest.at != self.compaction.at:
+            step.blocked_by("something followed the compaction")
+            return False
+        return True
+
+    def last_check(self) -> agent_input.Outcome | None:
+        """Why the continuation must not be typed at this very moment, if so."""
+        step, pending = self.step, self.step.pending
+        if (refused := step.refused()) is not None:
+            return refused
+        if (refused := step.not_allowed()) is not None:
+            return refused
+        at_rest = self.at_rest(step.probe())
+        if at_rest:
+            if self.again:
+                pending.continuation_resent = True
+            pending.continuing = True
+            intend(step.ctx)
+        # The very last look: whatever is on record now takes precedence.
+        last = _look(step)
+        if last.newer_work is not None:
+            return self.superseded(last)
+        if last.unclear is not None:
+            step.blocked_by(last.unclear)
+            return step.wait_or_expire()
+        # A repetition keeps to the original limit; a first one may use its last moment.
+        expired = self.again and step.clock() >= pending.deadline
+        return None if at_rest and not expired else step.wait_or_expire()
+
+
+def _continue(step: _Step, submitted: Submitted) -> agent_input.Outcome:
+    pending = step.pending
     try:
-        found = look()
+        found = _look(step)
     except Exception as exc:
         return step.unreadable(exc)
     if found.state == "foreign":
@@ -556,12 +611,7 @@ def _continue(step: _Step, submitted: Submitted) -> agent_input.Outcome:
         return agent_input.Outcome(FAILED, found.failure or "no reason was given")
     if found.compaction is None:
         return step.wait_or_expire()
-    compaction: Compaction = found.compaction
     model: str | None = None
-
-    def high() -> bool:
-        return _still_high(ctx, compaction, model)
-
     try:
         status = step.probe()
         model = _model(step, status)
@@ -572,65 +622,31 @@ def _continue(step: _Step, submitted: Submitted) -> agent_input.Outcome:
         if status is None:
             pending.wait_for("the agent or its session could not be identified", in_doubt=True)
         waited = step.wait_or_expire()
+    again = pending.interrupted is not None
+    confirmed = _Confirmed(step, submitted, found.compaction, model, again)
     if status is None or status.pid is None or status.proc_start is None:
         # Its own records suffice at the deadline: an agent at work needs no continuation.
         if waited.code != "waiting" and found.newer_work is not None:
-            return superseded(found)
+            return confirmed.superseded(found)
         return waited
     if (status.pid, status.proc_start) != submitted.process:
         return refusal(Reason.AGENT_REPLACED)
     if found.newer_work is not None:
-        return superseded(found)
-
-    def ready(status: agent_watch.AgentStatus | None) -> bool:
-        """Whether the agent is at rest right behind this compaction."""
-        current = step.at_prompt(status)
-        if current is None or not _same(current, submitted.process, step.session_id):
-            return False
-        latest = get_adapter(current.session.agent).latest_compaction(
-            ctx.cfg, current.session, now=step.wall()
-        )
-        if latest is None or latest.at != compaction.at:
-            step.blocked_by("something followed the compaction")
-            return False
-        return True
-
-    def last_check() -> agent_input.Outcome | None:
-        if (refused := step.refused()) is not None:
-            return refused
-        if (refused := step.not_allowed()) is not None:
-            return refused
-        at_rest = ready(step.probe())
-        if at_rest:
-            if former:
-                pending.continuation_resent = True
-            pending.continuing = True
-            intend(ctx)
-        # The very last look: whatever is on record now takes precedence.
-        last = look()
-        if last.newer_work is not None:
-            return superseded(last)
-        if last.unclear is not None:
-            step.blocked_by(last.unclear)
-            return step.wait_or_expire()
-        # A repetition keeps to the original limit; a first one may use its last moment.
-        expired = former and step.clock() >= pending.deadline
-        return None if at_rest and not expired else step.wait_or_expire()
-
-    # A former broker may have typed it: this is the one repetition, if nothing shows up.
-    former = pending.interrupted is not None
+        return confirmed.superseded(found)
     if pending.interrupted is not None and step.clock() < pending.interrupted:
         return step.wait_or_expire()
-    if not ready(status):
+    if not confirmed.at_rest(status):
         return step.wait_or_expire()
-    if former and pending.continuation_resent:
+    if again and pending.continuation_resent:
         return agent_input.Outcome(UNDELIVERED, INTERRUPTED)
-    outcome = step.type(continuation(child, pending.note), submitted.process, last_check)
+    outcome = step.type(
+        continuation(step.node, pending.note), submitted.process, confirmed.last_check
+    )
     pending.continued = outcome.code == "delivered"
     step.clean_up()
     if outcome.code == "delivered":
-        return Completed("delivered", outcome.message, still_high=high())
-    if former:
+        return Completed("delivered", outcome.message, still_high=confirmed.still_high())
+    if again:
         pending.continuation_resent = outcome.typed
     else:
         pending.continuing = outcome.typed
