@@ -18,7 +18,7 @@ from jailbee.accounts.adapters.claude_compact import latest_compaction
 from jailbee.accounts.models import RECENT_EVENTS, ActivityEvent, ActivityPaths, AgentSession
 from tests.transcript_turns import Turn
 
-SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+SID = "00000101-0000-4000-8000-000000000101"
 
 
 def _session_file(home: Path, **fields: object) -> None:
@@ -640,11 +640,11 @@ def _background_session(tmp_path: Path, fixture: str, *, finished: bool) -> Acti
     transcript.write_bytes(background_fixture(fixture))
     subagents = transcript.parent / SID / "subagents"
     subagents.mkdir(parents=True)
-    (subagents / "agent-a908c8b45f399c921.jsonl").write_text("{}\n", encoding="utf-8")
+    (subagents / "agent-a0000000000000001.jsonl").write_text("{}\n", encoding="utf-8")
     meta = {"agentType": "general-purpose", "requestShape": "background", "spawnDepth": 1}
     if finished:
         meta["finished"] = True
-    (subagents / "agent-a908c8b45f399c921.meta.json").write_text(json.dumps(meta))
+    (subagents / "agent-a0000000000000001.meta.json").write_text(json.dumps(meta))
     return ActivityPaths(transcript, subagents)
 
 

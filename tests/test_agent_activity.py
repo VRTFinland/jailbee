@@ -599,7 +599,7 @@ def test_describe_words_an_api_error_instead_of_its_raw_text() -> None:
 def test_live_claude_session_counts_appended_usage(tmp_path: Path) -> None:
     import json
 
-    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    sid = "00000101-0000-4000-8000-000000000101"
     directory = tmp_path / "projects" / "repo"
     directory.mkdir(parents=True)
     transcript = directory / f"{sid}.jsonl"
@@ -637,7 +637,7 @@ def test_live_claude_session_counts_appended_usage(tmp_path: Path) -> None:
 def test_context_survives_large_tool_results_and_still_tracks_compaction(tmp_path: Path) -> None:
     import json
 
-    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    sid = "00000101-0000-4000-8000-000000000101"
     directory = tmp_path / "projects" / "repo"
     directory.mkdir(parents=True)
     transcript = directory / f"{sid}.jsonl"
@@ -701,7 +701,7 @@ def test_usage_partial_subagents_rotation_and_untrusted_files(tmp_path: Path) ->
     import json
     import os
 
-    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    sid = "00000101-0000-4000-8000-000000000101"
     directory = tmp_path / "projects" / "repo"
     directory.mkdir(parents=True)
     transcript = directory / f"{sid}.jsonl"
@@ -761,7 +761,7 @@ def test_usage_partial_subagents_rotation_and_untrusted_files(tmp_path: Path) ->
 def test_subagent_sidechain_usage_and_repeated_message_updates(tmp_path: Path) -> None:
     import json
 
-    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    sid = "00000101-0000-4000-8000-000000000101"
     directory = tmp_path / "projects" / "repo"
     sub = directory / sid / "subagents"
     sub.mkdir(parents=True)
@@ -1029,7 +1029,7 @@ def test_unreadable_or_invalid_usage_is_unknown_and_links_are_not_followed(tmp_p
     import json
     import os
 
-    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    sid = "00000101-0000-4000-8000-000000000101"
     directory = tmp_path / "projects" / "repo"
     directory.mkdir(parents=True)
     transcript = directory / f"{sid}.jsonl"

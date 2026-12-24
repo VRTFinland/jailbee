@@ -973,7 +973,7 @@ def test_api_error_read_failure_is_unknown_not_progress(tmp_path, mocker):
     assert api_error(make_config(tmp_path), "kid", status, now=NOW) is UNKNOWN
 
 
-SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+SID = "00000101-0000-4000-8000-000000000101"
 
 
 def _claude_child(tmp_path, mocker, fixture: str, *, state: str = "shell"):
@@ -992,7 +992,7 @@ def _claude_child(tmp_path, mocker, fixture: str, *, state: str = "shell"):
     subagents.mkdir(parents=True)
     (project / f"{SID}.jsonl").write_bytes(background_fixture(fixture))
     # The paused subagent's transcript stays behind after it finished.
-    (subagents / "agent-a908c8b45f399c921.jsonl").write_text("{}\n", encoding="utf-8")
+    (subagents / "agent-a0000000000000001.jsonl").write_text("{}\n", encoding="utf-8")
     mocker.patch("jailbee.accounts.adapters.base.get_adapter", return_value=adapter)
     return cfg
 

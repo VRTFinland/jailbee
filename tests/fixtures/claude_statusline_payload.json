@@ -1,8 +1,8 @@
 {
-  "session_id": "569e3205-9e79-44d7-8aea-f91ebd716f8c",
-  "transcript_path": "/home/dev/.claude/projects/-home-dev-repo/569e3205-9e79-44d7-8aea-f91ebd716f8c.jsonl",
-  "cwd": "/home/dev/repo",
-  "scratchpad_dir": "/tmp/claude-1000/-home-dev-repo/569e3205-9e79-44d7-8aea-f91ebd716f8c/scratchpad",
+  "session_id": "00000101-0000-4000-8000-000000000101",
+  "transcript_path": "/home/user/.claude/projects/-home-user-toy/00000101-0000-4000-8000-000000000101.jsonl",
+  "cwd": "/home/user/toy",
+  "scratchpad_dir": "/tmp/claude-1000/-home-user-toy/00000101-0000-4000-8000-000000000101/scratchpad",
   "effort": {
     "level": "medium"
   },
@@ -11,8 +11,8 @@
     "display_name": "Opus 5.5"
   },
   "workspace": {
-    "current_dir": "/home/dev/repo",
-    "project_dir": "/home/dev/repo",
+    "current_dir": "/home/user/toy",
+    "project_dir": "/home/user/toy",
     "added_dirs": []
   },
   "version": "2.1.332",

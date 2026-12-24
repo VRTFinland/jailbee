@@ -13,7 +13,7 @@ from jailbee.accounts.adapters.claude_turn import TAKEN_BACK, compacted_since, o
 from jailbee.accounts.models import ActivityPaths, OfferedTurn
 from tests.transcript_turns import Record, Turn, append
 
-SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+SID = "00000101-0000-4000-8000-000000000101"
 REQUEST = "ck-0123456789ab"
 CALL = "toolu_offer"
 AT = datetime(2026, 12, 24, 10, 0, tzinfo=UTC)

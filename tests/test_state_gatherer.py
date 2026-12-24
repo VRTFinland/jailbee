@@ -1002,7 +1002,7 @@ def test_live_session_quota_follows_a_manual_proxy_relaunch(mocker, monkeypatch,
     from jailbee.web.view import front_page_view
 
     instant = datetime(2026, 12, 21, tzinfo=UTC)
-    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    sid = "00000101-0000-4000-8000-000000000101"
     other = "4b537341-72fc-4431-83f1-12c38299da06"
     info = _ci("alpha-main")  # The configured/default runner stays native.
     overlay = tmp_path / ".claude"

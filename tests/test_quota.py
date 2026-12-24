@@ -23,7 +23,7 @@ def isolate_quota_cache(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
 
 
-SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+SID = "00000101-0000-4000-8000-000000000101"
 ACCOUNT = {
     "emailAddress": "work@corp.com",
     "organizationUuid": "ccccdddd-1111",

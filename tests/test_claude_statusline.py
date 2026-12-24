@@ -18,7 +18,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "claude_statusline_payload.json"
 """A payload Claude Code 2.1.332 sent its statusline (`--model opus`, a 1M
 session), with paths made generic, usage raised to 197k and one unknown field
 added."""
-SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+SID = "00000101-0000-4000-8000-000000000101"
 
 
 def run_hook(
