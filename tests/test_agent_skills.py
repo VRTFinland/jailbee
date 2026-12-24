@@ -429,22 +429,34 @@ def test_orchestration_entry_links_directly_to_each_branch(reference: str, headi
         (
             "checkpoints",
             "Child context checkpoints",
-            ("checkpoint not used: <reason>", "An action that began, or may have begun, is not repeated"),
+            (
+                "checkpoint not used: <reason>",
+                "An action that began, or may have begun, is not repeated",
+            ),
         ),
         (
             "checkpoints",
             "Your own context checkpoint",
-            ("send message --kind checkpoint --request ck-... --wait", "end your turn right after it"),
+            (
+                "send message --kind checkpoint --request ck-... --wait",
+                "end your turn right after it",
+            ),
         ),
         (
             "services",
             "Refreshing a child's services",
-            ("send refresh --child C --services db,web --wait", "If restoration is unconfirmed, resume is withheld"),
+            (
+                "send refresh --child C --services db,web --wait",
+                "If restoration is unconfirmed, resume is withheld",
+            ),
         ),
         (
             "rework",
             "Shell wrappers and process checks",
-            ("Exactly one top-level plain waiter or quoted waiter `eval` is required", "any change or unreadable evidence refuses relaunch"),
+            (
+                "Exactly one top-level plain waiter or quoted waiter `eval` is required",
+                "any change or unreadable evidence refuses relaunch",
+            ),
         ),
     ],
 )
