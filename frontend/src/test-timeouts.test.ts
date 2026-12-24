@@ -1,4 +1,7 @@
 // @vitest-environment node
+import {globSync, readFileSync} from "node:fs"
+import {join} from "node:path"
+import ts from "typescript"
 import {afterEach, expect, it, vi} from "vitest"
 
 vi.stubGlobal("localStorage", {clear() {}})
@@ -45,3 +48,96 @@ it.each([[undefined, 5000, 10000, 30000], [" +2.5e0 ", 12500, 25000, 75000], ["8
         expect(config.test).toMatchObject({testTimeout, hookTimeout, provide: {galleryTimeout}})
     },
 )
+
+const collectors = new Set(["it", "test", "describe", "suite"])
+const hooks = new Set(["beforeAll", "afterAll", "beforeEach", "afterEach", "aroundAll", "aroundEach"])
+const factories = new Set(["each", "for", "skipIf", "runIf", "extend"])
+
+function fixedTimeouts(path: string, source: string): number[] {
+    const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
+    const imports = new Map<string, string>()
+    const namespaces = new Set<string>()
+    for (const statement of file.statements) {
+        if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)
+            || statement.moduleSpecifier.text !== "vitest") continue
+        const bindings = statement.importClause?.namedBindings
+        if (!bindings) continue
+        if (ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text)
+        else for (const {name, propertyName} of bindings.elements) {
+            imports.set(name.text, (propertyName ?? name).text)
+        }
+    }
+
+    function api(expr: ts.Expression): string | undefined {
+        if (ts.isIdentifier(expr)) return imports.get(expr.text)
+        if (ts.isPropertyAccessExpression(expr)) {
+            if (ts.isIdentifier(expr.expression) && namespaces.has(expr.expression.text)) return expr.name.text
+            return api(expr.expression)
+        }
+        const factory = ts.isCallExpression(expr) ? expr.expression
+            : ts.isTaggedTemplateExpression(expr) ? expr.tag : undefined
+        if (factory && ts.isPropertyAccessExpression(factory) && factories.has(factory.name.text)) {
+            return api(factory.expression)
+        }
+    }
+
+    function numeric(expr: ts.Expression | undefined): boolean {
+        if (!expr) return false
+        if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) {
+            return numeric(expr.expression)
+        }
+        return ts.isNumericLiteral(expr) || (ts.isPrefixUnaryExpression(expr)
+            && (expr.operator === ts.SyntaxKind.PlusToken || expr.operator === ts.SyntaxKind.MinusToken)
+            && numeric(expr.operand))
+    }
+
+    function hasFixedTimeout(options: ts.Expression | undefined): boolean {
+        return !!options && ts.isObjectLiteralExpression(options) && options.properties.some(prop =>
+            ts.isPropertyAssignment(prop) && (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name))
+            && prop.name.text === "timeout" && numeric(prop.initializer))
+    }
+
+    const lines: number[] = []
+    function visit(node: ts.Node) {
+        if (ts.isCallExpression(node)) {
+            const called = api(node.expression)
+            if (called && (collectors.has(called)
+                ? hasFixedTimeout(node.arguments[1]) || numeric(node.arguments[2])
+                : hooks.has(called) && numeric(node.arguments[1]))) {
+                lines.push(file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1)
+            }
+        }
+        ts.forEachChild(node, visit)
+    }
+    visit(file)
+    return lines
+}
+
+it.each([
+    ['it', 'it("sample", {timeout: 60_000}, async () => {})'],
+    ['test', 'test("sample", () => {}, 1e4)'],
+    ['describe', 'describe.skip("sample", {"timeout": 0}, () => {})'],
+    ['it as check', 'check.each([1])("sample", {timeout: 10_000}, () => {})'],
+    ['beforeEach', 'beforeEach(() => {}, 10_000)'],
+])("rejects inline numeric Vitest timeouts: %s %s", (binding, call) => {
+    expect(fixedTimeouts("sample.test.ts", `import {${binding}} from "vitest"\n${call}`)).toEqual([2])
+})
+
+it.each([
+    'it("sample", {timeout: 2 * inject("galleryTimeout")}, () => {})',
+    'it.each([5, 10])("sample %i", () => {})',
+    'it("sample", () => vi.waitFor(ready, {timeout: 300, interval: 10}))',
+    'custom("sample", {timeout: 300}, () => {})',
+    '// it("sample", {timeout: 300}, () => {})',
+])("does not mistake %s for a fixed Vitest timeout", call => {
+    expect(fixedTimeouts("sample.test.ts", `import {it, vi} from "vitest"\n${call}`)).toEqual([])
+})
+
+it("uses scaled budgets for explicit Vitest timeouts in test files", () => {
+    const root = import.meta.dirname
+    const files = globSync("**/*.test.ts", {cwd: root}).sort()
+    expect(files).toContain("views/GalleryView.samples.test.ts")
+    const failures = files.flatMap(file => fixedTimeouts(file, readFileSync(join(root, file), "utf8"))
+        .map(line => `${file}:${line}: use a scaled Vitest timeout`))
+    expect(failures).toEqual([])
+})
