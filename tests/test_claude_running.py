@@ -10,6 +10,7 @@ import pytest
 from jailbee.accounts.adapters import claude_running as running
 from jailbee.accounts.adapters.claude_compact import NO_TURN_END, compact_prompt
 from jailbee.accounts.models import ActivityPaths, CommandShell, CompactPrompt
+from jailbee.transcripts import claude as claude_transcripts
 from tests.transcript_turns import Record, Turn, append
 
 SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
@@ -169,3 +170,22 @@ def test_a_turn_that_is_too_long_to_read_refuses(
     assert prompt(65536) == CompactPrompt(claude_compact.TURN_TOO_LONG)
     append(paths.transcript, _at([turn.user(AT, "z")], "2.1.357"))
     assert compact_prompt(paths, shells=()) == CompactPrompt(NO_TURN_END)
+
+
+@pytest.mark.parametrize("failing", [0, 1, 3], ids=["shells", "other tasks", "task ids"])
+def test_a_scan_that_fails_is_unknown_work_not_no_work(
+    paths: ActivityPaths, mocker, failing: int
+) -> None:
+    subagent(paths, "a1", call("Bash", "t", command="make"))
+    assert running.unknown_work(paths, SHELL, subagents=1) is None
+    calls = 0
+
+    def scan(path, scans, fresh):
+        nonlocal calls
+        calls += 1
+        return None if calls - 1 == failing else real(path, scans, fresh)
+
+    real = claude_transcripts._scan
+    mocker.patch.object(claude_transcripts, "_scan", scan)
+
+    assert running.unknown_work(paths, SHELL, subagents=1) == running.UNREADABLE_WORK

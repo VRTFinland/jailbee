@@ -1590,6 +1590,10 @@ class _OtherTasks:
         self.running[call] = (what, frozenset(n for n in names if isinstance(n, str)))
 
 
+class ScanError(Exception):
+    """A transcript could not be scanned: what runs beside the prompt is unknown."""
+
+
 class _Scanned(Protocol):
     def ingest(self, record: dict[str, object], offset: int) -> None: ...
 
@@ -1668,22 +1672,35 @@ class ClaudeSource:
                 return ()
             return _subagent_rows(turn, directory, self._metadata_cache, self._time_cache)
 
-    def shell_activity(self, path: Path) -> tuple[ShellActivity, ...]:
+    def shell_activity(self, path: Path, *, strict: bool = False) -> tuple[ShellActivity, ...]:
+        """An unreadable transcript shows no shells, unless `strict` raises `ScanError`."""
         # Unlike subagents, shells need no `<session>/subagents/` directory.
         with self._shell_lock:
             turn = _scan(path, self._shell_scans, _ShellTurn)
+            if turn is None and strict:
+                raise ScanError(path)
             return () if turn is None else _shell_rows(turn)
 
-    def shell_task_ids(self, path: Path) -> frozenset[str]:
-        """Every background command and Monitor on record there, running or not."""
+    def shell_task_ids(self, path: Path, *, strict: bool = False) -> frozenset[str]:
+        """Every background command and Monitor on record there, running or not.
+
+        `strict` as for `shell_activity`.
+        """
         with self._shell_lock:
             turn = _scan(path, self._shell_scans, _ShellTurn)
+            if turn is None and strict:
+                raise ScanError(path)
             return frozenset() if turn is None else frozenset(turn.by_task)
 
-    def other_tasks(self, path: Path) -> tuple[str, ...]:
-        """What else still runs that this main transcript launched, e.g. ``remote task``."""
+    def other_tasks(self, path: Path, *, strict: bool = False) -> tuple[str, ...]:
+        """What else still runs that this main transcript launched, e.g. ``remote task``.
+
+        `strict` as for `shell_activity`.
+        """
         with self._other_lock:
             turn = _scan(path, self._other_scans, _OtherTasks)
+            if turn is None and strict:
+                raise ScanError(path)
             return () if turn is None else tuple(what for what, _ in turn.running.values())
 
     def locate(self, config_home: Path, session_id: str) -> SessionFiles | None:

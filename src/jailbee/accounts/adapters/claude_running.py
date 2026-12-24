@@ -11,9 +11,13 @@ import json
 import os
 from collections.abc import Collection, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from jailbee.accounts.adapters.claude_activity import read_tail
 from jailbee.accounts.models import ActivityPaths, CommandShell
+
+if TYPE_CHECKING:
+    from jailbee.transcripts.claude import ClaudeSource
 
 FINISHING = "a background subagent has finished and is about to report back"
 UNKNOWN_SUBAGENTS = "the running subagents cannot be identified from the transcript"
@@ -21,6 +25,7 @@ UNKNOWN_COMMAND = "a running background command is not a known background Bash c
 SUBAGENT_COMMAND = "a subagent's own background command is running"
 AMBIGUOUS_COMMANDS = "the transcripts do not tell which commands the running subagents wait for"
 OTHER_MONITOR = "a Monitor that is not the inbox monitor is running"
+UNREADABLE_WORK = "the other running work cannot be read from the transcript"
 
 
 def unknown_work(
@@ -31,17 +36,31 @@ def unknown_work(
     `subagents` is how many the last turn end counted. Without `shells`, the
     command shells are not looked at.
     """
-    from jailbee import inbox_waiters
     from jailbee.transcripts.base import get_source
-    from jailbee.transcripts.claude import ClaudeSource
+    from jailbee.transcripts.claude import ClaudeSource, ScanError
 
     source = get_source("claude")
     assert isinstance(source, ClaudeSource)
-    recorded = [s for s in source.shell_activity(paths.transcript) if s.ended_at is None]
+    try:
+        return _match(source, paths, shells, subagents)
+    except ScanError:
+        return UNREADABLE_WORK
+
+
+def _match(
+    source: ClaudeSource,
+    paths: ActivityPaths,
+    shells: Sequence[CommandShell] | None,
+    subagents: int,
+) -> str | None:
+    from jailbee import inbox_waiters
+
+    shells_on_record = source.shell_activity(paths.transcript, strict=True)
+    recorded = [s for s in shells_on_record if s.ended_at is None]
     monitors = [s for s in recorded if s.kind == "monitor"]
     if any(not s.command for s in monitors):
         return OTHER_MONITOR  # It has no process: a WebSocket.
-    if others := source.other_tasks(paths.transcript):
+    if others := source.other_tasks(paths.transcript, strict=True):
         return f"{others[0]} still running"
     logs: list[Path] = []
     if subagents:
@@ -69,7 +88,7 @@ def unknown_work(
     # A command that a subagent waits for is recorded without a task id. An id that is
     # on record belongs to one that somebody put in the background.
     tasks = {s.task for s in left if s.task is not None}
-    if tasks & source.shell_task_ids(paths.transcript):
+    if tasks & source.shell_task_ids(paths.transcript, strict=True):
         return UNKNOWN_COMMAND
     if any(_mentioned(log, tasks) for log in paths.subagents.glob("agent-*.jsonl")):
         return SUBAGENT_COMMAND
