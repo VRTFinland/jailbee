@@ -61,7 +61,7 @@ def advance_action(party: Party, cycle: Cycle, sample: Sample) -> bool:
         if compacted_since(ctx, cycle, held.offer.accepted_at.timestamp(), wall()):
             cycle.compacted(wall())
         elif checkpoint_held.is_due(ctx, child, held, cycle.session_id, mono=clock(), wall=wall()):
-            _not_started(party, cycle, sample, held.detail, held.reason)
+            _not_started(party, cycle, sample, held.detail, held.reason, in_doubt=held.in_doubt)
         return False
     pending = cycle.pending
     assert pending is not None
@@ -72,7 +72,7 @@ def advance_action(party: Party, cycle: Cycle, sample: Sample) -> bool:
             return False
         if turn.state == "superseded":
             reason = f"newer work took over: {turn.detail}"
-            cycle.hold(checkpoint_held.after_newer_work(pending.offer, reason, mono=clock()))
+            cycle.hold(checkpoint_held.shortly(pending.offer, reason, mono=clock()))
             return False
         if turn.state != "ended":
             pending.wait_for(turn.detail or "the turn that sent the checkpoint has not ended")
@@ -94,10 +94,12 @@ def _not_started(
     detail: str,
     reason: str,
     *,
+    in_doubt: bool,
     refused: str | None = None,
 ) -> None:
     """The permission is void and nothing was typed or closed: that costs one attempt.
 
+    With `in_doubt` it is open who would receive a new request now.
     `refused` is the outcome of a restart that was refused, which has an event of its own.
     """
 
@@ -115,7 +117,7 @@ def _not_started(
         sample,
         not_applied(reason),
         report,
-        same_session=detail not in SESSION_IN_DOUBT,
+        same_session=not in_doubt,
     )
 
 
@@ -127,10 +129,12 @@ def _start_expired(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
     if checkpoint_held.may_be_compacting(
         party.ctx, party.node, pending.offer, cycle.session_id, party.wall()
     ):
-        held = checkpoint_held.while_busy(pending.offer, detail, reason, mono=party.clock())
+        held = checkpoint_held.while_busy(
+            pending.offer, detail, reason, mono=party.clock(), in_doubt=pending.in_doubt
+        )
         cycle.hold(held)
         return
-    _not_started(party, cycle, sample, detail, reason)
+    _not_started(party, cycle, sample, detail, reason, in_doubt=pending.in_doubt)
 
 
 def _advance_compact(party: Party, cycle: Cycle, sample: Sample, pending: PendingAction) -> None:
@@ -151,7 +155,7 @@ def _advance_compact(party: Party, cycle: Cycle, sample: Sample, pending: Pendin
     if outcome.code == "waiting":
         return
     begun = pending.begun
-    if not begun and outcome == agent_input.Outcome("failed", IDLE_TIMEOUT):
+    if outcome == agent_input.Outcome("failed", IDLE_TIMEOUT):
         _start_expired(party, cycle, sample, pending)
         return
     if outcome.code in ("delivered", "ineffective"):
@@ -163,7 +167,8 @@ def _advance_compact(party: Party, cycle: Cycle, sample: Sample, pending: Pendin
         return
     ends = outcome.code == "degraded" or outcome.message in SERIES_ENDS
     if not begun and not ends:
-        _not_started(party, cycle, sample, outcome.message, outcome.message)
+        why = outcome.message
+        _not_started(party, cycle, sample, why, why, in_doubt=why in SESSION_IN_DOUBT)
         return
     cycle.pending = None
     if outcome.code == "degraded":
@@ -212,14 +217,18 @@ def _advance_fresh(party: Party, cycle: Cycle, sample: Sample, pending: PendingA
         log.exception("Checkpoint restart of %s failed", child.full)
         result = ("fresh", "failed", "checkpoint restart could not be applied")
     if isinstance(result, CheckpointWaiting):
-        pending.wait_for(result.reason or result.detail, result.detail)
+        pending.wait_for(result.reason or result.detail, result.detail, in_doubt=result.in_doubt)
         return False
     action, outcome, detail = result
     failed = outcome in ("failed", "refused")
     if failed and not pending.begun and detail not in SERIES_ENDS:
-        _not_started(party, cycle, sample, detail, detail, refused=outcome)
+        in_doubt = detail in SESSION_IN_DOUBT
+        _not_started(party, cycle, sample, detail, detail, in_doubt=in_doubt, refused=outcome)
         return False
     cycle.pending = None
+    if failed and pending.begun:
+        # The old agent may be closed, with or without a new one: not a mere refusal.
+        outcome = "uncertain"
     party.notify("checkpoint-applied", action=action, outcome=outcome, detail=detail)
     if outcome == "started":
         return True

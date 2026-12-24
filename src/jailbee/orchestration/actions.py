@@ -113,6 +113,8 @@ class CheckpointWaiting:
     detail: str
     # The bare reason, phrased for the agent itself rather than its orchestrator.
     reason: str | None = None
+    # Whether it could not even be told whose session this is.
+    in_doubt: bool = False
     state: Literal["waiting"] = field(default="waiting", init=False)
 
 

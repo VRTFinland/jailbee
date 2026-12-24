@@ -184,7 +184,7 @@ def test_done_right_after_the_checkpoint_is_silent(
 
 
 @both_roles
-def test_compaction_after_newer_work_is_silent(
+def test_compaction_shortly_is_silent(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
 ) -> None:
     watch = CompactWatch(rig, monkeypatch, self_target=self_target)
@@ -231,18 +231,18 @@ def test_holding_a_note_voids_the_permission() -> None:
 
     from jailbee.orchestration.checkpoint_actions import Offer, PendingAction
     from jailbee.orchestration.checkpoint_cycle import Cycle
-    from jailbee.orchestration.checkpoint_held import after_newer_work
+    from jailbee.orchestration.checkpoint_held import shortly
 
     offer = Offer("ck-1", "claude", datetime(2026, 12, 24, tzinfo=UTC), "m1", 0)
     pending = PendingAction("Note.", offer, deadline=60, completion_seconds=60)
     cycle = Cycle(None, "compact", "compact", pending=pending)
-    cycle.hold(after_newer_work(offer, "newer work", mono=1))
+    cycle.hold(shortly(offer, "newer work", mono=1))
     assert cycle.pending is None
     assert cycle.owes_note()
 
 
 @both_roles
-@pytest.mark.parametrize("change", ["off", "none", "ambiguous", "ungranted"])
+@pytest.mark.parametrize("change", ["off", "none", "ungranted"])
 def test_held_note_is_not_lost_when_the_negotiation_ends(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, change: str
 ) -> None:
@@ -253,8 +253,6 @@ def test_held_note_is_not_lost_when_the_negotiation_ends(
     assert _notes(watch) == []
     if change == "ungranted":
         del watch.orch["config"][labels.GRANT]
-    elif change == "ambiguous":
-        monkeypatch.setattr(rig.memory.child_contexts, "ambiguous", lambda node: True)
     else:
         key = "self_action" if self_target else "action"
         _checkpoint_policy(rig, **{"action": "off", key: change})

@@ -87,13 +87,27 @@ def unanswered(request: str) -> str:
 
 
 def send_final_note(
-    ctx: ActionContext, child: Node, ending: str, *, self_target: bool = False
+    ctx: ActionContext,
+    child: Node,
+    ending: str,
+    *,
+    self_target: bool = False,
+    may_follow: bool = False,
 ) -> None:
-    """Tell an agent how its request ended, and that neither an action nor a request follows."""
-    body = (
-        f"{ending} No restart or compaction is coming for it, and no further request follows "
-        "now: continue working. You may be asked again later if your context changes."
-    )
+    """Tell an agent how its request ended, and that no action follows.
+
+    `may_follow` is for a series that goes on: a new request can come at any time.
+    """
+    if may_follow:
+        body = (
+            f"{ending} No restart or compaction is coming for it: continue working. "
+            "A new request may follow soon."
+        )
+    else:
+        body = (
+            f"{ending} No restart or compaction is coming for it, and no further request "
+            "follows now: continue working. You may be asked again later if your context changes."
+        )
     if not self_target:
         body += (
             " If you would rather be restarted now, commit, then exit with `/exit`; "
@@ -112,12 +126,13 @@ def release(
 ) -> None:
     """Best effort: tell an agent that waits for its checkpoint that nothing will come.
 
-    `uncertain` is for an action that may have begun: then only that is known.
+    `uncertain` is for an action that may have begun: its result is not known.
     """
     try:
         if uncertain:
             body = (
-                f"It is not known whether the action for your checkpoint began ({reason}). "
+                "It is not known whether the action for your checkpoint was carried out "
+                f"({reason}). "
                 "It is not tried again. Continue the work in this session."
             )
             deliver_note(ctx, child, child.config["volatile.uuid"], body)

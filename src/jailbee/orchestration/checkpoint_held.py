@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from jailbee.orchestration.checkpoint_actions import Offer
 
 NOTE_HOLD = 5.0
-"""Seconds the note waits after newer work, or after a busy session has settled."""
+"""Seconds the note waits after the permission became void, or after a busy session has settled."""
 
 BUSY_HOLD = 300.0
 """The longest wait for a session that stays busy without a record to explain it."""
@@ -37,15 +37,19 @@ class Held:
     due: float
     # While the session may be compacting, `due` is not reached before this.
     settles_by: float | None = None
+    # Whether a new request must wait for a later reading of the same session.
+    in_doubt: bool = False
 
 
-def after_newer_work(offer: Offer, reason: str, *, mono: float) -> Held:
-    return Held(offer, reason, reason, due=mono + NOTE_HOLD)
+def shortly(offer: Offer, reason: str, *, mono: float, in_doubt: bool = False) -> Held:
+    return Held(offer, reason, reason, due=mono + NOTE_HOLD, in_doubt=in_doubt)
 
 
-def while_busy(offer: Offer, detail: str, reason: str, *, mono: float) -> Held:
+def while_busy(
+    offer: Offer, detail: str, reason: str, *, mono: float, in_doubt: bool = False
+) -> Held:
     limit = mono + BUSY_HOLD
-    return Held(offer, detail, reason, due=limit, settles_by=limit)
+    return Held(offer, detail, reason, due=limit, settles_by=limit, in_doubt=in_doubt)
 
 
 def is_due(

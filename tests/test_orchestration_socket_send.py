@@ -1382,12 +1382,14 @@ def test_new_ambiguous_session_cancels_pending_checkpoint(
     rig.memory.child_contexts.snapshot = lambda: Snapshot(1, watch.now, True, watch.groups)
     rig.tick(now=watch.now)
     assert watch.turns == []
-    assert any(
-        event["kind"] == "checkpoint-applied" and event.get("outcome") == "cancelled"
-        for event in watch.events()
-    )
+    watch.events()
+    watch.mono += 5
     watch.sample()
     assert watch.turns == []
+    assert any(
+        event["kind"] == "checkpoint-failed" and "ambiguous" in str(event["detail"])
+        for event in watch.events()
+    )
 
 
 def test_child_replacement_session_does_not_receive_pending_compact(
@@ -1432,8 +1434,9 @@ def test_replaced_session_before_checkpoint_receipt_is_cancelled(
     watch.transcript.touch()
     watch.state("idle")
     assert watch.send_checkpoint("replacement", "Old note")["state"] == "refused"
-    assert any(e.get("outcome") == "cancelled" for e in watch.events())
+    assert any(e["kind"] == "checkpoint-not-used" for e in watch.events())
     watch.sample()
+    assert any(e.get("outcome") == "cancelled" for e in watch.events())
     assert watch.turns == []
 
 
@@ -1446,7 +1449,7 @@ def test_checkpoint_without_sampled_session_cancels_before_receipt(
     watch.observe(180_000, session_id=None)
     assert any(e["kind"] == "checkpoint-requested" for e in watch.events())
     assert watch.send_checkpoint("missing-id", "Old note")["state"] == "refused"
-    assert any(e.get("outcome") == "cancelled" for e in watch.events())
+    assert any(e["kind"] == "checkpoint-not-used" for e in watch.events())
     watch.state("idle")
     watch.sample()
     assert watch.turns == []
