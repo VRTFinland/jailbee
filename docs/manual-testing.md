@@ -6089,24 +6089,32 @@ session that started them exactly once. The session ID and process never changed
 
 | Case | Completes | Runs | Work survived | Notified | Continuation without wake-up | Continuation after wake-up | Verdict |
 |---|---|---|---|---|---|---|---|
-| Idle control | n/a | 1 | n/a | n/a | yes | n/a | safe |
+| Idle control (monitor only) | n/a | 1 | n/a | n/a | yes | n/a | safe |
 | Background Bash | after | 2 | yes | yes | yes | yes | safe |
-| Background Bash | during | 2 | yes | yes | race | yes | safe |
+| Background Bash | during | 2 | yes | yes | race | yes | safe, but yield to the woken turn |
 | Background subagent | after | 2 | yes | yes | yes | yes | safe |
-| Background subagent | during | 3 | yes | yes | race | yes | safe |
+| Background subagent | during | 3 | yes | yes | race | yes | safe, but yield to the woken turn |
 | Subagent, more tool calls after the boundary | after | 1 | yes | yes | yes | not run | safe |
 | Both | after | 2 | yes | yes | yes | yes | safe |
-| Both | during | 3 | yes | yes | race | yes | safe |
+| Both | during | 3 | yes | yes | race | yes | safe, but yield to the woken turn |
 | Monitor event (inbox stub) | during | 1 | yes | yes | not run | yes | safe, one run |
-| Both, automatic compaction in a turn | after | 1 | yes | yes | not run | not run | unverified |
+| Both, automatic compaction in a turn | after three; the subagent during a fourth | 1 | yes | yes | not run | not run | unverified |
 
 "Safe" means that `/compact` submitted **at a safe main prompt** does not stop
 the work or lose its notification. It does not mean that today's guards can
-recognise that prompt; see the limitations. *Race* means the continuation was
+recognise that prompt; see the limitations.
+
+When work finishes during the compaction, its notification starts a turn right
+after the boundary, so a continuation without a wake-up cannot be tested there.
+*Race* means the continuation was
 sent at the boundary while the notification was starting a turn. Nothing was
 lost, but the continuation was queued. In one of three runs it got its own turn
 afterwards. In the other two it was folded into the woken turn, and the model
 answered the continuation rather than the notification.
+
+In one *both, during* run without a race, both notifications arrived but the
+model answered only the Bash one. Delivery is safe; acting on every notification
+is up to the model.
 
 The automatic case is unverified because it is a single run with an artificially
 low limit, which also made Claude Code stop the turn for repeated compaction.
@@ -6117,7 +6125,7 @@ queued input and `/compact` typed into an active turn.
 
 | State | Transcript | Session `status` | Pane |
 |---|---|---|---|
-| Safe main prompt | Last turn's `system/turn_duration`, then only metadata. `pendingBackgroundAgentCount` counts running subagents; a background Bash is not counted | `idle`; `shell` with a Bash or monitor; **`busy` while a subagent runs** | Empty prompt; `Waiting for N background agent to finish` with a subagent |
+| Safe main prompt | Last turn's `system/turn_duration`, then only metadata. `pendingBackgroundAgentCount` counts running subagents; a background Bash is not counted | `shell` with a Bash or monitor, `idle` with neither (seen only before the first prompt); **`busy` while a subagent runs** | Prompt without a spinner. `1 shell, 1 monitor still running` with a Bash, `Waiting for 1 background agent to finish` with a subagent. The box may show a suggested prompt that nobody typed |
 | Active turn | `user` or `assistant` records after the last `turn_duration` | `busy` | Spinner; `esc to interrupt` in the footer, but not while the input box holds text |
 | Queued user input | `queue-operation` `enqueue`. Then `remove` and a `queued_command` attachment if folded into the running turn, or `dequeue` and a `user` record with `promptSource: queued` if it gets its own | `busy` | `Queued` under the message |
 | Delivered notification | `enqueue`, `dequeue`, then a `user` record with `origin.kind: task-notification`; `remove` and `queued_command` if folded | `busy` | `Background command ... completed`, `Agent ... finished` |
@@ -6127,6 +6135,7 @@ queued input and `/compact` typed into an active turn.
 | Automatic | `trigger: auto`, no echo; the turn goes on | stays `busy` | No `/compact` line |
 
 `/compact` typed into an active turn is queued and runs when that turn ends.
+Between the two, `status` was `shell` for about half a second.
 
 ### Limitations and findings for the guards
 
@@ -6140,12 +6149,14 @@ queued input and `/compact` typed into an active turn.
 - **`status` cannot prove a safe prompt.** It is `busy` both in an active turn
   and at a prompt with a running subagent. The transcript's turn end tells them
   apart.
-- **A background Bash is invisible at the turn end.** Only the process tree and,
-  after a compaction, `task_status` show it.
+- **The turn end does not count a background Bash.** The process tree and the
+  pane show it, as does `task_status` after a compaction.
+- **The pane is not proof either.** An empty-looking prompt can hold a suggested
+  prompt, and typed text hides `esc to interrupt`.
 - **A subagent's own tool call can append a `file-history-snapshot`** after the
   main turn end. The same record opens a prompt or a compaction, so alone it is
   ambiguous and must be read as unknown.
-- **An idle status after the boundary is not enough.** With work that finished
+- **An idle status is not enough, before or after the boundary.** With work that finished
   during the compaction, `status` was once seen as `shell` for about 250 ms
   before the queued notification started its turn. An `enqueue` between the turn end and
   the boundary reveals it.
@@ -6155,6 +6166,7 @@ queued input and `/compact` typed into an active turn.
   interrupted, Workflows, remote tasks, a subagent that compacts itself, and
   automatic compaction at a real context limit (the limit was lowered with
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`).
+- The monitor event has no fixture; its records match the other notifications.
 - The stub replaced the JailBee monitor and hooks, so the real plugin was not
   exercised across a compaction.
 

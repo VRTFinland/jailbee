@@ -256,5 +256,64 @@
    "records": 62,
    "status": "busy"
   }
+ ],
+ "race": [
+  {
+   "label": "safe prompt",
+   "records": 17,
+   "status": "shell"
+  },
+  {
+   "label": "compacting",
+   "records": 18,
+   "status": "busy"
+  },
+  {
+   "label": "boundary observed",
+   "records": 59,
+   "status": "busy"
+  },
+  {
+   "label": "continuation queued",
+   "records": 67,
+   "status": "busy"
+  },
+  {
+   "label": "before continuation after wake-up",
+   "records": 89,
+   "status": "shell"
+  },
+  {
+   "label": "after continuation after wake-up",
+   "records": 97,
+   "status": "shell"
+  }
+ ],
+ "compact-in-turn": [
+  {
+   "label": "active turn",
+   "records": 8,
+   "status": "busy"
+  },
+  {
+   "label": "input queued in turn",
+   "records": 9,
+   "status": "busy"
+  },
+  {
+   "label": "queued compaction starting",
+   "records": 18,
+   "status": "shell"
+  },
+  {
+   "label": "compacting",
+   "records": 18,
+   "status": "busy"
+  },
+  {
+   "label": "boundary observed",
+   "records": 43,
+   "status": "shell"
+  }
  ]
 }

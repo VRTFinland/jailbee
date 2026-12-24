@@ -18,7 +18,7 @@
 {"type":"atis-latch","sessionId":"00000001-0000-4000-8000-000000000001"}
 {"type":"api-request-route","sessionId":"00000001-0000-4000-8000-000000000001"}
 {"type":"file-history-snapshot","isSnapshotUpdate":false,"messageId":"row-2"}
-{"type":"user","isSidechain":false,"version":"2.1.357","timestamp":"2026-12-23T23:45:37.711Z","sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-8","parentUuid":"row-7","promptId":"prompt-0","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu-0","content":"[redacted]"}]}}
+{"type":"user","isSidechain":false,"version":"2.1.357","timestamp":"2026-12-23T23:45:37.711Z","sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-8","parentUuid":"row-7","promptId":"prompt-0","toolUseResult":{"interrupted":false,"backgroundTaskId":"b00000000"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu-0","content":"Command running in background with ID: b00000000."}]}}
 {"type":"api-request-blob","sessionId":"00000001-0000-4000-8000-000000000001"}
 {"type":"api-request","version":"2.1.357","timestamp":"2026-12-23T23:45:39.784Z","sessionId":"00000001-0000-4000-8000-000000000001"}
 {"type":"attachment","isSidechain":false,"version":"2.1.357","timestamp":"2026-12-23T23:45:38.025Z","sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-9","parentUuid":"row-8","attachment":{"type":"total_tokens_reminder"}}
@@ -26,7 +26,7 @@
 {"type":"system","subtype":"stop_hook_summary","isSidechain":false,"version":"2.1.357","timestamp":"2026-12-23T23:45:41.307Z","sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-11","parentUuid":"row-10"}
 {"type":"system","subtype":"turn_duration","isSidechain":false,"isMeta":false,"version":"2.1.357","timestamp":"2026-12-23T23:45:41.476Z","durationMs":5770,"sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-12","parentUuid":"row-11"}
 {"type":"file-history-snapshot","isSnapshotUpdate":false,"messageId":"row-13"}
-{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-23T23:45:45.396Z","sessionId":"00000001-0000-4000-8000-000000000001","content":"<task-notification>\n<task-id>task-0</task-id>\n<tool-use-id>toolu-0</tool-use-id>\n<status>completed</status>\n<summary>[redacted]</summary>\n</task-notification>"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-23T23:45:45.396Z","sessionId":"00000001-0000-4000-8000-000000000001","content":"<task-notification>\n<task-id>b00000000</task-id>\n<tool-use-id>toolu-0</tool-use-id>\n<status>completed</status>\n<summary>[redacted]</summary>\n</task-notification>"}
 {"type":"last-prompt","sessionId":"00000001-0000-4000-8000-000000000001"}
 {"type":"ai-title","sessionId":"00000001-0000-4000-8000-000000000001"}
 {"type":"mode","sessionId":"00000001-0000-4000-8000-000000000001"}
@@ -53,7 +53,7 @@
 {"type":"session-owner","sessionId":"00000001-0000-4000-8000-000000000001"}
 {"type":"atis-latch","sessionId":"00000001-0000-4000-8000-000000000001"}
 {"type":"api-request-route","sessionId":"00000001-0000-4000-8000-000000000001"}
-{"type":"user","isSidechain":false,"version":"2.1.357","timestamp":"2026-12-23T23:45:54.535Z","promptSource":"system","sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-24","parentUuid":"row-23","promptId":"prompt-2","origin":{"kind":"task-notification"},"message":{"role":"user","content":"<task-notification>\n<task-id>task-0</task-id>\n<tool-use-id>toolu-0</tool-use-id>\n<status>completed</status>\n<summary>[redacted]</summary>\n</task-notification>"}}
+{"type":"user","isSidechain":false,"version":"2.1.357","timestamp":"2026-12-23T23:45:54.535Z","promptSource":"system","sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-24","parentUuid":"row-23","promptId":"prompt-2","origin":{"kind":"task-notification"},"message":{"role":"user","content":"<task-notification>\n<task-id>b00000000</task-id>\n<tool-use-id>toolu-0</tool-use-id>\n<status>completed</status>\n<summary>[redacted]</summary>\n</task-notification>"}}
 {"type":"attachment","isSidechain":false,"version":"2.1.357","timestamp":"2026-12-23T23:45:54.770Z","sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-25","parentUuid":"row-24","attachment":{"type":"instructions"}}
 {"type":"attachment","isSidechain":false,"version":"2.1.357","timestamp":"2026-12-23T23:45:54.771Z","sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-26","parentUuid":"row-25","attachment":{"type":"session_context"}}
 {"type":"attachment","isSidechain":false,"version":"2.1.357","timestamp":"2026-12-23T23:45:54.772Z","sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-27","parentUuid":"row-26","attachment":{"type":"date"}}

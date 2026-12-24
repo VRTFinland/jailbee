@@ -7,9 +7,9 @@
 {"type":"tools-used","sessionId":"00000001-0000-4000-8000-000000000001"}
 {"type":"assistant","isSidechain":false,"version":"2.1.357","timestamp":"2026-12-23T23:47:28.594Z","sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-4","parentUuid":"row-3","message":{"role":"assistant","model":"claude-haiku-5-5","id":"msg-0","usage":{"input_tokens":2,"cache_creation_input_tokens":3380,"cache_read_input_tokens":37522,"output_tokens":87},"content":[{"type":"tool_use","id":"toolu-0","name":"Bash","input":{}}]}}
 {"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-23T23:47:32.218Z","sessionId":"00000001-0000-4000-8000-000000000001","content":"[redacted]"}
-{"type":"queue-operation","operation":"remove","timestamp":"2026-12-23T23:47:37.103Z","sessionId":"00000001-0000-4000-8000-000000000001","content":"[redacted]"}
-{"type":"user","isSidechain":false,"version":"2.1.357","timestamp":"2026-12-23T23:47:36.859Z","sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-5","parentUuid":"row-4","promptId":"prompt-0","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu-0","content":"[redacted]"}]}}
-{"type":"attachment","isSidechain":false,"version":"2.1.357","timestamp":"2026-12-23T23:47:32.104Z","sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-6","parentUuid":"row-5","attachment":{"type":"queued_command","prompt":"[redacted]"}}
+{"type":"queue-operation","operation":"remove","timestamp":"2026-12-23T23:47:37.103Z","sessionId":"00000001-0000-4000-8000-000000000001","reason":"absorbed_mid_turn","content":"[redacted]"}
+{"type":"user","isSidechain":false,"version":"2.1.357","timestamp":"2026-12-23T23:47:36.859Z","sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-5","parentUuid":"row-4","promptId":"prompt-0","toolUseResult":{"interrupted":false},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu-0","content":"[redacted]"}]}}
+{"type":"attachment","isSidechain":false,"version":"2.1.357","timestamp":"2026-12-23T23:47:32.104Z","sessionId":"00000001-0000-4000-8000-000000000001","uuid":"row-6","parentUuid":"row-5","attachment":{"type":"queued_command","prompt":"[redacted]","commandMode":"prompt","origin":{"kind":"human"}}}
 {"type":"api-request-blob","sessionId":"00000001-0000-4000-8000-000000000001"}
 {"type":"api-request-blob","sessionId":"00000001-0000-4000-8000-000000000001"}
 {"type":"api-request","version":"2.1.357","timestamp":"2026-12-23T23:47:37.922Z","sessionId":"00000001-0000-4000-8000-000000000001"}
