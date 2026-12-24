@@ -454,6 +454,81 @@ def test_waiting_agents_of_a_former_orchestrator_are_released_once(
     assert "orchestration has ended" in told and _documents(rig) == []
 
 
+@pytest.mark.parametrize("down", [False, True])
+@pytest.mark.parametrize("held", [False, True])
+def test_waiting_child_of_a_destroyed_orchestrator_is_released_once(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, down: bool, held: bool
+) -> None:
+    series = Series(rig, monkeypatch)
+    series.answer()
+    if held:
+        _new_work(series.watch, "message")
+        _advance(series.watch)
+    rig.incus.list_containers.return_value = [series.watch.child]
+    for _ in range(2):
+        if down:
+            _restart(series.watch)
+        else:
+            rig.tick(now=series.watch.now)
+    told = [text for text in _bodies(series) if "not applied" in text]
+    assert len(told) == 1 and "orchestration has ended" in told[0]
+    assert "continue working" in told[0] and _documents(rig) == []
+
+
+@pytest.mark.parametrize("before", ["open", "decline", "defer"])
+def test_child_that_waits_for_nothing_is_told_nothing_of_a_destroyed_orchestrator(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, before: str
+) -> None:
+    series = Series(rig, monkeypatch)
+    if before != "open":
+        series.answer(before)
+    rig.incus.list_containers.return_value = [series.watch.child]
+    rig.tick(now=series.watch.now)
+    assert series.counts == (1, 1, 0) and _documents(rig) == []
+
+
+def test_submitted_child_of_a_destroyed_orchestrator_gets_its_note(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    series = Series(rig, monkeypatch)
+    series.answer()
+    series.watch.state("idle")
+    _advance(series.watch)
+    assert series.watch.turns == ["/compact"]
+    rig.incus.list_containers.return_value = [series.watch.child]
+    for _ in range(2):
+        rig.tick(now=series.watch.now)
+    told = [text for text in _bodies(series) if "orchestration has ended" in text]
+    assert len(told) == 1 and "«Because.»" in told[0]
+
+
+@pytest.mark.parametrize("failure", ["delivery", "configuration"])
+def test_release_from_a_destroyed_orchestrator_is_tried_again(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    series = Series(rig, monkeypatch)
+    series.answer()
+    rig.incus.list_containers.return_value = [series.watch.child]
+    with monkeypatch.context() as patch:
+        if failure == "delivery":
+
+            def fail(*args: object, **kwargs: object) -> None:
+                raise OSError("disk full")
+
+            patch.setattr(checkpoint_store, "hand_over", fail)
+        else:
+            configs = rig.configs.return_value
+            rig.configs.return_value = {"proj": None}
+        rig.tick(now=series.watch.now)
+        assert series.counts == (1, 1, 0) and len(_documents(rig)) == 1
+    if failure == "configuration":
+        rig.configs.return_value = configs
+    for _ in range(2):
+        rig.tick(now=series.watch.now)
+    assert series.counts == (1, 2, 0) and "orchestration has ended" in series.last
+    assert _documents(rig) == []
+
+
 def test_child_with_another_orchestrator_is_released_once(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:

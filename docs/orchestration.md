@@ -840,7 +840,7 @@ are over. A task that merely keeps running is not new work, but can still block 
 pane locked against other input. A passing change in the idle state, or a container that
 could not be read, is checked again within the limit as long as nothing was typed or closed. A child's `done`, or a compaction by
 the user or the harness, ends the request without a note; after any other cancellation the
-agent is told to continue, also when its orchestrator loses its grant, even after a
+agent is told to continue, also when its orchestrator loses its grant or is destroyed, even after a
 compact was submitted. The permission is void
 at once, but the note, the `checkpoint-failed` event and the new request wait for about 5 seconds after
 newer work, because a `done` or a compaction may be on its way. If the turn has ended and the
