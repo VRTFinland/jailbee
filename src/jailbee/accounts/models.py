@@ -321,13 +321,16 @@ class Compaction:
 class SubmittedCompaction:
     """What an agent's own records say about a compaction command that JailBee typed."""
 
-    # `completed` needs the command's own echo; `foreign` is a compaction by someone else.
-    state: Literal["pending", "completed", "foreign"]
+    # `completed` and `failed` need the command's own echo; `foreign` is a compaction by
+    # someone else.
+    state: Literal["pending", "completed", "failed", "foreign"]
     compaction: Compaction | None = None
     # Input or a turn that came after the command; it stays set once that turn is over.
     newer_work: str | None = None
-    # Something was queued that may or may not turn out to be newer work.
+    # Something was entered that may or may not turn out to be newer work.
     unclear: str | None = None
+    # What the agent said about a command that `failed`.
+    failure: str | None = None
 
 
 @dataclass(frozen=True)

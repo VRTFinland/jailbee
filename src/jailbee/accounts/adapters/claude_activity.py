@@ -1163,8 +1163,11 @@ def latest_compaction(
     tail = read_tail(paths.transcript, COMPACTION_TAIL_BYTES)
     if tail is None:
         return None
+    from jailbee.accounts.adapters.claude_commands import without_local_commands
+
     after_boundary: list[dict[str, object]] = []
-    for line in reversed(without_subagent_snapshots(tail).splitlines()):
+    rest = without_local_commands(without_subagent_snapshots(tail))
+    for line in reversed(rest.splitlines()):
         if not line.strip():
             continue
         try:

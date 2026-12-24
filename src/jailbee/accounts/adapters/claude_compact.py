@@ -21,6 +21,7 @@ from jailbee.accounts.adapters.claude_activity import (
     turn_end_pending_counts,
     without_subagent_snapshots,
 )
+from jailbee.accounts.adapters.claude_commands import without_local_commands
 from jailbee.accounts.adapters.claude_running import unknown_work
 from jailbee.accounts.models import ActivityPaths, CommandShell, CompactPrompt
 
@@ -67,7 +68,7 @@ def compact_prompt(
     tail = read_last_turn(paths.transcript)
     if tail is None or not _verified(_writer_version(tail.raw)):
         return None
-    raw = without_subagent_snapshots(tail.raw)
+    raw = without_local_commands(without_subagent_snapshots(tail.raw))
     end = find_turn_end(raw)
     if not isinstance(end, TurnEnd):
         return CompactPrompt(NO_TURN_END)

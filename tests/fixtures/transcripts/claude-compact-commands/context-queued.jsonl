@@ -1,0 +1,47 @@
+{"type":"system","subtype":"turn_duration","isSidechain":false,"isMeta":false,"version":"2.1.358","timestamp":"2026-12-24T05:45:32.357Z","durationMs":27073,"uuid":"row-0","parentUuid":"row-1","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"file-history-snapshot","isSnapshotUpdate":false,"messageId":"row-2","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"last-prompt","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"ai-title","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"mode","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"permission-mode","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"session-owner","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"atis-latch","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"api-request-route","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"user","isSidechain":false,"isMeta":true,"version":"2.1.358","timestamp":"2026-12-24T05:45:32.501Z","promptId":"prompt-row-4","uuid":"row-3","parentUuid":"row-0","sessionId":"00000001-0000-4000-8000-000000000001","message":{"role":"user","content":"<local-command-caveat>[redacted]</local-command-caveat>"}}
+{"type":"user","isSidechain":false,"version":"2.1.358","timestamp":"2026-12-24T05:45:32.398Z","promptId":"prompt-row-4","uuid":"row-2","parentUuid":"row-3","sessionId":"00000001-0000-4000-8000-000000000001","message":{"role":"user","content":"<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>"}}
+{"type":"system","subtype":"local_command","isSidechain":false,"isMeta":false,"version":"2.1.358","timestamp":"2026-12-24T05:45:32.501Z","uuid":"row-5","parentUuid":"row-2","sessionId":"00000001-0000-4000-8000-000000000001","content":"<local-command-stdout>Compaction canceled.</local-command-stdout>"}
+{"type":"file-history-snapshot","isSnapshotUpdate":false,"messageId":"row-6","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-24T05:45:49.192Z","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"last-prompt","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"ai-title","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"mode","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"permission-mode","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"session-owner","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"atis-latch","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"api-request-route","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-24T05:45:52.745Z","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"system","subtype":"compact_boundary","isSidechain":false,"version":"2.1.358","timestamp":"2026-12-24T05:45:52.648Z","uuid":"row-7","parentUuid":null,"logicalParentUuid":"row-5","sessionId":"00000001-0000-4000-8000-000000000001","compactMetadata":{"trigger":"manual","preTokens":42072,"postTokens":9135,"durationMs":4925}}
+{"type":"user","isSidechain":false,"isCompactSummary":true,"isVisibleInTranscriptOnly":true,"version":"2.1.358","timestamp":"2026-12-24T05:45:52.465Z","promptId":"prompt-row-9","uuid":"row-8","parentUuid":"row-7","sessionId":"00000001-0000-4000-8000-000000000001","message":{"role":"user","content":"[redacted]"}}
+{"type":"user","isSidechain":false,"isMeta":true,"version":"2.1.358","timestamp":"2026-12-24T05:45:47.563Z","promptId":"prompt-row-9","uuid":"row-10","parentUuid":"row-8","sessionId":"00000001-0000-4000-8000-000000000001","message":{"role":"user","content":"<local-command-caveat>[redacted]</local-command-caveat>"}}
+{"type":"user","isSidechain":false,"version":"2.1.358","timestamp":"2026-12-24T05:45:47.563Z","promptId":"prompt-row-9","uuid":"row-6","parentUuid":"row-10","sessionId":"00000001-0000-4000-8000-000000000001","message":{"role":"user","content":"<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>"}}
+{"type":"user","isSidechain":false,"version":"2.1.358","timestamp":"2026-12-24T05:45:52.747Z","promptId":"prompt-row-9","uuid":"row-11","parentUuid":"row-6","sessionId":"00000001-0000-4000-8000-000000000001","message":{"role":"user","content":"<local-command-stdout>[redacted]</local-command-stdout>"}}
+{"type":"attachment","isSidechain":false,"version":"2.1.358","timestamp":"2026-12-24T05:45:52.570Z","uuid":"row-12","parentUuid":"row-11","sessionId":"00000001-0000-4000-8000-000000000001","attachment":{"type":"deferred_tools_delta"}}
+{"type":"attachment","isSidechain":false,"version":"2.1.358","timestamp":"2026-12-24T05:45:52.570Z","uuid":"row-13","parentUuid":"row-12","sessionId":"00000001-0000-4000-8000-000000000001","attachment":{"type":"agent_listing_delta"}}
+{"type":"attachment","isSidechain":false,"version":"2.1.358","timestamp":"2026-12-24T05:45:52.570Z","uuid":"row-14","parentUuid":"row-13","sessionId":"00000001-0000-4000-8000-000000000001","attachment":{"type":"skill_listing"}}
+{"type":"attachment","isSidechain":false,"version":"2.1.358","timestamp":"2026-12-24T05:45:52.570Z","uuid":"row-15","parentUuid":"row-14","sessionId":"00000001-0000-4000-8000-000000000001","attachment":{"type":"mcp_instructions_delta"}}
+{"type":"attachment","isSidechain":false,"version":"2.1.358","timestamp":"2026-12-24T05:45:52.570Z","uuid":"row-16","parentUuid":"row-15","sessionId":"00000001-0000-4000-8000-000000000001","attachment":{"type":"environment"}}
+{"type":"attachment","isSidechain":false,"version":"2.1.358","timestamp":"2026-12-24T05:45:52.570Z","uuid":"row-17","parentUuid":"row-16","sessionId":"00000001-0000-4000-8000-000000000001","attachment":{"type":"model"}}
+{"type":"last-prompt","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"ai-title","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"mode","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"permission-mode","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"session-owner","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"atis-latch","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"api-request-route","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"system","subtype":"local_command","isSidechain":false,"isMeta":false,"version":"2.1.358","timestamp":"2026-12-24T05:45:53.470Z","uuid":"row-18","parentUuid":"row-17","sessionId":"00000001-0000-4000-8000-000000000001","content":"<command-name>/context</command-name>\n            <command-message>context</command-message>\n            <command-args></command-args>"}
+{"type":"system","subtype":"local_command","isSidechain":false,"isMeta":false,"version":"2.1.358","timestamp":"2026-12-24T05:45:53.470Z","uuid":"row-19","parentUuid":"row-18","commandRun":{"command":"context","args":""},"sessionId":"00000001-0000-4000-8000-000000000001","content":"<local-command-stdout>[redacted]</local-command-stdout>"}
+{"type":"user","isSidechain":false,"isMeta":true,"version":"2.1.358","timestamp":"2026-12-24T05:45:53.470Z","promptId":"prompt-row-21","uuid":"row-20","parentUuid":"row-19","sessionId":"00000001-0000-4000-8000-000000000001","message":{"role":"user","content":"[redacted]"}}
+{"type":"file-history-snapshot","isSnapshotUpdate":false,"messageId":"row-22","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"user","isSidechain":false,"isMeta":true,"version":"2.1.358","timestamp":"2026-12-24T05:46:38.832Z","promptId":"prompt-row-24","uuid":"row-23","parentUuid":"row-20","sessionId":"00000001-0000-4000-8000-000000000001","message":{"role":"user","content":"<local-command-caveat>[redacted]</local-command-caveat>"}}
+{"type":"user","isSidechain":false,"version":"2.1.358","timestamp":"2026-12-24T05:46:38.829Z","promptId":"prompt-row-24","uuid":"row-22","parentUuid":"row-23","sessionId":"00000001-0000-4000-8000-000000000001","message":{"role":"user","content":"<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args>haiku</command-args>"}}
+{"type":"user","isSidechain":false,"version":"2.1.358","timestamp":"2026-12-24T05:46:38.829Z","promptId":"prompt-row-24","uuid":"row-25","parentUuid":"row-22","sessionId":"00000001-0000-4000-8000-000000000001","message":{"role":"user","content":"<local-command-stdout>[redacted]</local-command-stdout>"}}

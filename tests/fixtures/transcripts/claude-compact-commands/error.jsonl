@@ -1,0 +1,12 @@
+{"type":"system","subtype":"turn_duration","isSidechain":false,"isMeta":false,"version":"2.1.358","timestamp":"2026-12-24T05:49:37.161Z","durationMs":8995,"uuid":"row-0","parentUuid":"row-1","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"last-prompt","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"ai-title","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"mode","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"permission-mode","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"session-owner","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"atis-latch","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"api-request-route","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"file-history-snapshot","isSnapshotUpdate":false,"messageId":"row-2","sessionId":"00000001-0000-4000-8000-000000000001"}
+{"type":"user","isSidechain":false,"isMeta":true,"version":"2.1.358","timestamp":"2026-12-24T05:49:48.268Z","promptId":"prompt-row-4","uuid":"row-3","parentUuid":"row-0","sessionId":"00000001-0000-4000-8000-000000000001","message":{"role":"user","content":"<local-command-caveat>[redacted]</local-command-caveat>"}}
+{"type":"user","isSidechain":false,"version":"2.1.358","timestamp":"2026-12-24T05:49:46.686Z","promptId":"prompt-row-4","uuid":"row-2","parentUuid":"row-3","sessionId":"00000001-0000-4000-8000-000000000001","message":{"role":"user","content":"<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>"}}
+{"type":"system","subtype":"local_command","isSidechain":false,"isMeta":false,"version":"2.1.358","timestamp":"2026-12-24T05:49:48.267Z","uuid":"row-5","parentUuid":"row-2","commandRun":{"command":"compact","args":""},"commandOutcome":{"kind":"failed"},"sessionId":"00000001-0000-4000-8000-000000000001","content":"<local-command-stderr>Error during compaction: API Error: Connection dropped (ECONNRESET). Check the proxy set in https_proxy, then try again.</local-command-stderr>"}

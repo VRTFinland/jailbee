@@ -25,7 +25,7 @@ class Turn:
             "parentUuid": None,
             "isSidechain": False,
             "type": kind,
-            "uuid": f"row-{next(_ids)}",
+            "uuid": f"made-{next(_ids)}",  # Recorded sessions use `row-N`.
             "timestamp": at.isoformat(),
             "sessionId": self.session_id,
             "version": "2.1.353",
@@ -73,6 +73,53 @@ class Turn:
 
     def user(self, at: datetime, text: str) -> Record:
         return self._linked("user", at, message={"role": "user", "content": text})
+
+    def local_command(
+        self,
+        at: datetime,
+        name: str,
+        output: str = "ok",
+        *,
+        stream: str = "stdout",
+        refused: bool = False,
+        queued: bool = False,
+    ) -> list[Record]:
+        """A command that starts no model turn, as 2.1.358 writes it.
+
+        `refused` is for a `/compact` without a compaction, `queued` for a command from
+        the queue: both have an output of another record type.
+        """
+        version = "2.1.358"
+        name, _, args = name.partition(" ")
+        command = (
+            f"<command-name>{name}</command-name>\n            "
+            f"<command-message>{name[1:]}</command-message>\n            "
+            f"<command-args>{args}</command-args>"
+        )
+        said = f"<local-command-{stream}>{output}</local-command-{stream}>"
+
+        def system(text: str, parent: object = None) -> Record:
+            record = self.system(at, "local_command", content=text)
+            return {**record, "version": version, "parentUuid": parent}
+
+        if queued:
+            typed = system(command)
+            return [typed, system(said, typed["uuid"])]
+        caveat = "<local-command-caveat>[redacted]</local-command-caveat>"
+        before = {**self.user(at, caveat), "isMeta": True, "version": version}
+        typed = {**self.user(at, command), "version": version, "parentUuid": before["uuid"]}
+        answer = (
+            system(said, typed["uuid"])
+            if refused
+            else {**self.user(at, said), "version": version, "parentUuid": typed["uuid"]}
+        )
+        snapshot = {
+            "type": "file-history-snapshot",
+            "messageId": typed["uuid"],
+            "snapshot": {},
+            "isSnapshotUpdate": False,
+        }
+        return [snapshot, before, typed, answer]
 
     def attachment(self, at: datetime, name: str, **fields: object) -> Record:
         return self._linked("attachment", at, attachment={"type": name, **fields})

@@ -342,7 +342,8 @@ class AccountAdapter(Protocol):
     ) -> SubmittedCompaction:
         """What followed a compaction `command` that was typed at rest, at `at`.
 
-        Only the command's own echo, with its boundary, completes it. Newer work is
+        Only the command's own echo, with its boundary, completes it; without one it
+        failed. A command that starts no model turn is not newer work. Newer work is
         reported before and after the boundary, however far the session has gone on.
         Unreadable records are `pending`. **Never raises.**
         """

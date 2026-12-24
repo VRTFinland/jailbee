@@ -14,14 +14,15 @@ from jailbee.accounts.models import ActivityPaths, SubmittedCompaction
 from tests.transcript_turns import Turn
 
 FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude-compact-survival"
+COMMANDS = FIXTURES.parent / "claude-compact-commands"
 SID = "00000001-0000-4000-8000-000000000001"
 NOW = datetime(2027, 1, 1, tzinfo=UTC)
 QUIET = ["idle", "bash-after", "subagent-after", "both-after", "subagent-steps", "both-stream"]
 DURING = ["bash-during", "subagent-during", "both-during", "race"]
 
 
-def _records(case: str) -> list[dict[str, Any]]:
-    lines = (FIXTURES / f"{case}.jsonl").read_text(encoding="utf-8").splitlines()
+def _records(case: str, fixtures: Path = FIXTURES) -> list[dict[str, Any]]:
+    lines = (fixtures / f"{case}.jsonl").read_text(encoding="utf-8").splitlines()
     return [json.loads(line) for line in lines]
 
 
@@ -146,7 +147,7 @@ def test_a_queued_compact_command_is_not_newer_work(tmp_path: Path, content: str
     assert found.newer_work is None and found.unclear is not None
 
 
-@pytest.mark.parametrize("change", ["automatic", "earlier command", "arguments"])
+@pytest.mark.parametrize("change", ["automatic", "arguments"])
 def test_a_compaction_by_someone_else_is_foreign(tmp_path: Path, change: str) -> None:
     records = _records("idle")
     boundary = records[_index(records, subtype="compact_boundary")]
@@ -154,9 +155,6 @@ def test_a_compaction_by_someone_else_is_foreign(tmp_path: Path, change: str) ->
     at = _typed(records)
     if change == "automatic":
         boundary["compactMetadata"]["trigger"] = "auto"
-    elif change == "earlier command":
-        at += timedelta(seconds=1)
-        assert at < datetime.fromisoformat(boundary["timestamp"])
     else:
         text = command["message"]["content"]
         command["message"]["content"] = text.replace(
@@ -224,3 +222,254 @@ def test_a_long_woken_turn_does_not_hide_the_compaction(
     found = _read(tmp_path, [*records, *more], _typed(records))
     assert found.newer_work is not None
     assert found.state == ("completed" if size == 2 else "pending")
+
+
+# -- commands without a model turn -------------------------------------------------
+
+
+def test_the_usual_tails_reach_a_boundary_behind_a_long_turn() -> None:
+    from jailbee.accounts.adapters import claude_submitted
+
+    assert claude_submitted.TAILS == (1024 * 1024, 16 * 1024 * 1024)
+
+
+@pytest.mark.parametrize(
+    ("case", "said"),
+    [("canceled", "Compaction canceled"), ("error", "Error during compaction: API Error: ")],
+)
+def test_a_recorded_failure_is_known_as_soon_as_its_output_is(
+    tmp_path: Path, case: str, said: str
+) -> None:
+    records = _records(case, COMMANDS)
+    # The cancelled one had been queued: it ran as soon as the turn was over.
+    at = datetime.fromisoformat(records[0]["timestamp"])
+    for size in range(1, len(records)):
+        assert _read(tmp_path, records[:size], at).state == "pending", size
+    found = _read(tmp_path, records, at)
+    assert (found.state, found.newer_work, found.unclear) == ("failed", None, None)
+    assert found.failure is not None and found.failure.startswith(said)
+    # Somebody else's command that failed says nothing about ours.
+    later = _typed(records) + timedelta(seconds=2)
+    assert _read(tmp_path, records, later).state == "pending"
+    assert _read(tmp_path, records, at, "/compact keep the plan").state == "pending"
+
+
+def _end(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return records[: _index(records, subtype="turn_duration") + 1]
+
+
+def test_a_success_message_without_its_boundary_is_no_failure(tmp_path: Path) -> None:
+    records = _records("idle")
+    boundary = _index(records, subtype="compact_boundary")
+    at = _typed(records)
+    assert _read(tmp_path, [*records[:boundary], *records[boundary + 1 :]], at).state == "pending"
+
+
+def test_a_compaction_after_our_failed_command_is_foreign(tmp_path: Path) -> None:
+    records = _records("idle")
+    boundary = _index(records, subtype="compact_boundary")
+    at = _typed(records)
+    failed = TURN.local_command(at, "/compact", "Compaction canceled.", refused=True)
+    found = _read(tmp_path, [*records[:boundary], *failed, *records[boundary : boundary + 5]], at)
+    assert (found.state, found.compaction) == ("foreign", None)
+
+
+def test_a_second_compact_that_fails_is_not_newer_work(tmp_path: Path) -> None:
+    records = _records("idle")
+    boundary = _index(records, subtype="compact_boundary")
+    again = TURN.local_command(AT, "/compact", "Not enough messages to compact.", refused=True)
+    found = _read(tmp_path, [*records[: boundary + 5], *again], _typed(records))
+    assert (found.state, found.newer_work, found.unclear) == ("completed", None, None)
+
+
+def _second_compact(records: list[dict[str, Any]]) -> datetime:
+    echoes = [r for r in records if "<command-name>/compact<" in str(r.get("message"))]
+    assert len(echoes) == 2
+    return datetime.fromisoformat(echoes[1]["timestamp"]) - timedelta(milliseconds=50)
+
+
+def test_recorded_local_commands_after_an_earlier_failure_are_not_newer_work(
+    tmp_path: Path,
+) -> None:
+    """`/context` was queued without its text during the compaction, `/model` came after it."""
+    records = _records("context-queued", COMMANDS)
+    at = _second_compact(records)
+    context = next(i for i, r in enumerate(records) if "/context" in str(r.get("content")))
+    before = _read(tmp_path, records[:context], at)
+    assert (before.state, before.newer_work) == ("completed", None)
+    assert before.unclear is not None
+    assert _read(tmp_path, records[: context + 1], at).unclear is not None  # No output yet.
+    for size in (context + 2, context + 3, len(records)):
+        found = _read(tmp_path, records[:size], at)
+        assert (found.state, found.newer_work, found.unclear) == ("completed", None, None), size
+
+
+@pytest.mark.parametrize("text", ["/context", "/unknown:thing", None])
+def test_a_queued_command_is_newer_work_only_if_a_turn_follows(
+    tmp_path: Path, text: str | None
+) -> None:
+    at = _typed(_records("idle"))
+    boundary = _index(_records("idle"), subtype="compact_boundary")
+    records = _records("idle")[: boundary + 5]
+    records.insert(boundary, TURN.queue(AT, "dequeue"))
+    records.insert(boundary, TURN.queue(AT, "enqueue", text))
+    waiting = _read(tmp_path, records, at)
+    assert waiting.newer_work is None and waiting.unclear is not None
+    ran = _read(tmp_path, [*records, *TURN.local_command(AT, "/context", queued=True)], at)
+    assert (ran.newer_work, ran.unclear) == (None, None)
+    # Entered before that input was queued: it says nothing about it.
+    old = AT - timedelta(seconds=1)
+    other = _read(tmp_path, [*records, *TURN.local_command(old, "/model x")], at)
+    assert other.newer_work is None and other.unclear is not None
+    prompt = "<command-message>x</command-message>\n<command-name>/unknown:thing</command-name>"
+    assert _read(tmp_path, [*records, TURN.user(AT, prompt)], at).newer_work is not None
+
+
+def test_a_command_that_ran_beside_queued_input_does_not_settle_it(tmp_path: Path) -> None:
+    records = _records("idle")
+    boundary = _index(records, subtype="compact_boundary")
+    at = _typed(records)
+    ran = TURN.local_command(AT, "/model x")
+    still = [*records[: boundary + 5], TURN.queue(AT, "enqueue"), *ran]
+    assert _read(tmp_path, still, at).unclear is not None
+    prompt = [
+        *records[: boundary + 5],
+        TURN.queue(AT, "enqueue", "Do this."),
+        TURN.queue(AT, "dequeue"),
+        *ran,
+    ]
+    assert _read(tmp_path, prompt, at).newer_work is not None
+
+
+def test_a_command_without_its_output_may_still_start_a_turn(tmp_path: Path) -> None:
+    records = _records("idle")
+    boundary = _index(records, subtype="compact_boundary")
+    at = _typed(records)
+    ran = TURN.local_command(AT, "/unknown")
+    found = _read(tmp_path, [*records[: boundary + 5], *ran[:-1]], at)
+    assert found.newer_work is None and found.unclear is not None
+    assert _read(tmp_path, [*records[: boundary + 5], *ran], at).unclear is None
+
+
+def test_input_taken_back_for_editing_is_unclear(tmp_path: Path) -> None:
+    records = _records("taken-back", COMMANDS)
+    at = _typed(records)
+    found = _read(tmp_path, records, at)
+    assert (found.state, found.newer_work) == ("completed", None)
+    assert "taken back" in str(found.unclear)
+    enqueue = _index(records, operation="enqueue")
+    records[enqueue]["content"] = "Do this instead."
+    assert _read(tmp_path, records[: enqueue + 1], at).newer_work is not None
+    assert _read(tmp_path, records, at).newer_work is None
+
+
+# -- the clock ---------------------------------------------------------------------
+
+
+def _shift(records: list[dict[str, Any]], seconds: float) -> list[dict[str, Any]]:
+    moved = [dict(r) for r in records]
+    for r in moved:
+        if "timestamp" in r:
+            r["timestamp"] = (
+                datetime.fromisoformat(r["timestamp"]) - timedelta(seconds=seconds)
+            ).isoformat()
+    return moved
+
+
+@pytest.mark.parametrize("step", ["after submission", "before submission"])
+@pytest.mark.parametrize("failed", [False, True])
+def test_a_clock_set_back_leaves_the_order_of_the_records(
+    tmp_path: Path, step: str, failed: bool
+) -> None:
+    records = _records("canceled", COMMANDS) if failed else _records("idle")
+    end = _index(records, subtype="turn_duration")
+    if not failed:
+        records = records[: _index(records, subtype="compact_boundary") + 5]
+    at = _typed(records)
+    moved = [*records[: end + 1], *_shift(records[end + 1 :], 3600)]
+    if step == "before submission":
+        at -= timedelta(hours=1)
+    found = _read(tmp_path, moved, at)
+    assert (found.state, found.newer_work) == ("failed" if failed else "completed", None)
+
+
+def test_the_same_command_from_a_moment_before_is_neither_ours_nor_somebody_elses(
+    tmp_path: Path,
+) -> None:
+    """Either the user was faster, or the clock was set back a little: only a later record tells."""
+    records = _records("idle")
+    boundary = _index(records, subtype="compact_boundary")
+    records = records[: boundary + 5]
+    at = _typed(records) + timedelta(milliseconds=500)
+    assert _read(tmp_path, records, at).state == "pending"
+    ours = TURN.local_command(AT, "/compact", "Not enough messages to compact.", refused=True)
+    assert _read(tmp_path, [*records, *ours], at).state == "foreign"
+
+
+def test_the_boundary_of_another_session_proves_nothing(tmp_path: Path) -> None:
+    records = _records("idle")
+    boundary = _index(records, subtype="compact_boundary")
+    at = _typed(records)
+    for record in records[boundary : boundary + 5]:
+        record["sessionId"] = "00000002-0000-4000-8000-000000000002"
+    assert _read(tmp_path, records[: boundary + 5], at).state == "pending"
+
+
+# -- the prompt behind them ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("output", [True, False])
+def test_local_commands_do_not_hide_a_finished_compaction_or_a_safe_prompt(
+    tmp_path: Path, output: bool
+) -> None:
+    from jailbee.accounts.adapters.claude_activity import latest_compaction
+    from jailbee.accounts.adapters.claude_compact import NO_TURN_END, compact_prompt
+
+    records = _records("context-queued", COMMANDS)
+    # Only the second compact is part of this case: its boundary follows the first one's output.
+    first = next(i for i, r in enumerate(records) if "canceled" in str(r.get("content")))
+    records = [*_end(records), *records[first + 1 :]]
+    boundary = _index(records, subtype="compact_boundary")
+    records[boundary]["logicalParentUuid"] = records[0]["uuid"]
+    path = tmp_path / "session.jsonl"
+    paths = ActivityPaths(path, tmp_path / "subagents")
+    if not output:
+        records = records[:-1]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    prompt = compact_prompt(paths, shells=[])
+    found = latest_compaction(paths, SID, now=NOW.timestamp(), window=None)
+    assert prompt is not None
+    assert (prompt.blocker != NO_TURN_END) is output
+    assert (found is not None) is output
+
+
+@pytest.mark.parametrize("extra", ["queued", "taken back", "snapshot", "prompt"])
+def test_anything_else_beside_a_local_command_still_hides_them(tmp_path: Path, extra: str) -> None:
+    from jailbee.accounts.adapters.claude_activity import find_turn_end
+    from jailbee.accounts.adapters.claude_commands import without_local_commands
+
+    records = _records("idle")
+    boundary = _index(records, subtype="compact_boundary")
+    records = [*records[: boundary + 5], *TURN.local_command(AT, "/model x")]
+    more = {
+        "queued": [TURN.queue(AT, "enqueue")],
+        "taken back": [TURN.queue(AT, "enqueue"), TURN.queue(AT, "popAll")],
+        "snapshot": [{"type": "file-history-snapshot", "messageId": "next", "snapshot": {}}],
+        "prompt": [TURN.user(AT, "Go on.")],
+    }[extra]
+
+    def end(rows: list[dict[str, Any]]) -> object:
+        raw = "".join(json.dumps(r) + "\n" for r in rows).encode()
+        return find_turn_end(without_local_commands(raw))
+
+    assert end(records) is not None
+    assert end([*records, *more]) is None
+
+
+def test_a_local_command_without_a_compaction_still_hides_the_turn_end() -> None:
+    """What may start a checkpoint's action is not relaxed."""
+    from jailbee.accounts.adapters.claude_commands import without_local_commands
+
+    records = [*_end(_records("idle")), *TURN.local_command(AT, "/model x")]
+    raw = "".join(json.dumps(r) + "\n" for r in records).encode()
+    assert without_local_commands(raw) == raw
