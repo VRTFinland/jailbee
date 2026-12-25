@@ -189,7 +189,12 @@ class SystemReader:
             wanted = names
         else:
             previous = self._default_pool
-            wanted = self._resolve_default_pool(incus)
+            try:
+                wanted = self._resolve_default_pool(incus.with_deadline(time.monotonic() + 1.0))
+            except Exception:
+                if previous is None:
+                    raise
+                wanted = (previous,)
             if self._default_pool != previous or not wanted:
                 self._pools = ()
                 self._sources = ()

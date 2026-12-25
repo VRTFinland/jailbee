@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import os
+import subprocess
+import time
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,7 +16,7 @@ import pytest
 
 from jailbee.dashboard import system
 from jailbee.dashboard.system import SystemReader, level, load_level, pool_names
-from jailbee.incus import IncusError
+from jailbee.incus import Incus, IncusError
 from jailbee.sysstat import LoadStatus
 
 MEMINFO = "MemTotal: 1000 kB\nMemAvailable: 400 kB\nCached: 100 kB\n"
@@ -39,6 +41,7 @@ def proc(tmp_path: Path) -> Path:
 
 def _incus(source: str = "/dev/nvme1n1", pools: list[str] | None = None) -> MagicMock:
     incus = MagicMock()
+    incus.with_deadline.return_value = incus
     names = pools or ["fast"]
     incus.list_storage_pools.return_value = [
         {"name": n, "config": {"source": source}} for n in names
@@ -157,6 +160,71 @@ def test_reader_keeps_previous_pools_when_incus_fails(
     assert second.pools == first.pools and first.pools
     assert second.memory is not None
     assert second.root is not None
+
+
+def test_live_default_profile_lookup_has_finite_timeout(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    timeouts: list[float | None] = []
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1:3] == ["profile", "show"]:
+            timeouts.append(kwargs["timeout"])
+            return subprocess.CompletedProcess(cmd, 0, stdout="devices: {}", stderr="")
+        raise AssertionError(f"unexpected command: {cmd}")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    _reader(proc, Clock(), tmp_path).read(Incus(), [])
+    assert len(timeouts) == 1
+    assert timeouts[0] is not None and 0 < timeouts[0] <= 1.0
+
+
+def test_live_profile_respects_shorter_incus_deadline(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    timeouts: list[float | None] = []
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        timeouts.append(kwargs["timeout"])
+        return subprocess.CompletedProcess(cmd, 0, stdout="devices: {}", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    incus = Incus().with_deadline(time.monotonic() + 0.5)
+    _reader(proc, Clock(), tmp_path).read(incus, [])
+    assert len(timeouts) == 1
+    assert timeouts[0] is not None and 0 < timeouts[0] <= 0.5
+
+
+def test_live_profile_timeout_keeps_identity_and_refreshes_usage(
+    proc: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = Clock()
+    reader = _reader(proc, clock, tmp_path)
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1:3] == ["profile", "show"]:
+            if clock.now:
+                raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+            output = "devices:\n  root:\n    pool: alpha\n"
+        elif cmd[1:3] == ["storage", "list"]:
+            output = '[{"name": "alpha", "config": {"source": "tank/alpha"}}]'
+        elif cmd[1:] == ["query", "/1.0/storage-pools/alpha/resources"]:
+            output = (
+                '{"space": {"total": 100, "used": 70}}'
+                if clock.now
+                else ('{"space": {"total": 100, "used": 40}}')
+            )
+        else:
+            raise AssertionError(f"unexpected command: {cmd}")
+        return subprocess.CompletedProcess(cmd, 0, stdout=output, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    incus = Incus()
+    first = reader.read(incus, [])
+    assert [(p.name, p.disk.available) for p in first.pools] == [("alpha", 60)]
+    clock.now = 11
+    second = reader.read(incus, [])
+    assert [(p.name, p.disk.available) for p in second.pools] == [("alpha", 30)]
 
 
 def test_reader_refreshes_default_only_when_due(proc: Path, tmp_path: Path) -> None:
