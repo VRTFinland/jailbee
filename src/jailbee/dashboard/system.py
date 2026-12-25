@@ -100,6 +100,8 @@ class SystemReader:
         self._names: tuple[str, ...] | None = None
         self._last: float | None = None
         self._default_pool: str | None = None
+        self._history_cursor = 0
+        self._history_inventory: dict[str, dict[str, Any]] | None = None
 
     def read(self, incus: Incus, pool_names: Sequence[str]) -> SystemStatus:
         names = tuple(sorted(set(pool_names)))
@@ -124,6 +126,7 @@ class SystemReader:
     ) -> tuple[tuple[PoolStatus, ...], DiskStatus | None]:
         """Read fresh pools independently, retaining known sources for root deduplication."""
         pools: list[PoolStatus] = []
+        self._sources = ()
         if incus is not None:
             # Bound each subprocess separately as well as the entire disk sample.
             deadline = time.monotonic() + 10.0
@@ -132,22 +135,34 @@ class SystemReader:
                 return incus.with_deadline(min(deadline, time.monotonic() + 1.0))
 
             try:
-                wanted = tuple(sorted(set(names))) or self._fallback_names(bounded())
-                listed = {str(p.get("name")): p for p in bounded().list_storage_pools()}
-                if not names and wanted and wanted[0] not in listed:
+                if not names:
                     self._default_pool = None
-                    wanted = self._fallback_names(bounded())
+                wanted = tuple(sorted(set(names))) or self._fallback_names(bounded())
+                listed: dict[str, dict[str, Any]] | None
+                try:
+                    listed = {str(p.get("name")): p for p in bounded().list_storage_pools()}
+                    self._history_inventory = listed
+                except Exception as exc:
+                    log.debug("storage pool list failed: %s", exc)
+                    listed = self._history_inventory
+                inventory = listed or {}
                 sources = [
                     source
                     for name in wanted
                     if isinstance(
-                        source := ((listed.get(name) or {}).get("config") or {}).get("source"), str
+                        source := ((inventory.get(name) or {}).get("config") or {}).get("source"),
+                        str,
                     )
                 ]
                 self._sources = tuple(sources)
-                for name in wanted:
-                    if name not in listed:
-                        continue
+                eligible = tuple(name for name in wanted if listed is None or name in listed)
+                start = self._history_cursor % len(eligible) if eligible else 0
+                ordered = eligible[start:] + eligible[:start]
+                attempted = 0
+                for name in ordered:
+                    if time.monotonic() >= deadline:
+                        break
+                    attempted += 1
                     try:
                         space = bounded().storage_pool_resources(name).get("space") or {}
                         total, used = space.get("total"), space.get("used")
@@ -157,9 +172,10 @@ class SystemReader:
                             )
                     except Exception as exc:
                         log.debug("storage pool %s read failed: %s", name, exc)
+                self._history_cursor = start + attempted
             except Exception as exc:
                 log.debug("storage pool list failed: %s", exc)
-        return tuple(pools), self._root_status()
+        return tuple(sorted(pools, key=lambda pool: pool.name)), self._root_status()
 
     def _refresh(self, incus: Incus, names: tuple[str, ...]) -> None:
         wanted = names or self._fallback_names(incus)

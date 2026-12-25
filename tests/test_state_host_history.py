@@ -439,7 +439,6 @@ def test_server_history_bounds_incus_calls_and_continues_after_timeout(monkeypat
 
     def run(cmd, **kwargs):
         calls.append((cmd, kwargs["timeout"]))
-        assert kwargs["timeout"] is not None and 0 < kwargs["timeout"] <= 2
         if cmd[1:3] == ["storage", "list"]:
             output = json.dumps(
                 [{"name": n, "config": {"source": "/unrelated"}} for n in ("alpha", "beta")]
@@ -468,6 +467,7 @@ def test_server_history_bounds_incus_calls_and_continues_after_timeout(monkeypat
     assert "pool:alpha:used" not in values
     assert not any("stale" in cmd[-1] for cmd, _ in calls)
     assert incus._deadline is None
+    assert all(timeout is not None and 0 < timeout <= 1 for _, timeout in calls)
 
 
 def test_history_total_budget_stops_many_hung_pools(monkeypatch):
@@ -482,9 +482,8 @@ def test_history_total_budget_stops_many_hung_pools(monkeypatch):
     names = tuple(f"pool{i:02}" for i in range(30))
 
     def run(cmd, **kwargs):
-        calls.append(cmd)
+        calls.append((cmd, kwargs["timeout"]))
         timeout = kwargs["timeout"]
-        assert timeout is not None and 0 < timeout <= 1
         if cmd[1:3] == ["storage", "list"]:
             return subprocess.CompletedProcess(
                 cmd, 0, stdout=json.dumps([{"name": n} for n in names]), stderr=""
@@ -500,7 +499,9 @@ def test_history_total_budget_stops_many_hung_pools(monkeypatch):
     server._latest = type("Snapshot", (), {"groups": ()})()
     assert server._host_history.due().values["load1"] == 2.5
     assert now[0] <= 1010
-    assert len(calls) <= 11
+    assert len(calls) == 11
+    assert [cmd[-1].split("/")[-2] for cmd, _ in calls[1:]] == list(names[:10])
+    assert all(timeout is not None and 0 < timeout <= 1 for _, timeout in calls)
 
 
 def test_history_deduplicates_root_for_pool_source(monkeypatch):
@@ -529,6 +530,136 @@ def test_history_deduplicates_root_for_pool_source(monkeypatch):
     assert "root:used" not in values
 
 
+def test_history_rotates_past_hung_pools(monkeypatch):
+    import json
+    import subprocess
+
+    from jailbee.incus import Incus
+    from jailbee.state_service.server import StateServer
+
+    now = [1000.0]
+    names = tuple(f"pool{i:02}" for i in range(12))
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append((cmd, kwargs["timeout"]))
+        if cmd[1:3] == ["storage", "list"]:
+            output = json.dumps([{"name": name} for name in names])
+        elif "pool11" in cmd[-1]:
+            output = json.dumps({"space": {"total": 100, "used": 42}})
+        else:
+            now[0] += kwargs["timeout"]
+            raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+        return subprocess.CompletedProcess(cmd, 0, stdout=output, stderr="")
+
+    monkeypatch.setattr(SystemReader, "read_history_disks", _REAL_HISTORY_DISKS)
+    monkeypatch.setattr("jailbee.dashboard.system.time.monotonic", lambda: now[0])
+    monkeypatch.setattr("jailbee.incus.subprocess.run", run)
+    monkeypatch.setattr("jailbee.dashboard.system.pool_names", lambda groups: names)
+    clock = Clock()
+    server = StateServer(Gathered(), clock=clock, view_incus=Incus(), host_load=lambda: LOAD)
+    server._latest = type("Snapshot", (), {"groups": ()})()
+    first = server._host_history.due().values
+    clock.now += 30
+    second = server._host_history.due().values
+    assert "pool:pool11:used" not in first
+    assert second["pool:pool11:used"] == 42
+    assert all(timeout is not None and 0 < timeout <= 1 for _, timeout in calls)
+
+
+def test_history_list_timeout_uses_known_names_and_scoped_sources(monkeypatch):
+    import json
+    import subprocess
+
+    from jailbee.incus import Incus
+    from jailbee.state_service.server import StateServer
+    from jailbee.sysstat import DiskStatus
+
+    listed = [True]
+    wanted = [("alpha",)]
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append((cmd, kwargs["timeout"]))
+        if cmd[1:3] == ["storage", "list"]:
+            if not listed[0]:
+                raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+            output = json.dumps([{"name": "alpha", "config": {"source": "/"}}, {"name": "beta"}])
+        else:
+            output = json.dumps({"space": {"total": 100, "used": 40}})
+        return subprocess.CompletedProcess(cmd, 0, stdout=output, stderr="")
+
+    monkeypatch.setattr(SystemReader, "read_history_disks", _REAL_HISTORY_DISKS)
+    monkeypatch.setattr("jailbee.incus.subprocess.run", run)
+    monkeypatch.setattr("jailbee.dashboard.system.read_disk", lambda path: DiskStatus(300, 200))
+    monkeypatch.setattr("jailbee.dashboard.system.pool_names", lambda groups: wanted[0])
+    clock = Clock()
+    server = StateServer(Gathered(), clock=clock, view_incus=Incus())
+    server._latest = type("Snapshot", (), {"groups": ()})()
+    assert "root:used" not in server._host_history.due().values
+    listed[0] = False
+    wanted[0] = ("beta", "stale")
+    clock.now += 30
+    values = server._host_history.due().values
+    assert values["pool:beta:used"] == 40
+    assert values["root:used"] == 100
+    assert "pool:stale:used" not in values
+    assert not any("stale" in cmd[-1] for cmd, _ in calls)
+    assert all(timeout is not None and 0 < timeout <= 1 for _, timeout in calls)
+
+
+def test_history_list_timeout_without_inventory_queries_known_pool(monkeypatch):
+    import json
+    import subprocess
+
+    from jailbee.incus import Incus
+    from jailbee.state_service.server import StateServer
+
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append((cmd, kwargs["timeout"]))
+        if cmd[1:3] == ["storage", "list"]:
+            raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout=json.dumps({"space": {"total": 100, "used": 40}}), stderr=""
+        )
+
+    monkeypatch.setattr(SystemReader, "read_history_disks", _REAL_HISTORY_DISKS)
+    monkeypatch.setattr("jailbee.incus.subprocess.run", run)
+    monkeypatch.setattr("jailbee.dashboard.system.pool_names", lambda groups: ("beta",))
+    server = StateServer(Gathered(), clock=Clock(), view_incus=Incus())
+    server._latest = type("Snapshot", (), {"groups": ()})()
+    assert server._host_history.due().values["pool:beta:used"] == 40
+    assert len(calls) == 2
+    assert all(timeout is not None and 0 < timeout <= 1 for _, timeout in calls)
+
+
+def test_history_profile_timeout_is_bounded_and_preserves_root(monkeypatch):
+    import subprocess
+
+    from jailbee.incus import Incus
+    from jailbee.state_service.server import StateServer
+    from jailbee.sysstat import DiskStatus
+
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append((cmd, kwargs["timeout"]))
+        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+
+    monkeypatch.setattr(SystemReader, "read_history_disks", _REAL_HISTORY_DISKS)
+    monkeypatch.setattr("jailbee.incus.subprocess.run", run)
+    monkeypatch.setattr("jailbee.dashboard.system.read_disk", lambda path: DiskStatus(300, 200))
+    server = StateServer(Gathered(), clock=Clock(), view_incus=Incus(), host_load=lambda: LOAD)
+    values = server._host_history.due().values
+    assert values["load1"] == 2.5
+    assert values["root:used"] == 100
+    assert len(calls) == 1
+    assert calls[0][0][1:3] == ["profile", "show"]
+    assert calls[0][1] is not None and 0 < calls[0][1] <= 1
+
+
 def test_history_refreshes_stale_default_pool(monkeypatch):
     import json
     import subprocess
@@ -542,7 +673,7 @@ def test_history_refreshes_stale_default_pool(monkeypatch):
         if cmd[1:3] == ["profile", "show"]:
             output = f"devices:\n  root:\n    pool: {default[0]}\n"
         elif cmd[1:3] == ["storage", "list"]:
-            output = json.dumps([{"name": default[0], "config": {}}])
+            output = json.dumps([{"name": name, "config": {}} for name in ("alpha", "beta")])
         else:
             output = json.dumps({"space": {"total": 100, "used": 40}})
         return subprocess.CompletedProcess(cmd, 0, stdout=output, stderr="")
