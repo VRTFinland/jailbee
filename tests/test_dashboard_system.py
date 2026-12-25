@@ -159,14 +159,53 @@ def test_reader_keeps_previous_pools_when_incus_fails(
     assert second.root is not None
 
 
-def test_reader_falls_back_to_default_profile_pool_once(proc: Path, tmp_path: Path) -> None:
-    clock, incus = Clock(), _incus(pools=["dflt"])
+def test_reader_refreshes_default_only_when_due(proc: Path, tmp_path: Path) -> None:
+    clock, incus = Clock(), _incus(pools=["dflt", "beta"])
+    reader = _reader(proc, clock, tmp_path)
+    assert [p.name for p in reader.read(incus, []).pools] == ["dflt"]
+    incus.profile_show.return_value = "devices:\n  root:\n    pool: beta\n"
+    clock.now = 1
+    assert [p.name for p in reader.read(incus, []).pools] == ["dflt"]
+    assert incus.profile_show.call_count == 1
+    clock.now = 11
+    assert [p.name for p in reader.read(incus, []).pools] == ["beta"]
+    assert incus.profile_show.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "replacement,error", [(None, "list"), ("beta", "list"), ("beta", "resource")]
+)
+def test_default_change_discards_live_observations_on_following_error(
+    proc: Path, tmp_path: Path, replacement: str | None, error: str
+) -> None:
+    clock, incus = Clock(), _incus(source=str(tmp_path), pools=["dflt", "beta"])
     reader = _reader(proc, clock, tmp_path)
     first = reader.read(incus, [])
+    assert first.pools and first.root is None
+    incus.profile_show.return_value = (
+        f"devices:\n  root:\n    pool: {replacement}\n" if replacement else "devices: {}\n"
+    )
+    if error == "list":
+        incus.list_storage_pools.side_effect = TimeoutError()
+    else:
+        incus.storage_pool_resources.side_effect = TimeoutError()
     clock.now = 11
-    reader.read(incus, [])
-    assert incus.profile_show.call_count == 1
-    assert [p.name for p in first.pools] == ["dflt"]
+    status = reader.read(incus, [])
+    assert not status.pools
+    assert status.root is not None
+
+
+def test_default_missing_from_inventory_discards_live_observations(
+    proc: Path, tmp_path: Path
+) -> None:
+    clock, incus = Clock(), _incus(source=str(tmp_path), pools=["dflt"])
+    reader = _reader(proc, clock, tmp_path)
+    assert reader.read(incus, []).root is None
+    incus.list_storage_pools.return_value = []
+    clock.now = 11
+    status = reader.read(incus, [])
+    assert not status.pools
+    assert status.root is not None
 
 
 def _deny(denied: Path, real: Callable[..., os.stat_result]) -> Callable[..., os.stat_result]:

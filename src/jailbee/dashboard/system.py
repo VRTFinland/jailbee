@@ -135,9 +135,14 @@ class SystemReader:
                 return incus.with_deadline(min(deadline, time.monotonic() + 1.0))
 
             try:
-                if not names:
-                    self._default_pool = None
-                wanted = tuple(sorted(set(names))) or self._fallback_names(bounded())
+                wanted = tuple(sorted(set(names)))
+                if not wanted:
+                    try:
+                        wanted = self._resolve_default_pool(bounded())
+                    except Exception:
+                        if self._default_pool is None:
+                            raise
+                        wanted = (self._default_pool,)
                 listed: dict[str, dict[str, Any]] | None
                 try:
                     listed = {str(p.get("name")): p for p in bounded().list_storage_pools()}
@@ -180,8 +185,21 @@ class SystemReader:
         return tuple(sorted(pools, key=lambda pool: pool.name)), self._root_status()
 
     def _refresh(self, incus: Incus, names: tuple[str, ...]) -> None:
-        wanted = names or self._fallback_names(incus)
+        if names:
+            wanted = names
+        else:
+            previous = self._default_pool
+            wanted = self._resolve_default_pool(incus)
+            if self._default_pool != previous or not wanted:
+                self._pools = ()
+                self._sources = ()
+            if not wanted:
+                return
         listed = {str(p.get("name")): p for p in incus.list_storage_pools()}
+        if not names and wanted[0] not in listed:
+            self._pools = ()
+            self._sources = ()
+            return
         pools: list[PoolStatus] = []
         sources: list[str] = []
         for name in wanted:
@@ -198,14 +216,11 @@ class SystemReader:
         self._pools = tuple(pools)
         self._sources = tuple(sources)
 
-    def _fallback_names(self, incus: Incus) -> tuple[str, ...]:
-        if self._default_pool is None:
-            profile: Any = yaml.safe_load(incus.profile_show("default")) or {}
-            pool = ((profile.get("devices") or {}).get("root") or {}).get("pool")
-            if not isinstance(pool, str) or not pool:
-                return ()
-            self._default_pool = pool
-        return (self._default_pool,)
+    def _resolve_default_pool(self, incus: Incus) -> tuple[str, ...]:
+        profile: Any = yaml.safe_load(incus.profile_show("default")) or {}
+        pool = ((profile.get("devices") or {}).get("root") or {}).get("pool")
+        self._default_pool = pool if isinstance(pool, str) and pool else None
+        return (self._default_pool,) if self._default_pool else ()
 
     def _root_status(self) -> DiskStatus | None:
         for source in self._sources:

@@ -501,13 +501,16 @@ def test_server_persists_healthy_history_after_pool_timeout(history_socket, monk
     try:
         client.wait_first_snapshot(5)
         wait_until(lambda: bool(client.host_history("root", timeout=5).samples), "initial sample")
+        initial_root_time = client.host_history("root", timeout=5).samples[-1].at
         clock.now += 30
         wait_until(
-            lambda: len(client.host_history("root", timeout=5).samples) >= 2,
+            lambda: client.host_history("root", timeout=5).samples[-1].at > initial_root_time,
             "disk sample after timeout",
         )
         beta = client.host_history("pool", pool="beta", timeout=5)
-        assert [s.value for s in beta.samples] == [60]
+        latest_root = client.host_history("root", timeout=5).samples[-1]
+        assert latest_root.at > initial_root_time
+        assert any(s.value == 60 and s.at == latest_root.at for s in beta.samples)
         assert not client.host_history("pool", pool="alpha", timeout=5).samples
         assert any("alpha" in cmd[-1] for cmd, _ in calls)
         assert all(timeout is not None and 0 < timeout <= 1 for _, timeout in calls)
@@ -705,6 +708,61 @@ def test_history_profile_timeout_is_bounded_and_preserves_root(monkeypatch):
     assert len(calls) == 1
     assert calls[0][0][1:3] == ["profile", "show"]
     assert calls[0][1] is not None and 0 < calls[0][1] <= 1
+
+
+def test_history_reuses_default_identity_but_not_usage_after_profile_failure(
+    monkeypatch, tmp_path, engine
+):
+    import json
+    import subprocess
+
+    from jailbee.incus import Incus
+    from jailbee.state_service.host_history import read_window
+    from jailbee.sysstat import DiskStatus
+
+    phase = [0]
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append((cmd, kwargs["timeout"]))
+        if cmd[1:3] == ["profile", "show"]:
+            if phase[0] in (1, 2, 4):
+                raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+            output = "devices: {}" if phase[0] == 3 else "devices:\n  root:\n    pool: alpha\n"
+        elif cmd[1:3] == ["storage", "list"]:
+            output = json.dumps([{"name": "alpha", "config": {"source": str(tmp_path)}}])
+        else:
+            if phase[0] == 2:
+                raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+            output = json.dumps({"space": {"total": 100, "used": 40 if phase[0] == 0 else 70}})
+        return subprocess.CompletedProcess(cmd, 0, stdout=output, stderr="")
+
+    monkeypatch.setattr(SystemReader, "read_history_disks", _REAL_HISTORY_DISKS)
+    monkeypatch.setattr("jailbee.incus.subprocess.run", run)
+    monkeypatch.setattr("jailbee.dashboard.system.read_disk", lambda path: DiskStatus(300, 200))
+    reader = SystemReader(interval=10, root=tmp_path)
+    clock = Clock()
+    sampler = HostHistorySampler(
+        clock=clock,
+        wall=lambda: T0 + timedelta(seconds=clock.now - 1000),
+        load=lambda: LOAD,
+        memory=lambda: None,
+        disks=lambda: reader.read_history_disks(Incus(), []),
+    )
+    for step in range(5):
+        phase[0] = step
+        plan = sampler.due()
+        assert plan is not None
+        store(engine, plan)
+        clock.now += 30
+    samples, _ = read_window(engine, "pool", 3600, now=T0 + timedelta(seconds=150), pool="alpha")
+    assert [(s.at, s.value) for s in samples] == [(T0, 40), (T0 + timedelta(seconds=30), 70)]
+    roots, _ = read_window(engine, "root", 3600, now=T0 + timedelta(seconds=150))
+    assert [(s.at, s.value) for s in roots] == [
+        (T0 + timedelta(seconds=90), 100),
+        (T0 + timedelta(seconds=120), 100),
+    ]
+    assert all(timeout is not None and 0 < timeout <= 1 for _, timeout in calls)
 
 
 def test_history_refreshes_stale_default_pool(monkeypatch):
