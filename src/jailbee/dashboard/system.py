@@ -119,6 +119,37 @@ class SystemReader:
             load=read_load(proc_root=self._proc_root),
         )
 
+    def read_history_disks(
+        self, incus: Incus | None, names: Sequence[str]
+    ) -> tuple[tuple[PoolStatus, ...], DiskStatus | None]:
+        """Read fresh pools independently, retaining known sources for root deduplication."""
+        pools: list[PoolStatus] = []
+        if incus is not None:
+            try:
+                wanted = tuple(sorted(set(names))) or self._fallback_names(incus)
+                listed = {str(p.get("name")): p for p in incus.list_storage_pools()}
+                sources = [
+                    source
+                    for name in wanted
+                    if isinstance(
+                        source := ((listed.get(name) or {}).get("config") or {}).get("source"), str
+                    )
+                ]
+                self._sources = tuple(sources)
+                for name in wanted:
+                    try:
+                        space = incus.storage_pool_resources(name).get("space") or {}
+                        total, used = space.get("total"), space.get("used")
+                        if isinstance(total, int) and isinstance(used, int):
+                            pools.append(
+                                PoolStatus(name, DiskStatus(total=total, available=total - used))
+                            )
+                    except Exception as exc:
+                        log.debug("storage pool %s read failed: %s", name, exc)
+            except Exception as exc:
+                log.debug("storage pool list failed: %s", exc)
+        return tuple(pools), self._root_status()
+
     def _refresh(self, incus: Incus, names: tuple[str, ...]) -> None:
         wanted = names or self._fallback_names(incus)
         listed = {str(p.get("name")): p for p in incus.list_storage_pools()}

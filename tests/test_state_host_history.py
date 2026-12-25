@@ -412,7 +412,55 @@ def test_the_query_returns_the_window_capped_at_retention(history_socket):
         client.close()
 
 
-def test_disk_sampling_and_query_keeps_pools_separate(history_socket):
+def test_server_disk_history_skips_failed_pool_and_keeps_root(history_socket, monkeypatch):
+    from jailbee.db import get_engine
+    from jailbee.state_service.server import StateServer
+    from jailbee.sysstat import DiskStatus
+
+    class Incus:
+        failed = False
+
+        def profile_show(self, name):
+            return "devices:\n  root:\n    pool: alpha\n"
+
+        def list_storage_pools(self):
+            return [{"name": name, "config": {"source": "/other"}} for name in ("alpha", "beta")]
+
+        def storage_pool_resources(self, name):
+            if self.failed and name == "alpha":
+                raise OSError("unavailable")
+            return {"space": {"total": 100, "used": 40 if name == "alpha" else 60}}
+
+    monkeypatch.setattr("jailbee.dashboard.system.read_disk", lambda path: DiskStatus(300, 200))
+    incus = Incus()
+    clock = Clock()
+    engine = get_engine()
+    server = StateServer(Gathered(), engine=engine, clock=clock, view_incus=incus)
+    server._latest = type("Snapshot", (), {"groups": ()})()
+    monkeypatch.setattr("jailbee.dashboard.system.pool_names", lambda groups: ("alpha", "beta"))
+    store(engine, server._host_history.due())
+    incus.failed = True
+    clock.now += 30
+    store(engine, server._host_history.due())
+    monkeypatch.setattr("jailbee.dashboard.system.read_disk", lambda path: None)
+    Running(Gathered(), history_socket, engine=engine, host_load=lambda: None)
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        assert [s.value for s in client.host_history("pool", pool="alpha", timeout=5).samples] == [
+            40
+        ]
+        assert [s.value for s in client.host_history("pool", pool="beta", timeout=5).samples] == [
+            60,
+            60,
+        ]
+        assert [s.value for s in client.host_history("root", timeout=5).samples] == [100, 100]
+    finally:
+        client.close()
+
+
+def test_disk_sampling_and_query_keeps_pools_separate(history_socket, monkeypatch):
+    monkeypatch.setattr("jailbee.dashboard.system.read_disk", lambda path: None)
     from jailbee.dashboard.system import PoolStatus
     from jailbee.db import get_engine
     from jailbee.sysstat import DiskStatus

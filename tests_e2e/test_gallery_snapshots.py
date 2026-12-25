@@ -450,7 +450,16 @@ def test_gallery_snapshot(
     if pytestconfig.getoption("--list-gallery-groups"):
         slugs = [re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") for title in titles]
         # Additional interaction states are selectable independently of their group.
-        extras = ["host-memory-popover", "repository-menus", "recent-sessions"]
+        extras = [
+            "host-memory-popover",
+            "host-swap-popover",
+            "host-pool-popover",
+            "host-root-popover",
+            "reader-card-menu-minimized",
+            "reader-card-menu-expanded",
+            "repository-menus",
+            "recent-sessions",
+        ]
         print(f"GALLERY_GROUPS={','.join([*slugs, *extras])}")
         return
     raw_groups = pytestconfig.getoption("--gallery-groups")
@@ -994,9 +1003,16 @@ def test_gallery_snapshot(
                     ).click()
             overlay.get_by_role("button", name="Close dialog", exact=True).click()
             expect(overlay).not_to_be_visible()
-    if selected is None or "reader" in selected:
+    if selected is None or selected & {
+        "reader",
+        "reader-card-menu-minimized",
+        "reader-card-menu-expanded",
+    }:
         reader = gallery_group(panel, "Reader")
         for minimized, label in ((False, "Minimize card"), (True, "Expand card")):
+            slug = "reader-card-menu-minimized" if minimized else "reader-card-menu-expanded"
+            if selected is not None and "reader" not in selected and slug not in selected:
+                continue
             card = reader.locator("[data-session-container-card]").nth(int(minimized))
             trigger = card.locator("[data-row-menu]")
             trigger.evaluate("el => el.scrollIntoView({block: 'center'})")

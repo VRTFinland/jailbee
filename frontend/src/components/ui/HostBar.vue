@@ -50,7 +50,6 @@ function tip(seg: HostSegment): string {
 
 const popoverId = useId()
 const isRanked = (seg: HostSegment) => seg.kind === 'load' || seg.kind === 'mem'
-const hasHistory = (_seg: HostSegment) => true
 const bar = ref<HTMLElement | null>(null)
 const wrap = ref<HTMLElement | null>(null)
 const tooltip = ref<HTMLElement | null>(null)
@@ -152,13 +151,8 @@ function onFocus(seg: HostSegment) {
 }
 function onClick(seg: HostSegment) {
     pressing = false
-    if (hasHistory(seg)) {
-        if (hasHistoryPopover.value && openKey.value === key(seg)) hide()
-        else show(seg, true)
-    } else if (lastPointer !== 'mouse') {
-        if (openKey.value === key(seg)) hide()
-        else show(seg)
-    }
+    if (hasHistoryPopover.value && openKey.value === key(seg)) hide()
+    else show(seg, true)
 }
 function onBlur(seg: HostSegment, event: FocusEvent) {
     if (hasHistoryPopover.value && wrap.value?.contains(event.relatedTarget as Node | null)) return
@@ -170,7 +164,7 @@ function onMouseleave(seg: HostSegment) {
 // One tab stop for the row; arrows, Home and End move between segments.
 function onKeydown(event: KeyboardEvent, index: number) {
     const current = props.host.segments[index]
-    if (current && hasHistory(current) && (event.key === 'Enter' || event.key === ' ')) {
+    if (current && (event.key === 'Enter' || event.key === ' ')) {
         event.preventDefault()
         if (hasHistoryPopover.value && openKey.value === key(current)) hide()
         else show(current, true)
@@ -216,9 +210,9 @@ onBeforeUnmount(() => {
         <ul ref="bar" class="host-bar" aria-label="Host status" @keydown.esc="onEscape">
             <li v-for="(seg, index) in props.host.segments" :key="key(seg)" class="host-item" :class="{'host-item-load': seg.kind === 'load'}">
             <div :data-key="key(seg)"
-                class="host-segment" :class="{'ui-state-layer': hasHistory(seg)}" :data-kind="seg.kind" :data-level="seg.level" :tabindex="key(seg) === tabStop ? 0 : -1"
-                :aria-label="tip(seg)" :role="hasHistory(seg) ? 'button' : undefined"
-                :aria-expanded="hasHistory(seg) ? hasHistoryPopover && key(seg) === openKey : undefined" :aria-controls="hasHistory(seg) && hasHistoryPopover && key(seg) === openKey ? popoverId : undefined"
+                class="host-segment ui-state-layer" :data-kind="seg.kind" :data-level="seg.level" :tabindex="key(seg) === tabStop ? 0 : -1"
+                :aria-label="tip(seg)" role="button"
+                :aria-expanded="hasHistoryPopover && key(seg) === openKey" :aria-controls="hasHistoryPopover && key(seg) === openKey ? popoverId : undefined"
                 @pointerdown="onPointerdown" @mouseenter="onMouseenter(seg)" @mouseleave="onMouseleave(seg)"
                 @focus="onFocus(seg)" @blur="onBlur(seg, $event)" @click="onClick(seg)" @keydown="onKeydown($event, index)"
             >

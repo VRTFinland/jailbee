@@ -235,13 +235,10 @@ class StateServer:
         history_system = SystemReader(interval=30.0)
 
         def disks() -> tuple[tuple[PoolStatus, ...], DiskStatus | None]:
-            if self._view_incus is None:
-                return (), None
             from jailbee.dashboard.system import pool_names
 
             names = pool_names(self._latest.groups) if self._latest else ()
-            system = history_system.read(self._view_incus, names)
-            return system.pools, system.root
+            return history_system.read_history_disks(self._view_incus, names)
 
         self._host_history = HostHistorySampler(
             clock=clock, load=host_load, memory=host_memory, disks=disks
