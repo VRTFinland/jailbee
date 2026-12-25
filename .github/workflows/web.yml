@@ -6,6 +6,7 @@ on:
     branches: [main, dev]
     paths:
       - "frontend/**"
+      - "vitest.config.mts"
       - "src/jailbee/web/**"
       - "src/jailbee/transcripts/**"
       # Modules the web server builds its rows and snapshots from.
@@ -25,6 +26,7 @@ on:
   pull_request:
     paths:
       - "frontend/**"
+      - "vitest.config.mts"
       - "src/jailbee/web/**"
       - "src/jailbee/transcripts/**"
       # Modules the web server builds its rows and snapshots from.

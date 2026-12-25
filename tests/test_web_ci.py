@@ -48,6 +48,7 @@ def test_web_ci_runs_for_web_changes_only(event):
     paths = triggers[event]["paths"]
     for changed in (
         "frontend/src/App.vue",
+        "vitest.config.mts",
         "src/jailbee/web/app.py",
         "src/jailbee/transcripts/claude.py",
         "src/jailbee/state_service/protocol.py",

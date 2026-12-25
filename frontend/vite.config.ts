@@ -27,6 +27,8 @@ function testTimeScale(): number {
 const timeScale = testTimeScale()
 
 export default defineConfig({
+    // Not the caller's directory: Vitest derives test discovery and its caches from it.
+    root: import.meta.dirname,
     plugins: [vue(), {
         name: "jailbee-build-id",
         apply: "build",
