@@ -56,7 +56,8 @@ describe("GalleryView", {timeout: inject("galleryTimeout")}, () => {
         for (const panel of wrapper.findAll("section[data-palette][aria-label]")) {
             const icons = panel.findAll('.group').find(group => group.get('.group-title').text() === 'Icons')!.findAll('[role="img"]').map((icon) => icon.attributes("aria-label"))
             expect(icons).toEqual(names)
-            for (const name of names) expect(panel.text()).toContain(name)
+            const text = panel.text()
+            for (const name of names) expect(text).toContain(name)
         }
     })
 
