@@ -388,6 +388,80 @@ def test_formatted_transcript_options_are_clickable(
     expect(panel.locator('input[value="a"]')).to_be_checked()
 
 
+@pytest.mark.parametrize(
+    "theme,profile", [("light", "normal"), ("dark", "normal"), ("eink", "eink"), ("dark", "eink")]
+)
+def test_answer_option_links_remain_readable(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    theme: str,
+    profile: str,
+) -> None:
+    latest = (
+        "Ordinary [plain link](https://example.com/plain).\n\n"
+        "❓ **Q1** - **Pick**: Choose.\n\n"
+        "a) Use [selected link](https://example.com/selected) here\n"
+        "b) Use [other link](https://example.com/other) here\n➡️ a: Safe"
+    )
+    open_questions(
+        page, make_server, tmp_path, monkeypatch, latest=latest, theme=theme, profile=profile
+    )
+    page.locator("html").evaluate(
+        "(el, scope) => { el.dataset.theme = scope.theme; el.dataset.profile = scope.profile; }",
+        {"theme": theme, "profile": profile},
+    )
+    transcript = page.locator(".transcript")
+    selected = transcript.locator('.question-option-selected[data-question-option="a"]')
+    other = transcript.locator('[data-question-option="b"]').last
+    plain = transcript.get_by_role("link", name="plain link")
+    selected_link = selected.get_by_role("link", name="selected link")
+    other_link = other.get_by_role("link", name="other link")
+
+    def style(link: Locator) -> dict[str, str]:
+        return link.evaluate("""el => {
+            const s = getComputedStyle(el);
+            return {color: s.color, decoration: s.textDecorationLine};
+        }""")
+
+    def check_highlight(option: Locator, link: Locator) -> None:
+        result = option.evaluate("""el => {
+            const option = getComputedStyle(el), link = getComputedStyle(el.querySelector('a'));
+            const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+            canvas.width = canvas.height = 1;
+            const ancestors = [];
+            for (let node = el; node; node = node.parentElement) ancestors.unshift(node);
+            ctx.fillStyle = 'white'; ctx.fillRect(0, 0, 1, 1);
+            for (const node of ancestors) {
+                ctx.fillStyle = getComputedStyle(node).backgroundColor; ctx.fillRect(0, 0, 1, 1);
+            }
+            const background = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+            ctx.fillStyle = link.color; ctx.fillRect(0, 0, 1, 1);
+            const foreground = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+            const luminance = rgb => rgb.map(c => {
+                c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+            }).reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+            const a = luminance(foreground), b = luminance(background);
+            return {color: link.color, optionColor: option.color,
+                contrast: (Math.max(a, b) + .05) / (Math.min(a, b) + .05)};
+        }""")
+        assert result["color"] == result["optionColor"]
+        assert result["contrast"] >= 4.5
+        assert "underline" in style(link)["decoration"]
+
+    expect(selected_link).to_be_visible()
+    page.mouse.move(0, 0)
+    baseline_plain, baseline_other = style(plain), style(other_link)
+    assert baseline_other == baseline_plain
+    check_highlight(selected, selected_link)
+    other.hover()
+    check_highlight(other, other_link)
+    page.mouse.move(0, 0)
+    assert style(other_link) == baseline_other
+    assert style(plain) == baseline_plain
+
+
 @pytest.mark.parametrize("code_text", ["deploy", "src/app.py"])
 @pytest.mark.parametrize(
     "theme,profile", [("light", "normal"), ("dark", "normal"), ("eink", "eink"), ("dark", "eink")]
