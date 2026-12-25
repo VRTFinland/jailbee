@@ -10,16 +10,17 @@ For a user-only skill, put the slash command and its argument alone on line 1, n
 
 ```text
 [Change:] /mattpocock-skills:implement GitHub issue #N
+[Review rework:] /mattpocock-skills:implement beads ticket <rework-id>
 
-Task: <one sentence: fix GitHub issue #N — symptom / requested change>.
+Task: <one sentence: fix GitHub issue #N — symptom / requested change. For review rework: correct the accepted findings on it>.
 
 [Bug:] Start with `/mattpocock-skills:diagnosing-bugs`. Build the fix with the mattpocock `tdd` skill, and run `code-review` before you finish.
-[Change:] Build it with `tdd`, and run `code-review` before you finish.
+[Change, Review rework:] Build it with `tdd`, and run `code-review` before you finish.
 
 Choose your test seams yourself, from the existing public boundaries (<candidate seams from the investigation>). Say which ones you chose in your `done` message. Do not ask for confirmation first.
 
 Context:
-<issue body, verbatim>
+<issue body, verbatim. For review rework: the ticket's findings, and the issue or spec they are measured against>
 
 Investigation (check every claim against the tree; the code wins over this summary):
 - <file:line — what happens there>
@@ -41,7 +42,14 @@ Child workflow:
 
 Acceptance:
 - <the behavioural tests that must pass>
-- As controller, run `make check` and the applicable browser checks in `CLAUDE.md` (see **Testing** for input scope and `BASE=<your starting commit>`). Run long commands yourself, one at a time with the Make targets' worker auto-sizing, Bash `run_in_background` and logs under `/tmp`. End your turn; on completion read the summary and failing test IDs first. Give the log and IDs to one fix subagent for targeted foreground reruns. Report failures and rerun only the affected checks yourself; a failed check must pass with its original selection under comparable settings.
+- [Original implementation:] As controller, run `make check` and the applicable browser checks in `CLAUDE.md` (see **Testing** for input scope and `BASE=<your starting commit>`).
+- [Review rework:] As controller, run the checks that cover the corrections; these replace the final full suite that the `implement` skill asks for:
+  - the regression tests for each finding, and the test files of the modules you changed;
+  - lint, formatting and types for each stack you changed: the Ruff and mypy commands of `make check` for Python, the `lint:styles` and `typecheck` scripts in `frontend/package.json` for the browser app;
+  - the browser tests the corrections affect, with affected gallery snapshots when `CLAUDE.md` (**Testing**) calls for them;
+  - [Gate failure:] the failed check with its original selection, under comparable settings: <command, selection, worker count, timing scale, log>. This run is yours even when it is a merged-batch check; the orchestrator still clears the gate on the merged tree.
+  Run the original-implementation checks (`make check` and the applicable browser checks in `CLAUDE.md`) instead when the corrections are broad or you cannot bound what they affect. Say in `done` which scope you chose and why.
+- Run long commands yourself, one at a time with the Make targets' worker auto-sizing, Bash `run_in_background` and logs under `/tmp`. End your turn; on completion read the summary and failing test IDs first. Give the log and IDs to one fix subagent for targeted foreground reruns. Report failures and rerun only the affected checks yourself; a failed check must pass with its original selection under comparable settings.
 - Commit mechanical Ruff fixes separately, as a `style:` commit.
 - Leave the merged-batch browser gate to the orchestrator. Report the browser test files and counts you ran in `done`.
 - CHANGELOG: add a `### Fixed` entry under `## Unreleased` only for a regression against a released version. If the change completes unreleased work, fold it into that work's existing entry.

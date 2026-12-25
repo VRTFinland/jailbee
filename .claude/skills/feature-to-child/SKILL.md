@@ -47,7 +47,7 @@ Write the brief to the scratchpad, never the work tree. **Line 1 is the bare com
 
 Task: implement spec #<spec-issue> (requested in #N) — all tickets of beads epic <epic> (`bd children <epic>`).
 Design (decided): <the grilling decisions that bound the work, especially security boundaries>
-<Child workflow, Acceptance, Report and commit lines from ../issue-to-child/BRIEF-TEMPLATE.md; keep the Spec and Ticket-backed work bullets>
+<Child workflow, Acceptance, Report and commit lines from ../issue-to-child/BRIEF-TEMPLATE.md; keep the Spec, Ticket-backed work and Original implementation bullets>
 ```
 
 For a high-context restart, ask the child to append its progress to the
@@ -114,9 +114,9 @@ Write accepted findings as one more child of the epic (`bd create "Review rework
 /mattpocock-skills:implement beads ticket <rework-id>
 ```
 
-Include the applicable workflow and verification rules from the shared brief
-template, including the ticket-backed checkpoint. Review the corrected import
-before merging, as in step 6.
+Fill in the rest from the [shared brief template](../issue-to-child/BRIEF-TEMPLATE.md),
+keeping its Review rework and Ticket-backed work alternatives. Review the
+corrected import before merging, as in step 6.
 
 **Done when** the rework is merged.
 
@@ -148,7 +148,9 @@ notifications. Read the summary and failing test IDs first. Keep the failed
 run's log and record its selection, worker count and timing scale. For an
 untouched test, run it alone to diagnose the failure; if it passes, report the
 intermittent failure with its node ID and log. Send failures that need a fix
-to a gate child, then review and merge its import. Rerun only the affected
+to a gate child: write the failure to a ticket and brief the child as in
+[step 7](#7-rework) (omit `--parent` when there is no epic), keeping the
+template's Gate failure line. Then review and merge its import. Rerun only the affected
 checks: a failed check must pass with its original test selection under
 comparable settings. An isolated pass does not clear the gate.
 Do not edit code directly except merge conflicts.

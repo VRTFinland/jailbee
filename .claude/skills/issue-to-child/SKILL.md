@@ -39,7 +39,7 @@ Pick the mattpocock skill that matches the kind of issue:
 
 ## 4. Brief and spawn
 
-Fill in [BRIEF-TEMPLATE.md](BRIEF-TEMPLATE.md) and write it to the scratchpad, never into the work tree. Point to existing beads tickets (by id) and findings in `.local/` rather than pasting long reports. Then spawn a fork child with `--file <brief> --wait --until done`:
+Fill in [BRIEF-TEMPLATE.md](BRIEF-TEMPLATE.md), keeping its Original implementation alternative, and write it to the scratchpad, never into the work tree. Point to existing beads tickets (by id) and findings in `.local/` rather than pasting long reports. Then spawn a fork child with `--file <brief> --wait --until done`:
 
 - **Runner:** query `jailbee agent models` and `jailbee inbox runners`; follow the effective model policy and explicit session guidance.
 - **Branch:** `fix/issue-N-<slug>`.
@@ -65,7 +65,7 @@ For a ticket-backed fix, close the ticket at merge: `bd update <id> --assignee "
 
 ## 6. Rework the findings
 
-Write accepted findings to a beads ticket (`bd create "Review rework" -t task [--parent <epic>] --body-file <findings.md> --silent`) and brief a fresh-session child from the imported ref (or merged HEAD if already merged). Review its corrected import before merging. Leave out rejected findings and tell the user why.
+Write accepted findings to a beads ticket (`bd create "Review rework" -t task [--parent <epic>] --body-file <findings.md> --silent`) and brief a fresh-session child from the imported ref (or merged HEAD if already merged). Fill in [BRIEF-TEMPLATE.md](BRIEF-TEMPLATE.md) again, keeping its Review rework and Ticket-backed work alternatives. Review its corrected import before merging. Leave out rejected findings and tell the user why.
 
 **Done when** the rework is merged, or there was nothing to rework.
 
