@@ -1003,6 +1003,19 @@ def test_gallery_snapshot(
                     ).click()
             overlay.get_by_role("button", name="Close dialog", exact=True).click()
             expect(overlay).not_to_be_visible()
+    if (selected is None or "overlays" in selected) and (
+        selected is None
+        or selected & {"reader", "reader-card-menu-minimized", "reader-card-menu-expanded"}
+    ):
+        # Reset portal accessibility bookkeeping before the reader menu samples.
+        page.reload()
+        expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
+            timeout=scaled(60_000)
+        )
+        page.evaluate("document.fonts.ready")
+        page.locator("html").evaluate(
+            "el => el.style.setProperty('--md-font-mono', '\"DejaVu Sans Mono\"')"
+        )
     if selected is None or selected & {
         "reader",
         "reader-card-menu-minimized",
