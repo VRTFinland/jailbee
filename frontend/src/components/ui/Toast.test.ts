@@ -3,6 +3,15 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import Toast from './Toast.vue'
 
 describe('Toast', () => {
+    it('shows a message without inventing detail and opens it', async () => {
+        const wrapper = mount(Toast, {props: {kind: 'message', label: 'Review ready'}})
+        expect(wrapper.text()).not.toContain('Failed')
+        expect(wrapper.text()).not.toContain('Done')
+        expect(wrapper.get('.toast').attributes('data-kind')).toBe('message')
+        await wrapper.get('button:not([aria-label])').trigger('click')
+        expect(wrapper.emitted('open')).toHaveLength(1)
+        expect(wrapper.text()).toContain('Open')
+    })
     it('explains unavailable menu actions without offering a nonexistent action', async () => {
         const wrapper = mount(Toast, {props: {kind: 'info', label: 'Unavailable action', detail: 'Open global config from a local terminal'}})
         expect(wrapper.text()).toContain('Open global config from a local terminal')

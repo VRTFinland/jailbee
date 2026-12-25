@@ -666,7 +666,7 @@ describe("Dashboard", () => {
         expect(dashboard.state.toasts).toEqual([])
         dashboard.state.notificationSettings.toast_types = ['agent']
         dashboard.addNotificationToast(notice, 'Message')
-        expect(dashboard.state.toasts.map(t => t.label)).toEqual(['Message'])
+        expect(dashboard.state.toasts.map(t => [t.label, t.kind])).toEqual([['Message', 'message']])
     })
 
     it('bounds notification toasts and retains attention until explicitly dismissed', () => {

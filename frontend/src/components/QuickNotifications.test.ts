@@ -4,6 +4,7 @@ import {afterEach, describe, expect, it, vi} from "vitest"
 import {PROTOCOL_VERSION} from '../protocol'
 import {DASHBOARD, Dashboard} from "../dashboard"
 import QuickNotifications from "./QuickNotifications.vue"
+import {ICON_PATHS} from './ui/material-symbols/paths'
 import {menuItem} from '../test-builders'
 import type {ActionEntry, ActionMenuEntry, ActionMenuItem, ContainerRow, PendingCommandQuestion, UserNotification} from "../protocol"
 import {createMemoryHistory} from "vue-router"
@@ -67,6 +68,16 @@ async function sheet(setup: (dashboard: Dashboard) => void = () => {}, openArchi
 }
 
 describe("Notifications in the quick-settings menu", () => {
+    it('marks only agent messages in recent and archive with campaign', async () => {
+        const {panel} = await sheet(dashboard => {
+            dashboard.state.notifications = [notice({key: 'active', title: 'Active'}), notice({key: 'archived', title: 'Archived', archived: true}), notice({key: 'child', title: 'Child', type: 'child'})]
+        })
+        const rows = panel().findAll('.notification-row')
+        const icon = (title: string) => rows.find(row => row.text().includes(title))!.get('.list-row-leading path').attributes('d')
+        expect(icon('Active')).toBe(ICON_PATHS.campaign)
+        expect(icon('Archived')).toBe(ICON_PATHS.campaign)
+        expect(icon('Child')).toBe(ICON_PATHS.success)
+    })
     it('groups rows under Needs you, Running and Recent, and keeps the archive behind a collapsed disclosure', async () => {
         const {panel, grouped, sent, dashboard} = await sheet(dashboard => {
             dashboard.state.notifications = [notice({key: 'msg', title: 'Build report'}), notice({key: '["action","5"]', type: 'action_succeeded', resolved: true})]
