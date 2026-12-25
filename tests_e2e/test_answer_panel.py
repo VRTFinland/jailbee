@@ -420,10 +420,11 @@ def test_answer_option_links_remain_readable(
     other_link = other.get_by_role("link", name="other link")
 
     def style(link: Locator) -> dict[str, str]:
-        return link.evaluate("""el => {
+        styles: dict[str, str] = link.evaluate("""el => {
             const s = getComputedStyle(el);
             return {color: s.color, decoration: s.textDecorationLine};
         }""")
+        return styles
 
     def check_highlight(option: Locator, link: Locator) -> None:
         result = option.evaluate("""el => {

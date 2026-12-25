@@ -1233,7 +1233,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 82
+  "v": 83
  },
  "action_state": {
   "entries": [
@@ -1263,7 +1263,7 @@
    }
   ],
   "type": "action_state",
-  "v": 82
+  "v": 83
  },
  "answers": {
   "content_blocks": {
@@ -1812,7 +1812,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 82,
+  "v": 83,
   "view": {
    "columns": [
     {
@@ -3842,6 +3842,7 @@
       "kind": "mem",
       "label": "Mem",
       "level": "warn",
+      "pool": null,
       "short": "88%",
       "text": "14.0G/16.0G"
      },
@@ -3850,6 +3851,7 @@
       "kind": "swap",
       "label": "Swap",
       "level": "ok",
+      "pool": null,
       "short": "0%",
       "text": "0B/4.0G"
      },
@@ -3858,6 +3860,7 @@
       "kind": "load",
       "label": "Load",
       "level": "ok",
+      "pool": null,
       "short": "5.00",
       "text": "5.00 / 8"
      },
@@ -3866,6 +3869,7 @@
       "kind": "pool",
       "label": "Pool",
       "level": "crit",
+      "pool": "default",
       "short": "97%",
       "text": "97.0G/100.0G"
      },
@@ -3874,6 +3878,7 @@
       "kind": "root",
       "label": "/",
       "level": "ok",
+      "pool": null,
       "short": "25%",
       "text": "50.0G/200.0G"
      }
@@ -4305,7 +4310,7 @@
    "max_files": 10,
    "max_request_mib": 1024
   },
-  "v": 82,
+  "v": 83,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -4537,7 +4542,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 82
+  "v": 83
  },
  "transcript": {
   "agent": "claude",

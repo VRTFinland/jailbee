@@ -1014,9 +1014,9 @@ def test_gallery_snapshot(
             if selected is not None and "reader" not in selected and slug not in selected:
                 continue
             card = reader.locator("[data-session-container-card]").nth(int(minimized))
-            trigger = card.locator("[data-row-menu]")
-            trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
-            trigger.click()
+            card_trigger = card.locator("[data-row-menu]")
+            card_trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+            card_trigger.click()
             menu = page.get_by_role("menu", name="Actions for waiting", exact=True)
             expect(menu.get_by_role("menuitem", name=label, exact=True)).to_be_visible()
             reference = references / f"{stem}-{slug}.png"
