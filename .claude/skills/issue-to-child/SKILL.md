@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Issue to child
 
-You are the orchestrator, and the `jailbee-orchestration` skill covers the protocol: grants, `send spawn`, the inbox waiter, imports and publishing. This skill is the order of work on top of it. Several issues can run at once, one child each, and they move through these steps independently.
+You are the orchestrator, and the `jailbee-orchestration` skill covers the protocol: grants, `send spawn`, the inbox, imports and publishing. This skill is the order of work on top of it. Several issues can run at once, one child each, and they move through these steps independently.
 
 ## 1. Read the issue
 
@@ -48,9 +48,11 @@ Fill in [BRIEF-TEMPLATE.md](BRIEF-TEMPLATE.md), keeping its Original implementat
 
 For a ticket-backed fix, use the ticket's notes and id when briefing a fresh
 session after a high-context checkpoint, as in `feature-to-child`.
-Arm the inbox waiter in the background.
+Receive the child's messages as
+[Work the inbox](../../../docs/skills/jailbee-orchestration/SKILL.md#work-the-inbox)
+in `jailbee-orchestration` describes.
 
-**Done when** the spawn's final status reads `is ready; agent is alive` and the waiter is armed.
+**Done when** the spawn's final status reads `is ready; agent is alive` and the monitor, or the fallback that section describes, is running.
 
 ## 5. Review and merge
 
