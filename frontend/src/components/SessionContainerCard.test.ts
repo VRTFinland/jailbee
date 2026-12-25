@@ -6,6 +6,7 @@ import {Dashboard, DASHBOARD} from "../dashboard"
 import {container, repoGroup, snapshotOf} from "../test-builders"
 import {settings, updateSettings} from "../settings"
 import SessionContainerCard from "./SessionContainerCard.vue"
+import {ICON_PATHS} from './ui/material-symbols/paths'
 
 enableAutoUnmount(afterEach)
 
@@ -63,6 +64,7 @@ describe("SessionContainerCard", () => {
         const wrapper = await mountCard()
         await card(wrapper).get('button[data-row-menu]').trigger('click')
         const minimize = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el => el.textContent?.includes('Minimize card'))!
+        expect(minimize.querySelector('svg path')?.getAttribute('d')).toBe(ICON_PATHS['collapse-content'])
         minimize.click()
         await flushPromises()
         expect(card(wrapper).attributes('data-minimized')).toBeDefined()
@@ -71,6 +73,7 @@ describe("SessionContainerCard", () => {
         expect(card(next).attributes('data-minimized')).toBeDefined()
         await card(next).get('button[data-row-menu]').trigger('click')
         const expand = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el => el.textContent?.includes('Expand card'))!
+        expect(expand.querySelector('svg path')?.getAttribute('d')).toBe(ICON_PATHS['expand-content'])
         expand.click()
         await flushPromises()
         expect(card(next).attributes('data-minimized')).toBeUndefined()

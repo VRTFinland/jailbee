@@ -994,6 +994,28 @@ def test_gallery_snapshot(
                     ).click()
             overlay.get_by_role("button", name="Close dialog", exact=True).click()
             expect(overlay).not_to_be_visible()
+    if selected is None or "reader" in selected:
+        reader = gallery_group(panel, "Reader")
+        for minimized, label in ((False, "Minimize card"), (True, "Expand card")):
+            card = reader.locator("[data-session-container-card]").nth(int(minimized))
+            trigger = card.locator("[data-row-menu]")
+            trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+            trigger.click()
+            menu = page.get_by_role("menu", name="Actions for waiting", exact=True)
+            expect(menu.get_by_role("menuitem", name=label, exact=True)).to_be_visible()
+            slug = "reader-card-menu-minimized" if minimized else "reader-card-menu-expanded"
+            reference = references / f"{stem}-{slug}.png"
+            expected.add(reference)
+            try:
+                assert_image_matches(
+                    capture_overlay(page, menu),
+                    reference=reference,
+                    output=Path(output_path) / slug,
+                    update=update,
+                )
+            except AssertionError as error:
+                failures.append(str(error))
+            dismiss_captured_popup(page, menu)
     export = os.environ.get("JAILBEE_GALLERY_EXPECTED")
     if export:
         Path(export).write_text(

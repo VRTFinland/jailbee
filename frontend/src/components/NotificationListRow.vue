@@ -21,7 +21,7 @@ const controls = computed(() => rowControls(props.row))
 const items = computed((): MenuItem[] => controls.value.actions.map(action => ({value: action, ...ACTION_ITEMS[action]})))
 const primary = computed(() => controls.value.primary)
 const primaryLabel = computed(() => primary.value ? `${ACTION_ITEMS[primary.value].label}: ${props.row.title}` : undefined)
-const mark = computed(() => props.row.kind === 'message' || props.row.kind === 'cancelled' ? 'done' : props.row.kind)
+const mark = computed(() => props.row.notice?.type === 'agent' ? 'message' : props.row.kind === 'message' || props.row.kind === 'cancelled' ? 'done' : props.row.kind)
 </script>
 
 <template>

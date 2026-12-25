@@ -20,6 +20,7 @@ The `theme-toggle` glyph is in-house, not Material Symbols.
 | home | home |
 | visibility | visibility |
 | pin | push_pin (filled) |
+| density-small | density_small |
 | collapse-content | collapse_content |
 | expand-content | expand_content |
 | edit-square | edit_square |

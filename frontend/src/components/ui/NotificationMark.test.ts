@@ -6,6 +6,7 @@ import {ICON_PATHS} from "./material-symbols/paths"
 describe("NotificationMark", () => {
     it.each([
         ["question", "help", "primary"],
+        ["message", "campaign", "primary"],
         ["waiting", "waiting", "primary"],
         ["failed", "error", "error"],
         ["done", "success", "neutral"],

@@ -11,6 +11,7 @@ import QuickSettings from "./QuickSettings.vue"
 import ActionToasts from './ActionToasts.vue'
 import {DASHBOARD, Dashboard} from "../dashboard"
 import IconButton from "./ui/IconButton.vue"
+import {ICON_PATHS} from './ui/material-symbols/paths'
 import {CONTEXT_MENU_SECTIONS, globalMenuItems, menuLabel, seedContextMenus} from "../test-data/contextMenus"
 import {sessionLock} from "../sessionLock"
 
@@ -125,6 +126,11 @@ it('provides a persistent Compact transcript toggle before Settings, only in the
         const reader = await menu('session')
         expect(reader.find(control).exists()).toBe(true)
         const compact = reader.get(control)
+        const fallback = reader.get('.compact-fallback button')
+        const densityPath = 'M120-80v-80h720v80H120Zm0-240v-80h720v80H120Zm0-240v-80h720v80H120Zm0-240v-80h720v80H120Z'
+        expect(ICON_PATHS['density-small']).toBe(densityPath)
+        expect(compact.get('svg path').attributes('d')).toBe(densityPath)
+        expect(fallback.get('svg path').attributes('d')).toBe(densityPath)
         expect(compact.attributes('aria-pressed')).toBe('false')
         expect(compact.element.nextElementSibling?.getAttribute('aria-label')).toBe('Settings')
         await compact.trigger('click')
