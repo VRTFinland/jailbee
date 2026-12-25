@@ -470,6 +470,51 @@ def test_server_history_bounds_incus_calls_and_continues_after_timeout(monkeypat
     assert all(timeout is not None and 0 < timeout <= 1 for _, timeout in calls)
 
 
+def test_server_persists_healthy_history_after_pool_timeout(history_socket, monkeypatch):
+    import json
+    import subprocess
+
+    from jailbee.db import get_engine
+    from jailbee.incus import Incus
+    from jailbee.sysstat import DiskStatus
+
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append((cmd, kwargs["timeout"]))
+        if cmd[1:3] == ["storage", "list"]:
+            output = json.dumps([{"name": "alpha"}, {"name": "beta"}])
+        elif "alpha" in cmd[-1]:
+            raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+        else:
+            output = json.dumps({"space": {"total": 100, "used": 60}})
+        return subprocess.CompletedProcess(cmd, 0, stdout=output, stderr="")
+
+    monkeypatch.setattr(SystemReader, "read_history_disks", _REAL_HISTORY_DISKS)
+    monkeypatch.setattr("jailbee.incus.subprocess.run", run)
+    monkeypatch.setattr("jailbee.dashboard.system.read_disk", lambda path: DiskStatus(300, 200))
+    monkeypatch.setattr("jailbee.dashboard.system.pool_names", lambda groups: ("alpha", "beta"))
+    engine = get_engine()
+    clock = Clock()
+    Running(Gathered(), history_socket, engine=engine, clock=clock, view_incus=Incus())
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        wait_until(lambda: bool(client.host_history("root", timeout=5).samples), "initial sample")
+        clock.now += 30
+        wait_until(
+            lambda: len(client.host_history("root", timeout=5).samples) >= 2,
+            "disk sample after timeout",
+        )
+        beta = client.host_history("pool", pool="beta", timeout=5)
+        assert [s.value for s in beta.samples] == [60]
+        assert not client.host_history("pool", pool="alpha", timeout=5).samples
+        assert any("alpha" in cmd[-1] for cmd, _ in calls)
+        assert all(timeout is not None and 0 < timeout <= 1 for _, timeout in calls)
+    finally:
+        client.close()
+
+
 def test_history_total_budget_stops_many_hung_pools(monkeypatch):
     import json
     import subprocess
@@ -584,7 +629,9 @@ def test_history_list_timeout_uses_known_names_and_scoped_sources(monkeypatch):
         if cmd[1:3] == ["storage", "list"]:
             if not listed[0]:
                 raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
-            output = json.dumps([{"name": "alpha", "config": {"source": "/"}}, {"name": "beta"}])
+            output = json.dumps([{"name": "alpha", "config": {"source": "/"}}])
+        elif "stale" in cmd[-1]:
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="pool unavailable")
         else:
             output = json.dumps({"space": {"total": 100, "used": 40}})
         return subprocess.CompletedProcess(cmd, 0, stdout=output, stderr="")
@@ -604,7 +651,7 @@ def test_history_list_timeout_uses_known_names_and_scoped_sources(monkeypatch):
     assert values["pool:beta:used"] == 40
     assert values["root:used"] == 100
     assert "pool:stale:used" not in values
-    assert not any("stale" in cmd[-1] for cmd, _ in calls)
+    assert any("stale" in cmd[-1] for cmd, _ in calls)
     assert all(timeout is not None and 0 < timeout <= 1 for _, timeout in calls)
 
 

@@ -144,8 +144,10 @@ class SystemReader:
                     self._history_inventory = listed
                 except Exception as exc:
                     log.debug("storage pool list failed: %s", exc)
-                    listed = self._history_inventory
-                inventory = listed or {}
+                    listed = None
+                # Resource errors do not reliably distinguish missing pools from outages;
+                # retain cached sources for deduplication until a fresh inventory arrives.
+                inventory = listed if listed is not None else (self._history_inventory or {})
                 sources = [
                     source
                     for name in wanted
