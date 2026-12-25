@@ -125,9 +125,18 @@ class SystemReader:
         """Read fresh pools independently, retaining known sources for root deduplication."""
         pools: list[PoolStatus] = []
         if incus is not None:
+            # Bound each subprocess separately as well as the entire disk sample.
+            deadline = time.monotonic() + 10.0
+
+            def bounded() -> Incus:
+                return incus.with_deadline(min(deadline, time.monotonic() + 1.0))
+
             try:
-                wanted = tuple(sorted(set(names))) or self._fallback_names(incus)
-                listed = {str(p.get("name")): p for p in incus.list_storage_pools()}
+                wanted = tuple(sorted(set(names))) or self._fallback_names(bounded())
+                listed = {str(p.get("name")): p for p in bounded().list_storage_pools()}
+                if not names and wanted and wanted[0] not in listed:
+                    self._default_pool = None
+                    wanted = self._fallback_names(bounded())
                 sources = [
                     source
                     for name in wanted
@@ -137,8 +146,10 @@ class SystemReader:
                 ]
                 self._sources = tuple(sources)
                 for name in wanted:
+                    if name not in listed:
+                        continue
                     try:
-                        space = incus.storage_pool_resources(name).get("space") or {}
+                        space = bounded().storage_pool_resources(name).get("space") or {}
                         total, used = space.get("total"), space.get("used")
                         if isinstance(total, int) and isinstance(used, int):
                             pools.append(
