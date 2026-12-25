@@ -412,6 +412,46 @@ def test_the_query_returns_the_window_capped_at_retention(history_socket):
         client.close()
 
 
+def test_disk_sampling_and_query_keeps_pools_separate(history_socket):
+    from jailbee.dashboard.system import PoolStatus
+    from jailbee.db import get_engine
+    from jailbee.sysstat import DiskStatus
+
+    engine = get_engine()
+    now = datetime.now(UTC) - timedelta(minutes=1)
+    sampler = HostHistorySampler(
+        load=lambda: None,
+        memory=lambda: None,
+        disks=lambda: (
+            (
+                PoolStatus("alpha", DiskStatus(total=100, available=60)),
+                PoolStatus("beta", DiskStatus(total=200, available=120)),
+            ),
+            DiskStatus(total=300, available=200),
+        ),
+        wall=lambda: now,
+    )
+    plan = sampler.due()
+    assert plan is not None
+    store(engine, plan)
+    Running(Gathered(), history_socket, engine=engine, host_load=lambda: None)
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        alpha = client.host_history("pool", pool="alpha", timeout=5)
+        beta = client.host_history("pool", pool="beta", timeout=5)
+        root = client.host_history("root", timeout=5)
+        assert [s.value for s in alpha.samples] == [40]
+        assert [s.value for s in alpha.capacity_bytes] == [100]
+        assert [s.value for s in beta.samples] == [80]
+        assert [s.value for s in beta.capacity_bytes] == [200]
+        assert [s.value for s in root.samples] == [100]
+        assert [s.value for s in root.capacity_bytes] == [300]
+        assert client.host_history("pool", timeout=5).error is not None
+    finally:
+        client.close()
+
+
 def test_swap_sampling_and_query(history_socket):
     from jailbee.db import get_engine
 

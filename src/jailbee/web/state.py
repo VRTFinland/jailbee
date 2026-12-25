@@ -101,7 +101,12 @@ class SnapshotSource(Protocol):
     def container_details(self, name: str, timeout: float = 5.0) -> ContainerDetailsReply: ...
 
     def host_history(
-        self, metric: str, window_seconds: float | None = None, timeout: float = 5.0
+        self,
+        metric: str,
+        window_seconds: float | None = None,
+        timeout: float = 5.0,
+        *,
+        pool: str | None = None,
     ) -> HostHistoryReply: ...
 
     def action_view(
@@ -208,12 +213,16 @@ class StateHub:
             raise StateServiceUnavailable("state service disconnected")
         return await asyncio.to_thread(self._source.container_details, name)
 
-    async def host_history(self, metric: str, window_seconds: float | None) -> HostHistoryReply:
+    async def host_history(
+        self, metric: str, window_seconds: float | None, pool: str | None = None
+    ) -> HostHistoryReply:
         if self._source is None:
             from jailbee.state_service import StateServiceUnavailable
 
             raise StateServiceUnavailable("state service disconnected")
-        return await asyncio.to_thread(self._source.host_history, metric, window_seconds)
+        if pool is None:
+            return await asyncio.to_thread(self._source.host_history, metric, window_seconds)
+        return await asyncio.to_thread(self._source.host_history, metric, window_seconds, pool=pool)
 
     def attach(self) -> Subscriber:
         if self._closer is not None:

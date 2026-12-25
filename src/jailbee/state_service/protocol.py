@@ -137,7 +137,7 @@ from jailbee.update_check import UpdateNotice
 # 98 adds a resolved quota account key to live session marks and carries
 #    the dashboard's advisory PR push match.
 # 99 (#283) adds SessionMark.context, the shared judgment of a measured context.
-# 100 adds swap, pool and root host history metrics.
+# 100 adds swap, pool and root host history metrics and pool identity.
 PROTOCOL = 100
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
@@ -271,6 +271,7 @@ class HostHistoryQuery:
     request_id: str
     metric: str
     window_seconds: float = DEFAULT_WINDOW_SECONDS
+    pool: str | None = None
 
 
 @dataclass(frozen=True)

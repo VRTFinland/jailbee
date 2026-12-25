@@ -14,7 +14,7 @@ describe('HostBar', () => {
     it('applies the interactive state layer only to history segments', () => {
         const wrapper = mount(HostBar, {props: {host}})
         for (const segment of wrapper.findAll('.host-segment')) {
-            expect(segment.classes().includes('ui-state-layer')).toBe(['mem', 'load', 'swap'].includes(segment.attributes('data-kind')!))
+            expect(segment.classes().includes('ui-state-layer')).toBe(['mem', 'load', 'swap', 'pool', 'root'].includes(segment.attributes('data-kind')!))
         }
         wrapper.unmount()
     })
@@ -255,7 +255,7 @@ describe('HostBar', () => {
         expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
         wrapper.unmount()
     })
-    it('toggles the tooltip with a tap, as on touch', async () => {
+    it('toggles the pool history with a tap, as on touch', async () => {
         const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
         const swap = wrapper.get('[data-kind="pool"]')
         const tap = async () => {
@@ -266,9 +266,9 @@ describe('HostBar', () => {
             await swap.trigger('click')
         }
         await tap()
-        expect(wrapper.get('[role="tooltip"]').text()).toContain('Pool 97 %')
+        expect(wrapper.get('[role="region"]').attributes('aria-label')).toContain('Pool 97 %')
         await tap()
-        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        expect(wrapper.find('[role="region"]').exists()).toBe(false)
         wrapper.unmount()
     })
     it('keeps a hover-opened tooltip open when the mouse clicks the segment', async () => {
@@ -387,6 +387,35 @@ describe('HostBar history', () => {
         await wrapper.get('[data-kind="load"]').trigger('click')
         expect(metrics).toEqual(['load1'])
         expect(wrapper.get('.load-history .load-history-line').attributes('d')).toMatch(/^M[\d.]+,[\d.]+ L/)
+        wrapper.unmount()
+    })
+    it.each(['pool', 'root'] as const)('opens %s history with capacity and no ranked rows', async kind => {
+        const calls: [string, string | undefined][] = []
+        const history = (metric: string, receive: (reply: ServerMessage & {type: 'host_history'}) => void, pool?: string) => {
+            calls.push([metric, pool])
+            receive({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'seed', metric, samples: [{at: at(0), value: 3}], cpus: [], capacity_bytes: [{at: at(0), value: 8}], now: at(1)})
+            return () => {}
+        }
+        const diskHost: HostStatus = {segments: host.segments.map(s => s.kind === 'pool' ? {...s, pool: 'alpha'} : s)}
+        const wrapper = mount(HostBar, {props: {host: diskHost, history}, attachTo: document.body})
+        const segment = wrapper.get(`[data-kind="${kind}"]`)
+        await segment.trigger('keydown', {key: 'Enter'})
+        expect(calls).toEqual([[kind, kind === 'pool' ? 'alpha' : undefined]])
+        expect(segment.attributes('aria-expanded')).toBe('true')
+        expect(wrapper.get('.load-history-cpus-label').text()).toBe(kind === 'pool' ? 'Total pool' : 'Total disk')
+        expect(wrapper.findAll('[data-row-density]')).toHaveLength(0)
+        await segment.trigger('keydown', {key: 'Escape'})
+        expect(segment.attributes('aria-expanded')).toBe('false')
+        wrapper.unmount()
+    })
+    it.each(['pool', 'root'] as const)('reports unavailable %s history', async kind => {
+        const history = (_metric: string, receive: (reply: ServerMessage & {type: 'host_history_error'}) => void) => {
+            receive({type: 'host_history_error', v: PROTOCOL_VERSION, request_id: 'r', message: 'failed'})
+            return () => {}
+        }
+        const wrapper = mount(HostBar, {props: {host, history}, attachTo: document.body})
+        await wrapper.get(`[data-kind="${kind}"]`).trigger('click')
+        expect(wrapper.get('.load-history').text()).toBe(`${kind === 'pool' ? 'Pool' : 'Disk'} history unavailable`)
         wrapper.unmount()
     })
     it('opens swap history with its capacity and no ranked rows', async () => {

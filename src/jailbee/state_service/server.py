@@ -227,10 +227,25 @@ class StateServer:
         from jailbee.state_service.history import ResourceHistory
 
         self._history = ResourceHistory()
-        from jailbee.state_service.host_history import HostHistorySampler
-
         # Samples the host itself: history waits for no client and no gather.
-        self._host_history = HostHistorySampler(clock=clock, load=host_load, memory=host_memory)
+        from jailbee.dashboard.system import PoolStatus, SystemReader
+        from jailbee.state_service.host_history import HostHistorySampler
+        from jailbee.sysstat import DiskStatus
+
+        history_system = SystemReader(interval=30.0)
+
+        def disks() -> tuple[tuple[PoolStatus, ...], DiskStatus | None]:
+            if self._view_incus is None:
+                return (), None
+            from jailbee.dashboard.system import pool_names
+
+            names = pool_names(self._latest.groups) if self._latest else ()
+            system = history_system.read(self._view_incus, names)
+            return system.pools, system.root
+
+        self._host_history = HostHistorySampler(
+            clock=clock, load=host_load, memory=host_memory, disks=disks
+        )
         self._latest: Snapshot | None = None
         self._refresh = False
         self._fast_until = 0.0
@@ -622,7 +637,7 @@ class StateServer:
         from jailbee.state_service.host_history import store
 
         try:
-            plan = self._host_history.due()
+            plan = await asyncio.to_thread(self._host_history.due)
             if plan is None:
                 return
             # Shielded: a shutdown cancels the sampling, never a write in flight.
@@ -635,7 +650,9 @@ class StateServer:
 
         now = datetime.now(UTC)
         try:
-            samples, reference = read_window(self._engine, query.metric, query.window_seconds, now)
+            samples, reference = read_window(
+                self._engine, query.metric, query.window_seconds, now, pool=query.pool
+            )
         except ValueError as exc:
             return HostHistoryReply(query.request_id, query.metric, now, error=str(exc))
         except Exception:

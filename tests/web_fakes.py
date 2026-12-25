@@ -314,7 +314,12 @@ class FakeSnapshotSource:
         )
 
     def host_history(
-        self, metric: str, window_seconds: float | None = None, timeout: float = 5.0
+        self,
+        metric: str,
+        window_seconds: float | None = None,
+        timeout: float = 5.0,
+        *,
+        pool: str | None = None,
     ) -> HostHistoryReply:
         now = datetime.now(UTC)
         if metric == "memory":

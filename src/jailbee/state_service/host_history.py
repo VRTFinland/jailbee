@@ -14,7 +14,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from jailbee.sysstat import LoadStatus, MemoryStatus, read_load, read_memory
+from jailbee.dashboard.system import PoolStatus
+from jailbee.sysstat import DiskStatus, LoadStatus, MemoryStatus, read_load, read_memory
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
@@ -67,11 +68,13 @@ class HostHistorySampler:
         clock: Callable[[], float] = time.monotonic,
         load: Callable[[], LoadStatus | None] = host_load,
         memory: Callable[[], MemoryStatus | None] = host_memory,
+        disks: Callable[[], tuple[tuple[PoolStatus, ...], DiskStatus | None]] = lambda: ((), None),
         wall: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._clock = clock
         self._load = load
         self._memory = memory
+        self._disks = disks
         self._wall = wall
         self._last_attempt: float | None = None
         self._last_prune: float | None = None
@@ -105,12 +108,26 @@ class HostHistorySampler:
                 )
         except Exception:
             log.exception("Could not sample host history (memory)")
+        try:
+            pools, root = self._disks()
+            for pool in pools:
+                _add_disk(values, f"pool:{pool.name}", pool.disk)
+            if root is not None:
+                _add_disk(values, "root", root)
+        except Exception:
+            log.exception("Could not sample host history (disks)")
         if not values:
             return None
         prune = self._last_prune is None or now - self._last_prune >= PRUNE_SECONDS
         if prune:
             self._last_prune = now
         return SamplePlan(at=self._wall(), values=values, prune=prune)
+
+
+def _add_disk(values: dict[str, float], name: str, disk: DiskStatus) -> None:
+    if disk.total > 0 and 0 <= disk.available <= disk.total:
+        values[f"{name}:used"] = float(disk.used)
+        values[f"{name}:total"] = float(disk.total)
 
 
 def store(engine: Engine, plan: SamplePlan) -> None:
@@ -126,6 +143,7 @@ def read_window(
     metric: str,
     window_seconds: float,
     now: datetime | None = None,
+    pool: str | None = None,
 ) -> tuple[list[HostSample], list[HostSample]]:
     """Samples over the requested window (capped at retention) and reference changes.
 
@@ -137,8 +155,14 @@ def read_window(
     from jailbee.db.host_history import RETENTION, read_since
     from jailbee.state_service.protocol import HostSample
 
-    if metric not in _QUERY_SERIES:
-        raise ValueError(f"unknown host history metric: {metric!r}")
+    if metric == "pool" and pool:
+        series = (f"pool:{pool}:used", f"pool:{pool}:total")
+    elif metric == "root":
+        series = ("root:used", "root:total")
+    elif metric in _QUERY_SERIES:
+        series = _QUERY_SERIES[metric]
+    else:
+        raise ValueError(f"unknown or incomplete host history metric: {metric!r}")
     if engine is None:
         return [], []
     if not math.isfinite(window_seconds) or window_seconds <= 0:
@@ -150,7 +174,7 @@ def read_window(
     def read(name: str) -> list[HostSample]:
         return [HostSample(at, value) for at, value in read_since(engine, name, since)]
 
-    name, reference = _QUERY_SERIES[metric]
+    name, reference = series
     samples = read(name)
     if metric == "load1":
         return samples, _changes(read(reference))

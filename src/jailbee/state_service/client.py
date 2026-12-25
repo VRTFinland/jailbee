@@ -368,7 +368,12 @@ class StateClient:
                 self._details.pop(request_id, None)
 
     def host_history(
-        self, metric: str, window_seconds: float | None = None, timeout: float = 5.0
+        self,
+        metric: str,
+        window_seconds: float | None = None,
+        timeout: float = 5.0,
+        *,
+        pool: str | None = None,
     ) -> HostHistoryReply:
         """One correlated host history query, like `container_details`."""
         event = threading.Event()
@@ -380,9 +385,9 @@ class StateClient:
             request_id = f"history-{self._request_serial}"
             self._host_histories[request_id] = (event, replies)
             query = (
-                HostHistoryQuery(request_id, metric)
+                HostHistoryQuery(request_id, metric, pool=pool)
                 if window_seconds is None
-                else HostHistoryQuery(request_id, metric, window_seconds)
+                else HostHistoryQuery(request_id, metric, window_seconds, pool=pool)
             )
             try:
                 self._sock.sendall(encode(query))

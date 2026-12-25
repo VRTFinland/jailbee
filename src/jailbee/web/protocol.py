@@ -159,7 +159,7 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    ``context_level`` for ``context_percent``, ``context_urgency``,
 #    ``context_label`` and ``context_reason``, and a card session nests one
 #    as ``context`` instead of its flat context fields.
-# 83 adds swap, pool and root host history metrics.
+# 83 adds swap, pool and root host history metrics and pool identity.
 PROTOCOL_VERSION = 83
 
 CLOSE_UNAUTHORIZED = 4001
@@ -279,6 +279,7 @@ class HostHistoryRequest(_Message):
     request_id: str = Field(min_length=1, max_length=128)
     metric: str = Field(min_length=1, max_length=64)
     window_seconds: float | None = Field(default=None, gt=0)
+    pool: str | None = Field(default=None, min_length=1, max_length=256)
 
 
 class GetActionView(_Message):
@@ -1243,6 +1244,7 @@ class HostSegment(BaseModel):
     fraction: float | None = None
     """Used share of the bar, 0 to 1; None for the load."""
     level: Literal["ok", "warn", "crit"]
+    pool: str | None = None
 
 
 class HostStatus(BaseModel):

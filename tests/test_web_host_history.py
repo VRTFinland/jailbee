@@ -230,6 +230,61 @@ def test_memory_samples_reach_the_browser_from_persistent_storage(tmp_path, monk
         assert _reply(ws, "private")["type"] == "host_history_error"
 
 
+def test_pool_history_requires_a_visible_pool(mocker):
+    from dataclasses import replace
+
+    from jailbee.dashboard.system import PoolStatus, SystemStatus
+    from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+    from jailbee.state_service.protocol import HostHistoryReply
+    from jailbee.sysstat import DiskStatus
+    from tests.test_web_light_messages import deps, send, until
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    snap = replace(
+        snapshot_of(
+            repo_group("alpha", container("alpha-1", root_pool="fast")),
+            repo_group("secret", container("secret-1", repo="secret", root_pool="vault")),
+        ),
+        system=SystemStatus(
+            None,
+            (PoolStatus("fast", DiskStatus(100, 50)), PoolStatus("vault", DiskStatus(200, 30))),
+            None,
+        ),
+    )
+    factory = FakeSourceFactory(initial=snap)
+    asked = mocker.patch.object(
+        FakeSnapshotSource,
+        "host_history",
+        autospec=True,
+        return_value=HostHistoryReply("x", "pool", datetime.now(UTC)),
+    )
+    config = replace(deps(factory), repo_scope=RemoteRepoScope(frozenset({"secret"})))
+    with TestClient(create_app(config)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        until(ws, "hello")
+        wait_until(lambda: factory.made and factory.made[0].started)
+        import time
+
+        def history_reply():
+            deadline = time.monotonic() + 12
+            while time.monotonic() < deadline:
+                send(ws, "get_card_settings")
+                while (frame := ws.receive_json())["type"] != "card_settings":
+                    if frame["type"] in {"host_history", "host_history_error"}:
+                        return frame
+            pytest.fail("No history reply")
+
+        for name in ("vault", "missing", None):
+            send(ws, "host_history", request_id=f"denied-{name}", metric="pool", pool=name)
+            reply = history_reply()
+            assert reply["type"] == "host_history_error"
+            assert reply["request_id"] == f"denied-{name}"
+        asked.assert_not_called()
+        send(ws, "host_history", request_id="allowed", metric="pool", pool="fast")
+        assert until(ws, "host_history")["request_id"] == "allowed"
+        assert asked.call_args.kwargs["pool"] == "fast"
+
+
 # The web layer's own failure path: an unreachable state service is a refusal, not silence.
 
 

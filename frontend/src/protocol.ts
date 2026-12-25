@@ -7,6 +7,7 @@
 // 82 carries the shared context judgment: CardContext has context_percent,
 // context_urgency, context_label and context_reason instead of context_level,
 // and a card session nests one as context.
+// 83 adds swap and disk history, including pool identity.
 export const PROTOCOL_VERSION = 83
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
@@ -84,7 +85,7 @@ export interface ContainerDetailsView {
 export interface ContainerDetails {type: "container_details"; v: number; request_id: string; details: ContainerDetailsView}
 export interface ContainerDetailsError {type: "container_details_error"; v: number; request_id: string; message: string}
 /** Ask for a host metric's stored samples; the window defaults to 12 h, capped at 24 h (#271). */
-export interface HostHistoryRequest {type: "host_history"; v: number; request_id: string; metric: string; window_seconds?: number | null}
+export interface HostHistoryRequest {type: "host_history"; v: number; request_id: string; metric: string; window_seconds?: number | null; pool?: string}
 export interface HostHistorySample {at: string; value: number}
 /** Oldest first, with gaps inferred from spacing. Load has CPU-count change points;
  * memory samples are used bytes, with total-byte change points in `capacity_bytes`. */
@@ -354,6 +355,7 @@ export interface HostSegment {
     short: string
     fraction: number | null
     level: HostLevel
+    pool?: string | null
 }
 
 export interface HostStatus {

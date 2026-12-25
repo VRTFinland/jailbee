@@ -697,7 +697,7 @@ export class Dashboard {
     }
 
     /** One host history request (#271); the returned function drops its reply. */
-    hostHistory(metric: string, receive: (reply: HostHistory | HostHistoryError) => void): () => void {
+    hostHistory(metric: string, receive: (reply: HostHistory | HostHistoryError) => void, pool?: string): () => void {
         const request_id = `history-${++this.actionSerial}`
         const fail = (message: string) => receive({type: 'host_history_error', v: PROTOCOL_VERSION, request_id, message})
         if (!this.socket || !this.state.connected || !this.viewTimeoutSeconds) {
@@ -706,7 +706,7 @@ export class Dashboard {
         }
         const timeout = setTimeout(() => { this.hostHistories.delete(request_id); fail('History request timed out') }, this.viewTimeoutSeconds * 1000)
         this.hostHistories.set(request_id, reply => { clearTimeout(timeout); receive(reply) })
-        this.socket.send({type: 'host_history', v: PROTOCOL_VERSION, request_id, metric})
+        this.socket.send({type: 'host_history', v: PROTOCOL_VERSION, request_id, metric, ...(pool ? {pool} : {})})
         return () => { clearTimeout(timeout); this.hostHistories.delete(request_id) }
     }
 

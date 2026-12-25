@@ -319,7 +319,7 @@ const HOST_SAMPLE: HostStatus = {segments: [
     {kind: 'mem', label: 'Mem', text: '14.0G/16.0G', short: '88%', fraction: 0.875, level: 'warn'},
     {kind: 'swap', label: 'Swap', text: '1.0G/4.0G', short: '25%', fraction: 0.25, level: 'ok'},
     {kind: 'load', label: 'Load', text: '9.20 / 8', short: '9.20', fraction: null, level: 'crit'},
-    {kind: 'pool', label: 'Pool', text: '45.0G/100.0G', short: '45%', fraction: 0.45, level: 'ok'},
+    {kind: 'pool', label: 'Pool', pool: 'default', text: '45.0G/100.0G', short: '45%', fraction: 0.45, level: 'ok'},
     {kind: 'root', label: '/', text: '195.0G/200.0G', short: '98%', fraction: 0.975, level: 'crit'},
 ]}
 // Twelve hours of 30 s load samples on an 8-CPU host, ending at 14:05 UTC: a quiet
@@ -345,7 +345,9 @@ const HOST_MEMORY_CAPACITY = [{at: HOST_MEMORY_SAMPLES[0]!.at, value: 16 * HOST_
     {at: HOST_MEMORY_SAMPLES[600]!.at, value: 32 * HOST_MEMORY_GIB}]
 function galleryHostHistory(metric: string, receive: (reply: HostHistory) => void): () => void {
     const base = {type: 'host_history' as const, v: PROTOCOL_VERSION, request_id: 'gallery', metric, now: new Date(HOST_HISTORY_END).toISOString()}
-    receive(metric === 'swap'
+    receive(metric === 'pool' || metric === 'root'
+        ? {...base, samples: HOST_MEMORY_SAMPLES.map(sample => ({...sample, value: sample.value * (metric === 'pool' ? 3 : 12)})), cpus: [], capacity_bytes: [{at: HOST_MEMORY_SAMPLES[0]!.at, value: (metric === 'pool' ? 100 : 200) * HOST_MEMORY_GIB}]}
+        : metric === 'swap'
         ? {...base, samples: HOST_MEMORY_SAMPLES.map(sample => ({...sample, value: sample.value / 16})), cpus: [], capacity_bytes: [{at: HOST_MEMORY_SAMPLES[0]!.at, value: 4 * HOST_MEMORY_GIB}]}
         : metric === 'memory'
         ? {...base, samples: HOST_MEMORY_SAMPLES, cpus: [], capacity_bytes: HOST_MEMORY_CAPACITY}
@@ -819,7 +821,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 
                     <div class="group" data-group="host-popover">
                         <h3 class="group-title">Host popover</h3>
-                        <p>Activate load or memory to see history and the busiest containers.</p>
+                        <p>Activate load or memory for history and the busiest containers; swap, pool and disk show history only.</p>
                         <HostBar :host="HOST_SAMPLE" :containers="CARD_SAMPLES" :history="galleryHostHistory" />
                     </div>
 
