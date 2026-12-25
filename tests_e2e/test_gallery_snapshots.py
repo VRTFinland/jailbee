@@ -147,9 +147,7 @@ def focus_host_sample(page: Page, group: Locator, segment: Locator, popover: Loc
     )
 
 
-def host_capture_actions(
-    page: Page, group: Locator, *, memory: bool
-) -> tuple[Callable[[], None], Callable[[], None]]:
+def capture_host_popover(page: Page, group: Locator, cdp: CDPSession, *, memory: bool) -> bytes:
     segment = group.locator('[data-kind="mem"]' if memory else '[data-kind="load"]')
     popover = group.get_by_role(
         "region", name=re.compile(r"^Memory" if memory else r"^Load over CPU cores")
@@ -174,7 +172,13 @@ def host_capture_actions(
         else:
             expect(segment).to_be_focused()
 
-    return prepare, verify
+    # The in-flow popover needs space for its capture, but leaving that space
+    # behind shifts later groups and can change Chromium's text rasterization.
+    padding = group.evaluate("el => el.style.paddingBottom")
+    try:
+        return capture_group(page, group, cdp, prepare=prepare, verify=verify)
+    finally:
+        group.evaluate("(el, value) => el.style.paddingBottom = value", padding)
 
 
 @pytest.fixture
@@ -305,6 +309,19 @@ def capture_group(
     else:
         pytest.fail(f"Gallery geometry did not settle for {group_title}: {clip} -> {after}")
     return base64.b64decode(image["data"])
+
+
+def capture_expanded_details(page: Page, group: Locator, cdp: CDPSession) -> bytes:
+    disclosure = group.get_by_role("button", name=re.compile(r"^Details"))
+    expect(disclosure).to_have_attribute("aria-expanded", "false")
+    disclosure.click()
+    try:
+        expect(disclosure).to_have_attribute("aria-expanded", "true")
+        return capture_group(page, group, cdp)
+    finally:
+        # The expanded sample changes the document position of later groups.
+        disclosure.click()
+        expect(disclosure).to_have_attribute("aria-expanded", "false")
 
 
 def capture_scrollbar(page: Page, group: Locator, sample: Locator) -> bytes:
@@ -483,10 +500,6 @@ def test_gallery_snapshot(
             ).to_be_visible()
         group = groups.nth(index)
         prepare = verify = None
-        if title == "Host popover":
-            prepare, verify = host_capture_actions(
-                page, group, memory=slug == "host-memory-popover"
-            )
         if title == "Card part hover":
             # The exceptions button names the details; its tooltip names the action.
             target = group.get_by_role("button", name=re.compile(r"^9 exceptions: "))
@@ -500,7 +513,11 @@ def test_gallery_snapshot(
                 assert opacity == 0 if theme == "E-ink" else opacity > 0
 
             prepare, verify = target.hover, verify_hover
-        if title == "Scrollbars":
+        if title == "Host popover":
+            image = capture_host_popover(
+                page, group, gallery_cdp, memory=slug == "host-memory-popover"
+            )
+        elif title == "Scrollbars":
             # Render only the scrollbar being captured. Other live scrollbar
             # layers change Chromium's text rasterization in unrelated groups.
             sample = group.get_by_label("Scrollable sample")
@@ -528,15 +545,11 @@ def test_gallery_snapshot(
         except AssertionError as error:
             failures.append(str(error))
         if title == "Container details":
-            disclosure = groups.nth(index).get_by_role("button", name=re.compile(r"^Details"))
-            expect(disclosure).to_have_attribute("aria-expanded", "false")
-            disclosure.click()
-            expect(disclosure).to_have_attribute("aria-expanded", "true")
             reference = references / f"{stem}-container-details-expanded.png"
             expected.add(reference)
             try:
                 assert_image_matches(
-                    capture_group(page, groups.nth(index), gallery_cdp),
+                    capture_expanded_details(page, group, gallery_cdp),
                     reference=reference,
                     output=Path(output_path) / "container-details-expanded",
                     update=update,
@@ -993,26 +1006,48 @@ def test_host_capture_is_independent_of_details_capture_order(
         "region", name="JailBee palette, Light theme, normal profile", exact=True
     )
     host = panel.locator('[data-group="host-popover"]')
-    segment = host.locator('[data-kind="load"]')
-    popover = host.get_by_role("region", name=re.compile(r"^Load over CPU cores"))
-
-    def prepare() -> None:
-        focus_host_sample(page, host, segment, popover)
-
     details = panel.locator(".group").filter(
         has=page.get_by_role("heading", name="Container details", exact=True)
     )
     reference = tmp_path / "host-before-details.png"
-    reference.write_bytes(capture_group(page, host, gallery_cdp, prepare=prepare))
+    reference.write_bytes(capture_host_popover(page, host, gallery_cdp, memory=False))
     capture_group(page, details, gallery_cdp)
     disclosure = details.get_by_role("button", name=re.compile(r"^Details"))
     disclosure.click()
     expect(disclosure).to_have_attribute("aria-expanded", "true")
     capture_group(page, details, gallery_cdp)
     assert_image_matches(
-        capture_group(page, host, gallery_cdp, prepare=prepare),
+        capture_host_popover(page, host, gallery_cdp, memory=False),
         reference=reference,
         output=tmp_path / "host-order",
+    )
+
+
+@pytest.mark.parametrize("width", [1280])
+@pytest.mark.parametrize("earlier_sample", ["host-popover", "container-details"])
+def test_earlier_capture_does_not_change_overlay_samples(
+    logged_in: Page, gallery_cdp: CDPSession, tmp_path: Path, earlier_sample: str
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    page.emulate_media(reduced_motion="reduce", color_scheme="light")
+    page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    page.reload()
+    page.evaluate("document.fonts.ready")
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Dark theme, normal profile", exact=True
+    )
+    if earlier_sample == "host-popover":
+        host = gallery_group(panel, "Host popover")
+        capture_host_popover(page, host, gallery_cdp, memory=False)
+    else:
+        details = gallery_group(panel, "Container details")
+        capture_expanded_details(page, details, gallery_cdp)
+    assert_image_matches(
+        capture_group(page, gallery_group(panel, "Overlays"), gallery_cdp),
+        reference=Path(__file__).parent / "snapshots" / "1280-jailbee-dark-normal-overlays.png",
+        output=tmp_path / "overlays-after-host",
     )
 
 
