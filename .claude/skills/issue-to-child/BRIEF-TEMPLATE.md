@@ -43,12 +43,12 @@ Child workflow:
 Acceptance:
 - <the behavioural tests that must pass>
 - [Original implementation:] As controller, run `make check` and the applicable browser checks in `CLAUDE.md` (see **Testing** for input scope and `BASE=<your starting commit>`).
-- [Review rework:] As controller, run the checks that cover the corrections; these replace the final full suite that the `implement` skill asks for:
+- [Review rework:] As controller, run the checks that cover the corrections; these replace the final full suite that the `implement` skill asks for and the single-change browser run in `CLAUDE.md` (**Testing**):
   - the regression tests for each finding, and the test files of the modules you changed;
   - lint, formatting and types for each stack you changed: the Ruff and mypy commands of `make check` for Python, the `lint:styles` and `typecheck` scripts in `frontend/package.json` for the browser app;
   - the browser tests the corrections affect, with affected gallery snapshots when `CLAUDE.md` (**Testing**) calls for them;
   - [Gate failure:] the failed check with its original selection, under comparable settings: <command, selection, worker count, timing scale, log>. This run is yours even when it is a merged-batch check; the orchestrator still clears the gate on the merged tree.
-  Run the original-implementation checks (`make check` and the applicable browser checks in `CLAUDE.md`) instead when the corrections are broad or you cannot bound what they affect. Say in `done` which scope you chose and why.
+  When the corrections are broad or you cannot bound what they affect, run the original-implementation checks (`make check` and the applicable browser checks in `CLAUDE.md`) in place of the first three items; a Gate failure run is still due unless those checks already include that exact selection and settings. Say in `done` which scope you chose and why.
 - Run long commands yourself, one at a time with the Make targets' worker auto-sizing, Bash `run_in_background` and logs under `/tmp`. End your turn; on completion read the summary and failing test IDs first. Give the log and IDs to one fix subagent for targeted foreground reruns. Report failures and rerun only the affected checks yourself; a failed check must pass with its original selection under comparable settings.
 - Commit mechanical Ruff fixes separately, as a `style:` commit.
 - Leave the merged-batch browser gate to the orchestrator. Report the browser test files and counts you ran in `done`.
