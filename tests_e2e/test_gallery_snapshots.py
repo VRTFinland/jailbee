@@ -1107,6 +1107,9 @@ def test_earlier_capture_does_not_change_overlay_samples(
     panel = page.get_by_role(
         "region", name="JailBee palette, Dark theme, normal profile", exact=True
     )
+    overlays = gallery_group(panel, "Overlays")
+    reference = tmp_path / "overlays-before-earlier-capture.png"
+    reference.write_bytes(capture_group(page, overlays, gallery_cdp))
     if earlier_sample == "host-popover":
         host = gallery_group(panel, "Host popover")
         capture_host_popover(page, host, gallery_cdp, memory=False)
@@ -1114,9 +1117,9 @@ def test_earlier_capture_does_not_change_overlay_samples(
         details = gallery_group(panel, "Container details")
         capture_expanded_details(page, details, gallery_cdp)
     assert_image_matches(
-        capture_group(page, gallery_group(panel, "Overlays"), gallery_cdp),
-        reference=Path(__file__).parent / "snapshots" / "1280-jailbee-dark-normal-overlays.png",
-        output=tmp_path / "overlays-after-host",
+        capture_group(page, overlays, gallery_cdp),
+        reference=reference,
+        output=tmp_path / "overlays-after-earlier-capture",
     )
 
 
