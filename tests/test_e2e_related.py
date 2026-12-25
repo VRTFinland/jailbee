@@ -289,15 +289,13 @@ def test_backend_change_alone_selects_host_bar(path: str) -> None:
 def test_backend_mapping_combines_with_other_matches_once(tmp_path: Path) -> None:
     tests = tmp_path / "tests_e2e"
     tests.mkdir()
-    (tests / "test_host_bar.py").write_text('"HostBar"')
+    (tests / "test_host_bar.py").write_text("host")
     (tests / "test_cards.py").write_text('"ContainerCard"')
     result = run(
         tmp_path,
         "src/jailbee/dashboard/system.py",
         "src/jailbee/state_service/host_history.py",
-        "frontend/src/HostBar.vue",
         "frontend/src/ContainerCard.vue",
-        "tests_e2e/test_host_bar.py",
     )
     assert result.returncode == 0
     assert result.stdout.splitlines() == ["tests_e2e/test_cards.py tests_e2e/test_host_bar.py"]

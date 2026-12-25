@@ -37,8 +37,9 @@ list of dependencies.
   changes and nonignored untracked paths are included. Shared changes run the
   entire everyday tier regardless of `E2E_FILES` or `E2E_MARK`, except TypeScript
   unit tests (`*.test.ts`, `*.spec.ts`) do not trigger the full tier. Otherwise
-  matching is best effort by test name or component text; no matches runs
-  nothing. Add missed cases with `make web-e2e E2E_FILES="..."`
+  matching is best effort by test name or component text, plus the explicit
+  backend mapping in `scripts/e2e_related.py` (`BACKEND_TESTS`); no matches
+  runs nothing. Add missed cases with `make web-e2e E2E_FILES="..."`
   and `E2E_ARGS='-k ...'`, or run `make web-e2e` if you cannot narrow the
   scope confidently. Snapshot checks remain separate.
 - A visual change (styles, design tokens, primitives, `GalleryView.vue`) or a
