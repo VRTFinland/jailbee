@@ -100,6 +100,8 @@ class SystemReader:
         self._names: tuple[str, ...] | None = None
         self._last: float | None = None
         self._default_pool: str | None = None
+        self._history_cursor = 0
+        self._history_inventory: dict[str, dict[str, Any]] | None = None
 
     def read(self, incus: Incus, pool_names: Sequence[str]) -> SystemStatus:
         names = tuple(sorted(set(pool_names)))
@@ -119,9 +121,90 @@ class SystemReader:
             load=read_load(proc_root=self._proc_root),
         )
 
+    def read_history_disks(
+        self, incus: Incus | None, names: Sequence[str]
+    ) -> tuple[tuple[PoolStatus, ...], DiskStatus | None]:
+        """Read fresh pools independently, retaining known sources for root deduplication."""
+        pools: list[PoolStatus] = []
+        self._sources = ()
+        if incus is not None:
+            # Bound each subprocess separately as well as the entire disk sample.
+            deadline = time.monotonic() + 10.0
+
+            def bounded() -> Incus:
+                return incus.with_deadline(min(deadline, time.monotonic() + 1.0))
+
+            try:
+                wanted = tuple(sorted(set(names)))
+                if not wanted:
+                    try:
+                        wanted = self._resolve_default_pool(bounded())
+                    except Exception:
+                        if self._default_pool is None:
+                            raise
+                        wanted = (self._default_pool,)
+                listed: dict[str, dict[str, Any]] | None
+                try:
+                    listed = {str(p.get("name")): p for p in bounded().list_storage_pools()}
+                    self._history_inventory = listed
+                except Exception as exc:
+                    log.debug("storage pool list failed: %s", exc)
+                    listed = None
+                # Resource errors do not reliably distinguish missing pools from outages;
+                # retain cached sources for deduplication until a fresh inventory arrives.
+                inventory = listed if listed is not None else (self._history_inventory or {})
+                sources = [
+                    source
+                    for name in wanted
+                    if isinstance(
+                        source := ((inventory.get(name) or {}).get("config") or {}).get("source"),
+                        str,
+                    )
+                ]
+                self._sources = tuple(sources)
+                eligible = tuple(name for name in wanted if listed is None or name in listed)
+                start = self._history_cursor % len(eligible) if eligible else 0
+                ordered = eligible[start:] + eligible[:start]
+                attempted = 0
+                for name in ordered:
+                    if time.monotonic() >= deadline:
+                        break
+                    attempted += 1
+                    try:
+                        space = bounded().storage_pool_resources(name).get("space") or {}
+                        total, used = space.get("total"), space.get("used")
+                        if isinstance(total, int) and isinstance(used, int):
+                            pools.append(
+                                PoolStatus(name, DiskStatus(total=total, available=total - used))
+                            )
+                    except Exception as exc:
+                        log.debug("storage pool %s read failed: %s", name, exc)
+                self._history_cursor = start + attempted
+            except Exception as exc:
+                log.debug("storage pool list failed: %s", exc)
+        return tuple(sorted(pools, key=lambda pool: pool.name)), self._root_status()
+
     def _refresh(self, incus: Incus, names: tuple[str, ...]) -> None:
-        wanted = names or self._fallback_names(incus)
+        if names:
+            wanted = names
+        else:
+            previous = self._default_pool
+            try:
+                wanted = self._resolve_default_pool(incus.with_deadline(time.monotonic() + 1.0))
+            except Exception:
+                if previous is None:
+                    raise
+                wanted = (previous,)
+            if self._default_pool != previous or not wanted:
+                self._pools = ()
+                self._sources = ()
+            if not wanted:
+                return
         listed = {str(p.get("name")): p for p in incus.list_storage_pools()}
+        if not names and wanted[0] not in listed:
+            self._pools = ()
+            self._sources = ()
+            return
         pools: list[PoolStatus] = []
         sources: list[str] = []
         for name in wanted:
@@ -138,14 +221,11 @@ class SystemReader:
         self._pools = tuple(pools)
         self._sources = tuple(sources)
 
-    def _fallback_names(self, incus: Incus) -> tuple[str, ...]:
-        if self._default_pool is None:
-            profile: Any = yaml.safe_load(incus.profile_show("default")) or {}
-            pool = ((profile.get("devices") or {}).get("root") or {}).get("pool")
-            if not isinstance(pool, str) or not pool:
-                return ()
-            self._default_pool = pool
-        return (self._default_pool,)
+    def _resolve_default_pool(self, incus: Incus) -> tuple[str, ...]:
+        profile: Any = yaml.safe_load(incus.profile_show("default")) or {}
+        pool = ((profile.get("devices") or {}).get("root") or {}).get("pool")
+        self._default_pool = pool if isinstance(pool, str) and pool else None
+        return (self._default_pool,) if self._default_pool else ()
 
     def _root_status(self) -> DiskStatus | None:
         for source in self._sources:

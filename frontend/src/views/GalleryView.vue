@@ -319,7 +319,7 @@ const HOST_SAMPLE: HostStatus = {segments: [
     {kind: 'mem', label: 'Mem', text: '14.0G/16.0G', short: '88%', fraction: 0.875, level: 'warn'},
     {kind: 'swap', label: 'Swap', text: '1.0G/4.0G', short: '25%', fraction: 0.25, level: 'ok'},
     {kind: 'load', label: 'Load', text: '9.20 / 8', short: '9.20', fraction: null, level: 'crit'},
-    {kind: 'pool', label: 'Pool', text: '45.0G/100.0G', short: '45%', fraction: 0.45, level: 'ok'},
+    {kind: 'pool', label: 'Pool', pool: 'default', text: '45.0G/100.0G', short: '45%', fraction: 0.45, level: 'ok'},
     {kind: 'root', label: '/', text: '195.0G/200.0G', short: '98%', fraction: 0.975, level: 'crit'},
 ]}
 // Twelve hours of 30 s load samples on an 8-CPU host, ending at 14:05 UTC: a quiet
@@ -345,7 +345,11 @@ const HOST_MEMORY_CAPACITY = [{at: HOST_MEMORY_SAMPLES[0]!.at, value: 16 * HOST_
     {at: HOST_MEMORY_SAMPLES[600]!.at, value: 32 * HOST_MEMORY_GIB}]
 function galleryHostHistory(metric: string, receive: (reply: HostHistory) => void): () => void {
     const base = {type: 'host_history' as const, v: PROTOCOL_VERSION, request_id: 'gallery', metric, now: new Date(HOST_HISTORY_END).toISOString()}
-    receive(metric === 'memory'
+    receive(metric === 'pool' || metric === 'root'
+        ? {...base, samples: HOST_MEMORY_SAMPLES.map(sample => ({...sample, value: sample.value * (metric === 'pool' ? 3 : 12)})), cpus: [], capacity_bytes: [{at: HOST_MEMORY_SAMPLES[0]!.at, value: (metric === 'pool' ? 100 : 200) * HOST_MEMORY_GIB}]}
+        : metric === 'swap'
+        ? {...base, samples: HOST_MEMORY_SAMPLES.map(sample => ({...sample, value: sample.value / 16})), cpus: [], capacity_bytes: [{at: HOST_MEMORY_SAMPLES[0]!.at, value: 4 * HOST_MEMORY_GIB}]}
+        : metric === 'memory'
         ? {...base, samples: HOST_MEMORY_SAMPLES, cpus: [], capacity_bytes: HOST_MEMORY_CAPACITY}
         : {...base, samples: HOST_HISTORY_SAMPLES, cpus: [{at: HOST_HISTORY_SAMPLES[0]!.at, value: 8}]})
     return () => {}
@@ -549,7 +553,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <IconButton icon="delete-sweep" label="Dismiss all (8)" disabled />
                         </div>
                         <div class="samples">
-                            <NotificationMark v-for="kind in (['running', 'question', 'waiting', 'failed', 'done'] as const)" :key="kind" :kind="kind" />
+                            <NotificationMark v-for="kind in (['running', 'question', 'waiting', 'message', 'failed', 'done'] as const)" :key="kind" :kind="kind" />
                         </div>
                         <FilterChips v-model="notificationFilter" label="Filter notifications sample" :options="[{value: 'all', label: 'All'}, {value: 'running', label: 'Running', count: 2}, {value: 'questions', label: 'Questions', count: 1}, {value: 'failed', label: 'Failed', count: 1}]" />
                     </div>
@@ -564,6 +568,10 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <ListRow title="Merge child-3?" secondary="orchestrator · merge child-3">
                                 <template #leading><NotificationMark kind="question" label="question" /></template>
                                 <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="Merge child-3?" :items="[{value: 'answer', label: 'Answer', icon: 'chat'}, {value: 'log', label: 'Show log', icon: 'article'}]" stop dismissable /></template>
+                            </ListRow>
+                            <ListRow title="Review ready" secondary="The agent has finished its report.">
+                                <template #leading><NotificationMark kind="message" label="message" /></template>
+                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="Review ready" :items="[{value: 'open', label: 'Open', icon: 'open-in-new'}]" dismissable /></template>
                             </ListRow>
                             <ListRow title="destroy feat-x" secondary="running · feat-x">
                                 <template #leading><NotificationMark kind="running" label="running" /></template>
@@ -817,7 +825,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 
                     <div class="group" data-group="host-popover">
                         <h3 class="group-title">Host popover</h3>
-                        <p>Activate load or memory to see history and the busiest containers.</p>
+                        <p>Activate load or memory for history and the busiest containers; swap, pool and disk show history only.</p>
                         <HostBar :host="HOST_SAMPLE" :containers="CARD_SAMPLES" :history="galleryHostHistory" />
                     </div>
 
@@ -911,6 +919,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <Toast label="Start container" kind="done" show-output />
                         <Toast label="Publish" kind="question" />
                         <Toast label="Agent needs attention" kind="question" detail="Permission needed" notification />
+                        <Toast label="Review ready" kind="message" detail="The agent has finished its report." notification />
                         <Toast label="Restart container" kind="failed" show-output />
                     </div>
                     <div class="group">
@@ -1044,7 +1053,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         </TranscriptEntry>
                         <ToolCall :call="sampleEdit" :details="sampleEditDetails" :result="null" />
                         <div class="reader-controls" role="group" aria-label="Compact reading example">
-                            <IconButton icon="collapse-content" label="Compact transcript" aria-pressed="true" variant="tonal" />
+                            <IconButton icon="density-small" label="Compact transcript" aria-pressed="true" variant="tonal" />
                             <IconButton icon="settings" label="Settings" />
                         </div>
                         <ToolCall :call="sampleEdit" :details="sampleEditDetails" :result="null" compact />

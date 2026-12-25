@@ -74,7 +74,7 @@ export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was se
 
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
-export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'; detail?: string; notice?: UserNotification; showOutput?: boolean}
+export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question' | 'message'; detail?: string; notice?: UserNotification; showOutput?: boolean}
 
 function actionSucceeded(entry: ActionEntry): boolean {
     return entry.state === 'done' && !entry.status && !entry.error && !entry.refused
@@ -697,7 +697,7 @@ export class Dashboard {
     }
 
     /** One host history request (#271); the returned function drops its reply. */
-    hostHistory(metric: string, receive: (reply: HostHistory | HostHistoryError) => void): () => void {
+    hostHistory(metric: string, receive: (reply: HostHistory | HostHistoryError) => void, pool?: string): () => void {
         const request_id = `history-${++this.actionSerial}`
         const fail = (message: string) => receive({type: 'host_history_error', v: PROTOCOL_VERSION, request_id, message})
         if (!this.socket || !this.state.connected || !this.viewTimeoutSeconds) {
@@ -706,7 +706,7 @@ export class Dashboard {
         }
         const timeout = setTimeout(() => { this.hostHistories.delete(request_id); fail('History request timed out') }, this.viewTimeoutSeconds * 1000)
         this.hostHistories.set(request_id, reply => { clearTimeout(timeout); receive(reply) })
-        this.socket.send({type: 'host_history', v: PROTOCOL_VERSION, request_id, metric})
+        this.socket.send({type: 'host_history', v: PROTOCOL_VERSION, request_id, metric, ...(pool ? {pool} : {})})
         return () => { clearTimeout(timeout); this.hostHistories.delete(request_id) }
     }
 
@@ -1510,7 +1510,7 @@ export class Dashboard {
         }
         if (this.state.toasts.length >= 3) this.dismissToast(this.state.toasts[0]!.entryId)
         const entryId = this.nextNoticeToastId--
-        const kind = notice.type === 'questions' || notice.type === 'waiting' ? 'question' : notice.type === 'action_failed' ? 'failed' : 'done'
+        const kind = notice.type === 'questions' || notice.type === 'waiting' ? 'question' : notice.type === 'action_failed' ? 'failed' : notice.type === 'agent' ? 'message' : 'done'
         this.state.toasts.push({entryId, label, kind, notice})
     }
 

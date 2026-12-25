@@ -219,6 +219,7 @@ def host_status(system: SystemStatus | None) -> HostStatus | None:
     if system is None:
         return None
     segments: list[HostSegment] = []
+    pools = iter(system.pools)
     for seg in host_segments(system):
         if seg.kind == "load":
             if system.load is not None:
@@ -240,6 +241,7 @@ def host_status(system: SystemStatus | None) -> HostStatus | None:
                 short=seg.short,
                 fraction=min(1.0, max(0.0, seg.used)),
                 level=seg.lvl,
+                pool=next(pools).name if seg.kind == "pool" else None,
             )
         )
     return HostStatus(segments=segments) if segments else None

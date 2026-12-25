@@ -50,7 +50,8 @@ withDefaults(defineProps<{kind?: "user" | "assistant" | "thinking" | "orphan" | 
     color: inherit;
     background: color-mix(in srgb, currentColor var(--md-selected-code-tint), transparent);
 }
-.entry :deep(.question-option-selected a:has(code)) { color: inherit; }
+.entry :deep(.question-option-selected a),
+.entry :deep([data-answer-option]:hover a) { color: inherit; text-decoration: underline; }
 [data-theme="eink"] .entry :deep(.question-option-selected code),
 [data-profile="eink"] .entry :deep(.question-option-selected code) {
     background: transparent;

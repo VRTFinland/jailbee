@@ -666,7 +666,7 @@ describe("Dashboard", () => {
         expect(dashboard.state.toasts).toEqual([])
         dashboard.state.notificationSettings.toast_types = ['agent']
         dashboard.addNotificationToast(notice, 'Message')
-        expect(dashboard.state.toasts.map(t => t.label)).toEqual(['Message'])
+        expect(dashboard.state.toasts.map(t => [t.label, t.kind])).toEqual([['Message', 'message']])
     })
 
     it('bounds notification toasts and retains attention until explicitly dismissed', () => {
@@ -1898,6 +1898,15 @@ describe("details change key", () => {
 })
 
 describe('Host history', () => {
+    it('sends the selected pool in the socket request', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        dashboard.hostHistory('pool', vi.fn(), 'beta')
+        expect(socket.sent.at(-1)).toMatchObject({type: 'host_history', v: PROTOCOL_VERSION, metric: 'pool', pool: 'beta'})
+        dashboard.stop()
+    })
     it('sends one request and hands its reply, or its refusal, to the caller', () => {
         const {dashboard, sockets} = setup()
         dashboard.start()

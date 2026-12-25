@@ -7,10 +7,11 @@ import Icon from "./Icon.vue"
 import Spinner from "./Spinner.vue"
 import type {IconName} from "./material-symbols/paths"
 
-export type NotificationMarkKind = "running" | "question" | "waiting" | "failed" | "done" | "cancelled"
+export type NotificationMarkKind = "running" | "question" | "waiting" | "failed" | "done" | "cancelled" | "message"
 const props = defineProps<{kind: NotificationMarkKind; label?: string}>()
 const MARKS: Record<Exclude<NotificationMarkKind, "running">, {icon: IconName; tone: "primary" | "error" | "neutral"}> = {
     question: {icon: "help", tone: "primary"},
+    message: {icon: "campaign", tone: "primary"},
     waiting: {icon: "waiting", tone: "primary"},
     failed: {icon: "error", tone: "error"},
     done: {icon: "success", tone: "neutral"},

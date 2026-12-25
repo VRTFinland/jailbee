@@ -44,7 +44,7 @@ describe("GalleryView", {timeout: inject("galleryTimeout")}, () => {
     })
 
     it("shows the bundled dashboard icon inventory in every theme and profile", () => {
-        const names = ["visibility", "home", "check", "theme-toggle", "pin", "cpu", "memory", "collapse-content", "expand-content", "edit-square", "lock", "globe", "cards", "active", "all", "chat", "question", "menu", "back", "forward", "delete", "close", "expand", "collapse", "page-up", "page-down",
+        const names = ["campaign", "visibility", "home", "check", "theme-toggle", "pin", "cpu", "memory", "density-small", "collapse-content", "expand-content", "edit-square", "lock", "globe", "cards", "active", "all", "chat", "question", "menu", "back", "forward", "delete", "close", "expand", "collapse", "page-up", "page-down",
             "jump", "start", "end", "settings", "add", "remove", "waiting", "working", "idle", "error",
             "running", "stopped", "booting", "autostart", "job", "success", "failure",
             "outbox", "delete-sweep", "open-in-new", "upload", "link", "link-off", "sync", "merge", "download", "alt-route",
@@ -56,7 +56,8 @@ describe("GalleryView", {timeout: inject("galleryTimeout")}, () => {
         for (const panel of wrapper.findAll("section[data-palette][aria-label]")) {
             const icons = panel.findAll('.group').find(group => group.get('.group-title').text() === 'Icons')!.findAll('[role="img"]').map((icon) => icon.attributes("aria-label"))
             expect(icons).toEqual(names)
-            for (const name of names) expect(panel.text()).toContain(name)
+            const text = panel.text()
+            for (const name of names) expect(text).toContain(name)
         }
     })
 

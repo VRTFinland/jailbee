@@ -39,7 +39,7 @@ async function toggle() {
     await nextTick()
     card.value?.querySelector<HTMLElement>('[data-row-menu]')?.focus({preventScroll: true})
 }
-const cardSizeAction = computed(() => ({item: {value: 'local:toggle-card-size', label: collapsed.value ? 'Expand card' : 'Minimize card'}, run: toggle}))
+const cardSizeAction = computed(() => ({item: {value: 'local:toggle-card-size', label: collapsed.value ? 'Expand card' : 'Minimize card', icon: collapsed.value ? 'expand-content' as const : 'collapse-content' as const}, run: toggle}))
 watch([collapsed, () => row.value?.name, actionsAvailable, () => settings.sessionContainerCard], () => { menuOpen.value = false })
 const onCompactChange = (event: MediaQueryListEvent) => load(event.matches)
 function updateViewport() {

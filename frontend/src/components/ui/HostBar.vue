@@ -8,11 +8,11 @@ import Icon from './Icon.vue'
 import type {IconName} from './material-symbols/paths'
 
 // `history` answers a host history request; it defaults to the dashboard's, and the gallery seeds one.
-type HistorySource = (metric: string, receive: (reply: HostHistory | HostHistoryError) => void) => () => void
+type HistorySource = (metric: string, receive: (reply: HostHistory | HostHistoryError) => void, pool?: string) => () => void
 const props = withDefaults(defineProps<{host: HostStatus; containers?: ContainerRow[]; history?: HistorySource}>(), {containers: () => [], history: undefined})
 const topCpu = computed(() => props.containers.filter(row => row.state === 'Running' && row.card?.cpu.percent != null).slice().sort((a, b) => (b.card?.cpu.percent ?? -1) - (a.card?.cpu.percent ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
 const topMemory = computed(() => props.containers.filter(row => row.state === 'Running' && row.card?.memory.used_bytes != null).slice().sort((a, b) => (b.card?.memory.used_bytes ?? -1) - (a.card?.memory.used_bytes ?? -1) || a.name.localeCompare(b.name)).slice(0, 5))
-const hasRankedPopover = ref(false)
+const hasHistoryPopover = ref(false)
 const rankedRows = computed(() => openSegment.value?.kind === 'load' ? topCpu.value : topMemory.value)
 const rankedMetric = computed(() => openSegment.value?.kind === 'load' ? 'cpu' : 'memory')
 const rankedScale = computed(() => Math.max(rankedMetric.value === 'cpu' ? 100 : 1, ...rankedRows.value.map(row => rankedMetric.value === 'cpu' ? row.card?.cpu.percent ?? 0 : row.card?.memory.used_bytes ?? 0)))
@@ -55,7 +55,7 @@ const wrap = ref<HTMLElement | null>(null)
 const tooltip = ref<HTMLElement | null>(null)
 // The open tooltip and the roving tab stop follow a metric, not a position:
 // a swap segment appearing or going must not move them to a neighbour.
-const key = (seg: HostSegment) => `${seg.kind}:${seg.label}`
+const key = (seg: HostSegment) => JSON.stringify([seg.kind, seg.label, seg.kind === 'pool' ? seg.pool : null])
 const openKey = ref<string | null>(null)
 const focusKey = ref<string | null>(null)
 const openSegment = computed(() => props.host.segments.find(seg => key(seg) === openKey.value) ?? null)
@@ -65,7 +65,7 @@ const blockRoom = ref<number>()
 const scrollPopover = ref(false)
 watch(tooltip, (panel, _, onCleanup) => {
     scrollPopover.value = false
-    if (!hasRankedPopover.value || !panel || typeof ResizeObserver === 'undefined') return
+    if (!hasHistoryPopover.value || !panel || typeof ResizeObserver === 'undefined') return
     // Only make it a scroll container when the available height clips content.
     const observer = new ResizeObserver(() => { scrollPopover.value = panel.scrollHeight > panel.clientHeight })
     observer.observe(panel)
@@ -84,7 +84,7 @@ function segmentElement(k: string): HTMLElement | null {
 }
 function fitPopover() {
     const panel = tooltip.value
-    if (!hasRankedPopover.value || !panel) return
+    if (!hasHistoryPopover.value || !panel) return
     blockRoom.value = Math.max(0, window.innerHeight - Math.max(0, panel.getBoundingClientRect().top))
 }
 async function place() {
@@ -103,7 +103,7 @@ const chart = ref<{samples: HostHistorySample[] | null; cpus: HostHistorySample[
 let cancelHistory = () => {}
 // A source that cannot cancel may still answer an earlier request.
 let historyRequest: object | null = null
-function fetchHistory(metric: 'load1' | 'memory') {
+function fetchHistory(metric: 'load1' | 'memory' | 'swap' | 'pool' | 'root', pool?: string) {
     dropHistory()
     const source = historySource.value
     if (!source) return
@@ -116,19 +116,19 @@ function fetchHistory(metric: 'load1' | 'memory') {
         const hostNow = reply.type === 'host_history' ? Date.parse(reply.now) : NaN
         chart.value = reply.type === 'host_history'
             ? {samples: reply.samples, cpus: reply.cpus, capacity: reply.capacity_bytes ?? [], error: null, now: Number.isFinite(hostNow) ? hostNow : Date.now()}
-            : {samples: [], cpus: [], capacity: [], error: `${metric === 'memory' ? 'Memory' : 'Load'} history unavailable`, now: Date.now()}
-    })
+            : {samples: [], cpus: [], capacity: [], error: `${{memory: 'Memory', swap: 'Swap', load1: 'Load', pool: 'Pool', root: 'Disk'}[metric]} history unavailable`, now: Date.now()}
+    }, pool)
 }
 function dropHistory() { historyRequest = null; cancelHistory(); cancelHistory = () => {}; chart.value = null }
 function show(seg: HostSegment, ranked = false) {
-    const alreadyOpen = hasRankedPopover.value && openKey.value === key(seg)
-    hasRankedPopover.value = ranked
+    const alreadyOpen = hasHistoryPopover.value && openKey.value === key(seg)
+    hasHistoryPopover.value = ranked
     openKey.value = key(seg)
-    if (ranked && !alreadyOpen) fetchHistory(seg.kind === 'load' ? 'load1' : 'memory')
+    if (ranked && !alreadyOpen) fetchHistory(seg.kind === 'load' ? 'load1' : seg.kind === 'mem' ? 'memory' : seg.kind, seg.kind === 'pool' ? seg.pool ?? undefined : undefined)
     else if (!ranked) dropHistory()
     void place()
 }
-function hide() { hasRankedPopover.value = false; openKey.value = null; dropHistory() }
+function hide() { hasHistoryPopover.value = false; openKey.value = null; dropHistory() }
 // The metric it named is gone: close; otherwise follow the segment to its new place.
 watch(() => props.host.segments.map(key).join('|'), () => {
     if (openKey.value && !openSegment.value) hide()
@@ -140,38 +140,33 @@ function onPointerdown(event: PointerEvent) {
     if (lastPointer !== 'mouse') lastTouch = Date.now()
 }
 function onMouseenter(seg: HostSegment) {
-    if (Date.now() - lastTouch < EMULATED_MOUSE_MS || hasRankedPopover.value) return
+    if (Date.now() - lastTouch < EMULATED_MOUSE_MS || hasHistoryPopover.value) return
     show(seg)
 }
 function onFocus(seg: HostSegment) {
     focusKey.value = key(seg)
     const pressed = pressing
     pressing = false
-    if (!pressed && !hasRankedPopover.value) show(seg)
+    if (!pressed && !hasHistoryPopover.value) show(seg)
 }
 function onClick(seg: HostSegment) {
     pressing = false
-    if (isRanked(seg)) {
-        if (hasRankedPopover.value && openKey.value === key(seg)) hide()
-        else show(seg, true)
-    } else if (lastPointer !== 'mouse') {
-        if (openKey.value === key(seg)) hide()
-        else show(seg)
-    }
+    if (hasHistoryPopover.value && openKey.value === key(seg)) hide()
+    else show(seg, true)
 }
 function onBlur(seg: HostSegment, event: FocusEvent) {
-    if (hasRankedPopover.value && wrap.value?.contains(event.relatedTarget as Node | null)) return
+    if (hasHistoryPopover.value && wrap.value?.contains(event.relatedTarget as Node | null)) return
     if (openKey.value === key(seg)) hide()
 }
 function onMouseleave(seg: HostSegment) {
-    if (!hasRankedPopover.value && openKey.value === key(seg) && document.activeElement !== segmentElement(key(seg))) hide()
+    if (!hasHistoryPopover.value && openKey.value === key(seg) && document.activeElement !== segmentElement(key(seg))) hide()
 }
 // One tab stop for the row; arrows, Home and End move between segments.
 function onKeydown(event: KeyboardEvent, index: number) {
     const current = props.host.segments[index]
-    if (current && isRanked(current) && (event.key === 'Enter' || event.key === ' ')) {
+    if (current && (event.key === 'Enter' || event.key === ' ')) {
         event.preventDefault()
-        if (hasRankedPopover.value && openKey.value === key(current)) hide()
+        if (hasHistoryPopover.value && openKey.value === key(current)) hide()
         else show(current, true)
         return
     }
@@ -215,9 +210,9 @@ onBeforeUnmount(() => {
         <ul ref="bar" class="host-bar" aria-label="Host status" @keydown.esc="onEscape">
             <li v-for="(seg, index) in props.host.segments" :key="key(seg)" class="host-item" :class="{'host-item-load': seg.kind === 'load'}">
             <div :data-key="key(seg)"
-                class="host-segment" :class="{'ui-state-layer': isRanked(seg)}" :data-kind="seg.kind" :data-level="seg.level" :tabindex="key(seg) === tabStop ? 0 : -1"
-                :aria-label="tip(seg)" :role="isRanked(seg) ? 'button' : undefined"
-                :aria-expanded="isRanked(seg) ? hasRankedPopover && key(seg) === openKey : undefined" :aria-controls="isRanked(seg) && hasRankedPopover && key(seg) === openKey ? popoverId : undefined"
+                class="host-segment ui-state-layer" :data-kind="seg.kind" :data-level="seg.level" :tabindex="key(seg) === tabStop ? 0 : -1"
+                :aria-label="tip(seg)" role="button"
+                :aria-expanded="hasHistoryPopover && key(seg) === openKey" :aria-controls="hasHistoryPopover && key(seg) === openKey ? popoverId : undefined"
                 @pointerdown="onPointerdown" @mouseenter="onMouseenter(seg)" @mouseleave="onMouseleave(seg)"
                 @focus="onFocus(seg)" @blur="onBlur(seg, $event)" @click="onClick(seg)" @keydown="onKeydown($event, index)"
             >
@@ -228,10 +223,10 @@ onBeforeUnmount(() => {
             </div>
             </li>
         </ul>
-        <div v-if="hasRankedPopover && openSegment" :id="popoverId" ref="tooltip" class="host-popover" :class="{'host-popover-scroll': scrollPopover}" role="region" :aria-label="tip(openSegment)" :style="{left: `${left}px`, maxBlockSize: blockRoom === undefined ? undefined : `${blockRoom}px`}" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
-            <LoadHistoryChart v-if="chart" :key="openSegment.kind" :samples="chart.samples" :cpus="chart.cpus" :capacity="openSegment.kind === 'mem' ? chart.capacity : undefined" :level="openSegment.level" :now="chart.now" :error="chart.error" />
-            <div class="host-summary">{{ tip(openSegment) }}</div>
-            <ContainerCard v-for="row in rankedRows" :key="row.name" :row="row" density="row" :metric="rankedMetric" :metric-scale="rankedScale" @navigate="hide" />
+        <div v-if="hasHistoryPopover && openSegment" :id="popoverId" ref="tooltip" class="host-popover" :class="{'host-popover-scroll': scrollPopover}" role="region" :aria-label="tip(openSegment)" :style="{left: `${left}px`, maxBlockSize: blockRoom === undefined ? undefined : `${blockRoom}px`}" @focusout="!wrap?.contains($event.relatedTarget as Node | null) && hide()" @keydown.esc="onEscape">
+            <LoadHistoryChart v-if="chart" :key="openSegment.kind" :samples="chart.samples" :cpus="chart.cpus" :capacity="openSegment.kind !== 'load' ? chart.capacity : undefined" :metric="openSegment.kind === 'mem' || openSegment.kind === 'load' ? 'memory' : openSegment.kind" :level="openSegment.level" :now="chart.now" :error="chart.error" />
+            <div v-if="isRanked(openSegment)" class="host-summary">{{ tip(openSegment) }}</div>
+            <ContainerCard v-for="row in isRanked(openSegment) ? rankedRows : []" :key="row.name" :row="row" density="row" :metric="rankedMetric" :metric-scale="rankedScale" @navigate="hide" />
         </div>
         <div v-else-if="openSegment" ref="tooltip" class="host-tooltip" role="tooltip" aria-hidden="true" :style="{left: `${left}px`}">{{ tip(openSegment) }}</div>
     </div>

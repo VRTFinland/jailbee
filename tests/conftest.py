@@ -345,6 +345,10 @@ def _no_host_history_readings(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the host's real readings out of every state service in the suite."""
     monkeypatch.setattr("jailbee.state_service.host_history.read_load", lambda: None)
     monkeypatch.setattr("jailbee.state_service.host_history.read_memory", lambda: None)
+    monkeypatch.setattr(
+        "jailbee.dashboard.system.SystemReader.read_history_disks",
+        lambda self, incus, names: ((), None),
+    )
 
 
 @pytest.fixture(autouse=True)

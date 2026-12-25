@@ -4,7 +4,7 @@
 import {computed, ref} from 'vue'
 import type {HostHistorySample, HostLevel} from '../../protocol'
 
-const props = defineProps<{samples: HostHistorySample[] | null; cpus: HostHistorySample[]; capacity?: HostHistorySample[]; level: HostLevel; now: number; error?: string | null}>()
+const props = defineProps<{samples: HostHistorySample[] | null; cpus: HostHistorySample[]; capacity?: HostHistorySample[]; metric?: 'memory' | 'swap' | 'pool' | 'root'; level: HostLevel; now: number; error?: string | null}>()
 const isMemory = computed(() => props.capacity !== undefined)
 const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`
 const WINDOW_MS = 12 * 3600_000
@@ -75,7 +75,7 @@ const label = computed(() => {
     const lastReference = referencePoints.value.at(-1)?.value
     const peak = Math.max(...points.value.map(p => p.value))
     const range = `${clock(end.value - WINDOW_MS)} to ${clock(end.value)}`
-    if (isMemory.value) return `Host memory use, ${range}, peak ${gib(peak)}${lastReference === undefined ? '' : `, ${gib(lastReference)} total`}. Use arrow keys to read values.`
+    if (isMemory.value) return `Host ${{memory: 'memory', swap: 'swap', pool: 'pool', root: 'disk'}[props.metric ?? 'memory']} use, ${range}, peak ${gib(peak)}${lastReference === undefined ? '' : `, ${gib(lastReference)} total`}. Use arrow keys to read values.`
     return `Host load average, ${range}, peak ${peak.toFixed(2)}${lastReference === undefined ? '' : `, ${lastReference} CPUs`}. Use arrow keys to read values.`
 })
 // The inspected sample (pointer or keys) and its readout.
@@ -124,7 +124,7 @@ function step(event: KeyboardEvent) {
                     <path v-if="reference" class="load-history-cpus" :d="reference" />
                     <line v-if="inspected" class="load-history-cursor" :x1="x(inspected.time)" :x2="x(inspected.time)" y1="0" y2="40" />
                 </svg>
-                <span v-if="referenceLabelTop" class="load-history-cpus-label" aria-hidden="true" :style="{top: referenceLabelTop}">{{ isMemory ? 'Total memory' : 'CPUs' }}</span>
+                <span v-if="referenceLabelTop" class="load-history-cpus-label" aria-hidden="true" :style="{top: referenceLabelTop}">{{ isMemory ? ({memory: 'Total memory', swap: 'Total swap', pool: 'Total pool', root: 'Total disk'}[metric ?? 'memory']) : 'CPUs' }}</span>
                 <output class="load-history-readout" aria-live="polite">{{ readout }}</output>
             </div>
             <div class="load-history-axis" aria-hidden="true"><span v-for="tick in ticks" :key="tick.text" :style="{left: tick.left}">{{ tick.text }}</span></div>

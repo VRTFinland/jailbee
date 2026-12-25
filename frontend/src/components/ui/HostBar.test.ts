@@ -11,10 +11,26 @@ import {ICON_PATHS, type IconName} from './material-symbols/paths'
 const host = samples.front_pages.host_bar.host as HostStatus
 
 describe('HostBar', () => {
-    it('applies the interactive state layer only to ranked segments', () => {
+    it('closes replaced pool history and ignores its late reply', async () => {
+        const pool = (name: string): HostStatus => ({...host, segments: [{...host.segments.find(s => s.kind === 'pool')!, label: 'Pool', pool: name}]})
+        const receivers: ((reply: ServerMessage & {type: 'host_history'}) => void)[] = []
+        const history = vi.fn((_metric: string, receive: (reply: ServerMessage & {type: 'host_history'}) => void, _pool?: string) => { receivers.push(receive); return () => {} })
+        const wrapper = mount(HostBar, {props: {host: pool('alpha'), history}})
+        await wrapper.get('[data-kind="pool"]').trigger('click')
+        await wrapper.setProps({host: pool('beta')})
+        expect(wrapper.find('[role="region"]').exists()).toBe(false)
+        await wrapper.get('[data-kind="pool"]').trigger('click')
+        expect(history.mock.calls[1]?.[0]).toBe('pool')
+        expect(history.mock.lastCall?.[2]).toBe('beta')
+        receivers[0]!({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'old', metric: 'pool', samples: [], cpus: [], now: new Date().toISOString()})
+        await wrapper.vm.$nextTick()
+        expect(wrapper.get('.load-history').attributes('aria-busy')).toBe('true')
+        wrapper.unmount()
+    })
+    it('applies the interactive state layer only to history segments', () => {
         const wrapper = mount(HostBar, {props: {host}})
         for (const segment of wrapper.findAll('.host-segment')) {
-            expect(segment.classes().includes('ui-state-layer')).toBe(['mem', 'load'].includes(segment.attributes('data-kind')!))
+            expect(segment.classes().includes('ui-state-layer')).toBe(['mem', 'load', 'swap', 'pool', 'root'].includes(segment.attributes('data-kind')!))
         }
         wrapper.unmount()
     })
@@ -143,7 +159,7 @@ describe('HostBar', () => {
         expect(wrapper.find('.host-popover').exists()).toBe(true)
         await wrapper.get('[data-kind="mem"]').trigger('click')
         const swap = wrapper.get('[data-kind="swap"]')
-        expect(swap.attributes('role')).toBeUndefined()
+        expect(swap.attributes('role')).toBe('button')
         await swap.trigger('mouseenter')
         expect(wrapper.get('[role="tooltip"]').text()).toContain('0 B / 4.0 GiB')
         expect(wrapper.find('.host-popover').exists()).toBe(false)
@@ -255,9 +271,9 @@ describe('HostBar', () => {
         expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
         wrapper.unmount()
     })
-    it('toggles the tooltip with a tap, as on touch', async () => {
+    it('toggles the pool history with a tap, as on touch', async () => {
         const wrapper = mount(HostBar, {props: {host}, attachTo: document.body})
-        const swap = wrapper.get('[data-kind="swap"]')
+        const swap = wrapper.get('[data-kind="pool"]')
         const tap = async () => {
             await swap.trigger('pointerdown', {pointerType: 'touch'})
             // A touch also fires an emulated mouseenter and moves focus before its click.
@@ -266,9 +282,9 @@ describe('HostBar', () => {
             await swap.trigger('click')
         }
         await tap()
-        expect(wrapper.get('[role="tooltip"]').text()).toContain('Swap 0 %')
+        expect(wrapper.get('[role="region"]').attributes('aria-label')).toContain('Pool 97 %')
         await tap()
-        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+        expect(wrapper.find('[role="region"]').exists()).toBe(false)
         wrapper.unmount()
     })
     it('keeps a hover-opened tooltip open when the mouse clicks the segment', async () => {
@@ -387,6 +403,73 @@ describe('HostBar history', () => {
         await wrapper.get('[data-kind="load"]').trigger('click')
         expect(metrics).toEqual(['load1'])
         expect(wrapper.get('.load-history .load-history-line').attributes('d')).toMatch(/^M[\d.]+,[\d.]+ L/)
+        wrapper.unmount()
+    })
+    it.each(['pool', 'root'] as const)('opens %s history with capacity and no ranked rows', async kind => {
+        const calls: [string, string | undefined][] = []
+        const history = (metric: string, receive: (reply: ServerMessage & {type: 'host_history'}) => void, pool?: string) => {
+            calls.push([metric, pool])
+            receive({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'seed', metric, samples: [{at: at(0), value: 3}], cpus: [], capacity_bytes: [{at: at(0), value: 8}], now: at(1)})
+            return () => {}
+        }
+        const diskHost: HostStatus = {segments: host.segments.map(s => s.kind === 'pool' ? {...s, pool: 'alpha'} : s)}
+        const wrapper = mount(HostBar, {props: {host: diskHost, history}, attachTo: document.body})
+        const segment = wrapper.get(`[data-kind="${kind}"]`)
+        await segment.trigger('keydown', {key: 'Enter'})
+        expect(calls).toEqual([[kind, kind === 'pool' ? 'alpha' : undefined]])
+        expect(segment.attributes('aria-expanded')).toBe('true')
+        expect(wrapper.get('.load-history-cpus-label').text()).toBe(kind === 'pool' ? 'Total pool' : 'Total disk')
+        expect(wrapper.findAll('[data-row-density]')).toHaveLength(0)
+        await segment.trigger('keydown', {key: 'Escape'})
+        expect(segment.attributes('aria-expanded')).toBe('false')
+        wrapper.unmount()
+    })
+    it.each(['pool', 'root'] as const)('reports unavailable %s history', async kind => {
+        const history = (_metric: string, receive: (reply: ServerMessage & {type: 'host_history_error'}) => void) => {
+            receive({type: 'host_history_error', v: PROTOCOL_VERSION, request_id: 'r', message: 'failed'})
+            return () => {}
+        }
+        const wrapper = mount(HostBar, {props: {host, history}, attachTo: document.body})
+        await wrapper.get(`[data-kind="${kind}"]`).trigger('click')
+        expect(wrapper.get('.load-history').text()).toBe(`${kind === 'pool' ? 'Pool' : 'Disk'} history unavailable`)
+        wrapper.unmount()
+    })
+    it('opens swap history with its capacity and no ranked rows', async () => {
+        const metrics: string[] = []
+        const history = (metric: string, receive: (reply: ServerMessage & {type: 'host_history'}) => void) => {
+            metrics.push(metric)
+            receive({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'seed', metric, samples: [{at: at(0), value: 3}], cpus: [], capacity_bytes: [{at: at(0), value: 8}], now: at(1)})
+            return () => {}
+        }
+        const wrapper = mount(HostBar, {props: {host, history}, attachTo: document.body})
+        const swap = wrapper.get('[data-kind="swap"]')
+        await swap.trigger('keydown', {key: 'Enter'})
+        expect(metrics).toEqual(['swap'])
+        expect(swap.attributes('aria-expanded')).toBe('true')
+        expect(swap.attributes('aria-controls')).toBe(wrapper.get('.host-popover').attributes('id'))
+        expect(wrapper.get('.load-history-cpus-label').text()).toBe('Total swap')
+        expect(wrapper.findAll('[data-row-density]')).toHaveLength(0)
+        await swap.trigger('keydown', {key: 'Escape'})
+        expect(swap.attributes('aria-expanded')).toBe('false')
+        wrapper.unmount()
+    })
+    it('shows swap errors and the empty state on successive openings', async () => {
+        let count = 0
+        const history = (metric: string, receive: (reply: ServerMessage & ({type: 'host_history'} | {type: 'host_history_error'})) => void) => {
+            count++
+            if (count === 1) receive({type: 'host_history_error', v: PROTOCOL_VERSION, request_id: 'r', message: 'failed'})
+            else receive({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'r', metric, samples: [], cpus: [], capacity_bytes: [], now: at(1)})
+            return () => {}
+        }
+        const wrapper = mount(HostBar, {props: {host, history}, attachTo: document.body})
+        const swap = wrapper.get('[data-kind="swap"]')
+        await swap.trigger('click')
+        expect(wrapper.get('.load-history').text()).toBe('Swap history unavailable')
+        await swap.trigger('click')
+        await swap.trigger('keydown', {key: ' '})
+        expect(wrapper.get('.load-history').text()).toBe('Collecting history…')
+        await swap.trigger('blur', {relatedTarget: document.body})
+        expect(wrapper.find('.host-popover').exists()).toBe(false)
         wrapper.unmount()
     })
     it('says the load history is unavailable when the request is refused', async () => {

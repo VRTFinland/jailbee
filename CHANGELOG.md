@@ -10,6 +10,8 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Open Swap, Pool or Disk in the web host bar to see 12 hours of usage with a dashed capacity line, without container rankings.
+
 - The web transcript reader adds a browser-local Compact mode and configurable edit previews ([#281](https://github.com/VRTFinland/jailbee/issues/281)). Edit previews show ten diff lines by default; Compact folds tools and visible thinking without changing the saved preview length. Expanded disclosures join their summary and body, and verified agent progress appears as assistant prose without enabling Show thinking. After a free-text send, newly requested answers can reopen the answer panel at the earliest unanswered question. The activity menu stays anchored to its indicator as the composer changes height.
 - Web dashboard tabs identify the current view ([#281](https://github.com/VRTFinland/jailbee/issues/281)). The notification count, when nonzero, comes first, then the most specific label (such as a file, pasted image, attachment or subagent), its context and JailBee. Loading or locking never keeps a previous conversation's title.
 - Open local HTML artifacts from a web transcript ([#281](https://github.com/VRTFinland/jailbee/issues/281)). `artifact:` links open a sandboxed preview with local styles, scripts, images and fonts; ordinary HTML links still open source. `jb artifact update` publishes a complete revision that open previews follow automatically. Turn off **Run scripts in HTML previews** to review without JavaScript. The file panel also opens linked pasted images and available sent attachments, and can open the same item in a new tab.
@@ -1225,6 +1227,8 @@ before editing `## Unreleased`.
 
 ### Changed
 
+- Deliberate agent messages stand out in web toasts and the notification list with a yellow tone and a megaphone icon. They remain informational and expire as before.
+- The web session card menu uses matching minimize and expand icons, and Compact transcript uses a density icon.
 - Remote SSH uploads use fewer Incus execs, and the SFTP/SCP file-size limit
   rises from 2 GiB to 64 GiB by default. Override it with
   `remote.ssh.max_file_size` (bytes). The audit log names the reason when a

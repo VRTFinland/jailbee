@@ -394,8 +394,19 @@ async def _push(
 async def _host_history(ctx: WebContext, request: HostHistoryRequest, outbox: _Outbox) -> None:
     from jailbee.state_service import StateServiceUnavailable
 
+    if request.metric == "pool":
+        from jailbee.web.view import _scoped_system
+
+        snapshot = ctx.hub.latest()
+        allowed = [g for g in snapshot.groups if ctx.scope.allows(g.prefix)] if snapshot else []
+        system = _scoped_system(snapshot.system, allowed, ctx.scope) if snapshot else None
+        if not request.pool or system is None or request.pool not in {p.name for p in system.pools}:
+            await outbox.send(
+                HostHistoryError(request_id=request.request_id, message="History unavailable")
+            )
+            return
     try:
-        reply = await ctx.hub.host_history(request.metric, request.window_seconds)
+        reply = await ctx.hub.host_history(request.metric, request.window_seconds, request.pool)
     except (StateServiceUnavailable, OSError):
         await outbox.send(
             HostHistoryError(request_id=request.request_id, message="History unavailable")
@@ -412,7 +423,7 @@ async def _host_history(ctx: WebContext, request: HostHistoryRequest, outbox: _O
             cpus=[HostHistorySample(at=s.at, value=s.value) for s in reply.cpus],
             capacity_bytes=(
                 [HostHistorySample(at=s.at, value=s.value) for s in reply.capacity_bytes]
-                if reply.metric == "memory"
+                if reply.metric != "load1"
                 else None
             ),
             # The state service's clock, which chose the window.

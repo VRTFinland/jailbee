@@ -147,11 +147,25 @@ def focus_host_sample(page: Page, group: Locator, segment: Locator, popover: Loc
     )
 
 
-def capture_host_popover(page: Page, group: Locator, cdp: CDPSession, *, memory: bool) -> bytes:
-    segment = group.locator('[data-kind="mem"]' if memory else '[data-kind="load"]')
-    popover = group.get_by_role(
-        "region", name=re.compile(r"^Memory" if memory else r"^Load over CPU cores")
-    )
+def capture_host_popover(
+    page: Page,
+    group: Locator,
+    cdp: CDPSession,
+    *,
+    memory: bool,
+    swap: bool = False,
+    disk: str | None = None,
+) -> bytes:
+    kind = disk or ("swap" if swap else "mem" if memory else "load")
+    segment = group.locator(f'[data-kind="{kind}"]')
+    title = {
+        "pool": "Pool",
+        "root": "Disk",
+        "swap": "Swap",
+        "mem": "Memory",
+        "load": "Load over CPU cores",
+    }[kind]
+    popover = group.get_by_role("region", name=re.compile(f"^{title}"))
     chart = popover.get_by_role("img", name=re.compile(r"^Host memory use"))
 
     def prepare() -> None:
@@ -161,11 +175,17 @@ def capture_host_popover(page: Page, group: Locator, cdp: CDPSession, *, memory:
 
     def verify() -> None:
         expect(popover).to_be_visible()
-        expect(popover.get_by_role("link")).to_have_count(5)
+        expect(popover.get_by_role("link")).to_have_count(0 if swap or disk else 5)
         # Both seeded histories have two runs on either side of a gap.
         expect(popover.locator(".load-history-line")).to_have_count(2)
         expect(popover.locator(".load-history-axis span").first).to_have_text("03:00")
-        if memory:
+        if disk:
+            expect(
+                popover.get_by_text("Total pool" if disk == "pool" else "Total disk", exact=True)
+            ).to_be_visible()
+        elif swap:
+            expect(popover.get_by_text("Total swap", exact=True)).to_be_visible()
+        elif memory:
             expect(chart).to_be_focused()
             expect(popover.get_by_text("Total memory", exact=True)).to_be_visible()
             expect(popover.get_by_role("status")).to_have_text("17.3 GiB (54%) at 14:05")
@@ -430,7 +450,16 @@ def test_gallery_snapshot(
     if pytestconfig.getoption("--list-gallery-groups"):
         slugs = [re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") for title in titles]
         # Additional interaction states are selectable independently of their group.
-        extras = ["host-memory-popover", "repository-menus", "recent-sessions"]
+        extras = [
+            "host-memory-popover",
+            "host-swap-popover",
+            "host-pool-popover",
+            "host-root-popover",
+            "reader-card-menu-minimized",
+            "reader-card-menu-expanded",
+            "repository-menus",
+            "recent-sessions",
+        ]
         print(f"GALLERY_GROUPS={','.join([*slugs, *extras])}")
         return
     raw_groups = pytestconfig.getoption("--gallery-groups")
@@ -484,6 +513,9 @@ def test_gallery_snapshot(
     ]
     host_index = titles.index("Host popover")
     captures.insert(host_index + 1, (host_index, "Host popover", "host-memory-popover"))
+    captures.insert(host_index + 2, (host_index, "Host popover", "host-swap-popover"))
+    captures.insert(host_index + 3, (host_index, "Host popover", "host-pool-popover"))
+    captures.insert(host_index + 4, (host_index, "Host popover", "host-root-popover"))
     for index, title, slug in captures:
         if selected is not None and slug not in selected:
             continue
@@ -515,7 +547,16 @@ def test_gallery_snapshot(
             prepare, verify = target.hover, verify_hover
         if title == "Host popover":
             image = capture_host_popover(
-                page, group, gallery_cdp, memory=slug == "host-memory-popover"
+                page,
+                group,
+                gallery_cdp,
+                memory=slug == "host-memory-popover",
+                swap=slug == "host-swap-popover",
+                disk="pool"
+                if slug == "host-pool-popover"
+                else "root"
+                if slug == "host-root-popover"
+                else None,
             )
         elif title == "Scrollbars":
             # Render only the scrollbar being captured. Other live scrollbar
@@ -962,6 +1003,47 @@ def test_gallery_snapshot(
                     ).click()
             overlay.get_by_role("button", name="Close dialog", exact=True).click()
             expect(overlay).not_to_be_visible()
+    if (selected is None or "overlays" in selected) and (
+        selected is None
+        or selected & {"reader", "reader-card-menu-minimized", "reader-card-menu-expanded"}
+    ):
+        # Reset portal accessibility bookkeeping before the reader menu samples.
+        page.reload()
+        expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible(
+            timeout=scaled(60_000)
+        )
+        page.evaluate("document.fonts.ready")
+        page.locator("html").evaluate(
+            "el => el.style.setProperty('--md-font-mono', '\"DejaVu Sans Mono\"')"
+        )
+    if selected is None or selected & {
+        "reader",
+        "reader-card-menu-minimized",
+        "reader-card-menu-expanded",
+    }:
+        reader = gallery_group(panel, "Reader")
+        for minimized, label in ((False, "Minimize card"), (True, "Expand card")):
+            slug = "reader-card-menu-minimized" if minimized else "reader-card-menu-expanded"
+            if selected is not None and "reader" not in selected and slug not in selected:
+                continue
+            card = reader.locator("[data-session-container-card]").nth(int(minimized))
+            card_trigger = card.locator("[data-row-menu]")
+            card_trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+            card_trigger.click()
+            menu = page.get_by_role("menu", name="Actions for waiting", exact=True)
+            expect(menu.get_by_role("menuitem", name=label, exact=True)).to_be_visible()
+            reference = references / f"{stem}-{slug}.png"
+            expected.add(reference)
+            try:
+                assert_image_matches(
+                    capture_overlay(page, menu),
+                    reference=reference,
+                    output=Path(output_path) / slug,
+                    update=update,
+                )
+            except AssertionError as error:
+                failures.append(str(error))
+            dismiss_captured_popup(page, menu)
     export = os.environ.get("JAILBEE_GALLERY_EXPECTED")
     if export:
         Path(export).write_text(
@@ -1038,6 +1120,9 @@ def test_earlier_capture_does_not_change_overlay_samples(
     panel = page.get_by_role(
         "region", name="JailBee palette, Dark theme, normal profile", exact=True
     )
+    overlays = gallery_group(panel, "Overlays")
+    reference = tmp_path / "overlays-before-earlier-capture.png"
+    reference.write_bytes(capture_group(page, overlays, gallery_cdp))
     if earlier_sample == "host-popover":
         host = gallery_group(panel, "Host popover")
         capture_host_popover(page, host, gallery_cdp, memory=False)
@@ -1045,9 +1130,9 @@ def test_earlier_capture_does_not_change_overlay_samples(
         details = gallery_group(panel, "Container details")
         capture_expanded_details(page, details, gallery_cdp)
     assert_image_matches(
-        capture_group(page, gallery_group(panel, "Overlays"), gallery_cdp),
-        reference=Path(__file__).parent / "snapshots" / "1280-jailbee-dark-normal-overlays.png",
-        output=tmp_path / "overlays-after-host",
+        capture_group(page, overlays, gallery_cdp),
+        reference=reference,
+        output=tmp_path / "overlays-after-earlier-capture",
     )
 
 
