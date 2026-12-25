@@ -100,12 +100,12 @@ def test_host_history_request_returns_the_stored_window(tmp_path, monkeypatch):
                     "type": "host_history",
                     "v": PROTOCOL_VERSION,
                     "request_id": "h3",
-                    "metric": "swap",
+                    "metric": "unknown",
                 }
             )
             refused = _reply(ws, "h3")
             assert refused["type"] == "host_history_error"
-            assert "swap" in refused["message"]
+            assert "unknown" in refused["message"]
 
 
 def test_memory_samples_reach_the_browser_from_persistent_storage(tmp_path, monkeypatch):
@@ -216,6 +216,16 @@ def test_memory_samples_reach_the_browser_from_persistent_storage(tmp_path, monk
         assert [s["value"] for s in reply["samples"]] == [1.25, 1.25, 1.25, 1.25]
         assert [s["value"] for s in reply["cpus"]] == [4]
         assert "capacity_bytes" not in reply
+        record(
+            engine,
+            now - timedelta(seconds=20),
+            {"swap_used_bytes": 3 * gib, "swap_total_bytes": 4 * gib},
+        )
+        send(ws, "host_history", request_id="swap", metric="swap")
+        reply = _reply(ws, "swap")
+        assert reply["type"] == "host_history"
+        assert [s["value"] for s in reply["samples"]] == [3 * gib]
+        assert [s["value"] for s in reply["capacity_bytes"]] == [4 * gib]
         send(ws, "host_history", request_id="private", metric="memory_total_bytes")
         assert _reply(ws, "private")["type"] == "host_history_error"
 

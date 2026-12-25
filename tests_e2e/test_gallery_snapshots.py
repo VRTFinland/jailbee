@@ -147,10 +147,15 @@ def focus_host_sample(page: Page, group: Locator, segment: Locator, popover: Loc
     )
 
 
-def capture_host_popover(page: Page, group: Locator, cdp: CDPSession, *, memory: bool) -> bytes:
-    segment = group.locator('[data-kind="mem"]' if memory else '[data-kind="load"]')
+def capture_host_popover(
+    page: Page, group: Locator, cdp: CDPSession, *, memory: bool, swap: bool = False
+) -> bytes:
+    segment = group.locator(
+        '[data-kind="swap"]' if swap else '[data-kind="mem"]' if memory else '[data-kind="load"]'
+    )
     popover = group.get_by_role(
-        "region", name=re.compile(r"^Memory" if memory else r"^Load over CPU cores")
+        "region",
+        name=re.compile(r"^Swap" if swap else r"^Memory" if memory else r"^Load over CPU cores"),
     )
     chart = popover.get_by_role("img", name=re.compile(r"^Host memory use"))
 
@@ -161,11 +166,13 @@ def capture_host_popover(page: Page, group: Locator, cdp: CDPSession, *, memory:
 
     def verify() -> None:
         expect(popover).to_be_visible()
-        expect(popover.get_by_role("link")).to_have_count(5)
+        expect(popover.get_by_role("link")).to_have_count(0 if swap else 5)
         # Both seeded histories have two runs on either side of a gap.
         expect(popover.locator(".load-history-line")).to_have_count(2)
         expect(popover.locator(".load-history-axis span").first).to_have_text("03:00")
-        if memory:
+        if swap:
+            expect(popover.get_by_text("Total swap", exact=True)).to_be_visible()
+        elif memory:
             expect(chart).to_be_focused()
             expect(popover.get_by_text("Total memory", exact=True)).to_be_visible()
             expect(popover.get_by_role("status")).to_have_text("17.3 GiB (54%) at 14:05")
@@ -484,6 +491,7 @@ def test_gallery_snapshot(
     ]
     host_index = titles.index("Host popover")
     captures.insert(host_index + 1, (host_index, "Host popover", "host-memory-popover"))
+    captures.insert(host_index + 2, (host_index, "Host popover", "host-swap-popover"))
     for index, title, slug in captures:
         if selected is not None and slug not in selected:
             continue
@@ -515,7 +523,11 @@ def test_gallery_snapshot(
             prepare, verify = target.hover, verify_hover
         if title == "Host popover":
             image = capture_host_popover(
-                page, group, gallery_cdp, memory=slug == "host-memory-popover"
+                page,
+                group,
+                gallery_cdp,
+                memory=slug == "host-memory-popover",
+                swap=slug == "host-swap-popover",
             )
         elif title == "Scrollbars":
             # Render only the scrollbar being captured. Other live scrollbar

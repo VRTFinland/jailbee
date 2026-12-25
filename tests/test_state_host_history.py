@@ -412,6 +412,62 @@ def test_the_query_returns_the_window_capped_at_retention(history_socket):
         client.close()
 
 
+def test_swap_sampling_and_query(history_socket):
+    from jailbee.db import get_engine
+
+    engine = get_engine()
+    now = datetime.now(UTC) - timedelta(minutes=1)
+    sampler = HostHistorySampler(
+        load=lambda: None,
+        memory=lambda: MemoryStatus(100, 40, 0, swap_total=80, swap_free=30, swap_cached=10),
+        wall=lambda: now,
+    )
+    plan = sampler.due()
+    assert plan is not None
+    store(engine, plan)
+    Running(Gathered(), history_socket, engine=engine, host_load=lambda: None)
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        reply = client.host_history("swap", timeout=5)
+        assert reply.error is None
+        assert [s.value for s in reply.samples] == [40]
+        assert [s.value for s in reply.capacity_bytes] == [80]
+    finally:
+        client.close()
+
+
+def test_swapless_and_unreadable_memory_do_not_block_load(history_socket):
+    from jailbee.db import get_engine
+
+    engine = get_engine()
+    now = datetime.now(UTC) - timedelta(minutes=1)
+    sampler = HostHistorySampler(
+        load=lambda: LOAD, memory=lambda: MemoryStatus(100, 40, 0), wall=lambda: now
+    )
+    plan = sampler.due()
+    assert plan is not None
+    store(engine, plan)
+
+    def unreadable():
+        raise OSError("unreadable")
+
+    sampler = HostHistorySampler(
+        load=lambda: LOAD, memory=unreadable, wall=lambda: now + timedelta(seconds=30)
+    )
+    plan = sampler.due()
+    assert plan is not None
+    store(engine, plan)
+    Running(Gathered(), history_socket, engine=engine, host_load=lambda: None)
+    client = connect()
+    try:
+        client.wait_first_snapshot(5)
+        assert client.host_history("swap", timeout=5).samples == []
+        assert len(client.host_history("load1", timeout=5).samples) == 2
+    finally:
+        client.close()
+
+
 def test_the_query_rejects_an_unknown_metric(history_socket):
     from jailbee.db import get_engine
 

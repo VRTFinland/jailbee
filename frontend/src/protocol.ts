@@ -7,7 +7,7 @@
 // 82 carries the shared context judgment: CardContext has context_percent,
 // context_urgency, context_label and context_reason instead of context_level,
 // and a card session nests one as context.
-export const PROTOCOL_VERSION = 82
+export const PROTOCOL_VERSION = 83
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {

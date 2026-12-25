@@ -345,7 +345,9 @@ const HOST_MEMORY_CAPACITY = [{at: HOST_MEMORY_SAMPLES[0]!.at, value: 16 * HOST_
     {at: HOST_MEMORY_SAMPLES[600]!.at, value: 32 * HOST_MEMORY_GIB}]
 function galleryHostHistory(metric: string, receive: (reply: HostHistory) => void): () => void {
     const base = {type: 'host_history' as const, v: PROTOCOL_VERSION, request_id: 'gallery', metric, now: new Date(HOST_HISTORY_END).toISOString()}
-    receive(metric === 'memory'
+    receive(metric === 'swap'
+        ? {...base, samples: HOST_MEMORY_SAMPLES.map(sample => ({...sample, value: sample.value / 16})), cpus: [], capacity_bytes: [{at: HOST_MEMORY_SAMPLES[0]!.at, value: 4 * HOST_MEMORY_GIB}]}
+        : metric === 'memory'
         ? {...base, samples: HOST_MEMORY_SAMPLES, cpus: [], capacity_bytes: HOST_MEMORY_CAPACITY}
         : {...base, samples: HOST_HISTORY_SAMPLES, cpus: [{at: HOST_HISTORY_SAMPLES[0]!.at, value: 8}]})
     return () => {}
