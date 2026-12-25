@@ -170,13 +170,25 @@ def test_live_default_profile_lookup_has_finite_timeout(
     def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if cmd[1:3] == ["profile", "show"]:
             timeouts.append(kwargs["timeout"])
-            return subprocess.CompletedProcess(cmd, 0, stdout="devices: {}", stderr="")
-        raise AssertionError(f"unexpected command: {cmd}")
+            output = "devices:\n  root:\n    pool: alpha\n"
+        elif cmd[1:3] == ["storage", "list"]:
+            output = '[{"name": "alpha"}]'
+        elif cmd[1:] == ["query", "/1.0/storage-pools/alpha/resources"]:
+            output = '{"space": {"total": 100, "used": 40}}'
+        else:
+            raise AssertionError(f"unexpected command: {cmd}")
+        return subprocess.CompletedProcess(cmd, 0, stdout=output, stderr="")
 
     monkeypatch.setattr(subprocess, "run", run)
-    _reader(proc, Clock(), tmp_path).read(Incus(), [])
-    assert len(timeouts) == 1
-    assert timeouts[0] is not None and 0 < timeouts[0] <= 1.0
+    clock = Clock()
+    reader = _reader(proc, clock, tmp_path)
+    incus = Incus()
+    reader.read(incus, [])
+    clock.now = 11
+    reader.read(incus, [])
+    assert len(timeouts) == 2
+    for timeout in timeouts:
+        assert timeout is not None and 0 < timeout <= 1.0
 
 
 def test_live_profile_respects_shorter_incus_deadline(
