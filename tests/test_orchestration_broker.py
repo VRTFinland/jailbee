@@ -1087,6 +1087,8 @@ def test_broker_waits_for_publish_workers_before_exit(tmp_path, monkeypatch, upg
     from jailbee.orchestration import publishing
 
     rig = Rig(tmp_path, monkeypatch)
+    state_client = MagicMock()
+    monkeypatch.setattr("jailbee.state_service.client.StateClient", state_client)
     monkeypatch.setattr(broker, "state_root", lambda: rig.root)
     worker = MagicMock()
     worker.is_alive.return_value = True
@@ -1108,6 +1110,9 @@ def test_broker_waits_for_publish_workers_before_exit(tmp_path, monkeypatch, upg
     monkeypatch.setattr(broker, "_installed_version", lambda: "different" if upgrade else None)
     monkeypatch.setattr(broker, "_pause", lambda *args: None)
     broker.run_broker(rig.incus)
+    if not upgrade:
+        state_client.return_value.start.assert_called_once()
+        state_client.return_value.close.assert_called_once()
     worker.join.assert_called_once()
     assert 0 < worker.join.call_args.kwargs["timeout"] <= 30
 
@@ -1247,6 +1252,8 @@ def test_pause_sleeps_in_short_slices_and_stops_early(monkeypatch: pytest.Monkey
 def test_sigterm_during_dispatch_finishes_the_round_then_exits(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    state_client = MagicMock()
+    monkeypatch.setattr("jailbee.state_service.client.StateClient", state_client)
     monkeypatch.setattr(broker, "state_root", lambda: rig.root)
     pause = MagicMock()
     monkeypatch.setattr(broker, "_pause", pause)
@@ -1261,6 +1268,8 @@ def test_sigterm_during_dispatch_finishes_the_round_then_exits(
     rig.dispatch.side_effect = act
     before = signal.getsignal(signal.SIGTERM)
     assert broker.run_broker(rig.incus) == 0
+    state_client.return_value.start.assert_called_once()
+    state_client.return_value.close.assert_called_once()
     assert rig.store.lookup_request("proj-orch", "s1").state == "started"
     [(_, status)] = rig.statuses()
     assert status.state == "started"
