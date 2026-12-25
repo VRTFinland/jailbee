@@ -55,7 +55,7 @@ const wrap = ref<HTMLElement | null>(null)
 const tooltip = ref<HTMLElement | null>(null)
 // The open tooltip and the roving tab stop follow a metric, not a position:
 // a swap segment appearing or going must not move them to a neighbour.
-const key = (seg: HostSegment) => `${seg.kind}:${seg.label}`
+const key = (seg: HostSegment) => JSON.stringify([seg.kind, seg.label, seg.kind === 'pool' ? seg.pool : null])
 const openKey = ref<string | null>(null)
 const focusKey = ref<string | null>(null)
 const openSegment = computed(() => props.host.segments.find(seg => key(seg) === openKey.value) ?? null)

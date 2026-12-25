@@ -11,6 +11,22 @@ import {ICON_PATHS, type IconName} from './material-symbols/paths'
 const host = samples.front_pages.host_bar.host as HostStatus
 
 describe('HostBar', () => {
+    it('closes replaced pool history and ignores its late reply', async () => {
+        const pool = (name: string): HostStatus => ({...host, segments: [{...host.segments.find(s => s.kind === 'pool')!, label: 'Pool', pool: name}]})
+        const receivers: ((reply: ServerMessage & {type: 'host_history'}) => void)[] = []
+        const history = vi.fn((_metric: string, receive: (reply: ServerMessage & {type: 'host_history'}) => void, _pool?: string) => { receivers.push(receive); return () => {} })
+        const wrapper = mount(HostBar, {props: {host: pool('alpha'), history}})
+        await wrapper.get('[data-kind="pool"]').trigger('click')
+        await wrapper.setProps({host: pool('beta')})
+        expect(wrapper.find('[role="region"]').exists()).toBe(false)
+        await wrapper.get('[data-kind="pool"]').trigger('click')
+        expect(history.mock.calls[1]?.[0]).toBe('pool')
+        expect(history.mock.lastCall?.[2]).toBe('beta')
+        receivers[0]!({type: 'host_history', v: PROTOCOL_VERSION, request_id: 'old', metric: 'pool', samples: [], cpus: [], now: new Date().toISOString()})
+        await wrapper.vm.$nextTick()
+        expect(wrapper.get('.load-history').attributes('aria-busy')).toBe('true')
+        wrapper.unmount()
+    })
     it('applies the interactive state layer only to history segments', () => {
         const wrapper = mount(HostBar, {props: {host}})
         for (const segment of wrapper.findAll('.host-segment')) {
