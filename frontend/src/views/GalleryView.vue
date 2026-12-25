@@ -551,7 +551,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <IconButton icon="delete-sweep" label="Dismiss all (8)" disabled />
                         </div>
                         <div class="samples">
-                            <NotificationMark v-for="kind in (['running', 'question', 'waiting', 'failed', 'done'] as const)" :key="kind" :kind="kind" />
+                            <NotificationMark v-for="kind in (['running', 'question', 'waiting', 'message', 'failed', 'done'] as const)" :key="kind" :kind="kind" />
                         </div>
                         <FilterChips v-model="notificationFilter" label="Filter notifications sample" :options="[{value: 'all', label: 'All'}, {value: 'running', label: 'Running', count: 2}, {value: 'questions', label: 'Questions', count: 1}, {value: 'failed', label: 'Failed', count: 1}]" />
                     </div>
@@ -566,6 +566,10 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <ListRow title="Merge child-3?" secondary="orchestrator · merge child-3">
                                 <template #leading><NotificationMark kind="question" label="question" /></template>
                                 <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="Merge child-3?" :items="[{value: 'answer', label: 'Answer', icon: 'chat'}, {value: 'log', label: 'Show log', icon: 'article'}]" stop dismissable /></template>
+                            </ListRow>
+                            <ListRow title="Review ready" secondary="The agent has finished its report.">
+                                <template #leading><NotificationMark kind="message" label="message" /></template>
+                                <template #trailing><NotificationTime at="2026-12-03T15:58:00Z" :now="1796313600000" /><NotificationRowControls title="Review ready" :items="[{value: 'open', label: 'Open', icon: 'open-in-new'}]" dismissable /></template>
                             </ListRow>
                             <ListRow title="destroy feat-x" secondary="running · feat-x">
                                 <template #leading><NotificationMark kind="running" label="running" /></template>
@@ -913,6 +917,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <Toast label="Start container" kind="done" show-output />
                         <Toast label="Publish" kind="question" />
                         <Toast label="Agent needs attention" kind="question" detail="Permission needed" notification />
+                        <Toast label="Review ready" kind="message" detail="The agent has finished its report." notification />
                         <Toast label="Restart container" kind="failed" show-output />
                     </div>
                     <div class="group">

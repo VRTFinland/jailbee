@@ -74,7 +74,7 @@ export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was se
 
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
-export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question'; detail?: string; notice?: UserNotification; showOutput?: boolean}
+export interface ActionToast {entryId: number; label: string; kind: 'running' | 'done' | 'failed' | 'question' | 'message'; detail?: string; notice?: UserNotification; showOutput?: boolean}
 
 function actionSucceeded(entry: ActionEntry): boolean {
     return entry.state === 'done' && !entry.status && !entry.error && !entry.refused
@@ -1510,7 +1510,7 @@ export class Dashboard {
         }
         if (this.state.toasts.length >= 3) this.dismissToast(this.state.toasts[0]!.entryId)
         const entryId = this.nextNoticeToastId--
-        const kind = notice.type === 'questions' || notice.type === 'waiting' ? 'question' : notice.type === 'action_failed' ? 'failed' : 'done'
+        const kind = notice.type === 'questions' || notice.type === 'waiting' ? 'question' : notice.type === 'action_failed' ? 'failed' : notice.type === 'agent' ? 'message' : 'done'
         this.state.toasts.push({entryId, label, kind, notice})
     }
 
