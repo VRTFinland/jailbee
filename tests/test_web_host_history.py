@@ -165,7 +165,11 @@ def test_memory_samples_reach_the_browser_from_persistent_storage(tmp_path, monk
     sample(now - timedelta(seconds=30))
     engine.dispose()  # reconnect to the same persistent database
 
-    Running(Ticks(), path, engine=engine, host_load=lambda: None)
+    # Keep the live sampler from pruning seeded history against the real clock.
+    monkeypatch.setattr(
+        "jailbee.dashboard.system.SystemReader.read_history_disks", lambda *args: ((), None)
+    )
+    Running(Ticks(), path, engine=engine, host_load=lambda: None, host_memory=lambda: None)
     sources: list[StateClient] = []
 
     def source(on_update):
