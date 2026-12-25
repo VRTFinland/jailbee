@@ -238,6 +238,9 @@ class Rig:
         from jailbee.orchestration.child_outbox import PendingGithub
 
         monkeypatch.setattr(
+            "jailbee.dashboard.system.SystemReader.read_history_disks", lambda *args: ((), None)
+        )
+        monkeypatch.setattr(
             "jailbee.orchestration.child_outbox.probe",
             MagicMock(return_value=PendingGithub((), (), ())),
         )
