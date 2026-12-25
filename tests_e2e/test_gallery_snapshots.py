@@ -1019,7 +1019,6 @@ def test_gallery_snapshot(
             trigger.click()
             menu = page.get_by_role("menu", name="Actions for waiting", exact=True)
             expect(menu.get_by_role("menuitem", name=label, exact=True)).to_be_visible()
-            slug = "reader-card-menu-minimized" if minimized else "reader-card-menu-expanded"
             reference = references / f"{stem}-{slug}.png"
             expected.add(reference)
             try:
