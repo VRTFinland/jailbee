@@ -387,13 +387,13 @@ onBeforeUnmount(() => {
                     <IconButton v-if="showThemeToggle" icon="theme-toggle" :label="`Theme: ${settings.theme}. Switch to ${nextTheme}`" @click="updateSettings({theme: nextTheme})" />
                     <IconButton icon="remove" :label="`Interface scale: ${settings.interfaceScale}%. Decrease scale`" :disabled="scaleIndex === 0" @click="stepScale(-1)" />
                     <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
-                    <IconButton v-if="context === 'session'" class="compact-shortcut" icon="collapse-content" label="Compact transcript"
+                    <IconButton v-if="context === 'session'" class="compact-shortcut" icon="density-small" label="Compact transcript"
                         :variant="settings.compactTranscript ? 'tonal' : 'text'" :aria-pressed="settings.compactTranscript"
                         @click="updateSettings({compactTranscript: !settings.compactTranscript})" />
                     <IconButton icon="settings" label="Settings" title="Settings · F2" @click="showSettings" />
                 </div>
                 <div v-if="context === 'session'" class="compact-fallback">
-                    <MenuRow action icon="collapse-content" :selected="settings.compactTranscript"
+                    <MenuRow action icon="density-small" :selected="settings.compactTranscript"
                         @click="updateSettings({compactTranscript: !settings.compactTranscript})">Compact transcript</MenuRow>
                 </div>
             </div>

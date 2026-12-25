@@ -1046,7 +1046,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         </TranscriptEntry>
                         <ToolCall :call="sampleEdit" :details="sampleEditDetails" :result="null" />
                         <div class="reader-controls" role="group" aria-label="Compact reading example">
-                            <IconButton icon="collapse-content" label="Compact transcript" aria-pressed="true" variant="tonal" />
+                            <IconButton icon="density-small" label="Compact transcript" aria-pressed="true" variant="tonal" />
                             <IconButton icon="settings" label="Settings" />
                         </div>
                         <ToolCall :call="sampleEdit" :details="sampleEditDetails" :result="null" compact />
