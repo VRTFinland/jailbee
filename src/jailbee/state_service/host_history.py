@@ -24,7 +24,11 @@ if TYPE_CHECKING:
 SAMPLE_SECONDS = 30.0
 PRUNE_SECONDS = 3600.0
 # Map public metrics to the private stored sample and reference series.
-_QUERY_SERIES = {"load1": ("load1", "cpus"), "memory": ("memory_used_bytes", "memory_total_bytes")}
+_QUERY_SERIES = {
+    "load1": ("load1", "cpus"),
+    "memory": ("memory_used_bytes", "memory_total_bytes"),
+    "swap": ("swap_used_bytes", "swap_total_bytes"),
+}
 DEFAULT_WINDOW_SECONDS: float = 12 * 3600
 log = logging.getLogger(__name__)
 
@@ -90,6 +94,15 @@ class HostHistorySampler:
                 values.update(
                     memory_used_bytes=float(memory.used), memory_total_bytes=float(memory.total)
                 )
+            if (
+                memory is not None
+                and memory.swap_total > 0
+                and 0 <= memory.swap_free <= memory.swap_total
+            ):
+                values.update(
+                    swap_used_bytes=float(memory.swap_used),
+                    swap_total_bytes=float(memory.swap_total),
+                )
         except Exception:
             log.exception("Could not sample host history (memory)")
         if not values:
@@ -139,7 +152,7 @@ def read_window(
 
     name, reference = _QUERY_SERIES[metric]
     samples = read(name)
-    if metric != "memory":
+    if metric == "load1":
         return samples, _changes(read(reference))
 
     samples = [s for s in samples if s.at <= end]

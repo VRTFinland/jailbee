@@ -159,7 +159,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    ``context_level`` for ``context_percent``, ``context_urgency``,
 #    ``context_label`` and ``context_reason``, and a card session nests one
 #    as ``context`` instead of its flat context fields.
-PROTOCOL_VERSION = 82
+# 83 adds swap, pool and root host history metrics.
+PROTOCOL_VERSION = 83
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""

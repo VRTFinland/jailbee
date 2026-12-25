@@ -643,7 +643,7 @@ class StateServer:
             return HostHistoryReply(
                 query.request_id, query.metric, now, error="host history unavailable"
             )
-        if query.metric == "memory":
+        if query.metric != "load1":
             return HostHistoryReply(
                 query.request_id, query.metric, now, samples, capacity_bytes=reference
             )
