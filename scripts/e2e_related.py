@@ -14,6 +14,12 @@ SHARED_FILES = {
     "frontend/src/dashboard.ts",
     "frontend/src/App.vue",
 }
+# Backend modules no name match can reach: matching covers frontend/src only.
+BACKEND_TESTS = {
+    "src/jailbee/dashboard/system.py": "tests_e2e/test_host_bar.py",
+    "src/jailbee/dashboard/system_bar.py": "tests_e2e/test_host_bar.py",
+    "src/jailbee/state_service/host_history.py": "tests_e2e/test_host_bar.py",
+}
 
 
 def default_base(root: Path) -> str:
@@ -79,6 +85,8 @@ def main() -> int:
     for path in paths:
         if path in eligible:
             selected[path] = "changed test"
+        if (mapped := BACKEND_TESTS.get(path)) in eligible:
+            selected[mapped] = f"mapped from {path}"
         if not path.startswith("frontend/src/"):
             continue
         stem = Path(path).stem

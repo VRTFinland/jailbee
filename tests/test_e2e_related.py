@@ -266,3 +266,52 @@ def test_make_related_and_web_test_at_exec_boundary(tmp_path: Path) -> None:
     result = make("web-test")
     assert "python|-m tests.load_env --kind vitest" in result
     assert "npm|test -- --maxWorkers 2|2|3" in result
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/jailbee/dashboard/system.py",
+        "src/jailbee/dashboard/system_bar.py",
+        "src/jailbee/state_service/host_history.py",
+    ],
+)
+def test_backend_change_alone_selects_host_bar(path: str) -> None:
+    # The real tree, so a renamed source or browser test cannot go unnoticed.
+    root = SCRIPT.parents[1]
+    assert (root / path).is_file()
+    result = run(root, path)
+    assert result.returncode == 0
+    assert result.stdout.splitlines() == ["tests_e2e/test_host_bar.py"]
+    assert f"tests_e2e/test_host_bar.py: mapped from {path}" in result.stderr
+
+
+def test_backend_mapping_combines_with_other_matches_once(tmp_path: Path) -> None:
+    tests = tmp_path / "tests_e2e"
+    tests.mkdir()
+    (tests / "test_host_bar.py").write_text("host")
+    (tests / "test_cards.py").write_text('"ContainerCard"')
+    result = run(
+        tmp_path,
+        "src/jailbee/dashboard/system.py",
+        "src/jailbee/state_service/host_history.py",
+        "frontend/src/ContainerCard.vue",
+    )
+    assert result.returncode == 0
+    assert result.stdout.splitlines() == ["tests_e2e/test_cards.py tests_e2e/test_host_bar.py"]
+
+
+def test_full_tier_wins_over_backend_mapping(tmp_path: Path) -> None:
+    tests = tmp_path / "tests_e2e"
+    tests.mkdir()
+    (tests / "test_host_bar.py").write_text("host")
+    result = run(tmp_path, "src/jailbee/dashboard/system.py", "src/jailbee/web/app.py")
+    assert result.returncode == 0
+    assert result.stdout.splitlines() == ["FULL"]
+
+
+def test_backend_mapping_needs_its_browser_test(tmp_path: Path) -> None:
+    result = run(tmp_path, "src/jailbee/dashboard/system.py")
+    assert result.returncode == 0
+    assert result.stdout == ""
+    assert "No related everyday e2e tests found" in result.stderr
