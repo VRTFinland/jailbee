@@ -122,7 +122,8 @@ snapshot only warns on stderr there and still prints (exit 0), unlike
   restart it with the new runner.
 - Only then message the child. Ask what it is running and what its log shows; it
   answers with one note, possibly before the command finishes. "Unknown" is a
-  valid answer, not proof of a hang.
+  valid answer, not proof of a hang. The answer is a `note`: with a filtered
+  waiter, add `msg:note` to `--wake-on` until it arrives.
 
 CPU is measured container-wide and is shown for information only: it never
 counts as activity, so `--quiet-after` fires for a child whose agent is stuck on

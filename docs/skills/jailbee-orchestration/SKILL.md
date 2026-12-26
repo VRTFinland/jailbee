@@ -210,9 +210,8 @@ Task: <one sentence>
 Context: <issue text, relevant files and paths>
 Acceptance: <the behaviour and tests that must pass, how to run them>
 Checks: <those the child runs; those you run on the merged result>
-Report: send `done` when finished, with what changed and why, checks run and
-their results, omissions, failures and their resolution, and remaining checks
-with their owner; send `question` when you are stuck and need an answer.
+Report: send `done` when finished, accounting for the checks above; send
+`question` when you are stuck and need an answer.
 Commit your work before you send `done`.
 ```
 
@@ -242,10 +241,9 @@ EOF
   (and so never pass a relative `--file`): an untracked file makes the tree
   dirty, and a dirty tree makes a `fork` spawn refused. If
   you need a file, use an absolute path under `/tmp`.
-- If unexpected files make a tree dirty, here or in a child that asks about
-  them, establish their origin first. Only disposable output traced to your or
-  the child's own work may be removed; for possible user or shared files, get
-  the user's explicit approval.
+- If unexpected files make your tree dirty, establish their origin first. Remove
+  only disposable output traced to your own work; for possible user or shared
+  files, get the user's explicit approval.
 - Quote every heredoc that carries prompt text (`<<'EOF'`). Briefs are
   Markdown full of backticks, and an unquoted `<<EOF` runs them as shell
   commands. To splice in text such as an issue body, write the pieces to a
@@ -331,6 +329,9 @@ receives its own `origin_id` back, so it can tell which question you answered:
 ```bash
 jailbee inbox send message --to fix-issue-12 --reply-to h-3fa9c012 --text "Use the existing parser."
 ```
+
+When a child asks about an unexpected file, help it establish the origin; for a
+possible user or shared file, relay the user's explicit approval, not your own.
 
 A message to an already-ready but stopped child is `queued` until it runs again.
 

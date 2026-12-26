@@ -146,7 +146,8 @@ as soon as its inputs are merged, without waiting for unrelated work:
    `make web-e2e-full` run covers both tiers; a filtered run covers only
    the cases it selected.
 
-Background long commands, each with its own `/tmp` log. Keep the failed
+Background long commands, each with its own `/tmp` log, and
+read the summary and failing test IDs first. Keep the failed
 run's log and record its selection, worker count and timing scale. For an
 untouched test, run it alone to diagnose the failure; if it passes, report the
 intermittent failure with its node ID and log. Send failures that need a fix

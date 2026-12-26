@@ -285,7 +285,8 @@ Before `done`, everything is committed on a branch (not a detached HEAD) and
 - `uncommitted changes: commit everything before reporting done`
 - `detached HEAD: check out your branch before reporting done`
 
-Fix it and send a new `done` under a new id.
+Fix it and send a new `done` under a new id. Commit only your own work; for
+any other file, see [Unexpected files](#unexpected-files) first.
 
 Make the `done` body compact and self-contained, as in the example under
 [Sending a message](#sending-a-message). Its layout is free; cover:
@@ -306,14 +307,15 @@ commit or remove. When `git status` shows something you did not expect, find
 out where it came from before you act:
 
 - **Disposable output of your own work** (a build product or test artifact you
-  can trace to a command you ran): remove it by exact path if your
-  instructions allow it, and carry on without asking.
+  can trace to a command you ran): if your instructions allow it, remove an
+  untracked file by exact path and carry on without asking. Restore a tracked
+  file only when that command made its entire diff.
 - **Anything else** (present before you started, possibly the user's, on a
   shared mount, or of unknown origin): leave it in place, unstaged. A private
   checkout does not prove a file is yours. Investigate read-only where
   permitted; if ownership stays unclear or the file blocks `done`, send a
-  `question` with the path and what you found. Change it only after explicit
-  approval.
+  `question` with the path and what you found. Files that may be the user's or
+  shared need the user's explicit approval, relayed by the orchestrator.
 
 A stricter stop rule in your instructions takes precedence.
 
