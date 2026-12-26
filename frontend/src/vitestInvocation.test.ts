@@ -38,7 +38,9 @@ function vitest(cwd: string, args: string[]): Promise<{code: number | string | n
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST")))
     const bin = path.join(frontend, "node_modules/vitest/vitest.mjs")
     return new Promise(resolve => {
-        execFile(process.execPath, [bin, "run", ...args], {cwd, env: {...env, NO_COLOR: "1"}, timeout: inject("galleryTimeout")},
+        // execFile takes whole milliseconds, and a load-scaled budget can be fractional.
+        const timeout = Math.ceil(inject("galleryTimeout"))
+        execFile(process.execPath, [bin, "run", ...args], {cwd, env: {...env, NO_COLOR: "1"}, timeout},
             (error, stdout, stderr) => resolve({code: error ? error.code : 0, stdout, stderr}))
     })
 }
