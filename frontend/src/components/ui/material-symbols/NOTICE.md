@@ -14,8 +14,6 @@ The pin uses the filled `push_pin` variant from the same source. Only the SVG
 wrapper was replaced; the path geometry is unchanged. No icon font,
 external sprite or runtime request to Google is used.
 
-The in-house glyphs are JailBee's own, not Material Symbols.
-
 | Dashboard name | Material Symbol |
 | --- | --- |
 | home | home |
