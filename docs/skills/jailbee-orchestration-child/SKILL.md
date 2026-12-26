@@ -272,12 +272,22 @@ a pipeline can mask it unless `pipefail` is enabled.
 
 ## Done means committed
 
-Send `done` from the main checkout after removing every linked worktree with
-`git worktree remove <path>`. The CLI refuses `done` locally with exit 1 when
+Before `done`, run `git worktree list`. Send `done` from the main checkout with
+no linked worktree registered. The CLI refuses `done` locally with exit 1 when
 run inside a linked worktree or while the container repository still has one
 registered; nothing is sent and no request id is printed. Return to your
 controller if it dispatched you. `question`, `note` and `blocked` remain
 available from linked worktrees.
+
+Only a worktree that you or your subagents created is yours to remove: do it
+with `git worktree remove <path>`, without `--force`, once its commits are on
+your branch, it is clean and nothing else uses it. Removal also deletes ignored
+files, so check those first under [Unexpected files](#unexpected-files). Any
+other worktree stays, even a clean one: one that existed before your work (as in
+an adopted container), is shared, may be the user's or is of unknown origin.
+Send a `question` naming its path; removing it needs the user's explicit
+approval, relayed by the orchestrator. If it has to stay, send `blocked` instead
+of `done`.
 
 Before `done`, everything is committed on a branch (not a detached HEAD) and
 `git status` is clean. Otherwise the broker replies `status refused`:
@@ -304,20 +314,21 @@ that matter, without secrets, rather than only naming a log path.
 
 A clean tree means your work is committed, not that every file is yours to
 commit or remove. When `git status` shows something you did not expect, find
-out where it came from before you act:
+out where it came from before you act, and take the first case that fits:
 
+- **Protected**: possibly the user's, on a shared mount, already untracked or
+  modified before you started, or of unknown origin. This holds even when a
+  command of yours generated or rewrote it, and a private checkout does not
+  prove a file is yours. Leave it in place, unstaged. Investigate read-only where permitted; if
+  ownership stays unclear or the file blocks `done`, send a `question` with the
+  path and what you found. Changing it needs the user's explicit approval,
+  relayed by the orchestrator.
 - **Disposable output of your own work** (a build product or test artifact you
   can trace to a command you ran): if your instructions allow it, remove an
   untracked file by exact path and carry on without asking. Restore a tracked
   file only when that command made its entire diff.
-- **Anything else** (present before you started, possibly the user's, on a
-  shared mount, or of unknown origin): leave it in place, unstaged. A private
-  checkout does not prove a file is yours. Investigate read-only where
-  permitted; if ownership stays unclear or the file blocks `done`, send a
-  `question` with the path and what you found. Files that may be the user's or
-  shared need the user's explicit approval, relayed by the orchestrator.
 
-A stricter stop rule in your instructions takes precedence.
+A stricter stop rule in your instructions takes precedence, for worktrees too.
 
 ## Submodule history is append-only
 

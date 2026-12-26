@@ -241,9 +241,10 @@ EOF
   (and so never pass a relative `--file`): an untracked file makes the tree
   dirty, and a dirty tree makes a `fork` spawn refused. If
   you need a file, use an absolute path under `/tmp`.
-- If unexpected files make your tree dirty, establish their origin first. Remove
-  only disposable output traced to your own work; for possible user or shared
-  files, get the user's explicit approval.
+- If unexpected files make your tree dirty, establish their origin first. A file
+  that may be the user's, is shared, was untracked or modified before your work or
+  is of unknown origin needs the user's explicit approval, even if a command of
+  yours generated it. Otherwise remove only disposable output traced to your own work.
 - Quote every heredoc that carries prompt text (`<<'EOF'`). Briefs are
   Markdown full of backticks, and an unquoted `<<EOF` runs them as shell
   commands. To splice in text such as an issue body, write the pieces to a
@@ -315,7 +316,8 @@ broker restart, re-run `jailbee inbox grant`.
 For filters, quiet-child and digest wakeups, backlog, watcher configuration,
 and lost or duplicate waiters, read [the inbox loop](references/inbox.md#the-inbox-loop).
 Before asking how a child is doing, run `jailbee inbox status --child C`.
-For quiet children, stale state, API errors or a dead or waiting agent, read
+To ask a child for status, or for quiet children, stale state, API errors or a
+dead or waiting agent, read
 [checking on children](references/inbox.md#checking-on-children).
 
 ## Answering children
@@ -330,8 +332,10 @@ receives its own `origin_id` back, so it can tell which question you answered:
 jailbee inbox send message --to fix-issue-12 --reply-to h-3fa9c012 --text "Use the existing parser."
 ```
 
-When a child asks about an unexpected file, help it establish the origin; for a
-possible user or shared file, relay the user's explicit approval, not your own.
+When a child asks about an unexpected file or a linked worktree, help it
+establish the origin. If it may be the user's, is shared or of unknown origin,
+or was there before the child's work (a worktree, or a file already untracked or
+modified), relay the user's explicit approval, not your own.
 
 A message to an already-ready but stopped child is `queued` until it runs again.
 
