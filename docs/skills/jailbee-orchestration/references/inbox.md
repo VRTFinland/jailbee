@@ -124,9 +124,9 @@ snapshot only warns on stderr there and still prints (exit 0), unlike
   answers with one note, possibly before the command finishes. "Unknown" is a
   valid answer, not proof of a hang. The answer is a `note`, which a filter that
   does not match note messages can hide. `note` and `msg:note` both match them:
-  - Fallback waiter whose `--wake-on` has neither: add `msg:note` until the
+  - Fallback waiter whose `--wake-on` list has neither: add `msg:note` until the
     answer arrives.
-  - Interactive monitor whose `orchestration.follow.wake_on` has neither: the
+  - Interactive monitor whose `orchestration.follow.wake_on` list has neither: the
     note may not be announced or wake you. When you next take a turn, run
     `jailbee inbox ls` and `jailbee inbox read <id>`, with no waiter beside the
     monitor and no polling loop.

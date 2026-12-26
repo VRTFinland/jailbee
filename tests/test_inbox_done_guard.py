@@ -162,7 +162,9 @@ def _flat(text: str) -> str:
 def _assert_ownership_boundary(text: str) -> None:
     assert "Remove only a linked worktree that you or your subagents created" in text
     assert "git -C <path> status --short --ignored --untracked-files=all" in text
-    assert "user, shared or unknown files" in text
+    assert "pre-existing, user, shared or unknown file keeps the worktree" in text
+    assert "without --force" in text
+    assert "blocked" in text
     assert "explicit approval" in text
     assert "orchestrator" in text
 
