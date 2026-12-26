@@ -185,4 +185,9 @@ def test_send_help_states_which_worktrees_may_be_removed() -> None:
     result = CliRunner().invoke(inbox_app, ["send", "--help"], terminal_width=100)
 
     assert result.exit_code == 0, result.output
-    _assert_ownership_boundary(_flat(result.output))
+    text = _flat(result.output)
+    _assert_ownership_boundary(text)
+    assert (
+        "any pre-existing, user, shared or unknown file keeps the worktree. "
+        "Only if no such file is present, use git worktree remove <path>, without --force."
+    ) in text
