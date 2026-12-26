@@ -56,7 +56,7 @@ in `jailbee-orchestration` describes.
 
 ## 5. Review and merge
 
-When the child sends `done`, check `jailbee inbox status --child C` first if the report looks interim:
+When the child sends `done`:
 
 1. Send an independent Opus review subagent the imported ref's diff and the issue's intent, without your conclusions. Ask for verified failure scenarios and whether tests fail under mutations of the behaviour, especially security and safety checks.
 2. Resolve accepted findings in a fresh-session child from the imported ref and review the corrected import before merging; do not repeat an equivalent code-review. Merge only the reviewed result.

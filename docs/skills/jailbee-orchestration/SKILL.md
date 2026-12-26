@@ -208,11 +208,18 @@ shared notes directory) rather than pasting long reports. Give it:
 ```text
 Task: <one sentence>
 Context: <issue text, relevant files and paths>
-Acceptance: <the tests that must pass, how to run them>
-Report: send `done` with a short summary when finished; send `question`
-when you are stuck and need an answer.
-Commit everything before you send `done`.
+Acceptance: <the behaviour and tests that must pass, how to run them>
+Checks: <those the child runs; those you run on the merged result>
+Report: send `done` when finished, with what changed and why, checks run and
+their results, omissions, failures and their resolution, and remaining checks
+with their owner; send `question` when you are stuck and need an answer.
+Commit your work before you send `done`.
 ```
+
+Divide verification explicitly. Original work meets the project's own
+requirements; narrow [review rework](references/rework.md#review-rework) may
+use impact-based checks where the project allows. In a merge workflow, the
+final verification of the integrated result is yours.
 
 ## Spawning
 
@@ -235,6 +242,10 @@ EOF
   (and so never pass a relative `--file`): an untracked file makes the tree
   dirty, and a dirty tree makes a `fork` spawn refused. If
   you need a file, use an absolute path under `/tmp`.
+- If unexpected files make a tree dirty, here or in a child that asks about
+  them, establish their origin first. Only disposable output traced to your or
+  the child's own work may be removed; for possible user or shared files, get
+  the user's explicit approval.
 - Quote every heredoc that carries prompt text (`<<'EOF'`). Briefs are
   Markdown full of backticks, and an unquoted `<<EOF` runs them as shell
   commands. To splice in text such as an issue body, write the pieces to a
@@ -286,8 +297,8 @@ check and agent-exit/idle reports, read [status messages](references/inbox.md#st
 
 ## Work the inbox
 
-Use the interactive Claude Code monitor where available. Otherwise, run the
-waiter in the background if supported (or use a /loop-style cycle):
+Use the interactive Claude Code monitor where available, without an ordinary
+waiter beside it. Otherwise, run the waiter in the background if supported (or use a /loop-style cycle):
 
 ```bash
 jailbee inbox wait --wake-on msg:done,question,blocked,checkpoint,idle,status:failed,status:refused --quiet-after 60m --timeout 30m
@@ -363,7 +374,8 @@ A message to an already-ready but stopped child is `queued` until it runs again.
    ask for concrete failure scenarios and whether tests fail when the behaviour is
    broken. Resolve findings on a fresh-session child from that ref and review the
    corrected import before merging. Then, in the merged-fork workflow, `git merge
-   <imported_ref>` and resolve conflicts yourself. For [one PR per child](references/publishing.md#one-pr-per-child), stage the
+   <imported_ref>`, resolve conflicts yourself and verify the integrated result,
+   including checks the report lists as remaining. For [one PR per child](references/publishing.md#one-pr-per-child), stage the
    source manifest instead and do not merge.
    Submodule commits are already local; run `git submodule update` after
    merging so the working trees match their gitlinks.

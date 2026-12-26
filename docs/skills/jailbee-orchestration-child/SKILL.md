@@ -49,7 +49,8 @@ harness's background execution and a log outside the work tree. End your turn
 and let the completion notification wake you. Read the summary first; search
 for failure IDs and read only the relevant log ranges. Give a fix subagent
 the log and failure IDs for targeted foreground reruns with an appropriate
-timeout. Rerun the affected suite yourself. Use worktrees or path-limited
+timeout. Rerun the failed selection yourself, as [Verification](#verification)
+describes. Use worktrees or path-limited
 commits for shared-index work, and limit concurrent test workers to what the
 container can support.
 
@@ -61,6 +62,20 @@ If crash recovery requires a restart, ask the orchestrator about `--agent-only
 When notifications are available, yield rather than poll. Otherwise poll no
 more often than every five minutes. Omit keep-warm checks.
 The `kill -0` PID-wait recipe is host-only, not an agent harness wait.
+
+## Verification
+
+Run the checks your brief assigns to you and report the ones it leaves to the
+orchestrator, such as checks on the merged result, as remaining. Where the
+brief does not divide them, meet the project's requirements for your change.
+
+For narrow review rework, select checks by what the corrections affect if the
+project allows it. Broaden to the project's full requirements when you cannot
+bound that impact.
+
+A failed check is cleared only when its original selection passes in full
+under comparable conditions, for rework too. Passing a single test alone is a
+diagnosis, not a clearance.
 
 ## High-context checkpoint
 
@@ -224,8 +239,14 @@ Message your orchestrator only when it has to act or decide: a `question`,
 not send progress notes** ("tests running", "task 3 started", "review
 underway"): every message wakes the orchestrator and costs it a full turn.
 The broker already reports idle and quiet children, and your final `done`
-carries the summary. Answer a status request from the orchestrator with one
-short note.
+carries the summary.
+
+When the orchestrator asks for status, answer promptly with one short note,
+even while a command is still running. Look at the current log output first,
+then name the operation and the evidence: what has advanced, what has failed,
+or since when nothing has moved. CPU use alone is not progress; if the log
+does not settle it, say "unknown". Then return to the work; one request does
+not start periodic updates.
 
 Use a new id every time; ids are never reused. Send messages through the helper. The wire format includes `"kind": "done"`:
 
@@ -233,7 +254,12 @@ Use a new id every time; ids are never reused. Send messages through the helper.
 jailbee inbox send message --kind question --text "Which parser do you mean?"
 jailbee inbox send message --kind blocked --text "Tests need network access I do not have."
 jailbee inbox send message --kind done --wait - <<'EOF'
-Fixed the parser; tests pass. Everything is committed.
+Changed: the parser accepts empty sections (4f2c1ab); they crashed the import.
+Verified: parser and import test files, 48 passed; lint and types clean.
+Failed, then fixed: test_import_empty raised KeyError after the first edit;
+the same two files then passed in full.
+Not run: browser tests, as no browser input changed.
+Remaining: full suite on the merged tree (orchestrator, per the brief).
 EOF
 ```
 
@@ -259,8 +285,37 @@ Before `done`, everything is committed on a branch (not a detached HEAD) and
 - `uncommitted changes: commit everything before reporting done`
 - `detached HEAD: check out your branch before reporting done`
 
-Fix it and send a new `done` under a new id. Put a summary in the `done`
-body: what changed, tests run, open points.
+Fix it and send a new `done` under a new id.
+
+Make the `done` body compact and self-contained, as in the example under
+[Sending a message](#sending-a-message). Its layout is free; cover:
+
+- what changed and why;
+- the checks you actually ran and their results;
+- relevant checks you left out, and why;
+- failures and how each was resolved, including reruns;
+- checks that remain, and who owns them.
+
+Your container and its logs may be destroyed after `done`: quote the few lines
+that matter, without secrets, rather than only naming a log path.
+
+### Unexpected files
+
+A clean tree means your work is committed, not that every file is yours to
+commit or remove. When `git status` shows something you did not expect, find
+out where it came from before you act:
+
+- **Disposable output of your own work** (a build product or test artifact you
+  can trace to a command you ran): remove it by exact path if your
+  instructions allow it, and carry on without asking.
+- **Anything else** (present before you started, possibly the user's, on a
+  shared mount, or of unknown origin): leave it in place, unstaged. A private
+  checkout does not prove a file is yours. Investigate read-only where
+  permitted; if ownership stays unclear or the file blocks `done`, send a
+  `question` with the path and what you found. Change it only after explicit
+  approval.
+
+A stricter stop rule in your instructions takes precedence.
 
 ## Submodule history is append-only
 
@@ -309,7 +364,7 @@ the container will be destroyed or kept. On exit 1, fix the refusal and
 resend under a new id. Exit 3 means no reply: the request may or may not have
 run. Inspect `jailbee inbox ls` and `jailbee inbox status` before resending with
 a new ID; queued requests are dropped when their connection closes.
-After accepted `done`, stop working: the container may be destroyed. Commit everything before reporting.
+After accepted `done`, stop working: the container may be destroyed.
 Use the same `--wait` rule for any message your work depends on.
 
 ## Updates from your orchestrator

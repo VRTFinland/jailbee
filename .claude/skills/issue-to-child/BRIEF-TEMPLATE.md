@@ -49,12 +49,11 @@ Acceptance:
   - the browser tests (Vitest and e2e) the corrections affect, with affected gallery snapshots when `CLAUDE.md` (**Testing**) calls for them;
   - [Gate failure:] the failed check with its original selection, under comparable settings: <command, selection, worker count, timing scale, log>. This run is yours even when it is a merged-batch check, and due even when the corrections are broad (one run counts if the checks below already include that exact selection and settings); the orchestrator still clears the gate on the merged tree.
   When the corrections are broad or you cannot bound what they affect, run the original-implementation checks (`make check` and the applicable browser checks in `CLAUDE.md`) in place of the regression-test, lint and browser items above. Say in `done` which scope you chose and why.
-- Run long commands yourself, one at a time with the Make targets' worker auto-sizing, Bash `run_in_background` and logs under `/tmp`. End your turn; on completion read the summary and failing test IDs first. Give the log and IDs to one fix subagent for targeted foreground reruns. Report failures and rerun only the affected checks yourself; a failed check must pass with its original selection under comparable settings.
+- Run suites with the Make targets' worker auto-sizing and Bash `run_in_background`. After a failure, use one fix subagent and rerun only the affected checks, each with its original selection.
 - Commit mechanical Ruff fixes separately, as a `style:` commit.
 - Leave the merged-batch browser gate to the orchestrator. Report the browser test files and counts you ran in `done`.
 - CHANGELOG: add a `### Fixed` entry under `## Unreleased` only for a regression against a released version. If the change completes unreleased work, fold it into that work's existing entry.
 - Docs and skills under `docs/` must match the changed behaviour.
 
-Report: when you finish, send `done` with a short summary. Include the root cause, the commits, the seams you chose and the suite result. Send `question` only if you are genuinely blocked.
-Commit everything before you send `done`.
+Report: in `done`, also include the root cause, the commits and the seams you chose.
 ```

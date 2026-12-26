@@ -9,6 +9,12 @@ revision, use a fresh `--agent-only` restart without `--resume` rather than
 sending rework into the finished session. For independent PRs, use the ref or
 [PR workflow](publishing.md#one-pr-per-child).
 
+State the checks in the brief. Where the project allows, narrow corrections can
+use checks chosen by impact; ask for the project's full requirements when the
+impact is broad or uncertain. If the rework fixes a failed check, name its
+original selection and conditions: that selection must pass in full under
+comparable conditions, however narrow the correction.
+
 ## Updating a kept child
 
 For an existing `keep` child, `jailbee inbox send update --child C --wait`
