@@ -7,13 +7,12 @@ which are shipped in the production build.
 Source: https://github.com/google/material-design-icons
 Revision: `10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7`
 
-The bundled vectors are Material Symbols **Outlined**, optical size 24, weight
+The table below lists every bundled icon. Apart from those marked in-house,
+the vectors are Material Symbols **Outlined**, optical size 24, weight
 400, unfilled, from `symbols/web/<symbol>/materialsymbolsoutlined/<symbol>_24px.svg`.
 The pin uses the filled `push_pin` variant from the same source. Only the SVG
 wrapper was replaced; the path geometry is unchanged. No icon font,
 external sprite or runtime request to Google is used.
-
-The `theme-toggle` glyph is in-house, not Material Symbols.
 
 | Dashboard name | Material Symbol |
 | --- | --- |
@@ -109,6 +108,11 @@ The `theme-toggle` glyph is in-house, not Material Symbols.
 | speed | speed |
 | pane-right | dock_to_left |
 | pane-bottom | dock_to_bottom |
+| check | check |
+| lock | lock |
+| globe | public |
+| campaign | none (in-house) |
+| theme-toggle | none (in-house) |
 
 ## Component API
 
@@ -123,6 +127,3 @@ Supply `label="Settings"` for a standalone meaningful image. Omit `label` for a
 decorative icon, including one inside a button that already has an accessible
 name. Icons never take keyboard focus. Agent states should still have visible
 text labels; the icon is not a substitute for the state name.
-
-- `lock`: Material Symbols Outlined lock.
-- `globe`: Material Symbols Outlined public.

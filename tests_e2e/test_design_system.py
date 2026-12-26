@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
@@ -18,6 +19,22 @@ PANELS = [
     for theme in ("Light", "Dark", "E-ink")
     for profile in ("normal", "e-ink")
 ]
+
+_ICON_NOTICE = Path(__file__).parents[1] / "frontend/src/components/ui/material-symbols/NOTICE.md"
+
+
+def _catalogued_icons() -> list[str]:
+    """Every bundled icon's name (in-house glyphs included), from the NOTICE table:
+    independent of the registry the gallery renders from."""
+    lines = _ICON_NOTICE.read_text().splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("| Dashboard name |"))
+    names = []
+    for line in lines[start + 2 :]:
+        if not line.startswith("|"):
+            break
+        names.append(line.split("|")[1].strip())
+    return names
+
 
 _MAX_TRANSITION_MS = """
 () => {
@@ -451,16 +468,23 @@ _TONED_INK = """
 def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
+    catalogue = sorted(_catalogued_icons())
+    assert catalogue
     for name in PANELS:
         panel = page.get_by_role("region", name=name, exact=True)
         # History plots and notification marks also expose role=img; count the
         # bundled icon catalogue's swatches only. Check every icon's ink below.
         icons = panel.locator(".swatch-item svg.icon").and_(panel.get_by_role("img"))
-        expect(icons).to_have_count(97)
-        expect(icons.and_(panel.get_by_role("img", name="check", exact=True))).to_have_count(1)
-        expect(icons.and_(panel.get_by_role("img", name="cards", exact=True))).to_have_count(1)
-        expect(icons.and_(panel.get_by_role("img", name="visibility", exact=True))).to_have_count(1)
-        expect(icons.and_(panel.get_by_role("img", name="delete", exact=True))).to_have_count(1)
+        # Wait for the gallery, then compare names exactly: an omitted, extra,
+        # duplicated or substituted icon all differ, whatever the count.
+        expect(icons).to_have_count(len(catalogue))
+        rendered = icons.evaluate_all("els => els.map(el => el.getAttribute('aria-label'))")
+        assert sorted(rendered) == catalogue, name
+        # aria-label is only the attribute: the browser's accessible name can
+        # still be overridden (e.g. by aria-labelledby), so ask by role too.
+        for icon_name in ("check", "cards", "visibility", "delete"):
+            named = panel.get_by_role("img", name=icon_name, exact=True)
+            expect(icons.and_(named)).to_have_count(1)
         # Every icon is visible and a real vector with painted geometry, not a
         # missing font glyph or external image (one round trip for all of them).
         hidden = icons.evaluate_all("""els => els.filter(el => {
