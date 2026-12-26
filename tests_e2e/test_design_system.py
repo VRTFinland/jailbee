@@ -480,6 +480,11 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         expect(icons).to_have_count(len(catalogue))
         rendered = icons.evaluate_all("els => els.map(el => el.getAttribute('aria-label'))")
         assert sorted(rendered) == catalogue, name
+        # aria-label is only the attribute: the browser's accessible name can
+        # still be overridden (e.g. by aria-labelledby), so ask by role too.
+        for icon_name in ("check", "cards", "visibility", "delete"):
+            named = panel.get_by_role("img", name=icon_name, exact=True)
+            expect(icons.and_(named)).to_have_count(1)
         # Every icon is visible and a real vector with painted geometry, not a
         # missing font glyph or external image (one round trip for all of them).
         hidden = icons.evaluate_all("""els => els.filter(el => {

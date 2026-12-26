@@ -33,6 +33,14 @@ describe("icon catalogue", () => {
         expect(listed.filter((name) => !(ICON_NAMES as string[]).includes(name))).toEqual([])
     })
 
+    it("records a source for every icon", () => {
+        expect(rows.filter(([, source]) => !source).map(([name]) => name)).toEqual([])
+    })
+
+    it("maps globe to the public symbol", () => {
+        expect(rows.find(([name]) => name === "globe")?.[1]).toBe("public")
+    })
+
     it("attributes no in-house glyph to Material Symbols", () => {
         const inHouse = rows.filter(([, source]) => source === "none (in-house)").map(([name]) => name)
         expect(inHouse.sort()).toEqual(["campaign", "theme-toggle"])
