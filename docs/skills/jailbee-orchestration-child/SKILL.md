@@ -279,11 +279,19 @@ registered; nothing is sent and no request id is printed. Return to your
 controller if it dispatched you. `question`, `note` and `blocked` remain
 available from linked worktrees.
 
-Only a worktree that you or your subagents created is yours to remove: do it
-with `git worktree remove <path>`, without `--force`, once its commits are on
-your branch, it is clean and nothing else uses it. Removal also deletes ignored
-files, so check those first under [Unexpected files](#unexpected-files). Any
-other worktree stays, even a clean one: one that existed before your work (as in
+Only a worktree that you or your subagents created is yours to remove, once its
+commits are on your branch and nothing else uses it. First list what that tree
+holds, ignored files included:
+
+```bash
+git -C <path> status --short --ignored --untracked-files=all
+```
+
+Plain `git status` hides the ignored files (`!!`), and removing the worktree
+deletes them. A listed file that is [protected](#unexpected-files) (the user's,
+shared or of unknown origin) keeps the worktree in place, even when plain
+`git status` is clean. Otherwise run `git worktree remove <path>`, without
+`--force`. Any other worktree stays, even a clean one: one that existed before your work (as in
 an adopted container), is shared, may be the user's or is of unknown origin.
 Send a `question` naming its path; removing it needs the user's explicit
 approval, relayed by the orchestrator. If it has to stay, send `blocked` instead

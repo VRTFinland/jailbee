@@ -122,13 +122,14 @@ snapshot only warns on stderr there and still prints (exit 0), unlike
   restart it with the new runner.
 - Only then message the child. Ask what it is running and what its log shows; it
   answers with one note, possibly before the command finishes. "Unknown" is a
-  valid answer, not proof of a hang. The answer is a `note`, which a filter can
-  hide:
-  - Fallback waiter: add `msg:note` to `--wake-on` until it arrives.
-  - Interactive monitor whose `orchestration.follow.wake_on` omits `msg:note`:
-    the note is not announced and will not wake you. When you next take a turn,
-    run `jailbee inbox ls` and `jailbee inbox read <id>`, with no waiter beside
-    the monitor and no polling loop.
+  valid answer, not proof of a hang. The answer is a `note`, which a filter that
+  does not match note messages can hide. `note` and `msg:note` both match them:
+  - Fallback waiter whose `--wake-on` has neither: add `msg:note` until the
+    answer arrives.
+  - Interactive monitor whose `orchestration.follow.wake_on` has neither: the
+    note may not be announced or wake you. When you next take a turn, run
+    `jailbee inbox ls` and `jailbee inbox read <id>`, with no waiter beside the
+    monitor and no polling loop.
 
 CPU is measured container-wide and is shown for information only: it never
 counts as activity, so `--quiet-after` fires for a child whose agent is stuck on
