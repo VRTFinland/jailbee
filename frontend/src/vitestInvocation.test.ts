@@ -26,9 +26,9 @@ beforeEach(() => {
     if (existsSync(shared)) cpSync(shared, path.join(repo, rootConfig))
     writeFileSync(path.join(copy, "src/probe.test.ts"),
         'import {expect, it} from "vitest"\nit("has a DOM", () => expect(document.body).toBeTruthy())\n')
-    // Discoverable but not targeted: running it shows that the filter was lost.
+    // Discoverable but never targeted: it fails, so no other target can pass for the probe.
     writeFileSync(path.join(copy, "src/bystander.test.ts"),
-        'import {it} from "vitest"\nit("is not targeted", () => {})\n')
+        'import {expect, it} from "vitest"\nit("is not targeted", () => expect.fail("ran the bystander"))\n')
 })
 
 afterEach(() => rmSync(repo, {recursive: true, force: true}))
