@@ -153,3 +153,41 @@ def test_other_messages_from_linked_worktree_are_sent(
 
     assert result.exit_code == 0, result.output
     assert transmit.call_args.args[1]["manifest"]["kind"] == kind
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.replace("│", " ").split())
+
+
+def _assert_ownership_boundary(text: str) -> None:
+    assert "Remove only a linked worktree that you or your subagents created" in text
+    assert "git -C <path> status --short --ignored --untracked-files=all" in text
+    assert "pre-existing, user, shared or unknown file keeps the worktree" in text
+    assert "without --force" in text
+    assert "blocked" in text
+    assert "explicit approval" in text
+    assert "orchestrator" in text
+
+
+def test_refusal_alone_states_which_worktrees_may_be_removed(checkout: Path, mocker) -> None:
+    (checkout / ".git" / "worktrees" / "helper").mkdir(parents=True)
+    mocker.patch.object(socket_cli, "call_send", return_value={"state": "done"})
+
+    result = CliRunner().invoke(
+        inbox_app, ["send", "message", "--kind", "done", "--text", "finished"]
+    )
+
+    assert result.exit_code == 1, result.output
+    _assert_ownership_boundary(_flat(result.stderr))
+
+
+def test_send_help_states_which_worktrees_may_be_removed() -> None:
+    result = CliRunner().invoke(inbox_app, ["send", "--help"], terminal_width=100)
+
+    assert result.exit_code == 0, result.output
+    text = _flat(result.output)
+    _assert_ownership_boundary(text)
+    assert (
+        "any pre-existing, user, shared or unknown file keeps the worktree. "
+        "Only if no such file is present, use git worktree remove <path>, without --force."
+    ) in text

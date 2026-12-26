@@ -208,11 +208,17 @@ shared notes directory) rather than pasting long reports. Give it:
 ```text
 Task: <one sentence>
 Context: <issue text, relevant files and paths>
-Acceptance: <the tests that must pass, how to run them>
-Report: send `done` with a short summary when finished; send `question`
-when you are stuck and need an answer.
-Commit everything before you send `done`.
+Acceptance: <the behaviour and tests that must pass, how to run them>
+Checks: <those the child runs; those you run on the merged result>
+Report: send `done` when finished, accounting for the checks above; send
+`question` when you are stuck and need an answer.
+Commit your work before you send `done`.
 ```
+
+Divide verification explicitly. Original work meets the project's own
+requirements; narrow [review rework](references/rework.md#review-rework) may
+use impact-based checks where the project allows. In a merge workflow, the
+final verification of the integrated result is yours.
 
 ## Spawning
 
@@ -235,6 +241,10 @@ EOF
   (and so never pass a relative `--file`): an untracked file makes the tree
   dirty, and a dirty tree makes a `fork` spawn refused. If
   you need a file, use an absolute path under `/tmp`.
+- If unexpected files make your tree dirty, establish their origin first. A file
+  that may be the user's, is shared, was untracked or modified before your work or
+  is of unknown origin needs the user's explicit approval, even if a command of
+  yours generated it. Otherwise remove only disposable output traced to your own work.
 - Quote every heredoc that carries prompt text (`<<'EOF'`). Briefs are
   Markdown full of backticks, and an unquoted `<<EOF` runs them as shell
   commands. To splice in text such as an issue body, write the pieces to a
@@ -286,8 +296,8 @@ check and agent-exit/idle reports, read [status messages](references/inbox.md#st
 
 ## Work the inbox
 
-Use the interactive Claude Code monitor where available. Otherwise, run the
-waiter in the background if supported (or use a /loop-style cycle):
+Use the interactive Claude Code monitor where available, without an ordinary
+waiter beside it. Otherwise, run the waiter in the background if supported (or use a /loop-style cycle):
 
 ```bash
 jailbee inbox wait --wake-on msg:done,question,blocked,checkpoint,idle,status:failed,status:refused --quiet-after 60m --timeout 30m
@@ -306,7 +316,8 @@ broker restart, re-run `jailbee inbox grant`.
 For filters, quiet-child and digest wakeups, backlog, watcher configuration,
 and lost or duplicate waiters, read [the inbox loop](references/inbox.md#the-inbox-loop).
 Before asking how a child is doing, run `jailbee inbox status --child C`.
-For quiet children, stale state, API errors or a dead or waiting agent, read
+To ask a child for status, or for quiet children, stale state, API errors or a
+dead or waiting agent, read
 [checking on children](references/inbox.md#checking-on-children).
 
 ## Answering children
@@ -320,6 +331,11 @@ receives its own `origin_id` back, so it can tell which question you answered:
 ```bash
 jailbee inbox send message --to fix-issue-12 --reply-to h-3fa9c012 --text "Use the existing parser."
 ```
+
+When a child asks about an unexpected file or a linked worktree, help it
+establish the origin. If it may be the user's, is shared or of unknown origin,
+or was there before the child's work (a worktree, or a file already untracked or
+modified), relay the user's explicit approval, not your own.
 
 A message to an already-ready but stopped child is `queued` until it runs again.
 
@@ -363,7 +379,8 @@ A message to an already-ready but stopped child is `queued` until it runs again.
    ask for concrete failure scenarios and whether tests fail when the behaviour is
    broken. Resolve findings on a fresh-session child from that ref and review the
    corrected import before merging. Then, in the merged-fork workflow, `git merge
-   <imported_ref>` and resolve conflicts yourself. For [one PR per child](references/publishing.md#one-pr-per-child), stage the
+   <imported_ref>`, resolve conflicts yourself and verify the integrated result,
+   including checks the report lists as remaining. For [one PR per child](references/publishing.md#one-pr-per-child), stage the
    source manifest instead and do not merge.
    Submodule commits are already local; run `git submodule update` after
    merging so the working trees match their gitlinks.

@@ -47,7 +47,7 @@ Write the brief to the scratchpad, never the work tree. **Line 1 is the bare com
 
 Task: implement spec #<spec-issue> (requested in #N) — all tickets of beads epic <epic> (`bd children <epic>`).
 Design (decided): <the grilling decisions that bound the work, especially security boundaries>
-<Child workflow, Acceptance, Report and commit lines from ../issue-to-child/BRIEF-TEMPLATE.md; keep the Spec, Ticket-backed work and Original implementation bullets>
+<Child workflow, Acceptance and Report lines from ../issue-to-child/BRIEF-TEMPLATE.md; keep the Spec, Ticket-backed work and Original implementation bullets>
 ```
 
 For a high-context restart, ask the child to append its progress to the
@@ -86,7 +86,7 @@ The codex runner sometimes emits an empty tool call. It retries by itself; ignor
 
 ## 6. Review and merge
 
-On an interim-looking `done`, check `jailbee inbox status --child C` before merging. On `done`, send an independent Opus review subagent the imported ref's diff and the
+On `done`, send an independent Opus review subagent the imported ref's diff and the
 spec path, without your conclusions. Ask for verified failure scenarios and
 whether tests fail under mutations of the behaviour, especially security and safety checks. Resolve accepted findings
 in a fresh-session child from the imported ref, review its corrected import,
@@ -146,8 +146,8 @@ as soon as its inputs are merged, without waiting for unrelated work:
    `make web-e2e-full` run covers both tiers; a filtered run covers only
    the cases it selected.
 
-Background long commands with separate `/tmp` logs and yield to completion
-notifications. Read the summary and failing test IDs first. Keep the failed
+Background long commands, each with its own `/tmp` log, and
+read the summary and failing test IDs first. Keep the failed
 run's log and record its selection, worker count and timing scale. For an
 untouched test, run it alone to diagnose the failure; if it passes, report the
 intermittent failure with its node ID and log. Send failures that need a fix

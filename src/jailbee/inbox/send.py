@@ -59,8 +59,14 @@ def _refuse_linked_worktree_done() -> None:
     if linked:
         raise InboxRefusedError(
             "done is the top-level agent's report. If an agent dispatched you, "
-            "return your result to it. Otherwise remove the linked worktrees "
-            "(git worktree remove <path>) and send done again."
+            "return your result to it. Otherwise done requires that no linked "
+            "worktree is registered. Remove only a linked worktree that you or your subagents "
+            "created, once its commits are on your branch and nothing else uses it: check it with "
+            "git -C <path> status --short --ignored --untracked-files=all (any pre-existing, "
+            "user, shared or unknown file keeps the worktree), then "
+            "git worktree remove <path>, without --force. Any other "
+            "or unclear worktree stays unless the user gives explicit approval: send a "
+            "question to the orchestrator, or blocked if it must stay."
         )
 
 
