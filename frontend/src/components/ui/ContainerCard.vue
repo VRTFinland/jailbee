@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
-import type {ContainerCardData, ContainerRow} from "../../protocol"
+import type {ContainerCardData, ContainerRow, LoadLevel} from "../../protocol"
 import {containerProgress, useDashboard} from "../../dashboard"
 import {useRouter} from "vue-router"
 import AgentTimeline from "./AgentTimeline.vue"
@@ -184,10 +184,11 @@ const resourceReadings = computed(() => {
     const memory = props.row.card?.memory
     return [
         {metric: 'cpu' as const, load: cpu?.load_level, percent: cpu?.percent, limitCores: cpu?.limit_cores,
-            figure: cpu?.percent == null ? '?' : `${Math.round(cpu.percent)}%`, word: cpuLoad.value,
+            figure: cpu?.percent == null ? '?' : `${Math.round(cpu.percent)}%`, word: compactLoadWord(cpu?.percent, cpu?.load_level),
             label: `CPU ${cpu?.percent == null ? 'unknown' : `${cpu.percent}%`}: ${cpuLoad.value}`},
         {metric: 'memory' as const, load: memory?.load_level, usedBytes: memory?.used_bytes, limitBytes: memory?.limit_bytes,
-            figure: bytes(memory?.used_bytes ?? null), word: memoryLoad.value, label: `Memory ${bytes(memory?.used_bytes ?? null)}: ${memoryLoad.value}`},
+            figure: bytes(memory?.used_bytes ?? null), word: compactLoadWord(memory?.used_bytes, memory?.load_level),
+            label: `Memory ${bytes(memory?.used_bytes ?? null)}: ${memoryLoad.value}`},
     ]
 })
 const exceptionsOpen = ref(false)
@@ -200,6 +201,10 @@ function exceptionPartAction(view: 'mounts' | 'egress') {
 const rowValue = computed(() => props.metric === 'memory' ? props.row.card?.memory.used_bytes : props.row.card?.cpu.percent)
 const rowScale = computed(() => props.metricScale ?? (props.metric === 'memory' ? props.row.card?.memory.limit_bytes : (props.row.card?.cpu.limit_cores || 1) * 100))
 const loadWords = {ok: "normal load", mid: "moderate load", hi: "high load"} as const
+const compactLoadWords = {ok: 'OK', mid: 'Med', hi: 'High'} as const
+function compactLoadWord(value: number | null | undefined, level: LoadLevel | undefined) {
+    return value == null || !level ? 'Unk.' : compactLoadWords[level]
+}
 const cpuLoad = computed(() => !props.row.card || props.row.card.cpu.percent === null ? "load unavailable" : loadWords[props.row.card.cpu.load_level])
 const memoryLoad = computed(() => !props.row.card || props.row.card.memory.used_bytes === null ? "load unavailable" : loadWords[props.row.card.memory.load_level])
 /** The container's own phase, only when it is not plainly Running. A failed
@@ -517,8 +522,8 @@ function bytes(value: number | null): string {
 }
 .fixed-resource-figure { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .fixed-resource-figure svg { vertical-align: middle; margin-inline-end: var(--md-container-card-inset); }
-.fixed-resources .fixed-reading { flex-direction: column; justify-content: center; align-items: flex-start; line-height: 1.15; }
-.fixed-resources .load-word { margin: 0; max-width: 100%; white-space: normal; }
+.fixed-resources .fixed-reading { flex-direction: column; justify-content: center; align-items: flex-start; gap: 0; line-height: 1.15; }
+.fixed-resources .load-word { margin: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fixed-reading[data-load] { background: var(--md-indicator-surface); }
 .fixed-reading[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .fixed-reading[data-load="mid"] { color: var(--md-indicator-load-mid); }
