@@ -46,9 +46,11 @@ managed autostart window, such as SSH sessions. A restored session uses an
 unused Claude autostart slot rather than opening an extra fresh Claude window;
 exact saved window matches take priority, and extra restores do not replace
 existing windows. Inline launcher environment assignments are restored only when
-recognized as static shell words; expansions, unquoted glob, brace and tilde
-characters are skipped, not evaluated. Complex shell syntax, including command
-substitutions containing whitespace, may prevent launcher recognition. Prefer
+recognized as static shell words with unquoted keys; expansions, unquoted glob,
+brace and tilde characters, quoted or escaped keys, escaped newlines, and escaped
+dollar signs or backticks inside double quotes are skipped, not evaluated.
+Complex shell syntax, including command substitutions containing whitespace, may
+prevent launcher recognition. Prefer
 `agents.<name>.env` for reliable restored environment values. Shell environment, non-Claude
 processes and background sessions are not restored. A matching JailBee launcher marker
 preserves the original `claude-jb` flags. Without a valid marker, a captured

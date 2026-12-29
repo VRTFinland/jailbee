@@ -287,7 +287,7 @@ def restore_steps(
         if start is not None:
             raw.append(command[start:])
         if len(raw) != len(words):
-            return None, {}
+            raw = [""] * len(words)
         if words and words[0] == "exec":
             words, raw = words[1:], raw[1:]
         if words and os.path.basename(words[0]) == "env":
@@ -297,14 +297,20 @@ def restore_steps(
         env: dict[str, str] = {}
         while words and "=" in words[0] and not words[0].startswith("-"):
             key, value = words.pop(0).split("=", 1)
-            spelling = raw.pop(0).split("=", 1)[-1]
+            raw_word = raw.pop(0)
             if not key.isidentifier():
                 return None, {}
+            # Unquoted keys only: their RHS starts in a known quote state.
+            if not raw_word.startswith(key + "="):
+                continue
+            spelling = raw_word[len(key) + 1 :]
             quote = ""
             escaped = False
             dynamic = False
             for char in spelling:
                 if escaped:
+                    if char == "\n" or (quote == '"' and char in "$`"):
+                        dynamic = True
                     escaped = False
                 elif char == "\\" and quote != "'":
                     escaped = True

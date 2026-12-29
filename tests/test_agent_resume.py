@@ -739,3 +739,20 @@ def test_restore_skips_dynamic_inline_values_but_keeps_literals(make_cfg, tmp_pa
         "PLAIN": "ok",
         "JAILBEE_BOOT_SESSION_ID": VALID_ID,
     }
+
+
+@pytest.mark.parametrize("window", ["claude", "other"])
+def test_restore_skips_unsupported_escaped_values_and_quoted_keys(make_cfg, tmp_path, window):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    command = (
+        r"""env DOLLAR="\$HOME" TICK="\`literal" 'KEY='"$HOME" """
+        + "JOIN=first\\\nsecond SAFE=ok claude-jb"
+    )
+    cfg = make_cfg(tmp_path, agents={"claude": {"enabled": True, "command": command}})
+    step = AutostartStep(name="claude", run="exec " + command, env={"KEY": "configured"})
+    entry = ResumeEntry(VALID_ID, "/work", ("claude-jb",), window)
+    [restored] = restore_steps(cfg, [step], [entry], prompted=None, extra_env={})
+    assert restored.run.endswith(f"--resume {VALID_ID}")
+    assert restored.env == {"KEY": "configured", "SAFE": "ok", "JAILBEE_BOOT_SESSION_ID": VALID_ID}
