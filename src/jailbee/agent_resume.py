@@ -309,7 +309,7 @@ def restore_steps(
             quote = ""
             escaped = False
             dynamic = False
-            for char in spelling:
+            for i, char in enumerate(spelling):
                 if escaped:
                     if char == "\n" or (quote == '"' and char in "$`"):
                         dynamic = True
@@ -323,7 +323,11 @@ def restore_steps(
                     quote = "'"
                 elif char == '"':
                     quote = "" if quote else '"'
-                elif char in "$`" or (not quote and char in "~*?[]{}"):
+                elif char == "$":
+                    following = spelling[i + 1 : i + 2]
+                    if following and not (following == '"' and quote == '"'):
+                        dynamic = True
+                elif char == "`" or (not quote and char in "~*?[]{}"):
                     dynamic = True
             if not dynamic:
                 env[key] = value

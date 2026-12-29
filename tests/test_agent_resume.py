@@ -710,9 +710,12 @@ def test_restore_skips_dynamic_inline_values_but_keeps_literals(make_cfg, tmp_pa
 
     command = (
         r"""env DYNAMIC=stale DYNAMIC="$HOME" PARAM=${HOME} CMD=$(whoami) """
-        r"""TICK=`id` ARITH=$((1+2)) """
-        r"""TILDE=~/x GLOB=*.py BRACE={a,b} SINGLE='$HOME' ESC=\$HOME """
-        r"""DOUBLE="literal value" EMPTY= PLAIN=ok """ + "UNICODE=a\u00a0b claude-jb"
+        r"""TICK=`id` ARITH=$((1+2)) POS=$1 SPECIAL="$?" PID=$$ """
+        r"""ANSI=$'text' LOCALE=$"text" """
+        + "JOINED=$\\\nHOME "
+        + r"""TILDE=~/x GLOB=*.py BRACE={a,b} SINGLE='$HOME' ESC=\$HOME """
+        r"""DOUBLE="literal value" PATTERN="^ready$" END=ready$ EMPTY= PLAIN=ok """
+        + "UNICODE=a\u00a0b claude-jb"
     )
     cfg = make_cfg(
         tmp_path,
@@ -736,6 +739,8 @@ def test_restore_skips_dynamic_inline_values_but_keeps_literals(make_cfg, tmp_pa
         "SINGLE": "$HOME",
         "ESC": "$HOME",
         "DOUBLE": "literal value",
+        "PATTERN": "^ready$",
+        "END": "ready$",
         "EMPTY": "",
         "PLAIN": "ok",
         "UNICODE": "a\u00a0b",
