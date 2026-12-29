@@ -128,7 +128,8 @@ def test_fine_pointer_narrow_grid_remains_usable(
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
     for i in range(9):
         box = cards.nth(i).bounding_box()
-        assert box is not None and box["width"] > 0 and box["height"] >= 124 * zoom
+        assert box is not None and box["width"] > 0
+        assert abs(box["height"] - 124 * zoom) <= zoom
 
 
 @pytest.mark.browser_context_args(has_touch=True, is_mobile=True)

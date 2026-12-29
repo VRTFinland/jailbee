@@ -359,7 +359,7 @@ def test_family_card_width_and_long_name(server: E2EServer, logged_in: Page, wid
         assert abs(parent["x"] - first_after["x"]) < 1
     name = logged_in.locator(f'[data-container="{long_name}"] .name')
     expect(name).to_have_count(1)
-    assert name.evaluate(
+    assert name.locator("span").first.evaluate(
         "el => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth"
     )
     expect(

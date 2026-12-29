@@ -20,7 +20,7 @@ from tests_e2e.server import E2EServer
 if TYPE_CHECKING:
     from jailbee.lifecycle import ContainerInfo
 
-SLOTS = ("context", "tokens", "resources", "sync", "attention")
+SLOTS = ("Access", "Git", "Usage", "Card indicators")
 
 
 def _cards() -> list[ContainerInfo]:
@@ -71,10 +71,8 @@ def test_slots_share_columns_across_cards(
         card = cards.nth(i)
         box = card.bounding_box()
         assert box
-        names = card.locator("[data-slot]").evaluate_all("els => els.map(el => el.dataset.slot)")
-        assert names == list(SLOTS)
         for name in SLOTS:
-            slot = card.locator(f'[data-slot="{name}"]').bounding_box()
+            slot = card.get_by_role("group", name=name, exact=True).bounding_box()
             assert slot
             lefts[name].add(round(slot["x"] - box["x"]))
             if i == 0:
@@ -88,7 +86,7 @@ def test_slots_share_columns_across_cards(
     )
     expect(stopped.locator(".pr")).to_have_count(0)
     if width == 390:
-        assert len(rows) > 1, "slots wrap onto further rows on a phone"
+        assert len(rows) > 1, "footer remains below the data columns on a phone"
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
     # Kept with pytest-playwright's output for review (`--output`).
     shots = Path(output_path)
@@ -119,8 +117,8 @@ def test_card_part_hover_shows_action_and_dims_body(
     log_in_with_pin(page, server.url, server.pin.current)
     show_container_cards(page)
     card = page.locator('[data-container="work-mounted"]')
-    # The exceptions sit in the attention slot as one icon (#267), itself a card part.
-    icon = card.locator('[data-slot="attention"] [data-exceptions]')
+    # The access column retains the independently actionable exceptions control.
+    icon = card.get_by_role("group", name="Access").locator("[data-exceptions]")
     expect(icon).to_have_text("3")
     icon.hover()
     expect(page.get_by_role("tooltip")).to_have_text("Show exceptions")
