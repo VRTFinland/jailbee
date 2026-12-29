@@ -187,6 +187,7 @@ def test_restore_reserves_exact_window_before_fallback(make_cfg, tmp_path, launc
     result = restore_steps(cfg, [default], entries, prompted=None, extra_env={})
     assert len(result) == 2
     by_name = {step.name: step for step in result}
+    assert set(by_name) == {"claude", "extra"}
     assert by_name["claude"].run.endswith(f"--model opus --resume {VALID_ID}")
     assert by_name["claude"].env["DEFAULT"] == "yes"
     assert by_name["extra"].run.endswith(f"--model sonnet --resume {other_id}")
