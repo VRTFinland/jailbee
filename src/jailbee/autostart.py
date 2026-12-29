@@ -1259,7 +1259,8 @@ def _apply_step(
             # name, so the same C-c reaches it. Best-effort and non-blocking,
             # exactly like the parallel path: it narrows the window in which
             # cleanup races a live step, it does not close it.
-            tmux.interrupt_window(incus, container, tmux.window_for(step.name))
+            if not step.env.get(BOOT_EXTRA_ENV):
+                tmux.interrupt_window(incus, container, tmux.window_for(step.name))
             raise
     finally:
         if prev_network is not None:

@@ -169,17 +169,6 @@ def test_restore_matches_and_deduplicates_windows(make_cfg, tmp_path):
     assert result[1].env["ROLE"] == "child"
 
 
-def test_restore_reserves_bootstrap_window(make_cfg, tmp_path):
-    from jailbee.agent_resume import restore_steps
-
-    entries = [ResumeEntry(VALID_ID, "/work", ("claude",), "bash")]
-    result = restore_steps(
-        make_cfg(tmp_path), [], entries, prompted=None, extra_env={}, reserved_windows={"bash"}
-    )
-    assert [step.name for step in result] == ["bash-2"]
-    assert result[0].env["JAILBEE_BOOT_SESSION_ID"] == VALID_ID
-
-
 def test_restore_classifies_executable_not_step_name(make_cfg, tmp_path):
     from jailbee.agent_resume import restore_steps
     from jailbee.config.models_agents import AutostartStep
@@ -193,7 +182,55 @@ def test_restore_classifies_executable_not_step_name(make_cfg, tmp_path):
     assert result[0] == steps[0]
     assert len(result) == 2
     assert result[1].env["PROXY"] == "yes"
+    assert result[1].env.get("DEMO") == "proxy"
     assert result[1].run.endswith(f"--resume {VALID_ID}")
+
+
+def test_exact_custom_resume_suppresses_only_unused_claude(make_cfg, tmp_path):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    steps = [
+        AutostartStep(name="claude", run="exec claude"),
+        AutostartStep(name="proxy", run="exec claude-jb"),
+    ]
+    entry = ResumeEntry(VALID_ID, "/work", ("claude-jb",), "proxy")
+    result = restore_steps(make_cfg(tmp_path), steps, [entry], prompted=None, extra_env={})
+    assert [step.name for step in result] == ["proxy"]
+    assert result[0].run.endswith(f"--resume {VALID_ID}")
+    assert (
+        restore_steps(make_cfg(tmp_path), steps, [entry], prompted="claude", extra_env={})[0]
+        == steps[0]
+    )
+
+
+def test_unmatched_resume_does_not_replace_codex_named_claude(make_cfg, tmp_path):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    step = AutostartStep(name="claude", run="exec codex")
+    entry = ResumeEntry(VALID_ID, "/work", ("claude",), "other")
+    result = restore_steps(make_cfg(tmp_path), [step], [entry], prompted=None, extra_env={})
+    assert result[0] == step
+    assert result[1].run.endswith(f"--resume {VALID_ID}")
+
+
+def test_fallback_prefers_enabled_launcher_config(make_cfg, tmp_path):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    cfg = make_cfg(
+        tmp_path,
+        agents={
+            "claude": {"enabled": True},
+            "disabled": {"enabled": False, "command": "claude-jb", "env": {"WHICH": "disabled"}},
+            "enabled": {"enabled": True, "command": "claude-jb", "env": {"WHICH": "enabled"}},
+        },
+    )
+    step = AutostartStep(name="claude", run="exec claude")
+    entry = ResumeEntry(VALID_ID, "/work", ("claude-jb",), "other")
+    [restored] = restore_steps(cfg, [step], [entry], prompted=None, extra_env={})
+    assert restored.env["WHICH"] == "enabled"
 
 
 def test_restore_fallback_preserves_inline_launcher_environment(make_cfg, tmp_path):

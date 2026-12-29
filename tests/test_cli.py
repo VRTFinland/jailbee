@@ -11100,7 +11100,7 @@ def test_attach_shell_falls_back_to_a_known_term(mocker, monkeypatch):
     assert env["HOME"] == "/home/dev"
 
 
-def _attach_tmux_rig(mocker, *, remembered, steps):
+def _attach_tmux_rig(mocker, *, remembered, steps, existing=None):
     from jailbee import cli
 
     incus = mocker.MagicMock()
@@ -11111,6 +11111,10 @@ def _attach_tmux_rig(mocker, *, remembered, steps):
     mocker.patch("jailbee.tmux.enable_terminal_features")
     mocker.patch("jailbee.tmux.landing_window", return_value=remembered)
     mocker.patch(
+        "jailbee.tmux.has_window",
+        side_effect=lambda incus, name, window: window in (existing or steps),
+    )
+    mocker.patch(
         "jailbee.autostart.agent_autostart_steps",
         return_value=[mocker.MagicMock(name="s") for _ in steps],
     )
@@ -11120,6 +11124,29 @@ def _attach_tmux_rig(mocker, *, remembered, steps):
         step.name = name
     cli._attach_tmux(mocker.MagicMock(), incus, "c1")
     return incus.exec_interactive.call_args.args[1]
+
+
+def test_attach_tmux_first_attach_uses_existing_restored_agent(mocker):
+    argv = _attach_tmux_rig(mocker, remembered=None, steps=["proxy", "claude"], existing=["proxy"])
+    assert argv[-3:] == ["select-window", "-t", ":=proxy"]
+
+
+def test_attach_tmux_probe_failure_still_attaches(mocker):
+    from jailbee import cli
+    from jailbee.incus import IncusError
+
+    incus = mocker.MagicMock()
+    mocker.patch("jailbee.terminfo.terminal_env", return_value={})
+    mocker.patch("jailbee.lifecycle.container_repo_dir", return_value="/work")
+    mocker.patch("jailbee.tmux.ensure_session")
+    mocker.patch("jailbee.tmux.enable_terminal_features")
+    mocker.patch("jailbee.tmux.landing_window", return_value=None)
+    mocker.patch("jailbee.tmux.has_window", side_effect=IncusError("unavailable"))
+    step = mocker.Mock()
+    step.name = "claude"
+    mocker.patch("jailbee.autostart.agent_autostart_steps", return_value=[step])
+    cli._attach_tmux(mocker.MagicMock(), incus, "c1")
+    assert incus.exec_interactive.call_args.args[1][-3:] == ["select-window", "-t", ":=claude"]
 
 
 def test_attach_tmux_first_attach_lands_on_last_agent_window(mocker):

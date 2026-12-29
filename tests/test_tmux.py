@@ -9,6 +9,27 @@ from jailbee.incus import IncusError
 from jailbee.tmux import SENTINEL_DIR, SESSION_NAME, ensure_session
 
 
+def test_nonreplacing_resume_cancellation_interrupts_allocated_window(mocker):
+    from jailbee.autostart import AutostartCancelledError
+
+    incus = MagicMock()
+    incus.exec.side_effect = ["bash\n", "", AutostartCancelledError(container="c1", signum=15)]
+    interrupt = mocker.patch("jailbee.tmux.interrupt_window")
+    with pytest.raises(AutostartCancelledError):
+        tmux.run_step(
+            incus,
+            "c1",
+            name="bash",
+            command="sleep 30",
+            env={},
+            cwd="/work",
+            background=True,
+            timeout=30,
+            replace=False,
+        )
+    interrupt.assert_called_once_with(incus, "c1", "bash-2")
+
+
 def test_nonreplacing_resume_keeps_existing_windows_and_probes_failure():
     incus = MagicMock()
     incus.exec.side_effect = ["bash\nbash-2\n", "", ""]

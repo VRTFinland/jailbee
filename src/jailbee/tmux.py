@@ -433,18 +433,24 @@ def run_step(
             f"trap 'tmux wait-for -S {shlex.quote(probe_sig)}' EXIT; "
             f"cd {shlex.quote(cwd)} && {command}"
         )
-        _new_window(incus, container, window, shell_cmd, env_flags)
+        from jailbee.autostart import AutostartCancelledError
 
-        # Brief probe: surface early failure (e.g. command-not-found)
-        # instead of silently continuing. If the EXIT trap fires within
-        # BACKGROUND_PROBE_SEC, the step is considered to have died.
         try:
-            incus.exec(
-                container,
-                runuser(f"timeout {BACKGROUND_PROBE_SEC} tmux wait-for {shlex.quote(probe_sig)}"),
-            )
-        except IncusError:
-            return  # timeout — still alive after probe
+            _new_window(incus, container, window, shell_cmd, env_flags)
+            # Probe early failure before acknowledging the restored session.
+            try:
+                incus.exec(
+                    container,
+                    runuser(
+                        f"timeout {BACKGROUND_PROBE_SEC} tmux wait-for {shlex.quote(probe_sig)}"
+                    ),
+                )
+            except IncusError:
+                return  # timeout — still alive after probe
+        except AutostartCancelledError:
+            if not replace:
+                interrupt_window(incus, container, window)
+            raise
         raise TmuxStepError(
             f"background step '{name}' died within "
             f"{BACKGROUND_PROBE_SEC}s — check `jailbee tmux <container>`",

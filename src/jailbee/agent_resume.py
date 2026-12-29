@@ -242,7 +242,6 @@ def restore_steps(
     *,
     prompted: str | None,
     extra_env: Mapping[str, str],
-    reserved_windows: frozenset[str] | set[str] = frozenset(),
 ) -> list[AutostartStep]:
     """Replace matching agent steps and append other saved windows."""
     from jailbee.autostart_plan import normalize_stages
@@ -251,7 +250,7 @@ def restore_steps(
 
     result = list(steps)
     names = {step.name for step in result}
-    windows = {window_for(name) for name in names} | set(reserved_windows)
+    windows = {window_for(name) for name in names}
     for stage in normalize_stages(cfg.autostart.on_start):
         for chain in stage.all_chains():
             windows.update(window_for(step.name) for step in chain.steps)
@@ -340,9 +339,14 @@ def restore_steps(
         if exact and match is not None:
             env.update(launcher(steps[match].run)[1])
         if not exact:
-            for spec in cfg.agents.values():
+            binary_name = os.path.basename(entry.launcher[0])
+            own = cfg.agents.get(steps[match].name) if match is not None else None
+            specs = sorted(cfg.agents.values(), key=lambda spec: not spec.enabled)
+            if own is not None and launcher(own.command)[0] == binary_name:
+                specs = [own]
+            for spec in specs:
                 binary, inline_env = launcher(spec.command)
-                if binary == os.path.basename(entry.launcher[0]):
+                if binary == binary_name:
                     env.update(dict(spec.env))
                     env.update(inline_env)
                     break
@@ -363,4 +367,6 @@ def restore_steps(
                     continue_on_error=True,
                 )
             )
+    if default is not None and default not in matches.values() and matches:
+        result.pop(default)
     return result
