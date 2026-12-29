@@ -179,13 +179,16 @@ def test_narrow_scaled_busy_card_keeps_readings_and_targets_separate(
     _, git, usage, footer = regions
     expect(usage).to_contain_text("910k 91%")
     expect(usage).to_contain_text("Pressure")
-    for reading in (git.get_by_text("+125k", exact=True), git.get_by_text("−8.4k", exact=True)):
+    for value in ("+125k", "\N{MINUS SIGN}8.4k"):
+        reading = git.get_by_text(value, exact=True)
         expect(reading).to_be_visible()
         assert reading.evaluate(
-            "el => el.getBoundingClientRect().right <= el.closest('[role=group]').getBoundingClientRect().right + 1"
+            "el => el.getBoundingClientRect().right <= "
+            "el.closest('[role=group]').getBoundingClientRect().right + 1"
         )
     ends = name_link.locator(".name > span").evaluate_all(
-        "ends => ends.map(el => [el.textContent, el.getBoundingClientRect().width, el.clientWidth, el.scrollWidth])"
+        "ends => ends.map(el => [el.textContent, el.getBoundingClientRect().width, "
+        "el.clientWidth, el.scrollWidth])"
     )
     assert ends[0][0].startswith("feature-") and ends[0][1] > 0 and ends[0][2] < ends[0][3]
     assert ends[1][0] == "tailend" and ends[1][1] > 0 and ends[1][2] == ends[1][3]
