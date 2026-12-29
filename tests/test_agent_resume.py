@@ -709,9 +709,10 @@ def test_restore_skips_dynamic_inline_values_but_keeps_literals(make_cfg, tmp_pa
     from jailbee.config.models_agents import AutostartStep
 
     command = (
-        r"""env DYNAMIC="$HOME" PARAM=${HOME} CMD=$(whoami) TICK=`id` ARITH=$((1+2)) """
+        r"""env DYNAMIC=stale DYNAMIC="$HOME" PARAM=${HOME} CMD=$(whoami) """
+        r"""TICK=`id` ARITH=$((1+2)) """
         r"""TILDE=~/x GLOB=*.py BRACE={a,b} SINGLE='$HOME' ESC=\$HOME """
-        r"""DOUBLE="literal value" EMPTY= PLAIN=ok claude-jb"""
+        r"""DOUBLE="literal value" EMPTY= PLAIN=ok """ + "UNICODE=a\u00a0b claude-jb"
     )
     cfg = make_cfg(
         tmp_path,
@@ -737,6 +738,7 @@ def test_restore_skips_dynamic_inline_values_but_keeps_literals(make_cfg, tmp_pa
         "DOUBLE": "literal value",
         "EMPTY": "",
         "PLAIN": "ok",
+        "UNICODE": "a\u00a0b",
         "JAILBEE_BOOT_SESSION_ID": VALID_ID,
     }
 
@@ -747,7 +749,7 @@ def test_restore_skips_unsupported_escaped_values_and_quoted_keys(make_cfg, tmp_
     from jailbee.config.models_agents import AutostartStep
 
     command = (
-        r"""env DOLLAR="\$HOME" TICK="\`literal" 'KEY='"$HOME" """
+        r"""env DOLLAR="\$HOME" TICK="\`literal" KEY=stale 'KEY='"$HOME" """
         + "JOIN=first\\\nsecond SAFE=ok claude-jb"
     )
     cfg = make_cfg(tmp_path, agents={"claude": {"enabled": True, "command": command}})

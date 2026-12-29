@@ -269,7 +269,7 @@ def restore_steps(
         escaped = False
         for i, char in enumerate(command):
             if start is None:
-                if char.isspace():
+                if char in " \t\r\n":
                     continue
                 start = i
             if escaped:
@@ -281,7 +281,7 @@ def restore_steps(
                     quote = ""
             elif char in "'\"":
                 quote = char
-            elif char.isspace():
+            elif char in " \t\r\n":
                 raw.append(command[start:i])
                 start = None
         if start is not None:
@@ -300,6 +300,8 @@ def restore_steps(
             raw_word = raw.pop(0)
             if not key.isidentifier():
                 return None, {}
+            # A later unsupported assignment must not resurrect an earlier value.
+            env.pop(key, None)
             # Unquoted keys only: their RHS starts in a known quote state.
             if not raw_word.startswith(key + "="):
                 continue
