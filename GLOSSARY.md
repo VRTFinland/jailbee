@@ -142,9 +142,10 @@ checked against.
 _Avoid_: style guide, storybook
 
 **Compact card**:
-A container card variant whose surface links to the container view while its
-PR, session and exception links remain separate targets. Its action menu opens
-the full container context, including ancestor submenus, using the shared menu primitive.
+A small container summary with separate targets for the container, sessions,
+and available details or actions. Its fixed layout aligns access, Git and
+usage in columns with a reserved indicator footer. Embedded compact cards
+retain the full container action menu, including applicable ancestors.
 
 **Sync target**:
 The reference a container's committed changes and commit counts are compared

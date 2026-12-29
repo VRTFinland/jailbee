@@ -3,17 +3,23 @@ import {computed} from 'vue'
 import type {CardGit, SyncTargetKind} from '../../protocol'
 import type {IconName} from './material-symbols/paths'
 import Icon from './Icon.vue'
+import {compactNumber} from './context'
 
-const props = withDefaults(defineProps<{git: CardGit; variant?: 'target' | 'host'}>(), {variant: 'target'})
+const props = withDefaults(defineProps<{git: CardGit; variant?: 'target' | 'host'; fixed?: boolean}>(), {variant: 'target'})
 const icons: Record<SyncTargetKind, IconName> = {host: 'call-split', orchestrator: 'hub', pr: 'merge'}
 const sync = computed(() => props.variant === 'host'
     ? {kind: 'host' as const, fallback: false, ahead: props.git.host_ahead ?? null, behind: props.git.host_behind ?? null, diff: null, ref: props.git.host_ref_label ?? 'vs host branch'}
     : {kind: props.git.target ?? null, fallback: !!props.git.fallback, ahead: props.git.ahead, behind: props.git.behind, diff: props.git.diff ?? null, ref: props.git.ref_label ?? null})
 const label = computed(() => `Git${sync.value.ref ? ` ${sync.value.ref}` : ''}: ahead ${sync.value.ahead ?? 'unavailable'}, behind ${sync.value.behind ?? 'unavailable'}${sync.value.diff ? `, diff ${sync.value.diff}` : ''}`)
+const figure = (count: number | null) => count === null ? '?' : compactNumber(count)
 </script>
 
 <template>
-    <span class="metric sync" :data-sync="sync.kind ?? undefined" :data-fallback="sync.fallback || undefined" :title="sync.ref ?? undefined" :aria-label="label"><template v-if="sync.kind"><Icon :name="icons[sync.kind]" size="small" /><span v-if="sync.fallback" class="sync-fallback">?</span></template><span class="git-ahead">↑{{ sync.ahead ?? '?' }}</span> <span class="git-behind">↓{{ sync.behind ?? '?' }}</span><span v-if="sync.diff" class="git-diff">{{ sync.diff === 'clean' ? '✓' : sync.diff }}</span></span>
+    <span v-if="fixed" class="fixed-sync" :data-sync="sync.kind ?? undefined" :data-fallback="sync.fallback || undefined" :title="label" :aria-label="label">
+        <span class="fixed-sync-line"><Icon v-if="sync.kind" :name="icons[sync.kind]" size="extra-small" /><span v-if="sync.fallback" class="sync-fallback">?</span><span class="git-ahead">↑{{ figure(sync.ahead) }}</span><span class="git-behind">↓{{ figure(sync.behind) }}</span></span>
+        <span class="fixed-sync-line"><span>Δ</span><span class="git-diff">{{ variant === 'host' ? '—' : sync.diff === 'clean' ? '✓' : sync.diff ?? '?' }}</span></span>
+    </span>
+    <span v-else class="metric sync" :data-sync="sync.kind ?? undefined" :data-fallback="sync.fallback || undefined" :title="sync.ref ?? undefined" :aria-label="label"><template v-if="sync.kind"><Icon :name="icons[sync.kind]" size="small" /><span v-if="sync.fallback" class="sync-fallback">?</span></template><span class="git-ahead">↑{{ sync.ahead ?? '?' }}</span> <span class="git-behind">↓{{ sync.behind ?? '?' }}</span><span v-if="sync.diff" class="git-diff">{{ sync.diff === 'clean' ? '✓' : sync.diff }}</span></span>
 </template>
 
 <style scoped>
@@ -24,4 +30,7 @@ const label = computed(() => `Git${sync.value.ref ? ` ${sync.value.ref}` : ''}: 
 .git-ahead { color: var(--md-indicator-git-ahead); }
 .git-behind { color: var(--md-indicator-git-behind); }
 .sync-fallback { color: var(--md-on-surface-variant); }
+.fixed-sync { display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); height: 100%; }
+.fixed-sync-line { display: flex; align-items: center; gap: var(--md-container-card-inset); min-width: 0; white-space: nowrap; }
+.fixed-sync-line > svg { flex: none; }
 </style>

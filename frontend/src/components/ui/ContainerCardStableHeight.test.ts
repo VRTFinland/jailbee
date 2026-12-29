@@ -86,6 +86,32 @@ describe("Stable card height", () => {
     })
 })
 
+describe("Fixed layout", () => {
+    it("keeps named columns and footer slots in place as readings arrive", async () => {
+        const r = router()
+        await r.push('/')
+        const wrapper = mount(ContainerCard, {props: {row: bare, fixed: true},
+            global: {plugins: [r], provide: {[DASHBOARD as symbol]: dashboardWith(ALL)}}})
+        const region = (name: string) => wrapper.get(`[role="group"][aria-label="${name}"]`)
+        const groups = ['Access', 'Git', 'Usage', 'Card indicators']
+        const before = groups.map(name => region(name).element)
+        expect(region('Usage').text()).toContain('?')
+        expect(region('Card indicators').find('a').exists()).toBe(false)
+        await wrapper.setProps({row: {...bare, card: {...full, cpu: {...full.cpu, percent: 0}}}})
+        expect(groups.map(name => region(name).element)).toEqual(before)
+        expect(region('Usage').text()).toContain('0%')
+        expect(wrapper.find('[role="button"][aria-label^="Agent timeline:"]').exists()).toBe(true)
+        await region('Usage').get('[role="link"][aria-label^="CPU 0%:"]').trigger('click')
+        await flushPromises()
+        expect(r.currentRoute.value.fullPath).toBe('/containers/alpha?section=activity')
+        expect(wrapper.emitted('navigate')).toHaveLength(1)
+        expect(region('Usage').text()).toContain('—')
+        expect(region('Git').text()).toContain('↑0')
+        expect(region('Card indicators').get('a').attributes('href')).toBe('https://github.com/o/r/pull/7')
+        wrapper.unmount()
+    })
+})
+
 describe("Exceptions in the attention slot", () => {
     async function render(data: ContainerCardData, fields = ALL) {
         const r = router()

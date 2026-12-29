@@ -130,6 +130,36 @@ describe("Card part actions", () => {
     })
 })
 
+describe('Fixed card part actions', () => {
+    it('keeps exceptions inspectable and obeys the server menu on update', async () => {
+        const name = 'work-mounts'
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: () => true}))
+        const mounts = {id: 'mounts', label: 'Mounts', section: '', danger: false, view: 'mounts' as const}
+        dashboard.state.actionMenus = {[name]: [{...mounts, disabled: true}]}
+        const openMounts = vi.fn()
+        const {card, router} = await render(sample(name), '/', dashboard, openMounts)
+        await card.setProps({fixed: true})
+        const opener = card.get('[role="group"][aria-label="Access"] button')
+        expect(opener.attributes('aria-label')).toContain('mounts attached: docs, npm, kube, gh, legacy')
+        await opener.trigger('click')
+        await flushPromises()
+        const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!
+        expect(part(dialog(), 'mounts').tagName).toBe('SPAN')
+        expect(part(dialog(), 'mounts').textContent).toBe('DSNKGL')
+        part(dialog(), 'mounts').click()
+        expect(openMounts).not.toHaveBeenCalled()
+        dashboard.state.actionMenus = {[name]: [mounts]}
+        await flushPromises()
+        expect(part(dialog(), 'mounts').tagName).toBe('BUTTON')
+        part(dialog(), 'mounts').click()
+        await flushPromises()
+        expect(openMounts).toHaveBeenCalledExactlyOnceWith(name)
+        expect(card.emitted('navigate')).toHaveLength(1)
+        expect(router.currentRoute.value.path).toBe('/')
+        card.unmount()
+    })
+})
+
 describe("Card part availability", () => {
     it.each([["work-mounts", "mounts"], ["work-loose", "loose"], ["work-egress", "egress"]])("%s has no action without a menu entry", async (name, kind) => {
         const {card} = await render(sample(name))

@@ -17,7 +17,7 @@ import StatusChip from "./StatusChip.vue"
 import BusyPill from "./BusyPill.vue"
 import {fitPills, narrowCard} from "./pillFit"
 import {agentStatus, containerStatus, sortSessions} from "./status"
-import {exceptionSummary, hasExceptions} from "./exceptions"
+import {compactLeft, exceptionSummary, hasExceptions, looseLabel} from "./exceptions"
 import SyncBadge from './SyncBadge.vue'
 import PrBadge from './PrBadge.vue'
 import ChildCountPill from './ChildCountPill.vue'
@@ -27,6 +27,9 @@ import Dialog from './Dialog.vue'
 import {containerActions, presentContextActions, useContextActions} from '../../composables/contextActions'
 import {flatMenuItems} from './menuTree'
 import ContextActionViews from '../ContextActionViews.vue'
+import SessionPillPlaceholder from './SessionPillPlaceholder.vue'
+import IconButton from './IconButton.vue'
+import Spinner from './Spinner.vue'
 
 /**
  * The card's slots in their fixed order, each with the card fields it shows
@@ -44,6 +47,8 @@ type SlotName = typeof SLOTS[number]["name"]
 
 
 const props = defineProps<{row: ContainerRow; context?: boolean
+    /** Opt in to the fixed-size card; the host ranking row takes precedence. */
+    fixed?: boolean
     /** The repository prefix, which session links need. */
     prefix?: string; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean
     /** Merge-target mode: this card cannot take the merge, drawn dimmed. */
@@ -160,6 +165,31 @@ const exceptionInfo = computed(() => {
     const words = parts.join("; ")
     return {count, label: `${count} ${count === 1 ? "exception" : "exceptions"}: ${words}`, tip: words.charAt(0).toUpperCase() + words.slice(1)}
 })
+const fixedName = computed(() => {
+    const characters = Array.from(props.row.short_name)
+    return characters.length > 12
+        ? [characters.slice(0, -7).join(''), characters.slice(-7).join('')]
+        : [props.row.short_name, '']
+})
+const networkMode = computed(() => props.row.card?.exceptions?.loose ? 'loose' : props.row.card?.network)
+const egressCount = computed(() => props.row.card?.exceptions?.egress.length ?? 0)
+const workLabel = computed(() => [props.row.create_phase && `Creating · ${props.row.create_phase}`, ...progress.value].filter(Boolean).join(' · '))
+const timeline = computed(() => !props.compact && (!props.fixed || !!dashboard?.state.cardSettings) && shows('agent_timeline'))
+const fixedWarnings = computed(() => ({
+    conflict: props.row.card?.warnings?.find(warning => warning.kind === 'conflict')?.label,
+    failed_job: props.row.card?.warnings?.find(warning => warning.kind === 'failed_job')?.label,
+}))
+const resourceReadings = computed(() => {
+    const cpu = props.row.card?.cpu
+    const memory = props.row.card?.memory
+    return [
+        {metric: 'cpu' as const, load: cpu?.load_level, percent: cpu?.percent, limitCores: cpu?.limit_cores,
+            figure: cpu?.percent == null ? '?' : `${Math.round(cpu.percent)}%`, word: cpuLoad.value,
+            label: `CPU ${cpu?.percent == null ? 'unknown' : `${cpu.percent}%`}: ${cpuLoad.value}`},
+        {metric: 'memory' as const, load: memory?.load_level, usedBytes: memory?.used_bytes, limitBytes: memory?.limit_bytes,
+            figure: bytes(memory?.used_bytes ?? null), word: memoryLoad.value, label: `Memory ${bytes(memory?.used_bytes ?? null)}: ${memoryLoad.value}`},
+    ]
+})
 const exceptionsOpen = ref(false)
 function showExceptionsTip(event: Event) { showPartTip(event, 'Show exceptions') }
 function exceptionPartAction(view: 'mounts' | 'egress') {
@@ -170,8 +200,8 @@ function exceptionPartAction(view: 'mounts' | 'egress') {
 const rowValue = computed(() => props.metric === 'memory' ? props.row.card?.memory.used_bytes : props.row.card?.cpu.percent)
 const rowScale = computed(() => props.metricScale ?? (props.metric === 'memory' ? props.row.card?.memory.limit_bytes : (props.row.card?.cpu.limit_cores || 1) * 100))
 const loadWords = {ok: "normal load", mid: "moderate load", hi: "high load"} as const
-const cpuLoad = computed(() => props.row.card?.cpu.percent === null ? "load unavailable" : loadWords[props.row.card?.cpu.load_level ?? "ok"])
-const memoryLoad = computed(() => props.row.card?.memory.used_bytes === null ? "load unavailable" : loadWords[props.row.card?.memory.load_level ?? "ok"])
+const cpuLoad = computed(() => !props.row.card || props.row.card.cpu.percent === null ? "load unavailable" : loadWords[props.row.card.cpu.load_level])
+const memoryLoad = computed(() => !props.row.card || props.row.card.memory.used_bytes === null ? "load unavailable" : loadWords[props.row.card.memory.load_level])
 /** The container's own phase, only when it is not plainly Running. A failed
  * job's phase follows the warnings field, like its warning. */
 const phase = computed(() => {
@@ -195,7 +225,7 @@ function updateScrollEdges() {
     if (el) scrollEdges.value = {left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1}
 }
 function fitSessions() {
-    if (props.compact) { shownPills.value = null; return }
+    if (props.fixed || props.compact) { shownPills.value = null; return }
     const row = rowEl.value?.$el, pills = pillsEl.value, statuses = statusesEl.value
     if (!row || !pills || !statuses) return
     const style = getComputedStyle(row)
@@ -238,13 +268,99 @@ function bytes(value: number | null): string {
             <span v-if="row.card && rowValue != null && rowScale != null && rowScale > 0" class="density-bar ui-load-track" :data-level="(metric === 'memory' ? row.card.memory.load_level : row.card.cpu.load_level) === 'hi' ? 'crit' : (metric === 'memory' ? row.card.memory.load_level : row.card.cpu.load_level) === 'mid' ? 'warn' : 'ok'" aria-hidden="true"><span class="ui-load-fill" :style="{width: `${Math.min(100, Math.max(0, 100 * rowValue! / rowScale!))}%`}" /></span>
         </router-link>
     </div>
-    <ListRow v-else ref="rowEl" :selected="selected || current" :action="surfaceMenu" :direct-surface="reader" :submenu="surfaceMenu ? row.name : undefined" :expanded="reader ? actionOpen : expanded" @activate="activate" @click.capture="rowClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="breadcrumb || reader ? undefined : containerRoute" :link-label="reader ? `Actions for ${row.short_name}` : row.cells[0]" :link-description="descriptionId" :context="false"
-        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator && !breadcrumb, compact, ineligible, reader}" :aria-disabled="ineligible || undefined" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
-        :data-timeline="!compact && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
+    <ListRow v-else ref="rowEl" :selected="selected || current" :action="surfaceMenu" :direct-surface="reader" :submenu="surfaceMenu ? row.name : undefined" :expanded="reader ? actionOpen : expanded" @activate="activate" @click.capture="rowClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="breadcrumb || reader ? undefined : containerRoute" :link-label="reader ? `Actions for ${row.short_name}` : fixed ? row.short_name : row.cells[0]" :link-description="descriptionId" :context="false"
+        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator && !breadcrumb, compact, ineligible, reader, 'fixed-card': fixed}" :aria-disabled="ineligible || undefined" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state" :data-card-layout="fixed ? 'fixed' : undefined"
+        :data-timeline="timeline || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerleave="cancelPress">
-        <template v-if="selecting || selected" #leading><span class="selection-mark" :data-selection-mark="selected ? 'checked' : 'empty'" aria-hidden="true">{{ selected ? '✓' : '' }}</span></template>
-        <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.name">{{ row.short_name }}</span></span></template>
-        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges"><ChildCountPill v-if="row.orchestrator && row.child_count" :row="row" /><template v-if="progress.length || row.create_phase"><BusyPill v-if="row.create_phase" :label="`Creating · ${row.create_phase}`" /><BusyPill v-for="(label, index) in progress" :key="index" :label="label" /></template><StatusChip v-else-if="compact && phase" v-bind="phase" /><StatusMenu v-else-if="phase" class="phase" :name="row.name" :status="phase" icon-only @navigate="statusNavigate" /><StatusChip v-else-if="compact && running" status="running" label="running" icon-only /><StatusMenu v-else-if="running && !compact" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><SessionPillStrip v-if="sessions.length" :sessions="sessions" :prefix="prefix" :name="row.cells[0]" :shown="shownPills" :compact="compact" @navigate="emit('navigate')" /></span><Icon v-if="breadcrumb" name="forward" size="small" /><slot name="controls" /><span v-if="!hideActions && !breadcrumb" class="card-actions" @click.stop><ContainerActions :name="row.name" hide-progress :include-ancestors="compact" :viewport-anchor="reader" :reset-position="resetPosition" :card-size-action="cardSizeAction" v-model:open="actionOpen" @select="emit('navigate')" /></span></div></template>
+        <template v-if="fixed || selecting || selected" #leading>
+            <span v-if="selecting || selected" class="selection-mark" :data-selection-mark="selected ? 'checked' : 'empty'" aria-hidden="true">{{ selected ? '✓' : '' }}</span>
+            <span v-else-if="fixed" class="fixed-phase">
+                <span v-if="workLabel" class="fixed-phase-chip" role="status" :aria-label="workLabel" :title="workLabel"><Spinner /></span>
+                <StatusChip v-else-if="compact && (phase || running)" v-bind="phase ?? {status: 'running', label: 'running'}" icon-only />
+                <StatusMenu v-else-if="phase || running" class="fixed-phase-chip" :name="row.name" :status="phase ?? {status: 'running', label: 'running'}" :optional="running" icon-only @navigate="statusNavigate" />
+            </span>
+        </template>
+        <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span v-if="fixed" class="name fixed-name" :title="row.name" aria-hidden="true"><span>{{ fixedName[0] }}</span><span v-if="fixedName[1]">{{ fixedName[1] }}</span></span><span v-else class="name" :title="row.name">{{ row.short_name }}</span></span></template>
+        <template #trailing v-if="fixed">
+            <div class="fixed-header-end">
+                <div :id="descriptionId" class="fixed-sessions">
+                    <SessionPillStrip v-if="sessions.length" :sessions="sessions" :prefix="prefix" :name="row.cells[0]" :shown="1" @navigate="emit('navigate')" />
+                    <SessionPillPlaceholder v-else-if="shows('agent')" />
+                </div>
+                <Icon v-if="breadcrumb" name="forward" size="small" />
+                <slot name="controls" />
+                <span v-if="!hideActions && !breadcrumb" class="fixed-menu" @click.stop>
+                    <ContainerActions :name="row.name" hide-progress :include-ancestors="compact" :viewport-anchor="reader" :reset-position="resetPosition" :card-size-action="cardSizeAction" v-model:open="actionOpen" @select="emit('navigate')">
+                        <template #trigger="{label}"><IconButton data-row-menu icon="more-horiz" :label="label" title="Context menu (Ctrl+K / Cmd+K)" /></template>
+                    </ContainerActions>
+                </span>
+            </div>
+        </template>
+        <template #trailing v-else><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges"><ChildCountPill v-if="row.orchestrator && row.child_count" :row="row" /><template v-if="progress.length || row.create_phase"><BusyPill v-if="row.create_phase" :label="`Creating · ${row.create_phase}`" /><BusyPill v-for="(label, index) in progress" :key="index" :label="label" /></template><StatusChip v-else-if="compact && phase" v-bind="phase" /><StatusMenu v-else-if="phase" class="phase" :name="row.name" :status="phase" icon-only @navigate="statusNavigate" /><StatusChip v-else-if="compact && running" status="running" label="running" icon-only /><StatusMenu v-else-if="running && !compact" class="phase" :name="row.name" :status="{status: 'running', label: 'running'}" icon-only optional /><SessionPillStrip v-if="sessions.length" :sessions="sessions" :prefix="prefix" :name="row.cells[0]" :shown="shownPills" :compact="compact" @navigate="emit('navigate')" /></span><Icon v-if="breadcrumb" name="forward" size="small" /><slot name="controls" /><span v-if="!hideActions && !breadcrumb" class="card-actions" @click.stop><ContainerActions :name="row.name" hide-progress :include-ancestors="compact" :viewport-anchor="reader" :reset-position="resetPosition" :card-size-action="cardSizeAction" v-model:open="actionOpen" @select="emit('navigate')" /></span></div></template>
+        <template v-if="fixed">
+            <div class="fixed-fields">
+                <div class="fixed-column" role="group" aria-label="Access">
+                    <div class="fixed-cell">
+                        <Dialog v-if="exceptions && exceptionInfo" v-model:open="exceptionsOpen" title="Exceptions" placement="popover" close-label="Close exceptions">
+                            <template #trigger>
+                                <button type="button" class="fixed-access exceptions-trigger part ui-state-layer ui-focus-ring" data-exceptions :aria-label="exceptionInfo.label" :title="exceptionInfo.tip" :aria-describedby="tipTrigger?.dataset.exceptions !== undefined ? tipId : undefined" @mouseenter="showExceptionsTip" @mouseleave="hidePartTip" @focus="showExceptionsTip" @blur="hidePartTip" @click="hidePartTip">
+                                    <Icon name="lock-open" size="small" />{{ exceptionInfo.count }}
+                                </button>
+                            </template>
+                            <div class="exceptions"><ExceptionLinks :exceptions="exceptions" :name="row.name" card-parts :mounts-action="availableParts.some(item => item.view === 'mounts' && !item.disabled)" :egress-action="availableParts.some(item => item.view === 'egress' && !item.disabled)" @part-action="exceptionPartAction" /></div>
+                        </Dialog>
+                        <span v-else-if="shows('network')" class="fixed-access" :title="row.card?.exceptions ? 'No mount exceptions' : 'Mount exceptions unknown'">
+                            <Icon name="folder" size="extra-small" />{{ row.card?.exceptions ? '—' : '?' }}
+                        </span>
+                    </div>
+                    <div class="fixed-cell fixed-network">
+                        <span v-if="shows('network') || exceptions" class="fixed-access" :title="networkMode === 'strict' ? 'Strict network' : networkMode === 'loose' ? `Loose network${exceptions ? `, ${looseLabel(exceptions)}` : ''}` : 'Network mode unknown'">
+                            <Icon v-if="networkMode" :name="networkMode === 'loose' ? 'globe' : 'lock'" size="extra-small" />
+                            <template v-if="networkMode === 'loose'">{{ exceptions ? exceptions.loose_seconds_left === null ? '∞' : compactLeft(exceptions.loose_seconds_left) : '?' }}</template>
+                            <template v-else-if="!networkMode">?</template>
+                        </span>
+                        <span v-if="egressCount" class="fixed-access" :title="`Extra egress entries: ${row.card?.exceptions?.egress.join(', ')}`"><Icon name="shield" size="extra-small" />+{{ compactNumber(egressCount) }}</span>
+                    </div>
+                </div>
+                <div class="fixed-column" role="group" aria-label="Git">
+                    <SyncBadge v-if="shows('git')" fixed :git="row.card?.git ?? {ahead: null, behind: null}" :variant="dashboard?.state.cardSettings?.sync ?? 'target'" />
+                </div>
+                <div class="fixed-column" role="group" aria-label="Usage">
+                    <div class="fixed-cell fixed-usage">
+                        <component :is="sessionRoute(contextSession) ? 'button' : 'span'" v-if="shows('context')" :type="sessionRoute(contextSession) ? 'button' : undefined" class="fixed-reading" :class="sessionRoute(contextSession) ? 'part ui-state-layer ui-focus-ring' : ''" :data-session-action="sessionRoute(contextSession) ? 'context' : undefined"
+                            :title="row.card?.context ? contextLabel(row.card.context) : row.card?.sessions.length === 0 ? 'No session context' : 'Context unknown'"
+                            :aria-label="row.card?.context ? contextLabel(row.card.context) : undefined" :aria-describedby="tipTrigger?.dataset.sessionAction === 'context' ? tipId : undefined"
+                            @click.stop="sessionRoute(contextSession) && navigatePart(sessionRoute(contextSession)!)" @mouseenter="showContextTip($event)" @mouseleave="hidePartTip" @focus="showContextTip($event)" @blur="hidePartTip">
+                            <span v-if="row.card?.context" class="metric context" :data-level="row.card.context.context_urgency">ctx {{ row.card.context.context_percent !== null ? `${row.card.context.context_percent}%` : contextSize(row.card.context.context_tokens) }}<span v-if="row.card.context.context_urgency !== 'normal'">{{ row.card.context.context_label }}</span></span>
+                            <span v-else>ctx {{ row.card?.sessions.length === 0 ? '—' : '?' }}</span>
+                        </component>
+                        <component :is="sessionRoute(tokenSession) ? 'button' : 'span'" v-if="shows('tokens') && row.card?.fresh_tokens != null" :type="sessionRoute(tokenSession) ? 'button' : undefined" class="fixed-tokens" :class="sessionRoute(tokenSession) ? 'part ui-state-layer ui-focus-ring' : ''" :data-session-action="sessionRoute(tokenSession) ? 'tokens' : undefined" :title="`Fresh tokens ${row.card.fresh_tokens}`" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`" :aria-describedby="tipTrigger?.dataset.sessionAction === 'tokens' ? tipId : undefined" @click.stop="sessionRoute(tokenSession) && navigatePart(sessionRoute(tokenSession)!)" @mouseenter="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @mouseleave="hidePartTip" @focus="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @blur="hidePartTip">{{ compactNumber(row.card.fresh_tokens) }} tok</component>
+                    </div>
+                    <div class="fixed-cell fixed-resources">
+                        <template v-for="reading in resourceReadings" :key="reading.metric">
+                            <MetricPopover v-if="shows(reading.metric) && row.card" shift-preview :metric="reading.metric" :history="row.card.history ?? []" :percent="reading.percent" :limit-cores="reading.limitCores" :used-bytes="reading.usedBytes" :limit-bytes="reading.limitBytes"
+                                class="fixed-reading part ui-state-layer ui-focus-ring" role="link" :data-resource-action="reading.metric" :data-load="reading.load" :aria-label="`${reading.label}. Open resource history`"
+                                @click.stop="navigatePart(resourceRoute)" @keydown.enter.stop.prevent="navigatePart(resourceRoute)" @mouseenter="showResourceTip" @mouseleave="hidePartTip" @focus="showResourceTip" @blur="hidePartTip" @preview="hidePartTip">
+                                <span class="fixed-resource-figure"><Icon :name="reading.metric" size="extra-small" />{{ reading.figure }}</span>
+                                <span class="load-word">{{ reading.word }}</span>
+                            </MetricPopover>
+                            <span v-else class="fixed-reading" :title="shows(reading.metric) ? reading.label : undefined"><span v-if="shows(reading.metric)" class="fixed-resource-figure"><Icon :name="reading.metric" size="extra-small" />?</span></span>
+                        </template>
+                    </div>
+                </div>
+            </div>
+            <div class="fixed-footer" role="group" aria-label="Card indicators" data-slot="attention">
+                <span class="fixed-indicator"><PrBadge v-if="row.card?.pr" :pr="row.card.pr" @navigate="emit('navigate')" /></span>
+                <span class="fixed-indicator"><Icon v-if="shows('warnings') && fixedWarnings.conflict" class="fixed-conflict" name="warning" size="small" :label="fixedWarnings.conflict" :title="fixedWarnings.conflict" /></span>
+                <span class="fixed-indicator"><Icon v-if="shows('warnings') && fixedWarnings.failed_job" class="fixed-failure" name="error" size="small" :label="fixedWarnings.failed_job" :title="fixedWarnings.failed_job" /></span>
+                <span class="fixed-indicator"><ChildCountPill v-if="row.orchestrator && row.child_count" :row="row" /></span>
+                <span class="fixed-indicator"><InboxBadge v-if="shows('inbox') && row.card?.inbox_unread" :count="row.card.inbox_unread" fixed /></span>
+                <!-- There is no outbox destination on the current card. Keep its slot empty. -->
+                <span aria-hidden="true"></span>
+            </div>
+            <p v-if="current || compact && row.child || runner" class="runner fixed-runner" :title="[current && 'this container', compact && row.child && `State: ${row.child.state}`, runner && `Runner: ${runner}`].filter(Boolean).join(' · ')">{{ [current && 'this container', compact && row.child && `State: ${row.child.state}`, runner && `Runner: ${runner}`].filter(Boolean).join(' · ') }}</p>
+        </template>
+        <template v-else>
         <p class="runner"><span v-if="!(current || compact && row.child || runner)" class="slot-empty" aria-hidden="true">—</span><template v-if="current">this container<template v-if="compact && row.child || runner"> · </template></template><template v-if="compact && row.child">State: {{ row.child.state }}</template><template v-if="runner">{{ compact && row.child ? ' · ' : '' }}Runner: {{ runner }}</template></p>
         <div class="metrics">
             <div class="metrics-line">
@@ -286,15 +402,142 @@ function bytes(value: number | null): string {
             <span class="pr-cell"><PrBadge v-if="row.card?.pr" :pr="row.card.pr" @navigate="emit('navigate')" /></span>
             </div>
         </div>
+        </template>
         <ContextActionViews v-if="partActions === ownPartActions" :actions="ownPartActions" />
         <Tooltip :open="!!tip" :passive-escape="tip === 'Open resource history'" :trigger="tipTrigger ?? undefined" :id="tipId" @dismiss="hidePartTip">{{ tip }}</Tooltip>
-        <AgentTimeline v-if="!compact && shows('agent_timeline')" compact activate-to-inspect :samples="row.card?.history ?? []" />
+        <AgentTimeline v-if="timeline" compact activate-to-inspect :samples="row.card?.history ?? []" />
         <slot />
     </ListRow>
 </template>
 
 <style src="./pill.css"></style>
 <style src="./load-track.css"></style>
+<style scoped>
+/* The fixed card owns its geometry. A view can position it, but should not size
+   its parts or make the card wider than its preferred width. */
+.row.fixed-card {
+    width: var(--md-container-card-width);
+    max-width: 100%;
+    min-height: 0;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: var(--md-container-card-header) auto;
+    display: grid;
+    gap: 0 var(--md-space-4);
+    padding: var(--md-container-card-inset) var(--md-space-8);
+}
+.row.fixed-card[data-timeline] {
+    padding-bottom: calc(var(--md-container-card-inset) + var(--md-target-min));
+}
+.fixed-card :deep(> .list-row-leading) { grid-area: 1 / 1; align-items: center; }
+.fixed-card :deep(> .list-row-title) { grid-area: 1 / 2; }
+.fixed-card :deep(> .list-row-trailing) { grid-area: 1 / 3; max-width: none; }
+.fixed-card :deep(> .list-row-body) { grid-area: 2 / 1 / auto / -1; }
+.fixed-card .heading { display: flex; min-height: 0; gap: var(--md-space-4); }
+.fixed-card .fixed-name { display: flex; }
+.fixed-name > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.fixed-name > span:nth-child(2) { flex: none; }
+.fixed-phase, .fixed-header-end, .fixed-menu, .fixed-sessions {
+    display: flex;
+    align-items: center;
+    height: var(--md-container-card-header);
+}
+.fixed-phase { width: var(--md-space-24); justify-content: center; }
+.fixed-phase-chip { display: inline-flex; align-items: center; justify-content: center; }
+.fixed-phase :deep(.status-chip) {
+    width: var(--md-space-24);
+    min-height: var(--md-container-card-header);
+    padding: 0;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+}
+.fixed-sessions {
+    justify-content: flex-end;
+    min-width: var(--md-container-card-session-width);
+}
+.fixed-menu { width: var(--md-container-card-header); justify-content: center; }
+.fixed-menu :deep([data-row-menu]) {
+    width: var(--md-container-card-header);
+    height: var(--md-container-card-header);
+}
+.fixed-fields, .fixed-footer {
+    display: grid;
+    min-width: 0;
+    color: var(--md-on-surface-variant);
+    font: var(--md-type-label-medium-weight) var(--md-container-card-figure) / var(--md-type-label-small-line-height) var(--md-font-mono);
+    font-variant-numeric: tabular-nums;
+}
+.fixed-fields {
+    grid-template-columns: minmax(0, 30fr) minmax(0, 28fr) minmax(0, 42fr);
+    height: calc(var(--md-container-card-data-row) + var(--md-container-card-data-row));
+}
+.fixed-column {
+    display: grid;
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    min-width: 0;
+    padding-inline: var(--md-space-4);
+}
+.fixed-column + .fixed-column { border-inline-start: 1px solid var(--md-hairline); }
+.fixed-column > :deep(.fixed-sync) { grid-row: 1 / -1; }
+.fixed-cell { display: flex; align-items: center; min-width: 0; }
+.fixed-cell :deep([data-exceptions]) { width: 100%; }
+.fixed-cell :deep(span:has(> [data-exceptions])) { display: flex; flex: 1; min-width: 0; height: 100%; }
+.fixed-access { display: inline-flex; align-items: center; gap: var(--md-space-4); min-width: 0; height: 100%; }
+.fixed-access > svg { flex: none; }
+.fixed-network { display: grid; grid-template-columns: 1.2fr 1fr; }
+.fixed-usage { gap: var(--md-space-4); }
+.fixed-resources { display: grid; grid-template-columns: 1fr 1fr; gap: var(--md-container-card-inset); }
+.fixed-reading {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    width: 100%;
+    height: 100%;
+    white-space: nowrap;
+}
+.fixed-resource-figure { display: inline-flex; align-items: center; gap: var(--md-container-card-inset); }
+.fixed-resource-figure svg { flex: none; }
+.fixed-resources .fixed-reading { flex-direction: column; justify-content: center; align-items: flex-start; line-height: 1.15; }
+.fixed-resources .load-word { margin: 0; white-space: normal; }
+.fixed-reading[data-load] { background: var(--md-indicator-surface); }
+.fixed-reading[data-load="ok"] { color: var(--md-indicator-load-ok); }
+.fixed-reading[data-load="mid"] { color: var(--md-indicator-load-mid); }
+.fixed-reading[data-load="hi"] { color: var(--md-indicator-load-hi); }
+.fixed-tokens { flex: none; display: inline-flex; align-items: center; height: 100%; white-space: nowrap; }
+.fixed-footer {
+    grid-template-columns: minmax(0, 20fr) minmax(0, 10fr) minmax(0, 10fr) minmax(0, 32fr) minmax(0, 14fr) minmax(0, 14fr);
+    height: var(--md-container-card-footer);
+    border-block-start: 1px solid var(--md-hairline);
+}
+.fixed-indicator { display: flex; align-items: center; justify-content: center; min-width: 0; }
+.fixed-indicator:first-child { justify-content: start; }
+.fixed-indicator :deep(a) { display: inline-flex; align-items: center; height: 100%; }
+.fixed-conflict { color: var(--md-indicator-load-mid); }
+.fixed-failure { color: var(--md-error); }
+.fixed-runner { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (pointer: coarse) {
+    .row.fixed-card {
+        padding-block: var(--md-container-card-touch-inset);
+        grid-template-rows: var(--md-container-card-touch-target) auto;
+    }
+    .row.fixed-card[data-timeline] {
+        padding-bottom: calc(var(--md-container-card-touch-inset) + var(--md-target-min));
+    }
+    .fixed-phase, .fixed-header-end, .fixed-menu, .fixed-sessions,
+    .fixed-menu :deep([data-row-menu]), .fixed-footer { height: var(--md-container-card-touch-target); }
+    .fixed-menu, .fixed-phase, .fixed-phase :deep(.status-chip),
+    .fixed-menu :deep([data-row-menu]) { width: var(--md-container-card-touch-target); }
+    .fixed-phase :deep(.status-chip) { min-height: var(--md-container-card-touch-target); }
+    .fixed-fields { height: calc(var(--md-container-card-touch-target) + var(--md-container-card-touch-target)); }
+    .fixed-sessions :deep(.pill-link), .fixed-sessions :deep([data-pill-more]) {
+        min-height: var(--md-container-card-touch-target);
+        min-width: var(--md-target-min);
+        align-items: center;
+        justify-content: center;
+    }
+}
+</style>
 <style scoped>
 .density-link { display: flex; align-items: center; gap: var(--md-space-8); min-height: var(--md-target-min); padding: 0 var(--md-space-8); color: var(--md-on-surface); text-decoration: none; }
 .density-link:hover { background: var(--md-surface-container-highest); }
