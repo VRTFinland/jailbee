@@ -391,10 +391,10 @@ onBeforeUnmount(() => {
                         <li v-if="group.children.length" class="family" :data-family="group.row.name">
                             <div class="family-heading"><span class="family-badge">orchestrator</span><strong :title="group.row.short_name">{{ group.row.short_name }}</strong><span>· {{ group.row.child_count }} {{ group.row.child_count === 1 ? 'child' : 'children' }}</span></div>
                             <ul class="family-rows">
-                                <ContainerCard v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :prefix="repo.prefix" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="shownSelected.includes(c.name)" :ineligible="ineligible.has(c.name)" @select="selectRow(c.name, $event)" />
+                                <ContainerCard fixed v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :prefix="repo.prefix" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="shownSelected.includes(c.name)" :ineligible="ineligible.has(c.name)" @select="selectRow(c.name, $event)" />
                             </ul>
                         </li>
-                        <ContainerCard v-else :row="group.row" :prefix="repo.prefix" :context="context.has(group.row.name)" :child-marker="!!group.row.child && !listed.has(group.row.child.orchestrator ?? '')" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="shownSelected.includes(group.row.name)" :ineligible="ineligible.has(group.row.name)" @select="selectRow(group.row.name, $event)" />
+                        <ContainerCard v-else fixed :row="group.row" :prefix="repo.prefix" :context="context.has(group.row.name)" :child-marker="!!group.row.child && !listed.has(group.row.child.orchestrator ?? '')" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="shownSelected.includes(group.row.name)" :ineligible="ineligible.has(group.row.name)" @select="selectRow(group.row.name, $event)" />
                     </template>
                 </ul>
                 <Button v-if="!showHeadings && selection && quiet[repo.prefix]?.count" variant="text" :aria-expanded="!!expanded[repo.prefix]" @click="expanded[repo.prefix] = !expanded[repo.prefix]">
@@ -430,7 +430,7 @@ onBeforeUnmount(() => {
 .table-heading { margin: 0; }
 .muted { color: var(--md-on-surface-variant); }
 /* Fit as many capped columns as possible; a phone gets one. */
-.rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), min(var(--md-layout-card-max), 100%))); gap: var(--md-space-8); }
+.rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(0, min(var(--md-container-card-width), 100%))); gap: var(--md-space-8); }
 .family { grid-column: 1 / -1; min-width: 0; list-style: none; padding: var(--md-space-8); margin-inline: calc(var(--md-space-4) - var(--md-space-12)); background: color-mix(in srgb, var(--md-primary-container) 35%, transparent); border-radius: var(--md-shape-medium); }
 /* Desktop and tablet: the box stays inside the page gutter, so it has no inline
    padding and its cards take the repository grid's own columns (subgrid): family
@@ -444,7 +444,7 @@ onBeforeUnmount(() => {
 .family-heading { display: flex; align-items: center; gap: var(--md-space-8); margin-bottom: var(--md-space-8); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); white-space: nowrap; }
 .family-heading strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .family-badge { flex: none; padding: 0 var(--md-space-8); border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-weight: var(--md-type-emphasis-weight); }
-.family-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), min(var(--md-layout-card-max), 100%))); gap: var(--md-space-8); padding: 0; margin: 0; list-style: none; }
+.family-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(0, min(var(--md-container-card-width), 100%))); gap: var(--md-space-8); padding: 0; margin: 0; list-style: none; }
 .statuses { display: flex; flex-wrap: wrap; gap: var(--md-space-8); }
 .name { font-family: var(--md-font-mono); }
 .cells { display: flex; flex-wrap: wrap; gap: var(--md-space-4) var(--md-space-16); margin: var(--md-space-8) 0 0; }
