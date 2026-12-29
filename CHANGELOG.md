@@ -1435,6 +1435,9 @@ before editing `## Unreleased`.
 
 ### Fixed
 
+- Restoring a Claude session from another window no longer starts an extra fresh
+  Claude window ([#286](https://github.com/VRTFinland/jailbee/issues/286)).
+
 - Claude Code's updated Bash/Monitor wrappers are recognised around inbox
   waiters, including the `LD_LIBRARY_PATH` sanitizer and the newer `rm` guard.
   A child with only the waiter is no longer treated as busy for agent-only

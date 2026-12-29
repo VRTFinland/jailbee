@@ -254,29 +254,42 @@ def restore_steps(
         for chain in stage.all_chains():
             windows.update(window_for(step.name) for step in chain.steps)
     windows.update(window_for(WINDOW_PREFIX + name) for name in cfg.services)
-    claimed: set[int] = set()
     prompted_window = window_for(prompted) if prompted is not None else None
-    for entry in entries:
-        if entry.window is not None and entry.window == prompted_window:
-            continue
-        match = next(
+    claude_slot = next((i for i, step in enumerate(steps) if step.name == "claude"), None)
+    if prompted == "claude":
+        claude_slot = None
+    # Reserve the default slot for its exact saved window before considering fallbacks.
+    exact = (
+        next((i for i, entry in enumerate(entries) if entry.window == "claude"), None)
+        if claude_slot is not None
+        else None
+    )
+    fallback = (
+        next(
             (
                 i
-                for i, step in enumerate(steps)
-                if entry.window is not None
-                and window_for(step.name) == entry.window
-                and i not in claimed
+                for i, entry in enumerate(entries)
+                if entry.window is None or entry.window != prompted_window
             ),
             None,
         )
-        if match is not None:
+        if claude_slot is not None and exact is None
+        else None
+    )
+    selected = exact if exact is not None else fallback
+    for index, entry in enumerate(entries):
+        if entry.window is not None and entry.window == prompted_window:
+            continue
+        match = claude_slot if index == selected else None
+        if match is not None and (
+            entry.window is None or entry.window == window_for(steps[match].name)
+        ):
             result[match] = result[match].model_copy(
                 update={
                     "run": resume_run(entry, enabled=cfg.claude.enabled),
                     "env": {**result[match].env, BOOT_SESSION_ENV: entry.session_id},
                 }
             )
-            claimed.add(match)
             continue
         base = window_for(entry.window or "claude")[:48].strip("_") or "claude"
         name = base
@@ -295,13 +308,22 @@ def restore_steps(
             if command and os.path.basename(command[0]) == os.path.basename(entry.launcher[0]):
                 env.update(dict(spec.env))
                 break
-        result.append(
-            AutostartStep(
-                name=name,
-                run=resume_run(entry, enabled=cfg.claude.enabled),
-                background=True,
-                continue_on_error=True,
-                env={**env, BOOT_SESSION_ENV: entry.session_id},
+        if match is not None:
+            result[match] = result[match].model_copy(
+                update={
+                    "name": name,
+                    "run": resume_run(entry, enabled=cfg.claude.enabled),
+                    "env": {**result[match].env, BOOT_SESSION_ENV: entry.session_id},
+                }
             )
-        )
+        else:
+            result.append(
+                AutostartStep(
+                    name=name,
+                    run=resume_run(entry, enabled=cfg.claude.enabled),
+                    background=True,
+                    continue_on_error=True,
+                    env={**env, BOOT_SESSION_ENV: entry.session_id},
+                )
+            )
     return result

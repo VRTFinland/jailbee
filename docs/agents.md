@@ -787,7 +787,8 @@ resumes the registered sessions in their own windows with their launcher and
 flags, starting in the container's repository root. A resume, fork or `/clear`
 replaces the previous session for that launcher process. This also covers
 sessions started outside the managed autostart window, including SSH sessions.
-Shell environment, non-Claude processes, background sessions and headless
+A restored session uses the otherwise unused Claude autostart slot instead of
+opening an additional fresh Claude window. Shell environment, non-Claude processes, background sessions and headless
 `claude -p` / `--print` runs are not restored, even when Claude's PID file is
 not yet available.
 

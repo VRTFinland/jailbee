@@ -169,6 +169,47 @@ def test_restore_matches_and_deduplicates_windows(make_cfg, tmp_path):
     assert result[1].env["ROLE"] == "child"
 
 
+@pytest.mark.parametrize("launcher", ["claude", "claude-jb"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_restore_reserves_exact_window_before_fallback(make_cfg, tmp_path, launcher, reverse):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    other_id = "abcdefab-abcd-1234-abcd-1234567890ab"
+    cfg = make_cfg(tmp_path, agents={"claude": {"enabled": True}})
+    default = AutostartStep(name="claude", run="exec claude", env={"DEFAULT": "yes"})
+    entries = [
+        ResumeEntry(other_id, "/work", (launcher, "--model", "sonnet"), "extra"),
+        ResumeEntry(VALID_ID, "/work", (launcher, "--model", "opus"), "claude"),
+    ]
+    if reverse:
+        entries.reverse()
+    result = restore_steps(cfg, [default], entries, prompted=None, extra_env={})
+    assert len(result) == 2
+    by_name = {step.name: step for step in result}
+    assert by_name["claude"].run.endswith(f"--model opus --resume {VALID_ID}")
+    assert by_name["claude"].env["DEFAULT"] == "yes"
+    assert by_name["extra"].run.endswith(f"--model sonnet --resume {other_id}")
+
+
+def test_restore_fallback_preserves_default_env_and_avoids_other_agent_window(make_cfg, tmp_path):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    cfg = make_cfg(tmp_path, agents={"claude": {"enabled": True}})
+    steps = [
+        AutostartStep(name="claude", run="exec claude-jb", env={"DEFAULT": "yes"}),
+        AutostartStep(name="codex", run="exec codex", env={"OTHER": "yes"}),
+    ]
+    entry = ResumeEntry(VALID_ID, "/work", ("claude", "--model", "opus"), "codex")
+    result = restore_steps(cfg, steps, [entry], prompted=None, extra_env={})
+    assert len(result) == 2
+    assert result[1] == steps[1]
+    assert result[0].name == "codex-2"
+    assert result[0].env == {"DEFAULT": "yes", "JAILBEE_BOOT_SESSION_ID": VALID_ID}
+    assert result[0].run.endswith(f"--model opus --resume {VALID_ID}")
+
+
 @pytest.mark.parametrize("enabled", [False, True])
 @pytest.mark.parametrize("matched", [False, True])
 def test_restore_settings_follow_claude_config(make_cfg, tmp_path, enabled, matched):
@@ -183,6 +224,27 @@ def test_restore_settings_follow_claude_config(make_cfg, tmp_path, enabled, matc
     assert restored.run.endswith(f"--model opus --resume {VALID_ID}")
 
 
+def test_restore_keeps_prompted_default_and_restores_other_window(make_cfg, tmp_path):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    step = AutostartStep(name="claude", run="prompt")
+    entry = ResumeEntry(VALID_ID, "/work", ("claude-jb",), "extra")
+    result = restore_steps(make_cfg(tmp_path), [step], [entry], prompted="claude", extra_env={})
+    assert len(result) == 2
+    assert result[0] == step
+    assert result[1].name == "extra"
+    assert result[1].run.endswith(f"--resume {VALID_ID}")
+
+
+def test_restore_without_snapshot_leaves_steps_unchanged(make_cfg, tmp_path):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    step = AutostartStep(name="claude", run="exec claude")
+    assert restore_steps(make_cfg(tmp_path), [step], [], prompted=None, extra_env={}) == [step]
+
+
 def test_restore_drops_prompted_window(make_cfg, tmp_path):
     from jailbee.agent_resume import restore_steps
     from jailbee.config.models_agents import AutostartStep
@@ -192,6 +254,43 @@ def test_restore_drops_prompted_window(make_cfg, tmp_path):
     assert restore_steps(make_cfg(tmp_path), [step], [entry], prompted="claude", extra_env={}) == [
         step
     ]
+
+
+def test_boot_restores_off_window_session_without_extra_default(make_cfg, tmp_path, mocker):
+    from jailbee.autostart import AutostartTrigger, run_autostart
+
+    cfg = make_cfg(
+        tmp_path, shared_dir=tmp_path, agents={"claude": {"enabled": True, "autostart": True}}
+    )
+    transcript = tmp_path / "claude" / "projects" / "-work" / f"{VALID_ID}.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text('{"type":"last-prompt","lastPrompt":"Continue the task"}\n')
+    incus = mocker.Mock()
+    incus.config_get.return_value = None
+    incus.list_containers.return_value = []
+    incus.exec_capped.return_value = json.dumps(
+        {
+            "version": 1,
+            "source": "capture",
+            "sessions": [
+                {
+                    "agent": "claude",
+                    "session_id": VALID_ID,
+                    "cwd": "/work",
+                    "launcher": ["claude", "--model", "opus"],
+                    "window": "extra-claude",
+                }
+            ],
+        }
+    )
+    mocker.patch("jailbee.tmux.ensure_session")
+    launch = mocker.patch("jailbee.tmux.run_step")
+
+    run_autostart(cfg, incus, "box", AutostartTrigger.ON_START, repo_dir="/work")
+
+    assert launch.call_count == 1
+    assert launch.call_args.kwargs["name"] == "extra-claude"
+    assert launch.call_args.kwargs["command"].endswith(f" --resume {VALID_ID}")
 
 
 @pytest.mark.parametrize(
