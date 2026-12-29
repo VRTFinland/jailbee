@@ -394,6 +394,7 @@ def run_step(
     cwd: str,
     background: bool,
     timeout: int,
+    replace: bool = True,
 ) -> None:
     """Run a step in a tmux window.
 
@@ -411,7 +412,19 @@ def run_step(
     """
     command = command.strip()
     window = _sanitize_window_name(name)
-    kill_window(incus, container, window)
+    if replace:
+        kill_window(incus, container, window)
+    else:
+        listing = incus.exec(
+            container,
+            runuser(f"tmux list-windows -t {SESSION_NAME} -F '#{{window_name}}'"),
+        )
+        taken = set(listing.splitlines())
+        base = window
+        suffix = 2
+        while window in taken:
+            window = f"{base}-{suffix}"
+            suffix += 1
     env_flags = _env_flags(env)
 
     if background:

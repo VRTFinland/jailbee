@@ -169,6 +169,65 @@ def test_restore_matches_and_deduplicates_windows(make_cfg, tmp_path):
     assert result[1].env["ROLE"] == "child"
 
 
+def test_restore_reserves_bootstrap_window(make_cfg, tmp_path):
+    from jailbee.agent_resume import restore_steps
+
+    entries = [ResumeEntry(VALID_ID, "/work", ("claude",), "bash")]
+    result = restore_steps(
+        make_cfg(tmp_path), [], entries, prompted=None, extra_env={}, reserved_windows={"bash"}
+    )
+    assert [step.name for step in result] == ["bash-2"]
+    assert result[0].env["JAILBEE_BOOT_SESSION_ID"] == VALID_ID
+
+
+def test_restore_classifies_executable_not_step_name(make_cfg, tmp_path):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    steps = [
+        AutostartStep(name="claude", run="exec codex"),
+        AutostartStep(name="proxy", run="exec env DEMO=proxy claude-jb", env={"PROXY": "yes"}),
+    ]
+    entry = ResumeEntry(VALID_ID, "/work", ("claude-jb",), "proxy")
+    result = restore_steps(make_cfg(tmp_path), steps, [entry], prompted=None, extra_env={})
+    assert result[0] == steps[0]
+    assert len(result) == 2
+    assert result[1].env["PROXY"] == "yes"
+    assert result[1].run.endswith(f"--resume {VALID_ID}")
+
+
+def test_restore_fallback_preserves_inline_launcher_environment(make_cfg, tmp_path):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    cfg = make_cfg(
+        tmp_path,
+        agents={
+            "claude": {"enabled": True},
+            "proxy": {"enabled": True, "command": "env DEMO=proxy claude-jb"},
+        },
+    )
+    step = AutostartStep(name="claude", run="exec claude")
+    entry = ResumeEntry(VALID_ID, "/work", ("claude-jb",), "other")
+    [restored] = restore_steps(cfg, [step], [entry], prompted=None, extra_env={})
+    assert restored.env["DEMO"] == "proxy"
+
+
+def test_restore_two_unmatched_sessions_preserves_default_slot(make_cfg, tmp_path):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    other_id = "abcdefab-abcd-1234-abcd-1234567890ab"
+    steps = [AutostartStep(name="claude", run="exec claude")]
+    entries = [
+        ResumeEntry(VALID_ID, "/work", ("claude",), "other"),
+        ResumeEntry(other_id, "/work", ("claude",), "other"),
+    ]
+    result = restore_steps(make_cfg(tmp_path), steps, entries, prompted=None, extra_env={})
+    assert [step.name for step in result] == ["claude", "other"]
+    assert [step.env["JAILBEE_BOOT_SESSION_ID"] for step in result] == [VALID_ID, other_id]
+
+
 @pytest.mark.parametrize("launcher", ["claude", "claude-jb"])
 @pytest.mark.parametrize("reverse", [False, True])
 def test_restore_reserves_exact_window_before_fallback(make_cfg, tmp_path, launcher, reverse):
@@ -216,7 +275,7 @@ def test_restore_custom_exact_before_default_fallback(make_cfg, tmp_path, revers
     assert by_name["claude-proxy"].run.startswith("exec claude-jb ")
     assert by_name["claude-proxy"].run.endswith(f"-P codex --resume {proxy_id}")
     assert by_name["claude-proxy"].env["PROXY"] == "yes"
-    assert by_name["extra"].run.endswith(f"--model opus --resume {VALID_ID}")
+    assert by_name["claude"].run.endswith(f"--model opus --resume {VALID_ID}")
 
 
 def test_restore_fallback_merges_launcher_config_env(make_cfg, tmp_path):
@@ -261,7 +320,7 @@ def test_restore_fallback_preserves_default_env_and_avoids_other_agent_window(ma
     result = restore_steps(cfg, steps, [entry], prompted=None, extra_env={})
     assert len(result) == 2
     assert result[1] == steps[1]
-    assert result[0].name == "codex-2"
+    assert result[0].name == "claude"
     assert result[0].env == {"DEFAULT": "yes", "JAILBEE_BOOT_SESSION_ID": VALID_ID}
     assert result[0].run.endswith(f"--model opus --resume {VALID_ID}")
 
@@ -312,6 +371,36 @@ def test_restore_drops_prompted_window(make_cfg, tmp_path):
     ]
 
 
+def test_boot_allocates_all_resumes_around_existing_shell(make_cfg, tmp_path, mocker):
+    from jailbee.autostart import AutostartTrigger, run_autostart
+
+    other_id = "abcdefab-abcd-1234-abcd-1234567890ab"
+    cfg = make_cfg(tmp_path, agents={"claude": {"enabled": True, "autostart": True}})
+    incus = mocker.Mock()
+    incus.config_get.return_value = None
+    incus.list_containers.return_value = []
+    mocker.patch(
+        "jailbee.agent_resume.boot_entries",
+        return_value=[
+            ResumeEntry(VALID_ID, "/work", ("claude",), "bash"),
+            ResumeEntry(other_id, "/work", ("claude",), "bash"),
+        ],
+    )
+    mocker.patch("jailbee.tmux.ensure_session")
+    launch = mocker.patch("jailbee.tmux.run_step")
+
+    run_autostart(cfg, incus, "box", AutostartTrigger.ON_START, repo_dir="/work")
+
+    assert launch.call_count == 2
+    first, extra = [call.kwargs for call in launch.call_args_list]
+    assert first["name"] == "claude"
+    assert first["command"].endswith(f"--resume {VALID_ID}")
+    assert extra["name"] == "bash"
+    assert extra["command"].endswith(f"--resume {other_id}")
+    assert extra["replace"] is False
+    assert "JAILBEE_BOOT_EXTRA_WINDOW" not in extra["env"]
+
+
 def test_boot_restores_off_window_session_without_extra_default(make_cfg, tmp_path, mocker):
     from jailbee.autostart import AutostartTrigger, run_autostart
 
@@ -345,7 +434,7 @@ def test_boot_restores_off_window_session_without_extra_default(make_cfg, tmp_pa
     run_autostart(cfg, incus, "box", AutostartTrigger.ON_START, repo_dir="/work")
 
     assert launch.call_count == 1
-    assert launch.call_args.kwargs["name"] == "extra-claude"
+    assert launch.call_args.kwargs["name"] == "claude"
     assert launch.call_args.kwargs["command"].endswith(f" --resume {VALID_ID}")
 
 
@@ -396,7 +485,7 @@ def test_boot_restore_only_resumes_repo_root_sessions(
         ]
         return
 
-    [restored] = [call.kwargs for call in launch.call_args_list if call.kwargs["name"] == window]
+    [restored] = [call.kwargs for call in launch.call_args_list if call.kwargs["name"] == "claude"]
     assert restored["cwd"] == "/work"
     assert restored["env"]["REPO_DIR"] == "/work"
     assert restored["command"].startswith("exec claude ")
@@ -488,7 +577,12 @@ def test_restore_inherits_matching_custom_launcher_env(make_cfg, tmp_path):
     cfg = cfg.model_copy(update={"agents": {"claude": agent}})
     entry = ResumeEntry(VALID_ID, "/work", ("claude-jb", "-P", "codex"), None)
     result = restore_steps(cfg, [], [entry], prompted=None, extra_env={"ROLE": "child"})
-    assert result[0].env == {"ROLE": "child", "TOKEN": "value", "JAILBEE_BOOT_SESSION_ID": VALID_ID}
+    assert result[0].env == {
+        "ROLE": "child",
+        "TOKEN": "value",
+        "JAILBEE_BOOT_SESSION_ID": VALID_ID,
+        "JAILBEE_BOOT_EXTRA_WINDOW": "1",
+    }
     assert result[0].background and result[0].continue_on_error
 
 

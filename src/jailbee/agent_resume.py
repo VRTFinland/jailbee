@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 BOOT_SESSION_ENV = "JAILBEE_BOOT_SESSION_ID"
+BOOT_EXTRA_ENV = "JAILBEE_BOOT_EXTRA_WINDOW"
 
 
 @dataclass(frozen=True)
@@ -241,6 +242,7 @@ def restore_steps(
     *,
     prompted: str | None,
     extra_env: Mapping[str, str],
+    reserved_windows: frozenset[str] | set[str] = frozenset(),
 ) -> list[AutostartStep]:
     """Replace matching agent steps and append other saved windows."""
     from jailbee.autostart_plan import normalize_stages
@@ -249,25 +251,32 @@ def restore_steps(
 
     result = list(steps)
     names = {step.name for step in result}
-    windows = {window_for(name) for name in names}
+    windows = {window_for(name) for name in names} | set(reserved_windows)
     for stage in normalize_stages(cfg.autostart.on_start):
         for chain in stage.all_chains():
             windows.update(window_for(step.name) for step in chain.steps)
     windows.update(window_for(WINDOW_PREFIX + name) for name in cfg.services)
     prompted_window = window_for(prompted) if prompted is not None else None
 
-    def is_claude_step(step: AutostartStep) -> bool:
-        if step.name == "claude":
-            return True
+    def launcher(command: str) -> tuple[str | None, dict[str, str]]:
         try:
-            words = shlex.split(step.run)
+            words = shlex.split(command)
         except ValueError:
-            return False
-        return (
-            len(words) >= 2
-            and words[0] == "exec"
-            and os.path.basename(words[1]) in {"claude", "claude-jb"}
-        )
+            return None, {}
+        if words and words[0] == "exec":
+            words = words[1:]
+        if words and os.path.basename(words[0]) == "env":
+            words = words[1:]
+        env: dict[str, str] = {}
+        while words and "=" in words[0] and not words[0].startswith("-"):
+            key, value = words.pop(0).split("=", 1)
+            if not key.isidentifier():
+                return None, {}
+            env[key] = value
+        return (os.path.basename(words[0]) if words else None), env
+
+    def is_claude_step(step: AutostartStep) -> bool:
+        return launcher(step.run)[0] in {"claude", "claude-jb"}
 
     matches: dict[int, int] = {}
     claimed: set[int] = set()
@@ -293,7 +302,10 @@ def restore_steps(
         (
             i
             for i, step in enumerate(steps)
-            if step.name == "claude" and step.name != prompted and i not in claimed
+            if step.name == "claude"
+            and step.name != prompted
+            and i not in claimed
+            and is_claude_step(step)
         ),
         None,
     )
@@ -314,7 +326,7 @@ def restore_steps(
             continue
         match = matches.get(index)
         exact = match is not None and entry.window == window_for(steps[match].name)
-        name = steps[match].name if match is not None and (exact or entry.window is None) else ""
+        name = steps[match].name if match is not None else ""
         if not name:
             base = window_for(entry.window or "claude")[:48].strip("_") or "claude"
             name = base
@@ -325,14 +337,14 @@ def restore_steps(
             names.add(name)
             windows.add(window_for(name))
         env = dict(extra_env) if match is None else dict(result[match].env)
+        if exact and match is not None:
+            env.update(launcher(steps[match].run)[1])
         if not exact:
             for spec in cfg.agents.values():
-                try:
-                    command = shlex.split(spec.command)
-                except ValueError:
-                    continue
-                if command and os.path.basename(command[0]) == os.path.basename(entry.launcher[0]):
+                binary, inline_env = launcher(spec.command)
+                if binary == os.path.basename(entry.launcher[0]):
                     env.update(dict(spec.env))
+                    env.update(inline_env)
                     break
         update = {
             "name": name,
@@ -346,7 +358,7 @@ def restore_steps(
                 AutostartStep(
                     name=name,
                     run=resume_run(entry, enabled=cfg.claude.enabled),
-                    env={**env, BOOT_SESSION_ENV: entry.session_id},
+                    env={**env, BOOT_SESSION_ENV: entry.session_id, BOOT_EXTRA_ENV: "1"},
                     background=True,
                     continue_on_error=True,
                 )

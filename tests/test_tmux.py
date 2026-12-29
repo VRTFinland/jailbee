@@ -9,6 +9,27 @@ from jailbee.incus import IncusError
 from jailbee.tmux import SENTINEL_DIR, SESSION_NAME, ensure_session
 
 
+def test_nonreplacing_resume_keeps_existing_windows_and_probes_failure():
+    incus = MagicMock()
+    incus.exec.side_effect = ["bash\nbash-2\n", "", ""]
+    with pytest.raises(tmux.TmuxStepError, match="died within"):
+        tmux.run_step(
+            incus,
+            "c1",
+            name="bash",
+            command="false",
+            env={},
+            cwd="/work",
+            background=True,
+            timeout=30,
+            replace=False,
+        )
+    commands = [" ".join(call.args[1]) for call in incus.exec.call_args_list]
+    assert not any("kill-window" in command for command in commands)
+    assert any("new-window" in command and "bash-3" in command for command in commands)
+    assert any("wait-for" in command for command in commands)
+
+
 def test_ensure_session_creates_when_missing():
     incus = MagicMock()
     incus.exec.side_effect = [
