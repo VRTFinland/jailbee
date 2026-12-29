@@ -1269,6 +1269,8 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     display: grid;
     gap: var(--md-space-4);
 }
+/* Do not let the fixed card's preferred width grow the sample's grid track. */
+[data-group="container-card-fixed"] .rows { grid-template-columns: minmax(0, 1fr); }
 .row-line {
     margin: var(--md-space-4) 0 0;
 }
