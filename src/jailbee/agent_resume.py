@@ -255,75 +255,100 @@ def restore_steps(
             windows.update(window_for(step.name) for step in chain.steps)
     windows.update(window_for(WINDOW_PREFIX + name) for name in cfg.services)
     prompted_window = window_for(prompted) if prompted is not None else None
-    claude_slot = next((i for i, step in enumerate(steps) if step.name == "claude"), None)
-    if prompted == "claude":
-        claude_slot = None
-    # Reserve the default slot for its exact saved window before considering fallbacks.
-    exact = (
-        next((i for i, entry in enumerate(entries) if entry.window == "claude"), None)
-        if claude_slot is not None
-        else None
-    )
-    fallback = (
-        next(
+
+    def is_claude_step(step: AutostartStep) -> bool:
+        if step.name == "claude":
+            return True
+        try:
+            words = shlex.split(step.run)
+        except ValueError:
+            return False
+        return (
+            len(words) >= 2
+            and words[0] == "exec"
+            and os.path.basename(words[1]) in {"claude", "claude-jb"}
+        )
+
+    matches: dict[int, int] = {}
+    claimed: set[int] = set()
+    # Claim all exact windows before assigning the default fallback.
+    for index, entry in enumerate(entries):
+        if entry.window is None or entry.window == prompted_window:
+            continue
+        match = next(
             (
                 i
-                for i, entry in enumerate(entries)
-                if entry.window is None or entry.window != prompted_window
+                for i, step in enumerate(steps)
+                if i not in claimed
+                and step.name != prompted
+                and is_claude_step(step)
+                and window_for(step.name) == entry.window
             ),
             None,
         )
-        if claude_slot is not None and exact is None
-        else None
+        if match is not None:
+            matches[index] = match
+            claimed.add(match)
+    default = next(
+        (
+            i
+            for i, step in enumerate(steps)
+            if step.name == "claude" and step.name != prompted and i not in claimed
+        ),
+        None,
     )
-    selected = exact if exact is not None else fallback
+    if default is not None:
+        fallback = next(
+            (
+                i
+                for i, entry in enumerate(entries)
+                if i not in matches and (entry.window is None or entry.window != prompted_window)
+            ),
+            None,
+        )
+        if fallback is not None:
+            matches[fallback] = default
+
     for index, entry in enumerate(entries):
         if entry.window is not None and entry.window == prompted_window:
             continue
-        match = claude_slot if index == selected else None
-        if match is not None and (
-            entry.window is None or entry.window == window_for(steps[match].name)
-        ):
-            result[match] = result[match].model_copy(
-                update={
-                    "run": resume_run(entry, enabled=cfg.claude.enabled),
-                    "env": {**result[match].env, BOOT_SESSION_ENV: entry.session_id},
-                }
-            )
-            continue
-        base = window_for(entry.window or "claude")[:48].strip("_") or "claude"
-        name = base
-        suffix = 2
-        while name in names or window_for(name) in windows:
-            name = f"{base}-{suffix}"
-            suffix += 1
-        names.add(name)
-        windows.add(window_for(name))
-        env = dict(extra_env)
-        for spec in cfg.agents.values():
-            try:
-                command = shlex.split(spec.command)
-            except ValueError:
-                continue
-            if command and os.path.basename(command[0]) == os.path.basename(entry.launcher[0]):
-                env.update(dict(spec.env))
-                break
+        match = matches.get(index)
+        exact = match is not None and entry.window == window_for(steps[match].name)
+        name = steps[match].name if match is not None and (exact or entry.window is None) else ""
+        if not name:
+            base = window_for(entry.window or "claude")[:48].strip("_") or "claude"
+            name = base
+            suffix = 2
+            while name in names or window_for(name) in windows:
+                name = f"{base}-{suffix}"
+                suffix += 1
+            names.add(name)
+            windows.add(window_for(name))
+        env = dict(extra_env) if match is None else dict(result[match].env)
+        if not exact:
+            for spec in cfg.agents.values():
+                try:
+                    command = shlex.split(spec.command)
+                except ValueError:
+                    continue
+                if command and os.path.basename(command[0]) == os.path.basename(entry.launcher[0]):
+                    env.update(dict(spec.env))
+                    break
+        update = {
+            "name": name,
+            "run": resume_run(entry, enabled=cfg.claude.enabled),
+            "env": {**env, BOOT_SESSION_ENV: entry.session_id},
+        }
         if match is not None:
-            result[match] = result[match].model_copy(
-                update={
-                    "name": name,
-                    "run": resume_run(entry, enabled=cfg.claude.enabled),
-                    "env": {**result[match].env, BOOT_SESSION_ENV: entry.session_id},
-                }
-            )
+            result[match] = result[match].model_copy(update=update)
         else:
             result.append(
                 AutostartStep(
                     name=name,
                     run=resume_run(entry, enabled=cfg.claude.enabled),
+                    env={**env, BOOT_SESSION_ENV: entry.session_id},
                     background=True,
                     continue_on_error=True,
-                    env={**env, BOOT_SESSION_ENV: entry.session_id},
                 )
             )
     return result

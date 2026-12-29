@@ -192,6 +192,61 @@ def test_restore_reserves_exact_window_before_fallback(make_cfg, tmp_path, launc
     assert by_name["extra"].run.endswith(f"--model sonnet --resume {other_id}")
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_restore_custom_exact_before_default_fallback(make_cfg, tmp_path, reverse):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    proxy_id = "abcdefab-abcd-1234-abcd-1234567890ab"
+    cfg = make_cfg(tmp_path, agents={"claude": {"enabled": True}})
+    steps = [
+        AutostartStep(name="claude", run="exec claude", env={"DEFAULT": "yes"}),
+        AutostartStep(name="claude-proxy", run="exec claude-jb", env={"PROXY": "yes"}),
+    ]
+    entries = [
+        ResumeEntry(proxy_id, "/work", ("claude-jb", "-P", "codex"), "claude-proxy"),
+        ResumeEntry(VALID_ID, "/work", ("claude", "--model", "opus"), "extra"),
+    ]
+    if reverse:
+        entries.reverse()
+    result = restore_steps(cfg, steps, entries, prompted=None, extra_env={})
+    assert len(result) == 2
+    by_name = {step.name: step for step in result}
+    assert by_name["claude-proxy"].run.startswith("exec claude-jb ")
+    assert by_name["claude-proxy"].run.endswith(f"-P codex --resume {proxy_id}")
+    assert by_name["claude-proxy"].env["PROXY"] == "yes"
+    assert by_name["extra"].run.endswith(f"--model opus --resume {VALID_ID}")
+
+
+def test_restore_fallback_merges_launcher_config_env(make_cfg, tmp_path):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    cfg = make_cfg(
+        tmp_path,
+        agents={
+            "claude": {"enabled": True},
+            "proxy": {
+                "enabled": True,
+                "command": "claude-jb",
+                "env": {"SHARED": "proxy", "PROXY": "yes"},
+            },
+        },
+    )
+    step = AutostartStep(
+        name="claude", run="exec claude", env={"DEFAULT": "yes", "SHARED": "default"}
+    )
+    entry = ResumeEntry(VALID_ID, "/work", ("claude-jb",), "extra")
+    [restored] = restore_steps(cfg, [step], [entry], prompted=None, extra_env={})
+    assert restored.env == {
+        "DEFAULT": "yes",
+        "SHARED": "proxy",
+        "PROXY": "yes",
+        "JAILBEE_BOOT_SESSION_ID": VALID_ID,
+    }
+    assert restored.run.startswith("exec claude-jb ")
+
+
 def test_restore_fallback_preserves_default_env_and_avoids_other_agent_window(make_cfg, tmp_path):
     from jailbee.agent_resume import restore_steps
     from jailbee.config.models_agents import AutostartStep
