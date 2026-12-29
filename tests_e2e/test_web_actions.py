@@ -1191,10 +1191,11 @@ def test_merge_target_mode_picks_in_the_table_and_the_cli_asks_through_the_tab(
     def row(name: str) -> Locator:
         return page.locator(f'tr[data-container="alpha-{name}"]')
 
-    expect(row("one")).to_be_visible()
+    expect(row("one").get_by_role("button", name="Actions for one", exact=True)).to_be_enabled()
     # A plain cell: the state cell's chip opens a menu of its own.
     row("one").locator("td").nth(3).click(modifiers=["Control"])
     bar = page.get_by_role("toolbar", name="Selected containers")
+    expect(bar).to_be_visible()
     bar.get_by_role("button", name="More", exact=True).click()
     page.get_by_role("menuitem", name="Merge into…").click()
     expect(page.get_by_role("toolbar", name="Merge targets")).to_be_visible()

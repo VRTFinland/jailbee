@@ -50,7 +50,8 @@ onBeforeUnmount(() => { generation++; viewportListeners(position, false) })
     <Teleport to="body"><div v-if="open" :id="id" ref="tip" v-bind="scope" role="tooltip" class="ui-tooltip ui-overlay-scope" :style="placement"><slot /></div></Teleport>
 </template>
 <style scoped>
-.ui-tooltip { position: fixed; z-index: var(--md-layer-popover); box-sizing: border-box; max-width: 16rem; padding: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--md-elevation-level-2); font-size: var(--md-type-label-medium-size); }
+/* These hints contain no controls and can overlap neighboring hit targets. */
+.ui-tooltip { pointer-events: none; position: fixed; z-index: var(--md-layer-popover); box-sizing: border-box; max-width: 16rem; padding: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--md-elevation-level-2); font-size: var(--md-type-label-medium-size); }
 .ui-tooltip :deep(span) { display: block; }
 [data-profile="eink"].ui-tooltip, [data-theme="eink"].ui-tooltip { background: var(--md-surface); color: var(--md-on-surface); border: 1px solid var(--md-on-surface); box-shadow: none; }
 </style>
