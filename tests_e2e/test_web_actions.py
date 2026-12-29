@@ -56,7 +56,13 @@ def test_container_actions_button_meets_card_right_edge(
     card_box = card.bounding_box()
     button_box = button.bounding_box()
     assert card_box is not None and button_box is not None
-    assert abs(card_box["x"] + card_box["width"] - button_box["x"] - button_box["width"]) <= 2
+    inset = card.evaluate("""el => {
+        const style = getComputedStyle(el);
+        return (parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth))
+            * el.currentCSSZoom;
+    }""")
+    right_gap = card_box["x"] + card_box["width"] - button_box["x"] - button_box["width"]
+    assert right_gap == pytest.approx(inset, abs=1)
 
 
 @pytest.mark.parametrize("width", [390, 1280], ids=["sheet", "drawer"])

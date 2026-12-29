@@ -12,10 +12,15 @@ const sync = computed(() => props.variant === 'host'
     : {kind: props.git.target ?? null, fallback: !!props.git.fallback, ahead: props.git.ahead, behind: props.git.behind, diff: props.git.diff ?? null, ref: props.git.ref_label ?? null})
 const label = computed(() => `Git${sync.value.ref ? ` ${sync.value.ref}` : ''}: ahead ${sync.value.ahead ?? 'unavailable'}, behind ${sync.value.behind ?? 'unavailable'}${sync.value.diff ? `, diff ${sync.value.diff}` : ''}`)
 const figure = (count: number | null) => count === null ? '?' : compactNumber(count)
+function compactDelta(digits: string) {
+    const value = Number(digits)
+    return value < 1e9 ? compactNumber(value)
+        : `${digits[0]}.${digits[1]}e${digits.length - 1}`
+}
 const delta = computed(() => {
     if (sync.value.diff === 'clean') return ['+0', '−0']
     const match = sync.value.diff?.match(/^\+(\d+)\s+-(\d+)$/)
-    return match ? [`+${compactNumber(Number(match[1]))}`, `−${compactNumber(Number(match[2]))}`] : null
+    return match ? [`+${compactDelta(match[1]!)}`, `−${compactDelta(match[2]!)}`] : null
 })
 </script>
 

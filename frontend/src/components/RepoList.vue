@@ -432,6 +432,10 @@ onBeforeUnmount(() => {
 /* Fit as many capped columns as possible; a phone gets one. */
 .rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(0, min(var(--md-container-card-width), 100%))); gap: var(--md-space-8); }
 .family { grid-column: 1 / -1; min-width: 0; list-style: none; padding: var(--md-space-8); margin-inline: calc(var(--md-space-4) - var(--md-space-12)); background: color-mix(in srgb, var(--md-primary-container) 35%, transparent); border-radius: var(--md-shape-medium); }
+/* Give the phone family its full overhang even when the cards reach their cap. */
+@media (width < 600px) {
+    .rows { grid-template-columns: minmax(0, 1fr); }
+}
 /* Desktop and tablet: the box stays inside the page gutter, so it has no inline
    padding and its cards take the repository grid's own columns (subgrid): family
    cards line up with, and are as wide as, their sibling cards. */

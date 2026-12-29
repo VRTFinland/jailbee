@@ -355,7 +355,7 @@ function bytes(value: number | null): string {
                     <div class="fixed-cell fixed-resources">
                         <template v-for="reading in resourceReadings" :key="reading.metric">
                             <MetricPopover v-if="shows(reading.metric) && row.card" shift-preview :metric="reading.metric" :history="row.card.history ?? []" :percent="reading.percent" :limit-cores="reading.limitCores" :used-bytes="reading.usedBytes" :limit-bytes="reading.limitBytes"
-                                class="fixed-reading part ui-state-layer ui-focus-ring" role="link" :data-resource-action="reading.metric" :data-load="reading.load" :aria-label="`${reading.label}. Open resource history`"
+                                class="metric fixed-reading part ui-state-layer ui-focus-ring" role="link" :data-resource-action="reading.metric" :data-load="reading.load" :aria-label="`${reading.label}. Open resource history`"
                                 @click.stop="navigatePart(resourceRoute)" @keydown.enter.stop.prevent="navigatePart(resourceRoute)" @mouseenter="showResourceTip" @mouseleave="hidePartTip" @focus="showResourceTip" @blur="hidePartTip" @preview="hidePartTip">
                                 <span class="fixed-resource-figure"><Icon :name="reading.metric" size="extra-small" />{{ reading.figure }}</span>
                                 <span class="load-word">{{ reading.word }}</span>
@@ -534,6 +534,9 @@ function bytes(value: number | null): string {
 .fixed-indicator:first-child { justify-content: start; }
 .fixed-indicator :deep(a) { display: inline-flex; align-items: center; height: 100%; }
 .fixed-conflict { color: var(--md-indicator-load-mid); }
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .fixed-conflict { color: inherit; }
+}
 .fixed-failure { color: var(--md-error); }
 .fixed-runner { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
