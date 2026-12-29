@@ -2004,6 +2004,11 @@ Top-level keys:
 | `env` | map | `{}` | Global env merged into every step (per-step `env` wins on key collisions). |
 | `resume_agent_sessions` | bool | `true` | Launch eligible saved interactive Claude sessions from the container's repository root, using the live registry or normal stop/restart capture. Entries remain pending until their agent launch succeeds or their session start/end hook acknowledges them, so failed earlier autostart stages can be retried without reviving ended sessions. Re-entry skips sessions with a matching live registry PID and process start time. `false` consumes the saved snapshot without resuming. Does not cover shell environment, non-Claude processes or background sessions; real host reboot and raw `incus stop` recovery remain unverified. |
 
+Restored launchers retain static inline environment assignments, including quoted and escaped
+literals. Dynamic expansions and unquoted tilde, glob or brace characters are skipped, not
+evaluated. Complex shell syntax such as command substitution containing whitespace can prevent
+launcher recognition. Prefer `agents.<name>.env` for reliable environment values on restore.
+
 #### Profiles
 
 Named profiles select stages without changing their order or settings:

@@ -701,3 +701,41 @@ def test_hostile_windows_run_through_serial_driver(make_cfg, tmp_path, mocker, c
     assert all("\x1b" not in str(event) and "[/]" not in str(event) for event in progress)
     output = capsys.readouterr()
     assert "\x1b" not in output.out + output.err
+
+
+@pytest.mark.parametrize("window", ["claude", "other"])
+def test_restore_skips_dynamic_inline_values_but_keeps_literals(make_cfg, tmp_path, window):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    command = (
+        r"""env DYNAMIC="$HOME" PARAM=${HOME} CMD=$(whoami) TICK=`id` ARITH=$((1+2)) """
+        r"""TILDE=~/x GLOB=*.py BRACE={a,b} SINGLE='$HOME' ESC=\$HOME """
+        r"""DOUBLE="literal value" EMPTY= PLAIN=ok claude-jb"""
+    )
+    cfg = make_cfg(
+        tmp_path,
+        agents={
+            "claude": {
+                "enabled": True,
+                "command": command,
+                "env": {"DYNAMIC": "configured", "BASE": "yes"},
+            }
+        },
+    )
+    step = AutostartStep(
+        name="claude", run="exec " + command, env={"DYNAMIC": "configured", "BASE": "yes"}
+    )
+    entry = ResumeEntry(VALID_ID, "/work", ("claude-jb",), window)
+    [restored] = restore_steps(cfg, [step], [entry], prompted=None, extra_env={})
+    assert restored.run.endswith(f"--resume {VALID_ID}")
+    assert restored.env == {
+        "DYNAMIC": "configured",
+        "BASE": "yes",
+        "SINGLE": "$HOME",
+        "ESC": "$HOME",
+        "DOUBLE": "literal value",
+        "EMPTY": "",
+        "PLAIN": "ok",
+        "JAILBEE_BOOT_SESSION_ID": VALID_ID,
+    }

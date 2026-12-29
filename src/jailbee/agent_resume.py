@@ -262,16 +262,63 @@ def restore_steps(
             words = shlex.split(command)
         except ValueError:
             return None, {}
+        # Track the raw spelling independently: shlex removes expansion-relevant quotes.
+        raw: list[str] = []
+        start = None
+        quote = ""
+        escaped = False
+        for i, char in enumerate(command):
+            if start is None:
+                if char.isspace():
+                    continue
+                start = i
+            if escaped:
+                escaped = False
+            elif char == "\\" and quote != "'":
+                escaped = True
+            elif quote:
+                if char == quote:
+                    quote = ""
+            elif char in "'\"":
+                quote = char
+            elif char.isspace():
+                raw.append(command[start:i])
+                start = None
+        if start is not None:
+            raw.append(command[start:])
+        if len(raw) != len(words):
+            return None, {}
         if words and words[0] == "exec":
-            words = words[1:]
+            words, raw = words[1:], raw[1:]
         if words and os.path.basename(words[0]) == "env":
-            words = words[1:]
+            words, raw = words[1:], raw[1:]
+            if words and words[0] == "--":
+                words, raw = words[1:], raw[1:]
         env: dict[str, str] = {}
         while words and "=" in words[0] and not words[0].startswith("-"):
             key, value = words.pop(0).split("=", 1)
+            spelling = raw.pop(0).split("=", 1)[-1]
             if not key.isidentifier():
                 return None, {}
-            env[key] = value
+            quote = ""
+            escaped = False
+            dynamic = False
+            for char in spelling:
+                if escaped:
+                    escaped = False
+                elif char == "\\" and quote != "'":
+                    escaped = True
+                elif quote == "'":
+                    if char == "'":
+                        quote = ""
+                elif char == "'" and not quote:
+                    quote = "'"
+                elif char == '"':
+                    quote = "" if quote else '"'
+                elif char in "$`" or (not quote and char in "~*?[]{}"):
+                    dynamic = True
+            if not dynamic:
+                env[key] = value
         return (os.path.basename(words[0]) if words else None), env
 
     def is_claude_step(step: AutostartStep) -> bool:
