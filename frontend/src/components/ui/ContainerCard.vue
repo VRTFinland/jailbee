@@ -225,9 +225,17 @@ function updateScrollEdges() {
     if (el) scrollEdges.value = {left: el.scrollLeft > 1, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1}
 }
 function fitSessions() {
-    if (props.fixed || props.compact) { shownPills.value = null; return }
+    if (props.compact && !props.fixed) { shownPills.value = null; return }
     const row = rowEl.value?.$el, pills = pillsEl.value, statuses = statusesEl.value
     if (!row || !pills || !statuses) return
+    if (props.fixed) {
+        const widths = [...pills.querySelectorAll<HTMLElement>('.session-pill')].map(pill => pill.offsetWidth)
+        const chip = pills.querySelector<HTMLElement>('[data-pill-more]')?.offsetWidth ?? 0
+        const gap = parseFloat(getComputedStyle(pills.querySelector('.session-strip') ?? pills).columnGap) || 0
+        if (pills.clientWidth > 0) shownPills.value = fitPills({widths, chip, gap, budget: pills.clientWidth, narrow: narrowCard(row.offsetWidth)})
+        void nextTick(updateScrollEdges)
+        return
+    }
     const style = getComputedStyle(row)
     const inner = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
     if (!(inner > 0)) { shownPills.value = null; return }
@@ -275,16 +283,21 @@ function bytes(value: number | null): string {
         <template v-if="fixed || selecting || selected" #leading>
             <span v-if="selecting || selected" class="selection-mark" :data-selection-mark="selected ? 'checked' : 'empty'" aria-hidden="true">{{ selected ? '✓' : '' }}</span>
             <span v-else-if="fixed" class="fixed-phase">
-                <span v-if="workLabel" class="fixed-phase-chip" role="status" :aria-label="workLabel" :title="workLabel"><Spinner /></span>
+                <span v-if="workLabel" class="fixed-phase-chip" aria-hidden="true"><Spinner /></span>
                 <StatusChip v-else-if="compact && (phase || running)" v-bind="phase ?? {status: 'running', label: 'running'}" icon-only />
                 <StatusMenu v-else-if="phase || running" class="fixed-phase-chip" :name="row.name" :status="phase ?? {status: 'running', label: 'running'}" :optional="running" icon-only @navigate="statusNavigate" />
             </span>
         </template>
-        <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span v-if="fixed" class="name fixed-name" :title="row.name" aria-hidden="true"><span>{{ fixedName[0] }}</span><span v-if="fixedName[1]">{{ fixedName[1] }}</span></span><span v-else class="name" :title="row.name">{{ row.short_name }}</span></span></template>
+        <template #title>
+            <span :class="{'fixed-title': fixed}">
+                <span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span v-if="fixed" class="name fixed-name" :title="row.name" aria-hidden="true"><span>{{ fixedName[0] }}</span><span v-if="fixedName[1]">{{ fixedName[1] }}</span></span><span v-else class="name" :title="row.name">{{ row.short_name }}</span></span>
+                <BusyPill v-if="fixed && workLabel" :label="workLabel" compact />
+            </span>
+        </template>
         <template #trailing v-if="fixed">
-            <div class="fixed-header-end">
-                <div :id="descriptionId" class="fixed-sessions">
-                    <SessionPillStrip v-if="sessions.length" :sessions="sessions" :prefix="prefix" :name="row.cells[0]" :shown="1" @navigate="emit('navigate')" />
+            <div ref="statusesEl" class="fixed-header-end statuses">
+                <div :id="descriptionId" ref="pillsEl" class="fixed-sessions pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges">
+                    <SessionPillStrip v-if="sessions.length" :sessions="sessions" :prefix="prefix" :name="row.cells[0]" :shown="shownPills ?? 1" @navigate="emit('navigate')" />
                     <SessionPillPlaceholder v-else-if="shows('agent')" />
                 </div>
                 <Icon v-if="breadcrumb" name="forward" size="small" />
@@ -331,10 +344,13 @@ function bytes(value: number | null): string {
                             :title="row.card?.context ? contextLabel(row.card.context) : row.card?.sessions.length === 0 ? 'No session context' : 'Context unknown'"
                             :aria-label="row.card?.context ? contextLabel(row.card.context) : undefined" :aria-describedby="tipTrigger?.dataset.sessionAction === 'context' ? tipId : undefined"
                             @click.stop="sessionRoute(contextSession) && navigatePart(sessionRoute(contextSession)!)" @mouseenter="showContextTip($event)" @mouseleave="hidePartTip" @focus="showContextTip($event)" @blur="hidePartTip">
-                            <span v-if="row.card?.context" class="metric context" :data-level="row.card.context.context_urgency">ctx {{ row.card.context.context_percent !== null ? `${row.card.context.context_percent}%` : contextSize(row.card.context.context_tokens) }}<span v-if="row.card.context.context_urgency !== 'normal'">{{ row.card.context.context_label }}</span></span>
+                            <span v-if="row.card?.context" class="metric context fixed-context" :data-level="row.card.context.context_urgency">
+                                <span>{{ contextSize(row.card.context.context_tokens) }}{{ row.card.context.context_percent === null ? '' : ` ${row.card.context.context_percent}%` }}</span>
+                                <span v-if="row.card.context.context_urgency !== 'normal'">{{ row.card.context.context_label }}</span>
+                            </span>
                             <span v-else>ctx {{ row.card?.sessions.length === 0 ? '—' : '?' }}</span>
                         </component>
-                        <component :is="sessionRoute(tokenSession) ? 'button' : 'span'" v-if="shows('tokens') && row.card?.fresh_tokens != null" :type="sessionRoute(tokenSession) ? 'button' : undefined" class="fixed-tokens" :class="sessionRoute(tokenSession) ? 'part ui-state-layer ui-focus-ring' : ''" :data-session-action="sessionRoute(tokenSession) ? 'tokens' : undefined" :title="`Fresh tokens ${row.card.fresh_tokens}`" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`" :aria-describedby="tipTrigger?.dataset.sessionAction === 'tokens' ? tipId : undefined" @click.stop="sessionRoute(tokenSession) && navigatePart(sessionRoute(tokenSession)!)" @mouseenter="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @mouseleave="hidePartTip" @focus="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @blur="hidePartTip">{{ compactNumber(row.card.fresh_tokens) }} tok</component>
+                        <component :is="sessionRoute(tokenSession) ? 'button' : 'span'" v-if="shows('tokens') && row.card?.fresh_tokens != null" :type="sessionRoute(tokenSession) ? 'button' : undefined" class="fixed-tokens" :class="sessionRoute(tokenSession) ? 'part ui-state-layer ui-focus-ring' : ''" :data-session-action="sessionRoute(tokenSession) ? 'tokens' : undefined" :title="`Fresh tokens ${row.card.fresh_tokens}`" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`" :aria-describedby="tipTrigger?.dataset.sessionAction === 'tokens' ? tipId : undefined" @click.stop="sessionRoute(tokenSession) && navigatePart(sessionRoute(tokenSession)!)" @mouseenter="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @mouseleave="hidePartTip" @focus="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @blur="hidePartTip"><span>{{ compactNumber(row.card.fresh_tokens) }}</span><span>tok</span></component>
                     </div>
                     <div class="fixed-cell fixed-resources">
                         <template v-for="reading in resourceReadings" :key="reading.metric">
@@ -419,7 +435,7 @@ function bytes(value: number | null): string {
     width: var(--md-container-card-width);
     max-width: 100%;
     min-height: 0;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) min(47%, var(--md-layout-card-max));
     grid-template-rows: var(--md-container-card-header) auto;
     display: grid;
     gap: 0 var(--md-space-4);
@@ -430,12 +446,14 @@ function bytes(value: number | null): string {
 }
 .fixed-card :deep(> .list-row-leading) { grid-area: 1 / 1; align-items: center; }
 .fixed-card :deep(> .list-row-title) { grid-area: 1 / 2; }
-.fixed-card :deep(> .list-row-trailing) { grid-area: 1 / 3; max-width: none; }
+.fixed-card :deep(> .list-row-title > .list-row-link) { display: block; width: 100%; }
+.row.fixed-card.one-line :deep(> .list-row-trailing) { grid-area: 1 / 3; width: 100%; max-width: none; }
 .fixed-card :deep(> .list-row-body) { grid-area: 2 / 1 / auto / -1; }
 .fixed-card .heading { display: flex; min-height: 0; gap: var(--md-space-4); }
+.fixed-title { display: grid; min-width: 0; }
 .fixed-card .fixed-name { display: flex; }
-.fixed-name > span:first-child { overflow: hidden; text-overflow: ellipsis; }
-.fixed-name > span:nth-child(2) { flex: none; }
+.fixed-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fixed-name > span:nth-child(2) { flex: none; max-width: 78%; overflow: hidden; text-overflow: ellipsis; }
 .fixed-phase, .fixed-header-end, .fixed-menu, .fixed-sessions {
     display: flex;
     align-items: center;
@@ -451,11 +469,10 @@ function bytes(value: number | null): string {
     border: 0;
     background: transparent;
 }
-.fixed-sessions {
-    justify-content: flex-end;
-    min-width: var(--md-container-card-session-width);
-}
-.fixed-menu { width: var(--md-container-card-header); justify-content: center; }
+.fixed-card .fixed-header-end { width: 100%; gap: var(--md-container-card-inset); }
+.fixed-card .fixed-sessions { justify-content: safe flex-end; flex: 1 1 0; min-width: 0; }
+.fixed-sessions :deep(.session-strip) { flex: none; min-height: 100%; }
+.fixed-menu { flex: none; width: var(--md-container-card-header); justify-content: center; }
 .fixed-menu :deep([data-row-menu]) {
     width: var(--md-container-card-header);
     height: var(--md-container-card-header);
@@ -475,6 +492,7 @@ function bytes(value: number | null): string {
     display: grid;
     grid-template-rows: repeat(2, minmax(0, 1fr));
     min-width: 0;
+    min-height: 0;
     padding-inline: var(--md-space-4);
 }
 .fixed-column + .fixed-column { border-inline-start: 1px solid var(--md-hairline); }
@@ -485,8 +503,10 @@ function bytes(value: number | null): string {
 .fixed-access { display: inline-flex; align-items: center; gap: var(--md-space-4); min-width: 0; height: 100%; }
 .fixed-access > svg { flex: none; }
 .fixed-network { display: grid; grid-template-columns: 1.2fr 1fr; }
-.fixed-usage { gap: var(--md-space-4); }
-.fixed-resources { display: grid; grid-template-columns: 1fr 1fr; gap: var(--md-container-card-inset); }
+.fixed-usage, .fixed-resources { display: grid; gap: var(--md-container-card-inset); }
+.fixed-usage { grid-template-columns: minmax(0, 1fr) minmax(0, 32%); }
+.fixed-usage:not(:has(.fixed-tokens)) { grid-template-columns: minmax(0, 1fr); }
+.fixed-resources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .fixed-reading {
     display: flex;
     align-items: center;
@@ -495,15 +515,16 @@ function bytes(value: number | null): string {
     height: 100%;
     white-space: nowrap;
 }
-.fixed-resource-figure { display: inline-flex; align-items: center; gap: var(--md-container-card-inset); }
-.fixed-resource-figure svg { flex: none; }
+.fixed-resource-figure { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.fixed-resource-figure svg { vertical-align: middle; margin-inline-end: var(--md-container-card-inset); }
 .fixed-resources .fixed-reading { flex-direction: column; justify-content: center; align-items: flex-start; line-height: 1.15; }
-.fixed-resources .load-word { margin: 0; white-space: normal; }
+.fixed-resources .load-word { margin: 0; max-width: 100%; white-space: normal; }
 .fixed-reading[data-load] { background: var(--md-indicator-surface); }
 .fixed-reading[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .fixed-reading[data-load="mid"] { color: var(--md-indicator-load-mid); }
 .fixed-reading[data-load="hi"] { color: var(--md-indicator-load-hi); }
-.fixed-tokens { flex: none; display: inline-flex; align-items: center; height: 100%; white-space: nowrap; }
+.fixed-reading .fixed-context, .fixed-tokens { display: grid; align-content: center; gap: 0; width: 100%; min-width: 0; height: 100%; line-height: 1.15; }
+.fixed-context > span, .fixed-tokens > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fixed-footer {
     grid-template-columns: minmax(0, 20fr) minmax(0, 10fr) minmax(0, 10fr) minmax(0, 32fr) minmax(0, 14fr) minmax(0, 14fr);
     height: var(--md-container-card-footer);

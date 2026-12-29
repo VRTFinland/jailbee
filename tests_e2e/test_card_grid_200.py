@@ -7,7 +7,8 @@ from dataclasses import replace
 import pytest
 from playwright.sync_api import Page, expect
 
-from jailbee.agent_status import AgentSummary
+from jailbee.agent_status import AgentSummary, SessionMark
+from jailbee.git_status import GitStatus
 from jailbee.orchestration.view import GrantView
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import show_container_cards
@@ -130,6 +131,86 @@ def test_fine_pointer_narrow_grid_remains_usable(
         box = cards.nth(i).bounding_box()
         assert box is not None and box["width"] > 0
         assert abs(box["height"] - 124 * zoom) <= zoom
+
+
+def test_narrow_scaled_busy_card_keeps_readings_and_targets_separate(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 900})
+    page.emulate_media(reduced_motion="reduce")
+    short_name = "feature-" + "long-name-" * 5 + "tailend"
+    name = f"work-{short_name}"
+    pending = container(name, "work")
+    server.push(snapshot_of(repo_group("work", pending)))
+    page.goto(server.url)
+    show_container_cards(page)
+    page.locator("html").evaluate("el => el.style.zoom = '1.5'")
+    card = page.locator(f'[data-container="{name}"]')
+    name_link = card.get_by_role("link", name=short_name, exact=True)
+    expect(name_link).to_be_visible()
+    regions = [
+        card.get_by_role("group", name=label, exact=True)
+        for label in (
+            "Access",
+            "Git",
+            "Usage",
+            "Card indicators",
+        )
+    ]
+    before = [locator.bounding_box() for locator in [card, name_link, *regions]]
+    mark = SessionMark(
+        "busy",
+        session_id="one",
+        context_tokens=910_000,
+        context_window=1_000_000,
+        fresh_tokens=9_500_000,
+    )
+    busy = replace(
+        pending,
+        agent_status=(AgentSummary("claude", "busy", None, None, 1, sessions=(mark,)),),
+        git_status=GitStatus(
+            "clean", "clean", "35", "ok", behind_count="6", target_diff="+124780 -8427"
+        ),
+        cpu_percent=587.2,
+        memory_usage=37 * 1024**3,
+    )
+    server.push(snapshot_of(repo_group("work", busy)))
+    _, git, usage, footer = regions
+    expect(usage).to_contain_text("910k 91%")
+    expect(usage).to_contain_text("Pressure")
+    for reading in (git.get_by_text("+125k", exact=True), git.get_by_text("−8.4k", exact=True)):
+        expect(reading).to_be_visible()
+        assert reading.evaluate(
+            "el => el.getBoundingClientRect().right <= el.closest('[role=group]').getBoundingClientRect().right + 1"
+        )
+    ends = name_link.locator(".name > span").evaluate_all(
+        "ends => ends.map(el => [el.textContent, el.getBoundingClientRect().width, el.clientWidth, el.scrollWidth])"
+    )
+    assert ends[0][0].startswith("feature-") and ends[0][1] > 0 and ends[0][2] < ends[0][3]
+    assert ends[1][0] == "tailend" and ends[1][1] > 0 and ends[1][2] == ends[1][3]
+    after = [locator.bounding_box() for locator in [card, name_link, *regions]]
+    assert before[0] and after[0]
+    for old, new in zip(before, after, strict=True):
+        assert old and new
+        # Page chrome may change height when aggregate usage first arrives.
+        assert [
+            new["x"] - after[0]["x"],
+            new["y"] - after[0]["y"],
+            new["width"],
+            new["height"],
+        ] == pytest.approx(
+            [old["x"] - before[0]["x"], old["y"] - before[0]["y"], old["width"], old["height"]],
+            abs=1,
+        )
+    cpu = usage.get_by_role("link", name="CPU 587.2%:")
+    memory = usage.get_by_role("link", name="Memory 37 GiB:")
+    cpu_box, mem_box, footer_box = cpu.bounding_box(), memory.bounding_box(), footer.bounding_box()
+    assert cpu_box and mem_box and footer_box
+    assert cpu_box["x"] + cpu_box["width"] <= mem_box["x"] + 0.1
+    assert cpu_box["y"] + cpu_box["height"] <= footer_box["y"] + 0.1
+    cpu.click()
+    expect(page).to_have_url(f"{server.url}/#/containers/{name}?section=activity")
 
 
 @pytest.mark.browser_context_args(has_touch=True, is_mobile=True)

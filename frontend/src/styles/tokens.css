@@ -31,7 +31,6 @@
     --md-container-card-inset: 0.125rem;
     --md-container-card-touch-inset: 0.1875rem;
     --md-container-card-touch-target: max(2.75rem, var(--md-target-min));
-    --md-container-card-session-width: 6rem;
     --md-container-card-figure: 0.625rem;
     --md-layout-list-table-min: calc(var(--md-target-min) * 7);
     --md-layout-list-table-compact-min: calc(var(--md-target-min) * 6);
