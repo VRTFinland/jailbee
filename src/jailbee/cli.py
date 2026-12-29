@@ -4249,12 +4249,14 @@ def _attach_tmux(cfg: "Config", incus: "IncusType", name: str) -> int:
 
     from jailbee.autostart import agent_autostart_steps
     from jailbee.config import CONTAINER_USERNAME
+    from jailbee.incus import IncusError
     from jailbee.lifecycle import container_repo_dir
     from jailbee.terminfo import terminal_env
     from jailbee.tmux import (
         enable_terminal_features,
         ensure_session,
         grouped_attach_argv,
+        has_window,
         landing_window,
     )
 
@@ -4267,6 +4269,13 @@ def _attach_tmux(cfg: "Config", incus: "IncusType", name: str) -> int:
         # Best-effort: a dead agent window only fails the trailing
         # select-window, leaving the client on window 0.
         window = f":={steps[-1].name}"
+        try:
+            for step in reversed(steps):
+                if has_window(incus, name, step.name):
+                    window = f":={step.name}"
+                    break
+        except IncusError:
+            pass
     # See `_attach_shell` for why we route through `incus exec --user`
     # instead of `sudo -i`.
     uid, gid = cfg.container_user.uid, cfg.container_user.gid

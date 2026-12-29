@@ -1790,3 +1790,24 @@ def test_on_start_label_beats_the_repo_default(tmp_path, mocker):
     mocker.patch("jailbee.agent_resume.boot_entries", return_value=[])
     steps, _ = _on_start_agent_steps(cfg, incus, "box", AutostartTrigger.ON_START, "/work")
     assert [s.run for s in steps if s.name == "claude"] == [f"exec claude {SETTINGS} --model haiku"]
+
+
+@pytest.mark.parametrize("env_bin", ["env", "/usr/bin/env"])
+@pytest.mark.parametrize("window", ["claude", "other"])
+def test_env_double_dash_restores_one_default_slot(tmp_path, mocker, env_bin, window):
+    from jailbee.agent_resume import ResumeEntry
+    from jailbee.autostart import AutostartTrigger, run_autostart
+
+    cfg = _claude_cfg(tmp_path, f"{env_bin} -- DEMO=proxy claude-jb")
+    incus = mocker.Mock()
+    incus.list_containers.return_value = []
+    incus.config_get.return_value = None
+    mocker.patch("jailbee.initial_prompt.prompt_pending", return_value=False)
+    entry = ResumeEntry("12345678-abcd-1234-abcd-1234567890ab", "/work", ("claude-jb",), window)
+    mocker.patch("jailbee.agent_resume.boot_entries", return_value=[entry])
+    _, run_step = _patch_tmux(mocker)
+    run_autostart(cfg, incus, "box", AutostartTrigger.ON_START, "/work")
+    calls = run_step.call_args_list
+    assert len(calls) == 1
+    assert calls[0].kwargs["command"].endswith(f"--resume {entry.session_id}")
+    assert calls[0].kwargs["env"]["DEMO"] == "proxy"

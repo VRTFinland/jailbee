@@ -394,6 +394,7 @@ def run_step(
     cwd: str,
     background: bool,
     timeout: int,
+    replace: bool = True,
 ) -> None:
     """Run a step in a tmux window.
 
@@ -411,7 +412,19 @@ def run_step(
     """
     command = command.strip()
     window = _sanitize_window_name(name)
-    kill_window(incus, container, window)
+    if replace:
+        kill_window(incus, container, window)
+    else:
+        listing = incus.exec(
+            container,
+            runuser(f"tmux list-windows -t {SESSION_NAME} -F '#{{window_name}}'"),
+        )
+        taken = set(listing.splitlines())
+        base = window
+        suffix = 2
+        while window in taken:
+            window = f"{base}-{suffix}"
+            suffix += 1
     env_flags = _env_flags(env)
 
     if background:
@@ -420,18 +433,24 @@ def run_step(
             f"trap 'tmux wait-for -S {shlex.quote(probe_sig)}' EXIT; "
             f"cd {shlex.quote(cwd)} && {command}"
         )
-        _new_window(incus, container, window, shell_cmd, env_flags)
+        from jailbee.autostart import AutostartCancelledError
 
-        # Brief probe: surface early failure (e.g. command-not-found)
-        # instead of silently continuing. If the EXIT trap fires within
-        # BACKGROUND_PROBE_SEC, the step is considered to have died.
         try:
-            incus.exec(
-                container,
-                runuser(f"timeout {BACKGROUND_PROBE_SEC} tmux wait-for {shlex.quote(probe_sig)}"),
-            )
-        except IncusError:
-            return  # timeout — still alive after probe
+            _new_window(incus, container, window, shell_cmd, env_flags)
+            # Probe early failure before acknowledging the restored session.
+            try:
+                incus.exec(
+                    container,
+                    runuser(
+                        f"timeout {BACKGROUND_PROBE_SEC} tmux wait-for {shlex.quote(probe_sig)}"
+                    ),
+                )
+            except IncusError:
+                return  # timeout — still alive after probe
+        except AutostartCancelledError:
+            if not replace:
+                interrupt_window(incus, container, window)
+            raise
         raise TmuxStepError(
             f"background step '{name}' died within "
             f"{BACKGROUND_PROBE_SEC}s — check `jailbee tmux <container>`",

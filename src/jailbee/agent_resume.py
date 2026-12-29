@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 BOOT_SESSION_ENV = "JAILBEE_BOOT_SESSION_ID"
+BOOT_EXTRA_ENV = "JAILBEE_BOOT_EXTRA_WINDOW"
 
 
 @dataclass(frozen=True)
@@ -254,54 +255,177 @@ def restore_steps(
         for chain in stage.all_chains():
             windows.update(window_for(step.name) for step in chain.steps)
     windows.update(window_for(WINDOW_PREFIX + name) for name in cfg.services)
-    claimed: set[int] = set()
     prompted_window = window_for(prompted) if prompted is not None else None
-    for entry in entries:
-        if entry.window is not None and entry.window == prompted_window:
+
+    def launcher(command: str) -> tuple[str | None, dict[str, str]]:
+        try:
+            words = shlex.split(command)
+        except ValueError:
+            return None, {}
+        # Track the raw spelling independently: shlex removes expansion-relevant quotes.
+        raw: list[str] = []
+        start = None
+        quote = ""
+        escaped = False
+        for i, char in enumerate(command):
+            if start is None:
+                if char in " \t\r\n":
+                    continue
+                start = i
+            if escaped:
+                escaped = False
+            elif char == "\\" and quote != "'":
+                escaped = True
+            elif quote:
+                if char == quote:
+                    quote = ""
+            elif char in "'\"":
+                quote = char
+            elif char in " \t\r\n":
+                raw.append(command[start:i])
+                start = None
+        if start is not None:
+            raw.append(command[start:])
+        if len(raw) != len(words):
+            raw = [""] * len(words)
+        if words and words[0] == "exec":
+            words, raw = words[1:], raw[1:]
+        if words and os.path.basename(words[0]) == "env":
+            words, raw = words[1:], raw[1:]
+            if words and words[0] == "--":
+                words, raw = words[1:], raw[1:]
+        env: dict[str, str] = {}
+        while words and "=" in words[0] and not words[0].startswith("-"):
+            key, value = words.pop(0).split("=", 1)
+            raw_word = raw.pop(0)
+            if not key.isidentifier():
+                return None, {}
+            # A later unsupported assignment must not resurrect an earlier value.
+            env.pop(key, None)
+            # Unquoted keys only: their RHS starts in a known quote state.
+            if not raw_word.startswith(key + "="):
+                continue
+            spelling = raw_word[len(key) + 1 :]
+            quote = ""
+            escaped = False
+            dynamic = False
+            for i, char in enumerate(spelling):
+                if escaped:
+                    if char == "\n" or (quote == '"' and char in "$`"):
+                        dynamic = True
+                    escaped = False
+                elif char == "\\" and quote != "'":
+                    escaped = True
+                elif quote == "'":
+                    if char == "'":
+                        quote = ""
+                elif char == "'" and not quote:
+                    quote = "'"
+                elif char == '"':
+                    quote = "" if quote else '"'
+                elif char == "$":
+                    following = spelling[i + 1 : i + 2]
+                    if following and not (following == '"' and quote == '"'):
+                        dynamic = True
+                elif char == "`" or (not quote and char in "~*?[]{}"):
+                    dynamic = True
+            if not dynamic:
+                env[key] = value
+        return (os.path.basename(words[0]) if words else None), env
+
+    def is_claude_step(step: AutostartStep) -> bool:
+        return launcher(step.run)[0] in {"claude", "claude-jb"}
+
+    matches: dict[int, int] = {}
+    claimed: set[int] = set()
+    # Claim all exact windows before assigning the default fallback.
+    for index, entry in enumerate(entries):
+        if entry.window is None or entry.window == prompted_window:
             continue
         match = next(
             (
                 i
                 for i, step in enumerate(steps)
-                if entry.window is not None
+                if i not in claimed
+                and step.name != prompted
+                and is_claude_step(step)
                 and window_for(step.name) == entry.window
-                and i not in claimed
             ),
             None,
         )
         if match is not None:
-            result[match] = result[match].model_copy(
-                update={
-                    "run": resume_run(entry, enabled=cfg.claude.enabled),
-                    "env": {**result[match].env, BOOT_SESSION_ENV: entry.session_id},
-                }
-            )
+            matches[index] = match
             claimed.add(match)
-            continue
-        base = window_for(entry.window or "claude")[:48].strip("_") or "claude"
-        name = base
-        suffix = 2
-        while name in names or window_for(name) in windows:
-            name = f"{base}-{suffix}"
-            suffix += 1
-        names.add(name)
-        windows.add(window_for(name))
-        env = dict(extra_env)
-        for spec in cfg.agents.values():
-            try:
-                command = shlex.split(spec.command)
-            except ValueError:
-                continue
-            if command and os.path.basename(command[0]) == os.path.basename(entry.launcher[0]):
-                env.update(dict(spec.env))
-                break
-        result.append(
-            AutostartStep(
-                name=name,
-                run=resume_run(entry, enabled=cfg.claude.enabled),
-                background=True,
-                continue_on_error=True,
-                env={**env, BOOT_SESSION_ENV: entry.session_id},
-            )
+    default = next(
+        (
+            i
+            for i, step in enumerate(steps)
+            if step.name == "claude"
+            and step.name != prompted
+            and i not in claimed
+            and is_claude_step(step)
+        ),
+        None,
+    )
+    if default is not None:
+        fallback = next(
+            (
+                i
+                for i, entry in enumerate(entries)
+                if i not in matches and (entry.window is None or entry.window != prompted_window)
+            ),
+            None,
         )
+        if fallback is not None:
+            matches[fallback] = default
+
+    for index, entry in enumerate(entries):
+        if entry.window is not None and entry.window == prompted_window:
+            continue
+        match = matches.get(index)
+        exact = match is not None and entry.window == window_for(steps[match].name)
+        name = steps[match].name if match is not None else ""
+        if not name:
+            base = window_for(entry.window or "claude")[:48].strip("_") or "claude"
+            name = base
+            suffix = 2
+            while name in names or window_for(name) in windows:
+                name = f"{base}-{suffix}"
+                suffix += 1
+            names.add(name)
+            windows.add(window_for(name))
+        env = dict(extra_env) if match is None else dict(result[match].env)
+        if exact and match is not None:
+            env.update(launcher(steps[match].run)[1])
+        if not exact:
+            binary_name = os.path.basename(entry.launcher[0])
+            own = cfg.agents.get(steps[match].name) if match is not None else None
+            specs = sorted(cfg.agents.values(), key=lambda spec: not spec.enabled)
+            if own is not None and launcher(own.command)[0] == binary_name:
+                specs = [own]
+            for spec in specs:
+                binary, inline_env = launcher(spec.command)
+                if binary == binary_name:
+                    env.update(dict(spec.env))
+                    env.update(inline_env)
+                    break
+        update = {
+            "name": name,
+            "run": resume_run(entry, enabled=cfg.claude.enabled),
+            "env": {**env, BOOT_SESSION_ENV: entry.session_id},
+        }
+        if match is not None:
+            result[match] = result[match].model_copy(update=update)
+        else:
+            result.append(
+                AutostartStep(
+                    name=name,
+                    run=resume_run(entry, enabled=cfg.claude.enabled),
+                    env={**env, BOOT_SESSION_ENV: entry.session_id, BOOT_EXTRA_ENV: "1"},
+                    background=True,
+                    continue_on_error=True,
+                )
+            )
+    if default is not None and default not in matches.values() and matches:
+        result.pop(default)
     return result

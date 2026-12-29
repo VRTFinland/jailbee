@@ -955,10 +955,11 @@ def _step_invocation(cfg: Config, step: AutostartStep, repo_dir: str) -> _StepIn
     independently, which is exactly how the two paths drift apart — a step's
     behaviour must not depend on how many chains its stage happens to have.
     """
-    from jailbee.agent_resume import BOOT_SESSION_ENV
+    from jailbee.agent_resume import BOOT_EXTRA_ENV, BOOT_SESSION_ENV
 
     env = {**cfg.autostart.env, **step.env, "REPO_DIR": repo_dir}
     env.pop(BOOT_SESSION_ENV, None)
+    env.pop(BOOT_EXTRA_ENV, None)
     return _StepInvocation(
         env=env,
         cwd=repo_dir if not step.working_dir else f"{repo_dir}/{step.working_dir}",
@@ -1220,6 +1221,9 @@ def _apply_step(
         env, cwd, timeout = _step_invocation(cfg, step, repo_dir)
 
         try:
+            from jailbee.agent_resume import BOOT_EXTRA_ENV
+
+            options = {"replace": False} if step.env.get(BOOT_EXTRA_ENV) else {}
             tmux.run_step(
                 incus,
                 container,
@@ -1229,6 +1233,7 @@ def _apply_step(
                 cwd=cwd,
                 background=step.background,
                 timeout=timeout,
+                **options,
             )
             from jailbee.agent_resume import BOOT_SESSION_ENV, acknowledge_boot
 
@@ -1254,7 +1259,8 @@ def _apply_step(
             # name, so the same C-c reaches it. Best-effort and non-blocking,
             # exactly like the parallel path: it narrows the window in which
             # cleanup races a live step, it does not close it.
-            tmux.interrupt_window(incus, container, tmux.window_for(step.name))
+            if not step.env.get(BOOT_EXTRA_ENV):
+                tmux.interrupt_window(incus, container, tmux.window_for(step.name))
             raise
     finally:
         if prev_network is not None:
