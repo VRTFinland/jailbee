@@ -275,7 +275,7 @@ def summarize(
                     else None,
                     cache_write_ttl_seconds=found.cache_write_ttl_seconds if found else None,
                     title=found.session_title if found else "",
-                    title_is_fallback=found.session_title_is_fallback if found else True,
+                    title_is_fallback=found.session_title_is_fallback if found else False,
                 )
             )
         state, since, waiting_for = top.state, top.since, top.waiting_for
