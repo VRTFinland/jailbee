@@ -67,9 +67,9 @@ def test_list_geometry_with_notice_and_docked_pane(server: E2EServer, logged_in:
     server.push(snapshot_of(repo_group("work", *rows)))
     pane = page.get_by_role("complementary", name="Container details")
     expect(pane).to_be_visible()
-    server.snapshots.only._status = "Connection notice"
-    server.push(snapshot_of(repo_group("work", *rows)))
-    notice = page.get_by_text("Connection notice", exact=True)
+    server.snapshots.only.fail_gather("Connection notice")
+    notice = page.locator("[data-stale-notice]")
+    expect(notice).to_contain_text("Connection notice")
     expect(notice).to_be_visible()
     box = notice.bounding_box()
     assert box is not None and box["x"] >= 16

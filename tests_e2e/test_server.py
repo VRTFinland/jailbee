@@ -57,7 +57,7 @@ def test_front_page_restart_preserves_a_stop_failure(
     """)
     pytester.makepyfile("""
         from tests_e2e.test_front_page_live import (
-            test_connection_loss_shows_connecting_while_the_last_snapshot_stays_visible,
+            test_connection_loss_is_said_while_the_last_snapshot_stays_visible,
             test_server_restart_reconnects_to_current_state_without_reloading,
         )
     """)
