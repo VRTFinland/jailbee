@@ -13,7 +13,7 @@ const emit = defineEmits<{open: [name: string]}>()
 
 <template>
     <template v-if="name">
-        <ContainerCard v-if="row" :row="row" :prefix="prefix" compact />
+        <ContainerCard v-if="row" :row="row" :prefix="prefix" include-ancestors />
         <Button variant="text" @click="emit('open', name)">Open container</Button>
         <ContainerDetails v-if="shownDetails" :details="shownDetails" />
         <p v-else role="status">{{ error || 'Loading details…' }}</p>

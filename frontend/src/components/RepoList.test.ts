@@ -348,7 +348,7 @@ describe("RepoList", () => {
         expect(name().get('a').element.nextElementSibling).toBe(warning.closest('[title]'))
     })
 
-    it.each(['list', 'cards'] as const)('shows a closable compact card only in the table context menu (%s)', async layout => {
+    it.each(['list', 'cards'] as const)('shows a closable full card only in the table context menu (%s)', async layout => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: vi.fn()}))
         dashboard.state.actionMenus['alpha-1'] = [{id: 'start', label: 'Start', section: '', danger: false}]
         const wrapper = mount(RepoList, {attachTo: document.body, props: {layout, view},
@@ -356,7 +356,7 @@ describe("RepoList", () => {
         await wrapper.get('[data-container="alpha-1"]').trigger('contextmenu', {button: 2, clientX: 120, clientY: 160})
         await flushPromises()
         const menu = getByRole(document.body, 'menu', {name: 'Actions for alpha-1'})
-        const card = menu.querySelector('.compact[data-container="alpha-1"]')
+        const card = menu.querySelector('.ui-menu-summary-card[data-container="alpha-1"]')
         if (layout === 'cards') { expect(card).toBeNull(); return }
         expect(card).not.toBeNull()
         expect(card!.compareDocumentPosition(getByRole(menu, 'menuitem', {name: 'Start'})) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -365,7 +365,7 @@ describe("RepoList", () => {
         expect(queryByRole(document.body, 'menu', {name: 'Actions for alpha-1'})).toBeNull()
         await wrapper.get('tr[data-container="alpha-1"] button[aria-label="Actions for alpha-1"]').trigger('keydown', {key: 'Enter'})
         await flushPromises()
-        expect(getByRole(document.body, 'menu', {name: 'Actions for alpha-1'}).querySelector('.compact[data-container="alpha-1"]')).toBeTruthy()
+        expect(getByRole(document.body, 'menu', {name: 'Actions for alpha-1'}).querySelector('.ui-menu-summary-card[data-container="alpha-1"]')).toBeTruthy()
     })
 
     it('links each populated section cell and leaves plain cells to the cursor', async () => {
@@ -1048,7 +1048,7 @@ describe("RepoList", () => {
         expect(getByRole(document.body, 'menu', {name: 'Actions for alpha-1'})).toBeTruthy()
     })
 
-    it('reaches the summary card by keyboard without a duplicate action trigger', async () => {
+    it('reaches the summary card by keyboard, which keeps its own menu', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: vi.fn()}))
         dashboard.state.actionMenus['alpha-1'] = [{id: 'start', label: 'Start', section: '', danger: false}]
         const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view},
@@ -1056,8 +1056,8 @@ describe("RepoList", () => {
         await wrapper.get('tr[data-container="alpha-1"]').trigger('contextmenu', {button: 2, clientX: 120, clientY: 160})
         await flushPromises()
         const menu = getByRole(document.body, 'menu', {name: 'Actions for alpha-1'})
-        const card = menu.querySelector('.compact[data-container="alpha-1"]')!
-        expect(queryByRole(card as HTMLElement, 'button', {name: 'Actions for alpha-1'})).toBeNull()
+        const card = menu.querySelector('.ui-menu-summary-card[data-container="alpha-1"]')!
+        expect(getByRole(card as HTMLElement, 'button', {name: 'Actions for alpha-1'})).toBeTruthy()
         const action = getByRole(menu, 'menuitem', {name: 'Start'})
         action.focus()
         await userEvent.setup().keyboard('{ArrowDown}')

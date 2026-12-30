@@ -47,12 +47,12 @@ async function rows(value: ContainerRow, props: Record<string, unknown> = {}) {
 afterEach(() => { document.body.innerHTML = "" })
 
 describe("Stable card height", () => {
-    it.each([false, true])("draws the same rows with and without PR, exceptions, card data and timeline samples (compact %s)", async compact => {
-        const none = await rows(bare, {compact})
+    it.each([false, true])("draws the same rows with and without PR, exceptions, card data and timeline samples (outside the grid: %s)", async includeAncestors => {
+        const none = await rows(bare, {includeAncestors})
         expect(none).toEqual(["div.card-header.fixed-header", "div.card-fields", "div.card-footer"])
-        expect(await rows({...bare, card}, {compact})).toEqual(none)
+        expect(await rows({...bare, card}, {includeAncestors})).toEqual(none)
         expect(await rows({...bare, create_phase: "cloning", card: full,
-            child: {orchestrator: "orch", orchestrator_short_name: "orch", state: "working", runner: "claude"}}, {compact, childMarker: true})).toEqual(none)
+            child: {orchestrator: "orch", orchestrator_short_name: "orch", state: "working", runner: "claude"}}, {includeAncestors, childMarker: true})).toEqual(none)
     })
 })
 

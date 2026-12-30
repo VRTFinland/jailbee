@@ -241,7 +241,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
     <div>
         <TitleBar @readable-top="readableTop = $event" :title="info?.short_name ?? name" :crumbs="crumbs" context="container" :container="name" />
         <div class="page">
-            <ul v-if="info" class="container-card"><ContainerCard :row="info" :prefix="repoPrefix" compact /></ul>
+            <ul v-if="info" class="container-card"><ContainerCard :row="info" :prefix="repoPrefix" include-ancestors /></ul>
             <div v-if="shownDetails" ref="detailsBody">
                 <ContainerDetails :details="shownDetails" part="attention" />
                 <Disclosure v-model:open="detailsOpen" label="Details" :detail="detailSummary" />
@@ -257,7 +257,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
                 <Disclosure v-model:open="childrenOpen" :label="`Children (${children.length})`" />
                 <p v-if="childrenOpen && !children.length" class="muted">No children.</p>
                 <ul v-else-if="childrenOpen">
-                    <li v-for="child in children" :key="child.name" class="child"><ul class="child-card"><ContainerCard :row="child" :prefix="dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === child.name))?.prefix" compact /></ul>
+                    <li v-for="child in children" :key="child.name" class="child"><ul class="child-card"><ContainerCard :row="child" :prefix="dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === child.name))?.prefix" include-ancestors /></ul>
                         <p v-if="child.child" class="child-facts">State: {{ child.child.state }}<template v-if="child.child.runner"> · Runner: {{ child.child.runner }}</template></p>
                     </li>
                 </ul>

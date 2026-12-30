@@ -33,9 +33,8 @@ const props = defineProps<{row: ContainerRow; context?: boolean
     ineligible?: boolean
     /** Mark the card as a child whose orchestrator is not listed beside it. */
     childMarker?: boolean
-    /** Outside the grid: status is not a lifecycle menu, and the menu includes the container's ancestors. */
-    compact?: boolean; hideActions?: boolean
-    /** Pinned in another menu: the full card, whose own menu keeps the container's ancestors. */
+    hideActions?: boolean
+    /** Outside the grid, also in another menu: the card's own menu keeps the container's ancestors. */
     includeAncestors?: boolean
     /** A one-link menu row that opens its submenu (`open`) instead of the full card. */
     breadcrumb?: boolean; current?: boolean; expanded?: boolean
@@ -49,7 +48,7 @@ const emit = defineEmits<{select: [gesture: RowSelectionGesture]; navigate: []; 
 const menuOpen = defineModel<boolean>("menuOpen", {default: false})
 const dashboard = useDashboard()
 
-const gestures = useContainerRowGestures(props, gesture => emit("select", gesture))
+const gestures = useContainerRowGestures(props, gesture => emit("select", gesture), {pressMenu: !props.reader})
 const {selectClick, beginPress, movePress, cancelPress} = gestures
 const actionOpen = computed({
     get: () => props.reader ? menuOpen.value : gestures.actionOpen.value,
@@ -160,7 +159,7 @@ provideCard(() => props.row, {
 <template>
     <CardDensityRow v-if="density === 'row'" :row="row" :metric="metric" :scale="metricScale" @navigate="emit('navigate')" />
     <CardMenuRow v-else-if="breadcrumb" :row="row" :current="current" :expanded="expanded" :working="workLabel" @open="emit('open', $event)" />
-    <li v-else ref="root" class="row card list-row ui-state-layer ui-card-targets" :class="{nested: row.depth > 0, orchestrator: row.orchestrator, compact, ineligible, reader, selected, stale: !!dashboard?.staleReason}"
+    <li v-else ref="root" class="row card list-row ui-state-layer ui-card-targets" :class="{nested: row.depth > 0, orchestrator: row.orchestrator, ineligible, reader, selected, stale: !!dashboard?.staleReason}"
         :tabindex="gridFocus && (gridFocus === 'none' ? -1 : 0)" :aria-label="gridFocus && row.short_name"
         :aria-disabled="ineligible || undefined" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
@@ -168,7 +167,7 @@ provideCard(() => props.row, {
         <!-- Another destination is another element, so a native click cannot follow a link that changed under it. -->
         <router-link v-if="destination.to" ref="surface" :key="destination.key" :to="destination.to" class="card-surface list-row-link" data-card-surface tabindex="-1" aria-hidden="true" @mousedown.prevent />
         <button v-else ref="surface" key="chooser" type="button" class="card-surface list-row-link" data-card-surface tabindex="-1" aria-hidden="true" @mousedown.prevent @click="chooserOpen = true"></button>
-        <CardHeader class="card-header" v-model:menu-open="actionOpen" :selecting="selecting" :selected="selected" :child-marker="childMarker" :compact="compact" :include-ancestors="includeAncestors || compact" :reader="reader" :hide-actions="hideActions"
+        <CardHeader class="card-header" v-model:menu-open="actionOpen" :selecting="selecting" :selected="selected" :child-marker="childMarker" :include-ancestors="includeAncestors" :reader="reader" :hide-actions="hideActions"
             :reset-position="resetPosition" :card-size-action="cardSizeAction">
             <template #controls><slot name="controls" /></template>
         </CardHeader>

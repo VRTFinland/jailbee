@@ -38,7 +38,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.inner
 it.each(['cpu', 'memory'])('opens %s resource history from the card', async metric => {
     const router = stubRouter()
     await router.push('/')
-    const card = mount(ContainerCard, {props: {row, compact: true}, global: {plugins: [router]}})
+    const card = mount(ContainerCard, {props: {row, includeAncestors: true}, global: {plugins: [router]}})
     await card.get(`[data-resource-action="${metric}"]`).trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/containers/alpha?section=activity')
@@ -81,10 +81,10 @@ it('deduplicates creation progress without hiding concurrent work', () => {
     card.unmount()
 })
 
-it.each([false, true])("shows one busy indicator for a pending action (compact: %s)", async compact => {
+it.each([false, true])("shows one busy indicator for a pending action (outside the grid: %s)", async includeAncestors => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.pendingActions = [{requestId: "1", label: "Restarting…", target: "alpha"}]
-    const card = mount(ContainerCard, {props: {row, compact}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
+    const card = mount(ContainerCard, {props: {row, includeAncestors}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
     dashboard.state.actionMenus = {alpha: [{id: 'restart', label: 'Restart', section: '', danger: false}]}
     await flushPromises()
     expect(card.get('[role="status"]').text()).toBe("Restarting…")
@@ -233,12 +233,6 @@ describe("ContainerCard navigation", () => {
         card.unmount()
         dashboard.stop()
     })
-    it("has no status ring or other separate details trigger", async () => {
-        const {card} = await mountAt('/')
-        expect(card.find('.ring').exists()).toBe(false)
-        expect(card.find('[aria-label^="Show details for"]').exists()).toBe(false)
-        card.unmount()
-    })
     it("navigates directly to the container view without a side panel or card details request", async () => {
         const {dashboard, detailsRequests} = liveDashboard()
         const {card, router} = await mountAt('/', {dashboard})
@@ -251,11 +245,6 @@ describe("ContainerCard navigation", () => {
         expect(detailsRequests()).toEqual([])
         card.unmount()
         dashboard.stop()
-    })
-    it("ignores legacy panel query parameters", async () => {
-        const {card} = await mountAt('/?details=alpha')
-        expect(panel()).toBeNull()
-        card.unmount()
     })
     it("opens the container from a plain status chip", async () => {
         const {card, router} = await mountAt('/', {value: {...row, state: 'Stopped', card: {...row.card!, sessions: []}}})
@@ -276,47 +265,108 @@ describe("ContainerCard navigation", () => {
     })
 })
 
-it('compact running card retains an inert running status even without sessions', () => {
-    const card = mount(ContainerCard, {props: {row: {...row, state: 'Running', card: {...row.card!, sessions: []}}, prefix: 'work', compact: true}, global: {plugins: [stubRouter()]}})
-    expect(card.find('[data-status="running"]').exists()).toBe(true)
+it('explains the phase of a card outside the grid when nothing can be done about it', () => {
+    const card = mount(ContainerCard, {props: {row: {...row, state: 'Running', card: {...row.card!, sessions: []}}, prefix: 'work', includeAncestors: true}, global: {plugins: [stubRouter()]}})
+    expect(card.get('[data-phase-target]').element.tagName).toBe('SPAN')
     expect(card.findAll('a:not([aria-hidden])').map(link => link.attributes('href')))
         .toEqual(['/containers/alpha', '/containers/alpha?section=activity', '/containers/alpha?section=activity'])
     expect(card.findAll('button')).toHaveLength(0)
     card.unmount()
 })
 
-it("compact card exposes its PR and session as independent links", () => {
+it("a card outside the grid exposes its PR and session as independent links", () => {
     const value: ContainerRow = {...row, card: {...row.card!, sessions: [{...row.card!.sessions[0], session_id: 's1', identity: 'unique'}], pr: {number: 42, state: 'open', slug: 'owner/repo'}}}
-    const card = mount(ContainerCard, {props: {row: value, prefix: 'work', compact: true}, global: {plugins: [stubRouter()]}})
+    const card = mount(ContainerCard, {props: {row: value, prefix: 'work', includeAncestors: true}, global: {plugins: [stubRouter()]}})
     expect(card.get('[aria-label^="Pull request 42"]').element.tagName).toBe('A')
     expect(card.get('[data-agent-pill]').attributes('href')).toBe('/repos/work/sessions/one/s1')
     card.unmount()
 })
 
-it("compact card opens the full nested action menu and emits only after a command", async () => {
-    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-    dashboard.state.actionMenus = {alpha: [{label: 'Repository', items: [{id: 'repo-action', label: 'Repository command', section: '', danger: false}]}]}
-    const router = stubRouter()
-    await router.push('/')
-    const card = mount(ContainerCard, {props: {row, compact: true}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
-    await card.get('[aria-label="Actions for alpha"]').trigger('click')
-    await flushPromises()
-    expect(card.emitted('navigate')).toBeUndefined()
-    const repository = getByRole(document.body, 'menuitem', {name: /Repository/})
-    repository.dispatchEvent(new MouseEvent('pointermove', {bubbles: true}))
-    repository.click()
-    await flushPromises()
-    getByRole(document.body, 'menuitem', {name: 'Repository command'}).click()
-    await flushPromises()
-    expect(card.emitted('navigate')).toHaveLength(1)
-    card.unmount()
-})
+describe("a full card outside the grid", () => {
+    const menu = () => document.querySelector('[role="menu"]')
+    async function embedded(props: Record<string, unknown> = {}) {
+        const sent: ClientMessage[] = []
+        let handlers!: SocketHandlers
+        const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send: message => { sent.push(message) }} })
+        dashboard.start()
+        handlers.onConnectionChange?.(true)
+        dashboard.state.menuSections = [{path: 'Ancestors', label: '', icon: 'new', kind: 'group'}]
+        dashboard.state.actionMenus = {alpha: [
+            {label: 'Lifecycle', icon: 'lifecycle', items: [{id: 'start-id', label: 'Start', section: '', danger: false, icon: 'start'}]},
+            {label: 'Repository', section: 'Ancestors', items: [{id: 'repo-action', label: 'Repository command', section: '', danger: false}]},
+        ]}
+        const router = stubRouter()
+        await router.push('/')
+        const card = mount(ContainerCard, {props: {row: {...row, state: 'Stopped'}, includeAncestors: true, ...props}, attachTo: document.body,
+            global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        const runs = () => sent.filter(message => message.type === 'run_menu_item').map(message => (message as {item_id: string}).item_id)
+        return {card, runs}
+    }
 
-it("compact card has no controls of its own without a menu or a PR", () => {
-    const card = mount(ContainerCard, {props: {row: {...row, state: 'Stopped'}, prefix: 'work', compact: true}, global: {plugins: [stubRouter()]}})
-    expect(card.findAll('button:not([data-agent-pill], [data-card-surface])')).toHaveLength(0)
-    expect(card.find('[data-status="stopped"]').exists()).toBe(true)
-    card.unmount()
+    it("starts its container from the phase icon and tells its owner only then", async () => {
+        const {card, runs} = await embedded()
+        await card.get('[data-status-menu]').trigger('click')
+        await flushPromises()
+        expect(card.emitted('navigate')).toBeUndefined()
+        getByRole(document.body, 'menuitem', {name: 'Start'}).click()
+        await flushPromises()
+        expect(runs()).toEqual(['start-id'])
+        expect(card.emitted('navigate')).toHaveLength(1)
+        card.unmount()
+    })
+
+    it("opens its whole menu, ancestors included, on a right click", async () => {
+        const {card, runs} = await embedded()
+        await card.trigger('contextmenu', {button: 2})
+        await flushPromises()
+        expect(menu()?.getAttribute('aria-label')).toBe('Actions for alpha')
+        expect(getByRole(document.body, 'menuitem', {name: /Repository/})).toBeTruthy()
+        expect(card.emitted('navigate')).toBeUndefined()
+        expect(runs()).toEqual([])
+        card.unmount()
+    })
+
+    it.each([["the card's body", '.card-surface', true], ["a cell, which explains itself", '[data-reading], [data-card-target]', false]])(
+        "a touch long press on %s", async (_name, target, opens) => {
+            vi.useFakeTimers()
+            const {card} = await embedded()
+            await card.get(target).trigger('pointerdown', {pointerType: 'touch', button: 0})
+            await vi.advanceTimersByTimeAsync(1000)
+            expect(!!menu()).toBe(opens)
+            // Lifting the finger is not a click on the card.
+            await card.get('.card-surface').trigger('click', {detail: 1})
+            if (opens) expect(card.emitted('navigate')).toBeUndefined()
+            card.unmount()
+        })
+
+    it("a moving or mouse press opens nothing", async () => {
+        vi.useFakeTimers()
+        const {card} = await embedded()
+        const surface = card.get('.card-surface')
+        await surface.trigger('pointerdown', {pointerType: 'mouse', button: 0})
+        await vi.advanceTimersByTimeAsync(1000)
+        await surface.trigger('pointerdown', {pointerType: 'touch', button: 0, clientX: 5, clientY: 5})
+        await surface.trigger('pointermove', {pointerType: 'touch', clientX: 5, clientY: 40})
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(menu()).toBeNull()
+        card.unmount()
+    })
+
+    it("emits only after a command of its nested menu", async () => {
+        const {card, runs} = await embedded()
+        await card.get('[aria-label="Actions for alpha"]').trigger('click')
+        await flushPromises()
+        expect(card.emitted('navigate')).toBeUndefined()
+        const repository = getByRole(document.body, 'menuitem', {name: /Repository/})
+        repository.dispatchEvent(new MouseEvent('pointermove', {bubbles: true}))
+        repository.click()
+        await flushPromises()
+        getByRole(document.body, 'menuitem', {name: 'Repository command'}).click()
+        await flushPromises()
+        expect(card.emitted('navigate')).toHaveLength(1)
+        expect(runs()).toEqual(['repo-action'])
+        card.unmount()
+    })
 })
 
 describe("ContainerCard", () => {

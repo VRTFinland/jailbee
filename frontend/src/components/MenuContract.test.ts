@@ -173,7 +173,7 @@ describe.each([cases[1], cases[2]])('$kind card header contract', test => {
         expect(header()).toBeNull()
 
         await menu.user.click(opener())
-        expect(header()?.querySelector('[data-container="child"]:not(.compact):not([data-row-density])')).toBeTruthy()
+        expect(header()?.querySelector('[data-container="child"]:not([data-row-density])')).toBeTruthy()
         const cardLink = () => getByRole(menu.surface(), 'link', {name: /^child$/})
         expect(cardLink().getAttribute('href')).toBe('/containers/child')
         expect(getByRole(header() as HTMLElement, 'link', {name: /^CPU 0\.42/})).toBeTruthy()

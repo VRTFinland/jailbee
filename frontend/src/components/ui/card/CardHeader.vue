@@ -16,8 +16,8 @@ import {lines, quickTarget, useCard} from "./cardContext"
 import {stateLabel} from "./cardSessions"
 
 /** The container's phase, its name (the link to the container), its agents and its menu. */
-const props = defineProps<{
-    selecting?: boolean; selected?: boolean; childMarker?: boolean; compact?: boolean; includeAncestors?: boolean; reader?: boolean; hideActions?: boolean
+defineProps<{
+    selecting?: boolean; selected?: boolean; childMarker?: boolean; includeAncestors?: boolean; reader?: boolean; hideActions?: boolean
     resetPosition?: () => void; cardSizeAction?: {item: MenuItem; run: () => void}
 }>()
 const menuOpen = defineModel<boolean>("menuOpen", {default: false})
@@ -25,7 +25,12 @@ const dashboard = useDashboard()
 const {row, sessions, containerRoute, workLabel, quick, openQuick, navigated} = useCard()
 
 const status = computed(() => containerStatus(row.value))
-const lifecycle = computed(() => props.compact ? [] : lifecycleEntries(dashboard?.state.actionMenus[row.value.name] ?? []))
+const lifecycle = computed(() => lifecycleEntries(dashboard?.state.actionMenus[row.value.name] ?? []))
+/** As the card's own menu: an action chosen in a menu's card closes that menu, reading its choices does not. */
+function runLifecycle(id: string) {
+    dashboard?.runMenuItem(id)
+    navigated()
+}
 /** Work in progress takes the phase's place and leads to its live output: the container's own job, else a command run from a dashboard. */
 const operation = computed(() => {
     const job = row.value.job?.failed ? null : row.value.job
@@ -53,7 +58,7 @@ const nameHint = computed(() => [row.value.name, row.value.orchestrator && "Orch
             <span v-if="selecting || selected" class="selection-mark" :data-selection-mark="selected ? 'checked' : 'empty'" aria-hidden="true">{{ selected ? '✓' : '' }}</span>
             <span v-else class="phase">
                 <CardTarget v-if="operation" class="center" :label="operation.label" v-bind="operation.target" :hint="operation.hint" reading data-phase-target data-operation @activate="operation.open()"><Spinner /></CardTarget>
-                <Menu v-else-if="lifecycle.length" class="phase-menu" :label="`Lifecycle of ${row.short_name}`" :items="lifecycle" @select="dashboard?.runMenuItem($event)">
+                <Menu v-else-if="lifecycle.length" class="phase-menu" :label="`Lifecycle of ${row.short_name}`" :items="lifecycle" @select="runLifecycle">
                     <template #trigger><CardTarget action class="center" :label="`${status.label ?? status.status}, lifecycle of ${row.short_name}`" hint="Start, stop and other lifecycle actions" data-phase-target data-status-menu><StatusChip v-bind="status" icon-only :title="undefined" /></CardTarget></template>
                 </Menu>
                 <CardTarget v-else class="center" :label="status.label ?? status.status" data-phase-target><StatusChip v-bind="status" icon-only :title="undefined" /></CardTarget>

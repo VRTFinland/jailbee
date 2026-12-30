@@ -135,7 +135,7 @@ def test_compact_card_menu_matches_container_view(server: E2EServer, logged_in: 
         )
     )
     logged_in.goto(f"{server.url}/#/containers/work-child")
-    card = logged_in.locator('.container-card [data-container="work-child"].compact')
+    card = logged_in.locator('.container-card [data-container="work-child"]')
     card.get_by_role("button", name="Actions for child").click()
     menu = logged_in.get_by_role("menu", name="Actions for child", exact=True)
     expect(menu).to_be_visible()

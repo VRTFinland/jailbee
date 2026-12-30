@@ -905,7 +905,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <Disclosure v-model:open="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" label="Details" detail="2 exceptions · Uptime 2h · Tokens 124k" />
                         <ContainerDetails v-if="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" :details="DETAILS_SAMPLE" part="details" />
                         <Disclosure label="Children (2)" :open="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" @update:open="childSamples[`${palette.id}-${theme.id}-${profile.id}`] = $event" />
-                        <ul v-if="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" class="rows"><ContainerCard prefix="sample" v-for="sample in CARD_SAMPLES.slice(0, 2)" :key="sample.name" :row="sample" compact /></ul>
+                        <ul v-if="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" class="rows"><ContainerCard prefix="sample" v-for="sample in CARD_SAMPLES.slice(0, 2)" :key="sample.name" :row="sample" include-ancestors /></ul>
                         <p>Unknown context window</p>
                         <div class="gallery-strips">
                             <ContextBar :context="null" profile="codex" model="opus" change-model @change-model="showModelSample(`${palette.id}-${theme.id}-${profile.id}`, $event)" />

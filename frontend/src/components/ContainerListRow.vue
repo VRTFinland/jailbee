@@ -57,7 +57,7 @@ function dockedClick(event: MouseEvent, section?: string) {
     }
     return false
 }
-const {actionOpen, actionPoint, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit('select', gesture), true)
+const {actionOpen, actionPoint, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit("select", gesture), {pointerMenu: true})
 function rowClick(event: MouseEvent) {
     const target = event.target as Element
     if (target.closest('.actions-cell') || selectClick(event)) return
