@@ -549,8 +549,8 @@ function bytes(value: number | null): string {
 .fixed-children { grid-area: children; }
 .fixed-inbox { grid-area: inbox; }
 .fixed-outbox { grid-area: outbox; }
-/* Large text needs two reserved rows, independent of indicator state. */
-@container (max-width: calc(18rem - 120px)) {
+/* Track minima total 12.7rem; account for the card's fixed-width inset. */
+@container (max-width: calc(14rem - 22px)) {
     .fixed-footer {
         height: auto;
         grid-template-areas: 'pr conflict failure failure' 'children inbox inbox outbox';

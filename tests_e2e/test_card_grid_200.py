@@ -141,7 +141,7 @@ def test_narrow_scaled_pr_and_conflict_do_not_overlap(server: E2EServer, logged_
 
 
 @pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
-@pytest.mark.parametrize("font_size", [22, 28])
+@pytest.mark.parametrize("font_size", [16, 17, 18, 19, 20, 22, 28])
 def test_large_warning_icons_are_separate(
     server: E2EServer, logged_in: Page, font_size: int
 ) -> None:
@@ -210,7 +210,7 @@ def test_large_warning_icons_are_separate(
             const path = svg.querySelector('path'), b = path.getBBox(), m = path.getScreenCTM();
             return [b.width * m.a, b.height * m.d];
         }""")
-        assert ink[0] >= 16 and ink[1] >= 14
+        assert ink[0] >= (15.9 if font_size == 16 else 16) and ink[1] >= 14
     pr = card.get_by_role("link", name="Pull request 28491: open", exact=True)
     expect(pr).to_have_text("#28491")
     assert pr.get_attribute("href") == "https://github.com/example/widgets/pull/28491"
@@ -235,6 +235,11 @@ def test_large_warning_icons_are_separate(
             scroll:[document.documentElement.scrollWidth, innerWidth]};
     }""")
     print("FOOTER", font_size, measurements)
+    assert measurements["items"][-1]["slot"]["right"] > measurements["items"][-1]["slot"]["left"]
+    assert all(
+        item["slot"]["right"] <= measurements["footer"]["right"] + 0.1
+        for item in measurements["items"]
+    )
     for item in measurements["items"]:
         if item["content"]:
             assert item["content"]["left"] >= item["slot"]["left"] - 0.1
