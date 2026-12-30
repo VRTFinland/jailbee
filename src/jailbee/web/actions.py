@@ -81,6 +81,7 @@ from jailbee.web.quick_actions import (
     QuickAction,
     quick_actions,
 )
+from jailbee.web.state import StaleStateError
 
 if TYPE_CHECKING:
     from jailbee.dashboard.model import RepoGroup
@@ -1157,6 +1158,11 @@ class BrowserActions:
         policy or the snapshot stays in `run`."""
         if message.item_id in self.egress_choices or self.menu_item(message.item_id) is not None:
             return None
+        try:
+            # Retained state cannot say what an item that its menus dropped was.
+            self.ctx.hub.require_current()
+        except StaleStateError as exc:
+            return self.refused(message.request_id, exc)
         return self.refused(message.request_id, ValueError("Unknown or stale menu item"))
 
     def run(self, message: RunMenuItem) -> ActionStarted | ActionRejected | None:

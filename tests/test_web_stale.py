@@ -239,6 +239,13 @@ def test_a_choice_the_retained_state_rules_out_is_refused_for_its_age_not_its_ta
         assert AWAITING_STATE in card.run(choice)["reason"]
 
 
+def test_an_item_the_menus_no_longer_know_is_refused_for_the_states_age_while_it_is_old() -> None:
+    with browser(rows(), full()) as card:
+        assert card.run({"id": "dropped"})["reason"] == "Unknown or stale menu item"
+        _come_back(card.factory.only)
+        assert AWAITING_STATE in card.run({"id": "dropped"})["reason"]
+
+
 def test_state_lost_after_an_action_was_resolved_still_refuses_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
