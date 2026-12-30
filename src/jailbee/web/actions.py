@@ -1073,7 +1073,12 @@ class BrowserActions:
         run state `updates` iterates belongs to the event loop: it is changed
         there, before the dispatch, so a question the run asks at once is
         already routed as this connection's own.
+
+        Every run comes through here, so this is where retained state is refused
+        whatever path led to it; each path also asks before it resolves
+        anything, or its reason would be about a target it could not find.
         """
+        self.ctx.hub.require_current()
         _on_loop(
             self._track,
             ids,
@@ -1090,6 +1095,7 @@ class BrowserActions:
 
     def run_egress(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
         try:
+            self.ctx.hub.require_current()
             name, entry = self.egress_choices[message.item_id]
             group = next(
                 (g for g in self.view_groups() if any(c.name == name for c in g.containers)), None
@@ -1146,6 +1152,7 @@ class BrowserActions:
         if message.item_id in self.egress_choices:
             return self.run_egress(message)
         try:
+            self.ctx.hub.require_current()
             choice = self.menu_item(message.item_id)
             if choice is None:
                 raise ValueError("Unknown or stale menu item")
@@ -1349,6 +1356,7 @@ class BrowserActions:
         channel, shown by the originating tab (ADR 0003).
         """
         try:
+            self.ctx.hub.require_current()
             sources = list(dict.fromkeys(message.sources))
             if not any(plan.verb == "merge" for plan in self.bulk_plans(sources)):
                 raise ValueError("Selection unavailable or merge no longer allowed")
@@ -1374,6 +1382,7 @@ class BrowserActions:
 
     def run_bulk(self, message: RunBulkAction) -> ActionStarted | ActionRejected:
         try:
+            self.ctx.hub.require_current()
             plan = next(
                 (plan for plan in self.bulk_plans(message.targets) if plan.verb == message.verb),
                 None,

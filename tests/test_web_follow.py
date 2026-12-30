@@ -1296,10 +1296,11 @@ def test_hub_error_resets_absence(started, subagent_turn, watches) -> None:
         subscribe(ws, subagent_turn.stat().st_size, session_id=FIXTURE_SESSION)
         first = _receive_until(ws, lambda m: m["type"] == "append")
         assert [row["status"] for row in first["subagents"]] == ["running", "running", "finished"]
-        factory.only._status = "unavailable"
-        factory.only.push(snapshot_of(group, seq=1, seconds=1))
-        _receive_until(ws, lambda m: m["type"] == "status" and m.get("message") == "unavailable")
-        factory.only._status = None
+        factory.only.fail_gather("unavailable")
+        _receive_until(
+            ws,
+            lambda m: m["type"] == "status" and m["message"] == "refresh failed: unavailable",
+        )
         marker = repo_group("recovered", container("recovered"))
         factory.only.push(snapshot_of(group, marker, seq=2, seconds=10))
 

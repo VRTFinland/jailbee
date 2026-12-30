@@ -32,8 +32,10 @@ def full(**fields: Any) -> RemoteWebConfig:
 class Card:
     """A connected browser that picks quick actions by key."""
 
-    def __init__(self, ws: Any, factory: FakeSourceFactory, deps: WebDeps) -> None:
-        self.ws, self.factory, self.deps = ws, factory, deps
+    def __init__(
+        self, ws: Any, factory: FakeSourceFactory, deps: WebDeps, http: TestClient
+    ) -> None:
+        self.ws, self.factory, self.deps, self.http = ws, factory, deps, http
         self._requests = 0
 
     def menus(self) -> dict[str, Any]:
@@ -79,7 +81,7 @@ def browser(
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         send(ws, "auth", token="")
         receive(ws, "hello")
-        yield Card(ws, factory, deps)
+        yield Card(ws, factory, deps, client)
 
 
 def one(**fields: Any) -> Snapshot:

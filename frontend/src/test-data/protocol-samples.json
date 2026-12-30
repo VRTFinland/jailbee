@@ -2157,7 +2157,9 @@
    "repository_activity_order": [
     "alpha"
    ],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   }
  },
  "front_pages": {
@@ -2627,7 +2629,9 @@
    "repository_activity_order": [
     "work"
    ],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   },
   "cache_sessions": {
    "columns": [
@@ -2921,7 +2925,9 @@
    "repository_activity_order": [
     "work"
    ],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   },
   "empty_repo": {
    "columns": [
@@ -3040,7 +3046,9 @@
    "repository_activity_order": [
     "work"
    ],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   },
   "exceptions": {
    "columns": [
@@ -3751,7 +3759,9 @@
    "repository_activity_order": [
     "work"
    ],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   },
   "git_counts": {
    "columns": [
@@ -4074,7 +4084,9 @@
    "repository_activity_order": [
     "work"
    ],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   },
   "host_bar": {
    "columns": [
@@ -4234,7 +4246,9 @@
    "recent_repositories": [],
    "repos": [],
    "repository_activity_order": [],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   },
   "none": {
    "columns": [
@@ -4346,7 +4360,9 @@
    "recent_repositories": [],
    "repos": [],
    "repository_activity_order": [],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   },
   "stopped_and_running": {
    "columns": [
@@ -4668,7 +4684,9 @@
    "repository_activity_order": [
     "work"
    ],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   }
  },
  "hello": {

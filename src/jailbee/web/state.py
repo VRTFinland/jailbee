@@ -42,6 +42,16 @@ DEFAULT_GRACE_SECONDS = 10.0
 DEFAULT_SNAPSHOT_WAIT_SECONDS = 5.0
 
 
+STATE_CLOSED = "state service disconnected"
+
+
+class StaleStateError(ValueError):
+    """An action was asked for while the state it would be resolved against is not current."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"Not run: the dashboard shows the last known state ({reason})")
+
+
 class SnapshotSource(Protocol):
     """What the hub needs of a `StateClient`."""
 
@@ -97,6 +107,8 @@ class SnapshotSource(Protocol):
     def visit(self, prefix: str, container: str | None = None) -> None: ...
 
     def status(self) -> str | None: ...
+
+    def stale_reason(self) -> str | None: ...
 
     def container_details(self, name: str, timeout: float = 5.0) -> ContainerDetailsReply: ...
 
@@ -205,6 +217,17 @@ class StateHub:
 
     def status(self) -> str | None:
         return self._source.status() if self._source is not None else None
+
+    def stale_reason(self) -> str | None:
+        """Why `latest` may not be current (None: it is). Read it before `latest`:
+        the snapshot read after a None is at least as new as the one it vouched for."""
+        return self._source.stale_reason() if self._source is not None else STATE_CLOSED
+
+    def require_current(self) -> None:
+        """Refuse to act on retained state: what it shows may be gone or changed."""
+        reason = self.stale_reason()
+        if reason is not None:
+            raise StaleStateError(reason)
 
     async def container_details(self, name: str) -> ContainerDetailsReply:
         if self._source is None:

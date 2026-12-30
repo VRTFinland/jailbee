@@ -269,7 +269,7 @@ class Gatherer:
             if message != self._failing:
                 log.warning("gather failed", exc_info=True)
                 self._failing = message
-            result = GatherError(message)
+            result = GatherError(message, self._seq)
         else:
             if self._failing is not None:
                 log.warning("gather recovered (was failing: %s)", self._failing)

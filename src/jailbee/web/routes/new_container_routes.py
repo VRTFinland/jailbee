@@ -20,6 +20,7 @@ from jailbee.state_service.protocol import RunAction
 from jailbee.web import auth_admin
 from jailbee.web.actions import host_environment
 from jailbee.web.deps import Context, RequireSession
+from jailbee.web.state import StaleStateError
 
 router = APIRouter(prefix="/api/repos/{prefix}/new-container")
 _ADMISSION_TIMEOUT = 5.0
@@ -135,6 +136,10 @@ async def new_container(
                 raise HTTPException(
                     503, "Too many creations are awaiting admission; check the action queue"
                 )
+            try:
+                ctx.hub.require_current()
+            except StaleStateError as exc:
+                raise HTTPException(503, str(exc)) from exc
             entry_id = new_entry_id()
             request = RunAction(
                 entry_id=entry_id,

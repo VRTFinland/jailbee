@@ -179,6 +179,7 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    ``inbox_unread`` is 0 or None (unavailable) also for a container that is not
 #    running. ``ContainerJob`` gains ``kind``, ``phase`` and ``error``.
 #    ``ContainerRow`` counts waiting, failing and unread children.
+#    ``FrontPageView`` gains ``stale`` and ``stale_reason``.
 PROTOCOL_VERSION = 84
 
 CLOSE_UNAUTHORIZED = 4001
@@ -1391,6 +1392,10 @@ class FrontPageView(BaseModel):
     quota: list[AccountQuotaView] = Field(default_factory=list)
     seq: int
     gathered_at: datetime
+    stale: bool = False
+    """The state is the last known one, not current: every run is refused. Ages
+    still advance, so neither they nor a new page say anything about it."""
+    stale_reason: str | None = None
     columns: list[ColumnHead]
     repos: list[RepoRow]
     repository_activity_order: list[str] = Field(default_factory=list)

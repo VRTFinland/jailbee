@@ -112,6 +112,7 @@ def front_page_view(
     *,
     ended: Mapping[str, EndedSession] | None = None,
     session_options: Callable[[RepoGroup, ContainerInfo], NewSessionOptions | None] | None = None,
+    stale_reason: str | None = None,
 ) -> FrontPageView:
     allowed = [g for g in snapshot.groups if scope.allows(g.prefix)]
     groups = visible_repo_groups(allowed, show_empty_repos=True, hidden_repos=frozenset())
@@ -170,6 +171,8 @@ def front_page_view(
         },
         seq=snapshot.seq,
         gathered_at=snapshot.gathered_at,
+        stale=stale_reason is not None,
+        stale_reason=stale_reason,
         columns=[ColumnHead(name=s.name, header=s.header) for s in specs],
         filters={
             mode: ContainerFilterRows(

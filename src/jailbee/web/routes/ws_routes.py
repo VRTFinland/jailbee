@@ -302,6 +302,7 @@ async def _push(
     last_status: str | None = None
     last_notifications: UserNotifications | None = None
     last_snapshot: object = None
+    last_stale: str | None = None
     last_view_revision = last_sessions_revision = -1
     while True:
         periodic_refresh = False
@@ -358,16 +359,21 @@ async def _push(
                 await outbox.send(notices)
             last_notifications = notices
         await drafts.push()
+        # Before the snapshot: one that arrives in between is then only called
+        # stale too long, never current too early.
+        stale_reason = ctx.hub.stale_reason()
         snapshot = ctx.hub.latest()
         # Notification-only wakes must not recalculate time-varying card ages
         # and enqueue a duplicate of the previous gathered page.
         if snapshot is not None and (
             snapshot is not last_snapshot
+            or stale_reason != last_stale
             or periodic_refresh
             or last_view_revision != ctx.view_settings_revision
             or last_sessions_revision != ctx.latest_sessions.revision
         ):
             last_snapshot = snapshot
+            last_stale = stale_reason
             from jailbee.dashboard.columns import seed_view_state
 
             if ctx.view_state is None:
@@ -387,6 +393,7 @@ async def _push(
                     view_state,
                     ended=ctx.ended_sessions(snapshot),
                     session_options=lambda group, row: row_session_options(ctx, group, row),
+                    stale_reason=stale_reason,
                 )
             )
             if page != last_view:

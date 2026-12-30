@@ -103,6 +103,10 @@ class FakeSnapshotSource:
     closed: bool = False
     _latest: Snapshot | None = None
     _status: str | None = None
+    # A `StateClient` that lost its service keeps `_latest`; one that is back
+    # still holds the old connection's snapshot until the next one arrives.
+    down: bool = False
+    awaiting: bool = False
     dashboard_id: str = "web-source"
     runs: list[Any] = field(default_factory=list)
     batches: list[Any] = field(default_factory=list)
@@ -147,7 +151,8 @@ class FakeSnapshotSource:
         if self._latest is None:
             return
         self.recent_use.visit(prefix, container, datetime.now(UTC))
-        self.push(
+        # The retained snapshot in a new order: not a gather.
+        self._deliver(
             replace(
                 self._latest,
                 recent_repositories=self.recent_use.repositories(),
@@ -251,9 +256,11 @@ class FakeSnapshotSource:
         return ActionViewReply("fake", self.view_rows.get(view, []), self.view_error)
 
     def run_action(self, request: Any) -> None:
+        self._require_service()
         self.runs.append(request)
 
     def run_action_batch(self, request: Any) -> None:
+        self._require_service()
         self.batches.append(request)
         for item in request.requests:
             self.run_action(item)
@@ -347,13 +354,54 @@ class FakeSnapshotSource:
     def status(self) -> str | None:
         return self._status
 
+    def stale_reason(self) -> str | None:
+        from jailbee.state_service.client import AWAITING_STATE
+
+        if self._status is None and (self.awaiting or self._latest is None):
+            return AWAITING_STATE
+        return self._status
+
+    def _require_service(self) -> None:
+        from jailbee.state_service import StateServiceUnavailable
+
+        if self.down:
+            raise StateServiceUnavailable("state service disconnected")
+
+    def disconnect(self) -> None:
+        """The service went away; the last snapshot stays."""
+        from jailbee.state_service.client import DISCONNECTED
+
+        self.down, self._status = True, DISCONNECTED
+        self._wake()
+
+    def reconnect(self) -> None:
+        """The service answers again, but has not sent its state yet."""
+        from jailbee.state_service.client import AWAITING_STATE
+
+        self.down, self.awaiting, self._status = False, True, AWAITING_STATE
+        self._wake()
+
+    def fail_gather(self, message: str = "incus is down") -> None:
+        """Connected, and the newest gather failed."""
+        self._status = f"refresh failed: {message}"
+        self._wake()
+
     def close(self) -> None:
         self.closed = True
 
     def push(self, snapshot: Snapshot) -> None:
-        """Deliver from another thread, as `StateClient`'s reader thread does."""
+        """A gather's snapshot: current state, also after a `reconnect`."""
+        assert not self.down, "a disconnected service sends nothing"
+        self.awaiting, self._status = False, None
+        self._deliver(snapshot)
+
+    def _deliver(self, snapshot: Snapshot) -> None:
         self.history.record(snapshot)
         self._latest = self._with_history(snapshot)
+        self._wake()
+
+    def _wake(self) -> None:
+        """Report from another thread, as `StateClient`'s reader thread does."""
         worker = threading.Thread(target=self.on_update)
         worker.start()
         worker.join()

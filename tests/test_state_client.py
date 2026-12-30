@@ -10,6 +10,7 @@ import subprocess
 import threading
 import time
 import types
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -19,8 +20,8 @@ from jailbee.lifecycle import ContainerInfo
 from jailbee.state_service import StateServiceUnavailable, paths
 from jailbee.state_service import client as client_module
 from jailbee.state_service import server as server_module
-from jailbee.state_service.client import DISCONNECTED, StateClient
-from jailbee.state_service.protocol import PROTOCOL, Hello, Snapshot, encode
+from jailbee.state_service.client import AWAITING_STATE, DISCONNECTED, StateClient
+from jailbee.state_service.protocol import PROTOCOL, GatherError, Hello, Snapshot, encode
 from jailbee.state_service.server import LOCK_WAIT_SECONDS, StateServer
 from tests.load_env import scaled
 from tests.test_state_server import T0, FakeGatherer, reap_servers, track_server  # noqa: F401
@@ -999,3 +1000,100 @@ def test_a_service_disconnect_fails_a_pending_request_at_once(runtime_dir, call)
     finally:
         client.close()
         listener.close()
+
+
+class ScriptedService:
+    """A state service whose every message the test sends itself."""
+
+    def __init__(self):
+        paths.ensure_runtime_dir()
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.settimeout(scaled(5))
+        self.listener.bind(str(paths.socket_path()))
+        self.listener.listen(1)
+
+    def accept(self):
+        self.peer, _ = self.listener.accept()
+        with self.peer.makefile("rb") as reader:
+            self.peer.sendall(reader.readline())  # the client's own hello answers it
+
+    def send(self, message):
+        self.peer.sendall(encode(message))
+
+    def drop(self):
+        self.peer.shutdown(socket.SHUT_RDWR)
+        self.peer.close()
+
+
+@pytest.fixture
+def scripted(runtime_dir):
+    service = ScriptedService()
+    client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.05,))
+    client.start()
+    try:
+        yield service, client
+    finally:
+        client.close()
+        service.listener.close()
+
+
+def _state(seq):
+    return Snapshot(seq, T0, True, [RepoGroup(f"g{seq}", None, None, [])])
+
+
+def test_state_is_stale_until_the_connection_open_now_has_delivered_it(scripted):
+    service, client = scripted
+    assert client.stale_reason() is not None
+    service.accept()
+    service.send(_state(7))
+    _until(lambda: client.stale_reason() is None)
+
+    service.drop()
+    _until(lambda: client.stale_reason() == DISCONNECTED)
+    service.accept()
+    _until(lambda: client.stale_reason() == AWAITING_STATE)
+    # Another message proves the connection works, not that the state is current.
+    service.send(GatherError("incus is down", 1))
+    _until(lambda: client.stale_reason() == "refresh failed: incus is down")
+    assert client.latest().seq == 7
+    # A restarted service counts from the start again.
+    service.send(_state(2))
+    _until(lambda: client.stale_reason() is None)
+    assert client.latest().seq == 2
+
+
+def test_the_retained_snapshot_sent_again_does_not_hide_a_failed_gather(scripted):
+    service, client = scripted
+    service.accept()
+    service.send(_state(3))
+    _until(lambda: client.stale_reason() is None)
+    service.send(GatherError("incus is down", 4))
+    _until(lambda: client.stale_reason() == "refresh failed: incus is down")
+    # A visit reorders the old snapshot and broadcasts it again.
+    again = replace(_state(3), recent_repositories=["g3"])
+    service.send(again)
+    _until(lambda: client.latest().recent_repositories == ["g3"])
+    assert client.stale_reason() == client.status() == "refresh failed: incus is down"
+    service.send(_state(5))
+    _until(lambda: client.stale_reason() is None and client.status() is None)
+
+
+def test_every_change_of_staleness_is_reported(runtime_dir):
+    service = ScriptedService()
+    reasons = []
+    client = StateClient(None, version="v1", spawn=lambda: None, backoff=(0.05,))
+    client._on_update = lambda: reasons.append(client.stale_reason())
+    client.start()
+    try:
+        service.accept()
+        service.send(_state(1))
+        _until(lambda: None in reasons)
+        service.drop()
+        service.accept()
+        _until(lambda: reasons[-1] == AWAITING_STATE)
+        assert DISCONNECTED in reasons
+        service.send(_state(2))
+        _until(lambda: reasons[-1] is None)
+    finally:
+        client.close()
+        service.listener.close()
