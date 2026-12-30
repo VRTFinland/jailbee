@@ -254,7 +254,8 @@ def test_state_service_trouble_is_reported(
         "message": "refresh failed: boom",
     }
     # The page says it too: what it shows is only retained.
-    assert (page["type"], page["view"]["stale_reason"]) == ("front_page", "refresh failed: boom")
+    assert page["type"] == "front_page"
+    assert (page["view"]["stale"], page["view"]["stale_reason"]) == (True, "refresh failed: boom")
 
 
 def test_trouble_that_comes_during_a_push_is_still_told_before_the_stale_page(
