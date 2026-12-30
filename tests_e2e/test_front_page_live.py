@@ -551,23 +551,23 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
     assert len(icons) == 2
 
 
-def test_connection_loss_shows_connecting_while_the_last_snapshot_stays_visible(
+def test_connection_loss_is_said_while_the_last_snapshot_stays_visible(
     server: E2EServer, logged_in: Page, browser_errors: BrowserErrors
 ) -> None:
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
     main = logged_in.get_by_role("link", name="main", exact=True)
     expect(main).to_be_visible()
-    expect(logged_in.get_by_text("Connecting…", exact=True)).to_have_count(0)
+    expect(logged_in.locator("[data-stale-notice]")).to_have_count(0)
     refused = expect_refused_reconnect(server, browser_errors)
 
     with logged_in.expect_console_message(
         predicate=lambda message: refused.fullmatch(message.text) is not None
     ):
         server.stop()
-    expect(logged_in.get_by_text("Connecting…", exact=True)).to_be_visible()
+    expect(logged_in.locator("[data-stale-notice]")).to_contain_text("Disconnected")
     expect(main).to_be_visible()
     server.start()
-    expect(logged_in.get_by_text("Connecting…", exact=True)).to_have_count(0)
+    expect(logged_in.locator("[data-stale-notice]")).to_have_count(0)
 
 
 def test_server_restart_reconnects_to_current_state_without_reloading(
@@ -590,7 +590,7 @@ def test_server_restart_reconnects_to_current_state_without_reloading(
 
     expect(logged_in.get_by_role("link", name="after", exact=True)).to_be_visible()
     expect(logged_in.get_by_role("link", name="before", exact=True)).to_have_count(0)
-    expect(logged_in.get_by_text("Connecting…", exact=True)).to_have_count(0)
+    expect(logged_in.locator("[data-stale-notice]")).to_have_count(0)
     server.push(snapshot_of(repo_group("work", container("work-live-again", "work"))))
     expect(logged_in.get_by_role("link", name="live-again", exact=True)).to_be_visible()
     expect(logged_in.get_by_role("link", name="after", exact=True)).to_have_count(0)
@@ -644,7 +644,7 @@ def test_protocol_mismatch_on_reconnect_reloads_the_page(server: E2EServer, page
         sockets[0].close(code=1012, reason="Service restart")
 
     expect(page.get_by_role("link", name="before", exact=True)).to_be_visible()
-    expect(page.get_by_text("Connecting…", exact=True)).to_have_count(0)
+    expect(page.locator("[data-stale-notice]")).to_have_count(0)
     open_settings_overlay(page)
     expect(page.get_by_label("Name shown in Settings")).to_have_value(re.compile(r"^Chrome on "))
     page.keyboard.press("Escape")

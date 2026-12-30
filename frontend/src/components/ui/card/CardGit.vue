@@ -9,7 +9,7 @@ import SyncBadge from "../SyncBadge.vue"
 import {menuIcon, type MenuItem} from "../menuTree"
 import {syncLabel} from "../sync"
 import {changedLines} from "./cardFormat"
-import {lines, quickTarget, useCard} from "./cardContext"
+import {lines, menuRefusal, quickTarget, useCard} from "./cardContext"
 
 /** The container's commits against its sync target, then the committed and the uncommitted changes, each with its own diff. */
 const {row, card, quick, openQuick} = useCard()
@@ -21,7 +21,7 @@ const SHORTCUTS: QuickKey[] = ["diff-target", "diff-wt", "git-pull", "git-push",
 const entries = computed<MenuItem[]>(() => SHORTCUTS.flatMap(key => {
     const item = quick(key)
     return item ? [{value: key, label: item.label, icon: menuIcon(item.icon ?? (key.startsWith("diff") ? "git-diff" : undefined)),
-        disabled: item.disabled, description: item.disabled ? item.reason || "Unavailable" : undefined}] : []
+        ...menuRefusal(item)}] : []
 }))
 const notes = computed(() => lines(
     !applicable.value && "The container works in the host's own checkout",

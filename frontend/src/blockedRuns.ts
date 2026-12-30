@@ -11,6 +11,9 @@ export const isRun = (item: ActionMenuItem): boolean => item.view === undefined 
 /** The server's entry behind each one closed here, so that its own state returns untouched. */
 const originals = new WeakMap<object, ActionMenuEntry>()
 
+/** Whether `item` is closed only because the state is not current. */
+export const isBlockedRun = (item: ActionMenuItem): boolean => originals.has(toRaw(item))
+
 /** `entries` with every run closed for `reason`, or as the server sent them when it is null. */
 export function blockRuns<T extends ActionMenuEntry>(entries: readonly T[], reason: string | null): T[] {
     return entries.map(shown => {

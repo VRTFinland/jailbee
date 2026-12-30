@@ -1,6 +1,8 @@
 import {computed, inject, provide, type ComputedRef, type InjectionKey, type Ref} from "vue"
 import type {RouteLocationRaw} from "vue-router"
 import type {CardSession, ContainerCardData, ContainerRow, QuickAction, QuickKey} from "../../../protocol"
+import {isBlockedRun} from "../../../blockedRuns"
+import type {MenuItem} from "../menuTree"
 import type {CardDestination} from "./cardSessions"
 
 /**
@@ -50,6 +52,17 @@ export function useCard(): CardScope {
 export function quickTarget(item: QuickAction | undefined, does?: string): {action?: boolean; disabled?: boolean; hint?: string} {
     if (!item) return {}
     return item.disabled ? {action: true, disabled: true, hint: item.reason || "Unavailable"} : {action: true, hint: does ?? item.label}
+}
+
+/**
+ * How a quick menu says that `item` is closed. A refusal of its own is written
+ * in the row; while the state is not current every run closes at once, so there
+ * the reason stays a hint and no row grows under the pointer.
+ */
+export function menuRefusal(item: QuickAction): Pick<MenuItem, "disabled" | "description" | "hint"> {
+    if (!item.disabled) return {}
+    const reason = item.reason || "Unavailable"
+    return isBlockedRun(item) ? {disabled: true, hint: reason} : {disabled: true, description: reason}
 }
 
 /** The lines of a hint, without the empty ones. */

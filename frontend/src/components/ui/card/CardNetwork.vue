@@ -8,7 +8,7 @@ import Menu from "../Menu.vue"
 import Spinner from "../Spinner.vue"
 import {looseLabel, looseTime} from "../exceptions"
 import {menuIcon, type MenuEntry} from "../menuTree"
-import {lines, quickTarget, useCard} from "./cardContext"
+import {lines, menuRefusal, quickTarget, useCard} from "./cardContext"
 import {capped} from "./cardFormat"
 
 /** The network mode with its choices, and the extra egress entries with their settings. */
@@ -28,8 +28,8 @@ const choices = computed(() => MODES.flatMap(key => quick(key) ?? []))
 const entries = computed<MenuEntry[]>(() => {
     const entry = (key: QuickKey) => {
         const item = quick(key)
-        return item ? [{value: key, label: item.label, icon: menuIcon(item.icon), disabled: item.disabled || running.value !== undefined || undefined,
-            description: item.disabled ? item.reason || "Unavailable" : undefined}] : []
+        return item ? [{value: key, label: item.label, icon: menuIcon(item.icon), ...menuRefusal(item),
+            ...running.value !== undefined ? {disabled: true} : {}}] : []
     }
     const settings = entry("egress").map(item => ({...item, label: "Egress settings", disabled: quick("egress")?.disabled}))
     return [{kind: "group", items: MODES.flatMap(entry)}, ...settings.length ? [{kind: "group" as const, items: settings}] : []]

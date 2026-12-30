@@ -564,14 +564,14 @@ def test_follow_resumes_after_restart_without_losing_or_duplicating_entries(
         predicate=lambda message: refused.fullmatch(message.text) is not None
     ):
         server.stop()
-    expect(page.get_by_text("Connecting…", exact=True)).to_be_visible()
+    expect(page.locator("[data-stale-notice]")).to_contain_text("Disconnected")
     append_entry(server, path, "A new prompt while offline.", role="user")
     append_entry(server, path, "First reply while offline.")
     append_entry(server, path, "Second reply while offline.")
     server.start()
 
     expect(page.get_by_text("Second reply while offline.", exact=True)).to_have_count(1)
-    expect(page.get_by_text("Connecting…", exact=True)).to_have_count(0)
+    expect(page.locator("[data-stale-notice]")).to_have_count(0)
     append_entry(server, path, "Reply after restart.")
     entries = page.locator("article.transcript .entry .prose")
     expect(entries).to_have_text(
