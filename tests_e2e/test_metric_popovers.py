@@ -71,7 +71,8 @@ def test_card_metrics_preview_on_plain_hover_and_focus_and_activate_directly(
     expect(preview).to_have_attribute("data-metric-popover", "memory")
     page.keyboard.press("Escape")
     expect(preview).to_have_count(0)
-    expect(memory).to_be_focused()
+    # In the grid the same Escape returns to the card.
+    expect(card if mode == "expanded" else memory).to_be_focused()
     memory.click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-main?section=activity")
 

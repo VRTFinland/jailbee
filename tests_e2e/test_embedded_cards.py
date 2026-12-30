@@ -17,7 +17,9 @@ from tests_e2e.server import E2EServer
 def open_orchestrator(page: Page, make_server: Callable[..., E2EServer]) -> E2EServer:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     parent = container("work-orch", "work")
-    child = container("work-task", "work", child=ChildView(parent.name, "working", (), False, ()))
+    child = container(
+        "work-task", "work", child=ChildView(parent.name, "working", (), False, ()), outbox_pr=1
+    )
     server.push(snapshot_of(repo_group("work", parent, child)))
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/containers/work-orch")
