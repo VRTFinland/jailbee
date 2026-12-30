@@ -94,7 +94,7 @@ from jailbee.web.protocol import (
     encode,
 )
 from jailbee.web.state import Subscriber
-from jailbee.web.view import _card, front_page_view
+from jailbee.web.view import CardScope, container_card, front_page_view
 from jailbee.web.ws_drafts import ConnectionDrafts
 from jailbee.web.ws_follow import ConnectionFollows, SessionRef
 
@@ -477,7 +477,12 @@ async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _O
             request_id=request.request_id,
             details=ContainerDetailsView(
                 name=info.name,
-                card=_card(info, reply.snapshot, ctx.deps.clock()),
+                card=container_card(
+                    info,
+                    reply.snapshot,
+                    ctx.deps.clock(),
+                    CardScope.of(reply.snapshot, ctx.scope),
+                ),
                 history=[
                     HistorySample(
                         at=s.at,

@@ -165,6 +165,11 @@ _BUILTIN_PROFILES: dict[str, dict[str, object]] = {
 }
 
 
+def is_builtin_route(name: str) -> bool:
+    """Whether JailBee ships a route of this name (its settings may be overridden)."""
+    return name in _BUILTIN_ROUTES
+
+
 def provider_of(model: str) -> str:
     """LiteLLM's provider prefix (`openrouter/moonshotai/kimi-k3` → `openrouter`); "" if none."""
     return model.split("/", 1)[0] if "/" in model else ""

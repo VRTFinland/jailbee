@@ -163,6 +163,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 84 (#287) retires card customization: card settings carry only the panel
 #    selection (no ``card``, ``sync`` or per-field card defaults), and
 #    ``CardGit`` drops the host-branch counts of the sync override.
+#    It also adds the fixed card's facts. ``CardSession`` gains ``identity``,
+#    ``profile``, ``title_is_fallback``, ``title_is_generic`` and ``route``.
 PROTOCOL_VERSION = 84
 
 CLOSE_UNAUTHORIZED = 4001
@@ -759,7 +761,26 @@ class CardContext(BaseModel):
     context_reason: str | None
 
 
+class CardRoute(BaseModel):
+    """What the observed model id names (`agent_status.ModelRoute`); never the backend."""
+
+    model_config = ConfigDict(frozen=True)
+    source: Literal["native", "route", "current_mapping", "unresolved"]
+    # The route key as configured; None for a native id and an unresolved alias.
+    route: str | None = None
+    # The profile a tier alias names; None unless ``source`` is ``current_mapping``.
+    profile: str | None = None
+    # A route JailBee ships: only these keys may be shortened for display.
+    builtin: bool = False
+
+
 class CardSession(BaseModel):
+    """One live session.
+
+    ``identity`` says whether ``session_id`` may be opened: ``missing`` has no
+    id, ``ambiguous`` is live in several visible containers.
+    """
+
     model_config = ConfigDict(frozen=True)
     agent: str
     state: str
@@ -778,6 +799,15 @@ class CardSession(BaseModel):
     cache_age_seconds: float | None = None
     model: str | None = None
     quota_account: tuple[str, str, str | None] | None = None
+    identity: Literal["unique", "missing", "ambiguous"] = "missing"
+    # The gateway profile recorded at launch; None when none was.
+    profile: str | None = None
+    # The agent gave no title: ``title`` is the first prompt or a generic label.
+    title_is_fallback: bool = True
+    # ``title`` is only the generic "<Profile> session": it identifies no work.
+    title_is_generic: bool = True
+    # None while no model was observed.
+    route: CardRoute | None = None
 
 
 class CardCPU(BaseModel):

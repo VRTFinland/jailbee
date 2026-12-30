@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from jailbee.accounts.models import ActivityEvent, AgentActivity, AgentApiError
-from jailbee.agent_status import AgentSummary, SessionMark
+from jailbee.agent_status import AgentSummary, ModelRoute, SessionMark
 from jailbee.dashboard.model import AppMenuEntry, RepoAdvisory, RepoGroup
 from jailbee.git_status import GitStatus, OtherBranch, SubmoduleChange
 from jailbee.host_target import SyncTarget
@@ -136,6 +136,7 @@ def _full_snapshot() -> Snapshot:
                             model="claude-opus-4-1",
                             first_model="claude-sonnet-4-1",
                             session_title="Review deployment",
+                            session_title_is_fallback=False,
                             cache_write_ttl_seconds=3600.0,
                             fresh_tokens=456,
                             cache_read_tokens=789,
@@ -167,7 +168,16 @@ def _full_snapshot() -> Snapshot:
                             ),
                         )
                     ),
-                    sessions=(SessionMark("waiting", T0, "session-1", title="Deploy plan"),),
+                    sessions=(
+                        SessionMark(
+                            "waiting",
+                            T0,
+                            "session-1",
+                            title="Deploy plan",
+                            title_is_fallback=True,
+                            route=ModelRoute("current_mapping", "sol-high", "codex", True),
+                        ),
+                    ),
                 ),
             ),
             git_status=git,
@@ -239,6 +249,7 @@ def _full_snapshot() -> Snapshot:
             sent_count=4,
             unavailable_repo_root="/unavailable",
             cache_aliases={"jb.codex.capable": "chatgpt/gpt-6.2-sol"},
+            alias_routes={"jb.codex.capable": ModelRoute("route", "sol-high")},
             push_action_default="merge",
             push_source_default="branch",
             column_notice="note",
@@ -534,7 +545,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (100, "a34ecd1dcba81610418b3b1d145ab0fc78440b321d80fc72aae83d15d1b044df")
+WIRE_SCHEMA = (101, "8f67ebf125f57a132f334017e56e6e3b12934a5807a27cef4dd8b9d19610d74b")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

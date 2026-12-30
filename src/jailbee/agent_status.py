@@ -20,7 +20,7 @@ import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from jailbee.accounts.models import AgentActivity, AgentSession
+    from jailbee.lifecycle import ContainerInfo
 
 log = logging.getLogger(__name__)
 
@@ -69,6 +70,26 @@ type StateSettler = Callable[[str, int, str], str]
 
 
 @dataclass(frozen=True)
+class ModelRoute:
+    """What a session's observed model id says about the gateway route it asked for.
+
+    ``native`` is a model's own id; it names itself, and says nothing of the
+    backend when the session ran in a gateway profile. ``route`` is a route
+    alias, which names its route. ``current_mapping`` is a tier alias resolved
+    through today's configuration: the mapping may have been another one when
+    the session ran. ``unresolved`` is an alias this repository's configuration
+    does not know (another scope's, or a removed one).
+    """
+
+    source: Literal["native", "route", "current_mapping", "unresolved"]
+    route: str | None = None
+    profile: str | None = None
+    """The profile a tier alias names."""
+    builtin: bool = False
+    """Whether ``route`` is one JailBee ships, so its key may be shortened for display."""
+
+
+@dataclass(frozen=True)
 class SessionMark:
     """One live session's state, for the per-session indicator in the AGENT cell."""
 
@@ -92,6 +113,10 @@ class SessionMark:
     cache_write_ttl_seconds: float | None = None
     """The TTL the transcript says the latest cache write used; wins over the model rules."""
     title: str = ""
+    title_is_fallback: bool = False
+    """The agent gave no title: ``title`` is the first prompt or the generic "<Profile> session"."""
+    route: ModelRoute | None = None
+    """What ``model`` resolves to, set by the state service (`annotate_routes`)."""
     context: ContextJudgment | None = None
     """What the measured context calls for, set by the state service (`context_usage`)."""
     # Account evidence stays inside the gatherer; only its resolved row key crosses the wire.
@@ -120,6 +145,28 @@ class AgentSummary:
     """The live sessions' ids (those that have one), for attributing transcripts."""
     sessions: tuple[SessionMark, ...] = ()
     """Every live session's state, most urgent first (`count` entries; empty on old data)."""
+
+
+def annotate_routes(info: ContainerInfo, aliases: Mapping[str, ModelRoute]) -> None:
+    """Resolve every live session's observed model id against its repository's ``aliases``."""
+    info.agent_status = tuple(
+        replace(
+            summary,
+            sessions=tuple(
+                replace(mark, route=_model_route(mark.model, aliases)) for mark in summary.sessions
+            ),
+        )
+        for summary in info.agent_status
+    )
+
+
+def _model_route(model: str | None, aliases: Mapping[str, ModelRoute]) -> ModelRoute | None:
+    if model is None:
+        return None
+    # `litellm_render.alias`/`level_alias`: every gateway alias starts so, no model id does.
+    return aliases.get(model) or ModelRoute(
+        "unresolved" if model.startswith(("jb.", "jb-")) else "native"
+    )
 
 
 def fullest_context(summaries: Iterable[AgentSummary]) -> SessionMark | None:
@@ -228,6 +275,7 @@ def summarize(
                     else None,
                     cache_write_ttl_seconds=found.cache_write_ttl_seconds if found else None,
                     title=found.session_title if found else "",
+                    title_is_fallback=found.session_title_is_fallback if found else True,
                 )
             )
         state, since, waiting_for = top.state, top.since, top.waiting_for

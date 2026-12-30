@@ -9,7 +9,9 @@
 // and a card session nests one as context.
 // 83 adds swap and disk history, including pool identity.
 // 84 retires card customization: card settings carry only the panel selection,
-// and CardGit drops the host-branch counts of the sync override.
+// and CardGit drops the host-branch counts of the sync override. It also adds
+// the fixed card's facts: CardSession.identity, profile, title_is_fallback,
+// title_is_generic and route.
 export const PROTOCOL_VERSION = 84
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
@@ -281,9 +283,44 @@ export interface CardExceptions {
     egress: string[]
 }
 
+/** What a session's observed model id names (see `CardRoute` in protocol.py); never proof of the backend. */
+export interface CardRoute {
+    /** `current_mapping`: a tier alias read through today's configuration, not what ran. */
+    source: "native" | "route" | "current_mapping" | "unresolved"
+    route: string | null
+    profile: string | null
+    /** A route JailBee ships: only these keys may be shortened for display. */
+    builtin: boolean
+}
+/** One live session of a card (see `CardSession` in protocol.py). */
+export interface CardSession {
+    agent: string
+    state: string
+    activity_age_seconds: number | null
+    state_age_seconds?: number | null
+    session_id?: string | null
+    /** Whether `session_id` may be opened; absent (a hand-built row) means unknown. */
+    identity?: "unique" | "missing" | "ambiguous"
+    latest_task?: string | null
+    title?: string | null
+    /** The agent gave no title: it is the first prompt or a generic label. */
+    title_is_fallback?: boolean
+    /** Only the "<Profile> session" label: identifies no work. */
+    title_is_generic?: boolean
+    context?: CardContext | null
+    recent_idle?: boolean
+    cache_state?: CacheState | null
+    cache_age_seconds?: number | null
+    /** The model id last observed in the transcript, verbatim. */
+    model?: string | null
+    route?: CardRoute | null
+    profile?: string | null
+    quota_account?: QuotaAccountKey | null
+}
+
 export interface ContainerCardData {
     history?: HistorySample[]
-    sessions: {agent: string; state: string; activity_age_seconds: number | null; state_age_seconds?: number | null; session_id?: string | null; latest_task?: string | null; title?: string | null; context?: CardContext | null; recent_idle?: boolean; cache_state?: CacheState | null; cache_age_seconds?: number | null; model?: string | null; quota_account?: QuotaAccountKey | null}[]
+    sessions: CardSession[]
     context?: CardContext | null
     fresh_tokens?: number | null
     cache_read_tokens?: number | null

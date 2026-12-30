@@ -1,0 +1,210 @@
+"""The structured facts behind the web container card, through the state wire and the projection."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+pytest.importorskip("fastapi")
+
+from jailbee.agent_status import AgentSummary, SessionMark
+from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
+from jailbee.dashboard.model import RepoGroup
+from jailbee.litellm_render import alias_routes
+from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+from jailbee.state_service.gatherer import Cadence, Gatherer
+from jailbee.state_service.protocol import Snapshot, decode, encode
+from jailbee.web.protocol import CardSession, ContainerCard, ContainerRow, FrontPageView
+from jailbee.web.view import front_page_view
+from tests.web_fakes import START, container, repo_group, snapshot_of
+
+ALL = RemoteRepoScope(frozenset())
+
+
+def page(*groups: RepoGroup, excluded: tuple[str, ...] = (), **options: Any) -> FrontPageView:
+    return front_page_view(
+        snapshot_of(*groups), RemoteRepoScope(frozenset(excluded)), START, **options
+    )
+
+
+def rows(view: FrontPageView) -> dict[str, ContainerRow]:
+    return {row.name: row for repo in view.repos for row in repo.containers}
+
+
+def card(view: FrontPageView, name: str = "alpha-one") -> ContainerCard:
+    return rows(view)[name].card
+
+
+def claude(*marks: SessionMark) -> tuple[AgentSummary, ...]:
+    return (
+        AgentSummary(
+            "claude",
+            marks[0].state,
+            marks[0].since,
+            None,
+            len(marks),
+            session_ids=tuple(m.session_id for m in marks if m.session_id),
+            sessions=marks,
+        ),
+    )
+
+
+# ---- sessions: identity, title, route ----
+
+
+def test_session_identity_is_missing_unique_or_ambiguous_across_visible_containers():
+    view = page(
+        repo_group(
+            "alpha",
+            container(
+                "alpha-one",
+                agent_status=claude(
+                    SessionMark("busy", session_id="shared"),
+                    SessionMark("idle", session_id="own"),
+                    SessionMark("idle"),
+                ),
+            ),
+            container("alpha-two", agent_status=claude(SessionMark("busy", session_id="shared"))),
+            container("alpha-three", agent_status=(AgentSummary("codex", "busy", None, None, 1),)),
+        )
+    )
+    assert [s.identity for s in card(view).sessions] == ["ambiguous", "unique", "missing"]
+    assert [s.identity for s in card(view, "alpha-two").sessions] == ["ambiguous"]
+    assert [s.identity for s in card(view, "alpha-three").sessions] == ["missing"]
+
+
+def test_a_hidden_repository_neither_makes_a_session_ambiguous_nor_is_disclosed():
+    def groups() -> tuple[RepoGroup, RepoGroup]:
+        mark = SessionMark("busy", session_id="shared")
+        return (
+            repo_group("alpha", container("alpha-one", agent_status=claude(mark))),
+            repo_group("secret", container("secret-one", "secret", agent_status=claude(mark))),
+        )
+
+    assert card(page(*groups())).sessions[0].identity == "ambiguous"
+    assert card(page(*groups(), excluded=("secret",))).sessions[0].identity == "unique"
+
+
+def test_one_session_seen_twice_in_one_container_is_not_ambiguous():
+    marks = claude(SessionMark("busy", session_id="s"), SessionMark("idle", session_id="s"))
+    view = page(repo_group("alpha", container("alpha-one", agent_status=marks)))
+    assert [s.identity for s in card(view).sessions] == ["unique", "unique"]
+
+
+def test_sessions_carry_their_profile_and_say_where_the_title_came_from():
+    marks = claude(
+        SessionMark("busy", session_id="a", profile="codex", title="Fix the login bug"),
+        SessionMark(
+            "idle",
+            session_id="p",
+            profile="codex",
+            title="why does it fail?",
+            title_is_fallback=True,
+        ),
+        SessionMark(
+            "idle", session_id="b", profile="codex", title="Codex session", title_is_fallback=True
+        ),
+        SessionMark("idle", session_id="c"),
+    )
+    view = page(repo_group("alpha", container("alpha-one", agent_status=marks)))
+    assert [
+        (s.profile, s.title, s.title_is_fallback, s.title_is_generic) for s in card(view).sessions
+    ] == [
+        ("codex", "Fix the login bug", False, False),
+        ("codex", "why does it fail?", True, False),
+        ("codex", "Codex session", True, True),
+        (None, "Claude session", True, True),
+    ]
+
+
+HOST = LiteLLMConfig.model_validate(
+    {
+        "routes": {
+            "kimi": {
+                "model": "openrouter/moonshotai/kimi-k3",
+                "context_window": 200000,
+                "api_key": "OPENROUTER_KEY",
+            }
+        }
+    }
+)
+
+
+def gathered(model: str | None, view: LiteLLMRepoView, profile: str | None = None) -> CardSession:
+    """A session's card facts after a real gather tick and the state wire."""
+    mark = SessionMark("idle", START, session_id="s", model=model, profile=profile)
+    group = repo_group("alpha", container("alpha-one", agent_status=claude(mark)))
+    group.alias_routes = alias_routes(HOST, view)
+
+    class Activity:
+        def __call__(self, groups: list[RepoGroup], *_: object) -> None:
+            groups[0].containers[0].agent_status = claude(mark)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("jailbee.state_service.gatherer.sample_activity", Activity())
+        result = Gatherer(
+            None,  # type: ignore[arg-type]  # the gather below never calls Incus
+            Cadence(1.0, 1.0, False),
+            gather=lambda *a, **k: [group],
+            sleep=lambda _: None,
+            wall_clock=lambda: START,
+            update=lambda: None,
+            quota_read=lambda _: [],
+        ).tick(active=True, refresh=True, roots=[])
+    assert isinstance(result, Snapshot)
+    wire = encode(result)
+    assert b"alias_routes" not in wire
+    received = decode(wire)
+    assert isinstance(received, Snapshot)
+    return front_page_view(received, ALL, START).repos[0].containers[0].card.sessions[0]
+
+
+def remapped(**tiers: str) -> LiteLLMConfig:
+    return LiteLLMConfig.model_validate({"profiles": {"codex": tiers}})
+
+
+@pytest.mark.parametrize(
+    ("model", "view", "expected"),
+    [
+        # A native id names itself.
+        ("claude-opus-5-5", LiteLLMRepoView(), ("native", None, None, False)),
+        ("gpt-6.2-sol", LiteLLMRepoView(), ("native", None, None, False)),
+        # A route alias names its route whatever the profiles map today.
+        ("jb-default-sol-high", LiteLLMRepoView(), ("route", "sol-high", None, True)),
+        ("jb-alpha.sol-high", LiteLLMRepoView(HOST, "alpha"), ("route", "sol-high", None, True)),
+        ("jb-default-kimi", LiteLLMRepoView(), ("route", "kimi", None, False)),
+        # A tier alias has only today's mapping to go by.
+        ("jb.codex.capable", LiteLLMRepoView(), ("current_mapping", "sol-high", "codex", True)),
+        (
+            "jb-alpha.codex.capable",
+            LiteLLMRepoView(remapped(opus="terra-low"), "alpha"),
+            ("current_mapping", "terra-low", "codex", True),
+        ),
+        # The host's alias keeps the host's mapping beside a repo override.
+        (
+            "jb.codex.capable",
+            LiteLLMRepoView(remapped(opus="terra-low"), "alpha"),
+            ("current_mapping", "sol-high", "codex", True),
+        ),
+        # Another repository's alias, a removed route and a removed profile.
+        ("jb-beta.sol-high", LiteLLMRepoView(HOST, "alpha"), ("unresolved", None, None, False)),
+        ("jb-default-gone", LiteLLMRepoView(), ("unresolved", None, None, False)),
+        ("jb.gone.capable", LiteLLMRepoView(), ("unresolved", None, None, False)),
+    ],
+)
+def test_the_observed_model_resolves_to_a_route_with_its_provenance(model, view, expected):
+    session = gathered(model, view, "codex")
+    assert session.model == model
+    assert session.route is not None
+    assert (
+        session.route.source,
+        session.route.route,
+        session.route.profile,
+        session.route.builtin,
+    ) == expected
+
+
+def test_a_session_without_model_evidence_has_no_route():
+    session = gathered(None, LiteLLMRepoView(), "codex")
+    assert (session.model, session.route, session.profile) == (None, None, "codex")

@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Callable
-from dataclasses import replace
+from collections.abc import Callable, Collection, Iterable
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Literal
 
@@ -47,7 +47,7 @@ from jailbee.lifecycle import (
     is_recent_idle,
     sync_target_text,
 )
-from jailbee.transcripts.base import session_display_title
+from jailbee.transcripts.base import is_generic_title, session_display_title
 from jailbee.web.protocol import (
     AccountQuotaView,
     CardContext,
@@ -57,6 +57,7 @@ from jailbee.web.protocol import (
     CardMemory,
     CardMount,
     CardPr,
+    CardRoute,
     CardSession,
     CardWarning,
     ChildRelation,
@@ -85,6 +86,10 @@ if TYPE_CHECKING:
     from jailbee.state_service.protocol import Snapshot
     from jailbee.table_format import FieldSpec
     from jailbee.web.container_sessions import NewSessionOptions
+
+
+type SessionKey = tuple[str, str]
+"""``(agent, session id)``."""
 
 
 def _plain(markup: str) -> str:
@@ -125,6 +130,7 @@ def front_page_view(
         if child.child is not None:
             child_states.setdefault(child.child.orchestrator, Counter())[child.child.state] += 1
     specs = visible_fields(now, containers, enabled, apply_conditions=False)
+    visible = CardScope.of(snapshot, scope)
     from jailbee.accounts.models import account_display_labels
     from jailbee.quota import scoped_rows
 
@@ -192,6 +198,7 @@ def front_page_view(
                     scope,
                     now,
                     snapshot,
+                    visible,
                     session_options=session_options,
                 ),
             )
@@ -278,7 +285,33 @@ def _load_level(value: float | None, capacity: float | None) -> LoadLevel:
     return "mid" if value >= capacity * 0.5 else "ok"
 
 
-def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
+def ambiguous_sessions(groups: Iterable[RepoGroup]) -> frozenset[SessionKey]:
+    """The ``(agent, session id)`` keys live in more than one of the visible containers."""
+    seen: Counter[SessionKey] = Counter()
+    for group in groups:
+        for info in group.containers:
+            seen.update(
+                {
+                    (summary.agent, mark.session_id)
+                    for summary in info.agent_status
+                    for mark in summary.sessions
+                    if mark.session_id
+                }
+            )
+    return frozenset(key for key, count in seen.items() if count > 1)
+
+
+def _identity(
+    agent: str, session_id: str | None, ambiguous: Collection[SessionKey]
+) -> Literal["unique", "missing", "ambiguous"]:
+    if not session_id:
+        return "missing"
+    return "ambiguous" if (agent, session_id) in ambiguous else "unique"
+
+
+def _sessions(
+    info: ContainerInfo, now: datetime, ambiguous: Collection[SessionKey]
+) -> list[CardSession]:
     result = []
     for summary in info.agent_status:
         if summary.sessions:
@@ -310,6 +343,20 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                         cache_age_seconds=cache.age_seconds if cache else None,
                         model=source.model,
                         quota_account=source.quota_account,
+                        identity=_identity(summary.agent, source.session_id, ambiguous),
+                        profile=source.profile,
+                        title_is_fallback=source.title_is_fallback or not source.title,
+                        title_is_generic=is_generic_title(
+                            source.title, fallback=source.title_is_fallback
+                        ),
+                        route=None
+                        if source.route is None
+                        else CardRoute(
+                            source=source.route.source,
+                            route=source.route.route,
+                            profile=source.route.profile,
+                            builtin=source.route.builtin,
+                        ),
                     )
                 )
         else:
@@ -341,7 +388,21 @@ def card_context(judgment: ContextJudgment | None) -> CardContext | None:
     )
 
 
-def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCard:
+@dataclass(frozen=True)
+class CardScope:
+    """What a card needs from beyond its own container, over the visible ones only."""
+
+    ambiguous: frozenset[SessionKey] = frozenset()
+
+    @classmethod
+    def of(cls, snapshot: Snapshot, scope: RemoteRepoScope) -> CardScope:
+        allowed = [g for g in snapshot.groups if scope.allows(g.prefix)]
+        return cls(ambiguous_sessions(allowed))
+
+
+def container_card(
+    info: ContainerInfo, snapshot: Snapshot, now: datetime, visible: CardScope
+) -> ContainerCard:
     system = snapshot.system
     host_cpus = system.load.cpus if system and system.load else None
     host_memory = system.memory.total if system and system.memory else None
@@ -353,7 +414,7 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
         if 0 < percentage <= 100:
             memory = host_memory * percentage // 100
     capacity = cores or host_cpus
-    sessions = _sessions(info, now)
+    sessions = _sessions(info, now, visible.ambiguous)
     fullest = fullest_context(info.agent_status)
     context = card_context(fullest.context) if fullest else None
     marks = [
@@ -499,6 +560,7 @@ def _rows(
     scope: RemoteRepoScope,
     now: datetime,
     snapshot: Snapshot,
+    visible: CardScope,
     *,
     session_options: Callable[[RepoGroup, ContainerInfo], NewSessionOptions | None] | None,
 ) -> list[ContainerRow]:
@@ -540,7 +602,7 @@ def _rows(
             # The browser marks an orchestrator with an icon (``orchestrator``),
             # so its name cell drops the terminal's glyph.
             cells=[info.shown_name if s.name == "name" else _plain(s.cell(info)) for s in specs],
-            card=_card(info, snapshot, now),
+            card=container_card(info, snapshot, now, visible),
             new_session=session_options(group, info) if session_options else None,
             depth=layout.depth.get(info.name, 0),
             orchestrator=info.grant is not None,

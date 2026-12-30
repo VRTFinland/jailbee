@@ -105,6 +105,22 @@ def test_gathered_activity_carries_first_typed_session_title(
     assert activity is not None
     summary = summarize([_session()], session_activity={(10, 500): activity})[0]
     assert summary.sessions[0].title == "Review the deployment plan"
+    assert summary.sessions[0].title_is_fallback is True
+
+
+def test_an_agent_given_title_is_not_a_fallback(adapter: _Adapter, tmp_path: Path) -> None:
+    import json
+
+    from jailbee.agent_status import summarize
+
+    (tmp_path / "t.jsonl").write_text(
+        json.dumps({"type": "ai-title", "aiTitle": "Review deployment"}) + "\n"
+    )
+    lookup = aa.ActivityReader().lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    activity = lookup("c", _session(), 1010)
+    assert activity is not None
+    mark = summarize([_session()], session_activity={(10, 500): activity})[0].sessions[0]
+    assert (mark.title, mark.title_is_fallback) == ("Review deployment", False)
 
 
 def test_live_session_without_a_prompt_uses_its_recorded_profile(

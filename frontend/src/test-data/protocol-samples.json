@@ -2188,14 +2188,19 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "missing",
           "latest_task": null,
           "model": null,
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": null,
           "state": "busy",
           "state_age_seconds": 60.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          }
         ],
         "warnings": []
@@ -2288,14 +2293,19 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "missing",
           "latest_task": null,
           "model": null,
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": null,
           "state": "idle",
           "state_age_seconds": 5400.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          },
          {
           "activity_age_seconds": 120.0,
@@ -2303,14 +2313,19 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "missing",
           "latest_task": null,
           "model": null,
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": null,
           "state": "busy",
           "state_age_seconds": 120.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          },
          {
           "activity_age_seconds": 240.0,
@@ -2318,14 +2333,19 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "missing",
           "latest_task": null,
           "model": null,
+          "profile": null,
           "quota_account": null,
           "recent_idle": true,
+          "route": null,
           "session_id": null,
           "state": "idle",
           "state_age_seconds": 240.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          },
          {
           "activity_age_seconds": 360.0,
@@ -2333,14 +2353,19 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "missing",
           "latest_task": null,
           "model": null,
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": null,
           "state": "waiting",
           "state_age_seconds": 360.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          },
          {
           "activity_age_seconds": 300.0,
@@ -2348,14 +2373,19 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "missing",
           "latest_task": null,
           "model": null,
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": null,
           "state": "shell",
           "state_age_seconds": 300.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          },
          {
           "activity_age_seconds": 180.0,
@@ -2363,14 +2393,19 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "missing",
           "latest_task": null,
           "model": null,
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": null,
           "state": "error:quota",
           "state_age_seconds": 180.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          }
         ],
         "warnings": []
@@ -2587,14 +2622,19 @@
           "cache_age_seconds": 252.0,
           "cache_state": "cooling",
           "context": null,
+          "identity": "unique",
           "latest_task": null,
           "model": "claude-opus-4-1-20250805",
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": "cooling",
           "state": "waiting",
           "state_age_seconds": 240.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          },
          {
           "activity_age_seconds": 2400.0,
@@ -2602,14 +2642,19 @@
           "cache_age_seconds": 2400.0,
           "cache_state": "cold",
           "context": null,
+          "identity": "unique",
           "latest_task": null,
           "model": "claude-sonnet-4-5-20250929",
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": "cold",
           "state": "idle",
           "state_age_seconds": 2400.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          },
          {
           "activity_age_seconds": 60.0,
@@ -2617,14 +2662,19 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "unique",
           "latest_task": null,
           "model": "gpt-5",
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": "warm",
           "state": "busy",
           "state_age_seconds": 60.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          }
         ],
         "warnings": []
