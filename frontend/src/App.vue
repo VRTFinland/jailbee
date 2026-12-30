@@ -28,7 +28,7 @@ import {closePushNotifications, restorePush} from './pushNotifications'
 import {attentionCount, dashboardNotificationRows} from './actionNotifications'
 import {bindSessionLock, sessionLock} from './sessionLock'
 import {useActivityReporter} from './composables/useActivityReporter'
-import {createCardFocus, handleDashboardKey, openShortcutMenu} from './dashboardKeyboard'
+import {handleDashboardKey, openShortcutMenu} from './dashboardKeyboard'
 import ReaderShortcuts from './components/ReaderShortcuts.vue'
 import {attentionToasts} from './toastPolicy'
 import type {UserNotification} from './protocol'
@@ -36,8 +36,7 @@ import type {UserNotification} from './protocol'
 provide(ANNOUNCEMENT, shallowRef<{text: string} | null>(null))
 const shortcutsOpen = ref(false)
 provide('open-shortcuts', () => { shortcutsOpen.value = true })
-const containerLayout = provideContainerLayout()
-let moveCards: ReturnType<typeof createCardFocus>
+provideContainerLayout()
 function dashboardKey(event: KeyboardEvent) {
     if (route.meta.public) return
     handleDashboardKey(event, {
@@ -55,12 +54,9 @@ function dashboardKey(event: KeyboardEvent) {
             openShortcutMenu(contextual ?? document.querySelector<HTMLElement>('.quick-trigger'))
         },
         help: () => { shortcutsOpen.value = true },
-        // The front page and its repository scope move cards only in the cards layout; the list has its own keys.
-        move: key => route.name === 'front' || route.name === 'repo' ? containerLayout.value === 'cards' && moveCards(key)
-            : route.name === 'containers' && moveCards(key),
     })
 }
-onMounted(() => { moveCards = createCardFocus(document.body); window.addEventListener('keydown', dashboardKey, true) })
+onMounted(() => { window.addEventListener('keydown', dashboardKey, true) })
 onBeforeUnmount(() => window.removeEventListener('keydown', dashboardKey, true))
 
 const route = useRoute()

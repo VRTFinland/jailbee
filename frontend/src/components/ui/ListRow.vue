@@ -75,10 +75,6 @@ function clickBody(event: MouseEvent) {
 <style src="./clamp-secondary.css"></style>
 
 <style scoped>
-.list-row[data-keyboard-focus]:focus {
-    outline: var(--md-focus-ring-width) solid var(--md-primary);
-    outline-offset: var(--md-focus-ring-offset);
-}
 .list-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

@@ -1,4 +1,7 @@
-import {ref, watchEffect, type Ref} from "vue"
+import {ref, watchEffect, type InjectionKey, type Ref} from "vue"
+
+/** Set inside a tooltip: it closes as its trigger loses focus, so nothing in it may be a tab stop. */
+export const IN_TOOLTIP: InjectionKey<true> = Symbol("in-tooltip")
 
 /** Portals leave their theme/profile ancestors; carry the nearest scopes with them. */
 export function useOverlayScope(anchor: Ref<HTMLElement | undefined>, open: Ref<boolean>) {

@@ -171,6 +171,25 @@ def test_several_sessions_open_one_chooser_of_all(cards: E2EServer, page: Page, 
     expect(page).to_have_url(f"{cards.url}/#/repos/work/sessions/claude/{IDS['index']}")
 
 
+def test_shift_enter_on_the_card_opens_its_session_or_the_chooser(
+    cards: E2EServer, page: Page
+) -> None:
+    _push(cards, ("fix", "busy"), ("review", "waiting"))
+    card = _card(page)
+    card.focus()
+    page.keyboard.press("Shift+Enter")
+    chooser = page.get_by_role("dialog", name="main · 2 live")
+    expect(chooser).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(chooser).to_have_count(0)
+    # Back to where the key was pressed, not to the pill the chooser hangs from.
+    expect(card).to_be_focused()
+    _push(cards, ("fix", "busy"))
+    expect(card.locator("a[data-card-surface]")).to_have_count(1)
+    page.keyboard.press("Shift+Enter")
+    expect(page).to_have_url(f"{cards.url}/#/repos/work/sessions/claude/{IDS['fix']}")
+
+
 def test_the_chooser_works_from_the_keyboard_and_leads_to_the_history(
     cards: E2EServer, page: Page
 ) -> None:

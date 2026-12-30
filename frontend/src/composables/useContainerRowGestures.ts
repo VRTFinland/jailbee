@@ -26,6 +26,9 @@ export function useContainerRowGestures(
     function selectClick(event: MouseEvent) {
         if (suppressClick) {
             suppressClick = false
+        } else if (props.selectionEnabled && props.selecting && !pointerMenu) {
+            // While cards are being marked every click marks, modified ones on a link included.
+            select({shiftKey: event.shiftKey, ctrlKey: event.ctrlKey || event.metaKey})
         } else if ((event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) && (event.target as Element | null)?.closest?.('a[href]')) {
             // Modified link clicks keep native behaviour (new tab, window, download); never claim the click.
             return false

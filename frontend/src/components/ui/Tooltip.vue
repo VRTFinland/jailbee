@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue'
-import {useOverlayScope} from './overlayScope'
+import {computed, nextTick, onBeforeUnmount, provide, ref, watch} from 'vue'
+import {IN_TOOLTIP, useOverlayScope} from './overlayScope'
 import {viewportBounds, viewportListeners} from './viewportPlacement'
 
 const props = defineProps<{open: boolean; trigger?: HTMLElement; id: string; pointerX?: number; passiveEscape?: boolean}>()
 const emit = defineEmits<{dismiss: []}>()
+provide(IN_TOOLTIP, true)
 function escape(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !props.open) return
     if (!props.passiveEscape) { event.preventDefault(); event.stopPropagation() }

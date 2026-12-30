@@ -11,7 +11,10 @@ import {actionMenuEntries, flatMenuItems} from './ui/menuTree'
 import RepoCounts from './ui/RepoCounts.vue'
 import {cardStatus} from './ui/status'
 
-const props = withDefaults(defineProps<{repo: RepoRow; folded?: boolean}>(), {folded: undefined})
+const props = withDefaults(defineProps<{repo: RepoRow; folded?: boolean
+    /** Whether Tab reaches the controls; in the card grid only once the heading has focus. */
+    tabbable?: boolean}>(), {folded: undefined, tabbable: true})
+const tabindex = computed(() => props.tabbable ? undefined : -1)
 const emit = defineEmits<{fold: []}>()
 const dashboard = useDashboard()
 const router = useRouter()
@@ -39,13 +42,13 @@ function select(value: string) {
 <template>
     <span class="heading">
         <IconButton v-if="folded !== undefined" :icon="folded ? 'forward' : 'expand'"
-            :label="`${folded ? 'Expand' : 'Collapse'} repository ${repo.prefix}`" :aria-expanded="!folded" @click="emit('fold')" />
+            :label="`${folded ? 'Expand' : 'Collapse'} repository ${repo.prefix}`" :aria-expanded="!folded" :tabindex="tabindex" @click="emit('fold')" />
         <span class="repo-title">
-            <router-link :to="{name: 'repo', params: {prefix: repo.prefix}}">{{ repo.prefix }}</router-link>
+            <router-link :to="{name: 'repo', params: {prefix: repo.prefix}}" :tabindex="tabindex">{{ repo.prefix }}</router-link>
             <RepoCounts v-bind="counts" />
         </span>
         <Menu v-if="dashboard" :label="`Actions for repository ${repo.prefix}`" :items="items" @select="select">
-            <template #trigger><IconButton data-row-menu icon="menu" :label="`Actions for repository ${repo.prefix}`" /></template>
+            <template #trigger><IconButton data-row-menu icon="menu" :tabindex="tabindex" :label="`Actions for repository ${repo.prefix}`" /></template>
         </Menu>
         <ContextActionViews :actions="actions" />
     </span>

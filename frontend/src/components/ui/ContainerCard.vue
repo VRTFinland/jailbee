@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, inject, ref, shallowRef} from "vue"
+import {computed, inject, provide, ref, shallowRef, watch} from "vue"
 import {routeLocationKey} from "vue-router"
 import type {ContainerRow} from "../../protocol"
 import {containerProgress, useDashboard} from "../../dashboard"
@@ -14,6 +14,7 @@ import CardHeader from "./card/CardHeader.vue"
 import CardMenuRow from "./card/CardMenuRow.vue"
 import CardUsage from "./card/CardUsage.vue"
 import SessionChooser from "./SessionChooser.vue"
+import {CARD_TARGETS_TABBABLE} from "./cardTargetFocus"
 import {provideCard, type CardPart} from "./card/cardContext"
 import {cardDestination, sessionKeys} from "./card/cardSessions"
 import {flatMenuItems, type MenuItem} from "./menuTree"
@@ -40,7 +41,9 @@ const props = defineProps<{row: ContainerRow; context?: boolean
     /** A ranking row with one metric instead of the full card. */
     density?: "row"; metric?: "cpu" | "memory"; metricScale?: number
     /** The session reader's floating card: its body always opens the session chooser. */
-    reader?: boolean; resetPosition?: () => void; cardSizeAction?: {item: MenuItem; run: () => void}}>()
+    reader?: boolean; resetPosition?: () => void; cardSizeAction?: {item: MenuItem; run: () => void}
+    /** In the grid, which is one tab stop: whether Tab reaches this card, and from it its controls. */
+    gridFocus?: "none" | "card" | "controls"}>()
 const emit = defineEmits<{select: [gesture: RowSelectionGesture]; navigate: []; open: [event: MouseEvent]}>()
 const menuOpen = defineModel<boolean>("menuOpen", {default: false})
 const dashboard = useDashboard()
@@ -72,31 +75,59 @@ const currentSession = computed(() => {
     return index < 0 ? undefined : sessionKeys(sessions.value)[index]
 })
 
+provide(CARD_TARGETS_TABBABLE, computed(() => props.gridFocus === undefined || props.gridFocus === "controls"))
+const root = ref<HTMLElement>()
+/** The card itself, when its session shortcut opened the chooser. */
+const chooserOrigin = shallowRef<HTMLElement>()
+watch(chooserOpen, open => {
+    if (open) chooserOrigin.value = document.activeElement === root.value ? root.value : undefined
+}, {flush: "sync"})
 const surface = ref<{$el: HTMLElement} | HTMLElement | null>(null)
 const surfaceElement = () => surface.value instanceof HTMLElement ? surface.value : surface.value?.$el
-/** Where the card led when the pointer went down. */
+/** Where the card led when the pointer went down; undefined while no press began on it. */
 let pressed: string | undefined
 function pointerDown(event: PointerEvent) {
     pressed = destination.value.key
     beginPress(event)
 }
+/** While marking, a press focused the control it met without using it, so Escape need not back out of it. */
+function leaveControl() {
+    if (root.value?.contains(document.activeElement)) root.value.focus({preventScroll: true})
+}
 function clickCard(event: MouseEvent) {
     const from = pressed
     pressed = undefined
-    if (selectClick(event)) return
+    // The press began on a card that has left since, and this one took its place. A key has no press.
+    if (event.detail && from === undefined) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        return
+    }
+    if (selectClick(event)) {
+        if (event.detail) leaveControl()
+        return
+    }
     const control = (event.target as Element).closest("a, button, input, select, textarea, summary, label, [tabindex]")
     const onSurface = !!control && control === surfaceElement()
     // A cell that only explains itself leaves the click to the card, so it is no dead spot.
     const inert = !!control?.matches("span[data-card-target]")
     if (!onSurface && !inert && control !== agentPill.value) return
-    // Sessions came or went between press and release: this click meant another place. A key has no press.
-    if (event.detail && from !== undefined && from !== destination.value.key) {
+    // Sessions came or went between press and release: this click meant another place.
+    if (event.detail && from !== destination.value.key) {
         event.preventDefault()
         event.stopImmediatePropagation()
     } else if (inert) {
         const {ctrlKey, metaKey, shiftKey, altKey} = event
         surfaceElement()?.dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true, ctrlKey, metaKey, shiftKey, altKey}))
     } else if (onSurface && destination.value.to) emit("navigate")
+}
+
+/** A middle click would open a link in a tab, but while cards are being marked nothing navigates. */
+function auxClick(event: MouseEvent) {
+    if (!props.selecting || event.button !== 1) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    leaveControl()
 }
 
 const ownPartActions = useContextActions()
@@ -128,10 +159,11 @@ provideCard(() => props.row, {
 <template>
     <CardDensityRow v-if="density === 'row'" :row="row" :metric="metric" :scale="metricScale" @navigate="emit('navigate')" />
     <CardMenuRow v-else-if="breadcrumb" :row="row" :current="current" :expanded="expanded" :working="workLabel" @open="emit('open', $event)" />
-    <li v-else class="row card list-row ui-state-layer ui-card-targets" :class="{nested: row.depth > 0, orchestrator: row.orchestrator, compact, ineligible, reader, selected}"
+    <li v-else ref="root" class="row card list-row ui-state-layer ui-card-targets" :class="{nested: row.depth > 0, orchestrator: row.orchestrator, compact, ineligible, reader, selected}"
+        :tabindex="gridFocus && (gridFocus === 'none' ? -1 : 0)" :aria-label="gridFocus && row.short_name"
         :aria-disabled="ineligible || undefined" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
-        @click.capture="clickCard" @pointerdown.capture="pointerDown" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @pointerleave="cancelPress" @contextmenu="contextMenu">
+        @click.capture="clickCard" @auxclick.capture="auxClick" @pointerdown.capture="pointerDown" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @pointerleave="cancelPress" @contextmenu="contextMenu">
         <!-- Another destination is another element, so a native click cannot follow a link that changed under it. -->
         <router-link v-if="destination.to" ref="surface" :key="destination.key" :to="destination.to" class="card-surface list-row-link" data-card-surface tabindex="-1" aria-hidden="true" @mousedown.prevent />
         <button v-else ref="surface" key="chooser" type="button" class="card-surface list-row-link" data-card-surface tabindex="-1" aria-hidden="true" @mousedown.prevent @click="chooserOpen = true"></button>
@@ -145,7 +177,7 @@ provideCard(() => props.row, {
             <CardUsage class="card-column" />
         </div>
         <CardFooter class="card-footer" />
-        <SessionChooser v-model:open="chooserOpen" :sessions="sessions" :name="row.short_name" :prefix="prefix" :current="currentSession" :anchor="agentPill" @navigate="emit('navigate')" />
+        <SessionChooser v-model:open="chooserOpen" :sessions="sessions" :name="row.short_name" :prefix="prefix" :current="currentSession" :anchor="agentPill" :origin="chooserOrigin" @navigate="emit('navigate')" />
         <ContextActionViews v-if="partActions === ownPartActions" :actions="ownPartActions" />
         <slot />
     </li>
@@ -222,7 +254,9 @@ provideCard(() => props.row, {
 /* The body's link or button lies under the cells; what is not a cell leads to it. */
 .card-surface { grid-area: auto; position: absolute; inset: 0; border-radius: inherit; }
 button.card-surface { width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
-.card[data-keyboard-focus]:focus { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
+.card:focus { outline: none; }
+/* Also over the outline of a selected card. */
+.card.card:focus-visible { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
 /* Only the active part lights up, not the card around it. */
 .card:has([data-interactive]:is(:hover, :focus-visible))::before { opacity: 0; }
 /* The orchestrator stands out with an accent border and a faint accent tint. Children stay neutral. */

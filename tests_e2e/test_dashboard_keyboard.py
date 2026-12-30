@@ -34,7 +34,8 @@ def test_card_keys_context_chord_and_global_help(
     expect(page.locator('[data-repo-heading="alpha"]')).to_be_focused()
     page.keyboard.press("j")
     expect(page.locator('[data-container="alpha-one"]')).to_be_focused()
-    page.keyboard.press("ArrowDown")
+    # The two cards share a row.
+    page.keyboard.press("ArrowRight")
     expect(page.locator('[data-container="alpha-two"]')).to_be_focused()
     page.keyboard.press("k")
     expect(page.locator('[data-container="alpha-one"]')).to_be_focused()
