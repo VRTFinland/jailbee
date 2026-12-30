@@ -43,7 +43,7 @@ export function useContainerRowGestures(
         const target = event.target as HTMLElement
         const touchCell = pointerMenu && event.pointerType === 'touch' && target.closest('td:not(.actions-cell)')
             && !target.closest('input, [data-metric-trigger]')
-        if (!touchCell && target.closest('button, input, a, [data-metric-trigger], [data-status-gesture]')
+        if (!touchCell && target.closest('button, input, a, [data-metric-trigger], [data-status-gesture], [data-card-target]')
             && !target.closest('[data-row-link], .list-row-link')) return
         cancelPress()
         pressStart = {x: event.clientX, y: event.clientY}

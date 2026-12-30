@@ -90,6 +90,8 @@ import NotificationSettingsTable from "../components/NotificationSettingsTable.v
 import {defaultNotificationSettings} from "../browserNotifications"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
+import ResourceSparkline from "../components/ui/ResourceSparkline.vue"
+import CardTarget from "../components/ui/CardTarget.vue"
 import ListCell from "../components/ui/ListCell.vue"
 import SessionPill from "../components/ui/SessionPill.vue"
 import SessionPillPlaceholder from "../components/ui/SessionPillPlaceholder.vue"
@@ -756,6 +758,21 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         </GalleryDashboard>
                     </div>
 
+                    <div class="group" data-group="card-targets">
+                        <h3 class="group-title">Card targets</h3>
+                        <p>Every cell is one target. Hover, focus or long-press a cell to inspect it.</p>
+                        <ul class="rows"><li class="card-target-sample ui-card-targets">
+                            <CardTarget to="/ui" label="Open billing-session-refresh-api" underline><span>billing…api</span></CardTarget>
+                            <CardTarget action label="Conversation" :hint="'Claude · waiting for 14 min\nOpen the transcript'">◆ 14m</CardTarget>
+                            <Menu label="Mount actions" :items="[{value: 'extend', label: 'Extend docker'}, {value: 'detach', label: 'Detach docker'}]">
+                                <template #trigger><CardTarget action label="Mounts" hint="docker, 14 min left">D 14m</CardTarget></template>
+                            </Menu>
+                            <CardTarget label="Children" hint="2 active of 5">2/5</CardTarget>
+                            <CardTarget action label="CPU" hint="1.35 of 2 cores">1.35/2<template #preview><ResourceSparkline label="CPU" unit="%" :value="40" :limit="200" :samples="[{at: '2026-12-01T10:00:00Z', value: 10}, {at: '2026-12-01T10:00:30Z', value: 60}, {at: '2026-12-01T10:01:00Z', value: 40}]" /></template></CardTarget>
+                            <CardTarget action disabled label="Network" hint="Changing the network is disabled for remote use">Strict</CardTarget>
+                        </li></ul>
+                    </div>
+
                     <div class="group" data-group="card-part-hover">
                         <h3 class="group-title">Card part hover</h3>
                         <GalleryDashboard :view="GALLERY_VIEW" :menus="{'sample-part': [{id: 'mounts', label: 'Mounts', section: '', danger: false, view: 'mounts'}]}" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
@@ -1269,6 +1286,16 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     display: grid;
     gap: var(--md-space-4);
 }
+.card-target-sample {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: var(--md-target-min);
+    border: 1px solid var(--md-hairline);
+    border-radius: var(--md-shape-large);
+    overflow: hidden;
+    background: var(--md-surface-container-lowest);
+}
+.card-target-sample .card-target { justify-content: center; }
 /* Do not let the fixed card's preferred width grow the sample's grid track. */
 [data-group="container-card-fixed"] .rows {
     grid-template-columns: minmax(0, 1fr);
