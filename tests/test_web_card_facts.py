@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -285,6 +286,38 @@ def test_merge_facts_keep_unknown_apart_from_none():
 
 
 # ---- context, inbox, outbox, job ----
+
+
+def judged(tokens: int, state: str, last: timedelta) -> SessionMark:
+    return SessionMark(
+        state,
+        START,
+        session_id=str(tokens),
+        context_tokens=tokens,
+        context_window=200_000,
+        last_event_at=START - last,
+        cache_ttl_seconds=3600.0,
+    )
+
+
+def test_the_cache_reading_beside_context_is_that_sessions_own():
+    marks = claude(
+        judged(10_000, "idle", timedelta(minutes=1)),
+        judged(150_000, "idle", timedelta(hours=2)),
+    )
+    old = AgentSummary("codex", "idle", None, None, 2)
+    found = card(page(repo_group("alpha", container("alpha-one", agent_status=(old, *marks)))))
+    assert found.context is not None and found.context.context_tokens == 150_000
+    assert found.context_session == 3
+    session = found.sessions[found.context_session]
+    assert session.session_id == "150000"
+    assert (session.cache_state, session.cache_age_seconds) == ("cold", 7200.0)
+
+    busy = claude(judged(150_000, "busy", timedelta(minutes=1)))
+    found = card(page(repo_group("alpha", container("alpha-one", agent_status=busy))))
+    assert found.context_session == 0 and found.sessions[0].cache_state is None
+    bare = card(page(repo_group("alpha", container("alpha-one"))))
+    assert (bare.context, bare.context_session) == (None, None)
 
 
 @pytest.mark.parametrize(

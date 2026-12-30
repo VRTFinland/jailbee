@@ -175,7 +175,7 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    ``CardGit`` gains ``applicable``, ``wt``, ``target_missing``,
 #    ``predicted_conflict``, ``unmerged`` and ``in_progress``. The ``conflict``
 #    warning is only the predicted one; open conflicts are ``unresolved``.
-#    ``ContainerCard`` gains ``outbox_pending``, and
+#    ``ContainerCard`` gains ``context_session`` and ``outbox_pending``, and
 #    ``inbox_unread`` is 0 or None (unavailable) also for a container that is not
 #    running. ``ContainerJob`` gains ``kind``, ``phase`` and ``error``.
 PROTOCOL_VERSION = 84
@@ -965,6 +965,9 @@ class ContainerCard(BaseModel):
     # None without trustworthy data, also while the newest session has no openable identity.
     latest_session: CardLatestSession | None = None
     context: CardContext | None = None
+    # The position in ``sessions`` of the session ``context`` is read from: its
+    # cache state and age belong beside it. A busy session has no cache reading.
+    context_session: int | None = None
     fresh_tokens: int | None = None
     cache_read_tokens: int | None = None
     cpu: CardCPU

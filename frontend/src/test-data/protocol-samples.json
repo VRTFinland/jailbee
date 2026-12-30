@@ -2080,6 +2080,7 @@
        "card": {
         "cache_read_tokens": null,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -2304,6 +2305,7 @@
        "card": {
         "cache_read_tokens": null,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -2421,6 +2423,7 @@
        "card": {
         "cache_read_tokens": null,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -2762,6 +2765,7 @@
        "card": {
         "cache_read_tokens": null,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -3173,6 +3177,7 @@
        "card": {
         "cache_read_tokens": null,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -3290,6 +3295,7 @@
        "card": {
         "cache_read_tokens": null,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -3386,6 +3392,7 @@
        "card": {
         "cache_read_tokens": null,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -3482,6 +3489,7 @@
        "card": {
         "cache_read_tokens": null,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -3639,6 +3647,7 @@
        "card": {
         "cache_read_tokens": null,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -3861,6 +3870,7 @@
        "card": {
         "cache_read_tokens": null,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -3957,6 +3967,7 @@
        "card": {
         "cache_read_tokens": null,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -4447,6 +4458,7 @@
        "card": {
         "cache_read_tokens": null,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -4543,6 +4555,7 @@
        "card": {
         "cache_read_tokens": null,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",

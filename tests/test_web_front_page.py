@@ -575,6 +575,7 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
         "pr": None,
         "inbox_unread": None,
         "outbox_pending": None,
+        "context_session": None,
         "warnings": [],
         "network": "strict",
         "exceptions": {

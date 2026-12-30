@@ -69,6 +69,7 @@ export function container(name: string, repo = "alpha", overrides: ContainerOver
         card: {
             cache_read_tokens: null,
             context: null,
+            context_session: null,
             cpu: {limit_cores: null, load_level: "ok", percent: null},
             exceptions: {egress: [], loose: false, loose_seconds_left: null, mounts: [], egress_known: true, loose_expiry_known: true, mounts_known: true, mounts_access: state === "Running" ? "live" : "configured"},
             fresh_tokens: null,

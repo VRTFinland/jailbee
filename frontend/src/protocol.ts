@@ -16,7 +16,7 @@
 // and mounts_access; MountRow.category, attached and mode;
 // CardExceptions.egress_known and loose_expiry_known; ActionMenus.card; CardGit.applicable, wt, target_missing,
 // predicted_conflict, unmerged and in_progress; the warning kind "unresolved";
-// ContainerCardData.outbox_pending; ContainerJob.kind, phase and
+// ContainerCardData.context_session and outbox_pending; ContainerJob.kind, phase and
 // error.
 export const PROTOCOL_VERSION = 84
 
@@ -383,6 +383,8 @@ export interface ContainerCardData {
     /** Null without trustworthy data, also while the newest session cannot be opened. */
     latest_session?: CardLatestSession | null
     context?: CardContext | null
+    /** The position in `sessions` of the session `context` is read from; its cache state belongs beside it. */
+    context_session?: number | null
     fresh_tokens?: number | null
     cache_read_tokens?: number | null
     cpu: {percent: number | null; limit_cores: number | null; load_level: LoadLevel}

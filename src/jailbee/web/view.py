@@ -313,6 +313,20 @@ def _identity(
     return "ambiguous" if (agent, session_id) in ambiguous else "unique"
 
 
+def _context_session(info: ContainerInfo) -> int | None:
+    """The position in `_sessions` of the session whose context the card shows."""
+    fullest = fullest_context(info.agent_status)
+    position = 0
+    for summary in info.agent_status:
+        for mark in summary.sessions:
+            if mark is fullest:
+                return position
+            position += 1
+        if not summary.sessions:
+            position += max(summary.count, 1)  # as `agent_compact_marks` stands in
+    return None
+
+
 def _sessions(
     info: ContainerInfo, now: datetime, ambiguous: Collection[SessionKey]
 ) -> list[CardSession]:
@@ -503,6 +517,7 @@ def container_card(
         sessions=sessions,
         latest_session=_latest_session(info, sessions, now, visible),
         context=context,
+        context_session=_context_session(info) if context is not None else None,
         fresh_tokens=aggregate_fresh_tokens(info.agent_status),
         cache_read_tokens=sum(cached) if cached and len(cached) == len(marks) else None,
         history=[
