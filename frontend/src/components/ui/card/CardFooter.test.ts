@@ -2,7 +2,7 @@
 import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it, vi} from "vitest"
 import {computed, defineComponent, h, ref} from "vue"
-import type {ContainerCardData, ContainerRow, QuickAction} from "../../../protocol"
+import type {CardLatestSession, ContainerCardData, ContainerRow, QuickAction} from "../../../protocol"
 import {type ContainerOverrides} from "../../../test-builders"
 import vocabulary from "../status-vocabulary.json"
 import CardFooter from "./CardFooter.vue"
@@ -169,6 +169,63 @@ describe("Reserved places", () => {
         const wrapper = mount(Host)
         expect(wrapper.get("[data-footer-title]").text()).toBe("conflict")
         expect(title).toHaveBeenLastCalledWith(expect.objectContaining({span: {first: "conflict", last: "outbox", share: 80}}))
+    })
+})
+
+describe("The latest session's title", () => {
+    const latest: CardLatestSession = {prefix: "alpha", agent: "claude", session_id: "s-new", title: "Restore checkout validation",
+        title_is_fallback: false, title_is_generic: false, live: false, activity_age_seconds: 65}
+    const occupants = {pr: {pr: {number: 7, state: "open"}}, conflict: {warnings: warnings("conflict")}, failure: {warnings: warnings("failed_job")},
+        inbox: {inbox_unread: 2}, outbox: {outbox_pending: 3}} as const
+    const rowWith = (session: Partial<CardLatestSession> | null, ...names: (keyof typeof occupants | "children")[]) => cardRow({
+        ...names.includes("children") ? {orchestrator: true, child_count: 2, active_child_count: 1} : {},
+        card: {...Object.assign({}, ...names.map(name => name === "children" ? {} : occupants[name])), latest_session: session && {...latest, ...session}}})
+    type Card = Awaited<ReturnType<typeof mountCard>>["card"]
+    const title = (card: Card) => card.find("[data-latest-session]")
+
+    it.each([
+        [[], "pr-start / pr-start / outbox-end / outbox-end"],
+        [["pr", "inbox"], "conflict-start / conflict-start / children-end / children-end"],
+        [["pr", "failure"], "children-start / children-start / outbox-end / outbox-end"],
+    ] as const)("takes the free half beside %j", async (names, area) => {
+        const {card} = await mountCard(rowWith({}, ...names))
+        expect(title(card).text()).toBe("Restore checkout validation")
+        expect((card.get("[data-footer-title]").element as HTMLElement).style.getPropertyValue("--wide")).toBe(area)
+    })
+    it.each([
+        ["under half in one run", ["failure", "outbox"]],
+        ["over half, but in pieces", ["children"]],
+        ["over half, but in smaller pieces", ["conflict", "inbox"]],
+    ] as const)("stays out when the free places are %s", async (_, names) => {
+        const {card} = await mountCard(rowWith({}, ...names))
+        expect(title(card).exists()).toBe(false)
+    })
+    it.each([["no session", null], ["only its opening prompt", {title: "please look", title_is_fallback: true}], ["only a generic name", {title: "Claude session", title_is_generic: true}]])(
+        "leaves the span empty with %s", async (_, session) => {
+            const {card} = await mountCard(rowWith(session))
+            expect(footer(card).text()).toBe("")
+            expect(footer(card).findAll("a, button, [tabindex]")).toHaveLength(0)
+        })
+    it("opens the exact ended transcript, not the card's own destination", async () => {
+        const {card, router} = await mountCard(rowWith({agent: "codex", session_id: "s-old"}))
+        expect(title(card).attributes("data-ended")).toBe("true")
+        await title(card).trigger("click")
+        await flushPromises()
+        expect(router.currentRoute.value.fullPath).toBe("/repos/alpha/sessions/codex/s-old")
+        expect(card.emitted("navigate")).toHaveLength(1)
+    })
+    it("gives way to a new occupant and comes back, and no other place moves", async () => {
+        const {card, gather} = await mountCard(rowWith({}, "pr"))
+        const places = () => footer(card).findAll(".slot:not(.free)").map(slot => slot.element)
+        const before = places(), pr = card.get('[aria-label^="Pull request"]').element
+        await gather(rowWith({}, "pr", "children"))
+        expect(title(card).exists()).toBe(false)
+        await gather(rowWith({session_id: "s-next", title: "Write the migration", live: true}, "pr", "conflict"))
+        expect(title(card).text()).toBe("Write the migration")
+        expect(title(card).attributes("href")).toBe("/repos/alpha/sessions/claude/s-next")
+        expect(title(card).attributes("data-ended")).toBeUndefined()
+        expect(places()).toEqual(before)
+        expect(card.get('[aria-label^="Pull request"]').element).toBe(pr)
     })
 })
 

@@ -855,7 +855,8 @@ pill, menu), columns for access (optional mount letters with time left, network,
 extra egress), Git (commits against the sync target, then committed `Δ` and
 uncommitted `WT` changes) and usage (context, CPU in cores and memory as meters), and
 a footer (PR, predicted or unresolved conflict, failed job, children, unread inbox,
-unpublished outbox). Every fact keeps its place; `?` is unknown, `—` does not apply. Hover, focus or long-press a part to
+unpublished outbox). At least half a footer free in one stretch shows the latest session's
+title, muted when ended, and opens that transcript. Every fact keeps its place; `?` is unknown, `—` does not apply. Hover, focus or long-press a part to
 inspect it (CPU and memory preview their history); click or tap opens it.
 In the container list, CPU and memory have compact load bars and hover/focus
 history; agent state and age, non-clean merge state, linked PRs, outbox counts,

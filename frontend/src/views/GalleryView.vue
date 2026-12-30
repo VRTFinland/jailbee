@@ -115,7 +115,7 @@ import LockedView from "./LockedView.vue"
 import type {ContainerDetailsView, HostHistory, HostStatus} from "../protocol"
 import {menuRows, type MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
-import type {CardExceptions, ContainerRow, HistorySample, QuickAction} from "../protocol"
+import type {CardExceptions, CardLatestSession, ContainerRow, HistorySample, QuickAction} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
 import OutboxKindChip from "../components/ui/OutboxKindChip.vue"
 import OutboxGallery from "../components/OutboxGallery.vue"
@@ -263,6 +263,10 @@ const AGENT_READINGS: AgentReading[] = [
     {state: "idle", age: 93600, model: "review-gateway-medium"}, {state: "mystery", age: null, model: "?"},
 ]
 
+// Ended, with a title too long for a whole footer.
+const LATEST_SESSION: CardLatestSession = {prefix: 'sample', agent: 'claude', session_id: 'latest', title: 'Restore the checkout validation and move its tests to the shared builders',
+    title_is_fallback: false, title_is_generic: false, live: false, activity_age_seconds: 5400}
+
 const FIXED_CARD_SAMPLES: ContainerRow[] = [
     // Everything at once: nine mounts, two of the hidden ones attached, and a full footer.
     {...CARD_SAMPLES[0]!, name: 'fixed-access', short_name: 'feature-access-and-session-history-with-a-long-suffix',
@@ -275,6 +279,7 @@ const FIXED_CARD_SAMPLES: ContainerRow[] = [
             sessions: [{...CARD_SAMPLES[0]!.card!.sessions[0]!, agent: 'claude', session_id: 'access', identity: 'unique', cache_state: 'cooling', cache_age_seconds: 1500}]}},
     {...CARD_SAMPLES[6]!, name: 'fixed-busy', short_name: 'history-ingestion', phase: 'job', create_phase: 'cloning',
         card: {...CARD_SAMPLES[6]!.card!, exceptions: NO_EXCEPTIONS, git: {target: 'host', ahead: 0, behind: 0, diff: 'clean', wt: 'clean'},
+            latest_session: {...LATEST_SESSION, live: true, title: 'Import the history'},
             cpu: {percent: 0, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}}},
     {...CARD_SAMPLES[1]!, name: 'fixed-conflict', short_name: 'rebase-in-progress', orchestrator: false,
         card: {...CARD_SAMPLES[1]!.card!, context: CONTEXT_SAMPLES.pressure, network: 'loose', exceptions: {...NO_EXCEPTIONS, loose: true, egress: ['pypi.org'], mounts: EXCEPTIONS_SAMPLE.mounts.slice(0, 4)}, pr: {number: 42, state: 'merged', slug: 'example/widgets'},
@@ -284,7 +289,7 @@ const FIXED_CARD_SAMPLES: ContainerRow[] = [
         card: {...CARD_SAMPLES[2]!.card!, context: null, network: null, exceptions: {...NO_EXCEPTIONS, mounts_known: false, egress_known: false}, git: {ahead: null, behind: null, diff: null, wt: null},
             cpu: {percent: null, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, inbox_unread: null, outbox_pending: null}},
     {...CARD_SAMPLES[5]!, name: 'fixed-none', short_name: 'host-checkout',
-        card: {...CARD_SAMPLES[5]!.card!, exceptions: {...NO_EXCEPTIONS, mounts_access: 'configured'}, git: {applicable: false, ahead: null, behind: null, diff: null, wt: null}}},
+        card: {...CARD_SAMPLES[5]!.card!, exceptions: {...NO_EXCEPTIONS, mounts_access: 'configured'}, git: {applicable: false, ahead: null, behind: null, diff: null, wt: null}, latest_session: LATEST_SESSION}},
     {...CARD_SAMPLES[2]!, name: 'fixed-child', short_name: 'child', card: undefined},
 ]
 const FIXED_CARD_ACTIONS = Object.fromEntries(FIXED_CARD_SAMPLES.map(({name}) => [name, ([

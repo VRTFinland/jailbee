@@ -7,13 +7,14 @@ import {useCard} from "./cardContext"
 /**
  * What the container was last used for: the title of its most recently active
  * session, live or ended, leading to that very transcript. The server binds
- * title and identity together and sends nothing it cannot vouch for; a title
- * that names no work is left out too.
+ * title and identity together and sends nothing it cannot vouch for. Only a
+ * title the session was given counts: an opening prompt or a generic name
+ * leaves the place empty.
  */
 const {card, sessions, navigated} = useCard()
 const latest = computed(() => {
     const session = card.value?.latest_session
-    return session && session.title.trim() && !session.title_is_generic ? session : undefined
+    return session && session.title.trim() && !session.title_is_fallback && !session.title_is_generic ? session : undefined
 })
 const facts = computed(() => {
     const session = latest.value
@@ -25,8 +26,7 @@ const facts = computed(() => {
         key: JSON.stringify([session.prefix, session.agent, session.session_id]),
         to: {name: "session", params: {prefix: session.prefix, agent: session.agent, sessionId: session.session_id}},
         hint: [`Latest session of this container · ${session.agent} · ${state}`,
-            session.title_is_fallback && "The agent gave no title: this is how the session began",
-            `Last activity ${exactAge(session.activity_age_seconds)} ago`, "Open the transcript"].filter(Boolean).join("\n"),
+            `Last activity ${exactAge(session.activity_age_seconds)} ago`, "Open the transcript"].join("\n"),
     }
 })
 </script>

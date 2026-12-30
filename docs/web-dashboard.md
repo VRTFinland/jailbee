@@ -231,7 +231,10 @@ shows. A failed job has its own mark, which explains the error and opens the job
 output. An orchestrator's children read as active of all, then waiting (`◆`) and
 failed (`✖`), and open its Children section. The inbox count opens what needs
 attention on the container page; the outbox count opens the outbox. Counts above 99
-read `99+`, with the exact figure on inspection. While a job or
+read `99+`, with the exact figure on inspection. When at least half of the footer
+is free in one stretch, it shows the title of the container's most recently active
+session, muted once that session has ended; it opens that session's transcript.
+A session that never got a title of its own leaves the space empty. While a job or
 command runs, a spinner takes the phase icon's place and opens its live
 output. Card bodies stay neutral;
 state and metric indicators carry the colour. Cards no longer repeat the terminal dashboard's column

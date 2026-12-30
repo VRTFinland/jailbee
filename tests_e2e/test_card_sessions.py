@@ -8,11 +8,15 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from playwright.sync_api import Locator, Page, expect
+from sqlmodel import Session
 
 from jailbee.agent_status import AgentSummary, ModelRoute, SessionMark
+from jailbee.db.models import ContainerSession
+from jailbee.git_status import GitStatus
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import card_body, log_in_with_pin, show_container_cards, tab_to
 from tests_e2e.server import E2EServer
@@ -426,3 +430,152 @@ def test_a_current_mapping_is_worded_as_todays_configuration(cards: E2EServer, p
     items = page.get_by_role("dialog").get_by_role("listitem")
     expect(items.filter(has_text=TITLES["fix"])).to_contain_text("terra-m")
     expect(items.filter(has_text=TITLES["review"])).not_to_contain_text("?")
+
+
+LONG = "Restore the checkout validation and move every one of its tests to the shared builders"
+
+
+def _transcript(home: Path, name: str, title: str) -> None:
+    """A session the agent gave a title of its own, after an opening prompt."""
+    project = home / "projects" / "-work-repo"
+    project.mkdir(parents=True, exist_ok=True)
+    prompt = {
+        "uuid": name,
+        "sessionId": IDS[name],
+        "timestamp": "2026-11-02T10:00:00.000Z",
+        "type": "user",
+        "message": {"role": "user", "content": "please look at this"},
+    }
+    named = {"type": "ai-title", "aiTitle": title, "sessionId": IDS[name]}
+    (project / f"{IDS[name]}.jsonl").write_text(f"{json.dumps(prompt)}\n{json.dumps(named)}\n")
+
+
+def _ran(server: E2EServer, name: str, session: str) -> None:
+    """What the state service records while ``session`` runs in container ``name``."""
+    at = server.deps.clock() - timedelta(hours=1)
+    with Session(server.engine) as db:
+        db.add(
+            ContainerSession(
+                container_name=name,
+                container_uuid=f"uuid-{name}",
+                agent="claude",
+                session_id=IDS[session],
+                first_seen=at,
+                last_seen=at,
+            )
+        )
+        db.commit()
+
+
+def _titled(name: str, repo: str, server: E2EServer, live: str | None = None, **fields: Any) -> Any:
+    now = server.deps.clock()
+    status = ()
+    if live:
+        mark = SessionMark("busy", now, session_id=IDS[live], title=TITLES[live], last_event_at=now)
+        status = (
+            AgentSummary(
+                "claude", "busy", now, None, 1, session_ids=(IDS[live],), sessions=(mark,)
+            ),
+        )
+    return container(name, repo, uuid=f"uuid-{name}", agent_status=status, **fields)
+
+
+def _readable(prefix: str, *rows: Any) -> Any:
+    """A repository whose agents could all be read, so an absent session has ended."""
+    group = repo_group(prefix, *rows)
+    group.agent_state_complete = True
+    return group
+
+
+@pytest.fixture
+def titled(page: Page, make_server: Callable[..., E2EServer], tmp_path: Path) -> E2EServer:
+    """Two repositories, each with an ended session; both homes hold a file of the second one."""
+    homes = {prefix: tmp_path / prefix for prefix in ("work", "other")}
+    _transcript(homes["work"], "index", LONG)
+    _transcript(homes["work"], "fix", TITLES["fix"])
+    _transcript(homes["work"], "docs", "Another repository's title")
+    _transcript(homes["other"], "docs", "Write the migration")
+    server = make_server(
+        agent_homes=lambda prefix: [("claude", homes[prefix])], front_page_refresh_seconds=None
+    )
+    _ran(server, "work-main", "index")
+    _ran(server, "other-main", "docs")
+    server.push(
+        snapshot_of(
+            _readable("work", _titled("work-main", "work", server)),
+            _readable("other", _titled("other-main", "other", server)),
+        )
+    )
+    log_in_with_pin(page, server.url, server.pin.current)
+    return server
+
+
+def test_an_ended_sessions_title_fills_the_free_footer_and_opens_it(
+    titled: E2EServer, page: Page
+) -> None:
+    card = _card(page)
+    title = card.locator("[data-latest-session]")
+    expect(title).to_have_accessible_name(LONG)
+    expect(title).to_have_css("font-style", "italic")
+    found = title.evaluate(
+        """el => {
+            const text = el.querySelector('.title'), r = text.getBoundingClientRect();
+            const footer = el.closest('[role=group]').getBoundingClientRect();
+            const line = parseFloat(getComputedStyle(text).lineHeight);
+            return {cut: text.scrollWidth > text.clientWidth, lines: Math.round(r.height / line),
+                inside: r.left >= footer.left && r.right <= footer.right
+                    && r.top >= footer.top - 0.5 && r.bottom <= footer.bottom + 0.5};
+        }"""
+    )
+    assert found == {"cut": True, "lines": 1, "inside": True}
+    title.hover()
+    tooltip = page.get_by_role("tooltip")
+    expect(tooltip).to_contain_text(LONG)
+    expect(tooltip).to_contain_text("ended")
+    other = page.locator('[data-container="other-main"] [data-latest-session]')
+    expect(other).to_have_text("Write the migration")
+    other.click()
+    expect(page).to_have_url(f"{titled.url}/#/repos/other/sessions/claude/{IDS['docs']}")
+    page.go_back()
+    title.click()
+    expect(page).to_have_url(f"{titled.url}/#/repos/work/sessions/claude/{IDS['index']}")
+    expect(page.get_by_role("heading", name=LONG, exact=True)).to_be_visible()
+
+
+def test_the_title_yields_its_span_and_never_redirects_a_press(
+    titled: E2EServer, page: Page
+) -> None:
+    card = _card(page)
+    title, url, size = card.locator("[data-latest-session]"), page.url, card.bounding_box()
+
+    def push(live: str | None = None, **fields: Any) -> None:
+        titled.push(
+            snapshot_of(_readable("work", _titled("work-main", "work", titled, live, **fields)))
+        )
+
+    expect(title).to_have_text(LONG)
+    # Half is enough in one stretch: a pull request and an inbox leave 52%.
+    push(pr_number=7, pr_state="open", inbox_unread=2)
+    inbox = card.locator("[data-inbox]")
+    expect(inbox).to_be_visible()
+    expect(title).to_have_text(LONG)
+    place, own = inbox.bounding_box(), title.bounding_box()
+    assert place and own and own["x"] + own["width"] <= place["x"] + 0.5
+    # A conflict and the outbox split the rest into smaller pieces.
+    push(inbox_unread=2, outbox_pr=1, git_status=GitStatus("clean", "clean", "0", "conflict"))
+    expect(card.locator("[data-conflict]")).to_be_visible()
+    expect(title).to_have_count(0)
+    assert inbox.bounding_box() == place
+    push(inbox_unread=2)
+    expect(title).to_have_text(LONG)
+    # Another session becomes the latest between press and release.
+    title.hover()
+    page.mouse.down()
+    push("fix", inbox_unread=2)
+    expect(title).to_have_text(TITLES["fix"])
+    page.mouse.up()
+    expect(title).to_have_css("font-style", "normal")
+    assert page.url == url
+    assert card.bounding_box() == size
+    title.click()
+    expect(page).to_have_url(f"{titled.url}/#/repos/work/sessions/claude/{IDS['fix']}")

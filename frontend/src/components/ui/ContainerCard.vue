@@ -12,6 +12,7 @@ import CardFooter from "./card/CardFooter.vue"
 import CardGit from "./card/CardGit.vue"
 import CardHeader from "./card/CardHeader.vue"
 import CardMenuRow from "./card/CardMenuRow.vue"
+import CardTitle from "./card/CardTitle.vue"
 import CardUsage from "./card/CardUsage.vue"
 import SessionChooser from "./SessionChooser.vue"
 import {provideCard} from "./card/cardContext"
@@ -141,7 +142,7 @@ provideCard(() => props.row, {
             <CardGit class="card-column" />
             <CardUsage class="card-column" />
         </div>
-        <CardFooter class="card-footer" />
+        <CardFooter class="card-footer"><template #title><CardTitle /></template></CardFooter>
         <SessionChooser v-model:open="chooserOpen" :sessions="sessions" :name="row.short_name" :prefix="prefix" :current="currentSession" :anchor="agentPill" @navigate="emit('navigate')" />
         <ContextActionViews v-if="partActions === ownPartActions" :actions="ownPartActions" />
         <slot />
