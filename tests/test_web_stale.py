@@ -279,3 +279,19 @@ def test_a_new_container_is_not_created_from_retained_state() -> None:
         assert reply.status_code == 503
         assert AWAITING_STATE in reply.json()["detail"]
         assert card.factory.only.runs == []
+
+
+@pytest.mark.parametrize("intent", ["publish", "delete", "delete-this", "answer"])
+def test_the_outbox_publishes_and_drops_nothing_from_retained_state(intent: str) -> None:
+    with browser(rows(), full()) as card:
+        page(card, stale=False)
+        _come_back(card.factory.only)
+        page(card, stale=True)
+        ask = {"request_id": intent, "view": "outbox", "name": "alpha-one", "dialog_id": "d"}
+        send(card.ws, "get_action_view", **ask, intent=intent)
+        assert AWAITING_STATE in receive(card.ws, "action_view")["error"]
+        # Reading the outbox and declining its question are not refused for it.
+        for harmless in ({"intent": "state"}, {"intent": "answer", "value": "cancel"}):
+            send(card.ws, "get_action_view", **ask, **harmless)
+            assert AWAITING_STATE not in (receive(card.ws, "action_view")["error"] or "")
+        assert card.factory.only.runs == []
