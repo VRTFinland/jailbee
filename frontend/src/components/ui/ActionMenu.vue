@@ -9,7 +9,7 @@ import {actionMenuEntries, type MenuEntry, type MenuItem} from "./menuTree"
 import type {ActionMenuEntry, ActionMenuItem, MenuSection} from "../../protocol"
 
 export type {ActionMenuItem}
-const props = defineProps<{label: string; items: ActionMenuEntry[]; sections?: MenuSection[]; running?: boolean; pointer?: {x: number; y: number}; viewportAnchor?: boolean; localAction?: {item: MenuItem; run: () => void}; extraLocalAction?: {item: MenuItem; run: () => void}}>()
+const props = defineProps<{label: string; items: ActionMenuEntry[]; containerItems?: (name: string) => MenuEntry[]; sections?: MenuSection[]; running?: boolean; pointer?: {x: number; y: number}; viewportAnchor?: boolean; localAction?: {item: MenuItem; run: () => void}; extraLocalAction?: {item: MenuItem; run: () => void}}>()
 const emit = defineEmits<{select: [id: string, containerName?: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const entries = computed<MenuEntry[]>(() => {
@@ -26,7 +26,7 @@ function select(id: string, containerName?: string) {
 
 <template>
     <span @click.stop @pointerdown.stop>
-        <Menu v-model:open="open" :label="label" :items="entries" :pointer="pointer" :viewport-anchor="viewportAnchor" @select="select">
+        <Menu v-model:open="open" :label="label" :items="entries" :container-items="containerItems" :pointer="pointer" :viewport-anchor="viewportAnchor" @select="select">
             <template #trigger><slot name="trigger" :running="running" :label="label"><MenuButton data-row-menu icon="menu" :label="running ? `${label}, working` : label" :running="running" title="Context menu (Ctrl+K / Cmd+K)" /></slot></template>
             <template #leading="slotProps"><slot name="leading" v-bind="slotProps" /></template>
             <template #children="slotProps"><slot name="children" v-bind="slotProps" /></template>

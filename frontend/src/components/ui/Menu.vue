@@ -10,10 +10,10 @@ import SubmenuBack from "./SubmenuBack.vue"
 import {useSubmenus} from "./useSubmenus"
 import "./state-layer.css"
 import "./overlays.css"
-import type {MenuEntry, MenuSubmenu} from "./menuTree"
+import {currentItems, type MenuEntry, type MenuSubmenu} from "./menuTree"
 
 export type {MenuItem, MenuEntry} from "./menuTree"
-const props = defineProps<{label: string; items: MenuEntry[]; submenuMode?: 'replace'; pointer?: {x: number; y: number}; viewportAnchor?: boolean; side?: 'top' | 'bottom'}>()
+const props = defineProps<{label: string; items: MenuEntry[]; /** The entries of a child container opened inside this menu. */ containerItems?: (name: string) => MenuEntry[]; submenuMode?: 'replace'; pointer?: {x: number; y: number}; viewportAnchor?: boolean; side?: 'top' | 'bottom'}>()
 defineEmits<{select: [value: string, containerName?: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const anchor = ref<HTMLElement>()
@@ -88,7 +88,7 @@ function highlightOnly(event: PointerEvent) {
                             <slot v-else-if="entry?.containerName" name="container" :child-name="entry.containerName" :scope="scope" :close="() => open = false" :enter="(child: MenuSubmenu, origin: HTMLElement) => enter(child, child.label, origin)" />
                             <template v-else>
                             <slot v-if="level === 0" name="leading" :close="() => open = false" />
-                            <MenuEntries :entries="entry?.items ?? items" :scope="scope" :expanded="path[level]?.label"
+                            <MenuEntries :entries="currentItems(path.slice(0, level).map(opened => opened.value), items, containerItems)" :scope="scope" :expanded="path[level]?.label"
                                 @select="$emit('select', $event, path.slice(0, level).reverse().find(item => item.value.containerName)?.value.containerName)" @enter="(entry, origin) => enter(entry, entry.label, origin)" />
                             </template>
                         </SubmenuLevels>

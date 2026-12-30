@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest"
 import {ICON_PATHS} from "./material-symbols/paths"
 import MENU_ICONS from "./menu-icons.json"
-import {actionMenuEntries, flatMenuItems, lifecycleEntries, menuIcon, menuRows, type MenuEntry, type MenuSection} from "./menuTree"
+import {actionMenuEntries, currentItems, flatMenuItems, lifecycleEntries, menuIcon, menuRows, type MenuEntry, type MenuSection, type MenuSubmenu} from "./menuTree"
 import type {ActionMenuEntry, ActionMenuItem} from "../../protocol"
 
 const item = (id: string, section: string, icon?: string, danger = false): ActionMenuItem =>
@@ -196,5 +196,20 @@ describe("lifecycleEntries", () => {
 
     it("is empty when the menu has no lifecycle leaf", () => {
         expect(lifecycleEntries([leaf("sessions"), {label: "Network", items: [leaf("strict", "network")]}])).toEqual([])
+    })
+})
+
+describe("the rows of an open submenu", () => {
+    const more = (id: string): MenuSubmenu => ({kind: "submenu", label: "More", items: [{value: id, label: "Restore"}]})
+    const child: MenuSubmenu = {kind: "submenu", label: "task", items: [], containerName: "work-task"}
+
+    it("follow the menu, also inside a child container's own menu", () => {
+        expect(currentItems([], [more("new")])).toEqual([more("new")])
+        expect(currentItems([more("old")], [{kind: "group", items: [more("new")]}])).toEqual(more("new").items)
+        expect(currentItems([child, more("old")], [more("parent")], name => name === "work-task" ? [more("new")] : [])).toEqual(more("new").items)
+    })
+
+    it("stay as they were when the submenu is gone", () => {
+        expect(currentItems([more("old")], [])).toEqual(more("old").items)
     })
 })

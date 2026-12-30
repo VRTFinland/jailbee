@@ -75,6 +75,19 @@ describe("Menu", () => {
         await vi.waitFor(() => expect(document.activeElement).toBe(getByRole(document.body, 'button', {name: 'Open'})))
     })
 
+    it('chooses from the current entries when they are replaced under an open submenu', async () => {
+        const entries = (version: string): MenuEntry[] => [{kind: "group", items: [{kind: "submenu", label: "More", items: [
+            {kind: "submenu", label: "Snapshots", items: [{value: `restore-${version}`, label: "Restore"}]},
+        ]}]}]
+        const wrapper = await open(entries("old"))
+        const user = userEvent.setup()
+        await user.click(getByRole(document.body, "menuitem", {name: "More"}))
+        await user.click(getByRole(document.body, "menuitem", {name: "Snapshots"}))
+        await wrapper.setData({entries: entries("new")})
+        await user.click(getByRole(document.body, "menuitem", {name: "Restore"}))
+        expect(wrapper.get("output").text()).toBe("restore-new")
+    })
+
     it('shows an action description without preventing keyboard selection', async () => {
         const wrapper = await open([{value: 'draft', label: 'Save draft', description: 'Visible only to you'}])
         const item = getByRole(document.body, 'menuitem', {name: 'Save draft', description: 'Visible only to you'})
