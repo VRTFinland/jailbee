@@ -451,7 +451,7 @@ def _latest_session(
     ended = visible.ended.get(info.uuid) if info.uuid else None
     if ended is not None and (ended.agent, ended.session_id) in visible.live:
         ended = None
-    if ended is not None and ended.prefix == info.repo:
+    if ended is not None:
         age = max(0.0, (now - ended.last_activity).total_seconds())
         if newest is None or age < newest[0]:
             return CardLatestSession(

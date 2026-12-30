@@ -220,6 +220,19 @@ def test_without_any_state_the_refusal_says_so_instead_of_blaming_the_target(nam
         assert AWAITING_STATE in receive(card.ws, "action_rejected")["reason"]
 
 
+@pytest.mark.parametrize("key", ["net-loose-15m", "restart"])
+def test_a_choice_the_retained_state_rules_out_is_refused_for_its_age_not_its_target(
+    key: str,
+) -> None:
+    """The container may run again by now: only current state can say that it does not."""
+    with browser(rows(), full(network=True)) as card:
+        choice = card.actions()[key]
+        card.push(replace(rows(state="Stopped"), seq=2))
+        page(card, False, lambda view: view["repos"][0]["containers"][0]["state"] == "Stopped")
+        _come_back(card.factory.only)
+        assert AWAITING_STATE in card.run(choice)["reason"]
+
+
 def test_state_lost_after_an_action_was_resolved_still_refuses_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
