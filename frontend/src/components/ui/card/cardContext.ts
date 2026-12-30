@@ -1,10 +1,7 @@
 import {computed, inject, provide, type ComputedRef, type InjectionKey, type Ref} from "vue"
 import type {RouteLocationRaw} from "vue-router"
-import type {CardSession, ContainerCardData, ContainerRow} from "../../../protocol"
+import type {CardSession, ContainerCardData, ContainerRow, QuickAction, QuickKey} from "../../../protocol"
 import type {CardDestination} from "./cardSessions"
-
-/** An editor that belongs to a part of the card and exists when the server's menu offers it. */
-export type CardPart = "mounts" | "egress"
 
 /**
  * What every region of one container card shares. The shell provides it; a
@@ -27,9 +24,10 @@ export interface CardScope {
     chooserOpen: Ref<boolean>
     /** The agent pill's element: the chooser opens from it and returns focus to it. */
     agentPill: Ref<HTMLElement | undefined>
-    /** Whether the server's menu offers the part's editor now. */
-    partAvailable: (part: CardPart) => boolean
-    openPart: (part: CardPart) => void
+    /** The server's direct action for a part of the card; absent when it does not apply. */
+    quick: (key: QuickKey) => QuickAction | undefined
+    /** Run or open that action. Nothing happens when the server has withdrawn it. */
+    openQuick: (key: QuickKey) => void
     /** Tell the owner that the card led somewhere, so an enclosing popover closes. */
     navigated: () => void
 }
@@ -46,4 +44,15 @@ export function useCard(): CardScope {
     const value = inject(CARD)
     if (!value) throw new Error("A card region needs a ContainerCard around it")
     return value
+}
+
+/** What `CardTarget` needs to offer `item`: a refused action keeps its place and says why. */
+export function quickTarget(item: QuickAction | undefined, does?: string): {action?: boolean; disabled?: boolean; hint?: string} {
+    if (!item) return {}
+    return item.disabled ? {action: true, disabled: true, hint: item.reason || "Unavailable"} : {action: true, hint: does ?? item.label}
+}
+
+/** The lines of a hint, without the empty ones. */
+export function lines(...parts: (string | false | null | undefined)[]): string | undefined {
+    return parts.filter(Boolean).join("\n") || undefined
 }

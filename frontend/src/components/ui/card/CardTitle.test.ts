@@ -21,7 +21,7 @@ function mountTitle(initial: ContainerRow) {
         provideCard(() => row.value, {
             prefix: computed(() => "alpha"), containerRoute: computed(() => "/"), workLabel: computed(() => ""),
             sessions: computed(() => row.value.card?.sessions ?? []), destination: computed(() => ({kind: "chooser", key: "chooser"})),
-            chooserOpen: ref(false), agentPill: ref(), partAvailable: () => false, openPart: () => {}, navigated,
+            chooserOpen: ref(false), agentPill: ref(), quick: () => undefined, openQuick: () => {}, navigated,
         })
         return () => h(CardTitle)
     }}), {global: {plugins: [createAppRouter(createMemoryHistory())]}, attachTo: document.body})

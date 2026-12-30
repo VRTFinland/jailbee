@@ -165,19 +165,44 @@ Container cards look the same everywhere: on the front page, the container page
 and its children, in list details, above a container's menu and in the session
 reader. The header holds the container's phase, name (with an orchestrator icon,
 or a child icon when the child's orchestrator is not listed), one agent pill, and
-the menu. Below it, three columns show access (mounts and
-other exceptions, network mode, extra egress), Git (commits and diff against the
-sync target) and usage (context, tokens, CPU, memory). The footer has places for
-the pull request, a conflict, a failed job, active children and unread inbox
-messages. Every fact keeps its place on every card: `?` is unknown and `—` means
-it does not apply.
+the menu. Below it, three columns show access (optional mounts, network mode, extra
+egress), Git (commits against the sync target, then committed and uncommitted
+changes) and usage (context, CPU, memory). The footer has places for the pull
+request, a conflict, a failed job, children, unread inbox messages and
+unpublished outbox proposals. Every fact keeps its place on every card: `?` is
+unknown, `—` means it does not apply and `0` is a known zero.
+
+**Access.** Each optional mount has a letter, in the order of the repository
+configuration: grey when off, coloured by the time left when attached, with that
+time (`∞` for no expiry) below it. When there are more than four, the first three
+stay and `+N` counts the rest, with how many of those are attached. Activate the
+cell for shortcuts to attach, extend or detach a mount; **All mount details** opens
+the full Mounts panel, which also lists permanent mounts. Each names its access
+mode (read-only, read-write or unknown). A lock alone is a strict network; a globe is a
+loose one with its time left. Activate it to choose strict, a timed or an unlimited
+loose network, or the egress settings. A shield counts extra egress entries and
+opens their settings. Opening any of these changes nothing, choices you may not use
+say why, and the card shows a change only after the state service has seen it.
+
+**Git.** The arrows count commits ahead of and behind the sync target and open the
+Git shortcuts. `Δ` counts committed lines against the same target and `WT` the
+uncommitted changes to tracked files; each opens its own diff. A clean `Δ` says
+nothing about `WT`.
+
+**Usage.** Each meter has its figure inside and fills to the share of its limit;
+without a known limit there is no fill. The fill is neutral at normal levels, amber
+for a warning and red when critical, and the figure is underlined as well (dotted,
+then solid). The context meter shows the size and window the server chose, a mark for a
+cooling (`⧗`) or cold (`❆`) prompt cache, and opens the session it was read
+from. Inspect it for the percentage, the reason and the fresh tokens of all sessions.
 In the container list, CPU and memory cells add a compact load bar and open their
 recent history on hover or focus. Agent state and age, non-clean merge state,
 linked pull requests, outbox counts, worktree additions and deletions, and active
 children are highlighted in their respective columns. Other columns retain the
 shared dashboard's text.
 
-CPU is a top-style percentage (380% means 3.8 cores); memory shows bytes in use.
+Cards count CPU in cores (`1.35/2`). The list shows a top-style percentage (380%
+means 3.8 cores). Memory is bytes in use.
 Both values use green below 50% of their container limit, yellow from 50%
 through 90%, and red above 90%, with load words in the e-ink profile. Without a
 limit, the host capacity from the shared snapshot is used; unavailable readings
@@ -190,27 +215,29 @@ Click, tap or press Enter to go straight to a part's own page, such as the
 container's resource history; everywhere else the card opens its agent session.
 The smaller status ring keeps a full-size touch target. The sync slot
 matches the terminal dashboard's SYNC column: an icon naming the
-[sync target](git-bridge.md#sync-target) (host branch, orchestrator, PR head),
-arrows for commits ahead of and behind it in distinct colours, and the diff
-(`✓` when clean); a `?` after the icon marks the host branch standing in for a
+[sync target](git-bridge.md#sync-target) (host branch, orchestrator, PR head) and
+arrows for commits ahead of and behind it in distinct colours; a `?` after the icon marks the host branch standing in for a
 stopped or unseen orchestrator or an unfetched PR head, and the tooltip names
 what is compared. A `?` count means unavailable, not zero. PR and network indicators have their own colours; all
 indicators are black in the e-ink theme or profile. The e-ink profile gives them
 a neutral white backing so they remain legible with a dark theme too.
-The footer shows the pull request number when one exists, and
-the inbox count only for unread messages. PR state refreshes require `pr.autofetch: true` and follow
+The footer shows the pull request number with an icon for its state (open, draft,
+merged, closed or unknown) and links to GitHub when its repository is known. PR state refreshes require `pr.autofetch: true` and follow
 `pr.autofetch_interval`; with autofetch off, the state is unknown until cached
-metadata is available. Conflict and failed-job warnings have labelled error chips.
-A predicted merge conflict (merging with the sync target would conflict) and
-unresolved conflicts (files left conflicted in the container now) are separate
-warnings, and both can show;
-loose egress shows as a network warning (strict, the normal mode, leaves no mark). Card bodies stay neutral;
+metadata is available. A predicted merge conflict (merging with the sync target
+would conflict) is an orange triangle and unresolved conflicts (files left
+conflicted in the container now) a red circle; when both hold, the unresolved one
+shows. A failed job has its own mark, which explains the error and opens the job's
+output. An orchestrator's children read as active of all, then waiting (`◆`) and
+failed (`✖`), and open its Children section. The inbox count opens what needs
+attention on the container page; the outbox count opens the outbox. Counts above 99
+read `99+`, with the exact figure on inspection. While a job or
+command runs, a spinner takes the phase icon's place and opens its live
+output. Card bodies stay neutral;
 state and metric indicators carry the colour. Cards no longer repeat the terminal dashboard's column
 headers and cells. A card keeps the same size whatever data it has, so cards do
 not jump as data arrives. Every user sees the same card:
-its fields and sync target are not configurable. Baseline exceptions (loose network, attached
-mounts, extra egress) show in the access column as an icon with their count. Activate the icon by click, tap or keyboard to open
-its popover. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history directly; context and tokens open the session. Actionable parts highlight on hover or keyboard focus. Hovering over a card does not open a detail panel. A part without an action explains itself but does not highlight, and clicking it does what the card's surface does. Container phase chips are icon-only, with their state in the
+its fields and sync target are not configurable. CPU and memory open resource history. Actionable parts highlight on hover or keyboard focus. Hovering over a card does not open a detail panel. A part without an action explains itself but does not highlight, and clicking it does what the card's surface does. Container phase chips are icon-only, with their state in the
 accessible name and hover or touch-long-press tooltip. E-ink distinguishes states
 by shape rather than colour. Running containers precede stopped
 ones inside each repository and orchestrator family in both dashboards; a family
@@ -268,12 +295,10 @@ cards keep their places. Readings stay live, containers still appear and leave,
 and filters apply at once; the latest order is applied shortly after you leave.
 A press on a card that leaves before the click does nothing.
 
-Actionable card parts open their corresponding editor or view directly:
-mount letters open mounts, egress count and loose-network marker open egress,
-CPU/memory open resource history, and context/tokens open the session. These parts
+Actionable card parts open their own shortcuts, editor or view. These parts
 are keyboard- and touch-operable, with hover/focus feedback and an action tooltip;
-the card body highlight dims while a part is active. Unavailable actions have no
-affordance. The address is `#/containers/<container>`; reload and shared links
+the card body highlight dims while a part is active. An action that is refused now
+says why; one that does not apply has no affordance. The address is `#/containers/<container>`; reload and shared links
 open the same view, and browser Back returns to the list.
 The
 three-dot menu, right-click and long-press work as before.

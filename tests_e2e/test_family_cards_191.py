@@ -28,12 +28,19 @@ def test_orchestrator_card_shows_child_activity(server: E2EServer, logged_in: Pa
         child=ChildView(parent.name, "working", (), False, ()),
         agent_status=(AgentSummary("claude", "busy", START, None, 1),),
     )
-    done = container("work-done", "work", child=ChildView(parent.name, "done", (), False, ()))
-    server.push(snapshot_of(repo_group("work", parent, active, done)))
+    done = container(
+        "work-done",
+        "work",
+        child=ChildView(parent.name, "done", (), False, ()),
+        agent_status=(AgentSummary("claude", "waiting", START, None, 2),),
+    )
+    group = repo_group("work", parent, active, done)
+    group.agent_state_complete = True
+    server.push(snapshot_of(group))
     chip = logged_in.locator('[data-container="work-parent"] [data-child-count]')
-    expect(chip).to_have_text("⎈ 1/2")
+    expect(chip).to_have_text("⎈ 2/2◆1")
     parts = logged_in.locator('[data-container="work-parent"]')
-    children = parts.get_by_role("img", name="1 of 2 children active", exact=True)
+    children = parts.get_by_role("link", name="2 of 2 children active", exact=True)
     expect(children).to_have_accessible_description(re.compile("1 working\\s1 done"))
 
 

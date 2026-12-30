@@ -134,12 +134,12 @@ def test_dark_eink_gallery_indicators_have_accessible_background(
     )
     for selector in (
         '[data-load="ok"]',
-        '[data-load="mid"]',
-        '[data-load="hi"]',
+        '[data-conflict="predicted"] > svg',
         ".git-ahead",
         ".git-behind",
         ".metric.pr",
-        ".exception.loose",
+        ".extra",
+        ".added",
     ):
         indicator = panel.locator(selector).first
         expect(indicator).to_be_visible()
@@ -524,10 +524,17 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
     expect(running.locator("[data-status-menu] .status-chip")).to_be_visible()
     icons: set[str] = set()
     # The phase's distinct vector and accessible name identify it without colour.
+    # Work in progress is a spinner that stands still here, named by the operation.
+    for name, operation in (
+        ("boot", "Boot · starting"),
+        ("auto", "Autostart · starting"),
+        ("build", "Create · creating"),
+    ):
+        place = logged_in.locator(f'[data-container="work-{name}"] [data-phase-target]')
+        expect(place).to_have_accessible_name(operation)
+        expect(place.locator(".spinner")).to_be_visible()
+        expect(place.locator(".spinner")).to_have_css("animation-name", "none")
     for name, label in (
-        ("boot", "booting"),
-        ("auto", "autostart"),
-        ("build", "job"),
         ("broken", "failed"),
         ("off", "stopped"),
     ):
@@ -541,7 +548,7 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
         assert path.evaluate("el => el.getBBox().width > 0")
         icons.add(path.get_attribute("d") or "")
         expect(row).to_have_css("opacity", "1")
-    assert len(icons) == 5
+    assert len(icons) == 2
 
 
 def test_connection_loss_shows_connecting_while_the_last_snapshot_stays_visible(

@@ -474,12 +474,15 @@ describe('breadcrumb sibling switcher', () => {
         const views = vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
         dashboard.state.actionsDisabled = false
         dashboard.state.actionMenus[sibling.name] = [{id: kind, label: kind, view: kind, section: '', danger: false}]
+        dashboard.state.cardActions[sibling.name] = [{id: kind, label: kind, view: kind, section: '', danger: false, quick: kind}]
         const updated: ContainerRow = {...sibling, card: {...row.card!, exceptions: {loose: false, loose_seconds_left: null, egress: ['docs.example.test'], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour', seconds_left: 100}]}}}
         const updatedRepo = {...repo, containers: [row, updated]}
         await wrapper.setProps({repo: updatedRepo, repos: [updatedRepo]})
         await user.click(getByRole(dialog, 'button', {name: sibling.cells[0]}))
-        await user.click(getByRole(document.body, 'button', {name: /^2 exceptions: /}))
-        await user.click(getByRole(document.body, 'button', {name: kind === 'mounts' ? 'Edit mounts' : 'Open egress settings'}))
+        if (kind === 'mounts') {
+            await user.click(getByRole(document.body, 'button', {name: '1 of 1 optional mounts attached'}))
+            await user.click(getByRole(document.body, 'button', {name: 'All mount details'}))
+        } else await user.click(getByRole(document.body, 'button', {name: '1 extra egress entry'}))
         await flushPromises()
         expect(dialog.isConnected).toBe(false)
         if (kind === 'mounts') expect(openMounts).toHaveBeenCalledExactlyOnceWith(sibling.name)

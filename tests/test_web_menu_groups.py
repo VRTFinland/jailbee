@@ -234,7 +234,7 @@ def test_wire_container_menu_nests_git_pr_and_network_leaves() -> None:
     ]
     leaf = groups["Network"]["items"][1]
     assert leaf["id"] and leaf["view"] == "egress" and leaf["icon"] == "egress"
-    assert [i["label"] for i in items[:4]] == ["Files", "Sessions", "Outbox", "Mounts"]
+    assert [i["label"] for i in items[:4]] == ["Files", "Sessions", "Outbox (1 pending)", "Mounts"]
     assert all(i["section"] == "Quick" for i in items[:4])
 
 

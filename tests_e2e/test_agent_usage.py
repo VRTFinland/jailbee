@@ -191,10 +191,10 @@ def test_unknown_window_context_severity(
 
 
 @pytest.mark.parametrize(
-    "tokens,percent,word,token",
+    "tokens,percent,word,level",
     [
-        (300_000, 30, "Optimize", "--md-indicator-load-mid"),
-        (900_000, 90, "Pressure", "--md-indicator-load-hi"),
+        (300_000, 30, "Optimize", "warn"),
+        (900_000, 90, "Pressure", "crit"),
     ],
 )
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
@@ -204,7 +204,7 @@ def test_optimization_and_pressure_look_different_on_a_1m_window(
     tokens: int,
     percent: int,
     word: str,
-    token: str,
+    level: str,
     theme: str,
 ) -> None:
     session = SessionMark("busy", session_id="one", context_tokens=tokens, context_window=1_000_000)
@@ -218,24 +218,19 @@ def test_optimization_and_pressure_look_different_on_a_1m_window(
         page.add_init_script(f"localStorage.setItem('jailbee.theme', '{theme}')")
         log_in_with_pin(page, server.url, server.pin.current)
         show_container_cards(page)
-        metric = page.locator('[data-container="work-main"] .fixed-context')
-        expect(metric).to_have_text(re.compile(rf"{tokens // 1000}k {percent}%\s*{word}"))
-        expect(metric.get_by_text(word, exact=True)).to_be_visible()
-        # A narrow card moves the word below the figure as a whole; neither one breaks.
-        lines = metric.evaluate(
-            "el => [...el.childNodes].filter(n => n.textContent.trim()).map(n => {"
-            " const r = document.createRange(); r.selectNodeContents(n);"
-            " return new Set([...r.getClientRects()].map(b => Math.round(b.top))).size })"
-        )
-        assert lines == [1, 1]
-        color, expected = metric.evaluate(
-            "(el, token) => { const probe = document.createElement('span'); "
-            "probe.style.color = `var(${token})`; el.append(probe); "
-            "const colors = [el, probe].map(e => getComputedStyle(e).color); "
-            "probe.remove(); return colors }",
-            token,
-        )
-        assert color == expected
-        assert (color == "rgb(0, 0, 0)") == (theme == "eink")
+        target = page.locator('[data-container="work-main"] [data-context-meter]')
+        expect(target).to_have_text(f"{tokens // 1000}k/1M")
+        expect(target).to_have_accessible_name(re.compile(f"{percent} percent, {word}: "))
+        meter = target.locator(".meter")
+        expect(meter).to_have_attribute("data-level", level)
+        # The level does not rest on the fill's colour: the figure's underline tells it too.
+        line = "dotted" if level == "warn" else "solid"
+        expect(meter.locator(".value")).to_have_css("text-decoration-style", line)
+        expect(meter.locator(".value")).to_have_css("text-decoration-line", "underline")
+        fill = meter.locator(".ui-load-fill")
+        share = fill.evaluate("el => el.offsetWidth / el.parentElement.clientWidth")
+        assert share == pytest.approx(percent / 100, abs=0.02)
+        black = fill.evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(0, 0, 0)"
+        assert black == (theme == "eink")
     finally:
         context.close()

@@ -71,16 +71,19 @@ const detailSummary = computed(() => {
     return `${count} ${count === 1 ? 'exception' : 'exceptions'} · Uptime ${uptime} · Tokens ${value.card.fresh_tokens == null ? 'unknown' : compactNumber(value.card.fresh_tokens)}`
 })
 const detailsBody = ref<HTMLElement | null>(null)
+const childrenSection = ref<HTMLElement | null>(null)
 let scrolledSection: string | null = null
 async function scrollSection(repeat = false) {
     const section = route.query.section
     const key = details.value && typeof section === 'string' ? `${name.value}/${section}` : null
     if (!key) { scrolledSection = null; return }
     if (!repeat && scrolledSection === key) return
-    if (section !== 'attention') detailsOpen.value = true
+    if (section === 'children') childrenOpen.value = true
+    else if (section !== 'attention') detailsOpen.value = true
     await nextTick()
-    const target = [...(detailsBody.value?.querySelectorAll<HTMLElement>('[data-section]') ?? [])]
-        .find(element => element.dataset.section === section)
+    const target = section === 'children' ? childrenSection.value
+        : [...(detailsBody.value?.querySelectorAll<HTMLElement>('[data-section]') ?? [])]
+            .find(element => element.dataset.section === section)
     if (target) {
         scrolledSection = key
         target.scrollIntoView({block: 'start'})
@@ -250,7 +253,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
                 · {{ info.child.state }}<template v-if="info.child.runner"> · {{ info.child.runner }}</template>
                 <template v-if="!rows.some(row => row.name === info?.child?.orchestrator)"> · orchestrator not listed</template>
             </p>
-            <section v-if="info?.orchestrator || children.length" class="children" aria-label="Children">
+            <section v-if="info?.orchestrator || children.length" ref="childrenSection" class="children" aria-label="Children">
                 <Disclosure v-model:open="childrenOpen" :label="`Children (${children.length})`" />
                 <p v-if="childrenOpen && !children.length" class="muted">No children.</p>
                 <ul v-else-if="childrenOpen">
@@ -322,6 +325,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
 .container-card { list-style: none; padding: 0; margin: 0 0 var(--md-space-16); }
 .parent,
 .children {
+    scroll-margin-top: calc(var(--title-bar-height) + var(--app-banner-height, 0px) + var(--md-space-8));
     overflow-wrap: anywhere;
 }
 .parent a {

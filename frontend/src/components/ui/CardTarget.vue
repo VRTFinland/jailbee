@@ -24,6 +24,8 @@ const props = defineProps<{
     action?: boolean
     /** Refuses activation but stays inspectable; say why in `hint`. */
     disabled?: boolean
+    /** The content is a reading, not a control's name: it stays at full strength while disabled. */
+    reading?: boolean
     /** Marks a text target, such as the card's name, with an underline instead of a filled cell. */
     underline?: boolean
 }>()
@@ -63,7 +65,7 @@ function activate(event: MouseEvent) {
 
 <template>
     <component :is="tag" :ref="setElement" v-bind="{...semantics, ...listeners}" class="card-target" :class="{underline}"
-        data-card-target :data-interactive="enabled || undefined" :aria-label="label" :aria-description="description || hint || undefined"
+        data-card-target :data-interactive="enabled || undefined" :data-reading="reading || undefined" :aria-label="label" :aria-description="description || hint || undefined"
         :aria-describedby="open && (hint || $slots.preview) ? id : undefined"
         @click.capture="refuse" @keydown.capture="refuse" @click="activate">
         <slot />

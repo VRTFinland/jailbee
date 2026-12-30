@@ -308,6 +308,7 @@ def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     work = replace(
         container("work-1", "work", pr_number=42, pr_state="open", agent_status=(summary,)),
         pr_slug="acme/widgets",
+        outbox_pr=1,
     )
     page.get_by_role("button", name="Write message").click()
     draft = page.get_by_role("textbox", name="Message agent")
@@ -387,7 +388,7 @@ def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     container_popup.locator('[data-container="work-1"]').get_by_role(
         "button", name="1", exact=True
     ).click()
-    container_popup.get_by_role("button", name="Outbox · o", exact=True).click()
+    container_popup.get_by_role("button", name="Outbox (1 pending) · o", exact=True).click()
     expect(container_popup).not_to_be_visible()
     outbox = page.get_by_role("dialog", name="Outbox · work · 0 containers", exact=True)
     expect(outbox).to_be_visible()

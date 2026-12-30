@@ -19,6 +19,8 @@ import {
     type QuotaRow,
     type GrantEdit,
     type ActionMenuEntry,
+    type ActionMenuItem,
+    type QuickAction,
     type MenuSection,
     type BulkVerb,
     type RunBulkAction,
@@ -132,6 +134,8 @@ export interface DashboardState {
     destroyConfirmation: {targets: string[]; itemId?: string} | null
     actionsDisabled: boolean
     actionMenus: Record<string, ActionMenuEntry[]>
+    /** Each container's direct card actions, found by their `quick` key. */
+    cardActions: Record<string, QuickAction[]>
     repositoryMenus: Record<string, ActionMenuEntry[]>
     globalActions: ActionMenuEntry[]
     ownRepositoryMenus: Record<string, ActionMenuEntry[]>
@@ -232,6 +236,7 @@ function emptyState(): DashboardState {
         destroyConfirmation: null,
         actionsDisabled: true,
         actionMenus: {},
+        cardActions: {},
         repositoryMenus: {},
         globalActions: [],
         ownRepositoryMenus: {},
@@ -837,7 +842,7 @@ export class Dashboard {
     }
 
     runMenuItem(item_id: string): void {
-        const item = Object.values(this.state.actionMenus).flatMap(flatMenuItems).find(item => item.id === item_id)
+        const item = this.containerItem(item_id)
         if (item?.icon === 'destroy' && item.target) {
             this.state.destroyConfirmation = {targets: [item.target], itemId: item_id}
             return
@@ -845,11 +850,17 @@ export class Dashboard {
         this.sendMenuItem(item_id)
     }
 
+    /** A container's menu leaf, or a card action no menu lists. */
+    private containerItem(item_id: string): ActionMenuItem | undefined {
+        return [...Object.values(this.state.actionMenus).flatMap(flatMenuItems), ...Object.values(this.state.cardActions).flat()]
+            .find(item => item.id === item_id)
+    }
+
     private sendMenuItem(item_id: string): void {
         const request_id = `action-${crypto.randomUUID()}`
         this.actionRequests.add(request_id)
-        const menus = [...Object.values(this.state.actionMenus), ...Object.values(this.state.repositoryMenus), this.state.globalActions]
-        const item = menus.flatMap(flatMenuItems).find(item => item.id === item_id)
+        const item = this.containerItem(item_id)
+            ?? [...Object.values(this.state.repositoryMenus), this.state.globalActions].flatMap(flatMenuItems).find(item => item.id === item_id)
         const pending = item && this.startPending(request_id, item.label, item.target ?? '', item.output ? 'output' : 'background')
         if (item) this.toastRequests.set(request_id, item.label)
         if (!this.sendUserRequest({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})) {
@@ -1768,6 +1779,7 @@ export class Dashboard {
             case "action_menus":
                 this.state.actionsDisabled = message.disabled
                 this.state.actionMenus = message.containers ?? {}
+                this.state.cardActions = message.card ?? {}
                 this.state.repositoryMenus = message.repositories ?? {}
                 this.state.globalActions = message.global_actions ?? []
                 this.state.ownRepositoryMenus = message.own_repositories ?? {}

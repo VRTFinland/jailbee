@@ -31,8 +31,19 @@
     --md-container-card-inset: calc(0.125rem / 0.9);
     --md-container-card-touch-inset: 0.1875rem;
     --md-container-card-touch-target: max(2.75rem, var(--md-target-min));
-    --md-container-card-figure: 0.625rem;
-    --md-container-card-pr-min: 5rem;
+    /* Type and icons in the card. The caps hold where a large text size meets a narrow card: the
+       card stops widening, so its figures keep the proportion to it that they have at 14rem. */
+    --md-container-card-figure: min(0.625rem, 4.4cqi);
+    --md-container-card-count: min(calc(0.6875rem / 0.9), 4.9cqi);
+    --md-container-card-count-line: calc(0.875rem / 0.9);
+    --md-container-card-note: min(calc(0.5625rem / 0.9), 3.6cqi);
+    --md-container-card-note-line: calc(0.625rem / 0.9);
+    --md-container-card-meter: calc(0.75rem / 0.9);
+    --md-container-card-meter-figure: min(calc(0.59375rem / 0.9), 4.4cqi);
+    --md-container-card-icon: min(0.75rem, 5.2cqi);
+    --md-container-card-column-inset: min(var(--md-space-4), 1.6cqi);
+    /* The latest session's title in the footer's free span. */
+    --md-container-card-label: min(calc(0.6875rem / 0.9), 4.9cqi);
     --md-container-card-agent: calc(5.8125rem / 0.9);
     --md-reader-card-minimized: 13rem;
     --md-container-card-pill-min: calc(4rem / 0.9);

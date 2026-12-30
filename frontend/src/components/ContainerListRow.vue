@@ -43,7 +43,7 @@ function networkLabel(column: string) {
 function editorDescription(column: string, text: string) {
     const exceptions = props.row.card?.exceptions
     if (!exceptions) return text?.trim() || undefined
-    if (column === 'mounts') return exceptions.mounts.map(mountLabel).join('; ') || 'No mounts'
+    if (column === 'mounts') return exceptions.mounts.map(mount => mountLabel(mount, props.row.card?.exceptions)).join('; ') || 'No mounts'
     const network = exceptions.loose ? `Network loose, ${looseLabel(exceptions)}` : 'Network strict'
     return exceptions.egress.length ? `${network}; ${exceptions.egress.length} extra egress entries` : network
 }

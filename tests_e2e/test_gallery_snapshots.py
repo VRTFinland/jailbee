@@ -27,6 +27,9 @@ pytestmark = pytest.mark.snapshots
 # triple that, past the suite's 300 s default.
 _LONG_CAPTURE = pytest.mark.timeout(600)
 
+# The mounts cell of the "Card part hover" sample.
+PART = re.compile("^5 of 6 optional mounts attached")
+
 
 def dismiss_unrelated_tooltips(page: Page, subject: Locator) -> None:
     page.evaluate(
@@ -36,6 +39,7 @@ def dismiss_unrelated_tooltips(page: Page, subject: Locator) -> None:
             for (const trigger of document.querySelectorAll('[aria-describedby]')) {
                 if (trigger.getAttribute('aria-describedby').split(/\\s+/).includes(tip.id)) {
                     trigger.dispatchEvent(new MouseEvent('mouseleave'));
+                    trigger.dispatchEvent(new PointerEvent('pointerleave', {pointerType: 'mouse'}));
                     if (document.activeElement === trigger) trigger.blur();
                 }
             }
@@ -533,16 +537,12 @@ def test_gallery_snapshot(
         group = groups.nth(index)
         prepare = verify = None
         if title == "Card part hover":
-            # The exceptions button names the details; its tooltip names the action.
-            target = group.get_by_role("button", name=re.compile(r"^9 exceptions: "))
+            target = group.get_by_role("button", name=PART)
 
             def verify_hover(target: Locator = target) -> None:
-                expect(page.get_by_role("tooltip")).to_have_text("Show exceptions")
+                expect(page.get_by_role("tooltip")).to_contain_text("Open mount shortcuts")
                 assert target.evaluate("el => el.matches(':hover')")
-                opacity = float(target.evaluate("el => getComputedStyle(el, '::before').opacity"))
-                # The e-ink theme intentionally disables the state layer; the
-                # visible action tooltip remains its hover indication.
-                assert opacity == 0 if theme == "E-ink" else opacity > 0
+                expect(target).to_have_css("outline-width", "1px")
 
             prepare, verify = target.hover, verify_hover
         if title == "Host popover":
@@ -1342,16 +1342,14 @@ def test_group_capture_excludes_unrelated_mount_tooltip(
     panel = page.get_by_role(
         "region", name="JailBee palette, E-ink theme, e-ink profile", exact=True
     )
-    target = gallery_group(panel, "Card part hover").get_by_role(
-        "button", name=re.compile(r"^9 exceptions: ")
-    )
+    target = gallery_group(panel, "Card part hover").get_by_role("button", name=PART)
     target.hover()
     target_element = target.element_handle()
     assert target_element is not None
     group = gallery_group(panel, "Screen lock settings")
     clean = capture_group(page, group, gallery_cdp)
-    target_element.dispatch_event("mouseenter")
-    expect(page.get_by_role("tooltip").filter(has_text="Show exceptions")).to_be_visible()
+    target_element.dispatch_event("pointerenter", {"pointerType": "mouse"})
+    expect(page.get_by_role("tooltip").filter(has_text="Open mount shortcuts")).to_be_visible()
     contaminated = capture_group(page, group, gallery_cdp)
     from PIL import Image
 
@@ -1368,13 +1366,11 @@ def test_overlay_capture_excludes_unrelated_mount_tooltip(logged_in: Page, width
     panel = page.get_by_role(
         "region", name="JailBee palette, E-ink theme, normal profile", exact=True
     )
-    target = gallery_group(panel, "Card part hover").get_by_role(
-        "button", name=re.compile(r"^9 exceptions: ")
-    )
+    target = gallery_group(panel, "Card part hover").get_by_role("button", name=PART)
     target.hover()
     target_element = target.element_handle()
     assert target_element is not None
-    tip = page.get_by_role("tooltip").filter(has_text="Show exceptions")
+    tip = page.get_by_role("tooltip").filter(has_text="Open mount shortcuts")
     expect(tip).to_be_visible()
     trigger = panel.get_by_role("button", name="Open centred dialog", exact=True)
     trigger.focus()
@@ -1382,7 +1378,7 @@ def test_overlay_capture_excludes_unrelated_mount_tooltip(logged_in: Page, width
     overlay = page.get_by_role("dialog", name="Destroy dev-plan?", exact=True)
     expect(overlay).to_be_visible()
     # Recreate an unrelated tooltip that survived the earlier pointer interaction.
-    target_element.dispatch_event("mouseenter")
+    target_element.dispatch_event("pointerenter", {"pointerType": "mouse"})
     expect(tip).to_be_visible()
     capture_overlay(page, overlay)
     expect(tip).not_to_be_visible()

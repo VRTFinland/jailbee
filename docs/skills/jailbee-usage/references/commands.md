@@ -852,10 +852,11 @@ Both dashboards order running containers before stopped ones within repositories
 and orchestrator families; a family follows its orchestrator's state. Front-page
 container cards, container pages, children, list details, pinned menus and the
 session reader use the same fixed card: a header (icon-only phase, name, agent
-pill, menu), columns for access (mounts and exceptions, network, extra egress),
-Git (against the sync target) and usage (context, tokens, CPU, memory), and a footer
-(PR, conflict, failed job, active children, unread inbox). Every fact keeps its
-place; `?` is unknown and `—` does not apply. Hover, focus or long-press a part to
+pill, menu), columns for access (optional mount letters with time left, network,
+extra egress), Git (commits against the sync target, then committed `Δ` and
+uncommitted `WT` changes) and usage (context, CPU in cores and memory as meters), and
+a footer (PR, predicted or unresolved conflict, failed job, children, unread inbox,
+unpublished outbox). Every fact keeps its place; `?` is unknown, `—` does not apply. Hover, focus or long-press a part to
 inspect it (CPU and memory preview their history); click or tap opens it.
 In the container list, CPU and memory have compact load bars and hover/focus
 history; agent state and age, non-clean merge state, linked PRs, outbox counts,
@@ -864,16 +865,19 @@ Other columns keep the shared dashboard's plain text.
 CPU has a mini history; CPU and memory use green below 50%, yellow
 at 50-90% and red above 90% of the container limit (host capacity when unset).
 Git ahead, behind, PR and network have distinct indicator colours. Card bodies
-stay neutral; the e-ink theme and profile keep indicators black with load words.
+stay neutral; the e-ink theme and profile keep indicators black, with levels told by
+underlines on cards and by load words in the list.
 Unknown readings/counts show `?`, never an invented zero, and empty history leaves
 the value visible. Cards do not repeat the terminal dashboard's columns; the
-terminal dashboard is unchanged. Mount letters open the mounts editor; egress
-counts and loose-network markers open the egress panel; CPU and memory open
-resource history; context and tokens open the session. These parts show hover/focus
-feedback and an action tooltip, work by keyboard and touch, and have no affordance
-when their action is unavailable. PR badges and git sync keep their
-existing behavior. PR and inbox values appear only when valued; labelled warning
-chips and a loose-network mark expose actionable state. PR state refreshes require
+terminal dashboard is unchanged. On a card, mounts open attach, extend and
+detach shortcuts with a way to the full Mounts panel; the network mark opens strict and
+loose choices; the egress count opens the egress panel; the arrows open Git
+shortcuts; `Δ` and `WT` open their own diffs; CPU and memory open resource history;
+context opens its session; a failed job opens its output; children, inbox and outbox
+open their own places. Opening never changes anything, a refused choice says why, and
+a change shows only after the state service has gathered it. A running job or command
+puts a spinner in the phase icon's place that opens its live output. PR, inbox and
+outbox values appear only when valued. PR state refreshes require
 `pr.autofetch: true` and follow `pr.autofetch_interval`; when disabled, an uncached
 state is unknown. Counts use waiting > error > working > shell
 > idle precedence across sessions. The front page adds a waiting

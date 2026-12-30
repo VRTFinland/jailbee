@@ -508,7 +508,7 @@ def test_card_includes_pr_inbox_warnings_and_network() -> None:
 def test_card_transports_pr_states_and_network_modes(state: str, network: str) -> None:
     from jailbee.web.view import front_page_view
 
-    info = container("alpha-one", pr_number=12, pr_state=state, network=network)
+    info = container("alpha-one", pr_number=12, pr_state=state, network=network, inbox_unread=None)
     card = front_page_view(
         snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
     ).model_dump()["repos"][0]["containers"][0]["card"]
@@ -544,6 +544,7 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
         memory_limit="8GiB",
         memory_usage=4 * 1024**3,
         git_status=GitStatus("clean", "clean", "7", "ok", behind_count="2"),
+        outbox_pr=None,
     )
     view = front_page_view(
         snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START

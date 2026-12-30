@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, inject, onBeforeUnmount, onMounted, ref} from "vue"
 import {IN_TOOLTIP} from "./overlayScope"
-const props = defineProps<{label: string; samples: {at: string; value: number | null}[]; value: number | null; limit: number | null; unit: string; compact?: boolean; hideLimit?: boolean}>()
+const props = defineProps<{label: string; samples: {at: string; value: number | null}[]; value: number | null; limit: number | null; unit: string; compact?: boolean; hideLimit?: boolean; /** Fraction digits of a value; 1 unless given. */ decimals?: number}>()
 const inTooltip = inject(IN_TOOLTIP, false)
 const active = ref<number | null>(null)
 const inspected = ref<{at: string; value: number | null; time: number} | null>(null)
@@ -24,7 +24,7 @@ onBeforeUnmount(() => { document.removeEventListener('pointerdown', dismissOutsi
 const points = computed(() => props.samples.map(s => ({...s, time: Date.parse(s.at)})))
 const start = computed(() => points.value[0]?.time ?? 0)
 const end = computed(() => points.value.at(-1)?.time ?? start.value)
-const ceiling = computed(() => Math.max(1, props.limit ?? 0, ...points.value.map(s => s.value ?? 0)))
+const ceiling = computed(() => Math.max(props.limit ?? 0, props.unit === 'cores' ? 0.1 : 1, ...points.value.map(s => s.value ?? 0)))
 const x = (time: number) => end.value === start.value ? 50 : (time - start.value) / (end.value - start.value) * 100
 const y = (value: number) => 38 - value / ceiling.value * 36
 const segments = computed(() => {
@@ -55,7 +55,7 @@ function step(event: KeyboardEvent) {
     const index = inspected.value ? points.value.findIndex(point => point.at === inspected.value?.at) : -1
     select(points.value.length ? Math.max(0, Math.min(points.value.length - 1, (index < 0 ? 0 : index) + (event.key === 'ArrowRight' ? 1 : -1))) : null)
 }
-function format(value: number | null) { return value === null ? 'unknown' : `${Number(value.toFixed(1))} ${props.unit}` }
+function format(value: number | null) { return value === null ? 'unknown' : `${Number(value.toFixed(props.decimals ?? 1))} ${props.unit}` }
 </script>
 <template>
     <figure ref="figure" :class="{compact}" @click.stop>

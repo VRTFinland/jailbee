@@ -128,6 +128,7 @@ it.each(['mounts', 'egress'] as const)('keeps the child %s dialog open after the
     dashboard.state.view = {...view, repos: [{prefix: 'alpha', containers: [parent, child]}]}
     dashboard.state.actionMenus.box = [{label: 'Child containers (1)', items: [], child_containers: ['child']}]
     dashboard.state.actionMenus.child = [{id: part, label: part, view: part, section: '', danger: false}]
+    dashboard.state.cardActions.child = [{id: part, label: part, view: part, section: '', danger: false, quick: part}]
     const router = createAppRouter(createMemoryHistory())
     await router.push('/')
     const openMounts = vi.fn()
@@ -137,8 +138,10 @@ it.each(['mounts', 'egress'] as const)('keeps the child %s dialog open after the
     await user.click(getByRole(document.body, 'button', {name: 'Actions for box'}))
     await user.click(getByRole(document.body, 'menuitem', {name: 'Child containers (1)'}))
     await user.click(getByRole(document.body, 'button', {name: 'child'}))
-    await user.click(getByRole(document.body, 'button', {name: /^2 exceptions: /}))
-    await user.click(getByRole(document.body, 'button', {name: part === 'mounts' ? 'Edit mounts' : 'Open egress settings'}))
+    if (part === 'mounts') {
+        await user.click(getByRole(document.body, 'button', {name: '1 of 1 optional mounts attached'}))
+        await user.click(getByRole(document.body, 'button', {name: 'All mount details'}))
+    } else await user.click(getByRole(document.body, 'button', {name: '1 extra egress entry'}))
     await flushPromises()
     expect(queryByRole(document.body, 'menu')).toBeNull()
     if (part === 'mounts') expect(openMounts).toHaveBeenCalledExactlyOnceWith('child')

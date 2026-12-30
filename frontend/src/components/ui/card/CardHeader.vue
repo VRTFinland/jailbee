@@ -12,7 +12,7 @@ import {lifecycleEntries, type MenuItem} from "../menuTree"
 import {containerStatus} from "../status"
 import CardAgent from "./CardAgent.vue"
 import {splitName} from "./cardFormat"
-import {useCard} from "./cardContext"
+import {lines, quickTarget, useCard} from "./cardContext"
 import {stateLabel} from "./cardSessions"
 
 /** The container's phase, its name (the link to the container), its agents and its menu. */
@@ -22,10 +22,23 @@ const props = defineProps<{
 }>()
 const menuOpen = defineModel<boolean>("menuOpen", {default: false})
 const dashboard = useDashboard()
-const {row, sessions, containerRoute, workLabel, navigated} = useCard()
+const {row, sessions, containerRoute, workLabel, quick, openQuick, navigated} = useCard()
 
 const status = computed(() => containerStatus(row.value))
 const lifecycle = computed(() => props.compact ? [] : lifecycleEntries(dashboard?.state.actionMenus[row.value.name] ?? []))
+/** Work in progress takes the phase's place and leads to its live output: the container's own job, else a command run from a dashboard. */
+const operation = computed(() => {
+    const job = row.value.job?.failed ? null : row.value.job
+    if (!workLabel.value && !job) return null
+    const kind = job?.kind ? job.kind[0]!.toUpperCase() + job.kind.slice(1) : ""
+    const label = workLabel.value || [kind || job?.label, job?.phase].filter(Boolean).join(" · ")
+    const facts = lines(kind && `Operation: ${kind}`, job?.phase && `Phase: ${job.phase}`)
+    const log = job && quick("job-log")
+    if (log) { const target = quickTarget(log, "Open the live output"); return {label, target, hint: lines(facts, target.hint), open: () => openQuick("job-log")} }
+    const entry = dashboard?.state.actionEntries.find(entry => !entry.finished && entry.state === "running" && entry.target.split(", ").includes(row.value.name))
+    return entry ? {label, target: {action: true}, hint: lines(facts, "Open the live output"), open: () => { dashboard!.openToast(entry.entry_id); navigated() }}
+        : {label, target: {}, hint: facts, open: () => {}}
+})
 const name = computed(() => splitName(row.value.short_name))
 /** The full name and the relations the fixed layout has no room for. */
 const nameHint = computed(() => [row.value.name, row.value.orchestrator && "Orchestrator",
@@ -39,7 +52,7 @@ const nameHint = computed(() => [row.value.name, row.value.orchestrator && "Orch
         <span class="leading">
             <span v-if="selecting || selected" class="selection-mark" :data-selection-mark="selected ? 'checked' : 'empty'" aria-hidden="true">{{ selected ? '✓' : '' }}</span>
             <span v-else class="phase">
-                <CardTarget v-if="workLabel" class="center" :label="workLabel" data-phase-target><Spinner /></CardTarget>
+                <CardTarget v-if="operation" class="center" :label="operation.label" v-bind="operation.target" :hint="operation.hint" reading data-phase-target data-operation @activate="operation.open()"><Spinner /></CardTarget>
                 <Menu v-else-if="lifecycle.length" class="phase-menu" :label="`Lifecycle of ${row.short_name}`" :items="lifecycle" @select="dashboard?.runMenuItem($event)">
                     <template #trigger><CardTarget action class="center" :label="`${status.label ?? status.status}, lifecycle of ${row.short_name}`" hint="Start, stop and other lifecycle actions" data-phase-target data-status-menu><StatusChip v-bind="status" icon-only :title="undefined" /></CardTarget></template>
                 </Menu>

@@ -92,6 +92,12 @@ import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import ResourceSparkline from "../components/ui/ResourceSparkline.vue"
 import CardTarget from "../components/ui/CardTarget.vue"
+import ChangeCount from "../components/ui/ChangeCount.vue"
+import ChildSummary from "../components/ui/ChildSummary.vue"
+import CountBadge from "../components/ui/CountBadge.vue"
+import Meter from "../components/ui/Meter.vue"
+import MountLetter from "../components/ui/MountLetter.vue"
+import PrBadge from "../components/ui/PrBadge.vue"
 import ListCell from "../components/ui/ListCell.vue"
 import AgentPill, {type AgentReading} from "../components/ui/AgentPill.vue"
 import SessionPill from "../components/ui/SessionPill.vue"
@@ -109,7 +115,7 @@ import LockedView from "./LockedView.vue"
 import type {ContainerDetailsView, HostHistory, HostStatus} from "../protocol"
 import {menuRows, type MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
-import type {CardExceptions, ContainerRow, HistorySample} from "../protocol"
+import type {CardExceptions, ContainerRow, HistorySample, QuickAction} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
 import OutboxKindChip from "../components/ui/OutboxKindChip.vue"
 import OutboxGallery from "../components/OutboxGallery.vue"
@@ -217,7 +223,7 @@ const ORCHESTRATOR_CHIPS = rowStatuses({state: "Running", phase: null, agent: "b
 const CHILD_CHIPS = rowStatuses({state: "Running", phase: "job", agent: "waiting"})
 
 const EXCEPTIONS_SAMPLE: CardExceptions = {loose: true, loose_seconds_left: 7980, egress: ["pypi.org", "registry.npmjs.org", "crates.io"], mounts: [
-    {kind: "docs", letter: "D", attached: true, configured: true, seconds_left: 2520, level: "hour"},
+    {kind: "docs", letter: "D", attached: true, configured: true, seconds_left: 2520, level: "hour", mode: "ro"},
     {kind: "claude-config", letter: "C", attached: false, configured: true, seconds_left: null, level: "off"},
     {kind: "npm", letter: "N", attached: true, configured: true, seconds_left: 300, level: "short"},
     {kind: "kube", letter: "K", attached: true, configured: true, seconds_left: 7200, level: "hours"},
@@ -235,7 +241,7 @@ const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error
         context: agent ? CONTEXT_SAMPLES.warning : null,
         sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 20, state_age_seconds: 120, session_id: `s-${agent}`, identity: "unique", title: "Review the sign-in flow", model: "claude-opus-5-5", route: {source: "native", route: null, profile: null, builtin: false}, context: CONTEXT_SAMPLES.warning}] : [],
         cpu: {percent: agent === "busy" ? 90 : 42, limit_cores: null, load_level: agent === "busy" ? "hi" : "ok"},
-        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null, target: agent === "waiting" ? "orchestrator" : "host", fallback: agent === "waiting", diff: "+12 -3", ref_label: agent === "waiting" ? "vs host branch main (orchestrator orch not running or not seen yet)" : "vs host branch main"}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict",
+        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null, target: agent === "waiting" ? "orchestrator" : "host", fallback: agent === "waiting", diff: "+12 -3", ref_label: agent === "waiting" ? "vs host branch main (orchestrator orch not running or not seen yet)" : "vs host branch main"}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, outbox_pending: 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Merge conflict predicted"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict",
         // The waiting sample deviates from its baseline in every way: the exception row with each mount level.
         exceptions: agent === "waiting" ? EXCEPTIONS_SAMPLE : {loose: false, loose_seconds_left: null, mounts: [], egress: []}},
 }))
@@ -250,6 +256,7 @@ CARD_SAMPLES.push({...CARD_SAMPLES[0], name: "sample-sessions", agent: "waiting"
         {agent: "claude", state: "waiting", activity_age_seconds: 360, state_age_seconds: 360, session_id: "m4", identity: "unique", title: "Fix flaky tests"},
     ]}})
 
+const NO_EXCEPTIONS: CardExceptions = {loose: false, loose_seconds_left: null, mounts: [], egress: []}
 const AGENT_READINGS: AgentReading[] = [
     {state: "error:quota", age: 43, model: "Opus"}, {state: "waiting", age: 840, model: "Sonnet"}, {state: "busy", age: 480, model: "sol-h"},
     {state: "shell", age: 65, model: "terra-m"}, {state: "idle", age: 240, recentIdle: true, model: "astra"},
@@ -257,16 +264,38 @@ const AGENT_READINGS: AgentReading[] = [
 ]
 
 const FIXED_CARD_SAMPLES: ContainerRow[] = [
+    // Everything at once: nine mounts, two of the hidden ones attached, and a full footer.
     {...CARD_SAMPLES[0]!, name: 'fixed-access', short_name: 'feature-access-and-session-history-with-a-long-suffix',
-        orchestrator: true, child_count: 7, active_child_count: 3, child_states: {working: 2, waiting: 1, done: 4},
-        card: {...CARD_SAMPLES[0]!.card!, inbox_unread: 128, pr: {number: 28491, state: 'draft', slug: 'example/widgets'},
-            cpu: {percent: 135, limit_cores: 2, load_level: 'ok'}, git: {target: 'orchestrator', ahead: 35, behind: 6, diff: '+124780 -8427', ref_label: 'vs orchestrator'},
-            sessions: [{...CARD_SAMPLES[0]!.card!.sessions[0]!, agent: 'claude', session_id: 'access'}]}},
-    {...CARD_SAMPLES[6]!, name: 'fixed-busy', short_name: 'history-ingestion', create_phase: 'cloning',
-        card: {...CARD_SAMPLES[6]!.card!, git: {target: 'host', ahead: 0, behind: 0, diff: 'clean'},
+        orchestrator: true, child_count: 64, active_child_count: 64, waiting_child_count: 2, error_child_count: 1, child_states: {working: 61, waiting: 2, error: 1},
+        job: {label: 'failed', failed: true, kind: 'autostart', phase: 'services', error: 'Port 8080 is already in use'},
+        card: {...CARD_SAMPLES[0]!.card!, inbox_unread: 128, outbox_pending: 120, pr: {number: 28491, state: 'draft', slug: 'example/widgets'}, context_session: 0,
+            exceptions: {...EXCEPTIONS_SAMPLE, mounts: [...EXCEPTIONS_SAMPLE.mounts, ...['pip', 'terraform', 'vault'].map(kind => ({kind, letter: kind[0]!.toUpperCase(), attached: false, configured: true, seconds_left: null, level: 'off' as const}))]},
+            cpu: {percent: 135, limit_cores: 2, load_level: 'mid'}, memory: {used_bytes: 7.6 * 1073741824, limit_bytes: 8 * 1073741824, load_level: 'hi'},
+            git: {target: 'orchestrator', fallback: true, ahead: 35, behind: 6, diff: '+124780 -8427', wt: '+1200 -999', ref_label: 'vs host branch main (orchestrator orch not running or not seen yet)'},
+            sessions: [{...CARD_SAMPLES[0]!.card!.sessions[0]!, agent: 'claude', session_id: 'access', identity: 'unique', cache_state: 'cooling', cache_age_seconds: 1500}]}},
+    {...CARD_SAMPLES[6]!, name: 'fixed-busy', short_name: 'history-ingestion', phase: 'job', create_phase: 'cloning',
+        card: {...CARD_SAMPLES[6]!.card!, exceptions: NO_EXCEPTIONS, git: {target: 'host', ahead: 0, behind: 0, diff: 'clean', wt: 'clean'},
             cpu: {percent: 0, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}}},
+    {...CARD_SAMPLES[1]!, name: 'fixed-conflict', short_name: 'rebase-in-progress', orchestrator: false,
+        card: {...CARD_SAMPLES[1]!.card!, context: CONTEXT_SAMPLES.pressure, network: 'loose', exceptions: {...NO_EXCEPTIONS, loose: true, egress: ['pypi.org'], mounts: EXCEPTIONS_SAMPLE.mounts.slice(0, 4)}, pr: {number: 42, state: 'merged', slug: 'example/widgets'},
+            git: {target: 'pr', ahead: 3, behind: 1, diff: '+120 -4', wt: '+9 -2', ref_label: 'vs PR #42 head'}, warnings: [{kind: 'unresolved', label: 'Unresolved conflicts'}, {kind: 'conflict', label: 'Merge conflict predicted'}]}},
+    // Nothing could be read, and nothing applies.
+    {...CARD_SAMPLES[2]!, name: 'fixed-unknown', short_name: 'unknown', child: null,
+        card: {...CARD_SAMPLES[2]!.card!, context: null, network: null, exceptions: {...NO_EXCEPTIONS, mounts_known: false, egress_known: false}, git: {ahead: null, behind: null, diff: null, wt: null},
+            cpu: {percent: null, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, inbox_unread: null, outbox_pending: null}},
+    {...CARD_SAMPLES[5]!, name: 'fixed-none', short_name: 'host-checkout',
+        card: {...CARD_SAMPLES[5]!.card!, exceptions: {...NO_EXCEPTIONS, mounts_access: 'configured'}, git: {applicable: false, ahead: null, behind: null, diff: null, wt: null}}},
     {...CARD_SAMPLES[2]!, name: 'fixed-child', short_name: 'child', card: undefined},
 ]
+const FIXED_CARD_ACTIONS = Object.fromEntries(FIXED_CARD_SAMPLES.map(({name}) => [name, ([
+    ['mounts', 'Mounts', 'mounts'], ['egress', 'Egress', 'egress'], ['outbox', 'Outbox', 'outbox'], ['net-strict', 'Strict network'], ['net-loose-15m', 'Loose for 15 min'],
+    ['diff-target', 'Diff with target'], ['diff-wt', 'Uncommitted changes'], ['git-pull', 'Pull from host'], ['job-log', 'Job output'],
+] as const).map(([quick, label, view]): QuickAction => ({id: `${name}-${quick}`, label, section: '', danger: false, quick, view, target: name}))]))
+const METERS: InstanceType<typeof Meter>['$props'][] = [
+    {icon: 'cpu', share: 0.3}, {icon: 'memory', share: 0.75, level: 'warn'}, {icon: 'memory', share: 0.95, level: 'crit'}, {icon: 'cpu', share: null},
+    {icon: 'data-usage', mark: '⧗', share: 0.62}, {icon: 'data-usage', mark: '❆', share: 0.05},
+]
+const PR_STATES = ['open', 'draft', 'merged', 'closed', null] as const
 
 const LIST_CELL_SAMPLE: ContainerRow = {
     ...CARD_SAMPLES[0], child_count: 2, active_child_count: 1, child_states: {working: 1, done: 1},
@@ -772,10 +801,20 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 
                     <div class="group" data-group="container-card-fixed">
                         <h3 class="group-title">Fixed container cards</h3>
-                        <p>Busy data, a running operation, and a child awaiting readings.</p>
-                        <GalleryDashboard :view="GALLERY_VIEW" :menus="{'fixed-access': [{id: 'mounts', label: 'Mounts', section: '', danger: false, view: 'mounts'}]}" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
+                        <p>Busy data, a running operation, an open conflict, nothing known, nothing applicable, and a child awaiting readings.</p>
+                        <GalleryDashboard :view="GALLERY_VIEW" :menus="{}" :cards="FIXED_CARD_ACTIONS" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
                             <ul class="rows"><ContainerCard v-for="sample in FIXED_CARD_SAMPLES" :key="sample.name" :row="sample" prefix="sample" :child-marker="!!sample.child" /></ul>
                         </GalleryDashboard>
+                    </div>
+
+                    <div class="group" data-group="card-readings">
+                        <h3 class="group-title">Card readings</h3>
+                        <p>Meters with and without a level, a limit or a cooling cache; mount letters by time left; changed lines, pull requests, children and counts.</p>
+                        <div class="sample-row"><span v-for="(meter, index) in METERS" :key="index" class="meter-sample"><Meter v-bind="meter">1.35/2</Meter></span></div>
+                        <div class="sample-row"><MountLetter v-for="mount in EXCEPTIONS_SAMPLE.mounts" :key="mount.kind" :mount="mount" /><MountLetter :mount="EXCEPTIONS_SAMPLE.mounts[0]!" :known="false" /></div>
+                        <div class="sample-row"><ChangeCount sign="Δ" diff="+120 -4" /><ChangeCount sign="WT" diff="clean" /><ChangeCount sign="Δ" diff="+124780 -8427" /><ChangeCount sign="WT" :diff="null" /><ChangeCount sign="WT" :diff="null" :applicable="false" /></div>
+                        <div class="sample-row"><PrBadge v-for="state in PR_STATES" :key="String(state)" :pr="{number: 42, state}" plain /></div>
+                        <div class="sample-row"><ChildSummary :active="3" :total="7" :waiting="1" :errors="1" /><ChildSummary :active="64" :total="128" :waiting="null" :errors="0" /><CountBadge icon="mail" :count="3" /><CountBadge icon="outbox" :count="128" /><CountBadge icon="mail" :count="null" /></div>
                     </div>
 
                     <div class="group" data-group="card-targets">
@@ -795,7 +834,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 
                     <div class="group" data-group="card-part-hover">
                         <h3 class="group-title">Card part hover</h3>
-                        <GalleryDashboard :view="GALLERY_VIEW" :menus="{'sample-part': [{id: 'mounts', label: 'Mounts', section: '', danger: false, view: 'mounts'}]}" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
+                        <GalleryDashboard :view="GALLERY_VIEW" :menus="{}" :cards="{'sample-part': [{id: 'part-mounts', label: 'Mounts', section: '', danger: false, view: 'mounts', quick: 'mounts'}]}" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
                             <ul class="rows"><ContainerCard prefix="sample" :row="{...CARD_SAMPLES[0]!, name: 'sample-part'}" /></ul>
                         </GalleryDashboard>
                     </div>
@@ -1309,6 +1348,8 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     grid-template-columns: minmax(0, 1fr);
     gap: var(--md-space-4);
 }
+.sample-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-16); margin-block: var(--md-space-8); font-size: var(--md-container-card-count); }
+.meter-sample { width: 7rem; }
 .card-target-sample {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

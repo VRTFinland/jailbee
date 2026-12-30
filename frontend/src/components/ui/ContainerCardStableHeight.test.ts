@@ -14,7 +14,7 @@ const bare: ContainerRow = {
 const card: ContainerCardData = {
     exceptions: {loose: false, loose_seconds_left: null, egress: [], mounts: []},
     sessions: [], cpu: {percent: 12, limit_cores: 2, load_level: "ok"},
-    memory: {used_bytes: 1024, limit_bytes: 4096, load_level: "ok"}, git: {ahead: 0, behind: 0},
+    memory: {used_bytes: 1024, limit_bytes: 4096, load_level: "ok"}, git: {ahead: 0, behind: 0}, inbox_unread: 0, outbox_pending: 0,
 }
 const full: ContainerCardData = {
     ...card,
@@ -71,10 +71,10 @@ describe("Fixed layout", () => {
         expect(name.text()).toContain(shortName)
         expect(wrapper.get('[role="status"]').text()).toBe('Creating · cloning')
         const usage = wrapper.get('[role="group"][aria-label="Usage"]')
-        expect(usage.text()).toMatch(/910k.*91%.*Pressure/)
+        expect(usage.text()).toMatch(/910k\/1M/)
         const git = wrapper.get('[role="group"][aria-label="Git"]')
         expect(git.text()).toMatch(/\+125k.*−8\.4k/)
-        expect(git.get('[data-card-target]').attributes('aria-label')).toContain('+124780 -8427')
+        expect(git.get('[data-diff="diff-target"]').attributes('aria-label')).toContain('124780 lines added, 8427 removed')
         await wrapper.setProps({row: {...bare, card: {...full, git: {ahead: 0, behind: 0, diff: 'clean'}}}})
         expect(git.text()).toMatch(/\+0.*−0/)
         wrapper.unmount()
@@ -92,53 +92,14 @@ describe("Fixed layout", () => {
         expect(region('Card indicators').find('a').exists()).toBe(false)
         await wrapper.setProps({row: {...bare, card: {...full, cpu: {...full.cpu, percent: 0}}}})
         expect(groups.map(name => region(name).element)).toEqual(before)
-        expect(region('Usage').text()).toContain('0%')
-        await region('Usage').get('a[aria-label^="CPU 0%:"]').trigger('click')
+        expect(region('Usage').text()).toContain('0/2')
+        await region('Usage').get('a[aria-label^="CPU 0 of 2 cores"]').trigger('click')
         await flushPromises()
         expect(r.currentRoute.value.fullPath).toBe('/containers/alpha?section=activity')
         expect(wrapper.emitted('navigate')).toHaveLength(1)
         expect(region('Usage').text()).toContain('—')
         expect(region('Git').text()).toContain('↑0')
         expect(region('Card indicators').get('a').attributes('href')).toBe('https://github.com/o/r/pull/7')
-        wrapper.unmount()
-    })
-})
-
-describe("Exceptions in the Access column", () => {
-    async function render(data: ContainerCardData) {
-        const r = router()
-        await r.push("/")
-        const wrapper = mount(ContainerCard, {props: {row: {...bare, card: data}}, attachTo: document.body,
-            global: {plugins: [r]}})
-        await flushPromises()
-        return {wrapper, r}
-    }
-    it("shows an icon with the count of exceptions, named in its tooltip", async () => {
-        const {wrapper} = await render(full)
-        const trigger = wrapper.get('[data-exceptions]')
-        expect(trigger.text()).toBe("3")
-        expect(trigger.find("svg").exists()).toBe(true)
-        expect(trigger.attributes("aria-label")).toBe("3 exceptions: network loose, 10 min left; mounts attached: docs; extra egress: pypi.org")
-        expect(trigger.attributes("aria-description")).toBe("Show exceptions")
-        wrapper.unmount()
-    })
-    it("opens the exception links in a popover on click, without opening the card", async () => {
-        const {wrapper, r} = await render(full)
-        expect(document.body.querySelector('[data-exception="loose"]')).toBeNull()
-        await wrapper.get('[data-exceptions]').trigger("click")
-        await flushPromises()
-        const popover = document.body.querySelector('[role="dialog"]')
-        expect(popover?.querySelector('[data-exception="loose"]')?.textContent).toBe("10m")
-        expect(popover?.querySelector('[data-exception="mounts"]')).not.toBeNull()
-        expect(popover?.querySelector('[data-exception="egress"]')?.textContent).toBe("+1")
-        expect(r.currentRoute.value.path).toBe("/")
-        expect(wrapper.emitted("navigate")).toBeUndefined()
-        wrapper.unmount()
-    })
-    it("has no exception icon at the baseline, leaving a dash", async () => {
-        const {wrapper} = await render(card)
-        expect(wrapper.find("[data-exceptions]").exists()).toBe(false)
-        expect(wrapper.get('[aria-label="No mount exceptions"]').text()).toBe("—")
         wrapper.unmount()
     })
 })

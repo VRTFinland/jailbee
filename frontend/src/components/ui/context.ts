@@ -1,9 +1,12 @@
 import type {CardContext} from '../../protocol'
 
+const UNITS = ['', 'k', 'M', 'G', 'T']
+/** At most three significant characters and a unit: 999, 1.2k, 125k, 9.5M. */
 export function compactNumber(value: number): string {
-    if (value < 1000) return String(value)
-    const scale = value < 1000000 ? 1000 : 1000000
-    return `${Number((value / scale).toFixed(value / scale < 10 ? 1 : 0))}${scale === 1000 ? 'k' : 'M'}`
+    let scaled = value, unit = 0
+    // Compare the rounded figure, or 999 999 would read 1000k.
+    while (Math.round(scaled) >= 1000 && unit < UNITS.length - 1) { scaled /= 1000; unit++ }
+    return `${unit ? Number(scaled.toFixed(scaled < 9.95 ? 1 : 0)) : value}${UNITS[unit]}`
 }
 
 /** A context size, rounded down so that it never claims a limit early. */

@@ -794,8 +794,8 @@ describe("RepoList", () => {
         }}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [row]}]}})
         const card = wrapper.get('[data-container="alpha-1"]')
-        expect(card.text()).toContain("125%")
-        expect(card.text()).toContain("1 GiB")
+        expect(card.text()).toContain("1.25/2")
+        expect(card.get('[data-resource-action="memory"]').text()).toBe("1G")
         expect(card.text()).toContain("↑3")
         expect(card.text()).toContain("↓2")
         expect(card.findAll('[data-agent-pill] [data-state]').length).toBe(2)
