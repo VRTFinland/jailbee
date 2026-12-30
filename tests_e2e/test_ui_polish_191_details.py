@@ -92,7 +92,7 @@ def test_container_view_route_survives_reload_and_browser_back(
 def test_loose_network_link_keeps_attention_visible_with_details_closed(
     page: Page, server: E2EServer
 ) -> None:
-    save(server.engine, None, [])
+    save(server.engine, [])
     server.push(snapshot_of(repo_group("work", container("work-main", "work", network="loose"))))
     log_in_with_pin(page, server.url, server.pin.current)
     show_container_cards(page)

@@ -3,7 +3,6 @@ import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watc
 import type {ContainerCardData, ContainerRow, LoadLevel} from "../../protocol"
 import {containerProgress, useDashboard} from "../../dashboard"
 import {useRouter} from "vue-router"
-import AgentTimeline from "./AgentTimeline.vue"
 import {compactNumber, contextLabel, contextSize, contextUrgencyText} from "./context"
 import ContainerActions from "../ContainerActions.vue"
 import {useContainerRowGestures, type RowSelectionGesture} from "../../composables/useContainerRowGestures"
@@ -31,17 +30,13 @@ import SessionPillPlaceholder from './SessionPillPlaceholder.vue'
 import IconButton from './IconButton.vue'
 import Spinner from './Spinner.vue'
 
-/**
- * The card's slots in their fixed order, each with the card fields it shows
- * and its column width. Settings pick fields; a slot shows while any of its
- * fields is selected, and order and widths never change.
- */
+/** The card's slots in their fixed order, each with its column width. */
 const SLOTS = [
-    {name: "context", fields: ["context"], width: "8.5rem"},
-    {name: "tokens", fields: ["tokens"], width: "4.5rem"},
-    {name: "resources", fields: ["cpu", "memory"], width: "10.5rem"},
-    {name: "sync", fields: ["git"], width: "7.5rem"},
-    {name: "attention", fields: ["inbox", "warnings", "network"], width: "minmax(4rem,1fr)"},
+    {name: "context", width: "8.5rem"},
+    {name: "tokens", width: "4.5rem"},
+    {name: "resources", width: "10.5rem"},
+    {name: "sync", width: "7.5rem"},
+    {name: "attention", width: "minmax(4rem,1fr)"},
 ] as const
 type SlotName = typeof SLOTS[number]["name"]
 
@@ -105,20 +100,13 @@ function partAction(view: 'mounts' | 'egress') {
 }
 const progress = computed(() => dashboard ? containerProgress(dashboard.state, props.row.name, !!props.row.create_phase) : [])
 const router = useRouter()
-function shows(name: string): boolean {
-    const prefs = dashboard?.state.cardSettings
-    if (!prefs) return true
-    return prefs.card === null ? !!prefs.fields.find(field => field.name === name)?.card_default : prefs.card.includes(name)
-}
-// The attention slot also holds the exception icon, which no field selection hides.
-const visibleSlots = computed(() => SLOTS.filter(slot => slot.fields.some(shows) || slot.name === "attention" && !!exceptions.value))
-const slotColumns = computed(() => visibleSlots.value.map(slot => slot.width).join(" "))
+const slotColumns = SLOTS.map(slot => slot.width).join(" ")
 function filled(name: SlotName, card: ContainerCardData | undefined): card is ContainerCardData {
     if (!card) return false
     switch (name) {
         case "context": return !!card.context
         case "tokens": return card.fresh_tokens != null
-        case "attention": return shows("inbox") && !!card.inbox_unread || shows("warnings") && !!card.warnings?.length || !!exceptions.value
+        case "attention": return !!card.inbox_unread || !!card.warnings?.length || !!exceptions.value
         default: return true
     }
 }
@@ -159,7 +147,7 @@ function navigatePart(route: NonNullable<ReturnType<typeof sessionRoute>> | type
     emit('navigate')
 }
 
-/** The baseline deviations, only when there is one (#200); shown whatever the field selection, so none is lost. */
+/** The baseline deviations, only when there is one (#200). */
 const exceptions = computed(() => hasExceptions(props.row.card?.exceptions) ? props.row.card!.exceptions! : null)
 /** The attention slot's exception icon: its count and the words its tooltip and label use. */
 const exceptionInfo = computed(() => {
@@ -177,7 +165,6 @@ const fixedName = computed(() => {
 const networkMode = computed(() => props.row.card?.exceptions?.loose ? 'loose' : props.row.card?.network)
 const egressCount = computed(() => props.row.card?.exceptions?.egress.length ?? 0)
 const workLabel = computed(() => [props.row.create_phase && `Creating · ${props.row.create_phase}`, ...progress.value].filter(Boolean).join(' · '))
-const timeline = computed(() => !props.compact && (!props.fixed || !!dashboard?.state.cardSettings) && shows('agent_timeline'))
 const fixedWarnings = computed(() => ({
     conflict: props.row.card?.warnings?.find(warning => warning.kind === 'conflict')?.label,
     failed_job: props.row.card?.warnings?.find(warning => warning.kind === 'failed_job')?.label,
@@ -210,17 +197,12 @@ function compactLoadWord(value: number | null | undefined, level: LoadLevel | un
 }
 const cpuLoad = computed(() => !props.row.card || props.row.card.cpu.percent === null ? "load unavailable" : loadWords[props.row.card.cpu.load_level])
 const memoryLoad = computed(() => !props.row.card || props.row.card.memory.used_bytes === null ? "load unavailable" : loadWords[props.row.card.memory.load_level])
-/** The container's own phase, only when it is not plainly Running. A failed
- * job's phase follows the warnings field, like its warning. */
-const phase = computed(() => {
-    if (!props.row.phase && props.row.state === "Running") return null
-    const status = containerStatus(props.row)
-    return status.status === "failed" && !shows("warnings") ? null : status
-})
+/** The container's own phase, only when it is not plainly Running. */
+const phase = computed(() => !props.row.phase && props.row.state === "Running" ? null : containerStatus(props.row))
 /** A plainly running container: its icon-only status opens Lifecycle, and is
  * drawn only when it has lifecycle actions to open. */
 const running = computed(() => !props.row.phase && props.row.state === "Running")
-const sessions = computed(() => shows("agent") ? sortSessions(props.row.card?.sessions ?? []) : [])
+const sessions = computed(() => sortSessions(props.row.card?.sessions ?? []))
 /** Pills kept on the title row; the rest fold into the "+N" chip (#200). Null
  * until measured, and while there is no layout, every pill shows. */
 const shownPills = ref<number | null>(null)
@@ -286,7 +268,7 @@ function bytes(value: number | null): string {
     </div>
     <ListRow v-else ref="rowEl" :selected="selected || current" :action="surfaceMenu" :direct-surface="reader" :submenu="surfaceMenu ? row.name : undefined" :expanded="reader ? actionOpen : expanded" @activate="activate" @click.capture="rowClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="breadcrumb || reader ? undefined : containerRoute" :link-label="reader ? `Actions for ${row.short_name}` : fixed ? row.short_name : row.cells[0]" :link-description="descriptionId" :context="false"
         class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator && !breadcrumb, compact, ineligible, reader, 'fixed-card': fixed}" :aria-disabled="ineligible || undefined" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state" :data-card-layout="fixed ? 'fixed' : undefined"
-        :data-timeline="timeline || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
+        :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerleave="cancelPress">
         <template v-if="fixed || selecting || selected" #leading>
             <span v-if="selecting || selected" class="selection-mark" :data-selection-mark="selected ? 'checked' : 'empty'" aria-hidden="true">{{ selected ? '✓' : '' }}</span>
@@ -306,7 +288,7 @@ function bytes(value: number | null): string {
             <div ref="statusesEl" class="fixed-header-end statuses">
                 <div :id="descriptionId" ref="pillsEl" class="fixed-sessions pills" :data-scroll-left="scrollEdges.left || undefined" :data-scroll-right="scrollEdges.right || undefined" @scroll="updateScrollEdges">
                     <SessionPillStrip v-if="sessions.length" :sessions="sessions" :prefix="prefix" :name="row.cells[0]" :shown="shownPills ?? 1" @navigate="emit('navigate')" />
-                    <SessionPillPlaceholder v-else-if="shows('agent')" />
+                    <SessionPillPlaceholder v-else />
                 </div>
                 <Icon v-if="breadcrumb" name="forward" size="small" />
                 <slot name="controls" />
@@ -330,12 +312,12 @@ function bytes(value: number | null): string {
                             </template>
                             <div class="exceptions"><ExceptionLinks :exceptions="exceptions" :name="row.name" card-parts :mounts-action="availableParts.some(item => item.view === 'mounts' && !item.disabled)" :egress-action="availableParts.some(item => item.view === 'egress' && !item.disabled)" @part-action="exceptionPartAction" /></div>
                         </Dialog>
-                        <span v-else-if="shows('network')" class="fixed-access" :title="row.card?.exceptions ? 'No mount exceptions' : 'Mount exceptions unknown'">
+                        <span v-else class="fixed-access" :title="row.card?.exceptions ? 'No mount exceptions' : 'Mount exceptions unknown'">
                             <Icon name="folder" size="extra-small" />{{ row.card?.exceptions ? '—' : '?' }}
                         </span>
                     </div>
                     <div class="fixed-cell fixed-network">
-                        <span v-if="shows('network') || exceptions" class="fixed-access" :title="networkMode === 'strict' ? 'Strict network' : networkMode === 'loose' ? `Loose network${exceptions ? `, ${looseLabel(exceptions)}` : ''}` : 'Network mode unknown'">
+                        <span class="fixed-access" :title="networkMode === 'strict' ? 'Strict network' : networkMode === 'loose' ? `Loose network${exceptions ? `, ${looseLabel(exceptions)}` : ''}` : 'Network mode unknown'">
                             <Icon v-if="networkMode" :name="networkMode === 'loose' ? 'globe' : 'lock'" size="extra-small" />
                             <template v-if="networkMode === 'loose'">{{ exceptions ? exceptions.loose_seconds_left === null ? '∞' : compactLeft(exceptions.loose_seconds_left) : '?' }}</template>
                             <template v-else-if="!networkMode">?</template>
@@ -344,11 +326,11 @@ function bytes(value: number | null): string {
                     </div>
                 </div>
                 <div class="fixed-column" role="group" aria-label="Git">
-                    <SyncBadge v-if="shows('git')" fixed :git="row.card?.git ?? {ahead: null, behind: null}" :variant="dashboard?.state.cardSettings?.sync ?? 'target'" />
+                    <SyncBadge fixed :git="row.card?.git ?? {ahead: null, behind: null}" />
                 </div>
                 <div class="fixed-column" role="group" aria-label="Usage">
-                    <div class="fixed-cell fixed-usage" :class="{'without-tokens': !shows('tokens')}">
-                        <component :is="sessionRoute(contextSession) ? 'button' : 'span'" v-if="shows('context')" :type="sessionRoute(contextSession) ? 'button' : undefined" class="fixed-reading" :class="sessionRoute(contextSession) ? 'part ui-state-layer ui-focus-ring' : ''" :data-session-action="sessionRoute(contextSession) ? 'context' : undefined"
+                    <div class="fixed-cell fixed-usage">
+                        <component :is="sessionRoute(contextSession) ? 'button' : 'span'" :type="sessionRoute(contextSession) ? 'button' : undefined" class="fixed-reading" :class="sessionRoute(contextSession) ? 'part ui-state-layer ui-focus-ring' : ''" :data-session-action="sessionRoute(contextSession) ? 'context' : undefined"
                             :title="row.card?.context ? `${contextLabel(row.card.context)} · ${exactContext(row.card.context)}` : row.card?.sessions.length === 0 ? 'No session context' : 'Context unknown'"
                             :aria-label="row.card?.context ? contextLabel(row.card.context) : undefined" :aria-describedby="tipTrigger?.dataset.sessionAction === 'context' ? tipId : undefined"
                             @click.stop="sessionRoute(contextSession) && navigatePart(sessionRoute(contextSession)!)" @mouseenter="showContextTip($event)" @mouseleave="hidePartTip" @focus="showContextTip($event)" @blur="hidePartTip">
@@ -358,27 +340,27 @@ function bytes(value: number | null): string {
                             </span>
                             <span v-else>ctx {{ row.card?.sessions.length === 0 ? '—' : '?' }}</span>
                         </component>
-                        <component :is="sessionRoute(tokenSession) ? 'button' : 'span'" v-if="shows('tokens') && row.card?.fresh_tokens != null" :type="sessionRoute(tokenSession) ? 'button' : undefined" class="fixed-tokens" :class="sessionRoute(tokenSession) ? 'part ui-state-layer ui-focus-ring' : ''" :data-session-action="sessionRoute(tokenSession) ? 'tokens' : undefined" :title="`Fresh tokens ${row.card.fresh_tokens}`" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`" :aria-describedby="tipTrigger?.dataset.sessionAction === 'tokens' ? tipId : undefined" @click.stop="sessionRoute(tokenSession) && navigatePart(sessionRoute(tokenSession)!)" @mouseenter="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @mouseleave="hidePartTip" @focus="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @blur="hidePartTip"><span>{{ compactNumber(row.card.fresh_tokens) }}</span><span>tok</span></component>
+                        <component :is="sessionRoute(tokenSession) ? 'button' : 'span'" v-if="row.card?.fresh_tokens != null" :type="sessionRoute(tokenSession) ? 'button' : undefined" class="fixed-tokens" :class="sessionRoute(tokenSession) ? 'part ui-state-layer ui-focus-ring' : ''" :data-session-action="sessionRoute(tokenSession) ? 'tokens' : undefined" :title="`Fresh tokens ${row.card.fresh_tokens}`" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`" :aria-describedby="tipTrigger?.dataset.sessionAction === 'tokens' ? tipId : undefined" @click.stop="sessionRoute(tokenSession) && navigatePart(sessionRoute(tokenSession)!)" @mouseenter="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @mouseleave="hidePartTip" @focus="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @blur="hidePartTip"><span>{{ compactNumber(row.card.fresh_tokens) }}</span><span>tok</span></component>
                     </div>
                     <div class="fixed-cell fixed-resources">
                         <template v-for="reading in resourceReadings" :key="reading.metric">
-                            <MetricPopover v-if="shows(reading.metric) && row.card" shift-preview :metric="reading.metric" :history="row.card.history ?? []" :percent="reading.percent" :limit-cores="reading.limitCores" :used-bytes="reading.usedBytes" :limit-bytes="reading.limitBytes"
+                            <MetricPopover v-if="row.card" shift-preview :metric="reading.metric" :history="row.card.history ?? []" :percent="reading.percent" :limit-cores="reading.limitCores" :used-bytes="reading.usedBytes" :limit-bytes="reading.limitBytes"
                                 class="metric fixed-reading part ui-state-layer ui-focus-ring" role="link" :data-resource-action="reading.metric" :data-load="reading.load" :aria-label="`${reading.label}. Open resource history`"
                                 @click.stop="navigatePart(resourceRoute)" @keydown.enter.stop.prevent="navigatePart(resourceRoute)" @mouseenter="showResourceTip" @mouseleave="hidePartTip" @focus="showResourceTip" @blur="hidePartTip" @preview="hidePartTip">
                                 <span class="fixed-resource-figure"><Icon :name="reading.metric" size="extra-small" />{{ reading.figure }}</span>
                                 <span class="load-word">{{ reading.word }}</span>
                             </MetricPopover>
-                            <span v-else class="fixed-reading" :title="shows(reading.metric) ? reading.label : undefined"><span v-if="shows(reading.metric)" class="fixed-resource-figure"><Icon :name="reading.metric" size="extra-small" />?</span></span>
+                            <span v-else class="fixed-reading" :title="reading.label"><span class="fixed-resource-figure"><Icon :name="reading.metric" size="extra-small" />?</span></span>
                         </template>
                     </div>
                 </div>
             </div>
             <div class="fixed-footer" role="group" aria-label="Card indicators" data-slot="attention">
                 <span class="fixed-indicator fixed-pr"><PrBadge v-if="row.card?.pr" :pr="row.card.pr" @navigate="emit('navigate')" /></span>
-                <span class="fixed-indicator fixed-conflict-slot"><Icon v-if="shows('warnings') && fixedWarnings.conflict" class="fixed-conflict" name="warning" size="small" :label="fixedWarnings.conflict" :title="fixedWarnings.conflict" /></span>
-                <span class="fixed-indicator fixed-failure-slot"><Icon v-if="shows('warnings') && fixedWarnings.failed_job" class="fixed-failure" name="error" size="small" :label="fixedWarnings.failed_job" :title="fixedWarnings.failed_job" /></span>
+                <span class="fixed-indicator fixed-conflict-slot"><Icon v-if="fixedWarnings.conflict" class="fixed-conflict" name="warning" size="small" :label="fixedWarnings.conflict" :title="fixedWarnings.conflict" /></span>
+                <span class="fixed-indicator fixed-failure-slot"><Icon v-if="fixedWarnings.failed_job" class="fixed-failure" name="error" size="small" :label="fixedWarnings.failed_job" :title="fixedWarnings.failed_job" /></span>
                 <span class="fixed-indicator fixed-children"><ChildCountPill v-if="row.orchestrator && row.child_count" :row="row" /></span>
-                <span class="fixed-indicator fixed-inbox"><InboxBadge v-if="shows('inbox') && row.card?.inbox_unread" :count="row.card.inbox_unread" fixed /></span>
+                <span class="fixed-indicator fixed-inbox"><InboxBadge v-if="row.card?.inbox_unread" :count="row.card.inbox_unread" fixed /></span>
                 <!-- There is no outbox destination on the current card. Keep its slot empty. -->
                 <span class="fixed-outbox" aria-hidden="true"></span>
             </div>
@@ -389,7 +371,7 @@ function bytes(value: number | null): string {
         <div class="metrics">
             <div class="metrics-line">
             <div class="slots-box"><div class="slots" :style="{'--slot-columns': slotColumns}">
-                <span v-for="slot in visibleSlots" :key="slot.name" class="slot" :data-slot="slot.name">
+                <span v-for="slot in SLOTS" :key="slot.name" class="slot" :data-slot="slot.name">
                     <span v-if="!filled(slot.name, row.card)" class="slot-empty" aria-hidden="true">—</span>
                     <template v-else-if="!row.card" />
                     <template v-else-if="slot.name === 'context'">
@@ -397,14 +379,14 @@ function bytes(value: number | null): string {
                     </template>
                     <component :is="sessionRoute(tokenSession) ? 'button' : 'span'" :type="sessionRoute(tokenSession) ? 'button' : undefined" :data-session-action="sessionRoute(tokenSession) ? 'tokens' : undefined" :class="sessionRoute(tokenSession) ? 'part ui-state-layer ui-focus-ring' : ''" @click.stop="sessionRoute(tokenSession) && navigatePart(sessionRoute(tokenSession)!)" @mouseenter="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @mouseleave="hidePartTip" @focus="sessionRoute(tokenSession) && showPartTip($event, 'Open session')" @blur="hidePartTip" v-else-if="slot.name === 'tokens'" class="metric" :aria-describedby="tipTrigger?.dataset.sessionAction === 'tokens' ? tipId : undefined" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`">{{ compactNumber(row.card.fresh_tokens!) }} tok</component>
                     <template v-else-if="slot.name === 'resources'">
-                        <MetricPopover v-if="shows('cpu')" shift-preview metric="cpu" :history="row.card.history ?? []" :percent="row.card.cpu.percent" :limit-cores="row.card.cpu.limit_cores"
+                        <MetricPopover shift-preview metric="cpu" :history="row.card.history ?? []" :percent="row.card.cpu.percent" :limit-cores="row.card.cpu.limit_cores"
                             class="metric part ui-state-layer ui-focus-ring" role="link" data-resource-action="cpu" :data-load="row.card.cpu.load_level"
                             :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}. Open resource history`"
                             @click.stop="navigatePart(resourceRoute)" @keydown.enter.stop.prevent="navigatePart(resourceRoute)"
                             @mouseenter="showResourceTip" @mouseleave="hidePartTip" @focus="showResourceTip" @blur="hidePartTip" @preview="hidePartTip">
                             <span class="metric-figure"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}</span><span class="load-word">{{ cpuLoad }}</span>
                         </MetricPopover>
-                        <MetricPopover v-if="shows('memory')" shift-preview metric="memory" :history="row.card.history ?? []" :used-bytes="row.card.memory.used_bytes" :limit-bytes="row.card.memory.limit_bytes"
+                        <MetricPopover shift-preview metric="memory" :history="row.card.history ?? []" :used-bytes="row.card.memory.used_bytes" :limit-bytes="row.card.memory.limit_bytes"
                             class="metric part ui-state-layer ui-focus-ring" role="link" data-resource-action="memory" :data-load="row.card.memory.load_level"
                             :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}. Open resource history`"
                             @click.stop="navigatePart(resourceRoute)" @keydown.enter.stop.prevent="navigatePart(resourceRoute)"
@@ -412,10 +394,10 @@ function bytes(value: number | null): string {
                             <span class="metric-figure"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}</span><span class="load-word">{{ memoryLoad }}</span>
                         </MetricPopover>
                     </template>
-                    <SyncBadge v-else-if="slot.name === 'sync'" :git="row.card.git" :variant="dashboard?.state.cardSettings?.sync ?? 'target'" />
+                    <SyncBadge v-else-if="slot.name === 'sync'" :git="row.card.git" />
                     <template v-else-if="slot.name === 'attention'">
-                        <InboxBadge v-if="shows('inbox') && row.card.inbox_unread" :count="row.card.inbox_unread" />
-                        <template v-if="shows('warnings')"><span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label"><Icon name="warning" size="small" />{{ warning.label }}</span></template>
+                        <InboxBadge v-if="row.card.inbox_unread" :count="row.card.inbox_unread" />
+                        <span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label"><Icon name="warning" size="small" />{{ warning.label }}</span>
                         <Dialog v-if="exceptions && exceptionInfo" v-model:open="exceptionsOpen" title="Exceptions" placement="popover" close-label="Close exceptions">
                             <template #trigger><button type="button" class="metric exceptions-trigger part ui-state-layer ui-focus-ring" data-exceptions :aria-label="exceptionInfo.label" :aria-describedby="tipTrigger?.dataset.exceptions !== undefined ? tipId : undefined" @mouseenter="showExceptionsTip" @mouseleave="hidePartTip" @focus="showExceptionsTip" @blur="hidePartTip" @click="hidePartTip"><Icon name="lock-open" size="small" />{{ exceptionInfo.count }}</button></template>
                             <div class="exceptions"><ExceptionLinks :exceptions="exceptions" :name="row.name" card-parts :mounts-action="availableParts.some(item => item.view === 'mounts' && !item.disabled)" :egress-action="availableParts.some(item => item.view === 'egress' && !item.disabled)" @part-action="exceptionPartAction" /></div>
@@ -429,7 +411,6 @@ function bytes(value: number | null): string {
         </template>
         <ContextActionViews v-if="partActions === ownPartActions" :actions="ownPartActions" />
         <Tooltip :open="!!tip" :passive-escape="tip === 'Open resource history'" :trigger="tipTrigger ?? undefined" :id="tipId" @dismiss="hidePartTip">{{ tip }}</Tooltip>
-        <AgentTimeline v-if="timeline" compact activate-to-inspect :samples="row.card?.history ?? []" />
         <slot />
     </ListRow>
 </template>
@@ -449,9 +430,6 @@ function bytes(value: number | null): string {
     display: grid;
     gap: 0 var(--md-space-4);
     padding: var(--md-container-card-inset) var(--md-space-8);
-}
-.row.fixed-card[data-timeline] {
-    padding-bottom: calc(var(--md-container-card-inset) + var(--md-target-min));
 }
 .fixed-card :deep(> .list-row-leading) { grid-area: 1 / 1; align-items: center; }
 .fixed-card :deep(> .list-row-title) { grid-area: 1 / 2; align-self: stretch; }
@@ -514,9 +492,6 @@ function bytes(value: number | null): string {
 .fixed-network { display: grid; grid-template-columns: 1.2fr 1fr; }
 .fixed-usage, .fixed-resources { display: grid; grid-template-rows: minmax(0, 1fr); gap: var(--md-container-card-inset); }
 .fixed-usage { grid-template-columns: minmax(0, 1fr) minmax(0, 32%); }
-.fixed-usage.without-tokens { grid-template-columns: minmax(0, 1fr); }
-.fixed-usage.without-tokens .fixed-context { line-height: 1; }
-.fixed-usage.without-tokens .fixed-context > span { white-space: normal; overflow-wrap: anywhere; }
 .fixed-resources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .fixed-reading {
     display: flex;
@@ -581,9 +556,6 @@ function bytes(value: number | null): string {
         padding-block: var(--md-container-card-touch-inset);
         grid-template-rows: var(--md-container-card-touch-target) auto;
     }
-    .row.fixed-card[data-timeline] {
-        padding-bottom: calc(var(--md-container-card-touch-inset) + var(--md-target-min));
-    }
     .fixed-phase, .fixed-header-end, .fixed-menu, .fixed-sessions,
     .fixed-menu :deep([data-row-menu]) { height: var(--md-container-card-touch-target); }
     .fixed-footer { --footer-row-height: var(--md-container-card-touch-target); }
@@ -605,7 +577,6 @@ function bytes(value: number | null): string {
 .density-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .density-value { font-family: var(--md-font-mono); }
 .density-bar { width: var(--md-target-min); flex: none; }
-.row[data-timeline] { padding-bottom: var(--md-target-min); }
 .reader :deep(.list-row-trailing) { max-width: 100%; }
 .runner { flex-basis: 100%; margin: 0; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); overflow-wrap: anywhere; }
 .part { cursor: pointer; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; border-radius: var(--md-shape-extra-small); }
@@ -641,7 +612,7 @@ function bytes(value: number | null): string {
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .row[data-context] { border-style: dashed; }
 }
-/* Fixed slots: one column per shown slot in a fixed order and width (--slot-columns),
+/* Fixed slots: one column per slot in a fixed order and width (--slot-columns),
    wrapping onto further rows of the same equal columns when the card is narrow. */
 .metric-figure { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .compact .metrics { margin-top: 0; }

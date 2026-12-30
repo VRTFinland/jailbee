@@ -886,7 +886,7 @@ a tooltip naming the action; unavailable actions have no affordance. A session p
 "+N" opens a picker of the folded sessions. **Details** is collapsed by default,
 with attached-mount/extra-egress exception count first, then uptime and fresh tokens.
 Attention (warnings, unread inbox and loose network) stays outside it when present,
-regardless of Popup field preferences; strict network is baseline, not attention.
+regardless of panel field preferences; strict network is baseline, not attention.
 Exceptions does not repeat network. Section links expand Details before jumping. **Children (N)** starts
 open when children exist. **Browse files** is beside **New session**. Details show session
 states/ages/tasks, side-by-side CPU/memory sparklines with limits (stacking only
@@ -894,14 +894,12 @@ when narrow), git/PR, inbox, uptime, base image and mode. Full history is reques
 only while the container view is open; cards carry bounded downsampled samples without details
 subscriptions. History is kept for ~10 minutes in state-service memory, never in
 the database. Restarting the service clears it.
-Settings > Container cards stores independent Card and Panel field toggles on the
-server, shared by every signed-in web user and device. Panel toggles control the
-container view's inline details; a card slot shows while any
-of its fields is on, never reordered. Sync slot picks the sync target (default) or
-host branch ahead/behind. Reset to defaults restores the fixed-order per-surface
-defaults and the sync target. Newly introduced fields take their defaults
-for saved selections too; a field the user has already seen keeps its saved choice.
-These choices never change terminal columns.
+Settings > Container details panel stores field toggles for the container view's
+inline details on the server, shared by every signed-in web user and device.
+Reset to defaults restores the default fields. Newly introduced fields take their
+defaults for saved selections too; a field the user has already seen keeps its
+saved choice. These choices never change container cards, which show the same
+fields and automatic sync target for everyone, or terminal columns.
 
 Claude-only usage fields share these settings. Context window defaults on for both
 surfaces: the card shows the fullest live session (`ctx 71% Warn`), details show
@@ -912,8 +910,8 @@ recorded by JailBee's managed statusline wrapper. Before that (or headless), a
 process model suffix `[1m]` or context above 200k implies 1M; otherwise a
 readable process means 200k. An unreadable process leaves the window unknown
 unless the >200k rule applies. Context excludes subagents and falls after compaction.
-Agent timeline defaults to Panel only: a ten-minute state band, or a thin bottom
-strip when enabled on cards. Tokens defaults on for both surfaces: fresh-token total,
+Agent timeline, a ten-minute state band, is a panel field and not shown on cards.
+Tokens are on cards and, by default, in the panel: fresh-token total,
 separate cache-read total, and a fresh-token rate sparkline in tokens per second; the card shows
 `1.2M tok`. Fresh means input + cache creation + output, including subagents and
 counting each assistant message once. Totals cover live sessions only; ended
@@ -925,8 +923,7 @@ incrementally. Records above 256 KiB retain only bounded metadata buffers: user
 and tool-result records are skipped, assistant usage is recovered where possible.
 Unrecoverable assistant usage makes totals unknown until file replacement or
 truncation. Context retains the latest real main usage across large tool results
-and synthetic errors. Card timeline buckets retain errors before other states so
-brief failures remain visible; details keep full-resolution history. E-ink context
+and synthetic errors. E-ink context
 warnings include Warn/High words, and timeline states use distinct line patterns.
 The front page and repository menus have three container filters: All,
 Running (Incus state Running), and Active (the terminal dashboard's non-grey

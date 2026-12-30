@@ -242,7 +242,7 @@ def test_phone_tap_opens_container_view(server: E2EServer, browser: Browser) -> 
         context.close()
 
 
-def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
+def test_panel_fields_persist_across_devices_while_cards_and_reader_settings_stay(
     server: E2EServer, logged_in: Page, browser: Browser
 ) -> None:
     from jailbee.agent_status import AgentSummary, SessionMark
@@ -274,7 +274,35 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
     )
     desktop = logged_in
     desktop.set_viewport_size({"width": 1280, "height": 844})
+    # Choices made on this device for the floating reader card.
+    reader = {
+        "jailbee.sessionContainerCard": "0",
+        "jailbee.readerCardOpacity": "55",
+        "jailbee.readerCardCollapsed.large": "1",
+        "jailbee.readerCardPosition.large": '{"x":40,"y":60}',
+    }
+    read_reader = "keys => Object.fromEntries(keys.map(k => [k, localStorage.getItem(k)]))"
+    desktop.evaluate(
+        "entries => Object.entries(entries).forEach(([k, v]) => localStorage.setItem(k, v))",
+        reader,
+    )
+    desktop.reload()
     show_container_cards(desktop)
+
+    def card_text() -> str:
+        """What the card shows: its text plus every accessible name on it."""
+        card = desktop.locator('[data-container="work-main"]')
+        expect(card.get_by_label(re.compile("^CPU "))).to_be_visible()
+        expect(card.locator("[data-row-menu]")).to_be_visible()
+        return str(
+            card.evaluate(
+                """el => el.innerText + [...el.querySelectorAll('[aria-label]')]
+                    .map(part => part.getAttribute('aria-label')).join('|')"""
+            )
+        )
+
+    card_before = card_text()
+    assert "CPU" in card_before
     context = browser.new_context(has_touch=True, viewport={"width": 390, "height": 844})
     try:
         phone = context.new_page()
@@ -299,7 +327,8 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         phone.get_by_role("button", name=re.compile(r"^Details ")).tap()
         expect(sheet.get_by_text("Full task payload", exact=True)).to_be_visible()
         open_settings(desktop)
-        desktop.get_by_role("switch", name="CPU on Card", exact=True).click()
+        expect(desktop.get_by_role("switch", name=re.compile(" on Card$"))).to_have_count(0)
+        expect(desktop.get_by_label("Sync slot")).to_have_count(0)
         for field in ("Agent activity", "CPU", "Metadata"):
             control = desktop.get_by_role("switch", name=f"{field} in Panel", exact=True)
             expect(control).to_be_enabled()
@@ -310,15 +339,11 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         expect(sheet.get_by_text(re.compile("Base image:"))).to_have_count(0)
         expect(sheet.get_by_role("img", name=re.compile("MEM history"))).to_be_visible()
         desktop.reload()
-        expect(desktop.get_by_role("switch", name="CPU on Card", exact=True)).to_have_attribute(
-            "aria-checked", "false"
-        )
         expect(
             desktop.get_by_role("switch", name="Metadata in Panel", exact=True)
         ).to_have_attribute("aria-checked", "false")
         desktop.goto(f"{server.url}/#/")
-        row = desktop.locator('[data-container="work-main"]')
-        expect(row.get_by_label(re.compile("^CPU "))).to_have_count(0)
+        assert card_text() == card_before
         desktop.get_by_role("link", name="main", exact=True).click()
         expect(desktop).to_have_url(f"{server.url}/#/containers/work-main")
         popup = desktop.locator(".page")
@@ -357,6 +382,8 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
             )
         ).to_be_visible()
         desktop.goto(f"{server.url}/#/")
+        assert card_text() == card_before
+        assert desktop.evaluate(read_reader, list(reader)) == reader
         desktop.get_by_role("link", name="main", exact=True).click()
         desktop.get_by_role("button", name=re.compile(r"^Details ")).click()
         expect(popup.get_by_text("Full task payload", exact=True)).to_be_visible()

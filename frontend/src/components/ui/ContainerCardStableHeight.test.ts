@@ -4,7 +4,6 @@
 import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
-import {Dashboard, DASHBOARD} from "../../dashboard"
 import type {ContainerCardData, ContainerRow} from "../../protocol"
 import ContainerCard from "./ContainerCard.vue"
 
@@ -31,26 +30,18 @@ function router() {
         {path: "/containers/:name", name: "container", component: stub},
     ]})
 }
-function dashboardWith(fields: string[]) {
-    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: () => true}))
-    dashboard.state.cardSettings = {type: "card_settings", v: 1, card: fields, popup: null, fields: fields.map(name => ({name, label: name, card_default: true, popup_default: true})), sync: "target"}
-    return dashboard
-}
-const ALL = ["agent", "agent_timeline", "tokens", "context", "cpu", "memory", "git", "pr", "inbox", "warnings", "network"]
-
-/** The card's rows: the body's direct children, and whether the timeline area is reserved. */
-async function rows(value: ContainerRow, props: Record<string, unknown> = {}, fields = ALL) {
+/** The card's rows: the body's direct children. */
+async function rows(value: ContainerRow, props: Record<string, unknown> = {}) {
     const r = router()
     await r.push("/")
     const wrapper = mount(ContainerCard, {props: {row: value, ...props}, attachTo: document.body,
-        global: {plugins: [r], provide: {[DASHBOARD as symbol]: dashboardWith(fields)}}})
+        global: {plugins: [r]}})
     await flushPromises()
     const body = wrapper.get(".list-row-body").element
     const set = [...body.children].map(el => `${el.tagName.toLowerCase()}.${[...el.classList].filter(c => !c.startsWith("data-v")).sort().join(".")}`)
-    const timeline = wrapper.get(".list-row").attributes("data-timeline") !== undefined
     const slots = wrapper.findAll(".metrics [data-slot]").map(slot => slot.attributes("data-slot"))
     wrapper.unmount()
-    return {set, timeline, slots}
+    return {set, slots}
 }
 
 afterEach(() => { document.body.innerHTML = "" })
@@ -68,17 +59,10 @@ describe("Stable card height", () => {
         expect(plain.slots).toEqual(["context", "tokens", "resources", "sync", "attention"])
     })
 
-    it("reserves the timeline area on every full card while its field is enabled, and only then", async () => {
-        expect((await rows(bare)).timeline).toBe(true)
-        expect((await rows({...bare, card})).timeline).toBe(true)
-        expect((await rows({...bare, card: full})).timeline).toBe(true)
-        expect((await rows({...bare, card: full}, {}, ALL.filter(f => f !== "agent_timeline"))).timeline).toBe(false)
-    })
-
     it("fills empty slots and an empty runner line with a dash when there is no card data", async () => {
         const r = router()
         await r.push("/")
-        const wrapper = mount(ContainerCard, {props: {row: bare}, global: {plugins: [r], provide: {[DASHBOARD as symbol]: dashboardWith(ALL)}}})
+        const wrapper = mount(ContainerCard, {props: {row: bare}, global: {plugins: [r]}})
         await flushPromises()
         expect(wrapper.get(".runner").text()).toBe("—")
         expect(wrapper.findAll(".metrics [data-slot]").map(slot => slot.text())).toEqual(["—", "—", "—", "—", "—"])
@@ -114,7 +98,7 @@ describe("Fixed layout", () => {
         const r = router()
         await r.push('/')
         const wrapper = mount(ContainerCard, {props: {row: bare, fixed: true},
-            global: {plugins: [r], provide: {[DASHBOARD as symbol]: dashboardWith(ALL)}}})
+            global: {plugins: [r]}})
         const region = (name: string) => wrapper.get(`[role="group"][aria-label="${name}"]`)
         const groups = ['Access', 'Git', 'Usage', 'Card indicators']
         const before = groups.map(name => region(name).element)
@@ -123,7 +107,6 @@ describe("Fixed layout", () => {
         await wrapper.setProps({row: {...bare, card: {...full, cpu: {...full.cpu, percent: 0}}}})
         expect(groups.map(name => region(name).element)).toEqual(before)
         expect(region('Usage').text()).toContain('0%')
-        expect(wrapper.find('[role="button"][aria-label^="Agent timeline:"]').exists()).toBe(true)
         await region('Usage').get('[role="link"][aria-label^="CPU 0%:"]').trigger('click')
         await flushPromises()
         expect(r.currentRoute.value.fullPath).toBe('/containers/alpha?section=activity')
@@ -136,12 +119,11 @@ describe("Fixed layout", () => {
 })
 
 describe("Exceptions in the attention slot", () => {
-    async function render(data: ContainerCardData, fields = ALL) {
+    async function render(data: ContainerCardData) {
         const r = router()
         await r.push("/")
-        const dashboard = dashboardWith(fields)
         const wrapper = mount(ContainerCard, {props: {row: {...bare, card: data}}, attachTo: document.body,
-            global: {plugins: [r], provide: {[DASHBOARD as symbol]: dashboard}}})
+            global: {plugins: [r]}})
         await flushPromises()
         return {wrapper, r}
     }
@@ -173,11 +155,6 @@ describe("Exceptions in the attention slot", () => {
         const {wrapper} = await render(card)
         expect(wrapper.find("[data-exceptions]").exists()).toBe(false)
         expect(wrapper.get('[data-slot="attention"]').text()).toBe("—")
-        wrapper.unmount()
-    })
-    it("stays without the Network card field, so no information is lost", async () => {
-        const {wrapper} = await render(full, ALL.filter(f => f !== "network"))
-        expect(wrapper.find('[data-slot="attention"] [data-exceptions]').exists()).toBe(true)
         wrapper.unmount()
     })
 })

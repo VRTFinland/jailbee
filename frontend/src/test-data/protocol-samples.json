@@ -1233,7 +1233,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 83
+  "v": 84
  },
  "action_state": {
   "entries": [
@@ -1263,7 +1263,7 @@
    }
   ],
   "type": "action_state",
-  "v": 83
+  "v": 84
  },
  "answers": {
   "content_blocks": {
@@ -1812,7 +1812,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 83,
+  "v": 84,
   "view": {
    "columns": [
     {
@@ -1948,9 +1948,6 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
          "target": null
         },
@@ -2163,9 +2160,6 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
          "target": null
         },
@@ -2266,9 +2260,6 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
          "target": null
         },
@@ -2568,9 +2559,6 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
          "target": null
         },
@@ -2963,9 +2951,6 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
          "target": null
         },
@@ -3050,9 +3035,6 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
          "target": null
         },
@@ -3137,9 +3119,6 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
          "target": null
         },
@@ -3273,9 +3252,6 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
          "target": null
         },
@@ -3363,9 +3339,6 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
          "target": null
         },
@@ -3573,9 +3546,6 @@
          "behind": 123,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
          "target": null
         },
@@ -3660,9 +3630,6 @@
          "behind": 2,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": "vs PR #7 head",
          "target": "pr"
         },
@@ -4141,9 +4108,6 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
          "target": null
         },
@@ -4228,9 +4192,6 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
          "target": null
         },
@@ -4310,7 +4271,7 @@
    "max_files": 10,
    "max_request_mib": 1024
   },
-  "v": 83,
+  "v": 84,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -4542,7 +4503,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 83
+  "v": 84
  },
  "transcript": {
   "agent": "claude",

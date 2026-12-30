@@ -409,7 +409,7 @@ def test_narrow_touch_child_count_fits_its_slot(
 
 @pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
 @pytest.mark.parametrize("font_size", [20, 28])
-def test_context_reading_fits_when_tokens_are_hidden(
+def test_context_reading_stays_available_beside_tokens_at_large_text(
     server: E2EServer, logged_in: Page, font_size: int
 ) -> None:
     page = logged_in
@@ -442,16 +442,8 @@ def test_context_reading_fits_when_tokens_are_hidden(
         getComputedStyle(document.documentElement).zoom === '1.2'""",
         font_size,
     )
-    expect(page.locator('[data-container="work-active"] .fixed-tokens')).to_be_visible()
-    page.goto(f"{server.url}/#/settings")
-    switch = page.get_by_role("switch", name="Tokens on Card")
-    if switch.get_attribute("aria-checked") == "true":
-        switch.click()
-    expect(switch).to_have_attribute("aria-checked", "false")
-    page.goto(server.url)
-    show_container_cards(page)
     card = page.locator('[data-container="work-active"]')
-    expect(card.locator(".fixed-tokens")).to_have_count(0)
+    expect(card.locator(".fixed-tokens")).to_be_visible()
     context = card.locator(".fixed-context")
     expect(context).to_contain_text("910k 91%")
     expect(context).to_contain_text("Pressure")
@@ -474,14 +466,6 @@ def test_context_reading_fits_when_tokens_are_hidden(
         const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
         return hit === el || el.contains(hit);
     }""")
-    assert context.evaluate("""el => [...el.children].every(child => {
-        const bounds = el.getBoundingClientRect();
-        const range = document.createRange(); range.selectNodeContents(child);
-        return [...range.getClientRects()].every(r => r.left >= bounds.left - 0.5 &&
-            r.right <= bounds.right + 0.5 && r.top >= bounds.top - 0.5 &&
-            r.bottom <= bounds.bottom + 0.5)
-            && child.scrollWidth <= child.clientWidth + 1;
-    })""")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
