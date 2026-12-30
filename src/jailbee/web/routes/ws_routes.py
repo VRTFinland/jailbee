@@ -326,6 +326,10 @@ async def _push(
             actions.last_questions = None
         await follows.refresh_states()
         ctx.menus.snapshot_changed()
+        # Before the status: a page that is stale because the service is in trouble
+        # never overtakes the message that says so. And before the snapshot: one that
+        # arrives in between is only called stale too long, never current too early.
+        stale_reason = ctx.hub.stale_reason()
         status = ctx.hub.status()
         if status != last_status:
             last_status = status
@@ -361,9 +365,6 @@ async def _push(
                 await outbox.send(notices)
             last_notifications = notices
         await drafts.push()
-        # Before the snapshot: one that arrives in between is then only called
-        # stale too long, never current too early.
-        stale_reason = ctx.hub.stale_reason()
         snapshot = ctx.hub.latest()
         # Notification-only wakes must not recalculate time-varying card ages
         # and enqueue a duplicate of the previous gathered page.

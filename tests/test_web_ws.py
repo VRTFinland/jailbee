@@ -243,15 +243,41 @@ def test_state_service_trouble_is_reported(
         ws.send_text(auth(token))
         ws.receive_json()  # hello
         source = factory.only
-        source._status = "state service unavailable: boom"
         source.push(snapshot("alpha-one"))
-        status = ws.receive_json()
+        assert ws.receive_json()["view"]["stale"] is False
+        source.fail_gather("boom")
+        status, page = ws.receive_json(), ws.receive_json()
 
     assert status == {
         "type": "status",
         "v": PROTOCOL_VERSION,
-        "message": "state service unavailable: boom",
+        "message": "refresh failed: boom",
     }
+    # The page says it too: what it shows is only retained.
+    assert (page["type"], page["view"]["stale_reason"]) == ("front_page", "refresh failed: boom")
+
+
+def test_trouble_that_comes_during_a_push_is_still_told_before_the_stale_page(
+    started: tuple[TestClient, str], factory: FakeSourceFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, token = started
+    with client.websocket_connect("/api/ws") as ws:
+        ws.send_text(auth(token))
+        ws.receive_json()  # hello
+        source = factory.only
+        source.push(snapshot("alpha-one"))
+        assert ws.receive_json()["view"]["stale"] is False
+
+        def status_just_before_the_trouble() -> str | None:
+            answer, source._status = source._status, "refresh failed: boom"
+            return answer
+
+        monkeypatch.setattr(source, "status", status_just_before_the_trouble)
+        source.push(snapshot("alpha-one", "alpha-two", seq=2))
+        first = ws.receive_json()
+        assert (first["type"], first["view"]["stale"]) == ("front_page", False)
+        source._wake()
+        assert [ws.receive_json()["type"] for _ in range(2)] == ["status", "front_page"]
 
 
 def test_state_service_opens_with_the_first_browser_only(
