@@ -71,8 +71,10 @@ export function useInspection(element: Ref<HTMLElement | undefined>, delay: () =
         }
         const escape = (event: KeyboardEvent) => {
             if (event.key !== "Escape") return
-            // From a focused control Escape also belongs to its card or menu.
-            if (open.value && source !== "focus") { event.preventDefault(); event.stopPropagation() }
+            // From a focused control Escape also belongs to its card or menu. A key pressed in an
+            // overlay is that overlay's own, even where its content moved under a resting pointer.
+            const owned = event.target instanceof Element && event.target.closest(OVERLAYS)
+            if (open.value && source !== "focus" && !owned) { event.preventDefault(); event.stopPropagation() }
             cancel()
         }
         const down = (event: Event) => { if (outside(event.target)) cancel() }

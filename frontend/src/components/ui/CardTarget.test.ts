@@ -196,6 +196,18 @@ describe("CardTarget", () => {
             expect(tip()).toBeNull()
             expect(document.activeElement).toBe(target())
         })
+        it("Escape in an open overlay stays that overlay's own while a pointer hint shows", async () => {
+            const menu = document.createElement("div")
+            menu.innerHTML = '<div role="menu"><button>Row</button></div>'
+            document.body.append(menu)
+            const {target} = render(MOUNTS)
+            pointer(target(), "pointerenter")
+            await wait(350)
+            expect(tip()).not.toBeNull()
+            expect(key("Escape", menu.querySelector("button")!).defaultPrevented).toBe(false)
+            await nextTick()
+            expect(tip()).toBeNull()
+        })
     })
 
     describe("keyboard", () => {
