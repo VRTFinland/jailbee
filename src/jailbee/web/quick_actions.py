@@ -11,14 +11,17 @@ browser never supplies a command or a duration.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from jailbee.background import JOB_STOP, clearable
 from jailbee.dashboard import actions as dact
 from jailbee.dashboard.model import RepoTarget
 from jailbee.git_status import BEHIND_UNKNOWN
 from jailbee.lifecycle import sync_target_text
+from jailbee.state_service.dismissed_jobs import fingerprint
 from jailbee.web.menu_layout import SESSIONS_VERB
 
 if TYPE_CHECKING:
@@ -29,6 +32,7 @@ if TYPE_CHECKING:
 
 QUICK_PREFIX = "quick:"
 MOUNTS_VERB = "view:mounts"
+JOB_LOG_VERB = QUICK_PREFIX + "job-log:"
 
 _NOT_RUNNING = "The container is not running"
 
@@ -111,6 +115,32 @@ def quick_actions(
     for key, label, duration in _LOOSE_CHOICES:
         command(key, label, ["net", "loose", "--for", duration, info.name], stopped)
 
+    if info.job_phase is not None:
+        # As the menu's own Job log leaf: a live worker's log is followed.
+        follow = info.job_pid is None or not clearable(
+            info.job_phase, info.job_pid, live=info.job_live
+        )
+        started = info.job_started_at.isoformat() if info.job_started_at is not None else ""
+        argv = [
+            "job",
+            "log",
+            *(["--follow"] if follow else []),
+            "--started-at",
+            started,
+            info.name,
+        ]
+        reason = (
+            refusal(argv)
+            or ("Stopping a container keeps no log" if info.job_kind == JOB_STOP else None)
+            or (None if started else "This job cannot be told from another one")
+        )
+        verb = JOB_LOG_VERB + job_digest(info)
+        found.append(QuickAction("job-log", "Job log", verb, tuple(argv), reason))
+    elif info.autostart_failed and not any(a.key == "autostart-status" for a in found):
+        command(
+            "autostart-status", "Autostart status", dact.autostart_status_argv(info.name), stopped
+        )
+
     target_reason, tree_reason = _diff_reasons(info)
     git = info.git_status
     sync = git.sync_target if git is not None else None
@@ -122,6 +152,11 @@ def quick_actions(
     )
     command("diff-wt", "Working tree diff", ["git", "diff", "--wt", info.name], tree_reason)
     return found
+
+
+def job_digest(info: ContainerInfo) -> str:
+    """Names this run of the job, so an id published for one never opens another's log."""
+    return hashlib.sha256((fingerprint(info) or "").encode()).hexdigest()[:16]
 
 
 def _diff_reasons(info: ContainerInfo) -> tuple[str | None, str | None]:

@@ -112,6 +112,7 @@ def _full_snapshot() -> Snapshot:
             uuid="u-alpha",
             outbox_pr=2,
             outbox_issue=1,
+            inbox_unread=3,
             memory_usage=1024,
             init_pid=4242,
             cpu_usage_ns=99,
@@ -553,7 +554,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (101, "661ea5fe03a1b9566a9953232dd0d3b34efa77129e3af191ca579c72feafb5d0")
+WIRE_SCHEMA = (101, "c25f030edad82715041d1ce8ec97c32c3505892587e9d43a868d875d3f067df5")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

@@ -411,6 +411,9 @@ def container(name: str, repo: str = "alpha", **fields: Any) -> ContainerInfo:
         configured_mounts_known=True,
         permanent_mounts=(),
     )
+    # A gather reads the store once for both; tests often give only the Git copy.
+    git_status = fields.get("git_status")
+    info.inbox_unread = git_status.unread_inbox if git_status is not None else None
     for key, value in fields.items():
         setattr(info, key, value)
     return info

@@ -574,6 +574,7 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
         },
         "pr": None,
         "inbox_unread": None,
+        "outbox_pending": None,
         "warnings": [],
         "network": "strict",
         "exceptions": {
@@ -1238,15 +1239,36 @@ def test_row_carries_the_shared_row_phase(
     [
         (
             {"job_kind": "autostart", "job_phase": "services#2", "job_pid": 1, "job_live": True},
-            {"label": "autostart:services#2", "failed": False, "identity": None},
+            {
+                "label": "autostart:services#2",
+                "failed": False,
+                "identity": None,
+                "kind": "autostart",
+                "phase": "services#2",
+                "error": None,
+            },
         ),
         (
             {"job_kind": "create", "job_phase": "creating", "job_pid": 1, "job_live": False},
-            {"label": "creating (dead)", "failed": True, "identity": None},
+            {
+                "label": "creating (dead)",
+                "failed": True,
+                "identity": None,
+                "kind": "create",
+                "phase": "creating",
+                "error": None,
+            },
         ),
         (
             {"job_kind": "boot", "job_phase": "failed", "job_pid": 1},
-            {"label": "failed", "failed": True, "identity": None},
+            {
+                "label": "failed",
+                "failed": True,
+                "identity": None,
+                "kind": "boot",
+                "phase": "failed",
+                "error": None,
+            },
         ),
         ({"job_kind": "snapshot", "job_phase": "x", "job_pid": 1, "job_live": True}, None),
         ({}, None),

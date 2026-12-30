@@ -382,6 +382,30 @@ def test_job_log_prints_the_workers_log(tmp_path, mocker) -> None:
     assert "cloning repo" in result.stdout
 
 
+def test_job_log_refuses_another_run_than_the_one_named(tmp_path, mocker) -> None:
+    from datetime import timedelta
+
+    from jailbee import background
+
+    _cfg(tmp_path, mocker)
+    log = tmp_path / "worker.log"
+    log.write_text("newer output\n")
+    _seed("myrepo-feat-x", phase=background.PHASE_FAILED, log_path=str(log))
+
+    def run(started: datetime):
+        return CliRunner().invoke(
+            app, ["job", "log", "--started-at", started.isoformat(), "feat-x"]
+        )
+
+    older = run(NOW - timedelta(minutes=5))
+    assert older.exit_code == 1
+    assert "newer background job" in _out(older)
+    assert "newer output" not in _out(older)
+    same = run(NOW)
+    assert same.exit_code == 0, _out(same)
+    assert "newer output" in same.stdout
+
+
 def test_job_log_missing_file_names_the_path(tmp_path, mocker) -> None:
     from jailbee import background
 

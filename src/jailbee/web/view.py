@@ -13,6 +13,7 @@ WebSocket message.
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -532,7 +533,11 @@ def container_card(
         )
         if info.pr_number is not None
         else None,
-        inbox_unread=info.git_status.unread_inbox if info.git_status else None,
+        inbox_unread=info.inbox_unread,
+        # One unreadable store makes the sum unavailable, never the other's count alone.
+        outbox_pending=None
+        if info.outbox_pr is None or info.outbox_issue is None
+        else info.outbox_pr + info.outbox_issue,
         warnings=_warnings(info),
         network="strict"
         if info.network == "strict"
@@ -632,6 +637,21 @@ def _warnings(info: ContainerInfo) -> list[CardWarning]:
     return found
 
 
+_ERROR_LIMIT = 240
+_QUOTED_PATH = re.compile(r"""(["'`])/(?:[^/\n]+/)+([^/\n]*?)/?\1""")
+_PATH = re.compile(r"(?<![\w./…-])/(?:[^\s/'\"`:]+/)+([^\s/'\"`:]*)")
+
+
+def error_line(text: str | None) -> str | None:
+    """A recorded failure as one bounded line, each absolute path cut to its last part."""
+    line = " ".join((text or "").split())
+    if not line:
+        return None
+    line = _QUOTED_PATH.sub(r"\1…/\2\1", line)
+    line = _PATH.sub(r"…/\1", line)
+    return line if len(line) <= _ERROR_LIMIT else line[: _ERROR_LIMIT - 1] + "…"
+
+
 def _job_visible(info: ContainerInfo, snapshot: Snapshot) -> bool:
     from jailbee.state_service.dismissed_jobs import fingerprint
 
@@ -646,7 +666,14 @@ def _job(info: ContainerInfo) -> ContainerJob | None:
     return (
         None
         if row is None
-        else ContainerJob(label=row.phase, failed=row.failed, identity=fingerprint(info))
+        else ContainerJob(
+            label=row.phase,
+            failed=row.failed,
+            identity=fingerprint(info),
+            kind=info.job_kind,
+            phase=info.job_phase,
+            error=error_line(info.job_error),
+        )
     )
 
 

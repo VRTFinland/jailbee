@@ -15,7 +15,9 @@
 // CardMount.mode, expiry_known and a nullable configured; CardExceptions.mounts_known
 // and mounts_access; MountRow.category, attached and mode;
 // CardExceptions.egress_known and loose_expiry_known; ActionMenus.card; CardGit.applicable, wt, target_missing,
-// predicted_conflict, unmerged and in_progress; the warning kind "unresolved".
+// predicted_conflict, unmerged and in_progress; the warning kind "unresolved";
+// ContainerCardData.outbox_pending; ContainerJob.kind, phase and
+// error.
 export const PROTOCOL_VERSION = 84
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
@@ -130,7 +132,7 @@ export type ActionMenuEntry = ActionMenuItem | ActionMenuGroup
 /** How a slash-separated item `section` path renders: an inline group (heading, dividers) or a submenu. */
 export interface MenuSection {path: string; label: string; icon: string; kind: "group" | "submenu"}
 /** A card's direct action (`web/quick_actions.py`): run or open it as any menu item, find it by `quick`. */
-export type QuickKey = "start" | "restart" | "stop" | "destroy" | "net-strict" | "net-loose-15m" | "net-loose-1h" | "net-loose-never" | "egress" | "git-pull" | "git-push" | "git-push-pr" | "diff-target" | "diff-wt" | "outbox" | "job-clear" | "autostart-status" | "mounts" | "sessions"
+export type QuickKey = "start" | "restart" | "stop" | "destroy" | "net-strict" | "net-loose-15m" | "net-loose-1h" | "net-loose-never" | "egress" | "git-pull" | "git-push" | "git-push-pr" | "diff-target" | "diff-wt" | "outbox" | "job-log" | "job-clear" | "autostart-status" | "mounts" | "sessions"
 export interface QuickAction extends ActionMenuItem {quick: QuickKey}
 /** `card`: each container's direct actions. A disabled one has its `reason`; an absent one does not apply. */
 export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; card?: Record<string, QuickAction[]>; containers?: Record<string, ActionMenuEntry[]>; repositories?: Record<string, ActionMenuEntry[]>; global_actions?: ActionMenuEntry[]; own_repositories?: Record<string, ActionMenuEntry[]>; own_sessions?: Record<string, ActionMenuEntry[]>; sections?: MenuSection[]}
@@ -387,7 +389,10 @@ export interface ContainerCardData {
     memory: {used_bytes: number | null; limit_bytes: number | null; load_level: LoadLevel}
     git: CardGit
     pr?: {number: number; state: "open" | "draft" | "merged" | "closed" | null; slug?: string | null} | null
+    /** Actionable unread items: 0 is none, null unavailable. */
     inbox_unread?: number | null
+    /** Unpublished PR and issue proposals together; null when either is unavailable. */
+    outbox_pending?: number | null
     /** `conflict` is predicted, `unresolved` open now. Each kind at most once, the more pressing first. */
     warnings?: {kind: "unresolved" | "conflict" | "failed_job"; label: string}[]
     network?: "strict" | "loose" | null
@@ -415,8 +420,9 @@ export interface ContainerRow {
     child_count: number
     active_child_count?: number
     child_states?: Record<string, number>
-    /** The create, boot, autostart or destroy job in flight or failed (the terminal queue's job row). */
-    job?: {label: string; failed: boolean; identity?: string | null} | null
+    /** The create, boot, autostart or destroy job in flight or failed (the terminal queue's job row).
+     *  `kind` names which; `phase` as recorded; `error` one bounded line without host directories. */
+    job?: {label: string; failed: boolean; identity?: string | null; kind?: string | null; phase?: string | null; error?: string | null} | null
     child: {
         orchestrator: string | null
         orchestrator_short_name: string

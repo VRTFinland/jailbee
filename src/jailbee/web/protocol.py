@@ -175,6 +175,9 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    ``CardGit`` gains ``applicable``, ``wt``, ``target_missing``,
 #    ``predicted_conflict``, ``unmerged`` and ``in_progress``. The ``conflict``
 #    warning is only the predicted one; open conflicts are ``unresolved``.
+#    ``ContainerCard`` gains ``outbox_pending``, and
+#    ``inbox_unread`` is 0 or None (unavailable) also for a container that is not
+#    running. ``ContainerJob`` gains ``kind``, ``phase`` and ``error``.
 PROTOCOL_VERSION = 84
 
 CLOSE_UNAUTHORIZED = 4001
@@ -968,7 +971,10 @@ class ContainerCard(BaseModel):
     memory: CardMemory
     git: CardGit
     pr: CardPr | None
+    # Actionable unread items; None when unavailable, 0 when there are none.
     inbox_unread: int | None
+    # Unpublished PR and issue proposals together; None when either is unavailable.
+    outbox_pending: int | None = None
     warnings: list[CardWarning]
     network: NetworkMode | None
     exceptions: CardExceptions = CardExceptions()
@@ -1044,6 +1050,11 @@ class ContainerJob(BaseModel):
     label: str
     failed: bool
     identity: str | None = None
+    # The operation (create, boot, autostart, stop, destroy) and its phase as recorded.
+    kind: str | None = None
+    phase: str | None = None
+    # Why it failed, in one bounded line without host directories.
+    error: str | None = None
 
 
 class ContainerRow(BaseModel):

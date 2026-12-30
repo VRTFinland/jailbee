@@ -2102,7 +2102,7 @@ mid-job still shows as dead on the next snapshot while its tracking row remains.
 | Command | Notes |
 |---|---|
 | `jailbee job ls [--all-repos] [-o json] [--fields …]` | List in-flight and failed background jobs with phase, pid, age, error and log path |
-| `jailbee job log [NAME] [--follow]` | Print the worker log of a background job, including a detached autostart run. `--follow` streams the log until the job ends. The exit status reports whether the log was read, not whether the job succeeded. |
+| `jailbee job log [NAME] [--follow] [--started-at TIME]` | Print the worker log of a background job, including a detached autostart run. `--follow` streams the log until the job ends. `--started-at` (ISO time) refuses when the current job is not the one that started then. The exit status reports whether the log was read, not whether the job succeeded. |
 | `jailbee job clear [<name>] [--all]` | Acknowledge a dead background job — clears the `failed`/stale record without touching the container. Refuses a job whose worker is still alive. Leftover *boot* records need no acknowledging: a `jailbee start`/`jailbee restart` that completes clears its own |
 
 A `failed` job is a database record, not a container state: the container
@@ -2316,6 +2316,8 @@ Default: direct committed-tree diff against the host's live target branch.
 `--incoming` selects the contribution-only three-dot diff. `--wt` is
 working-tree-only, `--all` combines WT with the default committed diff,
 `--stat` summarizes either committed view, and `-b` overrides branch detection.
+`--against COMMIT` (7-64 hex digits) compares the committed tree with that commit
+instead, which the container must already have; it does not combine with `--wt`.
 If the target ref or commit object is unavailable, the command errors rather
 than using a pinned anchor or another branch.
 Colour follows stdout; `--color`/`--no-color` forces it either way, which is how

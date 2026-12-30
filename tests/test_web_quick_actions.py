@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -21,7 +22,7 @@ from jailbee.state_service.protocol import Snapshot
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from tests.test_web_actions import receive, send
-from tests.web_fakes import FakeSourceFactory, container, flat_items, repo_group, snapshot_of
+from tests.web_fakes import START, FakeSourceFactory, container, flat_items, repo_group, snapshot_of
 
 
 def full(**fields: Any) -> RemoteWebConfig:
@@ -322,4 +323,106 @@ def test_the_diffs_obey_the_command_allowlist() -> None:
         assert "disabled" not in diff
         policy.commands = RemoteCommandPolicy(mode="allowlist", allow=["ls"])
         assert card.run(diff)["type"] == "action_rejected"
+        assert card.commands == []
+
+
+# ---- jobs ----
+
+
+def job(**fields: Any) -> Snapshot:
+    return one(
+        **{
+            "uuid": "u-1",
+            "job_kind": "create",
+            "job_phase": "failed",
+            "job_pid": 7,
+            "job_live": False,
+            "job_started_at": START,
+            **fields,
+        }
+    )
+
+
+def test_a_failed_jobs_log_opens_for_that_very_job() -> None:
+    with browser(job(), full()) as card:
+        log = card.actions()["job-log"]
+        assert log["output"] is True
+        assert card.run(log)["type"] == "action_started"
+        assert card.commands == [["job", "log", "--started-at", START.isoformat(), "alpha-one"]]
+
+
+def test_a_live_jobs_log_is_followed() -> None:
+    with browser(job(job_phase="starting", job_live=True), full()) as card:
+        card.run(card.actions()["job-log"])
+        assert card.commands[0][:3] == ["job", "log", "--follow"]
+
+
+@pytest.mark.parametrize(
+    "newer",
+    [
+        {"job_started_at": START + timedelta(seconds=5)},
+        {"job_pid": 8},
+        {"job_kind": "boot"},
+        {"uuid": "u-2"},
+        {"job_phase": None, "job_kind": None, "job_pid": None, "job_started_at": None},
+    ],
+)
+def test_a_newer_job_is_never_opened_as_the_one_chosen(newer: dict[str, Any]) -> None:
+    with browser(job(), full()) as card:
+        log = card.actions()["job-log"]
+        card.push(job(**newer))
+        # The second once the menus were rebuilt and the old id is gone with them.
+        assert card.run(log)["reason"] in (
+            "That job is no longer the container's current one",
+            "Unknown or stale menu item",
+        )
+        assert card.commands == []
+
+
+def test_a_job_whose_phase_moved_on_is_still_the_same_job() -> None:
+    with browser(job(job_phase="starting", job_live=True), full()) as card:
+        log = card.actions()["job-log"]
+        card.push(job())
+        assert card.run(log)["type"] == "action_started"
+
+
+def test_a_stopping_job_explains_that_it_keeps_no_log() -> None:
+    with browser(job(job_kind="stop"), full()) as card:
+        assert card.actions()["job-log"]["reason"] == "Stopping a container keeps no log"
+
+
+def test_an_autostart_failure_without_a_job_opens_its_status() -> None:
+    with browser(one(autostart_failed=2), full()) as card:
+        actions = card.actions()
+        assert "job-log" not in actions
+        assert actions["autostart-status"]["output"] is True
+        card.run(actions["autostart-status"])
+        assert card.commands == [["autostart", "status", "alpha-one"]]
+    with browser(one(), full()) as card:
+        assert "autostart-status" not in card.actions()
+
+
+def test_a_job_log_whose_permission_is_lost_after_opening_is_refused() -> None:
+    policy = RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["job log"]))
+    with browser(job(), policy) as card:
+        log = card.actions()["job-log"]
+        assert "disabled" not in log
+        policy.commands = RemoteCommandPolicy(mode="allowlist", allow=["ls"])
+        assert card.run(log)["type"] == "action_rejected"
+        assert card.commands == []
+    with browser(job(), policy) as card:
+        assert card.actions()["job-log"]["disabled"] is True
+
+
+def test_a_hidden_repositorys_job_log_id_is_refused() -> None:
+    fields = {"job_kind": "create", "job_phase": "failed", "job_pid": 7, "job_started_at": START}
+    snap = snapshot_of(
+        repo_group("alpha", container("alpha-one")),
+        repo_group("secret", container("secret-one", "secret", uuid="s-1", **fields)),
+    )
+    with browser(snap, full()) as card:
+        foreign = card.actions("secret-one")["job-log"]
+    with browser(snap, full(), excluded=("secret",)) as card:
+        assert "secret-one" not in card.menus()["card"]
+        assert card.run(foreign)["type"] == "action_rejected"
         assert card.commands == []

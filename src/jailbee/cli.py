@@ -10937,6 +10937,18 @@ def job_log(
     follow: Annotated[
         bool, typer.Option("--follow", "-f", help="Follow the log until the job ends.")
     ] = False,
+    started_at: Annotated[
+        str | None,
+        typer.Option(
+            "--started-at",
+            metavar="TIME",
+            help=(
+                "Print the log only if the container's job is the one that started at "
+                "this ISO time; the dashboards pass it, so a newer job's log is never "
+                "shown as the one chosen."
+            ),
+        ),
+    ] = None,
     config: ConfigOption = None,
 ) -> None:
     """Print the worker log of a background job."""
@@ -10958,6 +10970,12 @@ def job_log(
     row = lookup_background_job(cfg, name)
     if row is None:
         error(f"no background job for '{name}'")
+        raise typer.Exit(1)
+    if started_at is not None and row.started_at.isoformat() != started_at:
+        error(
+            f"'{short_name(cfg, row.container_name)}' has a newer background job "
+            f"({row.op_kind}); the one that started at {started_at} is gone"
+        )
         raise typer.Exit(1)
     if not row.log_path:
         # A `jailbee stop` row: the stopping command prints to its own terminal.

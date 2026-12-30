@@ -197,7 +197,10 @@ a neutral white backing so they remain legible with a dark theme too.
 The PR slot shows the pull request number when one exists, and the attention slot
 the inbox count only for unread messages. PR state refreshes require `pr.autofetch: true` and follow
 `pr.autofetch_interval`; with autofetch off, the state is unknown until cached
-metadata is available. Conflict and failed-job warnings have labelled error chips;
+metadata is available. Conflict and failed-job warnings have labelled error chips.
+A predicted merge conflict (merging with the sync target would conflict) and
+unresolved conflicts (files left conflicted in the container now) are separate
+warnings, and both can show;
 loose egress shows as a network warning (strict, the normal mode, leaves no mark). Card bodies stay neutral;
 state and metric indicators carry the colour. Cards no longer repeat the terminal dashboard's column
 headers and cells. A card keeps the same rows whatever data it has: the runner
@@ -973,7 +976,9 @@ shown revision, warns about foreign targets, and runs in the shared action
 queue, including PR creation. Closing the dialog does not stop publication.
 
 **Mounts** opens one row per configured kind, with its description and
-in-container path. Switches and expiry follow the same live state as the card's
+in-container path. It also names what cannot be switched here, each with its
+reason: an attached kind that is no longer in the configuration, and the mounts
+every container always has. No row shows a host path. Switches and expiry follow the same live state as the card's
 mount letters, including changes made elsewhere and timed expiry. Toggling a
 switch shows the requested position and a spinner on that row until the live
 state confirms it. If the action fails, or a successful action is not confirmed

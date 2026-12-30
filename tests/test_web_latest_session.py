@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -23,6 +24,7 @@ from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.state_service.protocol import Snapshot
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
+from jailbee.web.latest_sessions import LatestSessions
 from jailbee.web.protocol import PROTOCOL_VERSION
 from tests.web_fakes import (
     START,
@@ -288,3 +290,32 @@ def test_a_new_ended_session_appears_after_the_cache_expires_not_on_every_gather
         page.latest()
         found = page.latest()
         assert found is not None and found["title"] == "Second"
+
+
+def test_gathers_within_the_cache_time_do_not_look_again() -> None:
+    looks: list[str] = []
+
+    class Sessions:
+        def rows(self, prefix: str, _identities: object) -> dict[Any, Any]:
+            looks.append(prefix)
+            return {}
+
+    async def scenario() -> None:
+        clock = FakeClock()
+        groups = alone().groups
+        latest = LatestSessions(
+            get_engine(),
+            Sessions(),  # type: ignore[arg-type]  # the one method the resolver calls
+            clock.monotonic,
+            lambda: None,
+        )
+        for _ in range(3):
+            latest.current(groups)
+            await latest.aclose()
+        assert looks == ["alpha"]
+        clock.advance(timedelta(seconds=61))
+        latest.current(groups)
+        await latest.aclose()
+        assert looks == ["alpha", "alpha"]
+
+    asyncio.run(scenario())

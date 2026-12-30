@@ -73,7 +73,13 @@ from jailbee.web.protocol import (
     RunBulkAction,
     RunMerge,
 )
-from jailbee.web.quick_actions import MOUNTS_VERB, QUICK_PREFIX, QuickAction, quick_actions
+from jailbee.web.quick_actions import (
+    JOB_LOG_VERB,
+    MOUNTS_VERB,
+    QUICK_PREFIX,
+    QuickAction,
+    quick_actions,
+)
 
 if TYPE_CHECKING:
     from jailbee.dashboard.model import RepoGroup
@@ -341,7 +347,8 @@ class BrowserActions:
                     f"extra:{dact.AUTOSTART_STATUS}",
                     dact.REPO_DOCTOR,
                     dact.REPO_DISK_USAGE,
-                }:
+                    f"{QUICK_PREFIX}autostart-status",
+                } or verb.startswith(JOB_LOG_VERB):
                     item["output"] = True
                 item["target"] = name
                 icon = "mount" if verb == MOUNTS_VERB else icon_key(verb)
@@ -656,6 +663,8 @@ class BrowserActions:
             raise ValueError("Unknown or stale menu item")
         group, info = found
         action = next((a for a in self.quick_actions(info, group, {}, {}) if a.verb == verb), None)
+        if action is None and verb.startswith(JOB_LOG_VERB):
+            raise ValueError("That job is no longer the container's current one")
         if action is None or action.argv is None:
             raise ValueError("Unknown or stale menu item")
         if action.reason is not None:

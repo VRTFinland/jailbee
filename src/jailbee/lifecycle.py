@@ -154,6 +154,9 @@ class ContainerInfo:
     # mount rows). None = not read or unreadable, never zero.
     outbox_pr: int | None = None
     outbox_issue: int | None = None
+    # Actionable unread inbox items from the host broker store, whatever the
+    # container's state. 0 = none; None = the store or the uuid is unreadable.
+    inbox_unread: int | None = None
     # Liveness belongs to the gathered phase, not to the later rendering time.
     # None is an unobserved/hand-built row; real job snapshots carry a bool.
     job_live: bool | None = None
@@ -924,6 +927,16 @@ def list_containers(
     for c in out:
         c.outbox_issue = _issue_count(issue_counts, c.uuid)
         c.outbox_pr = _issue_count(pr_counts, c.uuid)
+    from jailbee.db import state_dir
+    from jailbee.orchestration.store import StoreError, unread_counts_by_uuid
+
+    # As cheap as the outbox counts: one read-only aggregate, no payloads.
+    try:
+        unread_counts: dict[str, int] | None = unread_counts_by_uuid(state_dir() / "orchestration")
+    except (StoreError, ValueError, OSError):
+        unread_counts = None
+    for c in out:
+        c.inbox_unread = _issue_count(unread_counts, c.uuid)
 
     if with_git_status:
         targets: list[tuple[str, str, str | None]] = []
@@ -983,16 +996,6 @@ def list_containers(
                     for name in target_names
                 },
             )
-        from jailbee.db import state_dir
-        from jailbee.orchestration.store import StoreError, unread_counts_by_uuid
-
-        try:
-            unread_counts: dict[str, int] | None = unread_counts_by_uuid(
-                state_dir() / "orchestration"
-            )
-        except (StoreError, ValueError, OSError):
-            unread_counts = None
-
         uuids = {
             raw.get("name"): (raw.get("config") or {}).get("volatile.uuid") for raw in instances
         }
@@ -1000,11 +1003,7 @@ def list_containers(
             status = statuses.get(c.name)
             uuid = uuids.get(c.name)
             c.uuid = uuid if isinstance(uuid, str) and uuid else None
-            unread = (
-                (unread_counts.get(uuid, 0) if isinstance(uuid, str) else 0)
-                if unread_counts is not None
-                else None
-            )
+            unread = c.inbox_unread
             if status is None and unread:
                 status = GitStatus("?", "?", "?", "?")
             if status is not None:

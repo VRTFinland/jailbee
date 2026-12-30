@@ -16,7 +16,14 @@ from jailbee.litellm_render import alias_routes
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.state_service.gatherer import Cadence, Gatherer
 from jailbee.state_service.protocol import Snapshot, decode, encode
-from jailbee.web.protocol import CardGit, CardSession, ContainerCard, ContainerRow, FrontPageView
+from jailbee.web.protocol import (
+    CardGit,
+    CardSession,
+    ContainerCard,
+    ContainerJob,
+    ContainerRow,
+    FrontPageView,
+)
 from jailbee.web.view import front_page_view
 from tests.web_fakes import START, container, repo_group, snapshot_of
 
@@ -275,3 +282,42 @@ def test_merge_facts_keep_unknown_apart_from_none():
     assert (clean.predicted_conflict, clean.unmerged, clean.in_progress) == (False, 2, "merge")
     unknown = git_card(git_status=status())
     assert (unknown.predicted_conflict, unknown.unmerged, unknown.in_progress) == (None, None, None)
+
+
+# ---- context, inbox, outbox, job ----
+
+
+@pytest.mark.parametrize(
+    ("pr", "issue", "expected"), [(2, 1, 3), (0, 0, 0), (2, None, None), (None, None, None)]
+)
+def test_outbox_proposals_are_unavailable_when_either_store_is(pr, issue, expected):
+    info = container("alpha-one", outbox_pr=pr, outbox_issue=issue)
+    assert card(page(repo_group("alpha", info))).outbox_pending == expected
+
+
+def job_of(**fields: Any) -> ContainerJob:
+    info = container("alpha-one", job_pid=7, job_started_at=START, **fields)
+    job = rows(page(repo_group("alpha", info)))["alpha-one"].job
+    assert job is not None
+    return job
+
+
+def test_a_failed_job_says_what_failed_without_host_directories():
+    job = job_of(
+        job_kind="create",
+        job_phase="failed",
+        job_live=False,
+        job_error="Cannot read /home/someone/work/repo/.jailbee/config.yaml:\n"
+        " '/srv/my files/base image' missing, see https://example.test/docs/errors/12",
+    )
+    assert (job.kind, job.phase, job.failed) == ("create", "failed", True)
+    assert job.error == (
+        "Cannot read …/config.yaml: '…/base image' missing, see https://example.test/docs/errors/12"
+    )
+
+
+def test_a_job_error_is_bounded_and_absent_without_one():
+    running = job_of(job_kind="boot", job_phase="starting", job_live=True)
+    assert (running.kind, running.phase, running.error) == ("boot", "starting", None)
+    long = job_of(job_kind="create", job_phase="failed", job_live=False, job_error="x" * 999)
+    assert long.error is not None and len(long.error) == 240
