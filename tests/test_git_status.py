@@ -345,20 +345,10 @@ def test_probe_returns_unknown_when_base_set_but_unresolved(mocker):
     assert status.conflict == "?"
 
 
-def test_probe_snippet_sums_submodule_wt():
-    from jailbee.git_status import _PROBE_SNIPPET
-
-    # Working-tree submodule content is summed recursively.
-    assert "submodule foreach --recursive --quiet" in _PROBE_SNIPPET
-    # Superproject WT ignores dirty submodule content (avoids double count)
-    # while still flagging pointer/commit changes.
-    assert "--ignore-submodules=dirty" in _PROBE_SNIPPET
-
-
 def test_probe_sums_submodule_wt_into_wt_field(mocker):
     """Superproject + submodule WT shortstat lines sum into a single wt value."""
     incus = mocker.MagicMock()
-    # WT field: superproject staged+unstaged, then a submodule foreach line.
+    # WT field: superproject staged+unstaged, then a submodule's line.
     incus.exec.return_value = (
         " 1 file changed, 2 insertions(+), 1 deletion(-)\n"  # superproject WT
         " 1 file changed, 5 insertions(+)\n"  # submodule WT
@@ -1055,7 +1045,7 @@ def test_probe_gitlink_without_resolvable_endpoints_never_reports_clean(
         '  *"branch -r"*) exit 0 ;;\n'
         '  *"rev-parse --git-dir"*) printf ".git\\n" ;;\n'
         '  *"ls-files --unmerged"*) exit 0 ;;\n'
-        '  *"submodule foreach"*) exit 0 ;;\n'
+        '  *"cat-file -e :.gitmodules"*) exit 1 ;;\n'
         '  *"diff"*) exit 0 ;;\n'
         "esac\n"
     )

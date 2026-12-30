@@ -171,10 +171,49 @@ def test_a_failed_submodule_diff_makes_the_total_unknown(with_submodule: Path) -
     assert (sub.wt_ins, sub.wt_del) == (None, None)
 
 
+@pytest.mark.parametrize("call", ["'ls-files --stage'*", "*.gitmodules*"])
 def test_a_failed_submodule_listing_makes_the_total_unknown(
-    with_submodule: Path, tmp_path: Path
+    with_submodule: Path, tmp_path: Path, call: str
 ) -> None:
-    assert probe(with_submodule, failing_git(tmp_path, "submodule*")).wt == "?"
+    assert probe(with_submodule, failing_git(tmp_path, call)).wt == "?"
+
+
+@pytest.mark.parametrize("name", ["aaa", "zzz"])
+def test_a_gitlink_that_gitmodules_does_not_name_leaves_the_rest_counted(
+    with_submodule: Path, name: str
+) -> None:
+    """A repository committed inside another one: Git itself cannot call it a submodule."""
+    stray = new_repo(with_submodule / name)
+    git(with_submodule, "add", name)
+    git(with_submodule, "commit", "-qm", "stray")
+    assert probe(with_submodule).wt == "clean"
+    (stray / "file").write_text("not counted\n")
+    (with_submodule / "file").write_text("a\nb\nc\nd\n")
+    (with_submodule / "sub" / "nested" / "file").write_text("a\nb\nc\nd\ne\n")
+    status = probe(with_submodule)
+    assert status.wt == "+3 -0"
+    assert [s.path for s in status.submodules] == ["sub/nested"]
+
+
+def test_a_submodule_that_is_not_checked_out_or_not_linked_is_not_probed(
+    with_submodule: Path,
+) -> None:
+    git(with_submodule, "submodule", "deinit", "-q", "-f", "sub")
+    git(with_submodule, "config", "-f", ".gitmodules", "submodule.gone.path", "gone")
+    git(with_submodule, "commit", "-qam", "names a path without a gitlink")
+    new_repo(with_submodule / "gone")
+    (with_submodule / "file").write_text("a\nb\nc\nd\n")
+    assert probe(with_submodule).wt == "+1 -0"
+
+
+def test_a_submodule_path_with_spaces_and_letters_beyond_ascii_is_counted(tmp_path: Path) -> None:
+    inner = new_repo(tmp_path / "inner")
+    outer = new_repo(tmp_path / "outer")
+    git(outer, "submodule", "add", "-q", str(inner), "libs/työ kalu")
+    git(outer, "commit", "-qm", "sub")
+    (outer / "libs" / "työ kalu" / "file").write_text("a\nb\nc\nd\n")
+    status = probe(outer)
+    assert (status.wt, [s.path for s in status.submodules]) == ("+1 -0", ["libs/työ kalu"])
 
 
 def test_a_missing_repository_is_unknown(tmp_path: Path) -> None:
