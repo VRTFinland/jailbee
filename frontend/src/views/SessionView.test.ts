@@ -252,7 +252,7 @@ describe("SessionView", () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const row = {agent: quotaAgent!, account: 'session-work', display_label: 'session-work', group: null, repos: ['alpha'], containers: [], observed_at: new Date().toISOString(), windows: [{name: 'seven_day', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}
         dashboard.state.view = {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [
-            {prefix: 'alpha', containers: [{name: 'box', card: {sessions: [{agent: 'claude', session_id: 's-1', quota_account: [quotaAgent, 'session-work', null]}]}} as never]},
+            {prefix: 'alpha', containers: [container('box', 'alpha', {card: {sessions: [{agent: 'claude', state: 'idle', activity_age_seconds: 5, session_id: 's-1', identity: 'unique', quota_account: [quotaAgent!, 'session-work', null]}]}})]},
         ], quota: [{...row, agent: quotaAgent === 'codex' ? 'claude' : 'codex', account: 'other-agent', display_label: 'other-agent', containers: ['box']}, {...row, account: 'other-box', display_label: 'other-box', containers: ['elsewhere']}, row]}
         const cancel = vi.fn()
         const refresh = vi.spyOn(dashboard, 'refreshQuota').mockReturnValue(cancel)
@@ -273,13 +273,13 @@ describe("SessionView", () => {
     })
     it("uses only the current session's matching live state age in the status trigger", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        const session = {agent: "claude", session_id: "s-1", state: "busy", activity_age_seconds: 1, state_age_seconds: 181}
+        const session = {agent: "claude", session_id: "s-1", state: "busy", activity_age_seconds: 1, state_age_seconds: 181, identity: "unique" as const}
         dashboard.state.view = {seq: 1, gathered_at: "", stale: false, stale_reason: null, columns: [], repos: [
-            {prefix: "other", containers: [{name: "other-box", card: {sessions: [{...session, state_age_seconds: 900}]}} as never]},
-            {prefix: "alpha", containers: [{name: "alpha-box", card: {sessions: [
+            {prefix: "other", containers: [container("other-box", "other", {card: {sessions: [{...session, state_age_seconds: 900}]}})]},
+            {prefix: "alpha", containers: [container("alpha-box", "alpha", {card: {sessions: [
                 {...session, agent: "codex", state_age_seconds: 700},
                 {...session, session_id: "s-2", state_age_seconds: 600}, session,
-            ]}} as never]},
+            ]}})]},
         ]}
         await mountSession(vi.fn(async () => jsonResponse(200, {...transcript, agent_state: "busy"})), dashboard)
         const trigger = getByRole(document.body, "img", {name: "working · 3m"})

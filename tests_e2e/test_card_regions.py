@@ -98,7 +98,10 @@ def test_mount_cell_opens_shortcuts_and_shows_only_confirmed_changes(
         card = _open(server, page, row)
         cell = card.locator("[data-mounts]")
         expect(cell).to_have_accessible_name("0 of 2 optional mounts attached")
+        # The cell is drawn anew as a button when the menus arrive.
+        expect(card.locator("button[data-mounts]")).to_be_visible()
         before = cell.bounding_box()
+        assert before
         source = server.snapshots.only
         source.view_rows["mounts"] = list(MOUNT_ROWS)
         cell.tap() if touch else cell.click()
