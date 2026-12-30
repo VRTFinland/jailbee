@@ -73,9 +73,20 @@ const count = computed(() => marks.value.length > MARKS ? `+${marks.value.length
 .several:has([data-state="error"]) { border-color: var(--md-agent-error); }
 .count { font-weight: var(--md-type-label-medium-weight); }
 .empty { border-style: dashed; background: transparent; color: var(--md-outline); }
-/* Enlarged text on a narrow card: the most urgent mark beside the number of all. */
-@container (max-width: 14rem) {
+/* What the cell cannot hold goes in this order, by the card's size alone, so
+   that no reading moves another part: the further marks and the chevron, the
+   model, the age. The cell's name and hint keep them all. */
+@container (max-width: 20.25rem) {
     .ui-session-mark:not(.symbol) ~ .ui-session-mark, .count > span, .agent-pill svg { display: none; }
     .count::after { content: attr(data-total); }
+}
+@container (max-width: 14.5rem) {
+    .agent-pill { gap: var(--md-container-card-inset); }
+    .model { display: none; }
+}
+@container (max-width: 13rem) {
+    .stack { display: none; }
+    .several, .empty { width: 100%; min-width: 0; padding: 0; font-size: var(--md-container-card-count); }
+    .several { gap: var(--md-container-card-inset); }
 }
 </style>

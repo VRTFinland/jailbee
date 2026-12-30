@@ -64,4 +64,8 @@ const comparisons = computed(() => ([
 .changes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .changes > :last-child { border-inline-start: 1px solid var(--md-hairline); }
 .center { justify-content: center; }
+/* `+125k` stays between the dividers, beside its sign or below it. */
+@container (max-width: 21.5rem) {
+    .changes { margin-inline: calc(-1 * var(--md-container-card-column-inset)); font-size: var(--md-container-card-change); }
+}
 </style>

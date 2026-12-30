@@ -30,6 +30,8 @@ defineProps<{
 .meter { display: block; width: 100%; min-width: 0; height: var(--md-container-card-meter); overflow: hidden; font-size: var(--md-container-card-meter-figure); line-height: var(--md-container-card-meter); }
 .ui-load-figure { display: flex; align-items: center; justify-content: center; gap: var(--md-container-card-inset); height: 100%; white-space: nowrap; }
 .mark { flex: none; display: inline-grid; place-items: center; font-weight: inherit; }
+/* Centre the digits, not the line: how far a font's line box reaches above and below them varies. */
+.value { text-box: trim-both cap alphabetic; }
 [data-level="warn"] .value { text-decoration: underline dotted; }
 [data-level="crit"] .value { text-decoration: underline; }
 </style>

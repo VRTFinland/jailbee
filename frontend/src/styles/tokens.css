@@ -41,6 +41,10 @@
     --md-container-card-meter-figure: min(calc(0.59375rem / 0.9), 4.4cqi);
     --md-container-card-icon: min(0.75rem, 5.2cqi);
     --md-container-card-column-inset: min(var(--md-space-4), 1.6cqi);
+    /* The name keeps a few letters, a change count stays between its dividers. */
+    --md-container-card-name: min(var(--md-type-title-small-size), 7cqi);
+    --md-container-card-change: min(var(--md-container-card-figure), 4cqi);
+    --md-container-card-mount-gap: min(var(--md-container-card-inset), 0.6cqi);
     /* The latest session's title in the footer's free span. */
     --md-container-card-label: min(calc(0.6875rem / 0.9), 4.9cqi);
     --md-container-card-agent: calc(5.8125rem / 0.9);

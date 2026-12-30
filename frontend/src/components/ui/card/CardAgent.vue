@@ -49,4 +49,5 @@ function setPill(target: unknown) { agentPill.value = (target as {$el?: HTMLElem
 
 <style scoped>
 .agent { padding-inline: var(--md-container-card-inset); }
+@container (max-width: 14.5rem) { .agent { padding-inline: 0; } }
 </style>

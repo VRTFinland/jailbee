@@ -25,13 +25,14 @@ const empty = computed(() => letters.value.shown.length ? "" : props.facts && kn
 .mounts { display: grid; grid-template-columns: auto repeat(4, minmax(0, 1fr)); align-items: center; gap: var(--md-container-card-inset); width: 100%; }
 .mounts.many { grid-template-columns: auto repeat(3, minmax(0, 1fr)) minmax(0, 1.6fr); }
 .kind { display: grid; grid-template-rows: var(--md-container-card-count-line) var(--md-container-card-note-line); justify-items: center; min-width: 0; font-size: var(--md-container-card-count); line-height: var(--md-container-card-count-line); }
-.kind small { font-size: var(--md-container-card-note); line-height: var(--md-container-card-note-line); }
+.kind small { font-size: var(--md-container-card-note); white-space: nowrap; line-height: var(--md-container-card-note-line); }
 .folder, .empty, .rest { color: var(--md-on-surface-variant); }
 .empty { grid-column: 2 / -1; font-size: var(--md-container-card-count); }
 .rest[data-attached] { background: var(--md-indicator-surface); color: var(--md-indicator-load-mid); font-weight: var(--md-type-emphasis-weight); }
 /* The active cell brings its own text colour. */
 :global(.card-target[data-interactive]:is(:hover, :focus-visible) .mounts :is(.folder, .empty, .rest)) { color: inherit; }
 @container (max-width: 19rem) {
+    .mounts { column-gap: var(--md-container-card-mount-gap); }
     .many .folder { display: none; }
     .mounts.many { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.6fr); }
 }

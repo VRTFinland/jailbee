@@ -10,14 +10,16 @@ const props = defineProps<{name: string}>()
 const parts = computed(() => splitName(props.name))
 </script>
 
-<template><span class="split-name"><span>{{ parts[0] }}</span><span v-if="parts[1]">{{ parts[1] }}</span></span></template>
+<template><span class="split-name"><span>{{ parts[0] }}</span><span v-if="parts[1]" class="tail"><bdi dir="ltr">{{ parts[1] }}</bdi></span></span></template>
 
 <style scoped>
 .split-name { display: flex; min-width: 0; overflow: hidden; white-space: nowrap; }
 .split-name > span { overflow: hidden; text-overflow: ellipsis; }
 /* Whole letters only: a part of one would stand as a gap before the tail. The
    fractions absorb rounded widths, which would otherwise drop a letter, both
-   in a cut name and in one that just fits. */
-.split-name > :first-child:not(:only-child) { flex: none; max-width: calc(max(0%, round(down, 100% - 7.02ch, 1ch)) + 0.05ch); }
-.split-name > :nth-child(2) { flex: none; width: 7.1ch; max-width: 78%; }
+   in a cut name and in one that just fits. Without room for the head and its
+   ellipsis, the tail loses its beginning instead, so that a cut always shows:
+   right-to-left puts the ellipsis there. */
+.split-name > :first-child:not(:only-child) { flex: none; max-width: calc(max(0%, round(down, 100% - 7.02ch, 1ch)) + min(0.05ch, max(0%, round(down, 100% - 7.02ch, 1ch)))); }
+.split-name > .tail { flex: none; width: 7.1ch; max-width: min(100%, 6.9ch + min(0.2ch, max(0%, round(down, 100% - 7.02ch, 1ch)))); direction: rtl; text-align: left; }
 </style>

@@ -87,11 +87,11 @@ const nameHint = computed(() => [row.value.name, row.value.orchestrator && "Orch
 </template>
 
 <style scoped>
-.fixed-header { display: grid; grid-template-columns: subgrid; }
+.fixed-header { display: grid; grid-template-columns: subgrid; column-gap: var(--md-container-card-column-inset); }
 .leading { position: relative; z-index: var(--md-layer-raised); display: grid; place-items: center; }
-.phase, .phase-menu { display: grid; width: min(var(--card-control, var(--md-space-24)), 26cqi); height: 100%; min-width: 0; }
+.phase, .phase-menu { display: grid; width: min(var(--card-control, var(--md-space-24)), 23.1cqi); height: 100%; min-width: 0; }
 .center { justify-content: center; }
-.title { font: var(--md-type-emphasis-weight) var(--md-type-title-small-size) / var(--md-type-title-small-line-height) var(--md-font-mono); white-space: nowrap; }
+.title { font: var(--md-type-emphasis-weight) var(--md-container-card-name) / var(--md-type-title-small-line-height) var(--md-font-mono); white-space: nowrap; }
 .title-lines { display: grid; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); min-width: 0; max-width: 100%; height: 100%; }
 /* Exactly the letters, whatever icon stands before them, so a line fits below. */
 .heading { grid-row: 2; height: 1.15em; line-height: 1.15; display: flex; align-items: center; gap: var(--md-space-4); min-width: 0; }
@@ -103,8 +103,13 @@ const nameHint = computed(() => [row.value.name, row.value.orchestrator && "Orch
 /* One width whatever the agents do, so neither the name nor the menu moves. */
 .agents { flex: none; width: min(var(--md-container-card-agent), 26cqi); }
 /* One row for the trigger; the actions' closed views leave empty anchors behind it. */
-.menu { display: grid; grid-template-rows: minmax(0, 1fr); grid-auto-rows: 0; flex: none; width: min(var(--card-header), 26cqi); }
+.menu { display: grid; grid-template-rows: minmax(0, 1fr); grid-auto-rows: 0; flex: none; width: min(var(--card-header), 23.1cqi); }
+.menu :deep([data-row-menu] > svg) { max-width: 100%; }
 .menu :deep(span:has([data-row-menu])) { display: grid; }
+/* Below this the pill stands alone (see AgentPill), and the name gets the rest. */
+@container (max-width: 13rem) {
+    .agents { width: min(26cqi, max(var(--md-pill-height), 23.1cqi)); }
+}
 .selection-mark { display: grid; place-items: center; width: var(--md-icon-medium); height: var(--md-icon-medium); border: var(--md-focus-ring-width) solid var(--md-outline); border-radius: var(--md-shape-full); background: var(--md-surface-container-lowest); }
 .selection-mark[data-selection-mark="checked"] { color: var(--md-on-primary); background: var(--md-primary); border-color: var(--md-primary); }
 </style>
