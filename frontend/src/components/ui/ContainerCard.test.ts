@@ -645,7 +645,7 @@ describe("Session pills on the title row (protocol samples)", () => {
     it("shows one busy session's state and age in the agent pill, with no duplicate status chip", () => {
         const card = render(sample("agent_sessions", "work-one"))
         const pill = card.get("[data-agent-pill]")
-        expect(pill.text()).toBe("1m●")
+        expect(pill.text()).toBe("1m?●")
         expect(pill.get("[data-state]").attributes("data-state")).toBe("busy")
         expect(card.findAllComponents(StatusChip)).toHaveLength(1)
         expect(card.text()).not.toContain("working")

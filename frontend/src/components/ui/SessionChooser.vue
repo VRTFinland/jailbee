@@ -8,6 +8,7 @@ import ListRow from "./ListRow.vue"
 import SessionPill from "./SessionPill.vue"
 import SessionPillPlaceholder from "./SessionPillPlaceholder.vue"
 import {sessionKeys, sessionRefusal, sessionRoute} from "./card/cardSessions"
+import {modelLabel} from "./card/sessionModel"
 import {agentStatus} from "./status"
 
 /**
@@ -46,8 +47,9 @@ watch([open, () => props.sessions], ([shown], [wasShown]) => {
 const entries = computed(() => rows.value.map(({key, session, live}) => {
     const refusal = sessionRefusal(props.prefix, session)
     const current = key === props.current
+    const model = modelLabel(session)
     return {key, session, live, current, to: sessionRoute(props.prefix, session), title: session.title || `${session.agent} session`,
-        facts: [session.agent, live ? agentStatus(session.state)!.label : "ended", current && "Current", refusal].filter(Boolean).join(" · ")}
+        facts: [session.agent, live ? agentStatus(session.state)!.label : "ended", model !== "?" && model, current && "Current", refusal].filter(Boolean).join(" · ")}
 }))
 const liveCount = computed(() => rows.value.filter(row => row.live).length)
 const history = computed<RouteLocationRaw | undefined>(() => props.prefix ? {name: "repo-sessions", params: {prefix: props.prefix}} : undefined)

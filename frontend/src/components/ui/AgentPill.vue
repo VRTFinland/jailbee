@@ -10,11 +10,14 @@ export interface AgentReading {
     /** Seconds the state has lasted; null when unknown. */
     age: number | null
     recentIdle?: boolean
+    /** The model's short label, `?` when unknown (`modelLabel`). */
+    model?: string
 }
 
 /**
  * A container's agents in one fixed area. One session shows its state's
- * symbol, at a place that never moves, after the state's age. Several show
+ * symbol, at a place that never moves, after the state's age over the model;
+ * only the model's label varies in width. Several show
  * their marks, most urgent first, with a count. None is a dim, empty pill.
  * Presentation only: the cell around it carries the words and the action.
  */
@@ -36,7 +39,10 @@ const count = computed(() => marks.value.length > MARKS ? `+${marks.value.length
     <span class="agent-pill" aria-hidden="true">
         <template v-if="only">
             <Icon v-if="choice" name="expand" size="extra-small" />
-            <span class="stack"><span class="age">{{ only.age == null ? "?" : compactAge(only.age) }}</span></span>
+            <span class="stack">
+                <span class="age" data-pill-age>{{ only.age == null ? "?" : compactAge(only.age) }}</span>
+                <span class="model" data-pill-model>{{ only.model ?? "?" }}</span>
+            </span>
             <span class="ui-pill symbol ui-session-mark" :data-state="only.status" :data-recent="only.recentIdle && only.status === 'idle' || undefined">{{ sessionGlyph(only.status) }}</span>
         </template>
         <span v-else-if="marks.length" class="ui-pill several">
@@ -54,6 +60,7 @@ const count = computed(() => marks.value.length > MARKS ? `+${marks.value.length
 .agent-pill > svg { flex: none; }
 .stack { display: grid; justify-items: end; min-width: 0; text-align: right; }
 .age { font-size: var(--md-container-card-state-age); font-weight: var(--md-type-label-medium-weight); line-height: 1.2; }
+.model { min-width: 0; max-width: 100%; overflow: hidden; color: var(--md-on-surface-variant); font-size: var(--md-container-card-model); line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .symbol { justify-content: center; width: var(--md-pill-height); padding: 0; font-size: var(--md-type-label-large-size); }
 /* Only what asks for someone is filled; ordinary work and idling stay quiet. */
 .symbol[data-state="waiting"] { background: var(--md-primary-container); border-color: var(--md-agent-waiting); }

@@ -5,13 +5,14 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 from playwright.sync_api import Locator, Page, expect
 
-from jailbee.agent_status import AgentSummary, SessionMark
+from jailbee.agent_status import AgentSummary, ModelRoute, SessionMark
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import card_body, log_in_with_pin, show_container_cards, tab_to
 from tests_e2e.server import E2EServer
@@ -327,3 +328,101 @@ def test_the_chooser_opens_from_a_card_inside_a_menu(cards: E2EServer, page: Pag
     chooser.get_by_role("link", name=TITLES["review"]).click()
     expect(page.get_by_role("heading", name=TITLES["review"], exact=True)).to_be_visible()
     expect(page.get_by_role("dialog")).to_have_count(0)
+
+
+def test_the_pill_names_the_model_beside_a_symbol_that_never_moves(
+    cards: E2EServer, page: Page
+) -> None:
+    def show(age: int, model: str | None, route: ModelRoute | None) -> Locator:
+        now = cards.deps.clock()
+        mark = SessionMark(
+            "busy",
+            now - timedelta(seconds=age),
+            session_id=IDS["fix"],
+            title=TITLES["fix"],
+            last_event_at=now - timedelta(seconds=5),
+            model=model,
+            route=route,
+        )
+        summary = AgentSummary("claude", "busy", mark.since, None, 1, sessions=(mark,))
+        row = replace(container("work-main", "work"), agent_status=(summary,))
+        cards.push(snapshot_of(repo_group("work", row)))
+        return _pill(_card(page))
+
+    page.goto(cards.url)
+    show_container_cards(page)
+    fixed = []
+    long_key = "review-gateway-with-a-long-name-medium"
+    for age, model, route, label in (
+        (5, None, None, "?"),
+        (59, "claude-opus-5-5", ModelRoute("native"), "Opus"),
+        (7200, "jb.sol-high", ModelRoute("route", "sol-high", builtin=True), "sol-h"),
+        (93600, "jb.long", ModelRoute("route", long_key), long_key),
+    ):
+        pill = show(age, model, route)
+        expect(pill.locator("[data-pill-model]")).to_have_text(label)
+        box = pill.evaluate(
+            """el => {
+                const rect = part => el.querySelector(part).getBoundingClientRect();
+                const text = part => { const r = document.createRange();
+                    r.selectNodeContents(el.querySelector(part));
+                    return r.getBoundingClientRect(); };
+                const size = part => parseFloat(getComputedStyle(el.querySelector(part)).fontSize)
+                    * getComputedStyle(document.documentElement).zoom;
+                const age = rect('[data-pill-age]'), model = rect('[data-pill-model]');
+                const symbol = rect('.symbol'), cell = el.getBoundingClientRect();
+                return {symbol: symbol.toJSON(), cell: cell.toJSON(),
+                    right: [text('[data-pill-age]').right, model.right],
+                    ordered: age.bottom <= model.top + 1 && model.right <= symbol.left + 0.1,
+                    inside: model.left >= cell.left && model.bottom <= cell.bottom,
+                    sizes: [size('[data-pill-age]'), size('[data-pill-model]')]}; }"""
+        )
+        assert box["ordered"] and box["inside"], box
+        assert box["right"][0] == pytest.approx(box["right"][1], abs=0.6)
+        assert box["sizes"] == pytest.approx([11, 9], abs=0.1)
+        fixed.append((box["symbol"], box["cell"], round(box["right"][1], 1)))
+    assert all(each == fixed[0] for each in fixed), fixed
+    # Only the display is cut: the key is whole in the inspection.
+    pill.hover()
+    tooltip = page.get_by_role("tooltip")
+    expect(tooltip).to_contain_text(f"Route named by that model: {long_key}")
+    expect(tooltip).to_contain_text(TITLES["fix"])
+    pill.click()
+    expect(page.get_by_role("heading", name=TITLES["fix"], exact=True)).to_be_visible()
+
+
+def test_a_current_mapping_is_worded_as_todays_configuration(cards: E2EServer, page: Page) -> None:
+    now = cards.deps.clock()
+    marks = tuple(
+        SessionMark("busy", now, session_id=IDS[name], title=TITLES[name], model=model, route=route)
+        for name, model, route in (
+            (
+                "fix",
+                "jb.codex.standard",
+                ModelRoute("current_mapping", "terra-medium", "codex", builtin=True),
+            ),
+            ("review", "jb.gone.capable", ModelRoute("unresolved")),
+        )
+    )
+    page.goto(cards.url)
+    show_container_cards(page)
+    for shown, label, evidence in (
+        (marks[:1], "terra-m", "Current mapping in profile codex: terra-medium"),
+        (marks[1:], "?", "Route unknown in the current configuration"),
+    ):
+        summary = AgentSummary("claude", "busy", now, None, 1, sessions=shown)
+        cards.push(
+            snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,))))
+        )
+        pill = _pill(_card(page))
+        expect(pill.locator("[data-pill-model]")).to_have_text(label)
+        expect(pill).to_have_attribute("aria-description", re.compile(re.escape(evidence)))
+    summary = AgentSummary("claude", "busy", now, None, 2, sessions=marks)
+    cards.push(
+        snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,))))
+    )
+    expect(_pill(_card(page)).locator("[data-state]")).to_have_count(2)
+    _pill(_card(page)).click()
+    items = page.get_by_role("dialog").get_by_role("listitem")
+    expect(items.filter(has_text=TITLES["fix"])).to_contain_text("terra-m")
+    expect(items.filter(has_text=TITLES["review"])).not_to_contain_text("?")

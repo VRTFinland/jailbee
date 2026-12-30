@@ -882,7 +882,10 @@ surface or agent pill to open the only live session's transcript; several live s
 open one chooser of all of them plus **Session history**, and without a live session the
 surface opens the container view. A session whose id is missing, or live in several
 containers, is never opened by guess: the chooser says why. In the session reader the
-chooser opens even for one session and marks the current one.
+chooser opens even for one session and marks the current one. The pill of one session
+shows its state's duration over its last observed model (`Opus`) or LiteLLM route
+(built-in keys contracted: `sol-high` as `sol-h`; `?` when unknown). A route resolved
+from a tier alias is today's mapping, not proof of what ran.
 Reload and shared links retain that view; Back returns to the list. Actionable card
 parts open directly: mounts, egress, resource history, or the session, as indicated
 by the part. They are keyboard- and touch-operable, with hover/focus feedback and

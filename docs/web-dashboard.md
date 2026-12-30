@@ -226,9 +226,17 @@ pill to open the agent's session, which are one and the same action:
 
 - One live session opens its transcript.
 - Several open a chooser that lists every session with its state, how long the
-  state has lasted, its title and its agent, most urgent first. **Session
+  state has lasted, its title, its agent and its model, most urgent first. **Session
   history** at its end leads to the repository's ended sessions.
 - None leaves a dim, empty pill, and the surface opens the container view.
+
+For one session the pill shows how long its state has lasted, over a short name
+of the model that last answered: `Opus`, or the LiteLLM route, with JailBee's own
+route names shortened (`sol-high` as `sol-h`). `?` means the model or its route
+is not known. Rest the pointer on the pill for the session's title, its last
+activity, the state of its prompt cache and the full model id. When the model id
+names only a tier, the route is marked as the profile's *current mapping*: it is
+read from today's configuration and does not prove which model answered.
 
 A session that has not reported its id, or is live in several containers, is
 never guessed at: the chooser opens instead and says why the session cannot be

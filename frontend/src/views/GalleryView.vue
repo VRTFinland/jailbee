@@ -233,7 +233,7 @@ const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error
     card: {history: agent ? [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], cpu_percent: [10, 30, null, 50, 42][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})) : [],
         fresh_tokens: agent ? 1200000 : null, cache_read_tokens: agent ? 350000 : null,
         context: agent ? CONTEXT_SAMPLES.warning : null,
-        sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 20, state_age_seconds: 120, session_id: `s-${agent}`, identity: "unique", title: "Review the sign-in flow", context: CONTEXT_SAMPLES.warning}] : [],
+        sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 20, state_age_seconds: 120, session_id: `s-${agent}`, identity: "unique", title: "Review the sign-in flow", model: "claude-opus-5-5", route: {source: "native", route: null, profile: null, builtin: false}, context: CONTEXT_SAMPLES.warning}] : [],
         cpu: {percent: agent === "busy" ? 90 : 42, limit_cores: null, load_level: agent === "busy" ? "hi" : "ok"},
         memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null, target: agent === "waiting" ? "orchestrator" : "host", fallback: agent === "waiting", diff: "+12 -3", ref_label: agent === "waiting" ? "vs host branch main (orchestrator orch not running or not seen yet)" : "vs host branch main"}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict",
         // The waiting sample deviates from its baseline in every way: the exception row with each mount level.
@@ -245,14 +245,15 @@ CARD_SAMPLES.push({...CARD_SAMPLES[0], name: "sample-sessions", agent: "waiting"
     cells: ["experiment-very-long-container-name-that-does-not-fit-anywhere"],
     card: {...CARD_SAMPLES[0].card!, pr: null, inbox_unread: 0, warnings: [], network: "strict", sessions: [
         {agent: "claude", state: "idle", activity_age_seconds: 5400, state_age_seconds: 5400, session_id: "m1", identity: "unique", title: "Rebuild fixtures"},
-        {agent: "codex", state: "busy", activity_age_seconds: 3, state_age_seconds: 31, session_id: "m2", identity: "unique", title: "Check the mobile layout"},
+        {agent: "codex", state: "busy", activity_age_seconds: 3, state_age_seconds: 31, session_id: "m2", identity: "unique", title: "Check the mobile layout", model: "jb.codex.capable", route: {source: "current_mapping", route: "sol-high", profile: "codex", builtin: true}},
         {agent: "claude", state: "idle", activity_age_seconds: 240, state_age_seconds: 240, recent_idle: true, session_id: "m3", identity: "ambiguous", title: "Update the release notes"},
         {agent: "claude", state: "waiting", activity_age_seconds: 360, state_age_seconds: 360, session_id: "m4", identity: "unique", title: "Fix flaky tests"},
     ]}})
 
 const AGENT_READINGS: AgentReading[] = [
-    {state: "error:quota", age: 43}, {state: "waiting", age: 840}, {state: "busy", age: 480}, {state: "shell", age: 65},
-    {state: "idle", age: 240, recentIdle: true}, {state: "idle", age: 93600}, {state: "mystery", age: null},
+    {state: "error:quota", age: 43, model: "Opus"}, {state: "waiting", age: 840, model: "Sonnet"}, {state: "busy", age: 480, model: "sol-h"},
+    {state: "shell", age: 65, model: "terra-m"}, {state: "idle", age: 240, recentIdle: true, model: "astra"},
+    {state: "idle", age: 93600, model: "review-gateway-medium"}, {state: "mystery", age: null, model: "?"},
 ]
 
 const FIXED_CARD_SAMPLES: ContainerRow[] = [
@@ -271,7 +272,7 @@ const LIST_CELL_SAMPLE: ContainerRow = {
     ...CARD_SAMPLES[0], child_count: 2, active_child_count: 1, child_states: {working: 1, done: 1},
     card: {...CARD_SAMPLES[0].card!, memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: 'ok'},
         context: CONTEXT_SAMPLES.pressure,
-        sessions: [{agent: 'claude', state: 'busy', activity_age_seconds: 31, model: 'opus', cache_state: 'warm'},
+        sessions: [{agent: 'claude', state: 'busy', activity_age_seconds: 31, model: 'claude-opus-5-5', cache_state: 'warm'},
             {agent: 'codex', state: 'waiting', activity_age_seconds: 60, cache_state: 'cold'},
             {agent: 'claude', state: 'idle', activity_age_seconds: 120},
             {agent: 'claude', state: 'error:quota', activity_age_seconds: 120}],

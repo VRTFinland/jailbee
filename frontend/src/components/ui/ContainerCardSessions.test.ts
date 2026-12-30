@@ -231,3 +231,44 @@ describe("Opening agent sessions from the card", () => {
         mounted.card.unmount()
     })
 })
+
+describe("The agent pill's model and activity", () => {
+    const route = {source: "route" as const, route: "sol-high", profile: null, builtin: true}
+    const working = session("busy", "busy", 2, {model: "jb.route.sol-high", route})
+
+    it("stacks the state's age over the model's short label, before the state's symbol", async () => {
+        const mounted = await mountCard(rowOf(working))
+        expect(pill(mounted).get("[data-pill-age]").text()).toBe("2m")
+        expect(pill(mounted).get("[data-pill-model]").text()).toBe("sol-h")
+        expect(pill(mounted).text().replace(/\s/g, "")).toBe("2msol-h●")
+        // The whole pill is one target: the model is no switcher of its own.
+        expect(pill(mounted).findAll("a, button, [tabindex]")).toHaveLength(0)
+        mounted.card.unmount()
+    })
+    it("shows ? for an unknown model and an unknown age", async () => {
+        const mounted = await mountCard(rowOf({...BUSY, state_age_seconds: null}))
+        expect(pill(mounted).get("[data-pill-age]").text()).toBe("?")
+        expect(pill(mounted).get("[data-pill-model]").text()).toBe("?")
+        mounted.card.unmount()
+    })
+    it("inspects to the title, durations, full model evidence and the action", async () => {
+        const mounted = await mountCard(rowOf({...working, activity_age_seconds: 12, state_age_seconds: 130, cache_state: "cooling", cache_age_seconds: 250}))
+        expect(pill(mounted).attributes("aria-label")).toBe("claude: working, 2m")
+        expect(pill(mounted).attributes("aria-description")!.split("\n")).toEqual([
+            "Task busy", "In this state for 2m 10s", "Last activity 12s ago", "Prompt cache cooling, last model call 4m 10s ago",
+            "Last observed model: jb.route.sol-high", "Route named by that model: sol-high", "Open the transcript"])
+        mounted.card.unmount()
+    })
+    it("leaves unknown activity and a title that names no work out", async () => {
+        const mounted = await mountCard(rowOf({...BUSY, title: "Claude session", title_is_generic: true, activity_age_seconds: null, state_age_seconds: null}))
+        expect(pill(mounted).attributes("aria-description")!.split("\n")).toEqual(["Model not reported", "Open the transcript"])
+        mounted.card.unmount()
+    })
+    it("names each session's model in the chooser when it is known", async () => {
+        const mounted = await mountCard(rowOf(working, WAITING))
+        await pill(mounted).trigger("click")
+        await flushPromises()
+        expect(rows()).toEqual(["◆14m Task wait claude · waiting for you", "●2m Task busy claude · working · sol-h", "Session history"])
+        mounted.card.unmount()
+    })
+})
