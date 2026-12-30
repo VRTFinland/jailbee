@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {computed, inject, ref} from "vue"
-import type {ContainerRow} from "../../protocol"
+import type {ContainerRow, QuickKey} from "../../protocol"
 import {containerProgress, useDashboard} from "../../dashboard"
-import {containerActions, presentContextActions, useContextActions} from "../../composables/contextActions"
+import {useContextActions} from "../../composables/contextActions"
 import {useContainerRowGestures, type RowSelectionGesture} from "../../composables/useContainerRowGestures"
 import ContextActionViews from "../ContextActionViews.vue"
 import CardAccess from "./card/CardAccess.vue"
@@ -12,8 +12,8 @@ import CardGit from "./card/CardGit.vue"
 import CardHeader from "./card/CardHeader.vue"
 import CardMenuRow from "./card/CardMenuRow.vue"
 import CardUsage from "./card/CardUsage.vue"
-import {provideCard, type CardPart} from "./card/cardContext"
-import {flatMenuItems, type MenuItem} from "./menuTree"
+import {provideCard} from "./card/cardContext"
+import type {MenuItem} from "./menuTree"
 import {agentStatus} from "./status"
 
 /**
@@ -74,18 +74,17 @@ function clickCard(event: MouseEvent) {
 const ownPartActions = useContextActions()
 // Cards rendered by a menu disappear when a part closes it; its host owns the dialogs.
 const partActions = inject<ReturnType<typeof useContextActions> | null>("compact-context-actions", null) ?? ownPartActions
-const availableParts = computed(() => flatMenuItems(presentContextActions(containerActions(dashboard?.state.actionMenus[props.row.name] ?? []))))
-const partItem = (part: CardPart) => availableParts.value.find(entry => entry.view === part && !entry.disabled)
+const quick = (key: QuickKey) => dashboard?.state.cardActions[props.row.name]?.find(item => item.quick === key)
 const workLabel = computed(() => [props.row.create_phase && `Creating · ${props.row.create_phase}`,
     ...dashboard ? containerProgress(dashboard.state, props.row.name, !!props.row.create_phase) : []].filter(Boolean).join(" · "))
 provideCard(() => props.row, {
     prefix: computed(() => props.prefix),
     containerRoute,
     workLabel,
-    partAvailable: part => !!partItem(part),
-    openPart(part) {
-        const item = partItem(part)
-        if (!item) return
+    quick,
+    openQuick(key) {
+        const item = quick(key)
+        if (!item || item.disabled) return
         partActions.select(item, props.row.name)
         emit("navigate")
     },
@@ -145,6 +144,7 @@ provideCard(() => props.row, {
     display: grid;
     min-width: 0;
     color: var(--md-on-surface-variant);
+    --md-icon-extra-small: var(--md-container-card-icon);
     font: var(--md-type-label-medium-weight) var(--md-container-card-figure) / var(--md-type-label-small-line-height) var(--md-font-mono);
     font-variant-numeric: tabular-nums;
 }
@@ -157,21 +157,29 @@ provideCard(() => props.row, {
     grid-template-rows: repeat(2, minmax(0, 1fr));
     min-width: 0;
     min-height: 0;
-    padding-inline: var(--md-space-4);
+    padding-inline: var(--md-container-card-column-inset);
 }
 .card-column + .card-column { border-inline-start: 1px solid var(--md-hairline); }
 .card-footer {
     grid-template-areas: 'pr conflict failure children inbox outbox';
-    grid-template-columns: minmax(var(--md-container-card-pr-min), 20fr) minmax(var(--md-icon-small), 10fr) minmax(var(--md-icon-small), 10fr) minmax(3.5rem, 32fr) minmax(2.2rem, 14fr) minmax(0, 14fr);
+    grid-template-columns: minmax(0, 20fr) minmax(0, 10fr) minmax(0, 10fr) minmax(0, 32fr) minmax(0, 14fr) minmax(0, 14fr);
     height: var(--card-footer-row);
     border-block-start: 1px solid var(--md-hairline);
 }
-/* Track minima total 12.7rem; account for the card's fixed-width inset. */
+/* Access keeps room for its letters when the card is narrow. */
+@container (max-width: 19rem) {
+    .card-fields { grid-template-columns: minmax(0, 34fr) minmax(0, 27fr) minmax(0, 39fr); }
+}
+/* A small card gives the numbers what the two marks do not need. */
+@container (max-width: 16rem) {
+    .card-footer { grid-template-columns: minmax(0, 24fr) minmax(0, 8fr) minmax(0, 8fr) minmax(0, 30fr) minmax(0, 15fr) minmax(0, 15fr); }
+}
+/* Six full slots do not fit beside each other below this (the card's own inset excluded). */
 @container (max-width: calc(14rem - 22px)) {
     .card-footer {
         height: auto;
-        grid-template-areas: 'pr conflict failure failure' 'children inbox inbox outbox';
-        grid-template-columns: minmax(0, 1fr) calc(var(--md-icon-small) + var(--md-space-4)) var(--md-icon-small) var(--md-space-4);
+        grid-template-areas: 'pr conflict failure' 'children inbox outbox';
+        grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
         grid-template-rows: repeat(2, var(--card-footer-row));
     }
 }

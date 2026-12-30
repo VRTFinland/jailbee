@@ -54,7 +54,7 @@ const rates = computed(() => tokenRates(props.details.history))
             <h4>Exceptions</h4>
             <div :id="sectionId('mounts')" data-section="mounts">
                 <p v-if="!details.card.exceptions.mounts.length">Mounts: none</p>
-                <template v-else><p>Mounts:</p><ul><li v-for="mount in details.card.exceptions.mounts" :key="mount.kind" :data-level="mount.level"><span class="mount-letter">{{ mount.letter }}</span> {{ mountLabel(mount) }}</li></ul></template>
+                <template v-else><p>Mounts:</p><ul><li v-for="mount in details.card.exceptions.mounts" :key="mount.kind" :data-level="mount.level"><span class="mount-letter">{{ mount.letter }}</span> {{ mountLabel(mount, details.card.exceptions) }}</li></ul></template>
             </div>
             <p v-if="!details.card.exceptions.egress.length">Extra egress: none</p>
             <div v-else data-egress><p>Extra egress:</p><ul><li v-for="entry in details.card.exceptions.egress" :key="entry">{{ entry }}</li></ul></div>
