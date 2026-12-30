@@ -29,8 +29,8 @@ const empty = computed(() => letters.value.shown.length ? "" : props.facts && kn
 .folder, .empty, .rest { color: var(--md-on-surface-variant); }
 .empty { grid-column: 2 / -1; font-size: var(--md-container-card-count); }
 .rest[data-attached] { background: var(--md-indicator-surface); color: var(--md-indicator-load-mid); font-weight: var(--md-type-emphasis-weight); }
-/* The active cell brings its own text colour. */
-:global(.card-target[data-interactive]:is(:hover, :focus-visible) .mounts :is(.folder, .empty, .rest)) { color: inherit; }
+/* The active cell brings its own text colour, so the count gives up its own surface. */
+:global(.card-target[data-interactive]:is(:hover, :focus-visible) .mounts :is(.folder, .empty, .rest)) { background: none; color: inherit; }
 @container (max-width: 19rem) {
     .mounts { column-gap: var(--md-container-card-mount-gap); }
     .many .folder { display: none; }
