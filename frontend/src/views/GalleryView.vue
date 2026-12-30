@@ -279,7 +279,7 @@ const LIST_CELLS = [
 /** The other context readings as the server words them; LIST_CELLS holds Pressure. */
 const LIST_CONTEXTS = [['normal', '62%'], ['warning', '71% Warn'], ['optimize', '30% Optimize']] as const
 
-const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}, cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [
+const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}, short_name: "dev-plan-2", cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [
     {agent: "claude", state: "busy", activity_age_seconds: 180, session_id: "current", title: "UI grilling"},
     {agent: "claude", state: "idle", activity_age_seconds: 7200, session_id: "earlier", title: "Spec batch A"},
 ]}}
@@ -1284,6 +1284,8 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     margin: 0;
     padding: 0;
     display: grid;
+    /* A card's preferred width must not grow the sample's track. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--md-space-4);
 }
 .card-target-sample {
@@ -1296,9 +1298,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     background: var(--md-surface-container-lowest);
 }
 .card-target-sample .card-target { justify-content: center; }
-/* Do not let the fixed card's preferred width grow the sample's grid track. */
 [data-group="container-card-fixed"] .rows {
-    grid-template-columns: minmax(0, 1fr);
     /* Round gallery tracks, not the cards, so subsequent groups stay pixel-aligned. */
     grid-auto-rows: round(up, calc(var(--md-container-card-header) + 2 * var(--md-container-card-data-row) + var(--md-container-card-footer) + 2 * var(--md-container-card-inset) + 2px), 1px);
 }

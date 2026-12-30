@@ -86,7 +86,7 @@ onBeforeUnmount(() => {
             :data-minimized="collapsed || undefined" :data-dragging="dragging || undefined"
             :data-engaged="(pressing || menuOpen) || undefined"
             :style="{'--card-x': `${position.x * 100}%`, '--card-y': `${position.y * 100}%`, '--card-opacity': `${preview ? previewOpacity ?? 100 : settings.readerCardOpacity}%`}"
-            data-session-container-card aria-label="Container" @pointerdown.capture="down" @click.capture="click"
+            data-session-container-card aria-label="Container" @dragstart.prevent @pointerdown.capture="down" @click.capture="click"
             @touchmove.capture="touchmove" @contextmenu.capture="contextmenu">
             <div v-if="collapsed" class="minimized">
                 <span class="grip" title="Drag to move the container card"><Icon name="deployed-code" size="small" /></span>

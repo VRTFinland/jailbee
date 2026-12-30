@@ -9,11 +9,12 @@ export function sessionRoute(prefix: string | undefined, session: CardSession | 
         ? {name: "session", params: {prefix, agent: session.agent, sessionId: session.session_id}} : undefined
 }
 
-/** The session behind the card's context reading: the first with the same figures. */
+/** The session behind the card's context reading, when exactly one has the same figures. */
 export function contextSession(card: ContainerCardData | undefined): CardSession | undefined {
     const context = card?.context
-    return context ? card.sessions.find(({context: own}) => own
-        && own.context_tokens === context.context_tokens && own.context_window === context.context_window) : undefined
+    const matches = context ? card.sessions.filter(({context: own}) => own
+        && own.context_tokens === context.context_tokens && own.context_window === context.context_window) : []
+    return matches.length === 1 ? matches[0] : undefined
 }
 
 /** The session behind the card's token total, which sums every Claude session: known only when there is one. */

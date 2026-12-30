@@ -20,7 +20,7 @@ function rowOf(count: number): ContainerRow {
 function layout(rowWidth: number, pill = 60) {
     const width = function (this: HTMLElement) {
         if (this.classList.contains("list-row")) return rowWidth
-        if (this.classList.contains("session-pill")) return pill
+        if (this.classList.contains("session-target")) return pill
         if (this.hasAttribute("data-pill-more")) return 30
         if (this.classList.contains("pills")) return rowWidth * 0.47 - 24 // the header's session part
         return 32 // the actions menu
@@ -39,23 +39,23 @@ async function mountCard(count: number, rowWidth: number, pill = 60) {
     await flushPromises()
     return card
 }
-const shown = (card: ReturnType<typeof mount>) => card.findAll(".session-pill:not([data-folded])").length
+const shown = (card: ReturnType<typeof mount>) => card.findAll(".session-target:not([data-folded]) .session-pill").length
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
 describe("ContainerCard pill overflow", () => {
     it("shows every pill when they fit the header, and no usable +N", async () => {
         const card = await mountCard(2, 600)
         expect(shown(card)).toBe(2)
-        expect(card.get("[data-pill-more]").attributes("data-folded")).toBeDefined()
+        expect(card.get("[data-pill-more]").element.closest("[data-folded]")).not.toBeNull()
     })
 
     it("folds the least urgent pills into +N on a 300px card, keeping the most urgent", async () => {
         // budget 300 * 0.47 - 24 = 117: one pill (60) + chip (30) + gap fits, two do not.
         const card = await mountCard(4, 300)
         expect(shown(card)).toBe(1)
-        expect(card.get(".session-pill:not([data-folded])").attributes("data-state")).toBe("waiting")
+        expect(card.get(".session-target:not([data-folded]) .session-pill").attributes("data-state")).toBe("waiting")
         const more = card.get("[data-pill-more]")
-        expect(more.attributes("data-folded")).toBeUndefined()
+        expect(more.element.closest("[data-folded]")).toBeNull()
         expect(more.text()).toBe("+3")
         expect(more.element.tagName).toBe("BUTTON")
     })
@@ -88,7 +88,7 @@ describe("ContainerCard pill overflow", () => {
 
     it("lists every session in the +N tooltip", async () => {
         const card = await mountCard(4, 300)
-        expect(card.get("[data-pill-more]").attributes("title")).toBe(
+        expect(card.get("[data-pill-more]").attributes("aria-description")).toBe(
             "a0: waiting for you, 1m\na1: working, 2m\na2: shell, 3m\na3: idle, 4m")
     })
 

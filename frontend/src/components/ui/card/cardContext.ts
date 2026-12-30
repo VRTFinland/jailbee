@@ -1,4 +1,4 @@
-import {computed, inject, provide, type ComputedRef, type InjectionKey, type Ref} from "vue"
+import {computed, inject, provide, type ComputedRef, type InjectionKey} from "vue"
 import type {RouteLocationRaw} from "vue-router"
 import type {ContainerCardData, ContainerRow} from "../../../protocol"
 
@@ -24,8 +24,6 @@ export interface CardScope {
     openPart: (part: CardPart) => void
     /** Tell the owner that the card led somewhere, so an enclosing popover closes. */
     navigated: () => void
-    /** The card's one tooltip. */
-    tip: {id: string; trigger: Ref<HTMLElement | null>; show: (event: Event, label: string) => void; hide: () => void}
 }
 
 const CARD: InjectionKey<CardScope> = Symbol("container-card")

@@ -15,7 +15,7 @@ from playwright.sync_api import Locator, Page, expect
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import START, container, repo_group, snapshot_of
-from tests_e2e.flows import show_container_cards
+from tests_e2e.flows import show_container_cards, tab_to
 from tests_e2e.server import E2EServer
 from tests_e2e.sessions import SESSION_ID, SESSION_TITLE
 
@@ -339,7 +339,10 @@ def test_short_container_name_preserves_identity_and_full_tooltip(
     show_container_cards(page)
     card = page.locator('[data-container="work-main"]')
     expect(card.locator(".name")).to_have_text("main")
-    expect(card.locator(".name")).to_have_attribute("title", "work-main")
+    name = card.get_by_role("link", name="main", exact=True)
+    expect(name).to_have_accessible_description(re.compile("^work-main"))
+    tab_to(name)
+    expect(page.get_by_role("tooltip")).to_contain_text("work-main")
     expect(card.get_by_role("button", name="Actions for main")).to_be_visible()
     card.get_by_role("link", name="main", exact=True).click()
     expect(page).to_have_url(f"{server.url}/#/containers/work-main")

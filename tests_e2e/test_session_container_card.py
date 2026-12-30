@@ -146,7 +146,9 @@ def test_card_menu_executes_for_the_current_container(
     ).to_have_count(0)
     if expanded:
         # Activate non-interactive space on the card, not the title or menu button.
-        card.click(position={"x": 20, "y": 8})
+        box = card.bounding_box()
+        assert box
+        card.click(position={"x": box["width"] - 14, "y": box["height"] - 8})
     else:
         trigger.click()
     menu = page.get_by_role("menu", name=re.compile("^Actions for "))
@@ -235,6 +237,29 @@ def test_drag_snaps_and_reset_from_the_keyboard_is_local(
     page.reload()
     expect(trigger).to_be_visible()
     assert card.bounding_box() == start
+
+
+def test_dragging_a_part_of_the_card_moves_the_card_and_opens_nothing(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    open_with_container(page, make_server, tmp_path, width=900)
+    card = page.locator(CARD)
+    cpu = card.get_by_role("link", name=re.compile("^CPU"))
+    expect(cpu).to_be_visible()
+    start, part = card.bounding_box(), cpu.bounding_box()
+    assert start and part
+    url = page.url
+    x, y = part["x"] + part["width"] / 2, part["y"] + part["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x - 150, y + 100, steps=8)
+    page.mouse.up()
+    moved = card.bounding_box()
+    assert (
+        moved and abs(moved["x"] - start["x"] + 150) < 2 and abs(moved["y"] - start["y"] - 100) < 2
+    )
+    assert page.url == url
+    expect(page.get_by_role("menu")).to_have_count(0)
 
 
 def test_wheeling_over_the_minimized_card_interrupts_transcript_follow(
@@ -440,7 +465,7 @@ def test_inner_resource_link_navigates_without_opening_the_card_menu(
 ) -> None:
     open_with_container(page, make_server, tmp_path, width=720)
     card = page.locator(CARD)
-    card.get_by_role("link", name=re.compile(r"^CPU .+Open resource history")).click()
+    card.get_by_role("link", name=re.compile(r"^CPU ")).click()
     expect(page).to_have_url(re.compile(r"#/containers/work-1\?section=activity$"))
     expect(page.get_by_role("menu")).to_have_count(0)
 

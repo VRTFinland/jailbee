@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import re
+from datetime import timedelta
+
 import pytest
 from playwright.sync_api import Locator, Page, expect
 
-from tests_e2e.flows import gallery_group
+from jailbee.agent_status import AgentSummary, SessionMark
+from tests.web_fakes import START, container, repo_group, snapshot_of
+from tests_e2e.flows import gallery_group, show_container_cards, wait_for_scroll_settled
+from tests_e2e.server import E2EServer
 
 
 def _sample(page: Page, theme: str = "Light", profile: str = "normal") -> Locator:
@@ -130,3 +136,170 @@ def test_a_touch_long_press_inspects_and_a_tap_activates(logged_in: Page) -> Non
     page.touchscreen.tap(point["x"], point["y"])
     expect(page.get_by_role("menu", name="Mount actions")).to_be_visible()
     expect(tip).to_have_count(0)
+
+
+def _busy_card(server: E2EServer, page: Page) -> Locator:
+    sessions = tuple(
+        SessionMark(
+            state, START - timedelta(minutes=age), f"{age}" * 8 + "-1111-4111-8111-" + "1" * 12
+        )
+        for state, age in (("waiting", 6), ("busy", 2))
+    )
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work",
+                container(
+                    "work-main",
+                    "work",
+                    cpu_percent=42.0,
+                    memory_usage=200 * 1048576,
+                    agent_status=(
+                        AgentSummary("claude", "waiting", START, None, 2, sessions=sessions),
+                    ),
+                ),
+            )
+        )
+    )
+    show_container_cards(page)
+    card = page.locator('[data-container="work-main"]')
+    expect(card.get_by_role("button", name="Actions for main", exact=True)).to_be_visible()
+    return card
+
+
+CELLS = "[data-card-target]:not([data-folded], [data-folded] *)"
+
+
+def test_a_real_card_has_no_dead_cells_and_lights_only_the_active_one(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    card = _busy_card(server, page)
+    boxes = f"""el => [...el.querySelectorAll('{CELLS}')]
+        .map(target => target.getBoundingClientRect().toJSON())"""
+    before = card.evaluate(boxes)
+    assert len(before) >= 10
+    # Every header cell is as tall as the header itself.
+    heights = card.locator(".card-header").evaluate(
+        f"""el => [...el.querySelectorAll('{CELLS}')]
+            .map(cell => el.getBoundingClientRect().height - cell.getBoundingClientRect().height)"""
+    )
+    assert heights == pytest.approx([0] * len(heights), abs=0.1)
+    # Two pixels inside every edge, the cell itself takes the pointer.
+    misses = card.evaluate(
+        f"""el => [...el.querySelectorAll('{CELLS}')].filter(target => {{
+            const r = target.getBoundingClientRect();
+            const x = r.left + r.width / 2, y = r.top + r.height / 2;
+            return ![[r.left + 2, y], [r.right - 2, y], [x, r.top + 2], [x, r.bottom - 2]]
+                .every(([x, y]) => target.contains(document.elementFromPoint(x, y)));
+        }}).map(target => target.getAttribute('aria-label'))"""
+    )
+    assert misses == []
+    # Between the cells the card's own link takes the pointer: nowhere is dead.
+    stray = card.evaluate(
+        """el => {
+            const r = el.getBoundingClientRect(), stray = [];
+            for (let x = r.left + 16; x < r.right - 16; x += 7)
+                for (let y = r.top + 4; y < r.bottom - 4; y += 5) {
+                    const hit = document.elementFromPoint(x, y);
+                    if (!hit?.closest('[data-card-target], .list-row-link')) stray.push([x, y]);
+                }
+            return stray;
+        }"""
+    )
+    assert stray == []
+    cpu = card.get_by_role("link", name=re.compile("^CPU"))
+    memory = card.get_by_role("link", name=re.compile("^Memory"))
+    name = card.get_by_role("link", name="main", exact=True)
+    clear = "rgba(0, 0, 0, 0)"
+    cpu.hover()
+    expect(cpu).not_to_have_css("background-color", clear)
+    expect(card).to_have_css("outline-style", "solid")
+    memory.hover()
+    expect(memory).not_to_have_css("background-color", clear)
+    expect(cpu).to_have_css("background-color", clear)
+    name.hover()
+    expect(name).to_have_css("text-decoration-line", "underline")
+    expect(memory).to_have_css("background-color", clear)
+    assert card.evaluate(boxes) == before
+
+
+def test_the_card_body_explains_nothing_and_opens_the_container(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    card = _busy_card(server, page)
+    box = card.bounding_box()
+    assert box is not None
+    page.mouse.move(box["x"] + box["width"] - 14, box["y"] + box["height"] - 8)
+    page.wait_for_timeout(900)  # timing-policy: Longer than any inspection delay.
+    expect(page.get_by_role("tooltip")).to_have_count(0)
+    page.mouse.down()
+    page.mouse.up()
+    expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+
+
+def test_keyboard_reaches_every_part_and_escape_returns_to_it(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    card = _busy_card(server, page)
+    names = card.evaluate(
+        f"el => [...el.querySelectorAll('{CELLS}')].map(cell => cell.getAttribute('aria-label'))"
+    )
+    first = card.locator(CELLS).first
+    first.focus()
+    seen = []
+    for _ in names:
+        seen.append(page.evaluate("document.activeElement.getAttribute('aria-label')"))
+        page.keyboard.press("Tab")
+    assert seen == names
+    exact = card.get_by_role("button", name="Actions for main", exact=True)
+    exact.focus()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("menu", name="Actions for main")).to_be_visible()
+    expect(page.get_by_role("tooltip")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("menu")).to_have_count(0)
+    expect(exact).to_be_focused()
+
+
+@pytest.mark.browser_context_args(
+    has_touch=True, is_mobile=True, viewport={"width": 390, "height": 500}
+)
+def test_touch_on_a_real_card_inspects_scrolls_or_opens_but_only_one_of_them(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    card = _busy_card(server, page)
+    page.evaluate("document.body.style.paddingBottom = '1500px'")
+    cpu = card.get_by_role("link", name=re.compile("^CPU"))
+    box = cpu.bounding_box()
+    assert box is not None and box["height"] >= 40
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    session = page.context.new_cdp_session(page)
+
+    def touch(kind: str, *points: dict[str, float]) -> None:
+        session.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": list(points)})
+
+    url = page.url
+    touch("touchStart", {"x": x, "y": y})
+    preview = page.locator('[data-metric-popover="cpu"]')
+    expect(preview).to_be_visible()
+    _assert_inside_viewport(page, page.get_by_role("tooltip"))
+    touch("touchEnd")
+    page.wait_for_timeout(200)  # timing-policy: Observe that the release opens nothing.
+    assert page.url == url
+    expect(page.get_by_role("toolbar", name="Selected containers")).to_have_count(0)
+
+    touch("touchStart", {"x": x, "y": y})
+    for step in range(1, 9):
+        touch("touchMove", {"x": x, "y": y - 15 * step})
+    touch("touchEnd")
+    page.wait_for_function("window.scrollY > 0")
+    expect(preview).to_have_count(0)
+    assert page.url == url
+
+    wait_for_scroll_settled(page)
+    cpu.tap()
+    expect(page).to_have_url(f"{server.url}/#/containers/work-main?section=activity")

@@ -14,7 +14,7 @@ from playwright.sync_api import expect
 from tests.load_env import scaled
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Locator, Page
+    from playwright.sync_api import Locator, Page, Position
 
 
 def outbox_plan(proposal: str, revision: str = "r1", *, notes: list[str] | None = None) -> str:
@@ -114,9 +114,25 @@ def show_container_cards(page: Page) -> None:
     expect(show_list).to_be_visible()
 
 
+def card_body(card: Locator) -> Position:
+    """An empty spot at the end of a card's footer: its own body, not one of its cells."""
+    box = card.bounding_box()
+    assert box is not None
+    return {"x": box["width"] - 14, "y": box["height"] - 8}
+
+
+def tab_to(control: Locator) -> None:
+    """Focus a control from the keyboard: only visible focus explains it."""
+    control.focus()
+    control.press("Shift+Tab")
+    control.page.keyboard.press("Tab")
+    expect(control).to_be_focused()
+
+
 def long_press_card(page: Page, name: str) -> None:
     """Mark a card by long press: a modifier click on its covering link stays native."""
-    page.locator(f'[data-container="{name}"] .list-row-link').hover()
+    card = page.locator(f'[data-container="{name}"]')
+    card.hover(position=card_body(card))
     page.mouse.down()
     page.wait_for_timeout(800)  # timing-policy: Hold past the long-press marking threshold.
     page.mouse.up()

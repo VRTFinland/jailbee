@@ -356,6 +356,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
 .sessions,
 .children ul {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--md-space-8);
     list-style: none;
     margin: var(--md-space-16) 0 0;

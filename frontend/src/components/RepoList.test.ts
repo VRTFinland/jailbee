@@ -647,7 +647,7 @@ describe("RepoList", () => {
         const group = wrapper.get('[data-family]')
         expect(group.text()).toContain('2 children')
         expect(group.findAll('[data-container]').map(row => row.attributes('data-container'))).toEqual(['parent', 'child', 'sibling'])
-        expect(wrapper.get('[data-container="orphan"] [data-role-icon]').attributes('aria-label')).toBe('Child of parent')
+        expect(wrapper.get('[data-container="orphan"] [data-card-name]').attributes('aria-description')).toContain('Child of parent')
         expect(wrapper.get('[data-container="child"]').find('[data-role-icon]').exists()).toBe(false)
         expect(wrapper.text()).not.toMatch(/[└⑂]/)
     })
@@ -683,7 +683,7 @@ describe("RepoList", () => {
         expect(wrapper.get('h2').text()).not.toContain('error')
         // The pills keep the core's urgency order, an API error first.
         expect(wrapper.findAll('.session-pill').map(pill => pill.attributes('data-state'))).toEqual(['error', 'waiting'])
-        expect(wrapper.findComponent({name: 'ListRow'}).props('attention')).toBeFalsy()
+        expect(wrapper.get('li.row').classes()).not.toContain('attention')
     })
 
     it("keeps surviving cards in reading order across snapshots and filter changes", async () => {
@@ -816,13 +816,13 @@ describe("RepoList", () => {
         expect(row.get("a").attributes("href")).toBe("/containers/alpha-1")
     })
 
-    it("shows the container state only when it is not Running", async () => {
+    it("shows the container's state", async () => {
         const wrapper = mountList()
         for (const state of ["Running", "Frozen"]) {
             await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [
                 {...view.repos[0].containers[0], state, phase: null, agent: null},
             ]}]}})
-            expect(wrapper.find(".status-chip").exists()).toBe(state !== "Running")
+            expect(wrapper.get("li.row .status-chip").attributes("data-status")).toBe(state.toLowerCase())
         }
         expect(wrapper.get('.status-chip[data-status="frozen"]').attributes('aria-label')).toBe("frozen")
     })
@@ -932,7 +932,7 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [orphan]}]}})
         const row = wrapper.get("li.row")
         expect(row.classes()).not.toContain("nested")
-        expect(row.get("[data-role-icon]").attributes("aria-label")).toBe("Child of missing-parent")
+        expect(row.get("[data-card-name]").attributes("aria-description")).toContain("Child of missing-parent")
     })
 
     it("finds a listed orchestrator in another repository, including a repo-only view", async () => {
@@ -945,7 +945,7 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, repos: [view.repos[0], beta]}})
         expect(wrapper.find('[data-container="beta-task"] [data-role-icon]').exists()).toBe(false)
         await wrapper.setProps({view: {...view, repos: [beta]}})
-        expect(wrapper.get('[data-container="beta-task"] [data-role-icon]').attributes("aria-label")).toBe("Child of 1")
+        expect(wrapper.get('[data-container="beta-task"] [data-card-name]').attributes("aria-description")).toContain("Child of 1\n")
         await wrapper.setProps({view: {...view, repos: [beta]}, listedContainers: [parent.name, child.name]})
         expect(wrapper.find('[data-container="beta-task"] [data-role-icon]').exists()).toBe(false)
     })
@@ -956,9 +956,9 @@ describe("RepoList", () => {
             orchestrator: null, orchestrator_short_name: "hidden orchestrator", state: "working", runner: null,
         }}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [child]}]}})
-        const marker = wrapper.get("[data-role-icon]")
-        expect(marker.attributes("aria-label")).toBe("Child of hidden orchestrator")
-        expect(marker.find("a").exists()).toBe(false)
+        expect(wrapper.find("[data-role-icon]").exists()).toBe(true)
+        expect(wrapper.get("[data-card-name]").attributes("aria-description")).toContain("Child of hidden orchestrator")
+        expect(wrapper.findAll("a").filter(link => link.text().includes("hidden orchestrator"))).toEqual([])
     })
 
     it("groups containers under a heading per repository", () => {

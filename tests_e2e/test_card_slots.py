@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -62,8 +63,10 @@ def test_slots_share_columns_across_cards(
     show_container_cards(logged_in)
     cards = logged_in.locator('[data-repo="work"] [data-container]')
     expect(cards).to_have_count(3)
-    expect(logged_in.get_by_label("Orchestrator", exact=True)).to_be_visible()
-    expect(logged_in.get_by_label("Child of gone", exact=True)).to_be_visible()
+    expect(cards.nth(0).locator(".helm")).to_be_visible()
+    expect(logged_in.get_by_role("link", name="child", exact=True)).to_have_accessible_description(
+        re.compile("Child of gone")
+    )
     # Cards in one grid column compare by slot offset within the card.
     lefts: dict[str, set[int]] = {name: set() for name in SLOTS}
     rows: set[int] = set()
@@ -80,10 +83,9 @@ def test_slots_share_columns_across_cards(
     assert all(len(xs) == 1 for xs in lefts.values()), lefts
     stopped = cards.nth(2)
     # The PR is not a slot: only the card that has one shows it.
-    expect(cards.nth(0).locator("a.pr")).to_have_text("#192")
-    expect(cards.nth(0).locator("a.pr")).to_have_attribute(
-        "href", "https://github.com/acme/widgets/pull/192"
-    )
+    pr = cards.nth(0).get_by_role("link", name=re.compile("^Pull request 192"))
+    expect(pr).to_have_text("#192")
+    expect(pr).to_have_attribute("href", "https://github.com/acme/widgets/pull/192")
     expect(stopped.locator(".pr")).to_have_count(0)
     if width == 390:
         assert len(rows) > 1, "footer remains below the data columns on a phone"
@@ -121,11 +123,14 @@ def test_card_part_hover_shows_action_and_dims_body(
     icon = card.get_by_role("group", name="Access").locator("[data-exceptions]")
     expect(icon).to_have_text("3")
     icon.hover()
-    expect(page.get_by_role("tooltip")).to_have_text("Show exceptions")
+    expect(page.get_by_role("tooltip")).to_contain_text("Show exceptions")
     expect(page.get_by_role("dialog", name="Exceptions")).to_have_count(0)
     assert icon.evaluate("el => getComputedStyle(el).cursor") == "pointer"
-    assert float(card.evaluate("el => getComputedStyle(el, '::before').opacity")) == 0
-    assert float(icon.evaluate("el => getComputedStyle(el, '::before').opacity")) > 0
+    # Only the hovered cell lights up; the card around it gets a faint outline.
+    clear = "rgba(0, 0, 0, 0)"
+    expect(icon).not_to_have_css("background-color", clear)
+    expect(card.locator("[data-row-menu]")).to_have_css("background-color", clear)
+    expect(card).to_have_css("outline-style", "solid")
     icon.click()
     popover = page.get_by_role("dialog", name="Exceptions")
     part = popover.locator('[data-exception="mounts"]')

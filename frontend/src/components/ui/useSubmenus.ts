@@ -178,7 +178,7 @@ export function useSubmenus<T>(open: Ref<boolean>, options: {
             if (row && ownLevel(row) === level && !row.matches(DISABLED)) { consume(event); row.click() }
         } else if (ACTION_KEYS.includes(event.key)) {
             const header = panel(level)?.querySelector<HTMLElement>('.ui-menu-card-header')
-            const primary = header?.querySelector<HTMLElement>('a[href]')
+            const primary = header?.querySelector<HTMLElement>('a[href]:not([tabindex="-1"])')
             const actions = rows(level, CONTROL).filter(row => !row.hasAttribute('data-back'))
             if (event.key === 'ArrowUp' && primary && target === actions[0]) {
                 consume(event)

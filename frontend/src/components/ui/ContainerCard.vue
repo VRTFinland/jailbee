@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import {computed, inject, ref, useId} from "vue"
-import {useRouter} from "vue-router"
+import {computed, inject, ref} from "vue"
 import type {ContainerRow} from "../../protocol"
 import {containerProgress, useDashboard} from "../../dashboard"
 import {containerActions, presentContextActions, useContextActions} from "../../composables/contextActions"
 import {useContainerRowGestures, type RowSelectionGesture} from "../../composables/useContainerRowGestures"
 import ContextActionViews from "../ContextActionViews.vue"
-import Tooltip from "./Tooltip.vue"
 import CardAccess from "./card/CardAccess.vue"
 import CardDensityRow from "./card/CardDensityRow.vue"
 import CardFooter from "./card/CardFooter.vue"
@@ -40,7 +38,6 @@ const props = defineProps<{row: ContainerRow; context?: boolean
     reader?: boolean; resetPosition?: () => void; cardSizeAction?: {item: MenuItem; run: () => void}}>()
 const emit = defineEmits<{select: [gesture: RowSelectionGesture]; navigate: []; open: [event: MouseEvent]}>()
 const menuOpen = defineModel<boolean>("menuOpen", {default: false})
-const router = useRouter()
 const dashboard = useDashboard()
 
 const gestures = useContainerRowGestures(props, gesture => emit("select", gesture))
@@ -51,21 +48,27 @@ const actionOpen = computed({
 })
 function contextMenu(event: MouseEvent) {
     if (!props.reader) gestures.contextMenu(event)
-    else if (!props.hideActions && !(event.target as Element).closest("a, [data-resource-action]")) {
+    else if (!props.hideActions && !(event.target as Element).closest("a")) {
         event.preventDefault()
         actionOpen.value = true
     }
 }
 const containerRoute = computed(() => ({name: "container", params: {name: props.row.name}}))
-function clickCard(event: MouseEvent) {
-    const target = event.target as HTMLElement
-    if (!props.reader && target.closest(".list-row-link")) emit("navigate")
-    if (selectClick(event) || !props.reader || props.hideActions || event.defaultPrevented) return
-    if (!(event.currentTarget as HTMLElement).contains(target.closest("a, button, input, select, textarea, summary, label, [tabindex], [data-status-gesture]"))) actionOpen.value = true
+const surface = ref<{$el: HTMLElement} | null>(null)
+/** What the card's body does: open the container, or the menu in the reader. Later destinations belong here. */
+function activateSurface(event: MouseEvent) {
+    if (props.reader) { if (!props.hideActions) actionOpen.value = true }
+    else {
+        const {ctrlKey, metaKey, shiftKey, altKey} = event
+        surface.value?.$el.dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true, ctrlKey, metaKey, shiftKey, altKey}))
+    }
 }
-function statusNavigate() {
-    if (props.selectionEnabled && props.selecting) emit("select", {shiftKey: false, ctrlKey: false})
-    else void router.push(containerRoute.value)
+function clickCard(event: MouseEvent) {
+    if (selectClick(event)) return
+    const control = (event.target as Element).closest("a, button, input, select, textarea, summary, label, [tabindex]")
+    if (control && control === surface.value?.$el) emit("navigate")
+    // A cell that only explains itself leaves the click to the card, so it is no dead spot.
+    else if (control?.matches("span[data-card-target]") || (props.reader && !(event.currentTarget as Element).contains(control))) activateSurface(event)
 }
 
 const ownPartActions = useContextActions()
@@ -73,10 +76,6 @@ const ownPartActions = useContextActions()
 const partActions = inject<ReturnType<typeof useContextActions> | null>("compact-context-actions", null) ?? ownPartActions
 const availableParts = computed(() => flatMenuItems(presentContextActions(containerActions(dashboard?.state.actionMenus[props.row.name] ?? []))))
 const partItem = (part: CardPart) => availableParts.value.find(entry => entry.view === part && !entry.disabled)
-const tip = ref("")
-const tipTrigger = ref<HTMLElement | null>(null)
-const tipId = useId()
-function hideTip() { tip.value = ""; tipTrigger.value = null }
 const workLabel = computed(() => [props.row.create_phase && `Creating · ${props.row.create_phase}`,
     ...dashboard ? containerProgress(dashboard.state, props.row.name, !!props.row.create_phase) : []].filter(Boolean).join(" · "))
 provideCard(() => props.row, {
@@ -91,22 +90,19 @@ provideCard(() => props.row, {
         emit("navigate")
     },
     navigated: () => emit("navigate"),
-    tip: {id: tipId, trigger: tipTrigger, hide: hideTip,
-        show(event, label) { tipTrigger.value = event.currentTarget as HTMLElement; tip.value = label }},
 })
-const phaseId = useId()
-const sessionsId = useId()
 </script>
 
 <template>
     <CardDensityRow v-if="density === 'row'" :row="row" :metric="metric" :scale="metricScale" @navigate="emit('navigate')" />
     <CardMenuRow v-else-if="breadcrumb" :row="row" :current="current" :expanded="expanded" :working="workLabel" @open="emit('open', $event)" />
-    <li v-else class="row card list-row ui-state-layer" :class="{nested: row.depth > 0, orchestrator: row.orchestrator, compact, ineligible, reader, selected}"
+    <li v-else class="row card list-row ui-state-layer ui-card-targets" :class="{nested: row.depth > 0, orchestrator: row.orchestrator, compact, ineligible, reader, selected}"
         :aria-disabled="ineligible || undefined" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @click.capture="clickCard" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @pointerleave="cancelPress" @contextmenu="contextMenu">
+        <router-link v-if="!reader" ref="surface" :to="containerRoute" class="card-surface list-row-link" tabindex="-1" aria-hidden="true" @mousedown.prevent />
         <CardHeader class="card-header" v-model:menu-open="actionOpen" :selecting="selecting" :selected="selected" :child-marker="childMarker" :compact="compact" :reader="reader" :hide-actions="hideActions"
-            :reset-position="resetPosition" :card-size-action="cardSizeAction" :phase-id="phaseId" :sessions-id="sessionsId" @status-navigate="statusNavigate">
+            :reset-position="resetPosition" :card-size-action="cardSizeAction">
             <template #controls><slot name="controls" /></template>
         </CardHeader>
         <div class="card-fields">
@@ -116,7 +112,6 @@ const sessionsId = useId()
         </div>
         <CardFooter class="card-footer" />
         <ContextActionViews v-if="partActions === ownPartActions" :actions="ownPartActions" />
-        <Tooltip :open="!!tip" :passive-escape="tip === 'Open resource history'" :trigger="tipTrigger ?? undefined" :id="tipId" @dismiss="hideTip">{{ tip }}</Tooltip>
         <slot />
     </li>
 </template>
@@ -165,8 +160,6 @@ const sessionsId = useId()
     padding-inline: var(--md-space-4);
 }
 .card-column + .card-column { border-inline-start: 1px solid var(--md-hairline); }
-/* Controls paint above the link that covers the card. */
-:is(.card-fields, .card-footer) :deep(:is(a, button, [tabindex])) { position: relative; }
 .card-footer {
     grid-template-areas: 'pr conflict failure children inbox outbox';
     grid-template-columns: minmax(var(--md-container-card-pr-min), 20fr) minmax(var(--md-icon-small), 10fr) minmax(var(--md-icon-small), 10fr) minmax(3.5rem, 32fr) minmax(2.2rem, 14fr) minmax(0, 14fr);
@@ -191,9 +184,11 @@ const sessionsId = useId()
         padding-block: var(--md-container-card-touch-inset);
     }
 }
-.card[data-keyboard-focus]:focus, .card:has(.list-row-link:focus-visible) { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
-/* Hovering or pressing a control does not light the card. */
-.card:has(:is(.fixed-header-end, .card-fields, .card-footer) :is(a, button, [tabindex]):is(:hover, :focus-visible))::before { opacity: 0; }
+/* The body's link lies under the cells; what is not a cell leads to it. */
+.card-surface { grid-area: auto; position: absolute; inset: 0; border-radius: inherit; }
+.card[data-keyboard-focus]:focus { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
+/* Only the active part lights up, not the card around it. */
+.card:has([data-interactive]:is(:hover, :focus-visible))::before { opacity: 0; }
 /* The orchestrator stands out with an accent border and a faint accent tint. Children stay neutral. */
 .card.orchestrator { border-color: var(--md-primary); background: color-mix(in srgb, var(--md-primary-container) 35%, var(--md-surface-container-lowest)); }
 .card.ineligible > * { opacity: var(--md-disabled-content-opacity); }

@@ -15,6 +15,8 @@ const props = defineProps<{
     label: string
     /** The rest of the hint (line breaks are kept) and the accessible description. */
     hint?: string
+    /** The accessible description when it must say more than the hint shows. */
+    description?: string
     /** At most one destination: a route, a URL or an action. Without one the target can only be inspected. */
     to?: RouteLocationRaw
     href?: string
@@ -58,7 +60,7 @@ function activate(event: MouseEvent) {
 
 <template>
     <component :is="tag" :ref="setElement" v-bind="{...semantics, ...listeners}" class="card-target" :class="{underline}"
-        data-card-target :data-interactive="enabled || undefined" :aria-label="label" :aria-description="hint || undefined"
+        data-card-target :data-interactive="enabled || undefined" :aria-label="label" :aria-description="description || hint || undefined"
         :aria-describedby="open && (hint || $slots.preview) ? id : undefined"
         @click.capture="refuse" @keydown.capture="refuse" @click="activate">
         <slot />
