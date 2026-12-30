@@ -27,8 +27,11 @@ def test_phone_git_card_does_not_scroll_horizontally(server: E2EServer, logged_i
     # The label names the compared ref and the diff (ticket 01 of #195).
     fact = logged_in.get_by_label(re.compile(r"^Git.*: ahead 1, behind 2, diff \+1234"))
     expect(fact).to_contain_text(re.compile(r"↑1\s*↓2"))
-    expect(fact.get_by_text("+1.2e119", exact=True)).to_be_visible()
-    expect(fact.get_by_text("\N{MINUS SIGN}9.8e119", exact=True)).to_be_visible()
+    # The committed changes stand in the cell of their own beside it, at a bounded length.
+    changes = logged_in.locator('[data-diff="diff-target"]')
+    expect(changes.get_by_text("+1e119", exact=True)).to_be_visible()
+    expect(changes.get_by_text("\N{MINUS SIGN}1e120", exact=True)).to_be_visible()
     expect(logged_in.locator("dl")).to_have_count(0)
     assert logged_in.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    assert fact.evaluate("el => el.scrollWidth <= el.clientWidth")
+    for cell in (fact, changes):
+        assert cell.evaluate("el => el.scrollWidth <= el.clientWidth")

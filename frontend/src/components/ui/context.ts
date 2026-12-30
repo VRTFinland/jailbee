@@ -1,11 +1,12 @@
 import type {CardContext} from '../../protocol'
 
 const UNITS = ['', 'k', 'M', 'G', 'T']
-/** At most three significant characters and a unit: 999, 1.2k, 125k, 9.5M. */
+/** At most three significant characters and a unit: 999, 1.2k, 125k, 9.5M. Beyond 999T a power of ten: 1e119. */
 export function compactNumber(value: number): string {
     let scaled = value, unit = 0
     // Compare the rounded figure, or 999 999 would read 1000k.
     while (Math.round(scaled) >= 1000 && unit < UNITS.length - 1) { scaled /= 1000; unit++ }
+    if (Math.round(scaled) >= 1000) return value.toExponential(0).replace('+', '')
     return `${unit ? Number(scaled.toFixed(scaled < 9.95 ? 1 : 0)) : value}${UNITS[unit]}`
 }
 
