@@ -3,20 +3,27 @@ import {computed} from "vue"
 import AgentPill from "../AgentPill.vue"
 import CardTarget from "../CardTarget.vue"
 import {exactAge} from "../status"
-import {sessionRefusal, stateLabel, type CardSession} from "./cardSessions"
-import {modelEvidence, modelLabel} from "./sessionModel"
+import {cacheSentence} from "../sessionLabel"
+import {agentReading, sessionRefusal, stateLabel, type CardSession} from "./cardSessions"
+import {modelEvidence} from "./sessionModel"
 import {useCard} from "./cardContext"
 
 /** The container's agents: one target that leads where the card's surface leads. */
 defineProps<{reader?: boolean}>()
 const {row, card, prefix, sessions, destination, chooserOpen, agentPill, navigated} = useCard()
-const readings = computed(() => sessions.value.map(session => ({state: session.state, age: session.state_age_seconds ?? null, recentIdle: session.recent_idle, model: modelLabel(session)})))
+const readings = computed(() => sessions.value.map(agentReading))
+const ACTIVITY_LENGTH = 160
+/** The start of the latest activity text on one line: evidence, not a transcript. */
+function latestActivity({latest_task: task}: CardSession) {
+    const text = Array.from(task?.replace(/\s+/g, " ").trim() ?? "")
+    return text.length > 0 && `Latest activity: ${text.length > ACTIVITY_LENGTH ? `${text.slice(0, ACTIVITY_LENGTH - 1).join("").trimEnd()}…` : text.join("")}`
+}
 const evidence = (session: CardSession) => [
     !session.title_is_generic && session.title,
     session.state_age_seconds != null && `In this state for ${exactAge(session.state_age_seconds)}`,
     session.activity_age_seconds != null && `Last activity ${exactAge(session.activity_age_seconds)} ago`,
-    (session.cache_state === "cooling" || session.cache_state === "cold")
-        && `Prompt cache ${session.cache_state}${session.cache_age_seconds == null ? "" : `, last model call ${exactAge(session.cache_age_seconds)} ago`}`,
+    latestActivity(session),
+    cacheSentence(session),
     ...modelEvidence(session),
 ]
 const facts = computed(() => {

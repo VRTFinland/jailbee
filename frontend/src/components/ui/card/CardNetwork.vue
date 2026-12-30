@@ -17,7 +17,7 @@ const until = useDeadline()
 const facts = computed(() => card.value?.exceptions)
 const mode = computed(() => facts.value?.loose ? "loose" : card.value?.network ?? null)
 const reading = computed(() => {
-    if (mode.value === "strict") return {icon: "lock" as const, label: "Strict network", figure: "", left: ""}
+    if (mode.value === "strict") return {icon: "lock" as const, strict: true, label: "Strict network", figure: "", left: ""}
     if (mode.value !== "loose") return {icon: undefined, label: "Network mode unknown", figure: "?", left: ""}
     return facts.value?.loose ? {icon: "globe" as const, label: "Loose network", figure: looseTime(facts.value), left: looseLabel(facts.value)}
         : {icon: "globe" as const, label: "Loose network", figure: "?", left: "time left unknown"}
@@ -62,18 +62,19 @@ const egressLabel = computed(() => egressKnown.value ? `${egress.value.length} e
         <template #trigger>
             <CardTarget action class="figure" :label="reading.label" reading data-network
                 :hint="lines(reading.left, running && `Changing to: ${running}`, failure && `Last change failed: ${failure}`, 'Open network choices')">
-                <Spinner v-if="running" class="busy" /><Icon v-else-if="reading.icon" :name="reading.icon" size="extra-small" />{{ reading.figure }}
+                <Spinner v-if="running" class="busy" /><Icon v-else-if="reading.icon" :name="reading.icon" size="extra-small" :data-strict="reading.strict" />{{ reading.figure }}
             </CardTarget>
         </template>
         <template v-if="failure" #leading><p class="ui-field-error" role="alert">{{ failure }}</p></template>
     </Menu>
-    <CardTarget v-else class="figure" :label="reading.label" :hint="reading.left" data-network><Icon v-if="reading.icon" :name="reading.icon" size="extra-small" />{{ reading.figure }}</CardTarget>
+    <CardTarget v-else class="figure" :label="reading.label" :hint="reading.left" data-network><Icon v-if="reading.icon" :name="reading.icon" size="extra-small" :data-strict="reading.strict" />{{ reading.figure }}</CardTarget>
     <CardTarget v-if="egress.length || !egressKnown" class="figure" :label="egressLabel" v-bind="egressTarget" :hint="lines(...egress, egressTarget.hint)" reading data-egress @activate="openQuick('egress')"><span class="extra"><Icon name="shield" size="extra-small" />{{ egressKnown ? `+${capped(egress.length)}` : "?" }}</span></CardTarget>
 </template>
 
 <style scoped>
 .figure { justify-content: center; gap: var(--md-container-card-inset); font-size: var(--md-container-card-count); white-space: nowrap; }
 .figure > svg { flex: none; }
+[data-strict] { background: var(--md-indicator-surface); color: var(--md-indicator-network); }
 .busy { width: var(--md-icon-extra-small); height: var(--md-icon-extra-small); }
 .extra { display: inline-flex; align-items: center; gap: var(--md-container-card-inset); background: var(--md-indicator-surface); color: var(--md-indicator-network); }
 </style>

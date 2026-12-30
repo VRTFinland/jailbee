@@ -40,6 +40,10 @@ const props = defineProps<{
     attention?: boolean
     /** Compact symmetric insets for full-width notification cards. */
     compact?: boolean
+    /** Give the leading slot at least a session pill's width, so the titles of a list line up. */
+    pillLeading?: boolean
+    /** Something that is over, such as an ended session: a subdued, slanted title. */
+    ended?: boolean
 }>()
 defineEmits<{activate: [event: MouseEvent]}>()
 
@@ -55,7 +59,7 @@ function clickBody(event: MouseEvent) {
 
 <template>
     <li class="list-row" :class="{selected, wrap, 'one-line': oneLine, 'filter-context': context, attention, linked: to !== undefined || href !== undefined || action, 'ui-state-layer': to !== undefined || href !== undefined || action}"
-        :data-compact="compact || undefined" :data-direct-surface="directSurface || undefined" :aria-current="selected && to === undefined ? 'true' : undefined" @click="clickBody">
+        :data-compact="compact || undefined" :data-pill-leading="pillLeading || undefined" :data-ended="ended || undefined" :data-direct-surface="directSurface || undefined" :aria-current="selected && to === undefined ? 'true' : undefined" @click="clickBody">
         <span v-if="$slots.leading" class="list-row-leading"><slot name="leading" /></span>
         <span class="list-row-title">
             <router-link v-if="to !== undefined" :to="to" class="list-row-link"
@@ -145,6 +149,9 @@ function clickBody(event: MouseEvent) {
     outline-offset: calc(-1 * var(--md-space-4) / 2);
 }
 .list-row-leading { position: relative; z-index: var(--md-layer-raised); display: inline-flex; }
+.list-row[data-pill-leading] > .list-row-leading { justify-content: center; min-width: var(--md-container-card-pill-min); }
+.list-row[data-ended]:not(.selected) > .list-row-title { color: var(--md-on-surface-variant); }
+.list-row[data-ended] > .list-row-title { font-style: italic; }
 .list-row-title {
     grid-column: 1;
     min-width: 0;

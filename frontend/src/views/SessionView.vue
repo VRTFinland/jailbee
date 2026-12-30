@@ -1486,7 +1486,7 @@ watch(
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>
             </span>
         </TitleBar>
-        <SessionContainerCard :container="sessionContainer" @constrained="cardConstrained = $event" />
+        <SessionContainerCard :container="sessionContainer" :session-title="agentId === null ? title : null" @constrained="cardConstrained = $event" />
         <div class="page">
             <p v-if="dashboard && !dashboard.state.connected && !dashboard.staleReason" class="notice ui-notice">Connecting…</p>
             <p v-if="error" class="notice ui-notice">{{ error }}</p>

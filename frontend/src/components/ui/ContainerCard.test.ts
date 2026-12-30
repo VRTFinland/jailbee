@@ -600,6 +600,13 @@ describe("Container card targets", () => {
         expect(wrapper.findAll("[title]")).toEqual([])
         wrapper.unmount()
     })
+    it("has no native tooltip while work is in progress, whose words stay in the card's hint", async () => {
+        const wrapper = render({...busy, create_phase: "cloning"})
+        expect(wrapper.get('[data-card-name] [role="status"]').text()).toBe("Creating · cloning")
+        expect(wrapper.get("[data-card-name]").attributes("aria-description")).toContain("Creating · cloning")
+        expect(wrapper.findAll("[title]")).toEqual([])
+        wrapper.unmount()
+    })
     it("offers an action only where there is one", async () => {
         const {wrapper} = await mountCard(busy)
         const inert = wrapper.findAll("[data-card-target]:not([data-interactive])").map(target => target.attributes("aria-label"))

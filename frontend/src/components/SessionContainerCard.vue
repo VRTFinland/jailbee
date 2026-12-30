@@ -9,12 +9,14 @@ import ContainerActions from "./ContainerActions.vue"
 import AgentPill from "./ui/AgentPill.vue"
 import CardTarget from "./ui/CardTarget.vue"
 import Icon from "./ui/Icon.vue"
-import {splitName} from "./ui/card/cardFormat"
-import {stateLabel} from "./ui/card/cardSessions"
+import SplitName from "./ui/SplitName.vue"
+import {agentReading, stateLabel} from "./ui/card/cardSessions"
 import {sortSessions} from "./ui/status"
 import {viewportBounds, viewportListeners} from "./ui/viewportPlacement"
 
-const props = defineProps<{container: string | null; preview?: 'expanded' | 'minimized'; previewOpacity?: number}>()
+const props = defineProps<{container: string | null; preview?: 'expanded' | 'minimized'; previewOpacity?: number
+    /** What the session being read is called, for its row once it has ended. */
+    sessionTitle?: string | null}>()
 const emit = defineEmits<{constrained: [value: boolean]}>()
 const dashboard = useDashboard()
 // The last known card stays through a lost connection; a lock or a sign-out clears the view itself.
@@ -46,7 +48,6 @@ async function toggle(focus = '[data-row-menu]') {
 }
 /** A key keeps its place on the control that undoes it; a pointer leaves the card idle and translucent. */
 const toggleDirectly = (event: MouseEvent) => toggle(event.detail ? '' : '[data-card-size]')
-const name = computed(() => splitName(row.value?.short_name ?? ''))
 const sessions = computed(() => sortSessions(row.value?.card?.sessions ?? []))
 const agents = computed(() => sessions.value.length ? sessions.value.map(stateLabel) : [row.value?.card ? 'No live session' : 'Sessions unknown'])
 const cardSizeAction = computed(() => ({item: {value: 'local:toggle-card-size', label: collapsed.value ? 'Expand card' : 'Minimize card', icon: collapsed.value ? 'expand-content' as const : 'collapse-content' as const}, run: () => void toggle()}))
@@ -100,13 +101,13 @@ onBeforeUnmount(() => {
             @touchmove.capture="touchmove" @contextmenu.capture="contextmenu">
             <div v-if="collapsed" class="minimized" :class="{stale: !!dashboard?.staleReason}">
                 <CardTarget action class="restore" data-card-size :label="`Expand card, ${row.short_name}`" :hint="agents.join('\n')" @activate="toggleDirectly">
-                    <span class="mini-name"><span>{{ name[0] }}</span><span v-if="name[1]">{{ name[1] }}</span></span>
-                    <AgentPill class="mini-agents" :sessions="sessions.map(session => ({state: session.state, age: session.state_age_seconds ?? null, recentIdle: session.recent_idle}))" :unknown="!row.card" brief />
+                    <SplitName class="mini-name" :name="row.short_name" />
+                    <AgentPill class="mini-agents" :sessions="sessions.map(agentReading)" :unknown="!row.card" brief />
                 </CardTarget>
                 <ContainerActions v-if="actionsAvailable" :name="row.name" v-model:open="menuOpen" :reset-position="reset" :card-size-action="cardSizeAction" viewport-anchor />
             </div>
             <ul v-else class="reader-rows">
-                <ContainerCard :key="row.name" :row="row" :prefix="repo?.prefix" reader :hide-actions="!actionsAvailable" :reset-position="reset" :card-size-action="cardSizeAction" v-model:menu-open="menuOpen">
+                <ContainerCard :key="row.name" :row="row" :prefix="repo?.prefix" reader :session-title="sessionTitle" :hide-actions="!actionsAvailable" :reset-position="reset" :card-size-action="cardSizeAction" v-model:menu-open="menuOpen">
                     <template #controls><span class="size"><CardTarget action class="minimize" data-card-size label="Minimize card" @activate="toggleDirectly"><Icon name="collapse-content" size="small" /></CardTarget></span></template>
                 </ContainerCard>
             </ul>
@@ -176,8 +177,6 @@ onBeforeUnmount(() => {
 }
 .minimized.stale { border-style: dashed; border-color: var(--md-outline); }
 .restore { gap: var(--md-space-8); min-height: var(--md-target-min); padding-inline: var(--md-space-12) var(--md-space-4); border-radius: var(--md-shape-full); }
-.mini-name { display: flex; min-width: 0; font: var(--md-type-title-small-weight) var(--md-type-title-small-size) / var(--md-type-title-small-line-height) var(--md-font-mono); white-space: nowrap; }
-.mini-name > span { overflow: hidden; text-overflow: ellipsis; }
-.mini-name > span:nth-child(2) { flex: none; }
+.mini-name { font: var(--md-type-emphasis-weight) var(--md-type-title-small-size) / var(--md-type-title-small-line-height) var(--md-font-mono); }
 .restore .mini-agents { flex: none; width: auto; margin-inline-start: auto; }
 </style>

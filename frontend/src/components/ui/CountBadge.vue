@@ -7,9 +7,10 @@ import {capped} from "./card/cardFormat"
 defineProps<{icon: IconName; count: number | null}>()
 </script>
 
-<template><span class="count" :data-unknown="count === null || undefined" aria-hidden="true"><Icon :name="icon" size="extra-small" />{{ count === null ? "?" : capped(count) }}</span></template>
+<template><span class="count" :data-unknown="count === null || undefined" :data-zero="count === 0 || undefined" aria-hidden="true"><Icon :name="icon" size="extra-small" />{{ count === null ? "?" : capped(count) }}</span></template>
 
 <style scoped>
-.count { display: inline-flex; align-items: center; gap: var(--md-container-card-inset); white-space: nowrap; }
+.count { display: inline-flex; align-items: center; gap: var(--md-container-card-inset); white-space: nowrap; color: var(--md-agent-waiting); }
+.count[data-zero] { color: inherit; }
 .count[data-unknown] { color: var(--md-on-surface-variant); }
 </style>

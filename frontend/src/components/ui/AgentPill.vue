@@ -61,7 +61,7 @@ const count = computed(() => marks.value.length > MARKS ? `+${marks.value.length
 .agent-pill { display: flex; align-items: center; justify-content: flex-end; gap: var(--md-space-4); width: 100%; min-width: 0; font-family: var(--md-font-mono); font-variant-numeric: tabular-nums; }
 .agent-pill > svg { flex: none; }
 .stack { display: grid; justify-items: end; min-width: 0; text-align: right; }
-.age { font-size: var(--md-container-card-state-age); font-weight: var(--md-type-label-medium-weight); line-height: 1.2; }
+.age { font-size: var(--md-container-card-state-age); font-weight: var(--md-type-emphasis-weight); line-height: 1.2; }
 .model { min-width: 0; max-width: 100%; overflow: hidden; color: var(--md-on-surface-variant); font-size: var(--md-container-card-model); line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .symbol { justify-content: center; width: var(--md-pill-height); padding: 0; font-size: var(--md-type-label-large-size); }
 /* Only what asks for someone is filled; ordinary work and idling stay quiet. */

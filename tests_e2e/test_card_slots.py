@@ -138,3 +138,37 @@ def test_card_part_hover_shows_action_and_dims_body(
     shortcuts.get_by_role("button", name="All mount details", exact=True).click()
     expect(page.get_by_role("dialog", name="Mounts — mounted", exact=True)).to_be_visible()
     expect(shortcuts).to_have_count(0)
+
+
+def test_a_long_name_is_cut_in_the_middle_without_a_gap(server: E2EServer, logged_in: Page) -> None:
+    server.push(
+        snapshot_of(repo_group("work", container("work-authentication-of-sessions", "work")))
+    )
+    logged_in.goto(server.url)
+    show_container_cards(logged_in)
+    name = logged_in.locator("[data-card-name] .split-name")
+    for width in (310, 330, 350, 377):
+        logged_in.locator("[data-container]").evaluate(
+            "(card, width) => { card.style.width = `${width}px` }", width
+        )
+        # In monospace, whole letters and the ellipsis fill the head to the tail's edge.
+        gap = name.evaluate(
+            """name => {
+            const probe = document.createElement('span');
+            probe.style.cssText = 'position: absolute; width: 1ch';
+            name.append(probe);
+            const letter = probe.getBoundingClientRect().width;
+            probe.remove();
+            const [head, tail] = [...name.children].map(part => part.getBoundingClientRect());
+            const letters = head.width / letter;
+            return {cut: name.children[0].scrollWidth > name.children[0].clientWidth, tail: tail.width / letter,
+                rest: letters - Math.round(letters), between: tail.left - head.right};
+        }"""
+        )
+        assert gap["cut"], (width, gap)
+        assert 7 <= gap["tail"] < 7.2, (width, gap)
+        assert 0.01 < gap["rest"] < 0.1, (width, gap)
+        assert abs(gap["between"]) < 0.1, (width, gap)
+    server.push(snapshot_of(repo_group("work", container("work-history-ingestion", "work")), seq=2))
+    expect(name).to_have_text("history-ingestion")
+    assert name.evaluate("name => name.children[0].scrollWidth <= name.children[0].clientWidth")

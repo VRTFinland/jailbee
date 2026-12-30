@@ -156,6 +156,27 @@ describe("Opening agent sessions from the card", () => {
         mounted.card.unmount()
     })
 
+    it("lists the session being read as ended when it is no longer live, once, in the reader alone", async () => {
+        const at = "/repos/work/sessions/claude/gone"
+        const mounted = await mountCard(rowOf(BUSY), {reader: true, sessionTitle: "Finished work"}, at)
+        await surface(mounted).trigger("click")
+        await flushPromises()
+        expect(rows()).toEqual(["●2m Task busy claude · working", "Finished work claude · ended · Current", "Session history"])
+        expect(chooser()!.getAttribute("aria-label") ?? chooser()!.textContent).toContain("1 live")
+        const own = within(chooser()!).getByRole("link", {name: /^Finished work/})
+        expect([own.getAttribute("aria-current"), own.getAttribute("href")]).toEqual(["true", at])
+        // Resumed, it takes its live reading in the same row.
+        await mounted.card.setProps({row: rowOf(session("gone", "waiting", 1), BUSY)})
+        expect(rows()).toEqual(["●2m Task busy claude · working", "◆1m Task gone claude · waiting for you · Current", "Session history"])
+        mounted.card.unmount()
+
+        const plain = await mountCard(rowOf(BUSY, WAITING), {}, at)
+        await surface(plain).trigger("click")
+        await flushPromises()
+        expect(rows().filter(text => /ended|Current/.test(text))).toEqual([])
+        plain.card.unmount()
+    })
+
     it("keeps the container behind its name in every mode", async () => {
         for (const reader of [false, true]) {
             const mounted = await mountCard(rowOf(BUSY, WAITING), {reader})
@@ -257,6 +278,16 @@ describe("The agent pill's model and activity", () => {
         expect(pill(mounted).attributes("aria-description")!.split("\n")).toEqual([
             "Task busy", "In this state for 2m 10s", "Last activity 12s ago", "Prompt cache cooling, last model call 4m 10s ago",
             "Last observed model: jb.route.sol-high", "Route named by that model: sol-high", "Open the transcript"])
+        mounted.card.unmount()
+    })
+    it("adds the latest activity as bounded text on one line", async () => {
+        const mounted = await mountCard(rowOf({...BUSY, latest_task: "Run the\n  <b>targeted</b> tests"}))
+        const line = () => pill(mounted).attributes("aria-description")!.split("\n").filter(text => text.startsWith("Latest activity: "))
+        expect(line()).toEqual(["Latest activity: Run the <b>targeted</b> tests"])
+        await mounted.card.setProps({row: rowOf({...BUSY, latest_task: "x".repeat(5000)})})
+        expect(line()).toEqual([`Latest activity: ${"x".repeat(159)}…`])
+        await mounted.card.setProps({row: rowOf({...BUSY, latest_task: "  "})})
+        expect(line()).toEqual([])
         mounted.card.unmount()
     })
     it("leaves unknown activity and a title that names no work out", async () => {

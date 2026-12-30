@@ -7,11 +7,11 @@ import CardTarget from "../CardTarget.vue"
 import Icon from "../Icon.vue"
 import Menu from "../Menu.vue"
 import Spinner from "../Spinner.vue"
+import SplitName from "../SplitName.vue"
 import StatusChip from "../StatusChip.vue"
 import {lifecycleEntries, type MenuItem} from "../menuTree"
 import {containerStatus} from "../status"
 import CardAgent from "./CardAgent.vue"
-import {splitName} from "./cardFormat"
 import {lines, quickTarget, useCard} from "./cardContext"
 import {stateLabel} from "./cardSessions"
 
@@ -44,7 +44,6 @@ const operation = computed(() => {
     return entry ? {label, target: {action: true}, hint: lines(facts, "Open the live output"), open: () => { dashboard!.openToast(entry.entry_id); navigated() }}
         : {label, target: {}, hint: facts, open: () => {}}
 })
-const name = computed(() => splitName(row.value.short_name))
 /** The full name and the relations the fixed layout has no room for. */
 const nameHint = computed(() => [row.value.name, row.value.orchestrator && "Orchestrator",
     row.value.child && `Child of ${row.value.child.orchestrator_short_name}`,
@@ -59,9 +58,9 @@ const nameHint = computed(() => [row.value.name, row.value.orchestrator && "Orch
             <span v-else class="phase">
                 <CardTarget v-if="operation" class="center" :label="operation.label" v-bind="operation.target" :hint="operation.hint" reading data-phase-target data-operation @activate="operation.open()"><Spinner /></CardTarget>
                 <Menu v-else-if="lifecycle.length" class="phase-menu" :label="`Lifecycle of ${row.short_name}`" :items="lifecycle" @select="runLifecycle">
-                    <template #trigger><CardTarget action class="center" :label="`${status.label ?? status.status}, lifecycle of ${row.short_name}`" hint="Start, stop and other lifecycle actions" data-phase-target data-status-menu><StatusChip v-bind="status" icon-only :title="undefined" /></CardTarget></template>
+                    <template #trigger><CardTarget action class="center" :label="`${status.label ?? status.status}, lifecycle of ${row.short_name}`" hint="Start, stop and other lifecycle actions" data-phase-target data-status-menu><StatusChip v-bind="status" bare /></CardTarget></template>
                 </Menu>
-                <CardTarget v-else class="center" :label="status.label ?? status.status" data-phase-target><StatusChip v-bind="status" icon-only :title="undefined" /></CardTarget>
+                <CardTarget v-else class="center" :label="status.label ?? status.status" data-phase-target><StatusChip v-bind="status" bare /></CardTarget>
             </span>
         </span>
         <CardTarget class="title" underline :to="containerRoute" :label="row.short_name" :hint="nameHint"
@@ -70,7 +69,7 @@ const nameHint = computed(() => [row.value.name, row.value.orchestrator && "Orch
                 <span class="heading">
                     <span v-if="row.orchestrator" class="role helm" data-role-icon aria-hidden="true">⎈</span>
                     <span v-else-if="childMarker && row.child" class="role" data-role-icon aria-hidden="true"><Icon name="child" size="small" /></span>
-                    <span class="name fixed-name"><span>{{ name[0] }}</span><span v-if="name[1]">{{ name[1] }}</span></span>
+                    <SplitName class="name" :name="row.short_name" />
                 </span>
                 <span v-if="workLabel" class="work"><BusyPill :label="workLabel" compact /></span>
             </span>
@@ -80,7 +79,7 @@ const nameHint = computed(() => [row.value.name, row.value.orchestrator && "Orch
             <slot name="controls" />
             <span v-if="!hideActions" class="menu">
                 <ContainerActions :name="row.name" hide-progress :include-ancestors="includeAncestors" :viewport-anchor="reader" :reset-position="resetPosition" :card-size-action="cardSizeAction" v-model:open="menuOpen" @select="navigated()">
-                    <template #trigger="{label}"><CardTarget action class="center" data-row-menu :label="label" hint="Context menu (Ctrl+K / Cmd+K)"><Icon name="more-horiz" /></CardTarget></template>
+                    <template #trigger="{label}"><CardTarget action class="center" data-row-menu :label="label" hint="Context menu (Ctrl+K / Cmd+K)"><Icon name="menu" /></CardTarget></template>
                 </ContainerActions>
             </span>
         </span>
@@ -91,20 +90,15 @@ const nameHint = computed(() => [row.value.name, row.value.orchestrator && "Orch
 .fixed-header { display: grid; grid-template-columns: subgrid; }
 .leading { position: relative; z-index: var(--md-layer-raised); display: grid; place-items: center; }
 .phase, .phase-menu { display: grid; width: min(var(--card-control, var(--md-space-24)), 26cqi); height: 100%; min-width: 0; }
-/* The cell takes the press: the chip has a long-press label of its own. */
-.phase :deep(.status-chip) { pointer-events: none; padding: 0; border: 0; background: transparent; color: inherit; }
 .center { justify-content: center; }
-.title { font: var(--md-type-title-small-weight) var(--md-type-title-small-size) / var(--md-type-title-small-line-height) var(--md-font-mono); white-space: nowrap; }
+.title { font: var(--md-type-emphasis-weight) var(--md-type-title-small-size) / var(--md-type-title-small-line-height) var(--md-font-mono); white-space: nowrap; }
 .title-lines { display: grid; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); min-width: 0; max-width: 100%; height: 100%; }
 /* Exactly the letters, whatever icon stands before them, so a line fits below. */
 .heading { grid-row: 2; height: 1.15em; line-height: 1.15; display: flex; align-items: center; gap: var(--md-space-4); min-width: 0; }
 /* Below the name, which keeps its place while work comes and goes. */
-.work { grid-row: 3; display: inline-flex; align-items: flex-start; min-width: 0; height: 0; line-height: 1; }
+.work { grid-row: 3; display: inline-flex; align-items: flex-start; min-width: 0; height: 0; font-weight: var(--md-type-label-small-weight); line-height: 1; }
 .role { display: inline-flex; flex: none; color: var(--md-on-surface-variant); }
 .helm { color: var(--md-primary); }
-.name { display: flex; min-width: 0; overflow: hidden; }
-.name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.name > span:nth-child(2) { flex: none; max-width: 78%; overflow: hidden; text-overflow: ellipsis; }
 .header-end { display: flex; gap: var(--md-container-card-inset); min-width: 0; }
 /* One width whatever the agents do, so neither the name nor the menu moves. */
 .agents { flex: none; width: min(var(--md-container-card-agent), 26cqi); }

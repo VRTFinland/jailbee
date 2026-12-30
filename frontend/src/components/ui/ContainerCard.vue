@@ -14,10 +14,11 @@ import CardHeader from "./card/CardHeader.vue"
 import CardMenuRow from "./card/CardMenuRow.vue"
 import CardTitle from "./card/CardTitle.vue"
 import CardUsage from "./card/CardUsage.vue"
-import SessionChooser from "./SessionChooser.vue"
+import SessionChooser, {type CurrentSession} from "./SessionChooser.vue"
 import {CARD_TARGETS_TABBABLE} from "./cardTargetFocus"
 import {provideCard} from "./card/cardContext"
-import {cardDestination, sessionKeys} from "./card/cardSessions"
+import {FOOTER_GRID} from "./card/footerTitle"
+import {cardDestination} from "./card/cardSessions"
 import type {MenuItem} from "./menuTree"
 import {agentStatus, sortSessions} from "./status"
 
@@ -41,7 +42,10 @@ const props = defineProps<{row: ContainerRow; context?: boolean
     /** A ranking row with one metric instead of the full card. */
     density?: "row"; metric?: "cpu" | "memory"; metricScale?: number
     /** The session reader's floating card: its body always opens the session chooser. */
-    reader?: boolean; resetPosition?: () => void; cardSizeAction?: {item: MenuItem; run: () => void}
+    reader?: boolean
+    /** What the session being read is called, for its row in the chooser once it has ended. */
+    sessionTitle?: string | null
+    resetPosition?: () => void; cardSizeAction?: {item: MenuItem; run: () => void}
     /** In the grid, which is one tab stop: whether Tab reaches this card, and from it its controls. */
     gridFocus?: "none" | "card" | "controls"}>()
 const emit = defineEmits<{select: [gesture: RowSelectionGesture]; navigate: []; open: [event: MouseEvent]}>()
@@ -68,11 +72,12 @@ const chooserOpen = ref(false)
 const agentPill = shallowRef<HTMLElement>()
 // Absent in a standalone mount without a router.
 const route = inject(routeLocationKey, undefined)
-/** The session whose transcript the page shows, when it is one of this card's. */
-const currentSession = computed(() => {
+/** The session whose transcript the page shows: the reader's own, live or ended, or one of this card's live ones. */
+const currentSession = computed<CurrentSession | undefined>(() => {
     const {prefix, agent, sessionId} = route?.params ?? {}
-    const index = prefix === props.prefix ? sessions.value.findIndex(session => session.agent === agent && session.session_id === sessionId) : -1
-    return index < 0 ? undefined : sessionKeys(sessions.value)[index]
+    if (prefix !== props.prefix || typeof agent !== "string" || typeof sessionId !== "string") return undefined
+    return props.reader || sessions.value.some(session => session.agent === agent && session.session_id === sessionId)
+        ? {agent, session_id: sessionId, title: props.sessionTitle} : undefined
 })
 
 provide(CARD_TARGETS_TABBABLE, computed(() => props.gridFocus === undefined || props.gridFocus === "controls"))
@@ -176,7 +181,7 @@ provideCard(() => props.row, {
             <CardGit class="card-column" />
             <CardUsage class="card-column" />
         </div>
-        <CardFooter class="card-footer"><template #title><CardTitle /></template></CardFooter>
+        <CardFooter class="card-footer" :style="FOOTER_GRID"><template #title><CardTitle /></template></CardFooter>
         <SessionChooser v-model:open="chooserOpen" :sessions="sessions" :name="row.short_name" :prefix="prefix" :current="currentSession" :anchor="agentPill" :origin="chooserOrigin" @navigate="emit('navigate')" />
         <ContextActionViews v-if="partActions === ownPartActions" :actions="ownPartActions" />
         <slot />
@@ -229,8 +234,8 @@ provideCard(() => props.row, {
 }
 .card-column + .card-column { border-inline-start: 1px solid var(--md-hairline); }
 .card-footer {
-    grid-template-areas: 'pr conflict failure children inbox outbox';
-    grid-template-columns: minmax(0, 20fr) minmax(0, 10fr) minmax(0, 10fr) minmax(0, 32fr) minmax(0, 14fr) minmax(0, 14fr);
+    grid-template-areas: var(--footer-areas);
+    grid-template-columns: var(--footer-columns);
     height: var(--card-footer-row);
     border-block-start: 1px solid var(--md-hairline);
 }
