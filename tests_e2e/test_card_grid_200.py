@@ -153,12 +153,18 @@ def test_large_warning_icons_are_separate(
         pr_state="open",
         pr_slug="example/widgets",
         git_status=GitStatus("clean", "clean", "1", "conflict", unread_inbox=128),
+        inbox_unread=128,
         job_kind="create",
         job_phase="failed",
         grant=GrantView(4, (), (), False, ()),
     )
     child = container("work-child", "work", child=ChildView(row.name, "working", (), False, ()))
-    partial = replace(row, git_status=GitStatus("clean", "clean", "1", "conflict"), job_phase=None)
+    partial = replace(
+        row,
+        git_status=GitStatus("clean", "clean", "1", "conflict"),
+        inbox_unread=None,
+        job_phase=None,
+    )
     empty = replace(partial, pr_number=None, pr_state=None, git_status=None)
     server.push(snapshot_of(repo_group("work", empty, child)))
     page.goto(server.url)
@@ -312,6 +318,7 @@ def test_narrow_touch_child_count_fits_its_slot(
         pr_state="open",
         pr_slug="example/widgets",
         git_status=GitStatus("clean", "clean", "1", "conflict", unread_inbox=128),
+        inbox_unread=128,
         job_kind="create",
         job_phase="failed",
         grant=GrantView(4, (), (), False, ()),
@@ -685,6 +692,7 @@ def test_narrow_fine_full_footer_fits(server: E2EServer, logged_in: Page) -> Non
         pr_state="open",
         pr_slug="example/widgets",
         git_status=GitStatus("clean", "clean", "1", "conflict", unread_inbox=128),
+        inbox_unread=128,
         job_kind="create",
         job_phase="failed",
         grant=GrantView(4, (), (), False, ()),
@@ -723,6 +731,7 @@ def test_child_count_fits_single_row_footer(server: E2EServer, logged_in: Page, 
         pr_state="open",
         pr_slug="example/widgets",
         git_status=GitStatus("clean", "clean", "1", "conflict", unread_inbox=128),
+        inbox_unread=128,
         job_kind="create",
         job_phase="failed",
     )
@@ -735,8 +744,15 @@ def test_child_count_fits_single_row_footer(server: E2EServer, logged_in: Page, 
         )
         for i in range(64)
     ]
-    empty = replace(row, pr_number=None, pr_state=None, git_status=None, job_phase=None)
-    partial = replace(row, git_status=GitStatus("clean", "clean", "1", "conflict"), job_phase=None)
+    empty = replace(
+        row, pr_number=None, pr_state=None, git_status=None, inbox_unread=None, job_phase=None
+    )
+    partial = replace(
+        row,
+        git_status=GitStatus("clean", "clean", "1", "conflict"),
+        inbox_unread=None,
+        job_phase=None,
+    )
     server.push(snapshot_of(repo_group("work", empty)))
     page.goto(server.url)
     show_container_cards(page)
