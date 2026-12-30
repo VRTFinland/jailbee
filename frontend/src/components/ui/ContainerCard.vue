@@ -455,7 +455,7 @@ function bytes(value: number | null): string {
 .row.fixed-card.one-line :deep(> .list-row-trailing) { grid-area: 1 / 3; width: 100%; max-width: none; }
 .fixed-card :deep(> .list-row-body) { grid-area: 2 / 1 / auto / -1; }
 .fixed-card .heading { display: flex; min-height: 0; gap: var(--md-space-4); }
-.fixed-title { display: grid; min-width: 0; }
+.fixed-title { display: grid; grid-template-rows: auto auto; min-width: 0; align-self: stretch; align-content: start; }
 .fixed-card .fixed-name { display: flex; }
 .fixed-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fixed-name > span:nth-child(2) { flex: none; max-width: 78%; overflow: hidden; text-overflow: ellipsis; }

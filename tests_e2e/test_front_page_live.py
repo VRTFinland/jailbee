@@ -118,10 +118,11 @@ def test_front_page_gutter_and_family_overhang(
     cards = family.get_by_role("listitem")
     expect(cards).to_have_count(2)
     # The family background overhangs on phones; the cards stay inside the page gutters.
-    card_width = min(377, width / zoom - 2 * gutter)
+    assert zoom == pytest.approx(0.9)
+    card_width = min(377, width - 2 * gutter * zoom)
     for card in cards.all():
         card_box = card.bounding_box()
-        assert card_box and card_box["width"] / zoom == pytest.approx(card_width, abs=1)
+        assert card_box and card_box["width"] == pytest.approx(card_width, abs=1)
 
 
 def test_dark_eink_gallery_indicators_have_accessible_background(

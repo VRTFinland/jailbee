@@ -35,6 +35,8 @@ def test_grid_fills_wide_screens_and_is_one_column_on_a_phone(
     logged_in.set_viewport_size({"width": 1600, "height": 900})
     logged_in.goto(server.url)
     show_container_cards(logged_in)
+    assert logged_in.evaluate("matchMedia('(pointer: fine)').matches")
+    assert float(logged_in.evaluate("getComputedStyle(document.documentElement).zoom")) == 0.9
     expect(logged_in.locator('[data-repo="work"] [data-container]')).to_have_count(9)
     assert _columns(logged_in) > 2
     cards = logged_in.locator('[data-repo="work"] [data-container]')
@@ -65,6 +67,27 @@ def test_filtered_single_card_keeps_desktop_geometry(server: E2EServer, logged_i
     assert (box["width"], box["height"]) == (377, 124)
 
 
+def test_settings_scale_changes_fine_card_proportionally(
+    server: E2EServer, logged_in: Page
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1600, "height": 900})
+    _push(server)
+    sizes = []
+    for scale in (80, 120):
+        page.goto(f"{server.url}/#/settings")
+        page.get_by_label("Interface scale").select_option(str(scale))
+        page.goto(server.url)
+        show_container_cards(page)
+        card = page.locator('[data-repo="work"] [data-container]').first
+        expect(card).to_be_visible()
+        box = card.bounding_box()
+        assert box
+        sizes.append((box["width"], box["height"]))
+    assert sizes[1][0] / sizes[0][0] == pytest.approx(1.5, abs=0.01)
+    assert sizes[1][1] / sizes[0][1] == pytest.approx(1.5, abs=0.01)
+
+
 @pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
 def test_narrow_scaled_pr_and_conflict_do_not_overlap(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
@@ -82,7 +105,7 @@ def test_narrow_scaled_pr_and_conflict_do_not_overlap(server: E2EServer, logged_
     page.goto(server.url)
     show_container_cards(page)
     card = page.locator('[data-container="work-active"]')
-    pr = card.locator("a.pr")
+    pr = card.get_by_role("link", name="Pull request 28491: open", exact=True)
     conflict = card.get_by_role("img", name="Conflict", exact=True)
     expect(pr).to_have_text("#28491")
     expect(conflict).to_be_visible()
@@ -102,12 +125,16 @@ def test_narrow_scaled_pr_and_conflict_do_not_overlap(server: E2EServer, logged_
         """el => {
             const r = el.getBoundingClientRect(), p = el.parentElement.getBoundingClientRect();
             const hit = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);
-            return r.left >= p.left && r.right <= p.right && !hit?.closest('a.pr');
+            const link = el.closest('[data-container]').querySelector('.list-row-link');
+            return r.left >= p.left && r.right <= p.right && hit === link;
         }"""
     )
     assert pr.evaluate(
         """el => { const r = el.getBoundingClientRect();
-            return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('a') === el;
+            return [1, r.width/2, r.width-1].every(dx => {
+                const hit = document.elementFromPoint(r.x+dx,r.y+r.height/2);
+                return hit === el || el.contains(hit);
+            });
         }"""
     )
 
@@ -140,14 +167,35 @@ def test_live_activity_and_tokens_keep_existing_targets(
             }"""
         )
 
+    def hits(locator, point):
+        return locator.evaluate(
+            """(el, point) => {
+                const card = el.closest('[data-container]').getBoundingClientRect();
+                const hit = document.elementFromPoint(card.x + point[0], card.y + point[1]);
+                return hit === el || el.contains(hit);
+            }""",
+            point,
+        )
+
+    visible_name = name.locator(".fixed-name")
+    before_visible = rect(visible_name)
     before_name, before_context = rect(name), rect(context)
+    name_point = [before_name[0] + before_name[2] / 2, before_name[1] + before_name[3] / 2]
+    context_point = [
+        before_context[0] + before_context[2] / 2,
+        before_context[1] + before_context[3] / 2,
+    ]
+    assert hits(name, name_point) and hits(context, context_point)
     working = replace(row, job_kind="create", job_phase="cloning", job_live=True)
     server.push(snapshot_of(repo_group("work", working)))
     expect(card.get_by_text("Creating · cloning", exact=True)).to_be_visible()
     assert rect(name) == pytest.approx(before_name, abs=0.1)
+    assert rect(visible_name) == pytest.approx(before_visible, abs=0.1)
+    assert hits(name, name_point) and hits(context, context_point)
     server.push(snapshot_of(repo_group("work", row)))
     expect(card.get_by_text("Creating · cloning", exact=True)).to_have_count(0)
     assert rect(context) == pytest.approx(before_context, abs=0.1)
+    assert hits(name, name_point) and hits(context, context_point)
     updated = replace(mark, fresh_tokens=9500000)
     server.push(
         snapshot_of(
@@ -164,13 +212,7 @@ def test_live_activity_and_tokens_keep_existing_targets(
     )
     expect(card.locator('[data-session-action="tokens"]')).to_be_visible()
     assert rect(context) == pytest.approx(before_context, abs=0.1)
-    for locator in (name, context):
-        assert locator.evaluate(
-            """el => { const r = el.getBoundingClientRect();
-                const hit = document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
-                return !!hit?.closest(el.matches('a') ? 'a' : '[data-session-action=context]');
-            }"""
-        )
+    assert hits(name, name_point) and hits(context, context_point)
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
@@ -326,8 +368,8 @@ def test_coarse_phone_cards_have_stable_larger_targets(server: E2EServer, logged
     logged_in.set_viewport_size({"width": 390, "height": 900})
     logged_in.goto(server.url)
     show_container_cards(logged_in)
-    logged_in.locator("html").evaluate("el => el.style.zoom = '1'")
     assert logged_in.evaluate("matchMedia('(pointer: coarse)').matches")
+    assert float(logged_in.evaluate("getComputedStyle(document.documentElement).zoom")) == 1
     cards = logged_in.locator('[data-repo="work"] [data-container]')
     expect(cards).to_have_count(9)
     heights = []
@@ -335,7 +377,7 @@ def test_coarse_phone_cards_have_stable_larger_targets(server: E2EServer, logged
         box = cards.nth(i).bounding_box()
         assert box is not None
         heights.append(box["height"])
-    assert min(heights) > 124
+    assert min(heights) == pytest.approx(184, abs=1)
     assert max(heights) - min(heights) < 1
     assert _columns(logged_in) == 1
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
