@@ -31,14 +31,14 @@ function router() {
         {path: "/containers/:name", name: "container", component: stub},
     ]})
 }
-/** The card's rows: the body's direct children, without the empty anchors of closed dialogs. */
+/** The card's rows, without the empty anchors of closed dialogs. */
 async function rows(value: ContainerRow, props: Record<string, unknown> = {}) {
     const r = router()
     await r.push("/")
     const wrapper = mount(ContainerCard, {props: {row: value, ...props}, attachTo: document.body,
         global: {plugins: [r]}})
     await flushPromises()
-    const body = wrapper.get(".list-row-body").element
+    const body = wrapper.get(".card").element
     const set = [...body.children].filter(el => el.childElementCount || el.textContent).map(el => `${el.tagName.toLowerCase()}.${[...el.classList].filter(c => !c.startsWith("data-v")).sort().join(".")}`)
     wrapper.unmount()
     return set
@@ -49,7 +49,7 @@ afterEach(() => { document.body.innerHTML = "" })
 describe("Stable card height", () => {
     it.each([false, true])("draws the same rows with and without PR, exceptions, card data and timeline samples (compact %s)", async compact => {
         const none = await rows(bare, {compact})
-        expect(none).toEqual(["div.fixed-fields", "div.fixed-footer"])
+        expect(none).toEqual(["div.card-header.fixed-header", "div.card-fields", "div.card-footer"])
         expect(await rows({...bare, card}, {compact})).toEqual(none)
         expect(await rows({...bare, create_phase: "cloning", card: full,
             child: {orchestrator: "orch", orchestrator_short_name: "orch", state: "working", runner: "claude"}}, {compact, childMarker: true})).toEqual(none)

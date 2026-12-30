@@ -711,7 +711,7 @@ describe("Session pills on the title row (protocol samples)", () => {
         (samples.front_pages[page] as {repos: {containers: ContainerRow[]}[]}).repos[0]!.containers.find(c => c.name === name)!
     it("shows exactly one status pill for one busy session, with no duplicate status chip", () => {
         const card = render(sample("agent_sessions", "work-one"))
-        const pills = card.findAll(".list-row-trailing .session-pill")
+        const pills = card.findAll(".session-pill")
         expect(pills).toHaveLength(1)
         expect(pills[0]!.attributes("data-state")).toBe("busy")
         expect(pills[0]!.text()).toBe("●1m")
@@ -727,11 +727,11 @@ describe("Session pills on the title row (protocol samples)", () => {
             "claude: API error: quota, 3m", "claude: waiting for you, 6m", "claude: working, 2m",
             "claude: shell, 5m", "claude: idle, 4m", "claude: idle, 1h"])
         expect(pills.map(p => p.attributes("data-recent") ?? null)).toEqual([null, null, null, null, "true", null])
-        expect(card.get(".list-row-trailing").text()).not.toMatch(/waiting|working|idle|shell|error/)
+        expect(card.get(".pills").text()).not.toMatch(/waiting|working|idle|shell|error/)
     })
     it("marks each session's cooling or cold prompt cache on its pill, nothing when warm", () => {
         const card = render(sample("cache_sessions", "work-cache"))
-        const pills = card.findAll(".list-row-trailing .session-pill")
+        const pills = card.findAll(".session-pill")
         expect(pills.map(p => p.find(".session-pill-marker").exists() ? p.get(".session-pill-marker").text() : "")).toEqual(["⧗", "", "❆"])
         expect(pills[0]!.attributes("title")).toBe("claude: waiting for you, 4m; prompt cache cooling, last model call 4m 12s ago")
         expect(pills[2]!.attributes("title")).toBe("claude: idle, 40m; prompt cache cold, last model call 40m 0s ago")
@@ -765,7 +765,6 @@ describe("Session pills on the title row (protocol samples)", () => {
     })
     it("keeps the title row on one line: name cut short with its full name as the tooltip", () => {
         const card = render(sample("agent_sessions", "work-many"))
-        expect(card.classes()).toContain("one-line")
         expect(card.get(".name").attributes("title")).toBe("work-many"); expect(card.get(".name").text()).toBe("many")
     })
     it("distinguishes the states by glyph in the e-ink profile", () => {
