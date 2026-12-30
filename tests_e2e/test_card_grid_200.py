@@ -475,7 +475,7 @@ def test_live_activity_and_tokens_keep_existing_targets(
             ),
         )
 
-    visible_name = name.locator(".fixed-name")
+    visible_name = name.locator(".split-name")
     before_visible = rect(visible_name)
     before_name, before_context = rect(name), rect(context)
     name_point = [before_name[0] + before_name[2] / 2, before_name[1] + before_name[3] / 2]

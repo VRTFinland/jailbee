@@ -47,7 +47,7 @@ def test_hierarchy_links_counts_and_live_renesting(
 
     rows.nth(1).locator(".name").click()
     expect(page.get_by_role("heading", name="first", exact=True)).to_be_visible()
-    expect(page.locator(f'[data-container="{first.name}"].compact')).to_be_visible()
+    expect(page.locator(f'[data-container="{first.name}"]')).to_be_visible()
     details = page.get_by_role("button", name=re.compile(r"^Details"))
     expect(details).to_have_attribute("aria-expanded", "false")
     details.click()

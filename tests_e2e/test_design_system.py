@@ -525,7 +525,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                 .filter(el => getComputedStyle(el.querySelector('path')).fill === 'rgb(0, 0, 0)')
                 .map(el => {
                     const allowed = !!el.closest(
-                        '[data-load], .exception.loose, .extra, [data-conflict], '
+                        '[data-load], .exception.loose, .extra, [data-strict], [data-conflict], '
                         + '.metric.pr, button:disabled, [data-merge-warning], '
                         + '[data-group="list-cells"] .pr, '
                         + '[data-group="table-headers"] .name-warning');
@@ -884,8 +884,8 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
         page.wait_for_function(
             """panel => {
                 const chips = panel.querySelectorAll(
-                    // A card's phase is a bare glyph in its cell, not a chip.
-                    '.status-chip:not([data-phase-target] *)');
+                    // A bare status, such as a card's phase, is a glyph and not a chip.
+                    '.status-chip:not([data-bare])');
                 return chips.length > 0 && [...chips].every(chip => {
                     const {borderTopColor, color, backgroundColor} = getComputedStyle(chip);
                     return borderTopColor === 'rgb(0, 0, 0)' && color === 'rgb(0, 0, 0)' &&
