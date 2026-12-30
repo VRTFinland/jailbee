@@ -624,9 +624,6 @@ def _card_git(info: ContainerInfo, orchestrators: Orchestrators) -> CardGit:
         applicable=True,
         wt=_diff_text(gs.wt),
         target_missing=gs.behind_count == BEHIND_UNKNOWN,
-        predicted_conflict={"ok": False, "conflict": True}.get(gs.conflict),
-        unmerged=gs.unmerged,
-        in_progress=None if gs.in_progress == "?" else gs.in_progress,
     )
 
 

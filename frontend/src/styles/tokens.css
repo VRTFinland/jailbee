@@ -22,7 +22,6 @@
     --md-layout-image-height: 20rem;
     --md-layout-image-full-height: 70dvh;
     --md-layout-details-width: 24rem;
-    --md-layout-card-max: 26rem;
     /* Fixed container card at the default 16px root: 377 × 124, or 184px tall on touch. */
     --md-container-card-width: calc(23.5625rem / 0.9);
     --md-container-card-header: calc(2.25rem / 0.9);

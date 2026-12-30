@@ -21,7 +21,6 @@ from jailbee.dashboard import actions as dact
 from jailbee.dashboard.model import RepoTarget
 from jailbee.git_status import BEHIND_UNKNOWN
 from jailbee.state_service.dismissed_jobs import fingerprint
-from jailbee.web.menu_layout import SESSIONS_VERB
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -42,20 +41,15 @@ _LOOSE_CHOICES = (
     ("net-loose-never", "Loose without expiry", "never"),
 )
 
-_MENU_KEYS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("start", ("start",)),
-    ("restart", ("restart",)),
-    ("stop", ("stop",)),
-    ("destroy", ("destroy",)),
-    ("egress", ("net egress ls",)),
-    ("git-pull", ("git pull",)),
-    ("git-push", ("git push",)),
-    ("git-push-pr", ("git push --pr",)),
-    ("outbox", ("outbox browse",)),
-    ("job-clear", ("job clear",)),
-    ("autostart-status", (f"extra:{dact.AUTOSTART_STATUS}",)),
-)
-"""Quick key and the ordinary menu verbs that serve it, the first offered one winning."""
+_MENU_KEYS = {
+    "egress": "net egress ls",
+    "git-pull": "git pull",
+    "git-push": "git push",
+    "git-push-pr": "git push --pr",
+    "outbox": "outbox browse",
+    "autostart-status": f"extra:{dact.AUTOSTART_STATUS}",
+}
+"""Quick key and the ordinary menu verb that serves it."""
 
 
 @dataclass(frozen=True)
@@ -83,21 +77,17 @@ def quick_actions(
 
     ``leaves`` and ``refused`` are the container's ordinary menu leaves;
     ``refusal`` is the policy's answer for a command. A key that does not apply
-    to the container at all (``start`` while it runs) is left out.
+    to the container at all (a job log without a job) is left out.
     """
-    found = [
-        QuickAction("sessions", "Sessions", SESSIONS_VERB),
-        QuickAction("mounts", "Mounts", MOUNTS_VERB, reason=mounts_refusal),
-    ]
+    found = [QuickAction("mounts", "Mounts", MOUNTS_VERB, reason=mounts_refusal)]
     if RepoTarget.of(group) is None:
         return found
     offered: Mapping[str, tuple[str, str | None]] = {
         **{verb: (label, reason) for label, verb, reason in refused},
         **{verb: (label, None) for label, verb in leaves},
     }
-    for key, verbs in _MENU_KEYS:
-        verb = next((v for v in verbs if v in offered), None)
-        if verb is not None:
+    for key, verb in _MENU_KEYS.items():
+        if verb in offered:
             label, reason = offered[verb]
             found.append(QuickAction(key, label, verb, reason=reason))
 

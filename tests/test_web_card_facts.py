@@ -278,15 +278,6 @@ def test_open_conflicts_and_a_predicted_one_are_separate_facts_and_warnings():
     assert warnings(unmerged=1) == [("unresolved", "Unresolved conflicts in 1 file")]
 
 
-def test_merge_facts_keep_unknown_apart_from_none():
-    known = git_card(git_status=status(conflict="conflict", unmerged=0, in_progress=""))
-    assert (known.predicted_conflict, known.unmerged, known.in_progress) == (True, 0, "")
-    clean = git_card(git_status=status(conflict="ok", unmerged=2, in_progress="merge"))
-    assert (clean.predicted_conflict, clean.unmerged, clean.in_progress) == (False, 2, "merge")
-    unknown = git_card(git_status=status())
-    assert (unknown.predicted_conflict, unknown.unmerged, unknown.in_progress) == (None, None, None)
-
-
 # ---- context, inbox, outbox, job ----
 
 

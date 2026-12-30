@@ -31,6 +31,7 @@ from tests.web_fakes import (
     FakeSnapshotSource,
     FakeSourceFactory,
     container,
+    flat_items,
     repo_group,
     snapshot_of,
     wait_until,
@@ -128,8 +129,13 @@ def test_only_a_new_snapshot_makes_the_page_current_not_the_connection_or_advanc
         assert [r["name"] for r in view["repos"][0]["containers"]] == ["alpha-one"]
 
 
+def _restart(card: Card) -> dict[str, Any]:
+    items = flat_items(card.menus()["containers"]["alpha-one"])
+    return next(item for item in items if item["label"] == "Restart")
+
+
 def _menu_item(card: Card) -> dict[str, Any]:
-    return {"type": "run_menu_item", "item_id": card.actions()["restart"]["id"]}
+    return {"type": "run_menu_item", "item_id": _restart(card)["id"]}
 
 
 def _quick(card: Card) -> dict[str, Any]:
@@ -226,7 +232,7 @@ def test_a_choice_the_retained_state_rules_out_is_refused_for_its_age_not_its_ta
 ) -> None:
     """The container may run again by now: only current state can say that it does not."""
     with browser(rows(), full(network=True)) as card:
-        choice = card.actions()[key]
+        choice = _restart(card) if key == "restart" else card.actions()[key]
         card.push(replace(rows(state="Stopped"), seq=2))
         page(card, False, lambda view: view["repos"][0]["containers"][0]["state"] == "Stopped")
         _come_back(card.factory.only)

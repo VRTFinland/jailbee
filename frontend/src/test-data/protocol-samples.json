@@ -4,16 +4,6 @@
    "alpha-one": [
     {
      "danger": false,
-     "icon": "sessions",
-     "id": "Sessions",
-     "label": "Sessions",
-     "quick": "sessions",
-     "section": "",
-     "target": "alpha-one",
-     "view": "sessions"
-    },
-    {
-     "danger": false,
      "icon": "mount",
      "id": "Mounts",
      "label": "Mounts",
@@ -21,33 +11,6 @@
      "section": "",
      "target": "alpha-one",
      "view": "mounts"
-    },
-    {
-     "danger": false,
-     "icon": "restart",
-     "id": "Restart",
-     "label": "Restart",
-     "quick": "restart",
-     "section": "",
-     "target": "alpha-one"
-    },
-    {
-     "danger": false,
-     "icon": "stop",
-     "id": "Stop",
-     "label": "Stop",
-     "quick": "stop",
-     "section": "",
-     "target": "alpha-one"
-    },
-    {
-     "danger": true,
-     "icon": "destroy",
-     "id": "Destroy",
-     "label": "Destroy",
-     "quick": "destroy",
-     "section": "",
-     "target": "alpha-one"
     },
     {
      "danger": false,
@@ -2081,12 +2044,9 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "in_progress": null,
-         "predicted_conflict": null,
          "ref_label": null,
          "target": null,
          "target_missing": false,
-         "unmerged": null,
          "wt": null
         },
         "history": [
@@ -2311,12 +2271,9 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "in_progress": null,
-         "predicted_conflict": null,
          "ref_label": null,
          "target": null,
          "target_missing": false,
-         "unmerged": null,
          "wt": null
         },
         "history": [
@@ -2432,12 +2389,9 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "in_progress": null,
-         "predicted_conflict": null,
          "ref_label": null,
          "target": null,
          "target_missing": false,
-         "unmerged": null,
          "wt": null
         },
         "history": [
@@ -2779,12 +2733,9 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "in_progress": null,
-         "predicted_conflict": null,
          "ref_label": null,
          "target": null,
          "target_missing": false,
-         "unmerged": null,
          "wt": null
         },
         "history": [
@@ -3219,12 +3170,9 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "in_progress": null,
-         "predicted_conflict": null,
          "ref_label": null,
          "target": null,
          "target_missing": false,
-         "unmerged": null,
          "wt": null
         },
         "history": [
@@ -3319,12 +3267,9 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "in_progress": null,
-         "predicted_conflict": null,
          "ref_label": null,
          "target": null,
          "target_missing": false,
-         "unmerged": null,
          "wt": null
         },
         "history": [
@@ -3419,12 +3364,9 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "in_progress": null,
-         "predicted_conflict": null,
          "ref_label": null,
          "target": null,
          "target_missing": false,
-         "unmerged": null,
          "wt": null
         },
         "history": [
@@ -3580,12 +3522,9 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "in_progress": null,
-         "predicted_conflict": null,
          "ref_label": null,
          "target": null,
          "target_missing": false,
-         "unmerged": null,
          "wt": null
         },
         "history": [
@@ -3683,12 +3622,9 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "in_progress": null,
-         "predicted_conflict": null,
          "ref_label": null,
          "target": null,
          "target_missing": false,
-         "unmerged": null,
          "wt": null
         },
         "history": [
@@ -3908,12 +3844,9 @@
          "behind": 123,
          "diff": null,
          "fallback": false,
-         "in_progress": null,
-         "predicted_conflict": false,
          "ref_label": null,
          "target": null,
          "target_missing": false,
-         "unmerged": null,
          "wt": "clean"
         },
         "history": [
@@ -4008,12 +3941,9 @@
          "behind": 2,
          "diff": null,
          "fallback": false,
-         "in_progress": null,
-         "predicted_conflict": false,
          "ref_label": "vs PR #7 head",
          "target": "pr",
          "target_missing": false,
-         "unmerged": null,
          "wt": "clean"
         },
         "history": [
@@ -4508,12 +4438,9 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "in_progress": null,
-         "predicted_conflict": null,
          "ref_label": null,
          "target": null,
          "target_missing": false,
-         "unmerged": null,
          "wt": null
         },
         "history": [
@@ -4608,12 +4535,9 @@
          "behind": null,
          "diff": null,
          "fallback": false,
-         "in_progress": null,
-         "predicted_conflict": null,
          "ref_label": null,
          "target": null,
          "target_missing": false,
-         "unmerged": null,
          "wt": null
         },
         "history": [

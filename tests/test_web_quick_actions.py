@@ -194,32 +194,25 @@ def test_another_repositorys_actions_are_not_published_and_its_ids_are_refused()
         assert card.commands == []
 
 
-def test_menu_backed_actions_share_the_menus_id_and_follow_the_state() -> None:
+def test_menu_backed_actions_share_the_menus_id() -> None:
     with browser(one(), full()) as card:
         menus = card.menus()
         running = {item["quick"]: item for item in menus["card"]["alpha-one"]}
         by_id = {item["id"]: item for item in flat_items(menus["containers"]["alpha-one"])}
-        for key in ("restart", "stop", "destroy", "egress", "git-push"):
+        for key in ("egress", "git-push"):
             assert running[key]["id"] in by_id, key
-        assert "start" not in running
-        assert running["destroy"]["danger"] is True
         assert (running["egress"]["view"], running["mounts"]["view"]) == ("egress", "mounts")
-        assert running["sessions"]["view"] == "sessions"
-        card.push(one(state="Stopped"))
-        stopped = card.actions()
-        assert "start" in stopped and "stop" not in stopped
-        card.run(stopped["start"])
-        assert card.commands == [["start", "alpha-one"]]
+        card.run(running["git-push"])
+        assert card.commands == [["git", "push", "alpha-one"]]
 
 
-def test_with_commands_disabled_every_command_says_so_and_only_views_remain() -> None:
+def test_with_commands_disabled_every_action_says_so() -> None:
     with browser(one(), RemoteWebConfig(commands=RemoteCommandPolicy(mode="disabled"))) as card:
         actions = card.actions()
-        assert {k for k, item in actions.items() if not item.get("disabled")} == {"sessions"}
+        assert {"mounts", "net-strict"} <= set(actions)
         for key, item in actions.items():
-            if key != "sessions":
-                assert "remote Jailbee commands are disabled" in item["reason"], key
-                assert card.run(item)["type"] == "action_rejected", key
+            assert "remote Jailbee commands are disabled" in item["reason"], key
+            assert card.run(item)["type"] == "action_rejected", key
         assert card.commands == []
 
 

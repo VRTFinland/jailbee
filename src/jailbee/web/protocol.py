@@ -172,9 +172,9 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    ``mode``, and lists permanent and no longer configured mounts too.
 #    ``CardExceptions`` gains ``egress_known`` and ``loose_expiry_known``.
 #    ``ActionMenus.card`` holds the card's direct actions, each with a ``quick`` key.
-#    ``CardGit`` gains ``applicable``, ``wt``, ``target_missing``,
-#    ``predicted_conflict``, ``unmerged`` and ``in_progress``. The ``conflict``
-#    warning is only the predicted one; open conflicts are ``unresolved``.
+#    ``CardGit`` gains ``applicable``, ``wt`` and ``target_missing``. The
+#    ``conflict`` warning is only the predicted one; open conflicts are
+#    ``unresolved``.
 #    ``ContainerCard`` gains ``context_session`` and ``outbox_pending``, and
 #    ``inbox_unread`` is 0 or None (unavailable) also for a container that is not
 #    running. ``ContainerJob`` gains ``kind``, ``phase`` and ``error``.
@@ -891,12 +891,6 @@ class CardGit(BaseModel):
     applicable: bool = True
     wt: str | None = None
     target_missing: bool = False
-    # Whether merging with the target would conflict: a prediction, nothing was merged.
-    predicted_conflict: bool | None = None
-    # Files with conflicts open in the container right now.
-    unmerged: int | None = None
-    # merge, rebase, cherry-pick or revert; "" when no operation is open.
-    in_progress: str | None = None
 
 
 class CardPr(BaseModel):

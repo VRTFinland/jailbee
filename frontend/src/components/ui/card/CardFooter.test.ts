@@ -59,7 +59,7 @@ describe("Conflicts and failures", () => {
         expect(footer(card).find(`[aria-label="Label of ${kind}"]`).exists()).toBe(true)
     })
     it("shows no conflict that is not known", async () => {
-        const {card} = await mountCard(cardRow({card: {warnings: [], git: {predicted_conflict: null, unmerged: null}}}))
+        const {card} = await mountCard(cardRow({card: {warnings: []}}))
         expect(card.find("[data-conflict]").exists()).toBe(false)
     })
     const failed = cardRow({job: {label: "failed", failed: true, kind: "create", phase: "cloning", error: "No space left"}, card: {warnings: warnings("conflict", "failed_job")}})

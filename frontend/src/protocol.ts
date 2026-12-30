@@ -14,8 +14,8 @@
 // title_is_generic and route; ContainerCardData.latest_session;
 // CardMount.mode, expiry_known and a nullable configured; CardExceptions.mounts_known
 // and mounts_access; MountRow.category, attached and mode;
-// CardExceptions.egress_known and loose_expiry_known; ActionMenus.card; CardGit.applicable, wt, target_missing,
-// predicted_conflict, unmerged and in_progress; the warning kind "unresolved";
+// CardExceptions.egress_known and loose_expiry_known; ActionMenus.card; CardGit.applicable, wt and
+// target_missing; the warning kind "unresolved";
 // ContainerCardData.context_session and outbox_pending; ContainerJob.kind, phase and
 // error; ContainerRow.waiting_child_count, error_child_count, unknown_child_count;
 // FrontPageView.stale and stale_reason.
@@ -133,7 +133,7 @@ export type ActionMenuEntry = ActionMenuItem | ActionMenuGroup
 /** How a slash-separated item `section` path renders: an inline group (heading, dividers) or a submenu. */
 export interface MenuSection {path: string; label: string; icon: string; kind: "group" | "submenu"}
 /** A card's direct action (`web/quick_actions.py`): run or open it as any menu item, find it by `quick`. */
-export type QuickKey = "start" | "restart" | "stop" | "destroy" | "net-strict" | "net-loose-15m" | "net-loose-1h" | "net-loose-never" | "egress" | "git-pull" | "git-push" | "git-push-pr" | "diff-target" | "diff-wt" | "outbox" | "job-log" | "job-clear" | "autostart-status" | "mounts" | "sessions"
+export type QuickKey = "net-strict" | "net-loose-15m" | "net-loose-1h" | "net-loose-never" | "egress" | "git-pull" | "git-push" | "git-push-pr" | "diff-target" | "diff-wt" | "outbox" | "job-log" | "autostart-status" | "mounts"
 export interface QuickAction extends ActionMenuItem {quick: QuickKey}
 /** `card`: each container's direct actions. A disabled one has its `reason`; an absent one does not apply. */
 export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; card?: Record<string, QuickAction[]>; containers?: Record<string, ActionMenuEntry[]>; repositories?: Record<string, ActionMenuEntry[]>; global_actions?: ActionMenuEntry[]; own_repositories?: Record<string, ActionMenuEntry[]>; own_sessions?: Record<string, ActionMenuEntry[]>; sections?: MenuSection[]}
@@ -286,12 +286,6 @@ export interface CardGit {
     wt?: string | null
     /** The container lacks the target's commit: behind by an unknown number. */
     target_missing?: boolean
-    /** Merging with the target would conflict: a prediction, nothing was merged. Null is unknown. */
-    predicted_conflict?: boolean | null
-    /** Files with conflicts open in the container right now; null is unknown. */
-    unmerged?: number | null
-    /** merge, rebase, cherry-pick or revert; "" when none is open, null when unknown. */
-    in_progress?: string | null
 }
 
 /** A mount kind's state by time left, bucketed by the terminal MOUNT column's rule. */

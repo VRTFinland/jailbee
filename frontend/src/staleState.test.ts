@@ -14,7 +14,7 @@ const leaf = (id: string, extra: Partial<ActionMenuItem> = {}): ActionMenuItem =
 const menus = {
     type: "action_menus", v: PROTOCOL_VERSION, disabled: false,
     containers: {"alpha-one": [{label: "Lifecycle", items: [leaf("stop"), leaf("refused", {disabled: true, reason: "Not allowed"})]}, leaf("egress", {view: "egress"}), leaf("restart-session", {view: "restart-session"})]},
-    card: {"alpha-one": [quickAction("stop"), quickAction("mounts", {view: "mounts"})]},
+    card: {"alpha-one": [quickAction("net-strict"), quickAction("mounts", {view: "mounts"})]},
     repositories: {alpha: [leaf("new", {label: "New container…", context: "repository"})]},
     own_repositories: {alpha: [leaf("history", {view: "session-history"})]},
     own_sessions: {"alpha-one": [leaf("close", {view: "close-session"})]},
@@ -62,7 +62,7 @@ describe("changes while the state is only the last known one", () => {
         const before = reasons(server)
         server.receive(page({stale: SERVICE_LOST}))
         const why = `Unavailable: ${SERVICE_LOST}`
-        const blocked = {...before, stop: why, "id-stop": why, "restart-session": why, new: why, close: why, prune: why}
+        const blocked = {...before, stop: why, "id-net-strict": why, "restart-session": why, new: why, close: why, prune: why}
         expect(blocked).toMatchObject({refused: "Not allowed", egress: null, "id-mounts": null, history: null, help: null})
         expect(reasons(server)).toEqual(blocked)
         // Menus pushed meanwhile are closed as well; other ones open again with the page.
