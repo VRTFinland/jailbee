@@ -953,7 +953,9 @@ gathers the state, the dashboard keeps the last known values in place. A notice
 says that they are not up to date and why, and cards get a dashed border. Until
 current state arrives, actions are disabled in card shortcuts, menus, the
 selection bar and dialogs, and the server refuses them as well; links, details and
-histories stay usable. An open connection alone does not enable them again, and
+histories stay usable. Sending to an agent and changing its model wait too: the
+composer keeps your message and attached files. You can still stop a running
+command and answer its question. An open connection alone does not enable them again, and
 nothing you tried meanwhile is sent afterwards. Permissions and repository scope
 are checked again when you repeat the action.
 
@@ -1306,10 +1308,10 @@ sending: the paste cannot lock out concurrent terminal typing.
 
 Chat availability keeps its last known value across resubscriptions and reconnects;
 a background probe updates it (up to 512 recently checked sessions are retained).
-Checks lasting less than one second leave Send unchanged; a longer check shows its
-reason on the disabled error-toned Send icon. Known unavailability and a disconnected
-browser immediately disable Send with the reason in its tooltip, never beneath the
-message field. Hover, keyboard focus or a touch tap on the unavailable control shows
+A check, a lost connection or out-of-date state lasting less than one second leaves
+Send unchanged; a longer one shows its reason on the disabled error-toned Send icon.
+Known unavailability disables Send at once with the reason in its tooltip, never
+beneath the message field. Hover, keyboard focus or a touch tap on the unavailable control shows
 the reason; there is no Retry until sending becomes available again. Escape, blur or
 an outside tap closes the explanation. Both the message and answer Send controls
 stay icon-only. Availability never authorizes a send: each message is checked again

@@ -49,7 +49,8 @@ class StaleStateError(ValueError):
     """An action was asked for while the state it would be resolved against is not current."""
 
     def __init__(self, reason: str) -> None:
-        super().__init__(f"Not run: the dashboard shows the last known state ({reason})")
+        self.retained = f"the dashboard shows the last known state ({reason})"
+        super().__init__(f"Not run: {self.retained}")
 
 
 class SnapshotSource(Protocol):

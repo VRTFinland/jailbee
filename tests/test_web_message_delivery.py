@@ -25,10 +25,12 @@ from jailbee.agent_input import Outcome
 from jailbee.db import get_engine
 from jailbee.db.models import WebAuthEvent
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+from jailbee.state_service.client import AWAITING_STATE
 from jailbee.web import messages, uploads
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.messages import STOPPING
+from jailbee.web.model_changes import ModelChangeResult
 from jailbee.web.server import DashboardServer
 from tests.fake_incus import FakeIncusBinary
 from tests.load_env import scaled
@@ -624,3 +626,42 @@ def test_a_model_change_expires_five_minutes_after_the_send_ends(rig, tmp_path):
         now[0] = at
         steps.append(chat.model_status(ctx, *key).code)
     assert steps == ["model_deferred", "model_deferred", "model_deferred", "model_expired"]
+
+
+@pytest.mark.parametrize("kind", ["text", "upload", "model"])
+def test_nothing_reaches_the_agent_from_retained_state(rig, client, monkeypatch, kind) -> None:
+    """What the dashboard shows may be gone: sending waits for current state, unqueued."""
+    changed = []
+
+    def change(ctx, key, model, *_args):
+        changed.append(model)
+        return ModelChangeResult("model_awaiting", "Waiting")
+
+    monkeypatch.setattr("jailbee.web.chat.change_model", change)
+    asks = {
+        "text": lambda: client.post(url(), json={"text": "hello"}),
+        "upload": lambda: client.post(
+            url(), data={"text": "hello"}, files=[("files", ("a.txt", b"content"))]
+        ),
+        "model": lambda: client.post(
+            url().replace("/messages", "/model-change"),
+            json={"model": "opus", "request_id": "a" * 32},
+        ),
+    }
+    done = lambda: len(rig.pane.sent) + len(changed)  # noqa: E731  # one line reads better
+    assert asks[kind]().status_code == 200
+    assert done() == 1
+    files = len(rig.stored)
+
+    source = rig.ctx.hub.source
+    source.disconnect()
+    source.reconnect()  # answers again, but its state is still the old one
+    refused = asks[kind]()
+    assert refused.status_code == 503
+    assert AWAITING_STATE in refused.json()["detail"]
+    assert (done(), len(rig.stored)) == (1, files)
+
+    source.push(snapshot_of())
+    assert done() == 1
+    assert asks[kind]().status_code == 200
+    assert done() == 2

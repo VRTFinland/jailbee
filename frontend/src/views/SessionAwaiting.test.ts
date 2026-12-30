@@ -26,6 +26,8 @@ const awaiting: TranscriptView = {
     awaiting_transcript: true,
 }
 
+const emptyView = {seq: 1, gathered_at: "", stale: false, stale_reason: null as string | null, columns: [], repos: [], quota: []}
+
 const key: FollowKey = {prefix: "alpha", agent: "claude", session_id: "s-new", subagent_id: null}
 
 function json(status: number, body: unknown): Response {
@@ -58,7 +60,7 @@ async function mountAwaiting() {
     })
     await flushPromises()
     const subscribes = () => sent.filter(m => m.type === "subscribe")
-    return {wrapper, fetchMock, subscribes, server: () => handlers!}
+    return {wrapper, fetchMock, dashboard, subscribes, server: () => handlers!}
 }
 
 afterEach(() => {
@@ -68,6 +70,25 @@ afterEach(() => {
 })
 
 describe("SessionView: a live session without a transcript", () => {
+    it("keeps the message and its files while the state is only the last known one, and sends again once it is current", async () => {
+        const {wrapper, fetchMock, dashboard} = await mountAwaiting()
+        const posts = () => fetchMock.mock.calls.filter(([input, init]) => init?.method === "POST" && String(input).endsWith("/messages")).length
+        await wrapper.get("textarea").setValue("Start with the tests")
+        dashboard.state.view = {...emptyView, stale: true, stale_reason: "gather failed"}
+        const send = () => wrapper.get('[aria-label="Send message"]')
+        await vi.waitFor(() => expect(wrapper.text()).toContain("Not up to date: gather failed"), {timeout: 3000})
+        await wrapper.get("textarea").trigger("keydown", {key: "Enter"})
+        await flushPromises()
+        expect(posts()).toBe(0)
+        expect(wrapper.get("textarea").element.value).toBe("Start with the tests")
+        dashboard.state.view = {...emptyView, stale: false, stale_reason: null}
+        await vi.waitFor(() => expect(send().attributes("disabled")).toBeUndefined())
+        expect(posts()).toBe(0)
+        await send().trigger("click")
+        await flushPromises()
+        expect(posts()).toBe(1)
+    })
+
     it("opens as an empty live session whose composer sends a message", async () => {
         const {wrapper, fetchMock} = await mountAwaiting()
         expect(wrapper.text()).not.toContain("Session not found.")
