@@ -179,3 +179,31 @@ def test_a_failed_submodule_listing_makes_the_total_unknown(
 
 def test_a_missing_repository_is_unknown(tmp_path: Path) -> None:
     assert probe(tmp_path / "nowhere").wt == "?"
+
+
+def conflicted(tmp_path: Path) -> Path:
+    repo = new_repo(tmp_path / "repo")
+    git(repo, "checkout", "-qb", "side")
+    (repo / "file").write_text("side\n")
+    git(repo, "commit", "-qam", "side")
+    git(repo, "checkout", "-q", "main")
+    (repo / "file").write_text("main\n")
+    git(repo, "commit", "-qam", "main")
+    subprocess.run(
+        ["git", "-C", str(repo), "merge", "side"],
+        env={**os.environ, **GIT_ENV},
+        capture_output=True,
+    )
+    return repo
+
+
+def test_an_open_merge_reports_its_unmerged_files(tmp_path: Path) -> None:
+    status = probe(conflicted(tmp_path))
+    assert (status.unmerged, status.in_progress) == (1, "merge")
+    clean = probe(new_repo(tmp_path / "clean"))
+    assert (clean.unmerged, clean.in_progress) == (0, "")
+
+
+def test_a_failed_conflict_listing_is_unknown_not_none(tmp_path: Path) -> None:
+    repo = conflicted(tmp_path)
+    assert probe(repo, failing_git(tmp_path, "'ls-files --unmerged'")).unmerged is None

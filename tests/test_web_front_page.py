@@ -568,6 +568,9 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
             "applicable": True,
             "wt": "clean",
             "target_missing": False,
+            "predicted_conflict": False,
+            "unmerged": None,
+            "in_progress": None,
         },
         "pr": None,
         "inbox_unread": None,
@@ -732,6 +735,9 @@ def test_missing_readings_and_unknown_git_counts_are_not_reported_as_zero() -> N
         "applicable": True,
         "wt": None,
         "target_missing": True,
+        "predicted_conflict": None,
+        "unmerged": None,
+        "in_progress": None,
     }
 
 
@@ -767,6 +773,9 @@ def test_card_git_names_a_host_branch_sync_target_with_diff_and_ref() -> None:
         "applicable": True,
         "wt": "clean",
         "target_missing": False,
+        "predicted_conflict": False,
+        "unmerged": None,
+        "in_progress": None,
     }
 
 

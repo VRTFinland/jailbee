@@ -252,3 +252,26 @@ def test_git_shows_the_worktree_and_a_target_the_container_lacks():
     assert (dirty.wt, dirty.behind, dirty.target_missing) == ("+12 -3", 4, False)
     lacking = git_card(git_status=status(behind_count="•"))
     assert (lacking.behind, lacking.target_missing) == (None, True)
+
+
+def test_open_conflicts_and_a_predicted_one_are_separate_facts_and_warnings():
+    def warnings(**fields: Any) -> list[tuple[str, str]]:
+        info = container("alpha-one", git_status=status(**fields))
+        return [(w.kind, w.label) for w in card(page(repo_group("alpha", info))).warnings]
+
+    unresolved = ("unresolved", "Unresolved conflicts in 2 files")
+    predicted = ("conflict", "Predicted merge conflict")
+    assert warnings(conflict="ok", unmerged=0) == []
+    assert warnings(conflict="conflict", unmerged=0) == [predicted]
+    assert warnings(conflict="ok", unmerged=2) == [unresolved]
+    assert warnings(conflict="conflict", unmerged=2) == [unresolved, predicted]
+    assert warnings(unmerged=1) == [("unresolved", "Unresolved conflicts in 1 file")]
+
+
+def test_merge_facts_keep_unknown_apart_from_none():
+    known = git_card(git_status=status(conflict="conflict", unmerged=0, in_progress=""))
+    assert (known.predicted_conflict, known.unmerged, known.in_progress) == (True, 0, "")
+    clean = git_card(git_status=status(conflict="ok", unmerged=2, in_progress="merge"))
+    assert (clean.predicted_conflict, clean.unmerged, clean.in_progress) == (False, 2, "merge")
+    unknown = git_card(git_status=status())
+    assert (unknown.predicted_conflict, unknown.unmerged, unknown.in_progress) == (None, None, None)

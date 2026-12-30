@@ -14,7 +14,8 @@
 // title_is_generic and route; ContainerCardData.latest_session;
 // CardMount.mode, expiry_known and a nullable configured; CardExceptions.mounts_known
 // and mounts_access; MountRow.category, attached and mode;
-// CardExceptions.egress_known and loose_expiry_known; ActionMenus.card; CardGit.applicable, wt and target_missing.
+// CardExceptions.egress_known and loose_expiry_known; ActionMenus.card; CardGit.applicable, wt, target_missing,
+// predicted_conflict, unmerged and in_progress; the warning kind "unresolved".
 export const PROTOCOL_VERSION = 84
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
@@ -282,6 +283,12 @@ export interface CardGit {
     wt?: string | null
     /** The container lacks the target's commit: behind by an unknown number. */
     target_missing?: boolean
+    /** Merging with the target would conflict: a prediction, nothing was merged. Null is unknown. */
+    predicted_conflict?: boolean | null
+    /** Files with conflicts open in the container right now; null is unknown. */
+    unmerged?: number | null
+    /** merge, rebase, cherry-pick or revert; "" when none is open, null when unknown. */
+    in_progress?: string | null
 }
 
 /** A mount kind's state by time left, bucketed by the terminal MOUNT column's rule. */
@@ -381,7 +388,8 @@ export interface ContainerCardData {
     git: CardGit
     pr?: {number: number; state: "open" | "draft" | "merged" | "closed" | null; slug?: string | null} | null
     inbox_unread?: number | null
-    warnings?: {kind: "conflict" | "failed_job"; label: string}[]
+    /** `conflict` is predicted, `unresolved` open now. Each kind at most once, the more pressing first. */
+    warnings?: {kind: "unresolved" | "conflict" | "failed_job"; label: string}[]
     network?: "strict" | "loose" | null
     exceptions?: CardExceptions
 }

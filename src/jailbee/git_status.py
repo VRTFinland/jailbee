@@ -595,6 +595,7 @@ fi
 # `.git` may be a FILE (linked worktree, submodule), so resolve the real dir.
 GIT_DIR=$(git rev-parse --git-dir 2>/dev/null) || GIT_DIR=""
 IN_PROGRESS=""
+[ -n "$GIT_DIR" ] || IN_PROGRESS="?"
 if [ -n "$GIT_DIR" ]; then
   # Rebase is tested first: a conflicted `git rebase --merge` also writes
   # the ref checked next, and "rebasing" is the more specific, more useful
@@ -612,8 +613,12 @@ fi
 # `git ls-files --unmerged` prints one line per stage: "<mode> <object>
 # <stage>\t<path>". `cut -f2` splits on that tab, so a path containing a
 # space is not truncated (unlike splitting on all whitespace).
-UNMERGED=$(git ls-files --unmerged 2>/dev/null \
-  | cut -f2 | sort -u | wc -l | tr -d '[:space:]')
+# Listed before counting: a pipeline would hide a failed listing behind `wc`'s 0.
+if UNMERGED=$(git ls-files --unmerged 2>/dev/null); then
+  UNMERGED=$(printf '%s' "$UNMERGED" | cut -f2 | sort -u | grep -c .)
+else
+  UNMERGED="?"
+fi
 case "$UNMERGED" in '' | *[!0-9]*) UNMERGED="?" ;; esac
 
 # --- field 16: other local branches, one "name<TAB>sha<TAB>remote" line each ---

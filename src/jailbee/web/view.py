@@ -533,17 +533,7 @@ def container_card(
         if info.pr_number is not None
         else None,
         inbox_unread=info.git_status.unread_inbox if info.git_status else None,
-        warnings=(
-            [CardWarning(kind="conflict", label="Conflict")]
-            if info.git_status
-            and (info.git_status.conflict == "conflict" or info.git_status.unmerged)
-            else []
-        )
-        + (
-            [CardWarning(kind="failed_job", label="Failed job")]
-            if row_phase(info) == "failed"
-            else []
-        ),
+        warnings=_warnings(info),
         network="strict"
         if info.network == "strict"
         else "loose"
@@ -617,7 +607,29 @@ def _card_git(info: ContainerInfo) -> CardGit:
         applicable=True,
         wt=_diff_text(gs.wt),
         target_missing=gs.behind_count == BEHIND_UNKNOWN,
+        predicted_conflict={"ok": False, "conflict": True}.get(gs.conflict),
+        unmerged=gs.unmerged,
+        in_progress=None if gs.in_progress == "?" else gs.in_progress,
     )
+
+
+def _warnings(info: ContainerInfo) -> list[CardWarning]:
+    """What needs the operator, the more pressing first; each kind at most once.
+
+    Conflicts open in the container now and a predicted one are different facts
+    and can hold together: the prediction is about a merge nobody ran.
+    """
+    found: list[CardWarning] = []
+    git = info.git_status
+    if git is not None and git.unmerged:
+        files = "file" if git.unmerged == 1 else "files"
+        label = f"Unresolved conflicts in {git.unmerged} {files}"
+        found.append(CardWarning(kind="unresolved", label=label))
+    if git is not None and git.conflict == "conflict":
+        found.append(CardWarning(kind="conflict", label="Predicted merge conflict"))
+    if row_phase(info) == "failed":
+        found.append(CardWarning(kind="failed_job", label="Failed job"))
+    return found
 
 
 def _job_visible(info: ContainerInfo, snapshot: Snapshot) -> bool:
