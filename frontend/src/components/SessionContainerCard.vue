@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
     /* The same fraction of the card is subtracted from the fraction of the
        frame, so CSS clamps placement as either changes size. */
     translate: calc(-1 * var(--card-x)) calc(-1 * var(--card-y));
-    width: var(--md-layout-card-max);
+    width: var(--md-container-card-width);
     max-width: 100%;
     max-height: 100%;
     overflow: auto;

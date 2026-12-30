@@ -746,15 +746,15 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <div style="background: color-mix(in srgb, var(--md-primary-container) 35%, transparent); padding: var(--md-space-8); border-radius: var(--md-shape-medium)">
                             <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, name: 'sample-selected-parent', short_name: 'selected-parent', cells: ['selected-parent'], orchestrator: true}" selecting selected /><ContainerCard :row="{...CARD_SAMPLES[1]!, name: 'sample-selected-child', short_name: 'selected-child', cells: ['selected-child'], orchestrator: false}" selecting selected /><ContainerCard :row="{...CARD_SAMPLES[2]!, name: 'sample-unselected-child', short_name: 'unselected-child', cells: ['unselected-child'], orchestrator: false}" selecting /></ul>
                         </div>
-                        <h4 class="sample-title">Compact card</h4>
-                        <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, child: {orchestrator: null, orchestrator_short_name: 'orch', state: 'working', runner: 'codex/opus'}}" prefix="sample" runner="codex/opus" compact /></ul>
+                        <h4 class="sample-title">Menu row</h4>
+                        <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, child: {orchestrator: null, orchestrator_short_name: 'orch', state: 'working', runner: 'codex/opus'}}" prefix="sample" breadcrumb /></ul>
                     </div>
 
                     <div class="group" data-group="container-card-fixed">
                         <h3 class="group-title">Fixed container cards</h3>
                         <p>Busy data, a running operation, and a child awaiting readings.</p>
                         <GalleryDashboard :view="GALLERY_VIEW" :menus="{'fixed-access': [{id: 'mounts', label: 'Mounts', section: '', danger: false, view: 'mounts'}]}" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
-                            <ul class="rows"><ContainerCard v-for="sample in FIXED_CARD_SAMPLES" :key="sample.name" :row="sample" prefix="sample" :child-marker="!!sample.child" fixed /></ul>
+                            <ul class="rows"><ContainerCard v-for="sample in FIXED_CARD_SAMPLES" :key="sample.name" :row="sample" prefix="sample" :child-marker="!!sample.child" /></ul>
                         </GalleryDashboard>
                     </div>
 

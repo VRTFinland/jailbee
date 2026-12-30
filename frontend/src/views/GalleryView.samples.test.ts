@@ -96,11 +96,11 @@ describe("GalleryView samples", {timeout: inject("galleryTimeout")}, () => {
         }
     })
 
-    it("shows compact child orchestration state and runner in every panel", () => {
+    it("shows a child's orchestration state and runner on its menu row in every panel", () => {
         const wrapper = mountGallery()
         for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
             const group = panel.findAll('.group').find(group => group.get('.group-title').text() === 'Container cards')!
-            expect(group.get('li.compact').text()).toContain('State: working · Runner: codex/opus')
+            expect(group.get('.container-menu-row').text()).toContain('State: working · Runner: codex/opus')
         }
     })
 

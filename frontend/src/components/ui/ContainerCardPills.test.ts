@@ -22,6 +22,7 @@ function layout(rowWidth: number, pill = 60) {
         if (this.classList.contains("list-row")) return rowWidth
         if (this.classList.contains("session-pill")) return pill
         if (this.hasAttribute("data-pill-more")) return 30
+        if (this.classList.contains("pills")) return rowWidth * 0.47 - 24 // the header's session part
         return 32 // the actions menu
     }
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(width)
@@ -42,14 +43,14 @@ const shown = (card: ReturnType<typeof mount>) => card.findAll(".session-pill:no
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
 describe("ContainerCard pill overflow", () => {
-    it("shows every pill when they fit half the row, and no usable +N", async () => {
+    it("shows every pill when they fit the header, and no usable +N", async () => {
         const card = await mountCard(2, 600)
         expect(shown(card)).toBe(2)
         expect(card.get("[data-pill-more]").attributes("data-folded")).toBeDefined()
     })
 
     it("folds the least urgent pills into +N on a 300px card, keeping the most urgent", async () => {
-        // inner 300-32 = 268, budget 134-32-4 = 98: one pill (60) + chip (30) + gap fits, two do not.
+        // budget 300 * 0.47 - 24 = 117: one pill (60) + chip (30) + gap fits, two do not.
         const card = await mountCard(4, 300)
         expect(shown(card)).toBe(1)
         expect(card.get(".session-pill:not([data-folded])").attributes("data-state")).toBe("waiting")
@@ -60,8 +61,8 @@ describe("ContainerCard pill overflow", () => {
     })
 
     it("folds only what does not fit on a wide card", async () => {
-        // inner 568, budget 284-36 = 248: three pills (188) + chip (34) = 222 fit, four (252) do not.
-        const card = await mountCard(4, 600)
+        // budget 600 * 0.47 - 24 = 258: three 70px pills (218) + chip (34) = 252 fit, four (292) do not.
+        const card = await mountCard(4, 600, 70)
         expect(shown(card)).toBe(3)
         expect(card.get("[data-pill-more]").text()).toBe("+1")
     })
@@ -91,10 +92,11 @@ describe("ContainerCard pill overflow", () => {
             "a0: waiting for you, 1m\na1: working, 2m\na2: shell, 3m\na3: idle, 4m")
     })
 
-    it("has no layout (no width): shows every pill", async () => {
+    it("shows the most urgent pill until there is a layout to measure", async () => {
         const card = mount(ContainerCard, {props: {row: rowOf(4)}, attachTo: document.body, global: {plugins: [createAppRouter(createMemoryHistory())]}})
         await flushPromises()
-        expect(shown(card)).toBe(4)
+        expect(shown(card)).toBe(1)
+        expect(card.get("[data-pill-more]").text()).toBe("+3")
     })
 
     it("opens a picker of the folded sessions from +N; choosing one opens it", async () => {

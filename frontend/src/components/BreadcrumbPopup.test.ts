@@ -416,31 +416,22 @@ describe('breadcrumb sibling switcher', () => {
         await user.click(getByRole(dialog, 'button', {name: 'Sibling action'}))
         expect(run).toHaveBeenCalledWith('sibling-action')
     })
-    it('navigates to resource history and closes the breadcrumb on CPU click', async () => {
+    it('draws a container as one submenu row without independent links or controls', async () => {
+        const {wrapper, dialog} = await popup('container')
+        const sibling = repo.containers[1]!
+        const orchestrator = {...sibling, orchestrator: true, card: {...row.card!, pr: {number: 42, state: 'open' as const, slug: 'example/widgets'}}}
+        await wrapper.setProps({repo: {...repo, containers: [row, orchestrator]}})
+        const item = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
+        expect(item.querySelectorAll('a, button, [tabindex]')).toHaveLength(1)
+        expect(getByRole(item, 'button', {name: sibling.short_name}).getAttribute('data-submenu')).toBe(sibling.name)
+    })
+    it('opens the pinned card\'s resource history and closes the breadcrumb', async () => {
         const {dialog, user, router} = await popup('container')
-        const card = dialog.querySelector(`[data-container="${row.name}"]`)!
-        const figure = card.querySelector<HTMLElement>('[aria-label^="CPU "]')!
-        await user.click(figure)
+        await user.click(getByRole(dialog.querySelector(`[data-container="${row.name}"]`)!, 'button', {name: row.short_name}))
+        await user.click(dialog.querySelector('.ui-menu-card-header [data-resource-action="cpu"]')!)
         await flushPromises()
         expect(dialog.isConnected).toBe(false)
-        expect(router.currentRoute.value.name).toBe('container')
-        expect(router.currentRoute.value.params.name).toBe(row.name)
-        expect(router.currentRoute.value.query.section).toBe('activity')
-    })
-    it('keeps an orchestrator card neutral and follows its PR link without entering actions', async () => {
-        const {wrapper, dialog, user, router} = await popup('container')
-        const sibling = repo.containers[1]!, slug = 'example/widgets'
-        const orchestrator = {...sibling, orchestrator: true, card: {...row.card!, pr: {number: 42, state: 'open' as const, slug}}}
-        await wrapper.setProps({repo: {...repo, containers: [row, orchestrator]}})
-        const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
-        expect(card.classList.contains('orchestrator')).toBe(false)
-        expect(getByRole(card, 'img', {name: 'Orchestrator'})).toBeTruthy()
-        const link = getByRole(card, 'link', {name: /42/})
-        expect(link.getAttribute('href')).toBe('https://github.com/example/widgets/pull/42')
-        link.addEventListener('click', event => event.preventDefault(), {once: true})
-        await user.click(link)
-        expect(dialog.isConnected).toBe(false)
-        expect(router.currentRoute.value.name).toBe('front')
+        expect(router.currentRoute.value.fullPath).toBe(`/containers/${row.name}?section=activity`)
     })
     it('opens a sibling card menu without closing the popup and executes its action', async () => {
         const {dialog, user, run} = await popup('container')

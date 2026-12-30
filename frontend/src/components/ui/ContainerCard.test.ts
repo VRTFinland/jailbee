@@ -35,10 +35,10 @@ function render(value: ContainerRow) {
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
-it.each(['cpu', 'memory'])('opens %s resource history from breadcrumb', async metric => {
+it.each(['cpu', 'memory'])('opens %s resource history from the card', async metric => {
     const router = stubRouter()
     await router.push('/')
-    const card = mount(ContainerCard, {props: {row, breadcrumb: true, compact: true}, global: {plugins: [router]}})
+    const card = mount(ContainerCard, {props: {row, compact: true}, global: {plugins: [router]}})
     await card.get(`[data-resource-action="${metric}"]`).trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/containers/alpha?section=activity')
@@ -51,7 +51,7 @@ it.each(['context', 'tokens'])('opens the attributed session from %s', async met
     await router.push('/')
     const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'chosen', context: CONTEXT_SAMPLES.normal}
     const value = {...row, card: {...row.card!, sessions: [session], context: CONTEXT_SAMPLES.normal, fresh_tokens: 500}}
-    const card = mount(ContainerCard, {props: {row: value, prefix: 'repo', breadcrumb: true, compact: true}, global: {plugins: [router]}})
+    const card = mount(ContainerCard, {props: {row: value, prefix: 'repo', compact: true}, global: {plugins: [router]}})
     await card.get(`[data-session-action="${metric}"]`).trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/repos/repo/sessions/claude/chosen')
@@ -87,18 +87,18 @@ it.each(['context', 'tokens'])('describes the %s session action with its tooltip
     card.unmount()
 })
 
-it.each([['repo', 'Open session · Optimize: reached 300k tokens; a smaller context would be faster and cheaper'], [undefined, 'Optimize: reached 300k tokens; a smaller context would be faster and cheaper']])('gives the reason for a context reading in its tooltip (prefix %s)', async (prefix, text) => {
+it.each([['repo', /^Open session · Optimize: reached 300k tokens; a smaller context would be faster and cheaper · \d+/], [undefined, /^Optimize: reached 300k tokens; a smaller context would be faster and cheaper · \d+/]])('gives the reason for a context reading in its tooltip (prefix %s)', async (prefix, text) => {
     const session = {agent: 'claude', state: 'busy', activity_age_seconds: 1, session_id: 'chosen', context: CONTEXT_SAMPLES.optimize}
     const value = {...row, card: {...row.card!, sessions: [session], context: CONTEXT_SAMPLES.optimize}}
     const card = mount(ContainerCard, {attachTo: document.body, props: {row: value, prefix}, global: {plugins: [stubRouter()]}})
-    await card.get('.metric.context').trigger('mouseenter')
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(text)
+    await card.get('.fixed-reading[aria-label]').trigger('mouseenter')
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toMatch(text)
     card.unmount()
 })
 
-it('inspects exact fixed-card context without inventing a missing window', async () => {
+it('inspects exact context without inventing a missing window', async () => {
     const context = {...CONTEXT_SAMPLES.normal, context_tokens: 910001, context_window: null, context_percent: null}
-    const card = mount(ContainerCard, {attachTo: document.body, props: {row: {...row, card: {...row.card!, context}}, fixed: true}, global: {plugins: [stubRouter()]}})
+    const card = mount(ContainerCard, {attachTo: document.body, props: {row: {...row, card: {...row.card!, context}}}, global: {plugins: [stubRouter()]}})
     const reading = card.get('.fixed-reading[aria-label]')
     expect(reading.attributes('title')).toContain('910001 tokens')
     expect(reading.attributes('title')).not.toContain(' / ')
@@ -183,7 +183,7 @@ it("shows active and total children with orchestration state breakdown", () => {
 it("shows the live creation phase with a busy indicator", () => {
     const card = render({...row, state: '—', phase: 'job', create_phase: 'cloning'})
     expect(card.get('[role="status"]').text()).toContain('Creating · cloning')
-    expect(card.find('[role="status"] .spinner').exists()).toBe(true)
+    expect(card.find('.fixed-phase .spinner').exists()).toBe(true)
 })
 
 it('deduplicates creation progress without hiding concurrent work', () => {
@@ -197,7 +197,7 @@ it('deduplicates creation progress without hiding concurrent work', () => {
         {requestId: 'update', label: 'Updating PR…', target: 'alpha'},
     ]
     const card = mount(ContainerCard, {props: {row: {...row, state: '—', phase: 'job', create_phase: 'cloning'}}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
-    expect(card.findAll('[role="status"]').map(status => status.text())).toEqual(['Creating · cloning', 'Updating PR…', 'restart alpha'])
+    expect(card.findAll('[role="status"]').map(status => status.text())).toEqual(['Creating · cloning · Updating PR… · restart alpha'])
     card.unmount()
 })
 
@@ -222,10 +222,10 @@ it("keeps distinct running actions visible across pending and shared transitions
         {entry_id: 2, argv: ['restart', 'alpha'], target: 'alpha', origin: 'web', state: 'running', finished: false},
     ]
     const card = mount(ContainerCard, {props: {row}, global: {plugins: [stubRouter()], provide: {[DASHBOARD]: dashboard}}})
-    expect(card.findAll('[role="status"]').map(status => status.text())).toEqual(['Updating PR…', 'restart alpha'])
+    expect(card.findAll('[role="status"]').map(status => status.text())).toEqual(['Updating PR… · restart alpha'])
     dashboard.state.pendingActions = []
     await flushPromises()
-    expect(card.findAll('[role="status"]').map(status => status.text())).toEqual(['pr update', 'restart alpha'])
+    expect(card.findAll('[role="status"]').map(status => status.text())).toEqual(['pr update · restart alpha'])
     dashboard.state.actionEntries[0]!.finished = true
     await flushPromises()
     expect(card.findAll('[role="status"]').map(status => status.text())).toEqual(['restart alpha'])
@@ -319,31 +319,30 @@ describe("Container card files", () => {
 describe("Token display", () => {
     it("formats known totals accessibly and hides unknown totals", () => {
         const card = render({...row, card: {...row.card!, fresh_tokens: 1200000}})
-        expect(card.get('[aria-label="Fresh tokens 1200000"]').text()).toBe('1.2M tok')
+        expect(card.get('[aria-label="Fresh tokens 1200000"]').text()).toBe('1.2Mtok')
         card.unmount()
         const unknown = render({...row, card: {...row.card!, fresh_tokens: null}})
-        expect(unknown.text()).not.toContain(' tok')
+        expect(unknown.text()).not.toContain('tok')
         unknown.unmount()
     })
 })
 
 describe("Context display", () => {
     it("provides visible warning words for monochrome display", () => {
-        for (const [level, figure, word] of [['warning', '71%', 'Warn'], ['optimize', '30%', 'Optimize'], ['pressure', '90%', 'Pressure'], ['optimizeNoWindow', '320k', 'Optimize']] as const) {
+        for (const [level, figure, word] of [['warning', '143k 71%', 'Warn'], ['optimize', '300k 30%', 'Optimize'], ['pressure', '900k 90%', 'Pressure'], ['optimizeNoWindow', '320k', 'Optimize']] as const) {
             const card = render({...row, card: {...row.card!, context: CONTEXT_SAMPLES[level]}})
             const metric = card.get('.metric.context')
-            expect(metric.text()).toBe(`ctx ${figure}${word}`)
+            expect(metric.text()).toBe(`${figure}${word}`)
             expect(metric.attributes('data-level')).toBe(CONTEXT_SAMPLES[level].context_urgency)
             card.unmount()
         }
         const calm = render({...row, card: {...row.card!, context: CONTEXT_SAMPLES.normal}})
-        expect(calm.get('.metric.context').text()).toBe('ctx 62%')
+        expect(calm.get('.metric.context').text()).toBe('124k 62%')
         calm.unmount()
     })
     it("shows the fullest context with an accessible warning", () => {
         const card = render({...row, card: {...row.card!, context: CONTEXT_SAMPLES.warning}})
-        // The fixed agent slot shows the percentage; the exact size stays in the label.
-        expect(card.get('[aria-label="Context 143k, 71 percent, Warn: reached the 70% warning limit"]').text()).toContain('ctx 71%')
+        expect(card.get('[aria-label="Context 143k, 71 percent, Warn: reached the 70% warning limit"]').text()).toContain('143k 71%')
         card.unmount()
     })
 })
@@ -426,18 +425,6 @@ describe("ContainerCard navigation", () => {
         expect(card.emitted('select')).toHaveLength(1)
         card.unmount()
     })
-    it("selects rather than navigates from a short plain-status touch in selection mode", async () => {
-        const {card, router} = await mountAt('/', {value: {...row, state: 'Stopped'}})
-        await card.setProps({selectionEnabled: true, selecting: true})
-        const chip = card.get('[data-status-gesture]')
-        await chip.trigger('pointerdown', {pointerType: 'touch'})
-        await chip.trigger('pointerup', {pointerType: 'touch'})
-        await flushPromises()
-        expect(router.currentRoute.value.path).toBe('/')
-        expect(card.emitted('select')).toHaveLength(1)
-        card.unmount()
-    })
-
 })
 
 describe("ContainerCard session links", () => {
@@ -514,8 +501,8 @@ it("compact card is one container link without independent controls", () => {
     const card = mount(ContainerCard, {props: {row: {...row, state: 'Stopped'}, prefix: 'work', compact: true}, global: {plugins: [stubRouter()]}})
     expect(card.findAll('a')).toHaveLength(1)
     expect(card.get('a').attributes('href')).toBe('/containers/alpha')
-    expect(card.findAll('button')).toHaveLength(0)
-    expect(card.findAll('.session-pill')).toHaveLength(2)
+    expect(card.findAll('button:not([data-pill-more])')).toHaveLength(0)
+    expect(card.findAll('.session-pill:not([data-folded])')).toHaveLength(1)
     expect(card.find('[data-status="stopped"]').exists()).toBe(true)
     card.unmount()
 })
@@ -535,14 +522,14 @@ describe("ContainerCard", () => {
         const card = render({...row, state: "Stopped"})
         const description = card.get('a').attributes('aria-describedby')
         expect(description).toBeTruthy()
-        const target = card.get(`[id="${description}"]`)
-        expect(target.get('[data-status="stopped"]').attributes("aria-label")).toBe("stopped")
-        expect(target.findAll(".session-pill").map(p => p.attributes("aria-label"))).toEqual(["one: waiting for you, 5m", "two: working, 10s"])
+        const [phase, sessions] = description!.split(" ").map(id => card.get(`[id="${id}"]`))
+        expect(phase!.get('[data-status="stopped"]').attributes("aria-label")).toBe("stopped")
+        expect(sessions!.findAll(".session-pill").map(p => p.attributes("aria-label"))).toEqual(["one: waiting for you, 5m", "two: working, 10s"])
     })
     it("provides words for load states independently of their colour", () => {
         const card = render({...row, card: {...row.card!, cpu: {...row.card!.cpu, percent: 380, load_level: "hi"}, memory: {...row.card!.memory, used_bytes: 1024, load_level: "mid"}}})
-        expect(card.get('[aria-label^="CPU 380%: high load"]').text()).toContain('high load')
-        expect(card.get('[aria-label^="Memory 1 KiB: moderate load"]').text()).toContain('moderate load')
+        expect(card.get('[aria-label^="CPU 380%: high load"]').text()).toContain('High')
+        expect(card.get('[aria-label^="Memory 1 KiB: moderate load"]').text()).toContain('Med')
     })
     it("shows labelled optional facts and hides absent ones", () => {
         const empty = render(row)
@@ -562,7 +549,7 @@ describe("ContainerCard", () => {
         const card = render(row)
         expect(card.get('[aria-label^="CPU unknown: load unavailable"]').text()).toContain("?")
         expect(card.get('[aria-label^="Memory ?: load unavailable"]').text()).toContain("?")
-        expect(card.get('[aria-label="Git: ahead unavailable, behind unavailable"]').text()).toContain("↑? ↓?")
+        expect(card.get('[aria-label="Git: ahead unavailable, behind unavailable"]').text()).toContain("↑?↓?")
     })
 })
 
@@ -577,18 +564,18 @@ describe("Sync indicator", () => {
         const card = git({target, fallback: false, diff: "+120 -4", ref_label: ref})
         const sync = card.get('[data-sync]')
         expect(sync.attributes("data-sync")).toBe(target)
-        expect(sync.attributes("title")).toBe(ref)
+        expect(sync.attributes("title")).toBe(`Git ${ref}: ahead 3, behind 1, diff +120 -4`)
         expect(sync.attributes("aria-label")).toBe(`Git ${ref}: ahead 3, behind 1, diff +120 -4`)
         expect(sync.findComponent({name: 'Icon'}).props('name')).toBe(icon)
         expect(sync.get('.git-ahead').text()).toBe("↑3")
         expect(sync.get('.git-behind').text()).toBe("↓1")
-        expect(sync.get('.git-diff').text()).toBe("+120 -4")
+        expect(sync.get('.signed-delta').text()).toBe("+120−4")
         expect(sync.attributes("data-fallback")).toBeUndefined()
         card.unmount()
     })
-    it("shows a clean diff as a check, like the terminal dashboard", () => {
+    it("shows a clean diff as known zeroes", () => {
         const card = git({target: "host", diff: "clean", ref_label: "vs host branch dev"})
-        expect(card.get('[data-sync] .git-diff').text()).toBe("✓")
+        expect(card.get('[data-sync] .signed-delta').text()).toBe("+0−0")
         card.unmount()
     })
     it("marks a host branch standing in for the preferred target as a fallback", () => {
@@ -598,7 +585,7 @@ describe("Sync indicator", () => {
         expect(sync.attributes("data-fallback")).toBe("true")
         expect(sync.findComponent({name: 'Icon'}).props('name')).toBe("hub")
         expect(sync.get('.sync-fallback').text()).toBe("?")
-        expect(sync.attributes("title")).toBe(ref)
+        expect(sync.attributes("title")).toContain(ref)
         card.unmount()
     })
 })
@@ -614,11 +601,11 @@ describe("One standard card", () => {
         history: [{at: "2026-01-01T00:00:00Z", cpu_percent: 1, memory_bytes: 1, agent_state: "busy"},
             {at: "2026-01-01T00:00:10Z", cpu_percent: 1, memory_bytes: 1, agent_state: "waiting"}]}}
 
-    it.each([true, false])("draws every field whatever the panel shows or an old card hid (fixed %s)", async fixed => {
+    it("draws every field whatever the panel shows or an old card hid", async () => {
         let handlers!: SocketHandlers
         const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send() {}} })
         dashboard.start()
-        const card = mount(ContainerCard, {props: {row: busy, fixed}, global: {
+        const card = mount(ContainerCard, {props: {row: busy}, global: {
             plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard}}})
         await flushPromises()
         const before = card.html()
@@ -641,37 +628,27 @@ describe("One standard card", () => {
 })
 
 describe("Fixed card slots", () => {
-    const ORDER = ["context", "tokens", "resources", "sync", "attention"]
-    const full: ContainerRow = {...row, orchestrator: true, card: {...row.card!,
+    const full: ContainerRow = {...row, orchestrator: true, child_count: 2, card: {...row.card!,
         context: CONTEXT_SAMPLES.normal, fresh_tokens: 812000,
         cpu: {percent: 12, limit_cores: null, load_level: "ok"}, memory: {used_bytes: 1048576, limit_bytes: null, load_level: "ok"},
         git: {ahead: 4, behind: 0, target: "pr", diff: "+12 -3", ref_label: "vs PR #42 head"},
         pr: {number: 42, state: "open"}, inbox_unread: 2, warnings: [], network: "loose"}}
     const bare: ContainerRow = {...row, name: "beta", cells: ["beta"], agent: null, state: "Stopped", card: {...row.card!, sessions: [],
         git: {ahead: null, behind: null}, pr: null, inbox_unread: null, warnings: [], network: null}}
-    const slots = (card: ReturnType<typeof render>) => card.findAll("[data-slot]").map(slot => slot.attributes("data-slot"))
-    const widths = (card: ReturnType<typeof render>) => {
-        const style = card.get(".slots").attributes("style") ?? ""
-        const columns = /--slot-columns:\s*([^;]+)/.exec(style)?.[1].trim().split(/\s+/) ?? []
-        return Object.fromEntries(slots(card).map((name, index) => [name, columns[index]]))
-    }
-    it("keeps each field in the same slot on cards with different data", () => {
+    it("keeps each field in the same place on cards with different data", () => {
         const a = render(full), b = render(bare)
-        expect(slots(a)).toEqual(ORDER)
-        expect(slots(b)).toEqual(ORDER)
-        expect(a.findAll('[data-slot] .session-pill')).toHaveLength(0)
-        expect(a.get('[data-slot="context"]').find('[aria-label^="Context"]').exists()).toBe(true)
-        expect(a.get('[data-slot="tokens"]').text()).toBe("812k tok")
-        expect(a.get('[data-slot="resources"]').find('[aria-label^="CPU 12%"]').exists()).toBe(true)
-        expect(a.get('[data-slot="resources"]').find('[aria-label^="Memory 1 MiB"]').exists()).toBe(true)
-        expect(a.get('[data-slot="sync"]').find("[data-sync]").exists()).toBe(true)
-        expect(a.get('[data-slot="attention"]').find('[aria-label="2 unread inbox messages"]').exists()).toBe(true)
-        for (const name of ["context", "tokens", "attention"]) {
-            expect(b.get(`[data-slot="${name}"]`).text()).toBe("—")
-            expect(b.get(`[data-slot="${name}"] .slot-empty`).attributes("aria-hidden")).toBe("true")
-        }
-        expect(widths(a)).toEqual(widths(b))
-        expect(Object.values(widths(a)).every(Boolean)).toBe(true)
+        const shape = (card: ReturnType<typeof render>) => card.findAll('[role="group"]').map(group =>
+            [group.attributes("aria-label"), group.element.childElementCount])
+        expect(shape(a)).toEqual([["Access", 2], ["Git", 1], ["Usage", 2], ["Card indicators", 6]])
+        expect(shape(b)).toEqual(shape(a))
+        const usage = a.get('[role="group"][aria-label="Usage"]')
+        expect(usage.get('[aria-label^="Context"]').text()).toContain("62%")
+        expect(usage.get('[aria-label="Fresh tokens 812000"]').text()).toBe("812ktok")
+        expect(usage.find('[aria-label^="CPU 12%"]').exists()).toBe(true)
+        expect(usage.find('[aria-label^="Memory 1 MiB"]').exists()).toBe(true)
+        expect(a.get('[role="group"][aria-label="Card indicators"]').find('[aria-label="2 unread inbox messages"]').exists()).toBe(true)
+        expect(b.get('[role="group"][aria-label="Card indicators"]').text()).toBe("")
+        expect(b.get('[title="No session context"]').text()).toBe("ctx —")
     })
 
     it("emphasises only the orchestrator card", () => {
@@ -761,10 +738,11 @@ describe("Session pills on the title row (protocol samples)", () => {
     })
     it("shows the phase of a stopped container but none for a running one", () => {
         const stopped = render(sample("stopped_and_running", "work-main"))
-        const chip = stopped.get('.list-row-trailing [data-status="stopped"]')
+        const chip = stopped.get('[data-status="stopped"]')
         expect(chip.text()).toBe("")
         expect(chip.attributes("aria-label")).toBe("stopped")
         expect(chip.attributes("title")).toBe("stopped")
+        // Without lifecycle actions to open, a plainly running container needs no mark.
         const running = render(sample("stopped_and_running", "work-next"))
         expect(running.findAllComponents(StatusChip)).toHaveLength(0)
     })
@@ -780,10 +758,10 @@ describe("Session pills on the title row (protocol samples)", () => {
         card.unmount()
     })
     it.each(["Frozen", "Stopped"])("shows the %s state, being not Running", state => {
-        expect(render({...row, state}).find(`.list-row-trailing [data-status="${state.toLowerCase()}"]`).exists()).toBe(true)
+        expect(render({...row, state}).find(`[data-status="${state.toLowerCase()}"]`).exists()).toBe(true)
     })
     it("shows a row phase such as booting even while Running", () => {
-        expect(render({...row, phase: "booting"}).find('.list-row-trailing [data-status="booting"]').exists()).toBe(true)
+        expect(render({...row, phase: "booting"}).find('[data-status="booting"]').exists()).toBe(true)
     })
     it("keeps the title row on one line: name cut short with its full name as the tooltip", () => {
         const card = render(sample("agent_sessions", "work-many"))

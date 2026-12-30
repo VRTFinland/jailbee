@@ -136,7 +136,7 @@ it.each(['mounts', 'egress'] as const)('keeps the child %s dialog open after the
     const user = userEvent.setup()
     await user.click(getByRole(document.body, 'button', {name: 'Actions for box'}))
     await user.click(getByRole(document.body, 'menuitem', {name: 'Child containers (1)'}))
-    await user.click(getByRole(document.body, 'button', {name: 'box'}))
+    await user.click(getByRole(document.body, 'button', {name: 'child'}))
     await user.click(getByRole(document.body, 'button', {name: /^2 exceptions: /}))
     await user.click(getByRole(document.body, 'button', {name: part === 'mounts' ? 'Edit mounts' : 'Open egress settings'}))
     await flushPromises()

@@ -1,4 +1,4 @@
-// The card's exceptions (#200): an icon in the attention slot, shown only when
+// The card's exceptions (#200): an icon in the Access column, shown only when
 // the container deviates from its baseline (#267), whose popover holds the
 // links built from the server's recorded `exceptions` sample.
 import {flushPromises, mount} from "@vue/test-utils"
@@ -32,9 +32,9 @@ async function render(value: ContainerRow, path = "/", dashboard?: Dashboard, op
     await flushPromises()
     return {card, router}
 }
-/** Opens the attention slot's exception popover and returns its body. */
+/** Opens the card's exception popover and returns its body. */
 async function popover(card: Awaited<ReturnType<typeof render>>["card"]) {
-    await card.get('[data-slot="attention"] [data-exceptions]').trigger("click")
+    await card.get('[data-exceptions]').trigger("click")
     await flushPromises()
     return document.body.querySelector<HTMLElement>('[role="dialog"]')!
 }
@@ -98,11 +98,6 @@ describe("Card exceptions", () => {
         expect(body.querySelector('[data-exception="loose"]')).toBeNull()
         card.unmount()
     })
-    it("does not repeat a loose network in the attention slot", async () => {
-        const {card} = await render(sample("work-loose"))
-        expect(card.find('[data-slot="attention"] .network').exists()).toBe(false)
-        card.unmount()
-    })
 })
 
 describe("Card part actions", () => {
@@ -128,7 +123,6 @@ describe('Fixed card part actions', () => {
         dashboard.state.actionMenus = {[name]: [{...mounts, disabled: true}]}
         const openMounts = vi.fn()
         const {card, router} = await render(sample(name), '/', dashboard, openMounts)
-        await card.setProps({fixed: true})
         const opener = card.get('[role="group"][aria-label="Access"] button')
         expect(opener.attributes('aria-label')).toContain('mounts attached: docs, npm, kube, gh, legacy')
         await opener.trigger('click')
@@ -160,7 +154,7 @@ describe("Card part availability", () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: () => true}))
         dashboard.state.actionMenus = {[name]: [{label: 'Network', items: [{id: 'egress', label: 'Egress', section: '', danger: false, view: 'egress'}]}]}
         const {card, router} = await render(sample(name), '/', dashboard)
-        await card.setProps({compact: true, breadcrumb: true})
+        await card.setProps({compact: true})
         part(await popover(card), kind).click()
         await flushPromises()
         expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Egress')

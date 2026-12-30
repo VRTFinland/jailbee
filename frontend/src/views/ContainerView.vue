@@ -254,7 +254,9 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
                 <Disclosure v-model:open="childrenOpen" :label="`Children (${children.length})`" />
                 <p v-if="childrenOpen && !children.length" class="muted">No children.</p>
                 <ul v-else-if="childrenOpen">
-                    <ContainerCard v-for="child in children" :key="child.name" :row="child" :runner="child.child?.runner" :prefix="dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === child.name))?.prefix" compact />
+                    <li v-for="child in children" :key="child.name" class="child"><ul class="child-card"><ContainerCard :row="child" :prefix="dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === child.name))?.prefix" compact /></ul>
+                        <p v-if="child.child" class="child-facts">State: {{ child.child.state }}<template v-if="child.child.runner"> · Runner: {{ child.child.runner }}</template></p>
+                    </li>
                 </ul>
             </section>
             <h2>Sessions</h2>
@@ -359,6 +361,8 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
     margin: var(--md-space-16) 0 0;
     padding: 0;
 }
+.children ul.child-card { display: block; margin: 0; }
+.child-facts { margin: var(--md-space-4) 0 0; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); line-height: var(--md-type-label-small-line-height); }
 .meta {
     display: flex;
     flex-wrap: wrap;
