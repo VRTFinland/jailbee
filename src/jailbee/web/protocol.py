@@ -166,6 +166,10 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    It also adds the fixed card's facts. ``CardSession`` gains ``identity``,
 #    ``profile``, ``title_is_fallback``, ``title_is_generic`` and ``route``.
 #    ``ContainerCard.latest_session`` names the last active session, ended included.
+#    ``CardMount`` gains ``mode`` and ``expiry_known`` and a nullable
+#    ``configured``; ``CardExceptions`` gains ``mounts_known`` and
+#    ``mounts_access``. A ``mounts`` view row has ``category``, ``attached`` and
+#    ``mode``, and lists permanent and no longer configured mounts too.
 PROTOCOL_VERSION = 84
 
 CLOSE_UNAUTHORIZED = 4001
@@ -881,23 +885,32 @@ class CardMount(BaseModel):
     """One mount kind with the terminal MOUNT column's letter and TTL bucket.
 
     The letter and level come from the shared dashboard core; the browser
-    never re-derives them. ``seconds_left`` is None when off or unbounded.
+    never re-derives them. ``seconds_left`` is None when off or unbounded, and
+    0 once the deadline passed. With ``expiry_known`` False a deadline is set but
+    unreadable, so ``seconds_left`` and ``level`` say nothing.
     """
 
     model_config = ConfigDict(frozen=True)
     kind: str
     letter: str
     attached: bool
-    configured: bool
+    # In the repository's configuration; None when that could not be read.
+    configured: bool | None
     seconds_left: float | None
     level: MountLevel
+    # From the attached device itself; None when off or unreadable.
+    mode: Literal["ro", "rw"] | None = None
+    expiry_known: bool = True
 
 
 class CardExceptions(BaseModel):
     """Deviations from the container's baseline: loose network, mounts, extra egress.
 
     ``loose_seconds_left`` is None while strict or loose without a deadline.
-    ``mounts`` lists every kind (off ones too) whenever there is any;
+    ``mounts`` lists every kind (off ones too) whenever there is any. With
+    ``mounts_known`` False the container's devices were not read: every
+    ``attached`` is unknown, not off. ``mounts_access`` is ``configured`` for a
+    container that is not running: what it will have when it starts.
     ``egress`` the container's own extra egress entries.
     """
 
@@ -906,6 +919,8 @@ class CardExceptions(BaseModel):
     loose_seconds_left: float | None = None
     mounts: list[CardMount] = []
     egress: list[str] = []
+    mounts_known: bool = False
+    mounts_access: Literal["live", "configured"] = "live"
 
 
 class ContainerCard(BaseModel):

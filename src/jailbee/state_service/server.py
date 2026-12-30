@@ -932,7 +932,7 @@ class StateServer:
         return groups
 
     def _read_action_view(self, client: _Client, query: ActionViewQuery) -> ActionViewReply:
-        from jailbee.state_service.action_views import account_rows, egress_rows
+        from jailbee.state_service.action_views import account_rows, egress_rows, mount_rows
 
         try:
             if self._latest is None or self._view_incus is None:
@@ -995,10 +995,14 @@ class StateServer:
 
                     assert group.repo_root is not None
                     cfg = load_repo_config(Path(group.repo_root))
-                    rows = [
-                        {"kind": kind, "description": mount.description, "path": mount.container}
-                        for kind, mount in cfg.optional_mounts.items()
-                    ]
+                    info = next(c for c in group.containers if c.name == query.name)
+                    rows = mount_rows(
+                        info,
+                        [
+                            (kind, mount.description, mount.container)
+                            for kind, mount in cfg.optional_mounts.items()
+                        ],
+                    )
                 else:
                     rows = egress_rows(group, None if repository else query.name, self._view_incus)
             # Config can change during a domain read. Never return data acquired

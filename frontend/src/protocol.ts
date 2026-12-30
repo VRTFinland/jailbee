@@ -11,7 +11,9 @@
 // 84 retires card customization: card settings carry only the panel selection,
 // and CardGit drops the host-branch counts of the sync override. It also adds
 // the fixed card's facts: CardSession.identity, profile, title_is_fallback,
-// title_is_generic and route; ContainerCardData.latest_session.
+// title_is_generic and route; ContainerCardData.latest_session;
+// CardMount.mode, expiry_known and a nullable configured; CardExceptions.mounts_known
+// and mounts_access; MountRow.category, attached and mode.
 export const PROTOCOL_VERSION = 84
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
@@ -161,7 +163,10 @@ export interface OutboxView {publish_confirmation?: OutboxPublishConfirmation | 
 export interface GetActionView {type: 'get_action_view'; v: number; request_id: string; view: 'accounts' | 'egress' | 'orchestration' | 'outbox' | 'mounts' | 'quota'; name?: string; dialog_id?: string; intent?: string; key?: OutboxKey | null; value?: string}
 export interface AccountRow {agent: string; account: string | null; group: string | null; state: string; repos: string[]; containers: string[]; quota: {container: string; kind: string; detail: string; resets_at: string | null}[]}
 export interface EgressRow {entry: string; source: string; redundant: boolean; remove?: ActionMenuItem | null}
-export interface MountRow {kind: string; description: string; path: string; mount: ActionMenuItem | null; mount_reason: string | null; unmount: ActionMenuItem | null; unmount_reason: string | null}
+/** One mount of a container. `permanent`: always there; `unconfigured`: attached, but its kind left the configuration.
+ * `kind` is unique in the view (a permanent mount's is its container `path`). `attached` null: not read.
+ * `mode`: the attached device's own; null when not attached or unreadable. Absent facts: an older server. */
+export interface MountRow {kind: string; category?: "optional" | "unconfigured" | "permanent"; attached?: boolean | null; mode?: "ro" | "rw" | null; description: string; path: string; mount: ActionMenuItem | null; mount_reason: string | null; unmount: ActionMenuItem | null; unmount_reason: string | null}
 export interface ActionView {type: 'action_view'; v: number; request_id: string; rows: (AccountRow | EgressRow | MountRow)[]; error: string | null; add: ActionMenuItem | null; editor?: OrchestrationEditor | null}
 /** A switch row of the orchestration editor: an operation, a mount kind, an issue or board action. `implied`: on through another right. */
 export interface EditorToggle {name: string; on: boolean; implied?: boolean}
@@ -271,7 +276,20 @@ export interface CardGit {
 /** A mount kind's state by time left, bucketed by the terminal MOUNT column's rule. */
 export type MountLevel = "off" | "short" | "hour" | "hours" | "long" | "unbounded"
 /** One mount kind; the server assigns the letter (the terminal formatter's rule). */
-export interface CardMount {kind: string; letter: string; attached: boolean; configured: boolean; seconds_left: number | null; level: MountLevel}
+export interface CardMount {
+    kind: string
+    letter: string
+    attached: boolean
+    /** In the repository's configuration; null when that could not be read. */
+    configured: boolean | null
+    /** Null when off or unbounded; 0 once the deadline passed. */
+    seconds_left: number | null
+    level: MountLevel
+    /** From the attached device itself; null when off or unreadable. */
+    mode?: "ro" | "rw" | null
+    /** False: a deadline is set but unreadable, so `seconds_left` and `level` say nothing. */
+    expiry_known?: boolean
+}
 /** Deviations from the container's baseline (see `CardExceptions` in protocol.py). */
 export interface CardExceptions {
     loose: boolean
@@ -281,6 +299,10 @@ export interface CardExceptions {
     mounts: CardMount[]
     /** The container's own extra egress entries. */
     egress: string[]
+    /** False: the container's devices were not read, so every `attached` is unknown, not off. */
+    mounts_known?: boolean
+    /** `configured`: not running, so this is what it will have when it starts. */
+    mounts_access?: "live" | "configured"
 }
 
 /** What a session's observed model id names (see `CardRoute` in protocol.py); never proof of the backend. */

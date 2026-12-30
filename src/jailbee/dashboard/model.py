@@ -582,6 +582,7 @@ def _gather_rows(
         for c in containers:
             c.pr_slug = slug
             c.configured_mounts = tuple(cfg.optional_mounts)
+            c.configured_mounts_known = True
             profile = (
                 c.autostart_profile
                 if c.autostart_profile in profile_names(cfg.autostart)

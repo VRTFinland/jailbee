@@ -5,8 +5,9 @@ from __future__ import annotations
 import fcntl
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from jailbee.config import Config
 from jailbee.db import state_dir
@@ -17,6 +18,8 @@ if TYPE_CHECKING:
 
 DEVICE_NAME_PREFIX = "optional-"
 MOUNT_UNTIL_PREFIX = "user.jailbee.mount_until."
+
+type MountMode = Literal["ro", "rw"]
 
 
 @contextmanager
@@ -51,6 +54,82 @@ def mount_until(config: Mapping[str, object]) -> dict[str, datetime]:
             continue
         out[key.removeprefix(MOUNT_UNTIL_PREFIX)] = deadline
     return out
+
+
+def unreadable_deadlines(config: Mapping[str, object]) -> tuple[str, ...]:
+    """The kinds whose deadline label is set but unusable: they may expire, nobody knows when."""
+    known = mount_until(config)
+    return tuple(
+        sorted(
+            kind
+            for key, raw in config.items()
+            if key.startswith(MOUNT_UNTIL_PREFIX)
+            and raw
+            and (kind := key.removeprefix(MOUNT_UNTIL_PREFIX)) not in known
+        )
+    )
+
+
+@dataclass(frozen=True)
+class PermanentMount:
+    """A host mount the container always has. Carries no host path and no device
+    name: JailBee derives `host-*` device names from the host path."""
+
+    path: str
+    """Where it appears in the container."""
+    label: str
+    mode: MountMode | None
+
+
+_REPOSITORY_DEVICES = {
+    "host-source": "Repository source",
+    "host-repo-rw": "Repository checkout",
+    "jailbee-metadata": "JailBee metadata",
+}
+_NOT_HOST_SOURCES = ("tmpfs:", "tmpfs-overlay:", "agent:", "cloud-init:")
+
+
+def mount_mode(device: object) -> MountMode | None:
+    """Whether the disk ``device`` is read-only, from its own ``readonly``; None when unreadable.
+
+    Incus mounts a disk read-write unless the key is set, and reads the key as a boolean.
+    """
+    if not isinstance(device, dict) or device.get("type") != "disk":
+        return None
+    raw = str(device.get("readonly") or "false").lower()
+    if raw in {"true", "1", "yes", "on"}:
+        return "ro"
+    return "rw" if raw in {"false", "0", "no", "off"} else None
+
+
+def mount_modes(devices: Mapping[str, object]) -> dict[str, MountMode]:
+    """Each attached optional kind's mode; a kind whose device is unreadable is absent."""
+    return {
+        name.removeprefix(DEVICE_NAME_PREFIX): mode
+        for name, device in sorted(devices.items())
+        if name.startswith(DEVICE_NAME_PREFIX) and (mode := mount_mode(device)) is not None
+    }
+
+
+def permanent_mounts(devices: Mapping[str, object]) -> tuple[PermanentMount, ...]:
+    """The host disks among a container's expanded devices that no optional mount put there."""
+    found = []
+    for name, device in devices.items():
+        if name.startswith(DEVICE_NAME_PREFIX) or not isinstance(device, dict):
+            continue
+        path, source = device.get("path"), str(device.get("source") or "")
+        if (
+            device.get("type") != "disk"
+            or not isinstance(path, str)
+            or path == "/"
+            or source.startswith(_NOT_HOST_SOURCES)
+        ):
+            continue
+        label = _REPOSITORY_DEVICES.get(name) or (
+            "Shared storage" if device.get("pool") else "Host mount"
+        )
+        found.append(PermanentMount(path, label, mount_mode(device)))
+    return tuple(sorted(found, key=lambda mount: mount.path))
 
 
 def is_attached(incus: Incus, container: str, kind: str) -> bool:

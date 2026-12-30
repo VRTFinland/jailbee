@@ -1940,7 +1940,9 @@
          "egress": [],
          "loose": false,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
@@ -2153,7 +2155,9 @@
          "egress": [],
          "loose": false,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
@@ -2259,7 +2263,9 @@
          "egress": [],
          "loose": false,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
@@ -2589,7 +2595,9 @@
          "egress": [],
          "loose": false,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
@@ -2993,20 +3001,26 @@
           {
            "attached": false,
            "configured": true,
+           "expiry_known": true,
            "kind": "docs",
            "letter": "D",
            "level": "off",
+           "mode": null,
            "seconds_left": null
           },
           {
            "attached": false,
            "configured": true,
+           "expiry_known": true,
            "kind": "ssh",
            "letter": "S",
            "level": "off",
+           "mode": null,
            "seconds_left": null
           }
-         ]
+         ],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
@@ -3091,7 +3105,9 @@
          "egress": [],
          "loose": true,
          "loose_seconds_left": 2520.0,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
@@ -3176,7 +3192,9 @@
          "egress": [],
          "loose": true,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
@@ -3265,52 +3283,66 @@
           {
            "attached": true,
            "configured": true,
+           "expiry_known": true,
            "kind": "docs",
            "letter": "D",
            "level": "hour",
+           "mode": null,
            "seconds_left": 2520.0
           },
           {
            "attached": false,
            "configured": true,
+           "expiry_known": true,
            "kind": "ssh",
            "letter": "S",
            "level": "off",
+           "mode": null,
            "seconds_left": null
           },
           {
            "attached": true,
            "configured": true,
+           "expiry_known": true,
            "kind": "npm",
            "letter": "N",
            "level": "short",
+           "mode": null,
            "seconds_left": 300.0
           },
           {
            "attached": true,
            "configured": true,
+           "expiry_known": true,
            "kind": "kube",
            "letter": "K",
            "level": "hours",
+           "mode": null,
            "seconds_left": 7200.0
           },
           {
            "attached": true,
            "configured": true,
+           "expiry_known": true,
            "kind": "gh",
            "letter": "G",
            "level": "long",
+           "mode": null,
            "seconds_left": 18000.0
           },
           {
            "attached": true,
            "configured": false,
+           "expiry_known": true,
            "kind": "legacy",
            "letter": "L",
            "level": "unbounded",
+           "mode": null,
            "seconds_left": null
           }
-         ]
+         ],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
@@ -3398,7 +3430,9 @@
          ],
          "loose": false,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
@@ -3606,7 +3640,9 @@
          "egress": [],
          "loose": false,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
@@ -3691,7 +3727,9 @@
          "egress": [],
          "loose": false,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
@@ -4170,7 +4208,9 @@
          "egress": [],
          "loose": false,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
@@ -4255,7 +4295,9 @@
          "egress": [],
          "loose": false,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "configured",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {

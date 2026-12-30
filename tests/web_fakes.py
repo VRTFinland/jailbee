@@ -398,8 +398,17 @@ class FakeSourceFactory:
 
 
 def container(name: str, repo: str = "alpha", **fields: Any) -> ContainerInfo:
+    """A container as a gather reads it: every fact known, whatever is not given empty."""
     info = ContainerInfo(
-        name=name, state="Running", network="strict", ip=None, memory_limit=None, repo=repo
+        name=name,
+        state="Running",
+        network="strict",
+        ip=None,
+        memory_limit=None,
+        repo=repo,
+        mounts_known=True,
+        configured_mounts_known=True,
+        permanent_mounts=(),
     )
     for key, value in fields.items():
         setattr(info, key, value)

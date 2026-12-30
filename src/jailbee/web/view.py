@@ -567,13 +567,17 @@ def _card_exceptions(info: ContainerInfo, now: datetime) -> CardExceptions:
                 kind=m.kind,
                 letter=m.letter,
                 attached=m.attached,
-                configured=m.configured,
-                seconds_left=None if m.left is None else m.left.total_seconds(),
+                configured=m.configured if info.configured_mounts_known else None,
+                seconds_left=None if m.left is None else max(0.0, m.left.total_seconds()),
                 level=m.level,
+                mode=info.mount_modes.get(m.kind) if m.attached else None,
+                expiry_known=not m.attached or m.kind not in info.mount_until_unreadable,
             )
             for m in mount_states(info, now)
         ],
         egress=list(info.egress_extra),
+        mounts_known=info.mounts_known,
+        mounts_access="live" if info.state in ("Running", "Frozen") else "configured",
     )
 
 

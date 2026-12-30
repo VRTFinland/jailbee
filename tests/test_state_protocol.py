@@ -16,6 +16,7 @@ from jailbee.dashboard.model import AppMenuEntry, RepoAdvisory, RepoGroup
 from jailbee.git_status import GitStatus, OtherBranch, SubmoduleChange
 from jailbee.host_target import SyncTarget
 from jailbee.lifecycle import ContainerInfo, ServiceState
+from jailbee.mounts import PermanentMount
 from jailbee.orchestration.view import ChildView, GrantView
 from jailbee.procstat import ProcessActivity, ProcessMemory
 from jailbee.state_service import protocol
@@ -193,6 +194,11 @@ def _full_snapshot() -> Snapshot:
             optional_mounts=("ssh",),
             configured_mounts=("ssh", "gpg"),
             mount_until={"ssh": T0 + timedelta(minutes=15)},
+            mount_until_unreadable=("gpg",),
+            mounts_known=True,
+            configured_mounts_known=True,
+            mount_modes={"ssh": "ro"},
+            permanent_mounts=(PermanentMount("/srv/data", "Host mount", "rw"),),
             egress_extra=("api.example.com",),
             alias="login",
             fork_of="alpha-y",
@@ -545,7 +551,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (101, "8f67ebf125f57a132f334017e56e6e3b12934a5807a27cef4dd8b9d19610d74b")
+WIRE_SCHEMA = (101, "aaad7e4cfc4ed75a875c9e341e243f4eff2a6b225da56f2c6367fa23a55f2c54")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

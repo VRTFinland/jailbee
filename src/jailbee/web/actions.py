@@ -811,11 +811,7 @@ class BrowserActions:
                 )
                 if group is None:
                     raise ValueError("Container unavailable or outside repository scope")
-                rows = [
-                    self.mount_row(message.name, group, row)
-                    for row in rows
-                    if row.get("kind") in group.optional_mounts
-                ]
+                rows = [self.mount_row(message.name, group, row) for row in rows]
             if message.view in {"accounts", "quota"}:
                 prefixes = {g.prefix for g in groups}
                 names = {c.name for g in groups for c in g.containers}
@@ -882,9 +878,35 @@ class BrowserActions:
         group: RepoGroup,
         row: dict[str, Any],
     ) -> dict[str, Any]:
+        """A mount's facts and what may be done about it.
+
+        Copies the named facts only: a host path the state service might send
+        by mistake stops here. Only a configured kind gets an action.
+        """
         kind = row["kind"]
         policy = self.ctx.deps.action_policy.policy
-        result = dict(row)
+        result: dict[str, Any] = {
+            "kind": kind,
+            "category": row.get("category", "optional"),
+            "description": row.get("description", ""),
+            "path": row.get("path", ""),
+            "attached": row.get("attached"),
+            "mode": row.get("mode"),
+        }
+        if result["category"] == "permanent" or kind not in group.optional_mounts:
+            fixed = (
+                "This mount is part of the container and cannot be changed here"
+                if result["category"] == "permanent"
+                else "This kind is no longer in the repository's configuration,"
+                " so it cannot be mounted or unmounted here"
+            )
+            return {
+                **result,
+                "mount": None,
+                "mount_reason": fixed,
+                "unmount": None,
+                "unmount_reason": fixed,
+            }
         # Publish both directions independently of attachment. The normal run
         # allowlist still checks each ID against the current snapshot and policy.
         for verb, argv in (
@@ -905,7 +927,10 @@ class BrowserActions:
                 self.items[item_id] = key
                 action = {
                     "id": item_id,
-                    "label": f"{verb.capitalize()} {kind}",
+                    # Mounting an attached kind sets a new duration.
+                    "label": f"Extend {kind}"
+                    if verb == "mount" and row.get("attached")
+                    else f"{verb.capitalize()} {kind}",
                     "section": "",
                     "danger": False,
                 }

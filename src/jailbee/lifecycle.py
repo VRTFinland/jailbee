@@ -53,6 +53,7 @@ from jailbee.host_target import (
 )
 from jailbee.incus import Incus, IncusError
 from jailbee.memory_limit import LIMIT_KEY
+from jailbee.mounts import MountMode, PermanentMount
 from jailbee.orchestration import labels as orch_labels
 from jailbee.orchestration import view
 from jailbee.procstat import ActivitySampler, SampleInput, read_container_cache
@@ -180,6 +181,17 @@ class ContainerInfo:
     configured_mounts: tuple[str, ...] = ()
     # Deadlines from mounts.mount_until; attached kinds without one never expire.
     mount_until: dict[str, datetime] = field(default_factory=dict)
+    # Kinds whose deadline label is set but unusable (`mounts.unreadable_deadlines`).
+    mount_until_unreadable: tuple[str, ...] = ()
+    # Whether the instance's devices were read, so that `optional_mounts` is an
+    # answer and not a gap. A row without an instance (a job, a fake) has none.
+    mounts_known: bool = False
+    # Whether the repo config was read, so that `configured_mounts` is an answer.
+    configured_mounts_known: bool = False
+    # Attached kind -> read-only or read-write, from its device; absent = unreadable.
+    mount_modes: dict[str, MountMode] = field(default_factory=dict)
+    # Every other host mount of the instance; None = its devices were not read.
+    permanent_mounts: tuple[PermanentMount, ...] | None = None
     # Container-scope egress overrides from `user.jailbee.egress_extra`
     # (`jailbee net egress add` on this container), sorted; empty when the
     # label is absent or unreadable.
@@ -686,7 +698,13 @@ def list_containers(
     from jailbee import egress_scope
     from jailbee.accounts import groups
     from jailbee.boot_state import start_identity
-    from jailbee.mounts import attached_kinds, mount_until
+    from jailbee.mounts import (
+        attached_kinds,
+        mount_modes,
+        mount_until,
+        permanent_mounts,
+        unreadable_deadlines,
+    )
     from jailbee.network_generation import generation_of
     from jailbee.work_mode import work_mode_state
 
@@ -838,7 +856,8 @@ def list_containers(
                 # clean the corrupt label on its next pass.
                 loose_until = None
 
-        attached = attached_kinds(raw.get("devices") or {})
+        devices, expanded = raw.get("devices"), raw.get("expanded_devices")
+        attached = attached_kinds(devices or {})
         deadlines = mount_until(config)
         extras_raw = config.get(egress_scope.EGRESS_EXTRA_KEY)
         egress_extra, _problem = egress_scope.parse_extras(extras_raw)
@@ -874,6 +893,10 @@ def list_containers(
                 cpu_limit=cpu_limit,
                 optional_mounts=attached,
                 mount_until=deadlines,
+                mount_until_unreadable=unreadable_deadlines(config),
+                mounts_known=isinstance(devices, dict),
+                mount_modes=mount_modes(devices or {}),
+                permanent_mounts=permanent_mounts(expanded) if isinstance(expanded, dict) else None,
                 egress_extra=tuple(egress_extra),
                 alias=alias,
                 fork_of=fork_of,
