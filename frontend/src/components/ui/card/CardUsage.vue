@@ -1,58 +1,68 @@
 <script setup lang="ts">
 import {computed} from "vue"
+import type {LoadLevel} from "../../../protocol"
 import CardTarget from "../CardTarget.vue"
-import Icon from "../Icon.vue"
+import Meter from "../Meter.vue"
 import ResourceSparkline from "../ResourceSparkline.vue"
-import {compactNumber, contextLabel, contextSize} from "../context"
-import {resourceSeries} from "../resourceSeries"
-import {bytes, exactContext, loadWords} from "./cardFormat"
-import {contextSession, sessionRoute, tokenSession} from "./cardSessions"
-import {useCard} from "./cardContext"
+import {contextLabel, contextSize} from "../context"
+import {coreSeries, resourceSeries} from "../resourceSeries"
+import {exactAge} from "../status"
+import {bytes, compactBytes, cores, exactContext, loadWords} from "./cardFormat"
+import {sessionRoute} from "./cardSessions"
+import {lines, useCard} from "./cardContext"
 
-/** What the container spends: context and tokens, then processor and memory. */
+/** What the container uses: context, then processor and memory, each a meter with its limit. */
 const {card, prefix, containerRoute, navigated} = useCard()
 const resourceRoute = computed(() => ({...containerRoute.value as object, query: {section: "activity"}}))
-const contextRoute = computed(() => sessionRoute(prefix.value, contextSession(card.value)))
-const tokensRoute = computed(() => sessionRoute(prefix.value, tokenSession(card.value)))
-const contextFacts = computed(() => {
-    const context = card.value?.context
-    if (!context) return {label: card.value?.sessions.length === 0 ? "No session context" : "Context unknown"}
-    return {label: contextLabel(context), hint: [exactContext(context), contextRoute.value && "Open session"].filter(Boolean).join("\n")}
+/** The session the server read the context from; the browser never works it out from equal figures. */
+const session = computed(() => card.value?.context_session == null ? undefined : card.value.sessions[card.value.context_session])
+const contextRoute = computed(() => session.value?.identity === "unique" ? sessionRoute(prefix.value, session.value) : undefined)
+
+const CACHE_MARKS = {cooling: "⧗", cold: "❆"} as const
+const CONTEXT_LEVELS = {normal: "normal", warning: "warn", optimize: "warn", pressure: "crit"} as const
+const LOAD_LEVELS: Record<LoadLevel, "normal" | "warn" | "crit"> = {ok: "normal", mid: "warn", hi: "crit"}
+const freshTokens = computed(() => card.value?.fresh_tokens == null ? "" : `Fresh tokens ${card.value.fresh_tokens} in all sessions, cache reads excluded`)
+const context = computed(() => {
+    const value = card.value?.context
+    if (!value) return {figure: card.value?.sessions.length === 0 ? "—" : "?", window: "", share: null, level: "normal" as const,
+        label: card.value?.sessions.length === 0 ? "No session context" : "Context unknown", hint: lines(freshTokens.value)}
+    const cache = session.value?.cache_state
+    return {
+        figure: contextSize(value.context_tokens), window: value.context_window === null ? "" : contextSize(value.context_window),
+        share: value.context_window ? value.context_tokens / value.context_window : null, level: CONTEXT_LEVELS[value.context_urgency],
+        label: contextLabel(value), mark: cache === "cooling" || cache === "cold" ? CACHE_MARKS[cache] : undefined, cache,
+        hint: lines(exactContext(value) + (value.context_percent === null ? ", window unknown" : ` (${value.context_percent}%)`),
+            cache && `Prompt cache ${cache}${session.value?.cache_age_seconds != null ? `, last model call ${exactAge(session.value.cache_age_seconds)} ago` : ""}`,
+            freshTokens.value, contextRoute.value && "Open session"),
+    }
 })
-const resourceReadings = computed(() => {
+const resources = computed(() => {
     const cpu = card.value?.cpu, memory = card.value?.memory, history = card.value?.history ?? []
-    const cpuLoad = loadWords(cpu?.percent, cpu?.load_level), memoryLoad = loadWords(memory?.used_bytes, memory?.load_level)
+    const used = cpu?.percent == null ? null : cpu.percent / 100, limit = cpu?.limit_cores || null
+    const bytesUsed = memory?.used_bytes ?? null, bytesLimit = memory?.limit_bytes || null
+    const level = (value: number | null, load: LoadLevel | undefined) => value === null || !load ? "normal" : LOAD_LEVELS[load]
+    const words = (value: number | null, load: LoadLevel | undefined) => value === null || !load ? "" : `: ${loadWords(load)}`
     return [
-        {metric: "cpu" as const, load: cpu?.load_level, figure: cpu?.percent == null ? "?" : `${Math.round(cpu.percent)}%`, word: cpuLoad.short,
-            label: `CPU ${cpu?.percent == null ? "unknown" : `${cpu.percent}%`}: ${cpuLoad.long}`,
-            series: resourceSeries({metric: "cpu", history, percent: cpu?.percent, limitCores: cpu?.limit_cores})},
-        {metric: "memory" as const, load: memory?.load_level, figure: bytes(memory?.used_bytes), word: memoryLoad.short,
-            label: `Memory ${bytes(memory?.used_bytes)}: ${memoryLoad.long}`,
-            series: resourceSeries({metric: "memory", history, usedBytes: memory?.used_bytes, limitBytes: memory?.limit_bytes})},
+        {metric: "cpu" as const, figure: used === null ? "?" : cores(used), limit: used !== null && limit ? cores(limit) : "",
+            share: used !== null && limit ? used / limit : null, level: level(used, cpu?.load_level),
+            label: `CPU ${used === null ? "unknown" : `${cores(used)}${limit ? ` of ${cores(limit)}` : ""} cores`}${words(used, cpu?.load_level)}`,
+            hint: limit ? "" : "No known limit", series: coreSeries({history, percent: cpu?.percent, limitCores: limit})},
+        {metric: "memory" as const, figure: bytesUsed === null ? "?" : compactBytes(bytesUsed), limit: "",
+            share: bytesUsed !== null && bytesLimit ? bytesUsed / bytesLimit : null, level: level(bytesUsed, memory?.load_level),
+            label: `Memory ${bytesUsed === null ? "unknown" : `${bytes(bytesUsed)}${bytesLimit ? ` of ${bytes(bytesLimit)}` : ""}`}${words(bytesUsed, memory?.load_level)}`,
+            hint: bytesLimit ? "" : "No known limit", series: resourceSeries({metric: "memory", history, usedBytes: bytesUsed, limitBytes: bytesLimit})},
     ]
 })
 </script>
 
 <template>
     <div role="group" aria-label="Usage">
-        <div class="cell usage">
-            <CardTarget :to="contextRoute" :label="contextFacts.label" :hint="contextFacts.hint" :data-session-action="contextRoute ? 'context' : undefined" @activate="navigated()">
-                <span v-if="card?.context" class="figure fixed-context context" :data-level="card.context.context_urgency">
-                    <span>{{ contextSize(card.context.context_tokens) }}{{ card.context.context_percent === null ? '' : ` ${card.context.context_percent}%` }}</span>
-                    <span v-if="card.context.context_urgency !== 'normal'">{{ card.context.context_label }}</span>
-                </span>
-                <span v-else>ctx {{ card?.sessions.length === 0 ? '—' : '?' }}</span>
-            </CardTarget>
-            <CardTarget v-if="card?.fresh_tokens != null" :to="tokensRoute" :label="`Fresh tokens ${card.fresh_tokens}`" :hint="tokensRoute && 'Open session'" :data-session-action="tokensRoute ? 'tokens' : undefined" @activate="navigated()">
-                <span class="figure fixed-tokens"><span>{{ compactNumber(card.fresh_tokens) }}</span><span>tok</span></span>
-            </CardTarget>
-        </div>
-        <div class="cell resources">
-            <CardTarget v-for="reading in resourceReadings" :key="reading.metric" :to="resourceRoute" :label="reading.label" hint="Open resource history" :data-resource-action="reading.metric" @activate="navigated()">
-                <span class="figure reading" :data-load="reading.load">
-                    <span class="resource-figure"><Icon :name="reading.metric" size="extra-small" />{{ reading.figure }}</span>
-                    <span v-if="card" class="load-word">{{ reading.word }}</span>
-                </span>
+        <CardTarget :to="contextRoute" :label="context.label" :hint="context.hint" :data-session-action="contextRoute ? 'context' : undefined" data-context-meter @activate="navigated()">
+            <Meter icon="data-usage" :mark="context.mark" :data-cache="context.mark && context.cache" :share="context.share" :level="context.level">{{ context.figure }}<span v-if="context.window" class="limit">/</span>{{ context.window }}</Meter>
+        </CardTarget>
+        <div class="resources">
+            <CardTarget v-for="reading in resources" :key="reading.metric" :to="resourceRoute" :label="reading.label" :hint="lines(reading.hint, 'Open resource history')" :data-resource-action="reading.metric" @activate="navigated()">
+                <Meter :icon="reading.metric" :share="reading.share" :level="reading.level">{{ reading.figure }}<span v-if="reading.limit" class="cpu-limit"><span class="limit">/</span>{{ reading.limit }}</span></Meter>
                 <template #preview>
                     <div class="history" :data-metric-popover="reading.metric"><ResourceSparkline v-bind="reading.series" /></div>
                 </template>
@@ -62,29 +72,24 @@ const resourceReadings = computed(() => {
 </template>
 
 <style scoped>
-.cell { display: grid; grid-template-rows: minmax(0, 1fr); gap: var(--md-container-card-inset); min-width: 0; white-space: nowrap; }
-.usage { grid-template-columns: minmax(0, 1fr) minmax(0, 32%); }
-.resources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.figure { display: grid; align-content: center; width: 100%; min-width: 0; height: 100%; line-height: 1.15; }
-.figure > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.resource-figure svg { vertical-align: middle; margin-inline-end: var(--md-container-card-inset); }
-/* The active cell brings its own fill and text colour. */
-.card-target:not([data-interactive]:is(:hover, :focus-visible)) > .reading[data-load] { background: var(--md-indicator-surface); }
-.card-target:not([data-interactive]:is(:hover, :focus-visible)) > .reading[data-load="ok"] { color: var(--md-indicator-load-ok); }
-.card-target:not([data-interactive]:is(:hover, :focus-visible)) > .reading[data-load="mid"] { color: var(--md-indicator-load-mid); }
-.card-target:not([data-interactive]:is(:hover, :focus-visible)) > .reading[data-load="hi"] { color: var(--md-indicator-load-hi); }
-.card-target:not([data-interactive]:is(:hover, :focus-visible)) > .context:not([data-level="normal"]) { background: var(--md-indicator-surface); }
-.card-target:not([data-interactive]:is(:hover, :focus-visible)) > .context[data-level="warning"] { color: var(--md-indicator-caution); }
-.card-target:not([data-interactive]:is(:hover, :focus-visible)) > .context[data-level="optimize"] { color: var(--md-indicator-load-mid); }
-.card-target:not([data-interactive]:is(:hover, :focus-visible)) > .context[data-level="pressure"] { color: var(--md-indicator-load-hi); }
+.resources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: var(--md-container-card-inset); min-width: 0; }
+.limit { margin-inline: var(--md-container-card-column-inset); }
 .history { width: 17rem; max-width: 100%; }
 .history :deep(figure) { margin: 0; }
-/* Colour alone never carries the load: e-ink shows its word too. */
-.load-word { display: none; }
+[data-cache="cooling"] :deep(.mark) { color: var(--md-cache-cooling); }
+[data-cache="cold"] :deep(.mark) { color: var(--md-cache-cold); }
+@container (max-width: 23rem) {
+    .limit { margin-inline: 0; }
+}
+/* The fill still shows the share, and the name gives both figures. */
+@container (max-width: 19rem) {
+    .cpu-limit { display: none; }
+}
+/* On the inverted figure a mark takes the ink of the figure beside it. */
 @scope ([data-theme="eink"]) to ([data-theme]) {
-    .load-word { display: block; }
+    [data-cache] :deep(.mark) { color: inherit; }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
-    .load-word { display: block; }
+    [data-cache] :deep(.mark) { color: inherit; }
 }
 </style>

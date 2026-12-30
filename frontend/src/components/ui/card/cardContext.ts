@@ -39,3 +39,8 @@ export function useCard(): CardScope {
     if (!value) throw new Error("A card region needs a ContainerCard around it")
     return value
 }
+
+/** The lines of a hint, without the empty ones. */
+export function lines(...parts: (string | false | null | undefined)[]): string | undefined {
+    return parts.filter(Boolean).join("\n") || undefined
+}

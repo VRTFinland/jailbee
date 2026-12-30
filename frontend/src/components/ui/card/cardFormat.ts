@@ -11,10 +11,35 @@ export function bytes(value: number | null | undefined): string {
     return `${Number(scaled.toFixed(1))} ${units[i]}`
 }
 
-/** A load level as a short word for the cell and as words for its name. */
-export function loadWords(value: number | null | undefined, level: LoadLevel | undefined): {short: string; long: string} {
-    if (value == null || !level) return {short: "Unk.", long: "load unavailable"}
-    return {ok: {short: "OK", long: "normal load"}, mid: {short: "Med", long: "moderate load"}, hi: {short: "High", long: "high load"}}[level]
+/** Memory for a meter, as short as it stays meaningful: 958M, 3.2G. */
+export function compactBytes(value: number): string {
+    const units = ["K", "M", "G", "T"]
+    let scaled = value / 1024, i = 0
+    while (Math.round(scaled) >= 1000 && i < units.length - 1) { scaled /= 1024; i++ }
+    return `${Number(scaled.toFixed(scaled < 9.95 ? 1 : 0))}${units[i]}`
+}
+
+/** Processor cores: 1.35, 12.4, 128. Zero stays 0, a trace of use does not become it. */
+export function cores(value: number): string {
+    if (value > 0 && value < 0.01) return "<0.01"
+    return String(Number(value.toFixed(value < 10 ? 2 : value < 100 ? 1 : 0)))
+}
+
+/** A count in a small cell. The exact figure belongs in the cell's name. */
+export function capped(count: number): string {
+    return count > 99 ? "99+" : String(count)
+}
+
+/** Known counts of added and removed lines, or null when the comparison is not known. */
+export function changedLines(diff: string | null | undefined): {added: number; removed: number} | null {
+    if (diff === "clean") return {added: 0, removed: 0}
+    const match = diff?.match(/^\+(\d+)\s+-(\d+)$/)
+    return match ? {added: Number(match[1]), removed: Number(match[2])} : null
+}
+
+/** A load level in words. */
+export function loadWords(level: LoadLevel): string {
+    return {ok: "normal load", mid: "moderate load", hi: "high load"}[level]
 }
 
 /** The unrounded context reading, without inventing a missing window. */

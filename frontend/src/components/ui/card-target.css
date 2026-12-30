@@ -25,7 +25,7 @@
     -webkit-touch-callout: none;
 }
 .card-target[data-interactive] { cursor: pointer; }
-.card-target[aria-disabled="true"] { opacity: var(--md-disabled-content-opacity); }
+.card-target[aria-disabled="true"]:not([data-reading]) { opacity: var(--md-disabled-content-opacity); }
 
 /* Touch keeps :hover on the last tapped element, so only real hover counts. */
 @media (hover: hover) {
@@ -55,7 +55,7 @@
 
 /* Forced colours drop the fills; the outlines above remain and take a system colour. */
 @media (forced-colors: active) {
-    .card-target[aria-disabled="true"] { color: GrayText; opacity: 1; }
+    .card-target[aria-disabled="true"]:not([data-reading]) { color: GrayText; opacity: 1; }
     .card-target[data-interactive]:is(:hover, :active) { outline-color: Highlight; }
     .card-target.card-target.card-target:focus-visible { outline-color: Highlight; }
 }
