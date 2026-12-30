@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import cast
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.git_status import GitStatus
@@ -159,22 +160,28 @@ def test_live_activity_and_tokens_keep_existing_targets(
     context = card.locator('[data-session-action="context"]')
     expect(context).to_be_visible()
 
-    def rect(locator):
-        return locator.evaluate(
-            """el => { const r = el.getBoundingClientRect();
+    def rect(locator: Locator) -> list[float]:
+        return cast(
+            list[float],
+            locator.evaluate(
+                """el => { const r = el.getBoundingClientRect();
                 const c = el.closest('[data-container]').getBoundingClientRect();
                 return [r.x-c.x, r.y-c.y, r.width, r.height];
             }"""
+            ),
         )
 
-    def hits(locator, point):
-        return locator.evaluate(
-            """(el, point) => {
+    def hits(locator: Locator, point: list[float]) -> bool:
+        return cast(
+            bool,
+            locator.evaluate(
+                """(el, point) => {
                 const card = el.closest('[data-container]').getBoundingClientRect();
                 const hit = document.elementFromPoint(card.x + point[0], card.y + point[1]);
                 return hit === el || el.contains(hit);
             }""",
-            point,
+                point,
+            ),
         )
 
     visible_name = name.locator(".fixed-name")
