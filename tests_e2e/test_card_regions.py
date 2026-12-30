@@ -217,7 +217,11 @@ def test_each_git_figure_opens_its_own_diff(
         assert cell.evaluate(_INK_INSIDE), key
         boxes.append(cell.bounding_box())
         cell.click()
-        wait_until(lambda count=index: len(source.runs) == count)
+
+        def ran(count: int = index) -> bool:
+            return len(source.runs) == count
+
+        wait_until(ran)
         assert source.runs[-1].argv == argv
         _finish(server)
         page.keyboard.press("Escape")

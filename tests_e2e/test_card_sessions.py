@@ -488,7 +488,7 @@ def _ran(server: E2EServer, name: str, session: str) -> None:
 
 def _titled(name: str, repo: str, server: E2EServer, live: str | None = None, **fields: Any) -> Any:
     now = server.deps.clock()
-    status = ()
+    status: tuple[AgentSummary, ...] = ()
     if live:
         mark = SessionMark("busy", now, session_id=IDS[live], title=TITLES[live], last_event_at=now)
         status = (
