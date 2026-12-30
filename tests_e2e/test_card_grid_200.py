@@ -250,6 +250,55 @@ def test_large_warning_icons_are_separate(
         "screen.width === 320 && innerWidth === 320 && document.documentElement.scrollWidth <= 320"
     )
 
+    stable = None
+    for count in (1, 10, 64):
+        children = [
+            container(
+                f"work-child-{i}",
+                "work",
+                child=ChildView(row.name, "working", (), False, ()),
+                agent_status=(AgentSummary("claude", "busy", None, None, 1),),
+            )
+            for i in range(count)
+        ]
+        server.push(snapshot_of(repo_group("work", row, *children)))
+        pill = card.locator("[data-child-count]")
+        expect(pill).to_contain_text(f"{count}/{count}")
+        footer.scroll_into_view_if_needed()
+        metrics = pill.evaluate("""el => {
+            const r = el.getBoundingClientRect(), p = el.parentElement.getBoundingClientRect();
+            const range = document.createRange(); range.selectNodeContents(el);
+            return {pill: [r.left, r.right], slot: [p.left, p.right],
+                ink: [...range.getClientRects()].map(x => [x.left, x.right]),
+                hits: [1, r.width / 2, r.width - 1].map(x =>
+                    document.elementFromPoint(r.left + x, r.top + r.height / 2) ===
+                    el.closest('[data-container]').querySelector('.list-row-link'))};
+        }""")
+        print("CHILD COUNT", font_size, count, metrics, flush=True)
+        assert metrics["pill"][0] >= metrics["slot"][0] - 0.1, metrics
+        assert metrics["pill"][1] <= metrics["slot"][1] + 0.1, metrics
+        assert all(
+            x[0] >= metrics["slot"][0] - 0.1 and x[1] <= metrics["slot"][1] + 0.1
+            for x in metrics["ink"]
+        ), metrics
+        assert all(metrics["hits"]), metrics
+        boxes = [
+            card.bounding_box(),
+            footer.bounding_box(),
+            pr.bounding_box(),
+            conflict.bounding_box(),
+            failure.bounding_box(),
+            inbox.bounding_box(),
+        ]
+        assert all(box is not None for box in boxes)
+        present = [box for box in boxes if box is not None]
+        origin = present[0]["y"]
+        relative = [(box["x"], box["y"] - origin, box["width"], box["height"]) for box in present]
+        if stable is None:
+            stable = relative
+        else:
+            assert relative == stable
+
 
 @pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
 @pytest.mark.parametrize("font_size", [20, 28])
@@ -570,6 +619,36 @@ def test_narrow_fine_full_footer_fits(server: E2EServer, logged_in: Page) -> Non
                 });
         });
     }""")
+
+
+@pytest.mark.parametrize("width", [390, 1600])
+def test_child_count_fits_single_row_footer(server: E2EServer, logged_in: Page, width: int) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 900})
+    row = replace(container("work-active", "work"), grant=GrantView(4, (), (), False, ()))
+    children = [
+        container(
+            f"work-child-{i}",
+            "work",
+            child=ChildView(row.name, "working", (), False, ()),
+            agent_status=(AgentSummary("claude", "busy", None, None, 1),),
+        )
+        for i in range(64)
+    ]
+    server.push(snapshot_of(repo_group("work", row, *children)))
+    page.goto(server.url)
+    show_container_cards(page)
+    card = page.locator('[data-container="work-active"]')
+    pill = card.locator("[data-child-count]")
+    expect(pill).to_contain_text("64/64")
+    assert pill.evaluate("""el => {
+        const r = el.getBoundingClientRect(), p = el.parentElement.getBoundingClientRect();
+        const range = document.createRange(); range.selectNodeContents(el);
+        return r.left >= p.left - .1 && r.right <= p.right + .1 &&
+            [...range.getClientRects()].every(x =>
+                x.left >= p.left - .1 && x.right <= p.right + .1);
+    }""")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 def test_narrow_scaled_busy_card_keeps_readings_and_targets_separate(
