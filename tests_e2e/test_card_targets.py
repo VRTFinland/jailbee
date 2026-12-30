@@ -117,6 +117,16 @@ def test_keyboard_focus_inspects_even_when_it_scrolls_the_target_into_view(
 
 
 @pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
+@pytest.mark.parametrize("theme", ["Light", "E-ink"])
+def test_a_tapped_cell_keeps_no_hover_outline(logged_in: Page, theme: str) -> None:
+    target = _sample(logged_in, theme).get_by_role("button", name="Conversation", exact=True)
+    # Touch leaves :hover on the last tapped element.
+    target.hover()
+    assert target.evaluate("el => el.matches(':hover')")
+    expect(target).to_have_css("outline-style", "none")
+
+
+@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
 def test_a_touch_long_press_inspects_and_a_tap_activates(logged_in: Page) -> None:
     page = logged_in
     sample = _sample(page)

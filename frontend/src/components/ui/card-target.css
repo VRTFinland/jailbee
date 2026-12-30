@@ -35,6 +35,8 @@
         color: var(--md-on-card-target-active);
     }
     .card-target.underline[data-interactive]:hover { outline-style: none; text-decoration: underline; }
+    /* Without a fill, the dashes tell the hovered cell from the focused one. */
+    [data-theme="eink"] .card-target[data-interactive]:hover:not(.underline, :focus-visible) { outline-style: dashed; }
     /* `:where` lets the card's own focus and selection outlines win. */
     :where(.ui-card-targets):hover { outline: 1px solid var(--md-card-outline-active); outline-offset: -1px; }
 }
@@ -45,8 +47,6 @@
 }
 .card-target.underline[data-interactive]:focus-visible { text-decoration: underline; }
 .card-target[data-interactive]:active { outline: 1px solid var(--md-primary); outline-offset: -1px; }
-/* Without a fill, the dashes tell the hovered cell from the focused one. */
-[data-theme="eink"] .card-target[data-interactive]:hover:not(.underline, :focus-visible) { outline-style: dashed; }
 /* Drawn inside the cell: neighbours touch it and the card clips its edges. */
 .card-target.card-target.card-target:focus-visible {
     outline: var(--md-focus-ring-width) solid var(--md-primary);
