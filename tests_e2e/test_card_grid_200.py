@@ -10,7 +10,7 @@ from playwright.sync_api import Locator, Page, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.git_status import GitStatus
-from jailbee.orchestration.view import GrantView
+from jailbee.orchestration.view import ChildView, GrantView
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import show_container_cards
 from tests_e2e.server import E2EServer
@@ -152,11 +152,14 @@ def test_large_warning_icons_are_separate(
         pr_number=28491,
         pr_state="open",
         pr_slug="example/widgets",
-        git_status=GitStatus("clean", "clean", "1", "conflict"),
+        git_status=GitStatus("clean", "clean", "1", "conflict", unread_inbox=128),
         job_kind="create",
         job_phase="failed",
+        grant=GrantView(4, (), (), False, ()),
     )
-    server.push(snapshot_of(repo_group("work", row)))
+    child = container("work-child", "work", child=ChildView(row.name, "working", (), False, ()))
+    partial = replace(row, git_status=GitStatus("clean", "clean", "1", "conflict"), job_phase=None)
+    server.push(snapshot_of(repo_group("work", partial, child)))
     page.goto(server.url)
     page.evaluate(
         "n => { localStorage.setItem('jailbee.interfaceScale', '120'); "
@@ -166,15 +169,25 @@ def test_large_warning_icons_are_separate(
     page.reload()
     show_container_cards(page)
     assert page.evaluate(
-        """size => innerWidth === 320 && matchMedia('(pointer: coarse)').matches &&
+        """size => screen.width === 320 && matchMedia('(pointer: coarse)').matches &&
         getComputedStyle(document.documentElement).getPropertyValue('--font-size-body').trim()
             === `${size}px` &&
         getComputedStyle(document.documentElement).zoom === '1.2'""",
         font_size,
     )
     card = page.locator('[data-container="work-active"]')
+    pr = card.get_by_role("link", name="Pull request 28491: open", exact=True)
     conflict = card.get_by_role("img", name="Conflict", exact=True)
-    failure = card.locator(".fixed-failure")
+    expect(pr).to_be_visible()
+    expect(conflict).to_be_visible()
+    before = [pr.bounding_box(), conflict.bounding_box()]
+    server.push(snapshot_of(repo_group("work", row, child)))
+    failure = card.get_by_role("img", name="Failed job", exact=True)
+    expect(failure).to_be_visible()
+    assert [pr.bounding_box(), conflict.bounding_box()] == before
+    expect(card.get_by_label("0 active · 1 working", exact=True)).to_be_visible()
+    inbox = card.get_by_label("128 unread inbox messages", exact=True)
+    expect(inbox).to_have_text("99+")
     expect(conflict).to_be_visible()
     expect(failure).to_be_visible()
     a, b = conflict.bounding_box(), failure.bounding_box()
@@ -198,6 +211,20 @@ def test_large_warning_icons_are_separate(
                 const hit = document.elementFromPoint(r.x+dx,r.y+r.height/2);
                 return hit === el || el.contains(hit);
             }); }""")
+    footer = card.get_by_role("group", name="Card indicators", exact=True)
+    measurements = footer.evaluate("""el => {
+        const box = r => ({left:r.left, right:r.right, top:r.top, bottom:r.bottom});
+        return {footer:box(el.getBoundingClientRect()), card:box(el.closest('[data-container]').getBoundingClientRect()),
+            items:[...el.children].map(c => ({slot:box(c.getBoundingClientRect()),
+                content:c.firstElementChild ? box(c.firstElementChild.getBoundingClientRect()) : null,
+                text:c.textContent, label:c.firstElementChild?.getAttribute('aria-label')})),
+            scroll:[document.documentElement.scrollWidth, innerWidth]};
+    }""")
+    print("FOOTER", font_size, measurements)
+    for item in measurements["items"]:
+        if item["content"]:
+            assert item["content"]["left"] >= item["slot"]["left"] - 0.1
+            assert item["content"]["right"] <= item["slot"]["right"] + 0.1
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 

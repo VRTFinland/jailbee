@@ -441,6 +441,7 @@ function bytes(value: number | null): string {
    its parts or make the card wider than its preferred width. */
 .row.fixed-card {
     width: var(--md-container-card-width);
+    container-type: inline-size;
     max-width: 100%;
     min-height: 0;
     grid-template-columns: auto minmax(0, 1fr) min(47%, var(--md-layout-card-max));
@@ -540,6 +541,17 @@ function bytes(value: number | null): string {
     height: var(--md-container-card-footer);
     border-block-start: 1px solid var(--md-hairline);
 }
+/* Reserve both rows independent of which indicators happen to be present. */
+@container (max-width: 20rem) {
+    .fixed-footer {
+        height: auto;
+        grid-template-columns: minmax(0, 1fr) repeat(2, 1.1rem);
+        grid-template-rows: repeat(2, var(--md-container-card-footer));
+    }
+    .fixed-indicator:nth-child(4), .fixed-indicator:nth-child(5), .fixed-footer > :nth-child(6) { grid-row: 2; }
+    .fixed-indicator:nth-child(4) { grid-column: 1; justify-content: start; }
+    .fixed-indicator:nth-child(5) { grid-column: 2 / 4; }
+}
 .fixed-indicator { display: flex; align-items: center; justify-content: center; min-width: 0; }
 .fixed-indicator:first-child { justify-content: start; }
 .fixed-indicator :deep(a) { display: inline-flex; align-items: center; height: 100%; }
@@ -560,6 +572,9 @@ function bytes(value: number | null): string {
     }
     .fixed-phase, .fixed-header-end, .fixed-menu, .fixed-sessions,
     .fixed-menu :deep([data-row-menu]), .fixed-footer { height: var(--md-container-card-touch-target); }
+    @container (max-width: 20rem) {
+        .fixed-footer { height: auto; grid-template-rows: repeat(2, var(--md-container-card-touch-target)); }
+    }
     .fixed-menu, .fixed-phase, .fixed-phase :deep(.status-chip),
     .fixed-menu :deep([data-row-menu]) { width: var(--md-container-card-touch-target); }
     .fixed-phase :deep(.status-chip) { min-height: var(--md-container-card-touch-target); }
