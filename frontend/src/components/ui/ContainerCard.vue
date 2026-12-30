@@ -344,7 +344,7 @@ function bytes(value: number | null): string {
                     <SyncBadge v-if="shows('git')" fixed :git="row.card?.git ?? {ahead: null, behind: null}" :variant="dashboard?.state.cardSettings?.sync ?? 'target'" />
                 </div>
                 <div class="fixed-column" role="group" aria-label="Usage">
-                    <div class="fixed-cell fixed-usage">
+                    <div class="fixed-cell fixed-usage" :class="{'without-tokens': !shows('tokens')}">
                         <component :is="sessionRoute(contextSession) ? 'button' : 'span'" v-if="shows('context')" :type="sessionRoute(contextSession) ? 'button' : undefined" class="fixed-reading" :class="sessionRoute(contextSession) ? 'part ui-state-layer ui-focus-ring' : ''" :data-session-action="sessionRoute(contextSession) ? 'context' : undefined"
                             :title="row.card?.context ? contextLabel(row.card.context) : row.card?.sessions.length === 0 ? 'No session context' : 'Context unknown'"
                             :aria-label="row.card?.context ? contextLabel(row.card.context) : undefined" :aria-describedby="tipTrigger?.dataset.sessionAction === 'context' ? tipId : undefined"
@@ -510,6 +510,9 @@ function bytes(value: number | null): string {
 .fixed-network { display: grid; grid-template-columns: 1.2fr 1fr; }
 .fixed-usage, .fixed-resources { display: grid; grid-template-rows: minmax(0, 1fr); gap: var(--md-container-card-inset); }
 .fixed-usage { grid-template-columns: minmax(0, 1fr) minmax(0, 32%); }
+.fixed-usage.without-tokens { grid-template-columns: minmax(0, 1fr); }
+.fixed-usage.without-tokens .fixed-context { line-height: 1; }
+.fixed-usage.without-tokens .fixed-context > span { white-space: normal; overflow-wrap: anywhere; }
 .fixed-resources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .fixed-reading {
     display: flex;
@@ -536,6 +539,7 @@ function bytes(value: number | null): string {
 }
 .fixed-indicator { display: flex; align-items: center; justify-content: center; min-width: 0; }
 .fixed-indicator:first-child { justify-content: start; }
+.fixed-indicator > :deep(svg) { max-width: 100%; height: auto !important; }
 .fixed-indicator :deep(a) { display: inline-flex; align-items: center; height: 100%; }
 .fixed-conflict { color: var(--md-indicator-load-mid); }
 @scope ([data-profile="eink"]) to ([data-profile]) {

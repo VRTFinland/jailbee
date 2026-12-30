@@ -140,6 +140,100 @@ def test_narrow_scaled_pr_and_conflict_do_not_overlap(server: E2EServer, logged_
     )
 
 
+@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
+@pytest.mark.parametrize("font_size", [22, 28])
+def test_large_warning_icons_are_separate(
+    server: E2EServer, logged_in: Page, font_size: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 320, "height": 900})
+    row = replace(
+        container("work-active", "work"),
+        pr_number=28491,
+        pr_state="open",
+        pr_slug="example/widgets",
+        git_status=GitStatus("clean", "clean", "1", "conflict"),
+        job_kind="create",
+        job_phase="failed",
+    )
+    server.push(snapshot_of(repo_group("work", row)))
+    page.goto(server.url)
+    page.evaluate(
+        "n => { localStorage.setItem('jailbee.interfaceScale', '120'); "
+        "localStorage.setItem('jailbee.bodyFontSize', String(n)); }",
+        font_size,
+    )
+    page.reload()
+    show_container_cards(page)
+    card = page.locator('[data-container="work-active"]')
+    conflict = card.get_by_role("img", name="Conflict", exact=True)
+    failure = card.locator(".fixed-failure")
+    expect(conflict).to_be_visible()
+    expect(failure).to_be_visible()
+    a, b = conflict.bounding_box(), failure.bounding_box()
+    assert a and b
+    assert a["x"] + a["width"] <= b["x"] + 0.1
+    pr = card.get_by_role("link", name="Pull request 28491: open", exact=True)
+    assert pr.evaluate("""el => { const r = el.getBoundingClientRect();
+        return [1, r.width/2, r.width-1].every(dx => {
+            const hit = document.elementFromPoint(r.x+dx,r.y+r.height/2);
+            return hit === el || el.contains(hit);
+        }); }""")
+
+
+@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
+@pytest.mark.parametrize("font_size", [20, 28])
+def test_context_reading_fits_when_tokens_are_hidden(
+    server: E2EServer, logged_in: Page, font_size: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 320, "height": 900})
+    mark = SessionMark("busy", session_id="one", context_tokens=910000, context_window=1000000)
+    row = container(
+        "work-active",
+        "work",
+        agent_status=(AgentSummary("claude", "busy", None, None, 1, sessions=(mark,)),),
+    )
+    server.push(snapshot_of(repo_group("work", row)))
+    page.goto(server.url)
+    page.evaluate(
+        "n => { localStorage.setItem('jailbee.interfaceScale', '120'); "
+        "localStorage.setItem('jailbee.bodyFontSize', String(n)); }",
+        font_size,
+    )
+    page.reload()
+    show_container_cards(page)
+    page.goto(f"{server.url}/#/settings")
+    switch = page.get_by_role("switch", name="Tokens on Card")
+    if switch.get_attribute("aria-checked") == "true":
+        switch.click()
+    expect(switch).to_have_attribute("aria-checked", "false")
+    page.goto(server.url)
+    show_container_cards(page)
+    card = page.locator('[data-container="work-active"]')
+    context = card.locator(".fixed-context")
+    expect(context).to_contain_text("910k 91%")
+    expect(context).to_contain_text("Pressure")
+    target = card.locator('[data-session-action="context"]')
+    expect(target).to_have_attribute(
+        "aria-label",
+        "Context 910k, 91 percent, Pressure: reached the 90% limit; the window is nearly full",
+    )
+    assert target.evaluate("""el => { const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return hit === el || el.contains(hit);
+    }""")
+    assert context.evaluate("""el => [...el.children].every(child => {
+        const bounds = el.getBoundingClientRect();
+        const range = document.createRange(); range.selectNodeContents(child);
+        return [...range.getClientRects()].every(r => r.left >= bounds.left - 0.5 &&
+            r.right <= bounds.right + 0.5 && r.top >= bounds.top - 0.5 &&
+            r.bottom <= bounds.bottom + 0.5)
+            && child.scrollWidth <= child.clientWidth + 1;
+    })""")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 @pytest.mark.parametrize("width", [390, 1600])
 def test_live_activity_and_tokens_keep_existing_targets(
     server: E2EServer, logged_in: Page, width: int
