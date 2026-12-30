@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Literal
 
 from rich.text import Text
 
-from jailbee.agent_status import fullest_context
+from jailbee.agent_status import ERROR_PREFIX, fullest_context
 from jailbee.dashboard.columns import default_columns, visible_fields
 from jailbee.dashboard.context_usage import LABELS, context_reason
 from jailbee.dashboard.fork_tree import fork_layout
@@ -129,6 +129,7 @@ def front_page_view(
         for c in containers
         if c.child is not None and container_matches_filter(c, "active", now=now)
     )
+    needs = _child_needs(groups)
     child_states: dict[str, Counter[str]] = {}
     for child in containers:
         if child.child is not None:
@@ -199,6 +200,7 @@ def front_page_view(
                     child_counts,
                     active_children,
                     child_states,
+                    needs,
                     scope,
                     now,
                     snapshot,
@@ -692,6 +694,26 @@ def _job(info: ContainerInfo) -> ContainerJob | None:
     )
 
 
+def _child_needs(groups: Iterable[RepoGroup]) -> dict[str, Counter[str]]:
+    """Each orchestrator's children that wait, failed or could not be read, by the visible rows."""
+    found: dict[str, Counter[str]] = {}
+    for group in groups:
+        for info in group.containers:
+            if info.child is None:
+                continue
+            states = {
+                state
+                for summary in info.agent_status
+                for state in (summary.state, *(mark.state for mark in summary.sessions))
+            }
+            found.setdefault(info.child.orchestrator, Counter()).update(
+                waiting="waiting" in states,
+                error=any(state.startswith(ERROR_PREFIX) for state in states),
+                unknown=info.state == "Running" and not group.agent_state_complete,
+            )
+    return found
+
+
 def _rows(
     group: RepoGroup,
     specs: list[FieldSpec[ContainerInfo]],
@@ -700,6 +722,7 @@ def _rows(
     child_counts: Counter[str],
     active_children: Counter[str],
     child_states: dict[str, Counter[str]],
+    needs: Mapping[str, Counter[str]],
     scope: RemoteRepoScope,
     now: datetime,
     snapshot: Snapshot,
@@ -751,6 +774,9 @@ def _rows(
             orchestrator=info.grant is not None,
             child_count=child_counts[info.name],
             active_child_count=active_children[info.name],
+            waiting_child_count=needs.get(info.name, Counter())["waiting"],
+            error_child_count=needs.get(info.name, Counter())["error"],
+            unknown_child_count=needs.get(info.name, Counter())["unknown"],
             child_states=dict(child_states.get(info.name, {})),
             child=_child_relation(info, prefixes, parent_repos, scope),
             job=_job(info) if _job_visible(info, snapshot) else None,

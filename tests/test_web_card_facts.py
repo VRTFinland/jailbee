@@ -13,7 +13,9 @@ from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
 from jailbee.dashboard.model import RepoGroup
 from jailbee.git_status import GitStatus
+from jailbee.lifecycle import ContainerInfo
 from jailbee.litellm_render import alias_routes
+from jailbee.orchestration.view import ChildView
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.state_service.gatherer import Cadence, Gatherer
 from jailbee.state_service.protocol import Snapshot, decode, encode
@@ -354,3 +356,64 @@ def test_a_job_error_is_bounded_and_absent_without_one():
     assert (running.kind, running.phase, running.error) == ("boot", "starting", None)
     long = job_of(job_kind="create", job_phase="failed", job_live=False, job_error="x" * 999)
     assert long.error is not None and len(long.error) == 240
+
+
+# ---- children ----
+
+
+def child_of(parent: str, name: str, repo: str = "alpha", **fields: Any) -> ContainerInfo:
+    return container(name, repo, child=ChildView(parent, "working", (), False, ()), **fields)
+
+
+def needs(view: FrontPageView, name: str = "alpha-orch") -> tuple[int, int, int, int]:
+    row = rows(view)[name]
+    return (
+        row.child_count,
+        row.waiting_child_count,
+        row.error_child_count,
+        row.unknown_child_count,
+    )
+
+
+def test_children_needing_help_count_once_each_whatever_their_sessions():
+    group = repo_group(
+        "alpha",
+        container("alpha-orch"),
+        child_of(
+            "alpha-orch",
+            "alpha-a",
+            agent_status=claude(SessionMark("waiting"), SessionMark("waiting")),
+        ),
+        child_of(
+            "alpha-orch",
+            "alpha-b",
+            agent_status=claude(
+                SessionMark("error:quota"), SessionMark("error:auth"), SessionMark("waiting")
+            ),
+        ),
+        child_of("alpha-orch", "alpha-c", agent_status=claude(SessionMark("busy"))),
+        child_of("alpha-orch", "alpha-d", state="Stopped"),
+        child_of("alpha-other", "alpha-e", agent_status=claude(SessionMark("waiting"))),
+    )
+    group.agent_state_complete = True
+    assert needs(page(group)) == (4, 2, 1, 0)
+
+
+def test_children_that_could_not_be_read_are_unknown_not_quiet():
+    group = repo_group(
+        "alpha",
+        container("alpha-orch"),
+        child_of("alpha-orch", "alpha-a"),
+        child_of("alpha-orch", "alpha-b", state="Stopped"),
+    )
+    assert needs(page(group)) == (2, 0, 0, 1)
+
+
+def test_a_hidden_child_is_not_counted():
+    waiting = claude(SessionMark("waiting"))
+    groups = (
+        repo_group("alpha", container("alpha-orch")),
+        repo_group("secret", child_of("alpha-orch", "secret-a", "secret", agent_status=waiting)),
+    )
+    assert needs(page(*groups)) == (1, 1, 0, 1)
+    assert needs(page(*groups, excluded=("secret",))) == (0, 0, 0, 0)

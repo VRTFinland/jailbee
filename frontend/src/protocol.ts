@@ -17,7 +17,7 @@
 // CardExceptions.egress_known and loose_expiry_known; ActionMenus.card; CardGit.applicable, wt, target_missing,
 // predicted_conflict, unmerged and in_progress; the warning kind "unresolved";
 // ContainerCardData.context_session and outbox_pending; ContainerJob.kind, phase and
-// error.
+// error; ContainerRow.waiting_child_count, error_child_count, unknown_child_count.
 export const PROTOCOL_VERSION = 84
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
@@ -421,6 +421,12 @@ export interface ContainerRow {
     orchestrator: boolean
     child_count: number
     active_child_count?: number
+    /** Children with a session waiting for an answer; each child once. */
+    waiting_child_count?: number
+    /** Children with a session stopped by an error; each child once. */
+    error_child_count?: number
+    /** Running children whose agents could not all be read: a 0 above is then no answer. */
+    unknown_child_count?: number
     child_states?: Record<string, number>
     /** The create, boot, autostart or destroy job in flight or failed (the terminal queue's job row).
      *  `kind` names which; `phase` as recorded; `error` one bounded line without host directories. */

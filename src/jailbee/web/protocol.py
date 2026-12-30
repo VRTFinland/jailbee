@@ -178,6 +178,7 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    ``ContainerCard`` gains ``context_session`` and ``outbox_pending``, and
 #    ``inbox_unread`` is 0 or None (unavailable) also for a container that is not
 #    running. ``ContainerJob`` gains ``kind``, ``phase`` and ``error``.
+#    ``ContainerRow`` counts waiting, failing and unread children.
 PROTOCOL_VERSION = 84
 
 CLOSE_UNAUTHORIZED = 4001
@@ -1089,6 +1090,12 @@ class ContainerRow(BaseModel):
     orchestrator: bool = False
     child_count: int = 0
     active_child_count: int = 0
+    # Children with a session waiting for an answer, and with one stopped by an
+    # error; a child counts once in each. ``unknown_child_count`` running children
+    # have agents that could not all be read, so a 0 beside it is no answer.
+    waiting_child_count: int = 0
+    error_child_count: int = 0
+    unknown_child_count: int = 0
     child_states: dict[str, int] = Field(default_factory=dict)
     child: ChildRelation | None = None
     job: ContainerJob | None = None

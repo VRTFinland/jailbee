@@ -2155,6 +2155,7 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "alpha-one",
        "new_session": {
@@ -2167,7 +2168,9 @@
        "orchestrator": false,
        "phase": null,
        "short_name": "one",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       }
      ],
      "prefix": "alpha"
@@ -2407,13 +2410,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-one",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "one",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       },
       {
        "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
@@ -2625,13 +2631,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-many",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "many",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       }
      ],
      "prefix": "work"
@@ -2916,13 +2925,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-cache",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "cache",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       }
      ],
      "prefix": "work"
@@ -3279,13 +3291,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-base",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "base",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       },
       {
        "actions_key": "[true,\"Running\",null,\"loose\",\"clone\",null,null,null,null,null]",
@@ -3376,13 +3391,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-loose",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "loose",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       },
       {
        "actions_key": "[true,\"Running\",null,\"loose\",\"clone\",null,null,null,null,null]",
@@ -3473,13 +3491,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-open",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "open",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       },
       {
        "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
@@ -3631,13 +3652,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-mounts",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "mounts",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       },
       {
        "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
@@ -3731,13 +3755,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-egress",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "egress",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       }
      ],
      "prefix": "work"
@@ -3951,13 +3978,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-host",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "host",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       },
       {
        "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,\"?\"]",
@@ -4048,13 +4078,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-pr",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "pr",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       }
      ],
      "prefix": "work"
@@ -4539,13 +4572,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-next",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "next",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       },
       {
        "actions_key": "[true,\"Stopped\",null,\"strict\",\"clone\",null,null,null,null,null]",
@@ -4636,13 +4672,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-main",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "main",
-       "state": "Stopped"
+       "state": "Stopped",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       }
      ],
      "prefix": "work"
