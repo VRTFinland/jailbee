@@ -165,6 +165,7 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    ``CardGit`` drops the host-branch counts of the sync override.
 #    It also adds the fixed card's facts. ``CardSession`` gains ``identity``,
 #    ``profile``, ``title_is_fallback``, ``title_is_generic`` and ``route``.
+#    ``ContainerCard.latest_session`` names the last active session, ended included.
 PROTOCOL_VERSION = 84
 
 CLOSE_UNAUTHORIZED = 4001
@@ -824,6 +825,25 @@ class CardMemory(BaseModel):
     load_level: LoadLevel
 
 
+class CardLatestSession(BaseModel):
+    """The visible container's most recently active session, live or ended.
+
+    ``prefix``, ``agent`` and ``session_id`` open exactly the transcript
+    ``title`` names.
+    """
+
+    model_config = ConfigDict(frozen=True)
+    prefix: str
+    agent: str
+    session_id: str
+    title: str
+    title_is_fallback: bool
+    title_is_generic: bool
+    # None when the container's live agents could not be read: it may still run.
+    live: bool | None
+    activity_age_seconds: float
+
+
 class CardGit(BaseModel):
     """The terminal dashboard's SYNC column as facts: counts and diff against the sync target.
 
@@ -893,6 +913,8 @@ class ContainerCard(BaseModel):
 
     model_config = ConfigDict(frozen=True)
     sessions: list[CardSession]
+    # None without trustworthy data, also while the newest session has no openable identity.
+    latest_session: CardLatestSession | None = None
     context: CardContext | None = None
     fresh_tokens: int | None = None
     cache_read_tokens: int | None = None

@@ -11,7 +11,7 @@
 // 84 retires card customization: card settings carry only the panel selection,
 // and CardGit drops the host-branch counts of the sync override. It also adds
 // the fixed card's facts: CardSession.identity, profile, title_is_fallback,
-// title_is_generic and route.
+// title_is_generic and route; ContainerCardData.latest_session.
 export const PROTOCOL_VERSION = 84
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
@@ -318,9 +318,24 @@ export interface CardSession {
     quota_account?: QuotaAccountKey | null
 }
 
+/** The container's most recently active session; `prefix`, `agent` and `session_id` open what `title` names. */
+export interface CardLatestSession {
+    prefix: string
+    agent: string
+    session_id: string
+    title: string
+    title_is_fallback: boolean
+    title_is_generic: boolean
+    /** False: ended. Null: the live agents could not be read. */
+    live: boolean | null
+    activity_age_seconds: number
+}
+
 export interface ContainerCardData {
     history?: HistorySample[]
     sessions: CardSession[]
+    /** Null without trustworthy data, also while the newest session cannot be opened. */
+    latest_session?: CardLatestSession | null
     context?: CardContext | null
     fresh_tokens?: number | null
     cache_read_tokens?: number | null

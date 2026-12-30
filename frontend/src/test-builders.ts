@@ -72,6 +72,7 @@ export function container(name: string, repo = "alpha", overrides: ContainerOver
             cpu: {limit_cores: null, load_level: "ok", percent: null},
             exceptions: {egress: [], loose: false, loose_seconds_left: null, mounts: []},
             fresh_tokens: null,
+            latest_session: null,
             history: [{agent_state: null, at: START, cpu_percent: null, fresh_token_delta: null, fresh_tokens: null, memory_bytes: null}],
             inbox_unread: null,
             memory: {limit_bytes: null, load_level: "ok", used_bytes: null},

@@ -1962,6 +1962,7 @@
          }
         ],
         "inbox_unread": null,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
@@ -2174,6 +2175,7 @@
          }
         ],
         "inbox_unread": null,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
@@ -2279,6 +2281,7 @@
          }
         ],
         "inbox_unread": null,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
@@ -2608,6 +2611,16 @@
          }
         ],
         "inbox_unread": null,
+        "latest_session": {
+         "activity_age_seconds": 60.0,
+         "agent": "claude",
+         "live": true,
+         "prefix": "work",
+         "session_id": "warm",
+         "title": "Claude session",
+         "title_is_fallback": true,
+         "title_is_generic": true
+        },
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
@@ -3015,6 +3028,7 @@
          }
         ],
         "inbox_unread": null,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
@@ -3099,6 +3113,7 @@
          }
         ],
         "inbox_unread": null,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
@@ -3183,6 +3198,7 @@
          }
         ],
         "inbox_unread": null,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
@@ -3316,6 +3332,7 @@
          }
         ],
         "inbox_unread": null,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
@@ -3403,6 +3420,7 @@
          }
         ],
         "inbox_unread": null,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
@@ -3610,6 +3628,7 @@
          }
         ],
         "inbox_unread": null,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
@@ -3694,6 +3713,7 @@
          }
         ],
         "inbox_unread": null,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
@@ -4172,6 +4192,7 @@
          }
         ],
         "inbox_unread": null,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
@@ -4256,6 +4277,7 @@
          }
         ],
         "inbox_unread": null,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",

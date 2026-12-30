@@ -302,7 +302,7 @@ async def _push(
     last_status: str | None = None
     last_notifications: UserNotifications | None = None
     last_snapshot: object = None
-    last_view_revision = -1
+    last_view_revision = last_sessions_revision = -1
     while True:
         periodic_refresh = False
         try:
@@ -365,6 +365,7 @@ async def _push(
             snapshot is not last_snapshot
             or periodic_refresh
             or last_view_revision != ctx.view_settings_revision
+            or last_sessions_revision != ctx.latest_sessions.revision
         ):
             last_snapshot = snapshot
             from jailbee.dashboard.columns import seed_view_state
@@ -377,12 +378,14 @@ async def _push(
                         )
             view_state = ctx.view_state
             last_view_revision = ctx.view_settings_revision
+            last_sessions_revision = ctx.latest_sessions.revision
             page = FrontPage(
                 view=front_page_view(
                     snapshot,
                     ctx.scope,
                     ctx.deps.clock(),
                     view_state,
+                    ended=ctx.ended_sessions(snapshot),
                     session_options=lambda group, row: row_session_options(ctx, group, row),
                 )
             )
@@ -481,7 +484,7 @@ async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _O
                     info,
                     reply.snapshot,
                     ctx.deps.clock(),
-                    CardScope.of(reply.snapshot, ctx.scope),
+                    CardScope.of(reply.snapshot, ctx.scope, ctx.ended_sessions(reply.snapshot)),
                 ),
                 history=[
                     HistorySample(

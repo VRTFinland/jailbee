@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Literal
 
@@ -54,6 +54,7 @@ from jailbee.web.protocol import (
     CardCPU,
     CardExceptions,
     CardGit,
+    CardLatestSession,
     CardMemory,
     CardMount,
     CardPr,
@@ -86,6 +87,7 @@ if TYPE_CHECKING:
     from jailbee.state_service.protocol import Snapshot
     from jailbee.table_format import FieldSpec
     from jailbee.web.container_sessions import NewSessionOptions
+    from jailbee.web.latest_sessions import EndedSession
 
 
 type SessionKey = tuple[str, str]
@@ -107,6 +109,7 @@ def front_page_view(
     now: datetime,
     state: ViewState | None = None,
     *,
+    ended: Mapping[str, EndedSession] | None = None,
     session_options: Callable[[RepoGroup, ContainerInfo], NewSessionOptions | None] | None = None,
 ) -> FrontPageView:
     allowed = [g for g in snapshot.groups if scope.allows(g.prefix)]
@@ -130,7 +133,7 @@ def front_page_view(
         if child.child is not None:
             child_states.setdefault(child.child.orchestrator, Counter())[child.child.state] += 1
     specs = visible_fields(now, containers, enabled, apply_conditions=False)
-    visible = CardScope.of(snapshot, scope)
+    visible = CardScope.of(snapshot, scope, ended)
     from jailbee.accounts.models import account_display_labels
     from jailbee.quota import scoped_rows
 
@@ -285,8 +288,8 @@ def _load_level(value: float | None, capacity: float | None) -> LoadLevel:
     return "mid" if value >= capacity * 0.5 else "ok"
 
 
-def ambiguous_sessions(groups: Iterable[RepoGroup]) -> frozenset[SessionKey]:
-    """The ``(agent, session id)`` keys live in more than one of the visible containers."""
+def _live_sessions(groups: Iterable[RepoGroup]) -> Counter[SessionKey]:
+    """In how many of these containers each session is live."""
     seen: Counter[SessionKey] = Counter()
     for group in groups:
         for info in group.containers:
@@ -298,7 +301,7 @@ def ambiguous_sessions(groups: Iterable[RepoGroup]) -> frozenset[SessionKey]:
                     if mark.session_id
                 }
             )
-    return frozenset(key for key, count in seen.items() if count > 1)
+    return seen
 
 
 def _identity(
@@ -392,12 +395,81 @@ def card_context(judgment: ContextJudgment | None) -> CardContext | None:
 class CardScope:
     """What a card needs from beyond its own container, over the visible ones only."""
 
+    live: frozenset[SessionKey] = frozenset()
     ambiguous: frozenset[SessionKey] = frozenset()
+    ended: Mapping[str, EndedSession] = field(default_factory=dict)
+    """Each container's last active ended session, by instance uuid."""
+    unread: frozenset[str] = frozenset()
+    """Containers whose live agents could not all be read: a session may still run."""
 
     @classmethod
-    def of(cls, snapshot: Snapshot, scope: RemoteRepoScope) -> CardScope:
+    def of(
+        cls,
+        snapshot: Snapshot,
+        scope: RemoteRepoScope,
+        ended: Mapping[str, EndedSession] | None = None,
+    ) -> CardScope:
         allowed = [g for g in snapshot.groups if scope.allows(g.prefix)]
-        return cls(ambiguous_sessions(allowed))
+        seen = _live_sessions(allowed)
+        return cls(
+            live=frozenset(seen),
+            ambiguous=frozenset(key for key, count in seen.items() if count > 1),
+            ended=ended or {},
+            unread=frozenset(
+                info.name
+                for group in allowed
+                if not group.agent_state_complete
+                for info in group.containers
+                if info.state.lower() == "running"
+            ),
+        )
+
+
+def _latest_session(
+    info: ContainerInfo, sessions: Sequence[CardSession], now: datetime, visible: CardScope
+) -> CardLatestSession | None:
+    """The container's most recently active session, live or ended.
+
+    None when the newest one has no identity to open: an older session would be
+    named as the latest work. A live session without a known activity time
+    cannot be placed and is left out.
+    """
+    timed = [(s.activity_age_seconds, s) for s in sessions if s.activity_age_seconds is not None]
+    newest = min(timed, key=lambda pair: pair[0], default=None)
+    ended = visible.ended.get(info.uuid) if info.uuid else None
+    if ended is not None and (ended.agent, ended.session_id) in visible.live:
+        ended = None
+    if ended is not None and ended.prefix == info.repo:
+        age = max(0.0, (now - ended.last_activity).total_seconds())
+        if newest is None or age < newest[0]:
+            return CardLatestSession(
+                prefix=ended.prefix,
+                agent=ended.agent,
+                session_id=ended.session_id,
+                title=ended.title,
+                title_is_fallback=ended.title_is_fallback,
+                title_is_generic=ended.title_is_generic,
+                live=None if info.name in visible.unread else False,
+                activity_age_seconds=age,
+            )
+    if (
+        newest is None
+        or newest[1].identity != "unique"
+        or not newest[1].session_id
+        or not info.repo
+    ):
+        return None
+    age, session = newest
+    return CardLatestSession(
+        prefix=info.repo,
+        agent=session.agent,
+        session_id=newest[1].session_id,
+        title=session.title or "",
+        title_is_fallback=session.title_is_fallback,
+        title_is_generic=session.title_is_generic,
+        live=True,
+        activity_age_seconds=age,
+    )
 
 
 def container_card(
@@ -428,6 +500,7 @@ def container_card(
     cached = [mark.cache_read_tokens for mark in marks if mark.cache_read_tokens is not None]
     return ContainerCard(
         sessions=sessions,
+        latest_session=_latest_session(info, sessions, now, visible),
         context=context,
         fresh_tokens=aggregate_fresh_tokens(info.agent_status),
         cache_read_tokens=sum(cached) if cached and len(cached) == len(marks) else None,
